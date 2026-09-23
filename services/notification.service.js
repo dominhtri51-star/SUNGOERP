@@ -183,6 +183,36 @@ async function createNotification({
 }
 
 /**
+ * Phát sự kiện SSE tùy chỉnh (ví dụ: cuộc gọi WebRTC 'call_signal', tin nhắn 'workplace_message')
+ * tới danh sách người dùng cụ thể hoặc toàn bộ client đang kết nối
+ */
+function broadcastToUsers(targetUserIds, eventName, data) {
+    try {
+        const payloadStr = JSON.stringify(data || {});
+        const sseMessage = `event: ${eventName}\ndata: ${payloadStr}\n\n`;
+        const targets = Array.isArray(targetUserIds) && targetUserIds.length > 0 
+            ? new Set(targetUserIds.map(id => parseInt(id, 10))) 
+            : null;
+
+        for (const [uId, clientSet] of activeClients.entries()) {
+            if (targets && !targets.has(uId)) {
+                continue;
+            }
+            for (const client of clientSet) {
+                try {
+                    client.res.write(sseMessage);
+                } catch (e) {
+                    // Ignore write error
+                }
+            }
+        }
+    } catch (err) {
+        console.error('❌ [NotificationService] Lỗi broadcastToUsers:', err.message);
+    }
+}
+
+
+/**
  * Lấy danh sách thông báo cho người dùng kèm trạng thái đã đọc
  */
 async function getNotificationsForUser(userId, userRole, limit = 50) {
@@ -337,6 +367,7 @@ async function markAllAsRead(userId, userRole) {
 module.exports = {
     registerSSEClient,
     createNotification,
+    broadcastToUsers,
     getNotificationsForUser,
     getUnreadCount,
     markAsRead,

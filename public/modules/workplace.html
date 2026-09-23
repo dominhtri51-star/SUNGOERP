@@ -121,8 +121,11 @@
                     </div>
                 </div>
 
-                <!-- Nút thao tác quản lý nhóm nếu là Admin -->
+                <!-- Nút thao tác Gọi thoại và Quản lý nhóm -->
                 <div id="wp-header-actions" class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+                    <button id="wp-btn-call" type="button" onclick="window.modWorkplace.initiateCall()" class="bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] sm:text-xs font-bold px-2.5 sm:px-3 py-1.5 rounded-xl transition flex items-center gap-1.5 shadow-xs cursor-pointer active:scale-95" title="Bắt đầu cuộc gọi thoại nội bộ">
+                        <i id="wp-btn-call-icon" class="fas fa-phone-alt text-xs"></i> <span id="wp-btn-call-text">Gọi Thoại</span>
+                    </button>
                     <button id="wp-btn-manage-members" onclick="window.modWorkplace.openManageMembersModal(window.modWorkplace.activeId)" class="hidden bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] sm:text-xs font-bold px-2.5 sm:px-3 py-1.5 rounded-xl border border-slate-300 transition flex items-center gap-1">
                         <i class="fas fa-user-cog text-amber-600"></i> <span class="hidden sm:inline">Quản Lý Thành Viên</span><span class="sm:hidden">Thành Viên</span>
                     </button>
@@ -700,6 +703,90 @@
 </div>
 
 <!-- ======================================================== -->
+<!-- MODAL: CUỘC GỌI THOẠI ĐẾN (INCOMING CALL - WEBRTC)       -->
+<!-- ======================================================== -->
+<div id="wp-incoming-call-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 backdrop-blur-md p-4 animate-fade-in">
+    <div class="bg-slate-900 border border-slate-700/80 rounded-3xl shadow-2xl w-full max-w-sm p-6 text-center text-white relative overflow-hidden">
+        <!-- Hiệu ứng vầng sáng hào quang -->
+        <div class="absolute -top-16 -left-16 w-44 h-44 bg-emerald-500/20 rounded-full blur-3xl pointer-events-none"></div>
+        <div class="absolute -bottom-16 -right-16 w-44 h-44 bg-cyan-500/20 rounded-full blur-3xl pointer-events-none"></div>
+
+        <div class="relative z-10 flex flex-col items-center">
+            <!-- Avatar người gọi có sóng xanh tỏa ra -->
+            <div class="relative my-4">
+                <span class="absolute inset-0 rounded-full bg-emerald-500/30 animate-ping"></span>
+                <span class="absolute -inset-2 rounded-full bg-emerald-500/20 animate-pulse"></span>
+                <div id="wp-inc-caller-avatar" class="w-24 h-24 rounded-full bg-gradient-to-tr from-emerald-600 to-teal-500 text-white flex items-center justify-center text-3xl font-black shadow-lg relative z-10 border-4 border-slate-900">
+                    U
+                </div>
+            </div>
+
+            <div class="mt-2 mb-1">
+                <span id="wp-inc-call-type-badge" class="bg-emerald-500/20 text-emerald-400 text-[11px] font-bold px-3 py-1 rounded-full uppercase tracking-wider">Cuộc gọi thoại nội bộ</span>
+            </div>
+            <h3 id="wp-inc-caller-name" class="text-xl font-black text-white mt-1">Đồng Nghiệp</h3>
+            <p id="wp-inc-caller-sub" class="text-xs text-slate-400 mt-0.5">Phòng Ban</p>
+            <p class="text-xs text-emerald-400 font-medium mt-3 flex items-center gap-1.5 animate-pulse">
+                <i class="fas fa-phone-volume"></i> Đang đổ chuông gọi đến...
+            </p>
+
+            <!-- Nút thao tác: Từ chối & Bắt máy -->
+            <div class="flex items-center justify-center gap-8 mt-8 w-full">
+                <!-- Từ chối -->
+                <button type="button" onclick="window.modWorkplace.respondToCall('REJECT')" class="flex flex-col items-center gap-1.5 group cursor-pointer">
+                    <div class="w-14 h-14 rounded-full bg-rose-600 hover:bg-rose-700 text-white flex items-center justify-center text-xl shadow-lg transition transform group-hover:scale-110 active:scale-95">
+                        <i class="fas fa-phone-slash"></i>
+                    </div>
+                    <span class="text-xs font-bold text-slate-300 group-hover:text-white">Từ chối</span>
+                </button>
+
+                <!-- Bắt máy -->
+                <button type="button" onclick="window.modWorkplace.respondToCall('ACCEPT')" class="flex flex-col items-center gap-1.5 group cursor-pointer">
+                    <div class="w-14 h-14 rounded-full bg-emerald-500 hover:bg-emerald-600 text-white flex items-center justify-center text-xl shadow-lg transition transform group-hover:scale-110 active:scale-95 animate-bounce">
+                        <i class="fas fa-phone"></i>
+                    </div>
+                    <span class="text-xs font-bold text-emerald-400 group-hover:text-emerald-300">Bắt máy</span>
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ======================================================== -->
+<!-- FLOATING WIDGET: THANH ĐÀM THOẠI NỔI ĐA NHIỆM (WEBRTC)   -->
+<!-- ======================================================== -->
+<div id="wp-active-call-bar" class="hidden fixed bottom-6 right-6 z-50 bg-slate-900/95 text-white border border-slate-700/80 rounded-2xl shadow-2xl p-3 sm:p-4 backdrop-blur-xl transition-all duration-300 max-w-sm w-[92vw] sm:w-80">
+    <div class="flex items-center justify-between gap-3">
+        <div class="flex items-center gap-3 min-w-0">
+            <div id="wp-active-call-avatar" class="w-10 h-10 rounded-xl bg-gradient-to-tr from-emerald-600 to-teal-500 text-white flex items-center justify-center text-sm font-black shrink-0 relative">
+                U
+                <span id="wp-active-call-pulse" class="w-2.5 h-2.5 rounded-full bg-emerald-400 absolute -top-0.5 -right-0.5 animate-pulse"></span>
+            </div>
+            <div class="min-w-0">
+                <div class="flex items-center gap-1.5">
+                    <h4 id="wp-active-call-title" class="text-xs sm:text-sm font-bold truncate">Đang gọi thoại...</h4>
+                </div>
+                <div class="flex items-center gap-2 text-[11px] text-slate-400">
+                    <span id="wp-active-call-timer" class="font-mono font-bold text-emerald-400">00:00</span>
+                    <span>•</span>
+                    <span id="wp-active-call-status" class="text-slate-300">Đang đàm thoại</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Các nút điều khiển Micro và Gác máy -->
+        <div class="flex items-center gap-1.5 shrink-0">
+            <button id="wp-btn-toggle-mic" type="button" onclick="window.modWorkplace.toggleMic()" class="w-9 h-9 rounded-xl bg-slate-800 hover:bg-slate-700 text-white flex items-center justify-center text-sm transition cursor-pointer" title="Bật/Tắt Micro">
+                <i class="fas fa-microphone"></i>
+            </button>
+            <button type="button" onclick="window.modWorkplace.endCall()" class="w-9 h-9 rounded-xl bg-rose-600 hover:bg-rose-700 text-white flex items-center justify-center text-sm transition shadow-md cursor-pointer active:scale-95" title="Kết thúc cuộc gọi">
+                <i class="fas fa-phone-slash"></i>
+            </button>
+        </div>
+    </div>
+</div>
+
+<!-- ======================================================== -->
 <!-- JAVASCRIPT LOGIC PHÂN HỆ SUNGO WORKPLACE                -->
 <!-- ======================================================== -->
 <script>
@@ -732,6 +819,17 @@ window.modWorkplace = {
 
     // Chỉnh sửa tin nhắn (15 phút)
     editingMsgId: null,
+
+    // Trạng thái cuộc gọi thoại WebRTC (1-1 và gọi nhóm)
+    activeCall: null, // { callId, callType, partnerName, isCaller, status, recipientId, channelId }
+    incomingCall: null,
+    localStream: null,
+    peerConnections: {},
+    callTimerInterval: null,
+    callDurationSeconds: 0,
+    isMicMuted: false,
+    ringtoneOscillators: [],
+    ringtoneAudioCtx: null,
 
     // Trình phát âm thanh & Âm báo
     soundEnabled: true,
@@ -951,8 +1049,72 @@ window.modWorkplace = {
         };
         window.addEventListener('resize', this._onResize);
 
+        // Lắng nghe sự kiện SSE thời gian thực từ notifications.js
+        if (!this._realtimeListenersAttached) {
+            this._realtimeListenersAttached = true;
+            window.addEventListener('sungo:call-signal', (e) => {
+                if (e && e.detail) this.handleCallSignal(e.detail);
+            });
+            window.addEventListener('sungo:workplace-realtime-msg', (e) => {
+                if (e && e.detail) this.handleRealtimeWorkplaceMessage(e.detail);
+            });
+        }
+
         // Bắt đầu chu kỳ polling tin nhắn mới mỗi 3.5s
         this.startPolling();
+    },
+
+    // Định dạng thời gian tương đối phong cách Zalo ("Vài giây", "5 phút", "10:30", "Hôm qua")
+    formatRelativeTime: function(dateStr) {
+        if (!dateStr) return '';
+        const d = this.parseDate(dateStr);
+        if (isNaN(d.getTime())) return '';
+        const now = new Date();
+        const diffMs = now - d;
+        const diffSec = Math.floor(diffMs / 1000);
+        const diffMin = Math.floor(diffSec / 60);
+
+        if (diffSec < 60) return 'Vài giây';
+        if (diffMin < 60) return `${diffMin} phút`;
+
+        const isToday = d.toDateString() === now.toDateString();
+        const hoursStr = String(d.getHours()).padStart(2, '0');
+        const minsStr = String(d.getMinutes()).padStart(2, '0');
+        if (isToday) return `${hoursStr}:${minsStr}`;
+
+        const yesterday = new Date(now);
+        yesterday.setDate(now.getDate() - 1);
+        if (d.toDateString() === yesterday.toDateString()) return 'Hôm qua';
+
+        const dayStr = String(d.getDate()).padStart(2, '0');
+        const monthStr = String(d.getMonth() + 1).padStart(2, '0');
+        return `${dayStr}/${monthStr}`;
+    },
+
+    // Trích đoạn tin nhắn gần nhất kèm người gửi (Zalo Style)
+    formatSnippet: function(senderName, content, msgType) {
+        if (msgType === 'AUDIO') return '🎙️ [Tin nhắn thoại]';
+        if (msgType === 'CALL') return '📞 [Cuộc gọi thoại]';
+        if (msgType === 'ORDER_CARD') return '📦 [Chia sẻ đơn hàng]';
+        if (msgType === 'PRINT_SLIP') return '📑 [Phiếu in đơn hàng]';
+        if (!content || !content.trim()) return 'Bắt đầu trao đổi...';
+        const clean = content.replace(/\n/g, ' ').trim();
+        return clean.length > 28 ? (clean.substring(0, 28) + '...') : clean;
+    },
+
+    // Gửi tín hiệu đánh dấu đã đọc lên server
+    sendReadReceipt: async function(type, id, messageId = null) {
+        try {
+            await fetch('/api/workplace/read', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    conversation_type: type,
+                    target_id: id,
+                    message_id: messageId
+                })
+            });
+        } catch(e) {}
     },
 
     // 2. Tải danh sách kênh & danh bạ người dùng
@@ -970,7 +1132,7 @@ window.modWorkplace = {
         }
     },
 
-    // 3. Render danh sách bên cột trái (Sidebar)
+    // 3. Render danh sách bên cột trái (Sidebar - Chuẩn phong cách Zalo)
     renderSidebar: function(filterText = '') {
         const query = filterText.toLowerCase().trim();
 
@@ -981,21 +1143,34 @@ window.modWorkplace = {
             listPublicEl.innerHTML = publicChans.map(c => {
                 const isActive = this.activeType === 'CHANNEL' && this.activeId === c.id;
                 const isAnnounce = c.type === 'ANNOUNCEMENT';
-                const memberText = c.member_count > 0 ? `${c.member_count} tv` : 'Tất cả';
+                const unreadCount = parseInt(c.unread_count, 10) || 0;
+                const timeStr = this.formatRelativeTime(c.last_activity);
+                const snippet = this.formatSnippet(c.last_sender_name, c.last_message, c.last_message_type);
+
                 return `
-                    <div class="group/item flex items-center justify-between rounded-xl px-2 py-1.5 transition ${isActive ? 'bg-amber-50 text-amber-800 font-black border border-amber-200 shadow-2xs' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'}">
-                        <button onclick="window.modWorkplace.selectChannel(${c.id})" class="flex-1 text-left flex items-center gap-2 truncate py-1">
-                            <span class="${isAnnounce ? 'text-amber-500' : 'text-slate-400'}"><i class="fas ${c.icon || 'fa-hashtag'} text-xs"></i></span>
-                            <span class="truncate text-xs font-bold">${c.name}</span>
-                        </button>
-                        <div class="flex items-center gap-1 shrink-0">
-                            <span class="text-[10px] px-1.5 py-0.5 rounded-full font-bold ${c.member_count > 0 ? 'bg-amber-100 text-amber-800' : 'bg-slate-100 text-slate-400'}">${memberText}</span>
-                            ${this.isAdmin ? `
-                                <button onclick="event.stopPropagation(); window.modWorkplace.openManageMembersModal(${c.id})" class="opacity-0 group-hover/item:opacity-100 p-1 text-slate-400 hover:text-amber-600 hover:bg-white rounded-md transition" title="Quản lý thêm/bớt thành viên kênh ${c.name}">
-                                    <i class="fas fa-user-cog text-[11px]"></i>
-                                </button>
-                            ` : ''}
+                    <div class="group/item flex items-center justify-between rounded-xl px-2.5 py-2 transition mb-1 cursor-pointer ${isActive ? 'bg-amber-50 text-amber-900 border border-amber-200 shadow-2xs' : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900'}">
+                        <div onclick="window.modWorkplace.selectChannel(${c.id})" class="flex-1 min-w-0 flex items-center gap-2.5">
+                            <div class="w-9 h-9 rounded-xl ${isAnnounce ? 'bg-amber-100 text-amber-600' : 'bg-slate-100 text-slate-600'} flex items-center justify-center text-sm shrink-0 font-bold">
+                                <i class="fas ${c.icon || (isAnnounce ? 'fa-bullhorn' : 'fa-hashtag')}"></i>
+                            </div>
+                            <div class="flex-1 min-w-0">
+                                <div class="flex items-center justify-between gap-1 w-full">
+                                    <span class="truncate text-xs ${unreadCount > 0 ? 'font-black text-slate-900' : 'font-bold text-slate-700'}">${c.name}</span>
+                                    <span class="text-[10px] text-slate-400 shrink-0 font-normal">${timeStr}</span>
+                                </div>
+                                <div class="flex items-center justify-between gap-1 w-full mt-0.5">
+                                    <div class="truncate text-[11px] ${unreadCount > 0 ? 'font-semibold text-slate-900' : 'text-slate-400 font-normal'}">
+                                        ${c.last_sender_name ? `<span class="text-slate-600 font-medium">${c.last_sender_name}: </span>` : ''}${snippet}
+                                    </div>
+                                    ${unreadCount > 0 ? `<span class="shrink-0 bg-red-500 text-white font-black text-[10px] px-1.5 py-0.2 rounded-full min-w-[18px] text-center shadow-xs">${unreadCount > 99 ? '99+' : unreadCount}</span>` : ''}
+                                </div>
+                            </div>
                         </div>
+                        ${this.isAdmin ? `
+                            <button onclick="event.stopPropagation(); window.modWorkplace.openManageMembersModal(${c.id})" class="opacity-0 group-hover/item:opacity-100 p-1.5 ml-1 text-slate-400 hover:text-amber-600 hover:bg-white rounded-lg transition shrink-0" title="Quản lý thành viên ${c.name}">
+                                <i class="fas fa-user-cog text-[11px]"></i>
+                            </button>
+                        ` : ''}
                     </div>
                 `;
             }).join('');
@@ -1010,28 +1185,41 @@ window.modWorkplace = {
             } else {
                 listGroupsEl.innerHTML = groupChans.map(c => {
                     const isActive = this.activeType === 'CHANNEL' && this.activeId === c.id;
-                    const memberText = c.member_count > 0 ? `${c.member_count} tv` : 'Tất cả';
+                    const unreadCount = parseInt(c.unread_count, 10) || 0;
+                    const timeStr = this.formatRelativeTime(c.last_activity);
+                    const snippet = this.formatSnippet(c.last_sender_name, c.last_message, c.last_message_type);
+
                     return `
-                        <div class="group/item flex items-center justify-between rounded-xl px-2 py-1.5 transition ${isActive ? 'bg-amber-50 text-amber-800 font-black border border-amber-200 shadow-2xs' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'}">
-                            <button onclick="window.modWorkplace.selectChannel(${c.id})" class="flex-1 text-left flex items-center gap-2 truncate py-1">
-                                <span class="text-orange-500"><i class="fas ${c.icon || 'fa-handshake'} text-xs"></i></span>
-                                <span class="truncate text-xs font-bold">${c.name}</span>
-                            </button>
-                            <div class="flex items-center gap-1 shrink-0">
-                                <span class="bg-amber-100 text-amber-800 text-[10px] px-1.5 py-0.5 rounded-full font-bold">${memberText}</span>
-                                ${this.isAdmin ? `
-                                    <button onclick="event.stopPropagation(); window.modWorkplace.openManageMembersModal(${c.id})" class="opacity-0 group-hover/item:opacity-100 p-1 text-slate-400 hover:text-amber-600 hover:bg-white rounded-md transition" title="Quản lý thành viên nhóm ${c.name}">
-                                        <i class="fas fa-user-cog text-[11px]"></i>
-                                    </button>
-                                ` : ''}
+                        <div class="group/item flex items-center justify-between rounded-xl px-2.5 py-2 transition mb-1 cursor-pointer ${isActive ? 'bg-amber-50 text-amber-900 border border-amber-200 shadow-2xs' : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900'}">
+                            <div onclick="window.modWorkplace.selectChannel(${c.id})" class="flex-1 min-w-0 flex items-center gap-2.5">
+                                <div class="w-9 h-9 rounded-xl bg-orange-100 text-orange-600 flex items-center justify-center text-sm shrink-0 font-bold">
+                                    <i class="fas ${c.icon || 'fa-handshake'}"></i>
+                                </div>
+                                <div class="flex-1 min-w-0">
+                                    <div class="flex items-center justify-between gap-1 w-full">
+                                        <span class="truncate text-xs ${unreadCount > 0 ? 'font-black text-slate-900' : 'font-bold text-slate-700'}">${c.name}</span>
+                                        <span class="text-[10px] text-slate-400 shrink-0 font-normal">${timeStr}</span>
+                                    </div>
+                                    <div class="flex items-center justify-between gap-1 w-full mt-0.5">
+                                        <div class="truncate text-[11px] ${unreadCount > 0 ? 'font-semibold text-slate-900' : 'text-slate-400 font-normal'}">
+                                            ${c.last_sender_name ? `<span class="text-slate-600 font-medium">${c.last_sender_name}: </span>` : ''}${snippet}
+                                        </div>
+                                        ${unreadCount > 0 ? `<span class="shrink-0 bg-red-500 text-white font-black text-[10px] px-1.5 py-0.2 rounded-full min-w-[18px] text-center shadow-xs">${unreadCount > 99 ? '99+' : unreadCount}</span>` : ''}
+                                    </div>
+                                </div>
                             </div>
+                            ${this.isAdmin ? `
+                                <button onclick="event.stopPropagation(); window.modWorkplace.openManageMembersModal(${c.id})" class="opacity-0 group-hover/item:opacity-100 p-1.5 ml-1 text-slate-400 hover:text-amber-600 hover:bg-white rounded-lg transition shrink-0" title="Quản lý thành viên ${c.name}">
+                                    <i class="fas fa-user-cog text-[11px]"></i>
+                                </button>
+                            ` : ''}
                         </div>
                     `;
                 }).join('');
             }
         }
 
-        // 3. Nhắn tin riêng 1-1
+        // 3. Nhắn tin riêng 1-1 (Zalo Style)
         const directUsers = this.directUsers.filter(u => !query || u.full_name.toLowerCase().includes(query) || (u.position && u.position.toLowerCase().includes(query)));
         const listDirectEl = document.getElementById('wp-list-direct');
         const countDirectEl = document.getElementById('wp-count-direct');
@@ -1041,17 +1229,31 @@ window.modWorkplace = {
             listDirectEl.innerHTML = directUsers.map(u => {
                 const isActive = this.activeType === 'DIRECT' && this.activeId === u.id;
                 const initials = (u.full_name || u.username || 'U').substring(0, 2).toUpperCase();
+                const unreadCount = parseInt(u.unread_count, 10) || 0;
+                const timeStr = this.formatRelativeTime(u.last_activity);
+                const snippet = this.formatSnippet(u.last_sender_name, u.last_message, u.last_message_type);
+
                 return `
-                    <button onclick="window.modWorkplace.selectDirectUser(${u.id})" class="w-full text-left px-3 py-2 rounded-xl text-xs font-bold flex items-center gap-2.5 transition ${isActive ? 'bg-amber-50 text-amber-700 font-black border border-amber-200' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'}">
-                        <div class="w-7 h-7 rounded-lg bg-gradient-to-tr from-slate-700 to-slate-800 text-white flex items-center justify-center text-[10px] font-black shrink-0 relative">
-                            ${initials}
-                            <span class="w-2 h-2 rounded-full bg-emerald-500 border-2 border-white absolute -bottom-0.5 -right-0.5"></span>
+                    <div class="group/item flex items-center justify-between rounded-xl px-2.5 py-2 transition mb-1 cursor-pointer ${isActive ? 'bg-amber-50 text-amber-900 border border-amber-200 shadow-2xs' : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900'}">
+                        <div onclick="window.modWorkplace.selectDirectUser(${u.id})" class="flex-1 min-w-0 flex items-center gap-2.5">
+                            <div class="w-9 h-9 rounded-xl bg-gradient-to-tr from-slate-700 to-slate-800 text-white flex items-center justify-center text-xs font-black shrink-0 relative">
+                                ${initials}
+                                <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 border-2 border-white absolute -bottom-0.5 -right-0.5"></span>
+                            </div>
+                            <div class="flex-1 min-w-0">
+                                <div class="flex items-center justify-between gap-1 w-full">
+                                    <span class="truncate text-xs ${unreadCount > 0 ? 'font-black text-slate-900' : 'font-bold text-slate-700'}">${u.full_name || u.username}</span>
+                                    <span class="text-[10px] text-slate-400 shrink-0 font-normal">${timeStr}</span>
+                                </div>
+                                <div class="flex items-center justify-between gap-1 w-full mt-0.5">
+                                    <div class="truncate text-[11px] ${unreadCount > 0 ? 'font-semibold text-slate-900' : 'text-slate-400 font-normal'}">
+                                        ${u.last_message ? `${u.last_sender_name ? `<span class="text-slate-600 font-medium">${u.last_sender_name}: </span>` : ''}${snippet}` : (u.position || u.role)}
+                                    </div>
+                                    ${unreadCount > 0 ? `<span class="shrink-0 bg-red-500 text-white font-black text-[10px] px-1.5 py-0.2 rounded-full min-w-[18px] text-center shadow-xs">${unreadCount > 99 ? '99+' : unreadCount}</span>` : ''}
+                                </div>
+                            </div>
                         </div>
-                        <div class="flex-1 truncate">
-                            <div class="truncate text-slate-800 font-bold">${u.full_name || u.username}</div>
-                            <div class="text-[10px] text-slate-400 font-normal truncate">${u.position || u.role}</div>
-                        </div>
-                    </button>
+                    </div>
                 `;
             }).join('');
         }
@@ -1092,6 +1294,20 @@ window.modWorkplace = {
         const iconEl = document.getElementById('wp-header-icon');
         iconEl.innerHTML = `<i class="fas ${this.activeChannel.icon || 'fa-hashtag'}"></i>`;
 
+        // Cập nhật nút gọi trên Header
+        const btnCall = document.getElementById('wp-btn-call');
+        const btnCallText = document.getElementById('wp-btn-call-text');
+        const btnCallIcon = document.getElementById('wp-btn-call-icon');
+        if (btnCall) {
+            if (this.activeChannel.type === 'ANNOUNCEMENT') {
+                btnCall.classList.add('hidden');
+            } else {
+                btnCall.classList.remove('hidden');
+                if (btnCallText) btnCallText.innerText = 'Gọi Nhóm';
+                if (btnCallIcon) btnCallIcon.className = 'fas fa-users text-xs';
+            }
+        }
+
         // Luôn hiển thị nút quản lý thành viên cho Admin trên MỌI KÊNH
         const btnManage = document.getElementById('wp-btn-manage-members');
         if (btnManage) {
@@ -1120,6 +1336,12 @@ window.modWorkplace = {
         this.isLoadingOlder = false;
         this.newMessagesSinceScrolledUp = 0;
         this.updateScrollBottomButton(false);
+
+        // Tự động xóa badge chưa đọc nếu có
+        if (this.activeChannel.unread_count > 0) {
+            this.activeChannel.unread_count = 0;
+            this.sendReadReceipt('CHANNEL', channelId);
+        }
 
         this.renderSidebar();
         
@@ -1152,6 +1374,16 @@ window.modWorkplace = {
         const initials = (this.activeUser.full_name || 'U').substring(0, 2).toUpperCase();
         iconEl.innerHTML = `<span class="text-xs font-black">${initials}</span>`;
 
+        // Cập nhật nút gọi trên Header
+        const btnCall = document.getElementById('wp-btn-call');
+        const btnCallText = document.getElementById('wp-btn-call-text');
+        const btnCallIcon = document.getElementById('wp-btn-call-icon');
+        if (btnCall) {
+            btnCall.classList.remove('hidden');
+            if (btnCallText) btnCallText.innerText = 'Gọi Thoại';
+            if (btnCallIcon) btnCallIcon.className = 'fas fa-phone-alt text-xs';
+        }
+
         const btnManage = document.getElementById('wp-btn-manage-members');
         if (btnManage) btnManage.classList.add('hidden');
 
@@ -1170,6 +1402,12 @@ window.modWorkplace = {
         this.newMessagesSinceScrolledUp = 0;
         this.updateScrollBottomButton(false);
 
+        // Tự động xóa badge chưa đọc nếu có
+        if (this.activeUser.unread_count > 0) {
+            this.activeUser.unread_count = 0;
+            this.sendReadReceipt('DIRECT', userId);
+        }
+
         this.renderSidebar();
 
         // Tự động chuyển sang màn hình chat trên thiết bị di động
@@ -1178,6 +1416,599 @@ window.modWorkplace = {
         }
 
         await this.loadMessages(true);
+    },
+
+    // ========================================================
+    // WEBRTC NATIVE VOICE CALLING ENGINE (1-1 & GROUP CALLS)
+    // ========================================================
+    getAudioCtx: function() {
+        if (!this.ringtoneAudioCtx) {
+            const AudioCtxClass = window.AudioContext || window.webkitAudioContext;
+            if (AudioCtxClass) this.ringtoneAudioCtx = new AudioCtxClass();
+        }
+        if (this.ringtoneAudioCtx && this.ringtoneAudioCtx.state === 'suspended') {
+            this.ringtoneAudioCtx.resume().catch(() => {});
+        }
+        return this.ringtoneAudioCtx;
+    },
+
+    startOutgoingRing: function() {
+        this.stopRingtone();
+        const ctx = this.getAudioCtx();
+        if (!ctx) return;
+
+        const playBeep = () => {
+            if (!this.activeCall || this.activeCall.status !== 'RINGING') return;
+            try {
+                const osc1 = ctx.createOscillator();
+                const osc2 = ctx.createOscillator();
+                const gain = ctx.createGain();
+
+                osc1.type = 'sine';
+                osc2.type = 'sine';
+                osc1.frequency.setValueAtTime(440, ctx.currentTime);
+                osc2.frequency.setValueAtTime(480, ctx.currentTime);
+
+                gain.gain.setValueAtTime(0.06, ctx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 1.2);
+
+                osc1.connect(gain);
+                osc2.connect(gain);
+                gain.connect(ctx.destination);
+
+                osc1.start();
+                osc2.start();
+                osc1.stop(ctx.currentTime + 1.2);
+                osc2.stop(ctx.currentTime + 1.2);
+
+                this.ringtoneOscillators.push(osc1, osc2);
+            } catch(e) {}
+        };
+
+        playBeep();
+        this._outgoingRingTimer = setInterval(playBeep, 3000);
+    },
+
+    startIncomingRing: function() {
+        this.stopRingtone();
+        const ctx = this.getAudioCtx();
+        if (!ctx) return;
+
+        const playRingPattern = () => {
+            if (!this.incomingCall) return;
+            try {
+                const notes = [523.25, 659.25, 783.99, 1046.50];
+                notes.forEach((freq, idx) => {
+                    const osc = ctx.createOscillator();
+                    const gain = ctx.createGain();
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(freq, ctx.currentTime + idx * 0.12);
+                    gain.gain.setValueAtTime(0.10, ctx.currentTime + idx * 0.12);
+                    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + idx * 0.12 + 0.25);
+                    osc.connect(gain);
+                    gain.connect(ctx.destination);
+                    osc.start(ctx.currentTime + idx * 0.12);
+                    osc.stop(ctx.currentTime + idx * 0.12 + 0.25);
+                    this.ringtoneOscillators.push(osc);
+                });
+            } catch(e) {}
+        };
+
+        playRingPattern();
+        this._incomingRingTimer = setInterval(playRingPattern, 2500);
+    },
+
+    stopRingtone: function() {
+        if (this._outgoingRingTimer) {
+            clearInterval(this._outgoingRingTimer);
+            this._outgoingRingTimer = null;
+        }
+        if (this._incomingRingTimer) {
+            clearInterval(this._incomingRingTimer);
+            this._incomingRingTimer = null;
+        }
+        this.ringtoneOscillators.forEach(osc => {
+            try { osc.stop(); osc.disconnect(); } catch(e) {}
+        });
+        this.ringtoneOscillators = [];
+    },
+
+    getIceServers: function() {
+        return [
+            { urls: 'stun:stun.l.google.com:19302' },
+            { urls: 'stun:stun1.l.google.com:19302' },
+            { urls: 'stun:stun2.l.google.com:19302' }
+        ];
+    },
+
+    // Bắt đầu cuộc gọi thoại (1-1 hoặc Gọi nhóm)
+    initiateCall: async function() {
+        if (this.activeCall) {
+            alert('Bạn đang có một cuộc gọi đang diễn ra!');
+            return;
+        }
+
+        try {
+            this.localStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        } catch (micErr) {
+            console.error('Lỗi cấp quyền Micro:', micErr);
+            alert('Vui lòng cấp quyền truy cập Microphone cho trình duyệt để thực hiện cuộc gọi thoại!');
+            return;
+        }
+
+        const isDirect = this.activeType === 'DIRECT';
+        const partnerName = isDirect ? (this.activeUser ? (this.activeUser.full_name || this.activeUser.username) : 'Đồng nghiệp') : (this.activeChannel ? this.activeChannel.name : 'Nhóm');
+        const partnerRole = isDirect ? (this.activeUser ? (this.activeUser.position || this.activeUser.role) : '') : 'Kênh nhóm';
+
+        const bodyData = isDirect
+            ? { call_type: 'DIRECT', recipient_id: this.activeId }
+            : { call_type: 'GROUP', channel_id: this.activeId };
+
+        try {
+            const res = await fetch('/api/workplace/calls/initiate', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(bodyData)
+            });
+            const json = await res.json();
+            if (!json.success) {
+                alert('Không thể khởi tạo cuộc gọi: ' + (json.error || 'Lỗi không xác định'));
+                if (this.localStream) {
+                    this.localStream.getTracks().forEach(t => t.stop());
+                    this.localStream = null;
+                }
+                return;
+            }
+
+            const callId = json.call_id;
+            this.activeCall = {
+                callId,
+                callType: isDirect ? 'DIRECT' : 'GROUP',
+                partnerName,
+                partnerRole,
+                isCaller: true,
+                status: 'RINGING',
+                recipientId: isDirect ? this.activeId : null,
+                channelId: !isDirect ? this.activeId : null
+            };
+
+            this.showActiveCallBar('Đang đổ chuông...');
+            this.startOutgoingRing();
+
+            // Thiết lập RTCPeerConnection cho phía người gọi (Caller)
+            const pc = new RTCPeerConnection({ iceServers: this.getIceServers() });
+            this.peerConnections[callId] = pc;
+
+            this.localStream.getTracks().forEach(track => pc.addTrack(track, this.localStream));
+
+            pc.onicecandidate = (event) => {
+                if (event.candidate) {
+                    fetch('/api/workplace/calls/signal', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            call_id: callId,
+                            recipient_id: isDirect ? this.activeId : null,
+                            channel_id: !isDirect ? this.activeId : null,
+                            signal: { candidate: event.candidate }
+                        })
+                    }).catch(() => {});
+                }
+            };
+
+            pc.ontrack = (event) => {
+                if (event.streams && event.streams[0]) {
+                    this.attachRemoteAudio(event.streams[0]);
+                }
+            };
+
+            const offer = await pc.createOffer();
+            await pc.setLocalDescription(offer);
+
+            await fetch('/api/workplace/calls/signal', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    call_id: callId,
+                    recipient_id: isDirect ? this.activeId : null,
+                    channel_id: !isDirect ? this.activeId : null,
+                    signal: { type: 'OFFER', sdp: offer }
+                })
+            });
+
+        } catch(err) {
+            console.error('Lỗi initiateCall:', err);
+            this.cleanupCall('Lỗi kết nối cuộc gọi');
+        }
+    },
+
+    // Xử lý tín hiệu cuộc gọi từ SSE
+    handleCallSignal: async function(signal) {
+        if (!signal) return;
+
+        // 1. Cuộc gọi đến
+        if (signal.signal_type === 'INCOMING_CALL') {
+            if (this.activeCall) {
+                fetch('/api/workplace/calls/respond', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ call_id: signal.call_id, action: 'BUSY', caller_id: signal.caller.id })
+                }).catch(() => {});
+                return;
+            }
+
+            this.incomingCall = signal;
+            this.startIncomingRing();
+
+            const modal = document.getElementById('wp-incoming-call-modal');
+            const nameEl = document.getElementById('wp-inc-caller-name');
+            const subEl = document.getElementById('wp-inc-caller-sub');
+            const avatarEl = document.getElementById('wp-inc-caller-avatar');
+            const badgeEl = document.getElementById('wp-inc-call-type-badge');
+
+            if (nameEl) nameEl.innerText = signal.caller.full_name || signal.caller.username;
+            if (subEl) subEl.innerText = signal.channel_name ? `Nhóm: ${signal.channel_name}` : (signal.caller.role || 'Đồng nghiệp');
+            if (avatarEl) {
+                const initials = (signal.caller.full_name || signal.caller.username || 'U').substring(0, 2).toUpperCase();
+                avatarEl.innerText = initials;
+            }
+            if (badgeEl) {
+                badgeEl.innerText = signal.call_type === 'GROUP' ? `Cuộc gọi nhóm [${signal.channel_name || 'Phòng ban'}]` : 'Cuộc gọi thoại 1-1';
+            }
+
+            if (modal) modal.classList.remove('hidden');
+        }
+
+        // 2. Phản hồi cuộc gọi (ACCEPT, REJECT, BUSY)
+        else if (signal.signal_type === 'CALL_RESPONDED') {
+            if (!this.activeCall || this.activeCall.callId !== signal.call_id) return;
+
+            if (signal.action === 'REJECT') {
+                this.stopRingtone();
+                this.cleanupCall('Cuộc gọi bị từ chối');
+            } else if (signal.action === 'BUSY') {
+                this.stopRingtone();
+                this.cleanupCall('Người nhận đang bận cuộc gọi khác');
+            } else if (signal.action === 'ACCEPT') {
+                this.stopRingtone();
+                this.activeCall.status = 'CONNECTED';
+                this.startCallTimer();
+                const statusEl = document.getElementById('wp-active-call-status');
+                if (statusEl) statusEl.innerText = 'Đang đàm thoại';
+            }
+        }
+
+        // 3. Trao đổi tín hiệu WebRTC (Offer, Answer, ICE Candidate)
+        else if (signal.signal_type === 'WEBRTC_SIGNAL') {
+            const callId = signal.call_id;
+            const sigData = signal.signal;
+            if (!sigData) return;
+
+            if (sigData.type === 'OFFER') {
+                this._pendingOffer = sigData.sdp;
+            } else if (sigData.type === 'ANSWER') {
+                const pc = this.peerConnections[callId];
+                if (pc) {
+                    try {
+                        await pc.setRemoteDescription(new RTCSessionDescription(sigData.sdp));
+                    } catch(e) {
+                        console.warn('Lỗi setRemoteDescription ANSWER:', e);
+                    }
+                }
+            } else if (sigData.candidate) {
+                const pc = this.peerConnections[callId];
+                if (pc) {
+                    try {
+                        await pc.addIceCandidate(new RTCIceCandidate(sigData.candidate));
+                    } catch(e) {}
+                } else {
+                    if (!this._pendingCandidates) this._pendingCandidates = [];
+                    this._pendingCandidates.push(sigData.candidate);
+                }
+            }
+        }
+
+        // 4. Kết thúc cuộc gọi
+        else if (signal.signal_type === 'CALL_ENDED') {
+            if (this.activeCall && this.activeCall.callId === signal.call_id) {
+                this.cleanupCall('Cuộc gọi đã kết thúc');
+            }
+            if (this.incomingCall && this.incomingCall.call_id === signal.call_id) {
+                this.stopRingtone();
+                const modal = document.getElementById('wp-incoming-call-modal');
+                if (modal) modal.classList.add('hidden');
+                this.incomingCall = null;
+            }
+        }
+    },
+
+    // Phản hồi cuộc gọi đến (Chấp nhận hoặc Từ chối)
+    respondToCall: async function(action) {
+        if (!this.incomingCall) return;
+        const call = this.incomingCall;
+        const modal = document.getElementById('wp-incoming-call-modal');
+        if (modal) modal.classList.add('hidden');
+        this.stopRingtone();
+
+        if (action === 'REJECT') {
+            fetch('/api/workplace/calls/respond', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ call_id: call.call_id, action: 'REJECT', caller_id: call.caller.id })
+            }).catch(() => {});
+            this.incomingCall = null;
+            return;
+        }
+
+        // Chấp nhận cuộc gọi (ACCEPT)
+        try {
+            this.localStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        } catch (e) {
+            alert('Không thể truy cập Microphone! Cuộc gọi bị hủy.');
+            fetch('/api/workplace/calls/respond', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ call_id: call.call_id, action: 'REJECT', caller_id: call.caller.id })
+            }).catch(() => {});
+            this.incomingCall = null;
+            return;
+        }
+
+        const callId = call.call_id;
+        const isDirect = call.call_type === 'DIRECT';
+        this.activeCall = {
+            callId,
+            callType: call.call_type,
+            partnerName: call.caller.full_name || call.caller.username,
+            partnerRole: call.channel_name || call.caller.role,
+            isCaller: false,
+            status: 'CONNECTED',
+            recipientId: call.caller.id,
+            channelId: call.channel_id
+        };
+
+        this.showActiveCallBar('Đang đàm thoại');
+        this.startCallTimer();
+
+        await fetch('/api/workplace/calls/respond', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ call_id: callId, action: 'ACCEPT', caller_id: call.caller.id })
+        });
+
+        // Thiết lập RTCPeerConnection cho Callee
+        const pc = new RTCPeerConnection({ iceServers: this.getIceServers() });
+        this.peerConnections[callId] = pc;
+
+        this.localStream.getTracks().forEach(track => pc.addTrack(track, this.localStream));
+
+        pc.onicecandidate = (event) => {
+            if (event.candidate) {
+                fetch('/api/workplace/calls/signal', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        call_id: callId,
+                        recipient_id: isDirect ? call.caller.id : null,
+                        channel_id: call.channel_id || null,
+                        signal: { candidate: event.candidate }
+                    })
+                }).catch(() => {});
+            }
+        };
+
+        pc.ontrack = (event) => {
+            if (event.streams && event.streams[0]) {
+                this.attachRemoteAudio(event.streams[0]);
+            }
+        };
+
+        if (this._pendingOffer) {
+            await pc.setRemoteDescription(new RTCSessionDescription(this._pendingOffer));
+            const answer = await pc.createAnswer();
+            await pc.setLocalDescription(answer);
+
+            await fetch('/api/workplace/calls/signal', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    call_id: callId,
+                    recipient_id: isDirect ? call.caller.id : null,
+                    channel_id: call.channel_id || null,
+                    signal: { type: 'ANSWER', sdp: answer }
+                })
+            });
+
+            if (this._pendingCandidates && this._pendingCandidates.length > 0) {
+                for (const c of this._pendingCandidates) {
+                    try { await pc.addIceCandidate(new RTCIceCandidate(c)); } catch(e) {}
+                }
+                this._pendingCandidates = [];
+            }
+            this._pendingOffer = null;
+        }
+
+        this.incomingCall = null;
+    },
+
+    // Gắn thẻ phát âm thanh từ người đàm thoại
+    attachRemoteAudio: function(stream) {
+        let audioEl = document.getElementById('wp-remote-audio-el');
+        if (!audioEl) {
+            audioEl = document.createElement('audio');
+            audioEl.id = 'wp-remote-audio-el';
+            audioEl.autoplay = true;
+            document.body.appendChild(audioEl);
+        }
+        audioEl.srcObject = stream;
+        audioEl.play().catch(() => {});
+    },
+
+    // Bật / Tắt Microphone của bản thân
+    toggleMic: function() {
+        if (!this.localStream) return;
+        this.isMicMuted = !this.isMicMuted;
+        this.localStream.getAudioTracks().forEach(track => {
+            track.enabled = !this.isMicMuted;
+        });
+
+        const btn = document.getElementById('wp-btn-toggle-mic');
+        if (btn) {
+            if (this.isMicMuted) {
+                btn.className = 'w-9 h-9 rounded-xl bg-rose-600 hover:bg-rose-700 text-white flex items-center justify-center text-sm transition cursor-pointer';
+                btn.innerHTML = '<i class="fas fa-microphone-slash"></i>';
+                btn.title = 'Bật Micro';
+            } else {
+                btn.className = 'w-9 h-9 rounded-xl bg-slate-800 hover:bg-slate-700 text-white flex items-center justify-center text-sm transition cursor-pointer';
+                btn.innerHTML = '<i class="fas fa-microphone"></i>';
+                btn.title = 'Tắt Micro';
+            }
+        }
+    },
+
+    // Hiển thị thanh đàm thoại nổi đa nhiệm
+    showActiveCallBar: function(statusText) {
+        const bar = document.getElementById('wp-active-call-bar');
+        const titleEl = document.getElementById('wp-active-call-title');
+        const statusEl = document.getElementById('wp-active-call-status');
+        const avatarEl = document.getElementById('wp-active-call-avatar');
+        const timerEl = document.getElementById('wp-active-call-timer');
+
+        if (titleEl && this.activeCall) titleEl.innerText = this.activeCall.partnerName;
+        if (statusEl) statusEl.innerText = statusText || 'Đang kết nối...';
+        if (avatarEl && this.activeCall) {
+            const initials = (this.activeCall.partnerName || 'U').substring(0, 2).toUpperCase();
+            avatarEl.innerText = initials;
+        }
+        if (timerEl) timerEl.innerText = '00:00';
+
+        if (bar) bar.classList.remove('hidden');
+    },
+
+    // Đồng hồ đếm thời gian cuộc gọi
+    startCallTimer: function() {
+        this.stopCallTimer();
+        this.callDurationSeconds = 0;
+        const timerEl = document.getElementById('wp-active-call-timer');
+
+        this.callTimerInterval = setInterval(() => {
+            this.callDurationSeconds++;
+            const mins = Math.floor(this.callDurationSeconds / 60);
+            const secs = this.callDurationSeconds % 60;
+            const timeStr = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+            if (timerEl) timerEl.innerText = timeStr;
+        }, 1000);
+    },
+
+    stopCallTimer: function() {
+        if (this.callTimerInterval) {
+            clearInterval(this.callTimerInterval);
+            this.callTimerInterval = null;
+        }
+    },
+
+    // Kết thúc cuộc gọi
+    endCall: async function() {
+        if (!this.activeCall) return;
+        const callId = this.activeCall.callId;
+        const duration = this.callDurationSeconds;
+        const recipientId = this.activeCall.recipientId;
+        const channelId = this.activeCall.channelId;
+
+        this.cleanupCall('Cuộc gọi đã kết thúc');
+
+        try {
+            await fetch('/api/workplace/calls/end', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    call_id: callId,
+                    duration_seconds: duration,
+                    recipient_id: recipientId,
+                    channel_id: channelId
+                })
+            });
+            this.loadMessages(false);
+        } catch(e) {}
+    },
+
+    // Thu dọn trạng thái và dừng luồng
+    cleanupCall: function(statusText) {
+        this.stopRingtone();
+        this.stopCallTimer();
+
+        if (statusText) {
+            const statusEl = document.getElementById('wp-active-call-status');
+            if (statusEl) statusEl.innerText = statusText;
+        }
+
+        setTimeout(() => {
+            const bar = document.getElementById('wp-active-call-bar');
+            if (bar) bar.classList.add('hidden');
+        }, 1500);
+
+        if (this.localStream) {
+            this.localStream.getTracks().forEach(t => t.stop());
+            this.localStream = null;
+        }
+
+        for (const [id, pc] of Object.entries(this.peerConnections)) {
+            try { pc.close(); } catch(e) {}
+        }
+        this.peerConnections = {};
+
+        const remoteAudio = document.getElementById('wp-remote-audio-el');
+        if (remoteAudio) {
+            try { remoteAudio.srcObject = null; remoteAudio.remove(); } catch(e) {}
+        }
+
+        this.activeCall = null;
+        this.isMicMuted = false;
+        this._pendingOffer = null;
+        this._pendingCandidates = [];
+    },
+
+    // Xử lý khi có tin nhắn mới thời gian thực từ SSE
+    handleRealtimeWorkplaceMessage: function(wpMsg) {
+        if (!wpMsg || !wpMsg.message) return;
+        const msg = wpMsg.message;
+        const chanId = wpMsg.channel_id;
+        const dmId = wpMsg.direct_user_id;
+        const senderId = wpMsg.sender_id;
+
+        const isCurrentChan = this.activeType === 'CHANNEL' && this.activeId === chanId;
+        const isCurrentDm = this.activeType === 'DIRECT' && (this.activeId === senderId || (this.currentUser && this.activeId === dmId && senderId === this.currentUser.id));
+
+        if (isCurrentChan || isCurrentDm) {
+            const exists = this.messages.some(m => m.id === msg.id);
+            if (!exists) {
+                this.messages.push(msg);
+                this.renderMessages();
+                this.scrollToBottom();
+            }
+            this.sendReadReceipt(this.activeType, this.activeId, msg.id);
+        } else {
+            // Tăng số lượng tin chưa đọc phong cách Zalo
+            if (chanId) {
+                const chan = this.channels.find(c => c.id === chanId);
+                if (chan) {
+                    chan.unread_count = (chan.unread_count || 0) + 1;
+                    chan.last_message = msg.content;
+                    chan.last_sender_name = msg.sender_name;
+                    chan.last_activity = msg.created_at;
+                    this.renderSidebar();
+                }
+            } else if (senderId) {
+                const user = this.directUsers.find(u => u.id === senderId);
+                if (user) {
+                    user.unread_count = (user.unread_count || 0) + 1;
+                    user.last_message = msg.content;
+                    user.last_sender_name = msg.sender_name;
+                    user.last_activity = msg.created_at;
+                    this.renderSidebar();
+                }
+            }
+        }
     },
 
     // 6. Tải danh sách tin nhắn (hỗ trợ kiểm tra delta & chống giật khi vuốt xem lịch sử)
@@ -1579,6 +2410,24 @@ window.modWorkplace = {
                 `;
             }
 
+            // Kiểm tra tin nhắn Nhật ký cuộc gọi thoại (CALL)
+            let callRecordHtml = '';
+            const isCallMessage = msg.message_type === 'CALL';
+            if (isCallMessage) {
+                const isMissed = msg.content.includes('nhỡ');
+                callRecordHtml = `
+                    <div class="my-1 p-2.5 rounded-xl flex items-center gap-2.5 ${isMissed ? 'bg-rose-50 text-rose-800 border border-rose-200' : (isMe ? 'bg-amber-600/40 text-white' : 'bg-emerald-50 text-emerald-800 border border-emerald-200')}">
+                        <div class="w-8 h-8 rounded-full ${isMissed ? 'bg-rose-500 text-white' : (isMe ? 'bg-white text-amber-600' : 'bg-emerald-500 text-white')} flex items-center justify-center text-xs shrink-0 shadow-xs">
+                            <i class="fas ${isMissed ? 'fa-phone-slash' : 'fa-phone-alt'}"></i>
+                        </div>
+                        <div class="min-w-0 text-left">
+                            <div class="font-bold text-xs leading-snug">${msg.content}</div>
+                            <div class="text-[10px] ${isMissed ? 'text-rose-600' : (isMe ? 'text-amber-100' : 'text-emerald-600')} font-medium mt-0.5">${timeStr}</div>
+                        </div>
+                    </div>
+                `;
+            }
+
             if (isMe) {
                 // Tin nhắn của CHÍNH MÌNH (Bên Phải)
                 if (msg.is_recalled) {
@@ -1609,8 +2458,9 @@ window.modWorkplace = {
                                     ${msg.is_pinned ? `<div class="text-[10px] font-black uppercase ${isOrderCard || isPrintSlip ? 'text-amber-700' : 'text-amber-200'} mb-1 flex items-center gap-1"><i class="fas fa-thumbtack"></i> Đã Ghim</div>` : ''}
                                     ${replyQuoteHtml}
                                     ${voicePlayerHtml}
+                                    ${callRecordHtml}
                                     ${orderCardHtml || printSlipHtml}
-                                    ${!orderCardHtml && !printSlipHtml && (!isVoiceMessage || (msg.content && !msg.content.startsWith('🎙️ Tin nhắn thoại'))) ? `<div class="select-text cursor-text">${this.formatContent(msg.content)} ${msg.is_edited ? '<span class="text-[9px] text-amber-200 italic ml-1">(đã chỉnh sửa)</span>' : ''}</div>` : ''}
+                                    ${!isCallMessage && !orderCardHtml && !printSlipHtml && (!isVoiceMessage || (msg.content && !msg.content.startsWith('🎙️ Tin nhắn thoại'))) ? `<div class="select-text cursor-text">${this.formatContent(msg.content)} ${msg.is_edited ? '<span class="text-[9px] text-amber-200 italic ml-1">(đã chỉnh sửa)</span>' : ''}</div>` : ''}
                                     ${attachmentHtml}
                                 </div>
                             </div>
@@ -1669,8 +2519,9 @@ window.modWorkplace = {
                                             ${msg.is_pinned ? `<div class="text-[10px] font-black uppercase text-amber-600 mb-1 flex items-center gap-1"><i class="fas fa-thumbtack"></i> Thông Báo Ghim</div>` : ''}
                                             ${replyQuoteHtml}
                                             ${voicePlayerHtml}
+                                            ${callRecordHtml}
                                             ${orderCardHtml || printSlipHtml}
-                                            ${!orderCardHtml && !printSlipHtml && (!isVoiceMessage || (msg.content && !msg.content.startsWith('🎙️ Tin nhắn thoại'))) ? `<div class="select-text cursor-text">${this.formatContent(msg.content)} ${msg.is_edited ? '<span class="text-[9px] text-slate-400 italic ml-1">(đã chỉnh sửa)</span>' : ''}</div>` : ''}
+                                            ${!isCallMessage && !orderCardHtml && !printSlipHtml && (!isVoiceMessage || (msg.content && !msg.content.startsWith('🎙️ Tin nhắn thoại'))) ? `<div class="select-text cursor-text">${this.formatContent(msg.content)} ${msg.is_edited ? '<span class="text-[9px] text-slate-400 italic ml-1">(đã chỉnh sửa)</span>' : ''}</div>` : ''}
                                             ${attachmentHtml}
                                         </div>
 

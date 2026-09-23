@@ -131,6 +131,32 @@ window.modNotifications = {
                 }
             });
 
+            // Lắng nghe tín hiệu cuộc gọi thoại WebRTC 1-1 và cuộc gọi nhóm
+            this.eventSource.addEventListener('call_signal', (e) => {
+                try {
+                    const signal = JSON.parse(e.data);
+                    window.dispatchEvent(new CustomEvent('sungo:call-signal', { detail: signal }));
+                    if (window.modWorkplace && typeof window.modWorkplace.handleCallSignal === 'function') {
+                        window.modWorkplace.handleCallSignal(signal);
+                    }
+                } catch(parseErr) {
+                    console.error('[Notifications] Lỗi parse call_signal:', parseErr);
+                }
+            });
+
+            // Lắng nghe tin nhắn Workplace thời gian thực để cập nhật Badge Zalo ngay tức thì
+            this.eventSource.addEventListener('workplace_message', (e) => {
+                try {
+                    const wpMsg = JSON.parse(e.data);
+                    window.dispatchEvent(new CustomEvent('sungo:workplace-realtime-msg', { detail: wpMsg }));
+                    if (window.modWorkplace && typeof window.modWorkplace.handleRealtimeWorkplaceMessage === 'function') {
+                        window.modWorkplace.handleRealtimeWorkplaceMessage(wpMsg);
+                    }
+                } catch(parseErr) {
+                    console.error('[Notifications] Lỗi parse workplace_message:', parseErr);
+                }
+            });
+
             this.eventSource.onerror = () => {
                 // Tự động kết nối lại sau 5s khi ngắt kết nối
                 if (this.eventSource) {

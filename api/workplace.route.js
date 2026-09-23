@@ -75,29 +75,69 @@ const pool = require('../config/database');
                     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
                 );
 
+                -- 3.2. Bảng ghi nhận tin nhắn đã đọc (Unread Badge Zalo)
+                CREATE TABLE IF NOT EXISTS workplace_read_receipts (
+                    user_id INTEGER NOT NULL,
+                    conversation_type VARCHAR(10) NOT NULL, -- 'CHANNEL' hoặc 'DIRECT'
+                    target_id INTEGER NOT NULL,            -- channel_id hoặc direct_user_id
+                    last_read_message_id INTEGER NOT NULL DEFAULT 0,
+                    read_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    PRIMARY KEY (user_id, conversation_type, target_id)
+                );
+
+                -- 3.3. Bảng quản lý và ghi nhật ký cuộc gọi thoại 1-1 và cuộc gọi nhóm
+                CREATE TABLE IF NOT EXISTS workplace_calls (
+                    id SERIAL PRIMARY KEY,
+                    call_id VARCHAR(64) UNIQUE NOT NULL,
+                    channel_id INTEGER,
+                    caller_id INTEGER,
+                    recipient_id INTEGER,
+                    call_type VARCHAR(20) DEFAULT 'DIRECT', -- 'DIRECT' hoặc 'GROUP'
+                    status VARCHAR(20) DEFAULT 'RINGING',   -- 'RINGING', 'ACCEPTED', 'REJECTED', 'ENDED', 'MISSED', 'BUSY'
+                    started_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    connected_at TIMESTAMP,
+                    ended_at TIMESTAMP,
+                    duration_seconds INTEGER DEFAULT 0
+                );
+
                 -- 4. Chỉ mục B-Tree tăng tốc truy vấn
                 CREATE INDEX IF NOT EXISTS idx_wp_msg_channel_id ON workplace_messages(channel_id, id DESC);
                 CREATE INDEX IF NOT EXISTS idx_wp_msg_recipient ON workplace_messages(recipient_id, sender_id, id DESC);
                 CREATE INDEX IF NOT EXISTS idx_wp_msg_pinned ON workplace_messages(channel_id, is_pinned);
                 CREATE INDEX IF NOT EXISTS idx_wp_chan_members ON workplace_channel_members(channel_id, user_id);
                 CREATE INDEX IF NOT EXISTS idx_push_user_id ON user_push_subscriptions(user_id);
+                CREATE INDEX IF NOT EXISTS idx_wp_read_receipts ON workplace_read_receipts(user_id, conversation_type, target_id);
+                CREATE INDEX IF NOT EXISTS idx_wp_calls_id ON workplace_calls(call_id);
 
-                -- 5. Khởi tạo sẵn các kênh mặc định
+                -- 5. Khởi tạo sẵn các kênh mặc định (Sử dụng WHERE NOT EXISTS tương thích 100% không cần unique constraint)
                 INSERT INTO workplace_channels (name, slug, description, icon, type, is_announcement_only)
-                VALUES
-                    ('Thông Báo Toàn Công Ty', 'thong-bao', 'Kênh phát hành các thông báo chỉ đạo, chính sách và quyết định từ Ban Giám Đốc', 'fa-bullhorn', 'ANNOUNCEMENT', TRUE),
-                    ('Phòng Kinh Doanh & Bán Hàng', 'kinh-doanh', 'Trao đổi nội bộ phòng Kinh Doanh, tư vấn khách hàng, báo giá và chốt đơn hàng', 'fa-briefcase', 'PUBLIC', FALSE),
-                    ('Kỹ Thuật & Thi Công EPC', 'ky-thuat', 'Trao đổi bản vẽ, khảo sát mái, xử lý kỹ thuật và tiến độ thi công', 'fa-tools', 'PUBLIC', FALSE),
-                    ('Kho Vận & Đóng Gói WMS', 'kho-van', 'Điều phối xuất nhập kho, giao vận thiết bị pin mặt trời và inverter', 'fa-boxes', 'PUBLIC', FALSE),
-                    ('Kế Toán & Tài Chính', 'ke-toan', 'Đối soát thanh toán, tạm ứng, xuất hóa đơn VAT và thu hồi công nợ', 'fa-wallet', 'PUBLIC', FALSE),
-                    ('Giao Lưu & Trò Chuyện Chung', 'giao-luu', 'Góc thư giãn, sinh nhật và giao lưu gắn kết giữa các thành viên SUNGO', 'fa-coffee', 'PUBLIC', FALSE)
-                ON CONFLICT (slug) DO NOTHING;
+                SELECT 'Thông Báo Toàn Công Ty', 'thong-bao', 'Kênh phát hành các thông báo chỉ đạo, chính sách và quyết định từ Ban Giám Đốc', 'fa-bullhorn', 'ANNOUNCEMENT', TRUE
+                WHERE NOT EXISTS (SELECT 1 FROM workplace_channels WHERE slug = 'thong-bao');
+
+                INSERT INTO workplace_channels (name, slug, description, icon, type, is_announcement_only)
+                SELECT 'Phòng Kinh Doanh & Bán Hàng', 'kinh-doanh', 'Trao đổi nội bộ phòng Kinh Doanh, tư vấn khách hàng, báo giá và chốt đơn hàng', 'fa-briefcase', 'PUBLIC', FALSE
+                WHERE NOT EXISTS (SELECT 1 FROM workplace_channels WHERE slug = 'kinh-doanh');
+
+                INSERT INTO workplace_channels (name, slug, description, icon, type, is_announcement_only)
+                SELECT 'Kỹ Thuật & Thi Công EPC', 'ky-thuat', 'Trao đổi bản vẽ, khảo sát mái, xử lý kỹ thuật và tiến độ thi công', 'fa-tools', 'PUBLIC', FALSE
+                WHERE NOT EXISTS (SELECT 1 FROM workplace_channels WHERE slug = 'ky-thuat');
+
+                INSERT INTO workplace_channels (name, slug, description, icon, type, is_announcement_only)
+                SELECT 'Kho Vận & Đóng Gói WMS', 'kho-van', 'Điều phối xuất nhập kho, giao vận thiết bị pin mặt trời và inverter', 'fa-boxes', 'PUBLIC', FALSE
+                WHERE NOT EXISTS (SELECT 1 FROM workplace_channels WHERE slug = 'kho-van');
+
+                INSERT INTO workplace_channels (name, slug, description, icon, type, is_announcement_only)
+                SELECT 'Kế Toán & Tài Chính', 'ke-toan', 'Đối soát thanh toán, tạm ứng, xuất hóa đơn VAT và thu hồi công nợ', 'fa-wallet', 'PUBLIC', FALSE
+                WHERE NOT EXISTS (SELECT 1 FROM workplace_channels WHERE slug = 'ke-toan');
+
+                INSERT INTO workplace_channels (name, slug, description, icon, type, is_announcement_only)
+                SELECT 'Giao Lưu & Trò Chuyện Chung', 'giao-luu', 'Góc thư giãn, sinh nhật và giao lưu gắn kết giữa các thành viên SUNGO', 'fa-coffee', 'PUBLIC', FALSE
+                WHERE NOT EXISTS (SELECT 1 FROM workplace_channels WHERE slug = 'giao-luu');
 
                 -- 6. Tạo sẵn nhóm phối hợp mẫu: "Sale 🤝 Kho Vận (Xử Lý Hàng Gấp)"
                 INSERT INTO workplace_channels (name, slug, description, icon, type, is_announcement_only)
-                VALUES
-                    ('Sale 🤝 Kho Vận (Xử Lý Hàng Gấp)', 'sale-kho-van-gap', 'Kênh phối hợp tức thời giữa đội Kinh Doanh và Thủ Kho: Kiểm tồn thực tế và xuất hàng hỏa tốc', 'fa-handshake', 'GROUP', FALSE)
-                ON CONFLICT (slug) DO NOTHING;
+                SELECT 'Sale 🤝 Kho Vận (Xử Lý Hàng Gấp)', 'sale-kho-van-gap', 'Kênh phối hợp tức thời giữa đội Kinh Doanh và Thủ Kho: Kiểm tồn thực tế và xuất hàng hỏa tốc', 'fa-handshake', 'GROUP', FALSE
+                WHERE NOT EXISTS (SELECT 1 FROM workplace_channels WHERE slug = 'sale-kho-van-gap');
             `);
 
             // Tự động thêm các nhân viên Sale và Kho vào nhóm phối hợp mẫu nếu có
@@ -107,8 +147,9 @@ const pool = require('../config/database');
                 // Thêm admin và các tài khoản sale, kho vào nhóm
                 await pool.query(`
                     INSERT INTO workplace_channel_members (channel_id, user_id)
-                    SELECT $1, id FROM users WHERE role IN ('ADMIN', 'SUPER_ADMIN', 'GIAM_DOC', 'SALE', 'SALE_ADMIN', 'SALES', 'NHAN_VIEN_KHO', 'WAREHOUSE')
-                    ON CONFLICT (channel_id, user_id) DO NOTHING;
+                    SELECT $1, u.id FROM users u 
+                    WHERE u.role IN ('ADMIN', 'SUPER_ADMIN', 'GIAM_DOC', 'SALE', 'SALE_ADMIN', 'SALES', 'NHAN_VIEN_KHO', 'WAREHOUSE')
+                      AND NOT EXISTS (SELECT 1 FROM workplace_channel_members m WHERE m.channel_id = $1 AND m.user_id = u.id)
                 `, [groupId]);
             }
 
@@ -164,6 +205,7 @@ function normalizeMessage(m) {
 /**
  * 1. GET /api/workplace/channels
  * Lấy danh sách các kênh công khai + các nhóm mà user được phân công tham gia + Danh bạ nhân viên
+ * Có đầy đủ số lượng tin nhắn chưa đọc phong cách Zalo, người gửi gần nhất, thời gian tương đối
  */
 router.get('/channels', async (req, res) => {
     try {
@@ -175,9 +217,22 @@ router.get('/channels', async (req, res) => {
             SELECT c.*, 
                    (SELECT COUNT(*) FROM workplace_messages m WHERE m.channel_id = c.id) as total_messages,
                    (SELECT m.content FROM workplace_messages m WHERE m.channel_id = c.id ORDER BY m.id DESC LIMIT 1) as last_message,
+                   (SELECT m.sender_name FROM workplace_messages m WHERE m.channel_id = c.id ORDER BY m.id DESC LIMIT 1) as last_sender_name,
+                   (SELECT m.message_type FROM workplace_messages m WHERE m.channel_id = c.id ORDER BY m.id DESC LIMIT 1) as last_message_type,
                    (SELECT m.created_at FROM workplace_messages m WHERE m.channel_id = c.id ORDER BY m.id DESC LIMIT 1) as last_activity,
                    (SELECT COUNT(*) FROM workplace_channel_members cm WHERE cm.channel_id = c.id) as member_count,
-                   EXISTS(SELECT 1 FROM workplace_channel_members cm WHERE cm.channel_id = c.id AND cm.user_id = $1) as is_member
+                   EXISTS(SELECT 1 FROM workplace_channel_members cm WHERE cm.channel_id = c.id AND cm.user_id = $1) as is_member,
+                   (
+                       SELECT COUNT(*) 
+                       FROM workplace_messages m 
+                       WHERE m.channel_id = c.id 
+                         AND m.sender_id != $1
+                         AND m.id > COALESCE(
+                             (SELECT last_read_message_id FROM workplace_read_receipts r 
+                              WHERE r.user_id = $1 AND r.conversation_type = 'CHANNEL' AND r.target_id = c.id), 
+                             0
+                         )
+                   ) as unread_count
             FROM workplace_channels c
             WHERE $2 = TRUE -- Admin luôn xem được tất cả các kênh để quản lý
                OR (SELECT COUNT(*) FROM workplace_channel_members cm WHERE cm.channel_id = c.id) = 0 -- Mở cho toàn công ty nếu chưa giới hạn thành viên
@@ -190,32 +245,412 @@ router.get('/channels', async (req, res) => {
         const channelsRes = await pool.query(channelQuery, [currentUserId, isAdmin]);
 
         // 2. Lấy danh bạ người dùng để chat 1-1 (loại bỏ chính mình)
+        // Kèm theo tin nhắn gần nhất, người gửi, loại tin nhắn và số tin chưa đọc phong cách Zalo
         const usersRes = await pool.query(`
             SELECT u.id, u.username, u.full_name, u.role, u.emp_id,
                    COALESCE(e.position, u.role) as position,
                    COALESCE(e.department_role, '') as department,
-                   COALESCE(e.phone, '') as phone
+                   COALESCE(e.phone, '') as phone,
+                   (
+                       SELECT m.content FROM workplace_messages m
+                       WHERE m.channel_id IS NULL 
+                         AND ((m.sender_id = $1 AND m.recipient_id = u.id) OR (m.sender_id = u.id AND m.recipient_id = $1))
+                       ORDER BY m.id DESC LIMIT 1
+                   ) as last_message,
+                   (
+                       SELECT m.sender_name FROM workplace_messages m
+                       WHERE m.channel_id IS NULL 
+                         AND ((m.sender_id = $1 AND m.recipient_id = u.id) OR (m.sender_id = u.id AND m.recipient_id = $1))
+                       ORDER BY m.id DESC LIMIT 1
+                   ) as last_sender_name,
+                   (
+                       SELECT m.message_type FROM workplace_messages m
+                       WHERE m.channel_id IS NULL 
+                         AND ((m.sender_id = $1 AND m.recipient_id = u.id) OR (m.sender_id = u.id AND m.recipient_id = $1))
+                       ORDER BY m.id DESC LIMIT 1
+                   ) as last_message_type,
+                   (
+                       SELECT m.created_at FROM workplace_messages m
+                       WHERE m.channel_id IS NULL 
+                         AND ((m.sender_id = $1 AND m.recipient_id = u.id) OR (m.sender_id = u.id AND m.recipient_id = $1))
+                       ORDER BY m.id DESC LIMIT 1
+                   ) as last_activity,
+                   (
+                       SELECT COUNT(*) FROM workplace_messages m
+                       WHERE m.channel_id IS NULL 
+                         AND m.sender_id = u.id 
+                         AND m.recipient_id = $1
+                         AND m.id > COALESCE(
+                             (SELECT last_read_message_id FROM workplace_read_receipts r 
+                              WHERE r.user_id = $1 AND r.conversation_type = 'DIRECT' AND r.target_id = u.id),
+                             0
+                         )
+                   ) as unread_count
             FROM users u
             LEFT JOIN employees e ON UPPER(e.emp_code) = UPPER(u.emp_id)
             WHERE u.id != $1
-            ORDER BY u.full_name ASC
+            ORDER BY 
+               COALESCE((
+                   SELECT COUNT(*) FROM workplace_messages m
+                   WHERE m.channel_id IS NULL 
+                     AND m.sender_id = u.id 
+                     AND m.recipient_id = $1
+                     AND m.id > COALESCE((SELECT last_read_message_id FROM workplace_read_receipts r WHERE r.user_id = $1 AND r.conversation_type = 'DIRECT' AND r.target_id = u.id), 0)
+               ), 0) DESC,
+               COALESCE((
+                   SELECT m.created_at FROM workplace_messages m
+                   WHERE m.channel_id IS NULL 
+                     AND ((m.sender_id = $1 AND m.recipient_id = u.id) OR (m.sender_id = u.id AND m.recipient_id = $1))
+                   ORDER BY m.id DESC LIMIT 1
+               ), '1970-01-01'::timestamp) DESC,
+               u.full_name ASC
         `, [currentUserId]);
 
         const normalizedChannels = channelsRes.rows.map(c => {
             if (c.last_activity) c.last_activity = normalizeCreatedAt(c.last_activity);
+            c.unread_count = parseInt(c.unread_count, 10) || 0;
             return c;
+        });
+
+        const normalizedUsers = usersRes.rows.map(u => {
+            if (u.last_activity) u.last_activity = normalizeCreatedAt(u.last_activity);
+            u.unread_count = parseInt(u.unread_count, 10) || 0;
+            return u;
         });
 
         res.json({
             success: true,
             data: {
                 channels: normalizedChannels,
-                direct_users: usersRes.rows,
+                direct_users: normalizedUsers,
                 is_admin: isAdmin
             }
         });
     } catch (err) {
         console.error('Lỗi GET /api/workplace/channels:', err.message);
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+
+/**
+ * 1.1 POST /api/workplace/read
+ * Đánh dấu đã đọc tin nhắn cho kênh hoặc người chat 1-1
+ */
+router.post('/read', async (req, res) => {
+    try {
+        const currentUserId = req.user ? req.user.id : null;
+        if (!currentUserId) {
+            return res.status(401).json({ success: false, error: 'Chưa đăng nhập!' });
+        }
+
+        const { conversation_type, target_id, message_id } = req.body;
+        const convType = String(conversation_type || '').toUpperCase().trim();
+        const targetId = parseInt(target_id, 10);
+
+        if (!['CHANNEL', 'DIRECT'].includes(convType) || !targetId) {
+            return res.status(400).json({ success: false, error: 'Tham số không hợp lệ!' });
+        }
+
+        let maxMsgId = parseInt(message_id, 10) || 0;
+        if (!maxMsgId) {
+            if (convType === 'CHANNEL') {
+                const maxRes = await pool.query(
+                    "SELECT COALESCE(MAX(id), 0) as max_id FROM workplace_messages WHERE channel_id = $1",
+                    [targetId]
+                );
+                maxMsgId = parseInt(maxRes.rows[0].max_id, 10) || 0;
+            } else {
+                const maxRes = await pool.query(
+                    `SELECT COALESCE(MAX(id), 0) as max_id FROM workplace_messages 
+                     WHERE channel_id IS NULL AND ((sender_id = $1 AND recipient_id = $2) OR (sender_id = $2 AND recipient_id = $1))`,
+                    [currentUserId, targetId]
+                );
+                maxMsgId = parseInt(maxRes.rows[0].max_id, 10) || 0;
+            }
+        }
+
+        if (maxMsgId > 0) {
+            await pool.query(`
+                INSERT INTO workplace_read_receipts (user_id, conversation_type, target_id, last_read_message_id, read_at)
+                VALUES ($1, $2, $3, $4, NOW())
+                ON CONFLICT (user_id, conversation_type, target_id)
+                DO UPDATE SET 
+                    last_read_message_id = GREATEST(workplace_read_receipts.last_read_message_id, EXCLUDED.last_read_message_id),
+                    read_at = NOW()
+            `, [currentUserId, convType, targetId, maxMsgId]);
+        }
+
+        res.json({ success: true, last_read_message_id: maxMsgId });
+    } catch (err) {
+        console.error('Lỗi POST /api/workplace/read:', err.message);
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+
+/**
+ * 1.2 POST /api/workplace/calls/initiate
+ * Bắt đầu cuộc gọi thoại 1-1 hoặc gọi thoại nhóm (WebRTC Audio)
+ */
+router.post('/calls/initiate', async (req, res) => {
+    try {
+        const caller = req.user;
+        if (!caller || !caller.id) {
+            return res.status(401).json({ success: false, error: 'Chưa đăng nhập!' });
+        }
+
+        const { call_type = 'DIRECT', recipient_id, channel_id } = req.body;
+        const callType = String(call_type).toUpperCase() === 'GROUP' ? 'GROUP' : 'DIRECT';
+        const callId = 'call_' + Date.now() + '_' + Math.random().toString(36).substring(2, 8);
+
+        let targetUserIds = [];
+        let channelName = '';
+
+        if (callType === 'DIRECT') {
+            const recipientId = parseInt(recipient_id, 10);
+            if (!recipientId) return res.status(400).json({ success: false, error: 'Thiếu recipient_id!' });
+            targetUserIds = [recipientId];
+
+            await pool.query(`
+                INSERT INTO workplace_calls (call_id, caller_id, recipient_id, call_type, status)
+                VALUES ($1, $2, $3, 'DIRECT', 'RINGING')
+            `, [callId, caller.id, recipientId]);
+        } else {
+            const chanId = parseInt(channel_id, 10);
+            if (!chanId) return res.status(400).json({ success: false, error: 'Thiếu channel_id!' });
+
+            const chanRes = await pool.query("SELECT id, name FROM workplace_channels WHERE id = $1", [chanId]);
+            if (chanRes.rows.length === 0) return res.status(404).json({ success: false, error: 'Kênh không tồn tại!' });
+            channelName = chanRes.rows[0].name;
+
+            // Lấy danh sách thành viên kênh (loại trừ chính mình)
+            const memRes = await pool.query(
+                "SELECT user_id FROM workplace_channel_members WHERE channel_id = $1 AND user_id != $2",
+                [chanId, caller.id]
+            );
+            if (memRes.rows.length > 0) {
+                targetUserIds = memRes.rows.map(r => r.user_id);
+            } else {
+                // Kênh mở cho toàn công ty: gửi cho tất cả users trừ caller
+                const allUsers = await pool.query("SELECT id FROM users WHERE id != $1 AND is_active = TRUE", [caller.id]);
+                targetUserIds = allUsers.rows.map(r => r.id);
+            }
+
+            await pool.query(`
+                INSERT INTO workplace_calls (call_id, channel_id, caller_id, call_type, status)
+                VALUES ($1, $2, $3, 'GROUP', 'RINGING')
+            `, [callId, chanId, caller.id]);
+        }
+
+        // Bắn tín hiệu SSE INCOMING_CALL cho người nhận
+        const notificationService = require('../services/notification.service');
+        notificationService.broadcastToUsers(targetUserIds, 'call_signal', {
+            signal_type: 'INCOMING_CALL',
+            call_id: callId,
+            call_type: callType,
+            caller: {
+                id: caller.id,
+                username: caller.username,
+                full_name: caller.full_name || caller.username,
+                role: caller.role
+            },
+            recipient_id: recipient_id ? parseInt(recipient_id, 10) : null,
+            channel_id: channel_id ? parseInt(channel_id, 10) : null,
+            channel_name: channelName,
+            timestamp: Date.now()
+        });
+
+        res.json({
+            success: true,
+            call_id: callId,
+            call_type: callType,
+            target_count: targetUserIds.length
+        });
+    } catch (err) {
+        console.error('Lỗi POST /api/workplace/calls/initiate:', err.message);
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+
+/**
+ * 1.3 POST /api/workplace/calls/signal
+ * Trao đổi WebRTC Offer / Answer / ICE Candidates giữa các client qua SSE
+ */
+router.post('/calls/signal', async (req, res) => {
+    try {
+        const caller = req.user;
+        if (!caller || !caller.id) {
+            return res.status(401).json({ success: false, error: 'Chưa đăng nhập!' });
+        }
+
+        const { call_id, recipient_id, channel_id, signal } = req.body;
+        if (!call_id || !signal) {
+            return res.status(400).json({ success: false, error: 'Thiếu call_id hoặc signal data!' });
+        }
+
+        const notificationService = require('../services/notification.service');
+        let targetUserIds = [];
+
+        if (recipient_id) {
+            targetUserIds = [parseInt(recipient_id, 10)];
+        } else if (channel_id) {
+            // Group signal: phát cho toàn bộ thành viên trong kênh trừ người gửi
+            const memRes = await pool.query(
+                "SELECT user_id FROM workplace_channel_members WHERE channel_id = $1 AND user_id != $2",
+                [parseInt(channel_id, 10), caller.id]
+            );
+            if (memRes.rows.length > 0) {
+                targetUserIds = memRes.rows.map(r => r.user_id);
+            }
+        }
+
+        notificationService.broadcastToUsers(targetUserIds, 'call_signal', {
+            signal_type: 'WEBRTC_SIGNAL',
+            call_id,
+            sender_id: caller.id,
+            sender_name: caller.full_name || caller.username,
+            recipient_id: recipient_id ? parseInt(recipient_id, 10) : null,
+            channel_id: channel_id ? parseInt(channel_id, 10) : null,
+            signal
+        });
+
+        res.json({ success: true });
+    } catch (err) {
+        console.error('Lỗi POST /api/workplace/calls/signal:', err.message);
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+
+/**
+ * 1.4 POST /api/workplace/calls/respond
+ * Phản hồi cuộc gọi: ACCEPT, REJECT, BUSY
+ */
+router.post('/calls/respond', async (req, res) => {
+    try {
+        const user = req.user;
+        if (!user || !user.id) {
+            return res.status(401).json({ success: false, error: 'Chưa đăng nhập!' });
+        }
+
+        const { call_id, action, caller_id } = req.body;
+        const safeAction = String(action || '').toUpperCase().trim(); // 'ACCEPT', 'REJECT', 'BUSY'
+
+        if (!call_id || !safeAction) {
+            return res.status(400).json({ success: false, error: 'Thiếu call_id hoặc action!' });
+        }
+
+        if (safeAction === 'ACCEPT') {
+            await pool.query(
+                "UPDATE workplace_calls SET status = 'ACCEPTED', connected_at = NOW() WHERE call_id = $1",
+                [call_id]
+            );
+        } else if (['REJECT', 'BUSY'].includes(safeAction)) {
+            await pool.query(
+                "UPDATE workplace_calls SET status = $1, ended_at = NOW() WHERE call_id = $2",
+                [safeAction === 'REJECT' ? 'REJECTED' : 'BUSY', call_id]
+            );
+        }
+
+        // Bắn tín hiệu lại cho caller_id
+        const notificationService = require('../services/notification.service');
+        const targetIds = caller_id ? [parseInt(caller_id, 10)] : null;
+
+        notificationService.broadcastToUsers(targetIds, 'call_signal', {
+            signal_type: 'CALL_RESPONDED',
+            call_id,
+            action: safeAction,
+            respondent_id: user.id,
+            respondent_name: user.full_name || user.username
+        });
+
+        res.json({ success: true, action: safeAction });
+    } catch (err) {
+        console.error('Lỗi POST /api/workplace/calls/respond:', err.message);
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+
+/**
+ * 1.5 POST /api/workplace/calls/end
+ * Kết thúc cuộc gọi và ghi nhận thời lượng
+ */
+router.post('/calls/end', async (req, res) => {
+    try {
+        const user = req.user;
+        if (!user || !user.id) {
+            return res.status(401).json({ success: false, error: 'Chưa đăng nhập!' });
+        }
+
+        const { call_id, duration_seconds = 0, recipient_id, channel_id } = req.body;
+        if (!call_id) {
+            return res.status(400).json({ success: false, error: 'Thiếu call_id!' });
+        }
+
+        const duration = Math.max(parseInt(duration_seconds, 10) || 0, 0);
+
+        const callRes = await pool.query(
+            "UPDATE workplace_calls SET status = 'ENDED', ended_at = NOW(), duration_seconds = $2 WHERE call_id = $1 RETURNING *",
+            [call_id, duration]
+        );
+
+        const notificationService = require('../services/notification.service');
+        let targetUserIds = null;
+        if (recipient_id) {
+            targetUserIds = [parseInt(recipient_id, 10)];
+        } else if (channel_id) {
+            const memRes = await pool.query(
+                "SELECT user_id FROM workplace_channel_members WHERE channel_id = $1 AND user_id != $2",
+                [parseInt(channel_id, 10), user.id]
+            );
+            if (memRes.rows.length > 0) targetUserIds = memRes.rows.map(r => r.user_id);
+        }
+
+        notificationService.broadcastToUsers(targetUserIds, 'call_signal', {
+            signal_type: 'CALL_ENDED',
+            call_id,
+            duration_seconds: duration,
+            ended_by: user.id
+        });
+
+        // Tự động chèn thẻ nhật ký cuộc gọi vào workplace_messages
+        try {
+            const call = callRes.rows[0];
+            if (call) {
+                let callMsgContent = '';
+                if (duration > 0) {
+                    const mins = Math.floor(duration / 60);
+                    const secs = duration % 60;
+                    const durationStr = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+                    callMsgContent = `📞 Cuộc gọi thoại đã kết thúc • Thời lượng ${durationStr}`;
+                } else {
+                    callMsgContent = `📞 Cuộc gọi nhỡ`;
+                }
+
+                const targetRecipientId = call.recipient_id ? (call.recipient_id === user.id ? call.caller_id : call.recipient_id) : null;
+
+                await pool.query(`
+                    INSERT INTO workplace_messages (
+                        channel_id, sender_id, sender_name, sender_role, 
+                        recipient_id, content, message_type
+                    )
+                    VALUES ($1, $2, $3, $4, $5, $6, 'CALL')
+                `, [
+                    call.channel_id,
+                    user.id,
+                    user.full_name || user.username,
+                    user.role,
+                    targetRecipientId,
+                    callMsgContent
+                ]);
+
+                bumpConversationVersion(call.channel_id, targetRecipientId, user.id);
+            }
+        } catch (msgErr) {
+            console.warn('Lỗi chèn thẻ nhật ký cuộc gọi vào chat:', msgErr.message);
+        }
+
+        res.json({ success: true, duration_seconds: duration });
+    } catch (err) {
+        console.error('Lỗi POST /api/workplace/calls/end:', err.message);
         res.status(500).json({ success: false, error: err.message });
     }
 });
@@ -776,6 +1211,27 @@ router.post('/messages', async (req, res) => {
         } catch (notifErr) {
             console.warn('⚠️ Lỗi gửi thông báo tin nhắn:', notifErr.message);
         }
+
+        // Bắn tín hiệu tin nhắn qua SSE tới các client để cập nhật huy hiệu Zalo và giao diện chat tức thì
+        try {
+            const notificationService = require('../services/notification.service');
+            let targetSSEUserIds = null;
+            if (direct_user_id) {
+                targetSSEUserIds = [parseInt(direct_user_id, 10)];
+            } else if (channel_id) {
+                const membersRes = await pool.query("SELECT user_id FROM workplace_channel_members WHERE channel_id = $1", [channel_id]);
+                if (membersRes.rows.length > 0) {
+                    targetSSEUserIds = membersRes.rows.map(r => r.user_id);
+                }
+            }
+            notificationService.broadcastToUsers(targetSSEUserIds, 'workplace_message', {
+                message: newMsg,
+                channel_id: channel_id ? parseInt(channel_id, 10) : null,
+                direct_user_id: direct_user_id ? parseInt(direct_user_id, 10) : null,
+                sender_id: currentUserId,
+                sender_name: senderName
+            });
+        } catch (sseErr) {}
 
         res.json({ success: true, data: newMsg, message: 'Gửi tin nhắn thành công!' });
         bumpConversationVersion(channel_id, direct_user_id, currentUserId);
