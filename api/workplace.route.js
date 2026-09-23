@@ -1,6 +1,12 @@
 const express = require('express');
 const router = express.Router();
 const pool = require('../config/database');
+const multer = require('multer');
+
+const uploadAvatar = multer({
+    storage: multer.memoryStorage(),
+    limits: { fileSize: 10 * 1024 * 1024 }
+});
 
 /**
  * TỰ ĐỘNG KHỞI TẠO CƠ SỞ DỮ LIỆU WORKPLACE
@@ -9,6 +15,9 @@ const pool = require('../config/database');
     try {
         if (pool && typeof pool.query === 'function') {
             await pool.query(`
+                -- Đảm bảo bảng users có cột avatar_url
+                ALTER TABLE users ADD COLUMN IF NOT EXISTS avatar_url TEXT;
+
                 -- 1. Bảng kênh phòng ban & nhóm làm việc
                 CREATE TABLE IF NOT EXISTS workplace_channels (
                     id SERIAL PRIMARY KEY,
@@ -247,7 +256,7 @@ router.get('/channels', async (req, res) => {
         // 2. Lấy danh bạ người dùng để chat 1-1 (loại bỏ chính mình)
         // Kèm theo tin nhắn gần nhất, người gửi, loại tin nhắn và số tin chưa đọc phong cách Zalo
         const usersRes = await pool.query(`
-            SELECT u.id, u.username, u.full_name, u.role, u.emp_id,
+            SELECT u.id, u.username, u.full_name, u.role, u.emp_id, u.avatar_url,
                    COALESCE(e.position, u.role) as position,
                    COALESCE(e.department_role, '') as department,
                    COALESCE(e.phone, '') as phone,
@@ -727,7 +736,7 @@ router.get('/channels/:id/members', async (req, res) => {
         const memberIds = membersRes.rows.map(r => r.user_id);
 
         const usersRes = await pool.query(`
-            SELECT u.id, u.username, u.full_name, u.role, u.emp_id,
+            SELECT u.id, u.username, u.full_name, u.role, u.emp_id, u.avatar_url,
                    COALESCE(e.position, u.role) as position,
                    COALESCE(e.department_role, '') as department,
                    COALESCE(e.phone, '') as phone
@@ -840,7 +849,7 @@ async function getPinnedMessage(chanId) {
         return cached.pinned;
     }
     const pinRes = await pool.query(`
-        SELECT m.*, u.full_name as sender_full_name
+        SELECT m.*, u.full_name as sender_full_name, u.avatar_url as sender_avatar_url
         FROM workplace_messages m
         LEFT JOIN users u ON m.sender_id = u.id
         WHERE m.channel_id = $1 AND m.is_pinned = TRUE
@@ -946,7 +955,9 @@ router.get('/messages', async (req, res) => {
                 SELECT m.*, 
                        u_sender.username as sender_username,
                        u_sender.full_name as sender_full_name,
-                       u_rec.full_name as recipient_full_name
+                       u_sender.avatar_url as sender_avatar_url,
+                       u_rec.full_name as recipient_full_name,
+                       u_rec.avatar_url as recipient_avatar_url
                 FROM workplace_messages m
                 LEFT JOIN users u_sender ON m.sender_id = u_sender.id
                 LEFT JOIN users u_rec ON m.recipient_id = u_rec.id
@@ -967,7 +978,8 @@ router.get('/messages', async (req, res) => {
             query = `
                 SELECT m.*, 
                        u.username as sender_username,
-                       u.full_name as sender_full_name
+                       u.full_name as sender_full_name,
+                       u.avatar_url as sender_avatar_url
                 FROM workplace_messages m
                 LEFT JOIN users u ON m.sender_id = u.id
                 WHERE m.channel_id = $1
@@ -1147,6 +1159,12 @@ router.post('/messages', async (req, res) => {
         ]);
 
         const newMsg = normalizeMessage(insertRes.rows[0]);
+        let senderAvatarUrl = null;
+        try {
+            const senderRes = await pool.query("SELECT avatar_url FROM users WHERE id = $1", [currentUserId]);
+            if (senderRes.rows.length > 0) senderAvatarUrl = senderRes.rows[0].avatar_url || null;
+        } catch(e) {}
+        newMsg.sender_avatar_url = senderAvatarUrl;
 
         // Phát thông báo thời gian thực toàn hệ thống
         try {
@@ -1459,4 +1477,59 @@ router.post('/push-subscription', async (req, res) => {
     }
 });
 
+/**
+ * 13. POST /api/workplace/avatar
+ * Cập nhật ảnh đại diện (Avatar) của người dùng nội bộ
+ * Hỗ trợ nhận trực tiếp file upload hoặc đường dẫn avatar_url (preset / link ngoài)
+ */
+router.post('/avatar', uploadAvatar.single('avatar'), async (req, res) => {
+    try {
+        const currentUserId = req.user ? req.user.id : null;
+        if (!currentUserId) {
+            return res.status(401).json({ success: false, error: 'Chưa xác thực người dùng!' });
+        }
+
+        let avatarUrl = req.body.avatar_url ? String(req.body.avatar_url).trim() : null;
+
+        if (req.file) {
+            const googleDriveService = require('../services/googleDrive.service');
+            const uploadRes = await googleDriveService.uploadFile({
+                buffer: req.file.buffer,
+                originalname: req.file.originalname || `avatar_user_${currentUserId}.jpg`,
+                mimetype: req.file.mimetype || 'image/jpeg',
+                subfolder: 'avatars'
+            });
+            avatarUrl = uploadRes.url;
+        }
+
+        if (!avatarUrl) {
+            return res.status(400).json({ success: false, error: 'Vui lòng cung cấp link ảnh hoặc tải lên file ảnh đại diện!' });
+        }
+
+        await pool.query("UPDATE users SET avatar_url = $1 WHERE id = $2", [avatarUrl, currentUserId]);
+
+        // Xóa cache messages để cập nhật avatar người gửi mới
+        messagesCache.clear();
+
+        // Gửi broadcast SSE để cập nhật avatar thời gian thực trên các máy khác
+        try {
+            const notificationService = require('../services/notification.service');
+            notificationService.broadcastToUsers(null, 'user_avatar_updated', {
+                user_id: currentUserId,
+                avatar_url: avatarUrl
+            });
+        } catch(e) {}
+
+        res.json({
+            success: true,
+            avatar_url: avatarUrl,
+            message: 'Cập nhật ảnh đại diện thành công!'
+        });
+    } catch (err) {
+        console.error('Lỗi POST /api/workplace/avatar:', err.message);
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+
 module.exports = router;
+

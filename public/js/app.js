@@ -421,166 +421,178 @@ window.DEFAULT_ROLE_PERMISSIONS = DEFAULT_ROLE_PERMISSIONS;
 const baseMenus = ALL_SYSTEM_GROUPS;
 
 // Cấu hình phím tắt thanh điều hướng Mobile Bottom Tab Bar theo từng Vai Trò
+// NGUYÊN TẮC VÀNG: Workplace LUÔN LUÔN đứng đầu tiên (Index 0) cho tất cả tài khoản vì tác tác liên tục
 const roleBottomNavs = {
     'ADMIN': [
+        { id: 'workplace', icon: 'fa-comments', label: 'Workplace' },
         { id: 'admin-dash', icon: 'fa-chart-pie', label: 'Báo Cáo' },
         { id: 'sale-orders', icon: 'fa-cart-plus', label: 'Bán Hàng' },
-        { id: 'order-history', icon: 'fa-receipt', label: 'Đơn Hàng' },
         { id: 'inventory-dash', icon: 'fa-boxes', label: 'Tồn Kho' },
         { id: '__more__', icon: 'fa-bars', label: 'Tất Cả' }
     ],
     'SUPER_ADMIN': [
+        { id: 'workplace', icon: 'fa-comments', label: 'Workplace' },
         { id: 'admin-dash', icon: 'fa-chart-pie', label: 'Báo Cáo' },
         { id: 'sale-orders', icon: 'fa-cart-plus', label: 'Bán Hàng' },
-        { id: 'order-history', icon: 'fa-receipt', label: 'Đơn Hàng' },
         { id: 'inventory-dash', icon: 'fa-boxes', label: 'Tồn Kho' },
         { id: '__more__', icon: 'fa-bars', label: 'Tất Cả' }
     ],
     'GIAM_DOC': [
+        { id: 'workplace', icon: 'fa-comments', label: 'Workplace' },
         { id: 'admin-dash', icon: 'fa-chart-pie', label: 'Báo Cáo' },
         { id: 'sale-orders', icon: 'fa-cart-plus', label: 'Bán Hàng' },
-        { id: 'order-history', icon: 'fa-receipt', label: 'Đơn Hàng' },
         { id: 'business-health', icon: 'fa-heartbeat', label: 'Tài Chính' },
         { id: '__more__', icon: 'fa-bars', label: 'Tất Cả' }
     ],
     'SALE': [
+        { id: 'workplace', icon: 'fa-comments', label: 'Workplace' },
         { id: 'sale-orders', icon: 'fa-cart-plus', label: 'Tạo Đơn' },
         { id: 'sale-crm', icon: 'fa-users', label: 'Khách CRM' },
-        { id: 'order-history', icon: 'fa-receipt', label: 'Đơn Hàng' },
         { id: 'sale-boq', icon: 'fa-file-invoice-dollar', label: 'Báo Giá' },
         { id: '__more__', icon: 'fa-bars', label: 'Menu' }
     ],
     'SALES': [
+        { id: 'workplace', icon: 'fa-comments', label: 'Workplace' },
         { id: 'sale-orders', icon: 'fa-cart-plus', label: 'Tạo Đơn' },
         { id: 'sale-crm', icon: 'fa-users', label: 'Khách CRM' },
-        { id: 'order-history', icon: 'fa-receipt', label: 'Đơn Hàng' },
         { id: 'sale-boq', icon: 'fa-file-invoice-dollar', label: 'Báo Giá' },
         { id: '__more__', icon: 'fa-bars', label: 'Menu' }
     ],
     'TRUONG_PHONG_KD': [
+        { id: 'workplace', icon: 'fa-comments', label: 'Workplace' },
         { id: 'sale-crm', icon: 'fa-users', label: 'Khách CRM' },
         { id: 'sales-commissions', icon: 'fa-hand-holding-usd', label: 'Hoa Hồng Đội' },
         { id: 'sale-boq', icon: 'fa-file-invoice-dollar', label: 'Báo Giá' },
-        { id: 'order-history', icon: 'fa-receipt', label: 'Đơn Hàng' },
         { id: '__more__', icon: 'fa-bars', label: 'Menu' }
     ],
     'SALE_LEAD': [
+        { id: 'workplace', icon: 'fa-comments', label: 'Workplace' },
         { id: 'sale-crm', icon: 'fa-users', label: 'Khách CRM' },
         { id: 'sales-commissions', icon: 'fa-hand-holding-usd', label: 'Hoa Hồng Đội' },
         { id: 'sale-boq', icon: 'fa-file-invoice-dollar', label: 'Báo Giá' },
-        { id: 'order-history', icon: 'fa-receipt', label: 'Đơn Hàng' },
         { id: '__more__', icon: 'fa-bars', label: 'Menu' }
     ],
     'SALE_ADMIN': [
+        { id: 'workplace', icon: 'fa-comments', label: 'Workplace' },
         { id: 'sale-crm', icon: 'fa-users', label: 'Khách CRM' },
         { id: 'admin-approve', icon: 'fa-check-double', label: 'Duyệt Giá' },
-        { id: 'project-contractors', icon: 'fa-project-diagram', label: 'Dự Án Thầu' },
         { id: 'order-history', icon: 'fa-receipt', label: 'Đơn Hàng' },
         { id: '__more__', icon: 'fa-bars', label: 'Menu' }
     ],
     'NHA_THAU_THI_CONG': [
+        { id: 'workplace', icon: 'fa-comments', label: 'Workplace' },
         { id: 'marketplace', icon: 'fa-gavel', label: 'Sàn Thầu' },
         { id: 'contractor-portal', icon: 'fa-clipboard-check', label: 'Dự Án Nhận' },
         { id: 'contractor-my-profile', icon: 'fa-id-card', label: 'Hồ Sơ' },
         { id: '__more__', icon: 'fa-bars', label: 'Menu' }
     ],
     'THAU_THI_CONG': [
+        { id: 'workplace', icon: 'fa-comments', label: 'Workplace' },
         { id: 'marketplace', icon: 'fa-gavel', label: 'Sàn Thầu' },
         { id: 'contractor-portal', icon: 'fa-clipboard-check', label: 'Dự Án Nhận' },
         { id: 'contractor-my-profile', icon: 'fa-id-card', label: 'Hồ Sơ' },
         { id: '__more__', icon: 'fa-bars', label: 'Menu' }
     ],
     'NHA_THAU_GIAM_SAT': [
+        { id: 'workplace', icon: 'fa-comments', label: 'Workplace' },
         { id: 'marketplace', icon: 'fa-gavel', label: 'Sàn Thầu' },
         { id: 'contractor-portal', icon: 'fa-clipboard-check', label: 'Dự Án Nhận' },
         { id: 'contractor-my-profile', icon: 'fa-id-card', label: 'Hồ Sơ' },
         { id: '__more__', icon: 'fa-bars', label: 'Menu' }
     ],
     'GIAM_SAT': [
+        { id: 'workplace', icon: 'fa-comments', label: 'Workplace' },
         { id: 'marketplace', icon: 'fa-gavel', label: 'Sàn Thầu' },
         { id: 'contractor-portal', icon: 'fa-clipboard-check', label: 'Dự Án Nhận' },
         { id: 'contractor-my-profile', icon: 'fa-id-card', label: 'Hồ Sơ' },
         { id: '__more__', icon: 'fa-bars', label: 'Menu' }
     ],
     'NHA_CUNG_CAP': [
+        { id: 'workplace', icon: 'fa-comments', label: 'Workplace' },
         { id: 'marketplace', icon: 'fa-gavel', label: 'Sàn Thầu' },
         { id: 'contractor-portal', icon: 'fa-clipboard-check', label: 'Dự Án Nhận' },
         { id: 'contractor-my-profile', icon: 'fa-id-card', label: 'Hồ Sơ' },
         { id: '__more__', icon: 'fa-bars', label: 'Menu' }
     ],
     'SUPPLIER': [
+        { id: 'workplace', icon: 'fa-comments', label: 'Workplace' },
         { id: 'marketplace', icon: 'fa-gavel', label: 'Sàn Thầu' },
         { id: 'contractor-portal', icon: 'fa-clipboard-check', label: 'Dự Án Nhận' },
         { id: 'contractor-my-profile', icon: 'fa-id-card', label: 'Hồ Sơ' },
         { id: '__more__', icon: 'fa-bars', label: 'Menu' }
     ],
     'THU_MUA': [
+        { id: 'workplace', icon: 'fa-comments', label: 'Workplace' },
         { id: 'suppliers', icon: 'fa-building', label: 'Nhà Cung Cấp' },
         { id: 'procurement-inventory', icon: 'fa-warehouse', label: 'Tồn Kho' },
-        { id: 'import-orders', icon: 'fa-ship', label: 'Nhập Khẩu' },
         { id: 'purchases', icon: 'fa-shopping-cart', label: 'Mua Hàng' },
         { id: '__more__', icon: 'fa-bars', label: 'Menu' }
     ],
     'NHAN_VIEN_KHO': [
+        { id: 'workplace', icon: 'fa-comments', label: 'Workplace' },
         { id: 'inventory-dash', icon: 'fa-boxes', label: 'Sơ Đồ Kho' },
         { id: 'warehouse-in', icon: 'fa-box-open', label: 'Lệnh Nhập' },
         { id: 'warehouse-out', icon: 'fa-dolly', label: 'Lệnh Xuất' },
-        { id: 'return-orders', icon: 'fa-undo', label: 'Kho QC' },
         { id: '__more__', icon: 'fa-bars', label: 'Tất Cả' }
     ],
     'WAREHOUSE': [
+        { id: 'workplace', icon: 'fa-comments', label: 'Workplace' },
         { id: 'inventory-dash', icon: 'fa-boxes', label: 'Sơ Đồ Kho' },
         { id: 'warehouse-in', icon: 'fa-box-open', label: 'Lệnh Nhập' },
         { id: 'warehouse-out', icon: 'fa-dolly', label: 'Lệnh Xuất' },
-        { id: 'return-orders', icon: 'fa-undo', label: 'Kho QC' },
         { id: '__more__', icon: 'fa-bars', label: 'Tất Cả' }
     ],
     'THU_KHO': [
+        { id: 'workplace', icon: 'fa-comments', label: 'Workplace' },
         { id: 'inventory-dash', icon: 'fa-boxes', label: 'Sơ Đồ Kho' },
         { id: 'warehouse-in', icon: 'fa-box-open', label: 'Lệnh Nhập' },
         { id: 'warehouse-out', icon: 'fa-dolly', label: 'Lệnh Xuất' },
-        { id: 'return-orders', icon: 'fa-undo', label: 'Kho QC' },
         { id: '__more__', icon: 'fa-bars', label: 'Tất Cả' }
     ],
     'KHO': [
+        { id: 'workplace', icon: 'fa-comments', label: 'Workplace' },
         { id: 'inventory-dash', icon: 'fa-boxes', label: 'Sơ Đồ Kho' },
         { id: 'warehouse-in', icon: 'fa-box-open', label: 'Lệnh Nhập' },
         { id: 'warehouse-out', icon: 'fa-dolly', label: 'Lệnh Xuất' },
-        { id: 'return-orders', icon: 'fa-undo', label: 'Kho QC' },
         { id: '__more__', icon: 'fa-bars', label: 'Tất Cả' }
     ],
     'QUAN_LY_KHO': [
+        { id: 'workplace', icon: 'fa-comments', label: 'Workplace' },
         { id: 'inventory-dash', icon: 'fa-boxes', label: 'Sơ Đồ Kho' },
         { id: 'warehouse-in', icon: 'fa-box-open', label: 'Lệnh Nhập' },
         { id: 'warehouse-out', icon: 'fa-dolly', label: 'Lệnh Xuất' },
-        { id: 'return-orders', icon: 'fa-undo', label: 'Kho QC' },
         { id: '__more__', icon: 'fa-bars', label: 'Tất Cả' }
     ],
     'KE_TOAN_TRUONG': [
+        { id: 'workplace', icon: 'fa-comments', label: 'Workplace' },
         { id: 'contract-billing', icon: 'fa-file-signature', label: 'Hợp Đồng' },
         { id: 'accounting-cashbook', icon: 'fa-book-journal-whills', label: 'Sổ Quỹ' },
         { id: 'debt-book', icon: 'fa-book-bookmark', label: 'Sổ Nợ' },
         { id: '__more__', icon: 'fa-bars', label: 'Menu' }
     ],
     'KE_TOAN': [
+        { id: 'workplace', icon: 'fa-comments', label: 'Workplace' },
         { id: 'accounting-cashbook', icon: 'fa-book-journal-whills', label: 'Sổ Quỹ' },
         { id: 'debt-book', icon: 'fa-book-bookmark', label: 'Sổ Nợ' },
         { id: 'accounting-cash', icon: 'fa-wallet', label: 'Công Nợ 131' },
         { id: '__more__', icon: 'fa-bars', label: 'Menu' }
     ],
     'KY_THUAT': [
+        { id: 'workplace', icon: 'fa-comments', label: 'Workplace' },
         { id: 'project-list', icon: 'fa-folder-open', label: 'Hồ Sơ DA' },
         { id: 'om-schedule', icon: 'fa-tools', label: 'Lịch O&M' },
         { id: 'warranty-list', icon: 'fa-barcode', label: 'Mã Serial' },
         { id: '__more__', icon: 'fa-bars', label: 'Menu' }
     ],
     'TECH': [
+        { id: 'workplace', icon: 'fa-comments', label: 'Workplace' },
         { id: 'project-list', icon: 'fa-folder-open', label: 'Hồ Sơ DA' },
         { id: 'om-schedule', icon: 'fa-tools', label: 'Lịch O&M' },
         { id: 'warranty-list', icon: 'fa-barcode', label: 'Mã Serial' },
         { id: '__more__', icon: 'fa-bars', label: 'Menu' }
     ],
     'BAO_HANH': [
+        { id: 'workplace', icon: 'fa-comments', label: 'Workplace' },
         { id: 'project-list', icon: 'fa-folder-open', label: 'Hồ Sơ DA' },
         { id: 'om-schedule', icon: 'fa-tools', label: 'Lịch O&M' },
         { id: 'warranty-list', icon: 'fa-barcode', label: 'Mã Serial' },
@@ -875,7 +887,21 @@ window.renderMobileBottomNav = function(role, activeModuleId) {
     
     const rawRole = (role || 'ADMIN').toUpperCase();
     const userRole = (rawRole === 'KY_THUAT' || rawRole === 'TECH') ? 'BAO_HANH' : rawRole;
-    const navItems = roleBottomNavs[userRole] || roleBottomNavs[role] || roleBottomNavs['ADMIN'] || [];
+    let navItems = [...(roleBottomNavs[userRole] || roleBottomNavs[role] || roleBottomNavs['ADMIN'] || [])];
+    
+    // NGUYÊN TẮC BẮT BUỘC: Workplace LUÔN LUÔN nằm ở thanh menu phía dưới ĐẦU TIÊN (Index 0) cho toàn bộ user
+    if (!navItems.some(i => i.id === 'workplace')) {
+        navItems.unshift({ id: 'workplace', icon: 'fa-comments', label: 'Workplace' });
+    } else if (navItems[0].id !== 'workplace') {
+        navItems = navItems.filter(i => i.id !== 'workplace');
+        navItems.unshift({ id: 'workplace', icon: 'fa-comments', label: 'Workplace' });
+    }
+    // Giữ tối đa 5 items để vừa vặn màn hình điện thoại
+    if (navItems.length > 5) {
+        const moreItem = navItems.find(i => i.id === '__more__') || { id: '__more__', icon: 'fa-bars', label: 'Tất Cả' };
+        const coreItems = navItems.filter(i => i.id !== '__more__').slice(0, 4);
+        navItems = [...coreItems, moreItem];
+    }
     
     const hasActiveItem = navItems.some(i => i.id === activeModuleId);
     
@@ -898,10 +924,16 @@ window.renderMobileBottomNav = function(role, activeModuleId) {
             const activeColor = isActive ? 'text-amber-400' : 'text-slate-400 hover:text-slate-200';
             const activeBg = isActive ? 'bg-amber-500/20 text-amber-400 ring-1 ring-amber-400/40 shadow-xs' : 'text-slate-400';
             
+            const isWp = item.id === 'workplace';
+            const unreadCount = window.__wpUnreadCount || 0;
+            const badgeVisible = isWp && unreadCount > 0;
+            const badgeText = unreadCount > 99 ? '99+' : unreadCount;
+
             html += `
             <button id="bottom-tab-${item.id}" onclick="loadModule('${item.id}', '${item.label}')" class="flex-1 flex flex-col items-center justify-center py-1 ${activeColor} transition active:scale-90 cursor-pointer group relative">
-                <div class="w-8 h-8 rounded-xl flex items-center justify-center transition ${activeBg}">
+                <div class="w-8 h-8 rounded-xl flex items-center justify-center transition ${activeBg} relative">
                     <i class="fas ${item.icon} text-sm"></i>
+                    ${isWp ? `<span id="bottom-tab-badge-workplace" class="${badgeVisible ? '' : 'hidden'} absolute -top-1 -right-1 bg-red-500 text-white text-[9px] font-black min-w-4 h-4 px-1 rounded-full flex items-center justify-center border-2 border-slate-900 animate-pulse z-10 shadow-xs">${badgeText}</span>` : ''}
                 </div>
                 <span class="text-[10px] ${isActive ? 'font-black' : 'font-semibold'} mt-0.5 tracking-tight truncate max-w-[64px] text-center">${item.label}</span>
             </button>`;
@@ -909,6 +941,42 @@ window.renderMobileBottomNav = function(role, activeModuleId) {
     });
     
     nav.innerHTML = html;
+};
+
+// Cập nhật số lượng tin nhắn chưa đọc trên tab Workplace Mobile Bottom Nav
+window.updateWorkplaceBottomBadge = function(unreadCount) {
+    window.__wpUnreadCount = parseInt(unreadCount, 10) || 0;
+    const badge = document.getElementById('bottom-tab-badge-workplace');
+    if (!badge) return;
+    if (window.__wpUnreadCount > 0) {
+        badge.innerText = window.__wpUnreadCount > 99 ? '99+' : window.__wpUnreadCount;
+        badge.classList.remove('hidden');
+    } else {
+        badge.classList.add('hidden');
+    }
+};
+
+// Cập nhật avatar toàn cục của người dùng hiện tại
+window.updateCurrentUserAvatar = function(newAvatarUrl) {
+    const userDataStr = localStorage.getItem('sungo_user');
+    if (!userDataStr) return;
+    const currentUser = JSON.parse(userDataStr);
+    currentUser.avatar_url = newAvatarUrl;
+    localStorage.setItem('sungo_user', JSON.stringify(currentUser));
+
+    const roleInitials = (currentUser.role || 'AD').substring(0, 2).toUpperCase();
+    const avatarBadgeEl = document.getElementById('user-avatar-badge');
+    if (avatarBadgeEl) {
+        avatarBadgeEl.innerHTML = newAvatarUrl ? `<img src="${newAvatarUrl}" class="w-full h-full object-cover rounded-full">` : roleInitials;
+    }
+    const mobileAvatar = document.getElementById('mobile-user-avatar');
+    if (mobileAvatar) {
+        mobileAvatar.innerHTML = newAvatarUrl ? `<img src="${newAvatarUrl}" class="w-full h-full object-cover rounded-full">` : roleInitials;
+    }
+    const sheetAvatar = document.getElementById('sheet-user-avatar');
+    if (sheetAvatar) {
+        sheetAvatar.innerHTML = newAvatarUrl ? `<img src="${newAvatarUrl}" class="w-full h-full object-cover rounded-2xl">` : roleInitials;
+    }
 };
 
 window.__appInitialized = false;
@@ -961,14 +1029,32 @@ async function initApp() {
     if (userRoleEl) userRoleEl.innerText = currentUser.role;
     
     const avatarBadgeEl = document.getElementById('user-avatar-badge');
-    if (avatarBadgeEl) avatarBadgeEl.innerText = roleInitials;
+    if (avatarBadgeEl) {
+        if (currentUser.avatar_url) {
+            avatarBadgeEl.innerHTML = `<img src="${currentUser.avatar_url}" class="w-full h-full object-cover rounded-full">`;
+        } else {
+            avatarBadgeEl.innerText = roleInitials;
+        }
+    }
 
     // Cập nhật tên và avatar trên Mobile Header & Mobile Sheet
     const mobileAvatar = document.getElementById('mobile-user-avatar');
-    if (mobileAvatar) mobileAvatar.innerText = roleInitials;
+    if (mobileAvatar) {
+        if (currentUser.avatar_url) {
+            mobileAvatar.innerHTML = `<img src="${currentUser.avatar_url}" class="w-full h-full object-cover rounded-full">`;
+        } else {
+            mobileAvatar.innerText = roleInitials;
+        }
+    }
 
     const sheetAvatar = document.getElementById('sheet-user-avatar');
-    if (sheetAvatar) sheetAvatar.innerText = roleInitials;
+    if (sheetAvatar) {
+        if (currentUser.avatar_url) {
+            sheetAvatar.innerHTML = `<img src="${currentUser.avatar_url}" class="w-full h-full object-cover rounded-2xl">`;
+        } else {
+            sheetAvatar.innerText = roleInitials;
+        }
+    }
 
     const sheetName = document.getElementById('sheet-user-name');
     if (sheetName) sheetName.innerText = currentUser.name;

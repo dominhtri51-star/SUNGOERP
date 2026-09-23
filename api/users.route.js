@@ -41,6 +41,9 @@ const initUsers = async () => {
                     IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='users' AND column_name='custom_modules') THEN
                         ALTER TABLE users ADD COLUMN custom_modules JSONB DEFAULT '[]'::jsonb;
                     END IF;
+                    IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='users' AND column_name='avatar_url') THEN
+                        ALTER TABLE users ADD COLUMN avatar_url TEXT;
+                    END IF;
                 END $$;
             `);
         }
@@ -67,7 +70,8 @@ function formatUserRow(row) {
         username: row.username,
         full_name: row.full_name,
         role: row.role,
-        custom_modules: customMods
+        custom_modules: customMods,
+        avatar_url: row.avatar_url || null
     };
 }
 
@@ -75,7 +79,7 @@ function formatUserRow(row) {
 router.get('/', async (req, res) => {
     try {
         if (pool && typeof pool.query === 'function') {
-            const { rows } = await pool.query("SELECT id, emp_id, username, full_name, role, custom_modules FROM users ORDER BY id DESC");
+            const { rows } = await pool.query("SELECT id, emp_id, username, full_name, role, custom_modules, avatar_url FROM users ORDER BY id DESC");
             if (rows) return res.json({ success: true, data: rows.map(formatUserRow) });
         }
     } catch(e) {}
@@ -102,7 +106,7 @@ router.post('/login', async (req, res) => {
         try {
             if (pool && typeof pool.query === 'function') {
                 const { rows } = await pool.query(
-                    "SELECT id, emp_id, username, password, full_name, role, custom_modules FROM users WHERE LOWER(username) = $1",
+                    "SELECT id, emp_id, username, password, full_name, role, custom_modules, avatar_url FROM users WHERE LOWER(username) = $1",
                     [cleanUser]
                 );
                 dbQueried = true;

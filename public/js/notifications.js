@@ -157,6 +157,27 @@ window.modNotifications = {
                 }
             });
 
+            // Lắng nghe cập nhật ảnh đại diện Workplace thời gian thực
+            this.eventSource.addEventListener('user_avatar_updated', (e) => {
+                try {
+                    const data = JSON.parse(e.data);
+                    window.dispatchEvent(new CustomEvent('sungo:user-avatar-updated', { detail: data }));
+                    if (window.modWorkplace && typeof window.modWorkplace.handleAvatarUpdated === 'function') {
+                        window.modWorkplace.handleAvatarUpdated(data);
+                    }
+                    const currentUser = JSON.parse(localStorage.getItem('currentUser') || '{}');
+                    if (currentUser && currentUser.id === data.user_id) {
+                        currentUser.avatar_url = data.avatar_url;
+                        localStorage.setItem('currentUser', JSON.stringify(currentUser));
+                        if (typeof window.updateCurrentUserAvatar === 'function') {
+                            window.updateCurrentUserAvatar(data.avatar_url);
+                        }
+                    }
+                } catch(parseErr) {
+                    console.error('[Notifications] Lỗi parse user_avatar_updated:', parseErr);
+                }
+            });
+
             this.eventSource.onerror = () => {
                 // Tự động kết nối lại sau 5s khi ngắt kết nối
                 if (this.eventSource) {
