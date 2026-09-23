@@ -29,8 +29,11 @@ async function autoInitDatabase() {
             END $$;
         `);
 
-        // 2. Chỉ tạo tài khoản ban đầu nếu CSDL hoàn toàn chưa có người dùng nào
         const userCountRes = await pool.query("SELECT COUNT(*) FROM users");
+        if (parseInt(userCountRes.rows[0].count) > 0) {
+            console.log("⚡ [InitDB] CSDL đã sẵn sàng với đầy đủ dữ liệu người dùng, bỏ qua bước khởi tạo schema.");
+            return;
+        }
         if (parseInt(userCountRes.rows[0].count) === 0) {
             await pool.query(`
                 INSERT INTO users (emp_id, username, password, full_name, role) VALUES
