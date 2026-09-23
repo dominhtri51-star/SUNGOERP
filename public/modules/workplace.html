@@ -1,4 +1,4 @@
-<div id="workplace-container" class="h-[calc(100dvh-8rem)] md:h-[calc(100vh-5rem)] flex flex-col bg-slate-100 -mx-2 -mb-2 mt-0 sm:-m-3 md:-m-6 lg:-m-8 overflow-hidden relative">
+<div id="workplace-container" class="h-full md:h-[calc(100vh-5rem)] flex flex-col bg-slate-100 md:-m-6 lg:-m-8 overflow-hidden relative">
     <!-- Header Topbar của Workplace -->
     <div id="wp-topbar" class="bg-white border-b border-slate-200 px-3 sm:px-4 py-2 sm:py-3 flex items-center justify-between shadow-2xs shrink-0 z-10 transition-all">
         <div class="flex items-center gap-2 sm:gap-3 min-w-0">
@@ -109,32 +109,32 @@
         <div id="wp-col-chat" class="hidden md:flex flex-1 flex-col bg-slate-50 overflow-hidden relative transition-all duration-150">
             
             <!-- Header của cuộc trò chuyện hiện tại -->
-            <div id="wp-chat-header" class="bg-white border-b border-slate-200 px-3 sm:px-5 py-2 sm:py-3 flex items-center justify-between shrink-0 shadow-2xs">
-                <div class="flex items-center gap-2 sm:gap-3 min-w-0">
+            <div id="wp-chat-header" class="bg-white border-b border-slate-200 px-2.5 sm:px-5 py-2 sm:py-3 flex items-center justify-between shrink-0 shadow-2xs">
+                <div class="flex items-center gap-2 sm:gap-3 min-w-0 flex-1 mr-2">
                     <!-- Nút quay lại danh sách trên di động -->
-                    <button type="button" onclick="window.modWorkplace.setMobileTab('LIST')" class="md:hidden w-8 h-8 -ml-1 rounded-xl text-slate-600 hover:text-slate-900 hover:bg-slate-100 flex items-center justify-center transition shrink-0" title="Quay lại danh sách">
+                    <button type="button" onclick="window.modWorkplace.setMobileTab('LIST')" class="md:hidden w-8 h-8 -ml-1 rounded-xl text-slate-600 hover:text-slate-900 hover:bg-slate-100 flex items-center justify-center transition shrink-0 cursor-pointer" title="Quay lại danh sách">
                         <i class="fas fa-arrow-left text-sm"></i>
                     </button>
 
-                    <div id="wp-header-icon" class="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-amber-50 border border-amber-200 text-amber-600 flex items-center justify-center text-sm sm:text-base font-bold shadow-2xs shrink-0">
+                    <div id="wp-header-icon" class="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-amber-50 border border-amber-200 text-amber-600 flex items-center justify-center text-sm sm:text-base font-bold shadow-2xs shrink-0 overflow-hidden">
                         <i class="fas fa-bullhorn"></i>
                     </div>
-                    <div class="min-w-0">
+                    <div class="min-w-0 flex-1">
                         <div class="flex items-center gap-1.5 sm:gap-2">
                             <h2 id="wp-header-title" class="text-xs sm:text-base font-black text-slate-800 truncate">Thông Báo Toàn Công Ty</h2>
-                            <span id="wp-header-badge" class="bg-amber-100 text-amber-700 text-[9px] sm:text-[10px] font-bold px-1.5 sm:px-2 py-0.5 rounded-full shrink-0">Chỉ đạo</span>
+                            <span id="wp-header-badge" class="hidden sm:inline-flex bg-amber-100 text-amber-700 text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0">Chỉ đạo</span>
                         </div>
-                        <p id="wp-header-desc" class="text-[10px] sm:text-xs text-slate-500 truncate max-w-[180px] sm:max-w-md lg:max-w-xl">Kênh phát hành các thông báo chỉ đạo...</p>
+                        <p id="wp-header-desc" class="text-[10px] sm:text-xs text-slate-500 truncate mt-0.5">Kênh phát hành các thông báo chỉ đạo...</p>
                     </div>
                 </div>
 
                 <!-- Nút thao tác Gọi thoại và Quản lý nhóm -->
                 <div id="wp-header-actions" class="flex items-center gap-1.5 sm:gap-2 shrink-0">
-                    <button id="wp-btn-call" type="button" onclick="window.modWorkplace.initiateCall()" class="bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] sm:text-xs font-bold px-2.5 sm:px-3 py-1.5 rounded-xl transition flex items-center gap-1.5 shadow-xs cursor-pointer active:scale-95" title="Bắt đầu cuộc gọi thoại nội bộ">
-                        <i id="wp-btn-call-icon" class="fas fa-phone-alt text-xs"></i> <span id="wp-btn-call-text">Gọi Thoại</span>
+                    <button id="wp-btn-call" type="button" onclick="window.modWorkplace.initiateCall()" class="w-8 h-8 sm:w-auto bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] sm:text-xs font-bold sm:px-3 sm:py-1.5 rounded-xl transition flex items-center justify-center gap-1.5 shadow-xs cursor-pointer active:scale-95 shrink-0" title="Bắt đầu cuộc gọi thoại nội bộ">
+                        <i id="wp-btn-call-icon" class="fas fa-phone-alt text-xs"></i> <span id="wp-btn-call-text" class="hidden sm:inline">Gọi Thoại</span>
                     </button>
-                    <button id="wp-btn-manage-members" onclick="window.modWorkplace.openManageMembersModal(window.modWorkplace.activeId)" class="hidden bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] sm:text-xs font-bold px-2.5 sm:px-3 py-1.5 rounded-xl border border-slate-300 transition flex items-center gap-1">
-                        <i class="fas fa-user-cog text-amber-600"></i> <span class="hidden sm:inline">Quản Lý Thành Viên</span><span class="sm:hidden">Thành Viên</span>
+                    <button id="wp-btn-manage-members" onclick="window.modWorkplace.openManageMembersModal(window.modWorkplace.activeId)" class="hidden w-8 h-8 sm:w-auto bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] sm:text-xs font-bold sm:px-3 sm:py-1.5 rounded-xl border border-slate-300 transition flex items-center justify-center gap-1 shrink-0 cursor-pointer" title="Quản lý thành viên nhóm">
+                        <i class="fas fa-user-friends text-amber-600 text-xs"></i> <span id="wp-btn-manage-members-text" class="hidden sm:inline">Thành Viên</span>
                     </button>
                 </div>
             </div>
@@ -858,7 +858,7 @@
 <!-- ======================================================== -->
 <!-- MODAL: CUỘC GỌI THOẠI ĐẾN (INCOMING CALL - WEBRTC)       -->
 <!-- ======================================================== -->
-<div id="wp-incoming-call-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 backdrop-blur-md p-4 animate-fade-in">
+<div id="wp-incoming-call-modal" class="hidden fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/85 backdrop-blur-md p-4 animate-fade-in">
     <div class="bg-slate-900 border border-slate-700/80 rounded-3xl shadow-2xl w-full max-w-sm p-6 text-center text-white relative overflow-hidden">
         <!-- Hiệu ứng vầng sáng hào quang -->
         <div class="absolute -top-16 -left-16 w-44 h-44 bg-emerald-500/20 rounded-full blur-3xl pointer-events-none"></div>
@@ -869,7 +869,7 @@
             <div class="relative my-4">
                 <span class="absolute inset-0 rounded-full bg-emerald-500/30 animate-ping"></span>
                 <span class="absolute -inset-2 rounded-full bg-emerald-500/20 animate-pulse"></span>
-                <div id="wp-inc-caller-avatar" class="w-24 h-24 rounded-full bg-gradient-to-tr from-emerald-600 to-teal-500 text-white flex items-center justify-center text-3xl font-black shadow-lg relative z-10 border-4 border-slate-900">
+                <div id="wp-inc-caller-avatar" class="w-24 h-24 rounded-full bg-gradient-to-tr from-emerald-600 to-teal-500 text-white flex items-center justify-center text-3xl font-black shadow-lg relative z-10 border-4 border-slate-900 overflow-hidden">
                     U
                 </div>
             </div>
@@ -877,8 +877,8 @@
             <div class="mt-2 mb-1">
                 <span id="wp-inc-call-type-badge" class="bg-emerald-500/20 text-emerald-400 text-[11px] font-bold px-3 py-1 rounded-full uppercase tracking-wider">Cuộc gọi thoại nội bộ</span>
             </div>
-            <h3 id="wp-inc-caller-name" class="text-xl font-black text-white mt-1">Đồng Nghiệp</h3>
-            <p id="wp-inc-caller-sub" class="text-xs text-slate-400 mt-0.5">Phòng Ban</p>
+            <h3 id="wp-inc-caller-name" class="text-xl font-black text-white mt-1 truncate max-w-xs">Đồng Nghiệp</h3>
+            <p id="wp-inc-caller-sub" class="text-xs text-slate-400 mt-0.5 truncate max-w-xs">Phòng Ban</p>
             <p class="text-xs text-emerald-400 font-medium mt-3 flex items-center gap-1.5 animate-pulse">
                 <i class="fas fa-phone-volume"></i> Đang đổ chuông gọi đến...
             </p>
@@ -886,16 +886,16 @@
             <!-- Nút thao tác: Từ chối & Bắt máy -->
             <div class="flex items-center justify-center gap-8 mt-8 w-full">
                 <!-- Từ chối -->
-                <button type="button" onclick="window.modWorkplace.respondToCall('REJECT')" class="flex flex-col items-center gap-1.5 group cursor-pointer">
-                    <div class="w-14 h-14 rounded-full bg-rose-600 hover:bg-rose-700 text-white flex items-center justify-center text-xl shadow-lg transition transform group-hover:scale-110 active:scale-95">
+                <button type="button" onclick="window.modWorkplace.respondToCall('REJECT')" class="flex flex-col items-center gap-1.5 group cursor-pointer active:scale-95">
+                    <div class="w-14 h-14 rounded-full bg-rose-600 hover:bg-rose-700 text-white flex items-center justify-center text-xl shadow-lg transition transform group-hover:scale-105">
                         <i class="fas fa-phone-slash"></i>
                     </div>
                     <span class="text-xs font-bold text-slate-300 group-hover:text-white">Từ chối</span>
                 </button>
 
                 <!-- Bắt máy -->
-                <button type="button" onclick="window.modWorkplace.respondToCall('ACCEPT')" class="flex flex-col items-center gap-1.5 group cursor-pointer">
-                    <div class="w-14 h-14 rounded-full bg-emerald-500 hover:bg-emerald-600 text-white flex items-center justify-center text-xl shadow-lg transition transform group-hover:scale-110 active:scale-95 animate-bounce">
+                <button type="button" onclick="window.modWorkplace.respondToCall('ACCEPT')" class="flex flex-col items-center gap-1.5 group cursor-pointer active:scale-95">
+                    <div class="w-14 h-14 rounded-full bg-emerald-500 hover:bg-emerald-600 text-white flex items-center justify-center text-xl shadow-lg transition transform group-hover:scale-105 animate-bounce">
                         <i class="fas fa-phone"></i>
                     </div>
                     <span class="text-xs font-bold text-emerald-400 group-hover:text-emerald-300">Bắt máy</span>
@@ -906,33 +906,99 @@
 </div>
 
 <!-- ======================================================== -->
+<!-- MODAL: MÀN HÌNH CUỘC GỌI NỘI BỘ (OUTGOING & CONNECTED)   -->
+<!-- ======================================================== -->
+<div id="wp-callscreen-modal" class="hidden fixed inset-0 z-[65] flex items-center justify-center bg-slate-950/85 backdrop-blur-md p-4 animate-fade-in">
+    <div class="bg-slate-900 border border-slate-700/80 rounded-3xl shadow-2xl w-full max-w-sm p-6 sm:p-8 text-center text-white relative overflow-hidden flex flex-col items-center">
+        <!-- Vầng sáng hào quang -->
+        <div class="absolute -top-16 -left-16 w-48 h-48 bg-emerald-500/20 rounded-full blur-3xl pointer-events-none"></div>
+        <div class="absolute -bottom-16 -right-16 w-48 h-48 bg-amber-500/15 rounded-full blur-3xl pointer-events-none"></div>
+
+        <!-- Nút thu nhỏ ở góc trên phải để đa nhiệm -->
+        <button type="button" onclick="window.modWorkplace.minimizeCallScreen()" class="absolute top-4 right-4 w-9 h-9 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white flex items-center justify-center text-sm transition cursor-pointer" title="Thu nhỏ cuộc gọi để làm việc khác">
+            <i class="fas fa-compress-alt"></i>
+        </button>
+
+        <!-- Avatar người nghe có sóng âm tỏa ra -->
+        <div class="relative my-4">
+            <span id="wp-callscreen-ping" class="absolute inset-0 rounded-full bg-emerald-500/30 animate-ping"></span>
+            <span class="absolute -inset-2.5 rounded-full bg-emerald-500/20 animate-pulse"></span>
+            <div id="wp-callscreen-avatar" class="w-24 h-24 rounded-full bg-gradient-to-tr from-emerald-600 to-teal-500 text-white flex items-center justify-center text-3xl font-black shadow-lg relative z-10 border-4 border-slate-800 overflow-hidden">
+                U
+            </div>
+        </div>
+
+        <div class="mt-2 mb-1">
+            <span id="wp-callscreen-type-badge" class="bg-emerald-500/20 text-emerald-400 text-[11px] font-bold px-3 py-1 rounded-full uppercase tracking-wider">Cuộc gọi thoại nội bộ</span>
+        </div>
+        <h3 id="wp-callscreen-name" class="text-xl font-black text-white mt-1 truncate max-w-xs">Đồng Nghiệp</h3>
+        <p id="wp-callscreen-sub" class="text-xs text-slate-400 mt-0.5 truncate max-w-xs">Phòng Ban</p>
+        
+        <!-- Đồng hồ & Trạng thái -->
+        <div class="mt-3 flex items-center gap-2">
+            <span id="wp-callscreen-pulse-dot" class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse"></span>
+            <span id="wp-callscreen-timer" class="font-mono font-bold text-sm text-emerald-400 hidden">00:00</span>
+            <span id="wp-callscreen-status" class="text-xs text-slate-300 font-medium">Đang đổ chuông...</span>
+        </div>
+
+        <!-- CÁC NÚT THAO TÁC RÕ RÀNG, DỄ BẤM -->
+        <div class="flex items-center justify-center gap-6 mt-8 w-full">
+            <!-- Nút Bật/Tắt Micro -->
+            <button type="button" onclick="window.modWorkplace.toggleMic()" class="flex flex-col items-center gap-1.5 group cursor-pointer active:scale-95">
+                <div id="wp-callscreen-btn-mic" class="w-13 h-13 rounded-full bg-slate-800 hover:bg-slate-700 text-white flex items-center justify-center text-lg shadow-md transition transform group-hover:scale-105">
+                    <i class="fas fa-microphone"></i>
+                </div>
+                <span id="wp-callscreen-mic-text" class="text-[11px] font-bold text-slate-300">Micro</span>
+            </button>
+
+            <!-- NÚT HỦY / KẾT THÚC CUỘC GỌI TO RÕ NỔI BẬT -->
+            <button type="button" onclick="window.modWorkplace.endCall()" class="flex flex-col items-center gap-1.5 group cursor-pointer active:scale-95">
+                <div class="w-16 h-16 rounded-full bg-rose-600 hover:bg-rose-700 text-white flex items-center justify-center text-2xl shadow-xl transition transform group-hover:scale-105 active:scale-90">
+                    <i class="fas fa-phone-slash"></i>
+                </div>
+                <span id="wp-callscreen-end-text" class="text-xs font-black text-rose-400 uppercase tracking-wide">Hủy Cuộc Gọi</span>
+            </button>
+
+            <!-- Nút Thu Nhỏ Cuộc Gọi -->
+            <button type="button" onclick="window.modWorkplace.minimizeCallScreen()" class="flex flex-col items-center gap-1.5 group cursor-pointer active:scale-95">
+                <div class="w-13 h-13 rounded-full bg-slate-800 hover:bg-slate-700 text-white flex items-center justify-center text-lg shadow-md transition transform group-hover:scale-105">
+                    <i class="fas fa-table-cells-large"></i>
+                </div>
+                <span class="text-[11px] font-bold text-slate-300">Đa nhiệm</span>
+            </button>
+        </div>
+    </div>
+</div>
+
+<!-- ======================================================== -->
 <!-- FLOATING WIDGET: THANH ĐÀM THOẠI NỔI ĐA NHIỆM (WEBRTC)   -->
 <!-- ======================================================== -->
-<div id="wp-active-call-bar" class="hidden fixed bottom-6 right-6 z-50 bg-slate-900/95 text-white border border-slate-700/80 rounded-2xl shadow-2xl p-3 sm:p-4 backdrop-blur-xl transition-all duration-300 max-w-sm w-[92vw] sm:w-80">
-    <div class="flex items-center justify-between gap-3">
-        <div class="flex items-center gap-3 min-w-0">
-            <div id="wp-active-call-avatar" class="w-10 h-10 rounded-xl bg-gradient-to-tr from-emerald-600 to-teal-500 text-white flex items-center justify-center text-sm font-black shrink-0 relative">
+<div id="wp-active-call-bar" class="hidden fixed top-2 left-2 right-2 sm:top-auto sm:bottom-6 sm:right-6 sm:left-auto sm:w-84 z-[55] bg-slate-900/95 text-white border border-slate-700/80 rounded-2xl shadow-2xl p-2.5 sm:p-3.5 backdrop-blur-xl transition-all duration-300">
+    <div class="flex items-center justify-between gap-2.5">
+        <div onclick="window.modWorkplace.maximizeCallScreen()" class="flex items-center gap-2.5 min-w-0 flex-1 cursor-pointer hover:opacity-90 transition" title="Nhấp để mở rộng màn hình cuộc gọi">
+            <div id="wp-active-call-avatar" class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-gradient-to-tr from-emerald-600 to-teal-500 text-white flex items-center justify-center text-xs sm:text-sm font-black shrink-0 relative overflow-hidden">
                 U
                 <span id="wp-active-call-pulse" class="w-2.5 h-2.5 rounded-full bg-emerald-400 absolute -top-0.5 -right-0.5 animate-pulse"></span>
             </div>
-            <div class="min-w-0">
+            <div class="min-w-0 flex-1">
                 <div class="flex items-center gap-1.5">
                     <h4 id="wp-active-call-title" class="text-xs sm:text-sm font-bold truncate">Đang gọi thoại...</h4>
+                    <span class="text-[10px] text-amber-400 shrink-0"><i class="fas fa-expand-alt"></i></span>
                 </div>
-                <div class="flex items-center gap-2 text-[11px] text-slate-400">
+                <div class="flex items-center gap-1.5 text-[10px] sm:text-[11px] text-slate-400">
                     <span id="wp-active-call-timer" class="font-mono font-bold text-emerald-400">00:00</span>
                     <span>•</span>
-                    <span id="wp-active-call-status" class="text-slate-300">Đang đàm thoại</span>
+                    <span id="wp-active-call-status" class="text-slate-300 truncate">Đang đàm thoại</span>
                 </div>
             </div>
         </div>
 
-        <!-- Các nút điều khiển Micro và Gác máy -->
+        <!-- Các nút điều khiển Micro và Gác máy / Hủy -->
         <div class="flex items-center gap-1.5 shrink-0">
-            <button id="wp-btn-toggle-mic" type="button" onclick="window.modWorkplace.toggleMic()" class="w-9 h-9 rounded-xl bg-slate-800 hover:bg-slate-700 text-white flex items-center justify-center text-sm transition cursor-pointer" title="Bật/Tắt Micro">
+            <button id="wp-btn-toggle-mic" type="button" onclick="window.modWorkplace.toggleMic()" class="w-9 h-9 rounded-xl bg-slate-800 hover:bg-slate-700 text-white flex items-center justify-center text-xs sm:text-sm transition cursor-pointer" title="Bật/Tắt Micro">
                 <i class="fas fa-microphone"></i>
             </button>
-            <button type="button" onclick="window.modWorkplace.endCall()" class="w-9 h-9 rounded-xl bg-rose-600 hover:bg-rose-700 text-white flex items-center justify-center text-sm transition shadow-md cursor-pointer active:scale-95" title="Kết thúc cuộc gọi">
+            <button type="button" onclick="window.modWorkplace.endCall()" class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-rose-600 hover:bg-rose-700 text-white flex items-center justify-center text-xs sm:text-sm transition shadow-md cursor-pointer active:scale-95" title="Hủy / Kết thúc cuộc gọi">
                 <i class="fas fa-phone-slash"></i>
             </button>
         </div>
@@ -1044,7 +1110,7 @@ window.modWorkplace = {
         }
     },
 
-    // Chuyển đổi màn hình xem trên thiết bị di động
+    // Chuyển đổi màn hình xem trên thiết bị di động (Chuẩn Native App)
     setMobileTab: function(tab) {
         this.mobileTab = tab;
         const colSidebar = document.getElementById('wp-col-sidebar');
@@ -1056,13 +1122,16 @@ window.modWorkplace = {
                 if (colSidebar) { colSidebar.classList.add('hidden'); colSidebar.classList.remove('flex'); }
                 if (colChat) { colChat.classList.remove('hidden'); colChat.classList.add('flex'); }
                 if (topbar) topbar.classList.add('hidden'); // Tối ưu không gian dọc tối đa cho khung chat trên điện thoại
+                document.body.classList.add('wp-chat-active');
                 this.scrollToBottom();
             } else {
                 if (colSidebar) { colSidebar.classList.remove('hidden'); colSidebar.classList.add('flex'); }
                 if (colChat) { colChat.classList.add('hidden'); colChat.classList.remove('flex'); }
                 if (topbar) topbar.classList.remove('hidden');
+                document.body.classList.remove('wp-chat-active');
             }
         } else {
+            document.body.classList.remove('wp-chat-active');
             // Màn hình Desktop (>= 768px): Luôn hiển thị cả 2 cột song song
             if (colSidebar) { colSidebar.classList.remove('hidden'); colSidebar.classList.add('flex'); }
             if (colChat) { colChat.classList.remove('hidden'); colChat.classList.add('flex'); }
@@ -1210,6 +1279,16 @@ window.modWorkplace = {
             });
             window.addEventListener('sungo:workplace-realtime-msg', (e) => {
                 if (e && e.detail) this.handleRealtimeWorkplaceMessage(e.detail);
+            });
+        }
+
+        // Lắng nghe đổi URL hash để dọn dẹp class wp-chat-active khi chuyển sang module khác
+        if (!this._hashChangeListenerAttached) {
+            this._hashChangeListenerAttached = true;
+            window.addEventListener('hashchange', () => {
+                if (!window.location.hash.startsWith('#workplace')) {
+                    document.body.classList.remove('wp-chat-active');
+                }
             });
         }
 
@@ -1441,22 +1520,32 @@ window.modWorkplace = {
 
         // Cập nhật Header
         document.getElementById('wp-header-title').innerText = this.activeChannel.name;
-        document.getElementById('wp-header-desc').innerText = this.activeChannel.description || 'Kênh trao đổi nội bộ';
         
         const badgeEl = document.getElementById('wp-header-badge');
         const memberCount = this.activeChannel.member_count || 0;
         const memberStatusText = memberCount > 0 ? `${memberCount} thành viên` : 'Toàn Công Ty';
 
+        let subDesc = '';
         if (this.activeChannel.type === 'ANNOUNCEMENT') {
-            badgeEl.innerText = `📢 Thông Báo Chỉ Đạo (${memberStatusText})`;
-            badgeEl.className = 'bg-amber-100 text-amber-700 text-[10px] font-bold px-2 py-0.5 rounded-full';
+            subDesc = `📢 Thông Báo • ${memberStatusText}`;
+            if (badgeEl) {
+                badgeEl.innerText = 'Chỉ đạo';
+                badgeEl.className = 'hidden sm:inline-flex bg-amber-100 text-amber-700 text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0';
+            }
         } else if (this.activeChannel.type === 'GROUP') {
-            badgeEl.innerText = `🤝 Nhóm Phân Công (${memberStatusText})`;
-            badgeEl.className = 'bg-orange-100 text-orange-700 text-[10px] font-bold px-2 py-0.5 rounded-full';
+            subDesc = `👥 Nhóm Phân Công • ${memberStatusText}`;
+            if (badgeEl) {
+                badgeEl.innerText = 'Phối hợp';
+                badgeEl.className = 'hidden sm:inline-flex bg-orange-100 text-orange-700 text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0';
+            }
         } else {
-            badgeEl.innerText = `💬 Kênh Phòng Ban (${memberStatusText})`;
-            badgeEl.className = 'bg-slate-100 text-slate-600 text-[10px] font-bold px-2 py-0.5 rounded-full';
+            subDesc = `💬 Kênh Phòng Ban • ${memberStatusText}`;
+            if (badgeEl) {
+                badgeEl.innerText = 'Nội bộ';
+                badgeEl.className = 'hidden sm:inline-flex bg-slate-100 text-slate-600 text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0';
+            }
         }
+        document.getElementById('wp-header-desc').innerText = subDesc;
 
         const iconEl = document.getElementById('wp-header-icon');
         iconEl.innerHTML = `<i class="fas ${this.activeChannel.icon || 'fa-hashtag'}"></i>`;
@@ -1477,10 +1566,11 @@ window.modWorkplace = {
 
         // Luôn hiển thị nút quản lý thành viên cho Admin trên MỌI KÊNH
         const btnManage = document.getElementById('wp-btn-manage-members');
+        const btnManageText = document.getElementById('wp-btn-manage-members-text');
         if (btnManage) {
             if (this.isAdmin) {
                 btnManage.classList.remove('hidden');
-                btnManage.innerHTML = `<i class="fas fa-user-cog text-amber-600"></i> <span class="hidden sm:inline">Quản Lý Thành Viên (${memberStatusText})</span><span class="sm:hidden">Thành Viên (${memberCount > 0 ? memberCount : 'Tất cả'})</span>`;
+                if (btnManageText) btnManageText.innerText = memberCount > 0 ? `Thành Viên (${memberCount})` : 'Thành Viên';
             } else {
                 btnManage.classList.add('hidden');
             }
@@ -1531,11 +1621,13 @@ window.modWorkplace = {
 
         // Cập nhật Header
         document.getElementById('wp-header-title').innerText = this.activeUser.full_name || this.activeUser.username;
-        document.getElementById('wp-header-desc').innerText = `Chức vụ: ${this.activeUser.position || this.activeUser.role} • SĐT: ${this.activeUser.phone || 'Nội bộ'}`;
+        document.getElementById('wp-header-desc').innerText = `● Đang hoạt động • ${this.activeUser.position || this.activeUser.role || 'Nội bộ'}`;
         
         const badgeEl = document.getElementById('wp-header-badge');
-        badgeEl.innerText = '🔒 Trò Chuyện Riêng Tư 1-1';
-        badgeEl.className = 'bg-emerald-100 text-emerald-700 text-[10px] font-bold px-2 py-0.5 rounded-full';
+        if (badgeEl) {
+            badgeEl.innerText = 'Chat 1-1';
+            badgeEl.className = 'hidden sm:inline-flex bg-emerald-100 text-emerald-700 text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0';
+        }
 
         const iconEl = document.getElementById('wp-header-icon');
         const initials = (this.activeUser.full_name || 'U').substring(0, 2).toUpperCase();
@@ -1743,7 +1835,7 @@ window.modWorkplace = {
                 channelId: !isDirect ? this.activeId : null
             };
 
-            this.showActiveCallBar('Đang đổ chuông...');
+            this.openCallScreenModal('Đang đổ chuông...');
             this.startOutgoingRing();
 
             // Thiết lập RTCPeerConnection cho phía người gọi (Caller)
@@ -1844,8 +1936,7 @@ window.modWorkplace = {
                 this.stopRingtone();
                 this.activeCall.status = 'CONNECTED';
                 this.startCallTimer();
-                const statusEl = document.getElementById('wp-active-call-status');
-                if (statusEl) statusEl.innerText = 'Đang đàm thoại';
+                this.openCallScreenModal('Đang đàm thoại');
             }
         }
 
@@ -1938,7 +2029,7 @@ window.modWorkplace = {
             channelId: call.channel_id
         };
 
-        this.showActiveCallBar('Đang đàm thoại');
+        this.openCallScreenModal('Đang đàm thoại');
         this.startCallTimer();
 
         await fetch('/api/workplace/calls/respond', {
@@ -2015,6 +2106,61 @@ window.modWorkplace = {
         audioEl.play().catch(() => {});
     },
 
+    // ========================================================
+    // GIAO DIỆN CUỘC GỌI: FULL CALL SCREEN VÀ FLOATING WIDGET
+    // ========================================================
+
+    // Mở màn hình cuộc gọi toàn diện (Call Screen Modal)
+    openCallScreenModal: function(statusText) {
+        const modal = document.getElementById('wp-callscreen-modal');
+        const nameEl = document.getElementById('wp-callscreen-name');
+        const subEl = document.getElementById('wp-callscreen-sub');
+        const avatarEl = document.getElementById('wp-callscreen-avatar');
+        const statusEl = document.getElementById('wp-callscreen-status');
+        const badgeEl = document.getElementById('wp-callscreen-type-badge');
+        const endTextEl = document.getElementById('wp-callscreen-end-text');
+        const timerEl = document.getElementById('wp-callscreen-timer');
+
+        if (this.activeCall) {
+            if (nameEl) nameEl.innerText = this.activeCall.partnerName || 'Đồng nghiệp';
+            if (subEl) subEl.innerText = this.activeCall.partnerRole || (this.activeCall.callType === 'GROUP' ? 'Cuộc gọi nhóm' : 'Cuộc gọi 1-1');
+            if (avatarEl) {
+                const initials = (this.activeCall.partnerName || 'U').substring(0, 2).toUpperCase();
+                avatarEl.innerText = initials;
+            }
+            if (badgeEl) {
+                badgeEl.innerText = this.activeCall.callType === 'GROUP' ? 'Cuộc gọi nhóm nội bộ' : 'Cuộc gọi thoại 1-1';
+            }
+            if (statusEl) statusEl.innerText = statusText || 'Đang kết nối...';
+            if (endTextEl) {
+                endTextEl.innerText = this.activeCall.status === 'RINGING' ? 'Hủy Cuộc Gọi' : 'Kết Thúc';
+            }
+            if (timerEl) {
+                if (this.activeCall.status === 'CONNECTED') timerEl.classList.remove('hidden');
+                else timerEl.classList.add('hidden');
+            }
+        }
+        if (modal) modal.classList.remove('hidden');
+        // Đồng thời cập nhật trạng thái thanh bar
+        this.showActiveCallBar(statusText);
+    },
+
+    closeCallScreenModal: function() {
+        const modal = document.getElementById('wp-callscreen-modal');
+        if (modal) modal.classList.add('hidden');
+    },
+
+    minimizeCallScreen: function() {
+        this.closeCallScreenModal();
+        const bar = document.getElementById('wp-active-call-bar');
+        if (bar) bar.classList.remove('hidden');
+    },
+
+    maximizeCallScreen: function() {
+        if (!this.activeCall) return;
+        this.openCallScreenModal(this.activeCall.status === 'CONNECTED' ? 'Đang đàm thoại' : 'Đang đổ chuông...');
+    },
+
     // Bật / Tắt Microphone của bản thân
     toggleMic: function() {
         if (!this.localStream) return;
@@ -2024,16 +2170,31 @@ window.modWorkplace = {
         });
 
         const btn = document.getElementById('wp-btn-toggle-mic');
-        if (btn) {
-            if (this.isMicMuted) {
-                btn.className = 'w-9 h-9 rounded-xl bg-rose-600 hover:bg-rose-700 text-white flex items-center justify-center text-sm transition cursor-pointer';
+        const screenBtn = document.getElementById('wp-callscreen-btn-mic');
+        const screenMicText = document.getElementById('wp-callscreen-mic-text');
+
+        if (this.isMicMuted) {
+            if (btn) {
+                btn.className = 'w-9 h-9 rounded-xl bg-rose-600 hover:bg-rose-700 text-white flex items-center justify-center text-xs sm:text-sm transition cursor-pointer';
                 btn.innerHTML = '<i class="fas fa-microphone-slash"></i>';
                 btn.title = 'Bật Micro';
-            } else {
-                btn.className = 'w-9 h-9 rounded-xl bg-slate-800 hover:bg-slate-700 text-white flex items-center justify-center text-sm transition cursor-pointer';
+            }
+            if (screenBtn) {
+                screenBtn.className = 'w-13 h-13 rounded-full bg-rose-600 hover:bg-rose-700 text-white flex items-center justify-center text-lg shadow-md transition transform active:scale-95';
+                screenBtn.innerHTML = '<i class="fas fa-microphone-slash"></i>';
+            }
+            if (screenMicText) screenMicText.innerText = 'Đã tắt mic';
+        } else {
+            if (btn) {
+                btn.className = 'w-9 h-9 rounded-xl bg-slate-800 hover:bg-slate-700 text-white flex items-center justify-center text-xs sm:text-sm transition cursor-pointer';
                 btn.innerHTML = '<i class="fas fa-microphone"></i>';
                 btn.title = 'Tắt Micro';
             }
+            if (screenBtn) {
+                screenBtn.className = 'w-13 h-13 rounded-full bg-slate-800 hover:bg-slate-700 text-white flex items-center justify-center text-lg shadow-md transition transform active:scale-95';
+                screenBtn.innerHTML = '<i class="fas fa-microphone"></i>';
+            }
+            if (screenMicText) screenMicText.innerText = 'Micro';
         }
     },
 
@@ -2061,6 +2222,10 @@ window.modWorkplace = {
         this.stopCallTimer();
         this.callDurationSeconds = 0;
         const timerEl = document.getElementById('wp-active-call-timer');
+        const screenTimerEl = document.getElementById('wp-callscreen-timer');
+        const endTextEl = document.getElementById('wp-callscreen-end-text');
+        if (screenTimerEl) screenTimerEl.classList.remove('hidden');
+        if (endTextEl) endTextEl.innerText = 'Kết Thúc';
 
         this.callTimerInterval = setInterval(() => {
             this.callDurationSeconds++;
@@ -2068,6 +2233,7 @@ window.modWorkplace = {
             const secs = this.callDurationSeconds % 60;
             const timeStr = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
             if (timerEl) timerEl.innerText = timeStr;
+            if (screenTimerEl) screenTimerEl.innerText = timeStr;
         }, 1000);
     },
 
@@ -2078,7 +2244,7 @@ window.modWorkplace = {
         }
     },
 
-    // Kết thúc cuộc gọi
+    // Kết thúc hoặc Hủy cuộc gọi
     endCall: async function() {
         if (!this.activeCall) return;
         const callId = this.activeCall.callId;
@@ -2086,7 +2252,8 @@ window.modWorkplace = {
         const recipientId = this.activeCall.recipientId;
         const channelId = this.activeCall.channelId;
 
-        this.cleanupCall('Cuộc gọi đã kết thúc');
+        const isCancel = this.activeCall.status === 'RINGING';
+        this.cleanupCall(isCancel ? 'Đã hủy cuộc gọi' : 'Cuộc gọi đã kết thúc');
 
         try {
             await fetch('/api/workplace/calls/end', {
@@ -2111,12 +2278,15 @@ window.modWorkplace = {
         if (statusText) {
             const statusEl = document.getElementById('wp-active-call-status');
             if (statusEl) statusEl.innerText = statusText;
+            const screenStatusEl = document.getElementById('wp-callscreen-status');
+            if (screenStatusEl) screenStatusEl.innerText = statusText;
         }
 
         setTimeout(() => {
             const bar = document.getElementById('wp-active-call-bar');
             if (bar) bar.classList.add('hidden');
-        }, 1500);
+            this.closeCallScreenModal();
+        }, 1200);
 
         if (this.localStream) {
             this.localStream.getTracks().forEach(t => t.stop());
