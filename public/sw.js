@@ -136,7 +136,20 @@ self.addEventListener('push', (event) => {
   };
 
   event.waitUntil(
-    self.registration.showNotification(data.title, options)
+    self.registration.showNotification(data.title, options).catch((err) => {
+      console.warn('showNotification với options chi tiết không được thiết bị hỗ trợ, chạy fallback đơn giản (iOS Safari):', err);
+      return self.registration.showNotification(data.title, {
+        body: data.body,
+        icon: data.icon || '/icons/icon-192.png',
+        badge: data.badge || '/icons/icon-192.png',
+        tag: data.tag || 'sungo-wp-call',
+        data: {
+          url: data.url || '/dashboard.html#workplace',
+          is_call: isCall,
+          call_id: data.call_id
+        }
+      });
+    })
   );
 });
 
