@@ -266,14 +266,14 @@
                     <h4 class="font-black text-slate-800 uppercase text-xs flex items-center gap-1.5" id="label-items-section">
                         <i class="fas fa-list-check text-emerald-600 shrink-0"></i> <span>Điều 1: Danh Mục Sản Phẩm, Thông Số & Bảo Hành</span>
                     </h4>
-                    <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5 shrink-0">
-                        <button type="button" onclick="window.modContract.syncAllBuilderAccountingNames()" class="bg-blue-600 hover:bg-blue-700 text-white px-2.5 py-1.5 rounded-lg text-[10.5px] font-bold shadow transition flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0" title="Chuẩn hóa toàn bộ tên sản phẩm theo tên Kế toán / HĐĐT">
+                    <div class="flex flex-wrap items-center gap-1.5 py-0.5">
+                        <button type="button" onclick="window.modContract.syncAllBuilderAccountingNames()" class="bg-blue-600 hover:bg-blue-700 text-white px-2.5 py-1.5 rounded-lg text-[10.5px] font-bold shadow transition flex items-center gap-1 cursor-pointer whitespace-nowrap" title="Chuẩn hóa toàn bộ tên sản phẩm theo tên Kế toán / HĐĐT">
                             <i class="fas fa-scale-balanced"></i> Chuẩn Tên Kế Toán
                         </button>
-                        <button type="button" onclick="window.modContract.autoDetectWarrantyAndSpecs()" class="bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-700 hover:to-purple-700 text-white px-2.5 py-1.5 rounded-lg text-[10.5px] font-black shadow transition flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0" title="Tự động tìm trong tên sản phẩm và mô tả để điền thông số kỹ thuật & thời hạn bảo hành (BH 5 năm, 2 năm, 12/25 năm...)">
+                        <button type="button" onclick="window.modContract.autoDetectWarrantyAndSpecs()" class="bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-700 hover:to-purple-700 text-white px-2.5 py-1.5 rounded-lg text-[10.5px] font-black shadow transition flex items-center gap-1.5 cursor-pointer whitespace-nowrap" title="Tự động tìm trong tên sản phẩm và mô tả để điền thông số kỹ thuật & thời hạn bảo hành (BH 5 năm, 2 năm, 12/25 năm...)">
                             <i class="fas fa-wand-magic-sparkles text-amber-300"></i> Quét Tự Động BH
                         </button>
-                        <button type="button" onclick="window.modContract.addItemRow()" class="bg-emerald-600 hover:bg-emerald-700 text-white px-2.5 py-1.5 rounded-lg text-[10.5px] font-bold shadow transition flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0">
+                        <button type="button" onclick="window.modContract.addItemRow()" class="bg-emerald-600 hover:bg-emerald-700 text-white px-2.5 py-1.5 rounded-lg text-[10.5px] font-bold shadow transition flex items-center gap-1 cursor-pointer whitespace-nowrap">
                             <i class="fas fa-plus"></i> Thêm Mặt Hàng
                         </button>
                     </div>
@@ -355,39 +355,37 @@
 <!-- ========================================================= -->
 <!-- MODAL XEM TRƯỚC VĂN BẢN & KÝ SỐ / KÝ ĐIỆN TỬ -->
 <!-- ========================================================= -->
-<div id="contract-view-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm hidden items-center justify-center z-[9999] p-1 sm:p-4">
-    <div class="bg-white rounded-2xl w-full max-w-5xl h-[96vh] sm:h-[94vh] shadow-2xl overflow-hidden border border-slate-200 flex flex-col">
-        <!-- Top Toolbar -->
-        <div class="p-2.5 sm:p-3.5 bg-slate-900 text-white flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2 shrink-0">
-            <div class="flex items-center justify-between gap-2 w-full sm:w-auto">
-                <div class="flex items-center gap-2">
-                    <span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
-                    <h3 class="font-black text-xs sm:text-sm uppercase tracking-wider flex items-center gap-1.5" id="view-modal-title">
-                        <span>HỢP ĐỒNG ĐIỆN TỬ</span>
-                    </h3>
-                    <button type="button" onclick="window.copyToClipboard(window.modContract.currentContract?.contract_code, 'Mã hợp đồng')" class="text-slate-400 hover:text-amber-400 p-1 transition cursor-pointer" title="Sao chép mã hợp đồng">
-                        <i class="fas fa-copy text-xs"></i>
-                    </button>
-                    <span id="view-modal-badge" class="px-2 py-0.5 rounded text-[9.5px] font-black bg-purple-600 text-white">HĐMB.SG</span>
-                </div>
-                <button type="button" onclick="document.getElementById('contract-view-modal').classList.replace('flex', 'hidden')" class="sm:hidden text-slate-400 hover:text-white p-1 cursor-pointer">
-                    <i class="fas fa-times text-base"></i>
+<div id="contract-view-modal" class="fixed inset-0 bg-slate-900/70 backdrop-blur-sm hidden items-center justify-center z-[9999] p-1 sm:p-3 md:p-4">
+    <div class="bg-white rounded-2xl w-full max-w-6xl xl:max-w-7xl h-[96vh] sm:h-[94vh] shadow-2xl overflow-hidden border border-slate-200 flex flex-col">
+        <!-- Top Toolbar Header (Tier 1: Thông tin HĐ & Nút Đóng) -->
+        <div class="px-3 py-2 sm:px-4 sm:py-2.5 bg-slate-900 text-white flex items-center justify-between gap-3 shrink-0 border-b border-slate-800">
+            <div class="flex items-center gap-2 sm:gap-2.5 flex-wrap min-w-0">
+                <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping shrink-0"></span>
+                <h3 class="font-black text-xs sm:text-sm uppercase tracking-wider flex items-center gap-1.5 truncate" id="view-modal-title">
+                    <span>HỢP ĐỒNG ĐIỆN TỬ</span>
+                </h3>
+                <button type="button" onclick="window.copyToClipboard(window.modContract.currentContract?.contract_code, 'Mã hợp đồng')" class="text-slate-400 hover:text-amber-300 p-1 rounded hover:bg-slate-800 transition cursor-pointer shrink-0" title="Sao chép mã hợp đồng">
+                    <i class="fas fa-copy text-xs"></i>
                 </button>
+                <span id="view-modal-badge" class="px-2 py-0.5 rounded text-[10px] font-black bg-purple-600 text-white shrink-0">HĐMB.SG</span>
             </div>
+            <button type="button" onclick="window.modContract.closeView()" class="text-slate-400 hover:text-white hover:bg-slate-800 px-2.5 py-1 rounded-lg transition cursor-pointer flex items-center gap-1.5 text-xs font-bold shrink-0" title="Đóng cửa sổ (Esc)">
+                <span class="hidden sm:inline">Đóng</span>
+                <i class="fas fa-times text-base"></i>
+            </button>
+        </div>
 
-            <!-- Single line horizontal scrollable button bar on mobile -->
-            <div class="flex flex-nowrap items-center gap-1.5 w-full sm:w-auto overflow-x-auto no-scrollbar py-0.5" id="view-modal-actions-container">
-                <button onclick="window.modContract.openSignPad('A')" class="bg-blue-600 hover:bg-blue-700 active:scale-95 text-white font-bold py-1.5 px-2.5 rounded-xl text-xs transition shadow-2xs flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0">
-                    <i class="fas fa-pen-nib"></i> Bên A Ký
-                </button>
-                <div id="btn-stamp-wrapper" class="flex flex-nowrap items-center gap-1.5 shrink-0">
-                    <!-- Dynamic Stamp Buttons injected here -->
-                </div>
-                <button onclick="window.modContract.printContractPDF()" class="bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white font-bold py-1.5 px-2.5 rounded-xl text-xs transition shadow-2xs flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0">
-                    <i class="fas fa-print"></i> In PDF
-                </button>
-                <button type="button" onclick="document.getElementById('contract-view-modal').classList.replace('flex', 'hidden')" class="hidden sm:block text-slate-400 hover:text-white ml-2 cursor-pointer"><i class="fas fa-times text-lg"></i></button>
+        <!-- Top Toolbar Actions: Dàn phẳng 100% tất cả các tác vụ - KHÔNG DÙNG THANH TRƯỢT -->
+        <div class="px-3 py-2 sm:px-4 sm:py-2 bg-slate-800 text-white flex flex-wrap items-center gap-1.5 sm:gap-2 shrink-0 border-b border-slate-700/80 shadow-inner" id="view-modal-actions-container">
+            <button onclick="window.modContract.openSignPad('A')" class="bg-blue-600 hover:bg-blue-700 active:scale-95 text-white font-bold py-1.5 px-3 rounded-lg text-xs transition shadow flex items-center gap-1.5 cursor-pointer whitespace-nowrap" title="Bên A (Khách hàng) ký tươi trực tiếp trên màn hình cảm ứng">
+                <i class="fas fa-pen-nib text-amber-300"></i> Bên A Ký
+            </button>
+            <div id="btn-stamp-wrapper" class="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                <!-- Dynamic Stamp Buttons injected here -->
             </div>
+            <button onclick="window.modContract.printContractPDF()" class="bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white font-bold py-1.5 px-3 rounded-lg text-xs transition shadow flex items-center gap-1.5 cursor-pointer whitespace-nowrap" title="In hoặc xuất file PDF hợp đồng">
+                <i class="fas fa-print"></i> In PDF
+            </button>
         </div>
 
         <!-- Scrollable A4 Document Sheet -->
@@ -2175,23 +2173,23 @@ window.modContract = {
                 const isAdmin = window.modContract.checkAdminRole();
                 const isKtt = window.modContract.checkKttRole();
                 let extraBtns = `
-                    <button onclick="window.modContract.openQuickEditItemsModal()" class="bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-700 hover:to-purple-700 text-white font-bold py-1.5 px-3 rounded-lg text-xs transition shadow flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0" title="Chỉnh sửa tên hàng hóa theo kế toán và số lượng, đơn giá">
+                    <button onclick="window.modContract.openQuickEditItemsModal()" class="bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-700 hover:to-purple-700 text-white font-bold py-1.5 px-3 rounded-lg text-xs transition shadow flex items-center gap-1.5 cursor-pointer whitespace-nowrap" title="Chỉnh sửa tên hàng hóa theo kế toán và số lượng, đơn giá">
                         <i class="fas fa-file-pen text-amber-300"></i> Sửa Tên Hàng Kế Toán
                     </button>
-                    <button onclick="window.modContract.openEdit(${c.id})" class="bg-amber-600 hover:bg-amber-700 text-white font-bold py-1.5 px-3 rounded-lg text-xs transition shadow flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0" title="Chỉnh sửa chi tiết hợp đồng, thông số và bảo hành">
+                    <button onclick="window.modContract.openEdit(${c.id})" class="bg-amber-600 hover:bg-amber-700 text-white font-bold py-1.5 px-3 rounded-lg text-xs transition shadow flex items-center gap-1 cursor-pointer whitespace-nowrap" title="Chỉnh sửa chi tiết hợp đồng, thông số và bảo hành">
                         <i class="fas fa-pen-to-square"></i> Chỉnh Sửa HĐ
                     </button>
-                    <button onclick="window.modContract.copyPublicSignLink()" class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-1.5 px-3 rounded-lg text-xs transition shadow flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0" title="Sao chép đường link gửi cho khách hàng ký online">
+                    <button onclick="window.modContract.copyPublicSignLink()" class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-1.5 px-3 rounded-lg text-xs transition shadow flex items-center gap-1 cursor-pointer whitespace-nowrap" title="Sao chép đường link gửi cho khách hàng ký online">
                         <i class="fas fa-link text-amber-300"></i> Link Ký Khách Hàng
                     </button>
-                    <button onclick="window.modContract.openUploadSignedModal()" class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-1.5 px-3 rounded-lg text-xs transition shadow flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0" title="Tải file scan giấy đã ký mộc đỏ hoặc file PDF ký ngoài">
+                    <button onclick="window.modContract.openUploadSignedModal()" class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-1.5 px-3 rounded-lg text-xs transition shadow flex items-center gap-1 cursor-pointer whitespace-nowrap" title="Tải file scan giấy đã ký mộc đỏ hoặc file PDF ký ngoài">
                         <i class="fas fa-file-arrow-up"></i> Tải File Đã Ký
                     </button>
                 `;
 
                 if (isAdmin) {
                     extraBtns += `
-                        <button onclick="window.modContract.deleteContract(${c.id}, '${c.contract_code}')" class="bg-rose-700 hover:bg-rose-800 text-white font-bold py-1.5 px-3 rounded-lg text-xs transition shadow flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0" title="Xóa hợp đồng rác (Admin)">
+                        <button onclick="window.modContract.deleteContract(${c.id}, '${c.contract_code}')" class="bg-rose-700 hover:bg-rose-800 text-white font-bold py-1.5 px-3 rounded-lg text-xs transition shadow flex items-center gap-1 cursor-pointer whitespace-nowrap" title="Xóa hợp đồng rác (Admin)">
                             <i class="fas fa-trash-alt"></i> Xóa HĐ
                         </button>
                     `;
@@ -2199,7 +2197,7 @@ window.modContract = {
 
                 if (c.signed_file_url) {
                     extraBtns += `
-                        <a href="${c.signed_file_url}" target="_blank" class="bg-purple-700 hover:bg-purple-800 text-white font-bold py-1.5 px-3 rounded-lg text-xs transition shadow flex items-center gap-1 whitespace-nowrap shrink-0" title="Xem file hợp đồng scan đã lưu trữ">
+                        <a href="${c.signed_file_url}" target="_blank" class="bg-purple-700 hover:bg-purple-800 text-white font-bold py-1.5 px-3 rounded-lg text-xs transition shadow flex items-center gap-1 whitespace-nowrap" title="Xem file hợp đồng scan đã lưu trữ">
                             <i class="fas fa-file-circle-check"></i> Xem File Scan
                         </a>
                     `;
@@ -2208,50 +2206,50 @@ window.modContract = {
                 if (c.contract_status === 'SIGNED' || (c.digital_stamp_b && c.digital_stamp_b.is_valid && (c.digital_stamp_b.ktt_signed || c.signed_file_url))) {
                     btnWrapper.innerHTML = `
                         ${extraBtns}
-                        <span class="bg-emerald-600/30 text-emerald-300 border border-emerald-500/50 px-2.5 py-1 rounded text-xs font-bold flex items-center gap-1 whitespace-nowrap shrink-0">
+                        <span class="bg-emerald-600/30 text-emerald-300 border border-emerald-500/50 px-2.5 py-1 rounded text-xs font-bold flex items-center gap-1 whitespace-nowrap">
                             <i class="fas fa-check-circle"></i> Đã Ký Hoàn Tất (NewCA)
                         </span>
-                        <button onclick="window.modContract.revokeStamp()" class="bg-amber-600 hover:bg-amber-700 text-white font-bold py-1.5 px-3 rounded-lg text-xs transition shadow flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0" title="Thu hồi chữ ký số để chỉnh sửa lại">
+                        <button onclick="window.modContract.revokeStamp()" class="bg-amber-600 hover:bg-amber-700 text-white font-bold py-1.5 px-3 rounded-lg text-xs transition shadow flex items-center gap-1 cursor-pointer whitespace-nowrap" title="Thu hồi chữ ký số để chỉnh sửa lại">
                             <i class="fas fa-rotate-left"></i> Thu Hồi Dấu Số (Để Sửa)
                         </button>
                     `;
                 } else if (c.contract_status === 'PENDING_KTT_SIGN') {
                     btnWrapper.innerHTML = `
                         ${extraBtns}
-                        <span class="bg-blue-600/30 text-blue-300 border border-blue-500/50 px-2.5 py-1 rounded text-xs font-bold flex items-center gap-1 whitespace-nowrap shrink-0">
+                        <span class="bg-blue-600/30 text-blue-300 border border-blue-500/50 px-2.5 py-1 rounded text-xs font-bold flex items-center gap-1 whitespace-nowrap">
                             <i class="fas fa-crown text-amber-300"></i> Đã Giám Đốc Duyệt
                         </span>
-                        <button onclick="window.modContract.openKttTokenModal()" class="bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white font-black py-1.5 px-3.5 rounded-lg text-xs transition shadow-lg flex items-center gap-1.5 animate-pulse cursor-pointer whitespace-nowrap shrink-0" title="Kế toán trưởng cắm USB Token NewCA vào máy tính để ký số">
+                        <button onclick="window.modContract.openKttTokenModal()" class="bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white font-black py-1.5 px-3.5 rounded-lg text-xs transition shadow-lg flex items-center gap-1.5 animate-pulse cursor-pointer whitespace-nowrap" title="Kế toán trưởng cắm USB Token NewCA vào máy tính để ký số">
                             <i class="fas fa-key text-amber-300"></i> 💎 KTT Ký Số USB Token NewCA
                         </button>
-                        <button onclick="window.modContract.revokeStamp()" class="bg-slate-700 hover:bg-slate-800 text-white font-bold py-1.5 px-2.5 rounded-lg text-xs transition flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0" title="Hủy duyệt để sửa lại">
+                        <button onclick="window.modContract.revokeStamp()" class="bg-slate-700 hover:bg-slate-800 text-white font-bold py-1.5 px-2.5 rounded-lg text-xs transition flex items-center gap-1 cursor-pointer whitespace-nowrap" title="Hủy duyệt để sửa lại">
                             <i class="fas fa-rotate-left"></i> Hủy Duyệt
                         </button>
                     `;
                 } else if (c.contract_status === 'PENDING_DIRECTOR_APPROVAL') {
                     btnWrapper.innerHTML = `
                         ${extraBtns}
-                        <button onclick="window.modContract.openDirectorModal()" class="bg-rose-600 hover:bg-rose-700 text-white font-black py-1.5 px-3.5 rounded-lg text-xs transition shadow flex items-center gap-1.5 animate-pulse cursor-pointer whitespace-nowrap shrink-0">
+                        <button onclick="window.modContract.openDirectorModal()" class="bg-rose-600 hover:bg-rose-700 text-white font-black py-1.5 px-3.5 rounded-lg text-xs transition shadow flex items-center gap-1.5 animate-pulse cursor-pointer whitespace-nowrap">
                             <i class="fas fa-crown text-amber-300"></i> Giám Đốc Duyệt Ký
                         </button>
-                        <button onclick="window.modContract.directorReject()" class="bg-slate-700 hover:bg-slate-800 text-white font-bold py-1.5 px-2.5 rounded-lg text-xs transition flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0" title="Yêu cầu kế toán sửa lại">
+                        <button onclick="window.modContract.directorReject()" class="bg-slate-700 hover:bg-slate-800 text-white font-bold py-1.5 px-2.5 rounded-lg text-xs transition flex items-center gap-1 cursor-pointer whitespace-nowrap" title="Yêu cầu kế toán sửa lại">
                             <i class="fas fa-undo"></i> Yêu Cầu Sửa
                         </button>
                     `;
                 } else if (c.contract_status === 'REJECTED') {
                     btnWrapper.innerHTML = `
                         ${extraBtns}
-                        <span class="bg-red-600/30 text-red-300 border border-red-500/50 px-2.5 py-1 rounded text-xs font-bold flex items-center gap-1 whitespace-nowrap shrink-0">
+                        <span class="bg-red-600/30 text-red-300 border border-red-500/50 px-2.5 py-1 rounded text-xs font-bold flex items-center gap-1 whitespace-nowrap">
                             <i class="fas fa-ban"></i> Giám Đốc Không Ký
                         </span>
-                        <button onclick="window.modContract.openKttModal()" class="bg-blue-600 hover:bg-blue-700 text-white font-bold py-1.5 px-3 rounded-lg text-xs transition shadow flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0">
+                        <button onclick="window.modContract.openKttModal()" class="bg-blue-600 hover:bg-blue-700 text-white font-bold py-1.5 px-3 rounded-lg text-xs transition shadow flex items-center gap-1 cursor-pointer whitespace-nowrap">
                             <i class="fas fa-paper-plane"></i> Kế Toán Trình Ký Lại
                         </button>
                     `;
                 } else {
                     btnWrapper.innerHTML = `
                         ${extraBtns}
-                        <button onclick="window.modContract.openKttModal()" class="bg-blue-600 hover:bg-blue-700 text-white font-black py-1.5 px-3.5 rounded-lg text-xs transition shadow flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0">
+                        <button onclick="window.modContract.openKttModal()" class="bg-blue-600 hover:bg-blue-700 text-white font-black py-1.5 px-3.5 rounded-lg text-xs transition shadow flex items-center gap-1.5 cursor-pointer whitespace-nowrap">
                             <i class="fas fa-paper-plane"></i> 1. Kế Toán Trình Giám Đốc Duyệt
                         </button>
                     `;
