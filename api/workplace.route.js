@@ -482,6 +482,46 @@ router.post('/calls/initiate', async (req, res) => {
             timestamp: Date.now()
         });
 
+        // Bắn Web Push Notification đánh thức điện thoại người nhận khi tắt app / khóa màn hình
+        try {
+            const pushService = require('../services/push.service');
+            const callerDisplayName = caller.full_name || caller.username || 'Đồng nghiệp';
+            const isDirect = callType === 'DIRECT';
+            const pushTitle = isDirect 
+                ? `📞 Cuộc gọi đến từ ${callerDisplayName}` 
+                : `📞 Cuộc gọi nhóm: ${channelName || 'Phòng ban'}`;
+            const pushBody = isDirect 
+                ? `Đang đổ chuông... Chạm để trả lời cuộc gọi ngay!` 
+                : `${callerDisplayName} đang bắt đầu cuộc gọi nhóm. Chạm để tham gia!`;
+
+            const callParams = new URLSearchParams({
+                incoming_call_id: callId,
+                caller_id: String(caller.id),
+                caller_name: callerDisplayName,
+                call_type: callType
+            });
+            if (channel_id) callParams.set('channel_id', String(channel_id));
+            if (channelName) callParams.set('channel_name', channelName);
+
+            pushService.sendPushToUsers(targetUserIds, {
+                title: pushTitle,
+                body: pushBody,
+                url: `/dashboard.html#workplace?${callParams.toString()}`,
+                tag: `wp-call-${callId}`,
+                is_call: true,
+                call_id: callId,
+                caller_id: caller.id,
+                caller_name: callerDisplayName,
+                call_type: callType,
+                channel_id: channel_id || null,
+                channel_name: channelName || null
+            }, caller.id).catch(err => {
+                console.warn('⚠️ Lỗi gửi Web Push cuộc gọi:', err.message);
+            });
+        } catch (pushErr) {
+            console.warn('⚠️ Lỗi khởi tạo Web Push cuộc gọi:', pushErr.message);
+        }
+
         res.json({
             success: true,
             call_id: callId,
@@ -634,6 +674,34 @@ router.post('/calls/end', async (req, res) => {
             ended_by: user.id
         });
 
+        // Cập nhật Push Notification: Thay thế thông báo reo chuông thành "Cuộc gọi nhỡ" nếu người gọi dập máy trước khi nghe
+        try {
+            if (duration === 0 && callRes.rows.length > 0) {
+                const call = callRes.rows[0];
+                if (call.caller_id === user.id) {
+                    const pushService = require('../services/push.service');
+                    const callerDisplayName = user.full_name || user.username || 'Đồng nghiệp';
+                    let missedTargetIds = [];
+                    if (call.recipient_id) {
+                        missedTargetIds = [call.recipient_id];
+                    } else if (targetUserIds && targetUserIds.length > 0) {
+                        missedTargetIds = targetUserIds;
+                    }
+                    if (missedTargetIds.length > 0) {
+                        pushService.sendPushToUsers(missedTargetIds, {
+                            title: `📞 Cuộc gọi nhỡ từ ${callerDisplayName}`,
+                            body: `Bạn có cuộc gọi nhỡ lúc ${new Date().toLocaleTimeString('vi-VN', {hour: '2-digit', minute:'2-digit'})}. Chạm để gọi lại.`,
+                            url: `/dashboard.html#workplace`,
+                            tag: `wp-call-${call_id}`,
+                            is_missed_call: true
+                        }, user.id).catch(() => {});
+                    }
+                }
+            }
+        } catch (missedErr) {
+            console.warn('⚠️ Lỗi gửi Web Push cuộc gọi nhỡ:', missedErr.message);
+        }
+
         // Tự động chèn thẻ nhật ký cuộc gọi vào workplace_messages
         try {
             const call = callRes.rows[0];
@@ -674,6 +742,59 @@ router.post('/calls/end', async (req, res) => {
         res.json({ success: true, duration_seconds: duration });
     } catch (err) {
         console.error('Lỗi POST /api/workplace/calls/end:', err.message);
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+
+/**
+ * 1.6 GET /api/workplace/calls/status
+ * Kiểm tra trạng thái cuộc gọi theo call_id (cho PWA khi mở từ Web Push Notification)
+ */
+router.get('/calls/status', async (req, res) => {
+    try {
+        const { call_id } = req.query;
+        if (!call_id) {
+            return res.status(400).json({ success: false, error: 'Thiếu call_id' });
+        }
+
+        const callRes = await pool.query(`
+            SELECT c.*, 
+                   u.username as caller_username, u.full_name as caller_full_name, u.role as caller_role,
+                   ch.name as channel_name
+            FROM workplace_calls c
+            LEFT JOIN users u ON u.id = c.caller_id
+            LEFT JOIN workplace_channels ch ON ch.id = c.channel_id
+            WHERE c.call_id = $1
+        `, [call_id]);
+
+        if (callRes.rows.length === 0) {
+            return res.status(404).json({ success: false, error: 'Không tìm thấy cuộc gọi!' });
+        }
+
+        const call = callRes.rows[0];
+        res.json({
+            success: true,
+            call: {
+                call_id: call.call_id,
+                call_type: call.call_type,
+                status: call.status,
+                caller: {
+                    id: call.caller_id,
+                    username: call.caller_username,
+                    full_name: call.caller_full_name || call.caller_username,
+                    role: call.caller_role
+                },
+                recipient_id: call.recipient_id,
+                channel_id: call.channel_id,
+                channel_name: call.channel_name,
+                started_at: call.started_at,
+                connected_at: call.connected_at,
+                ended_at: call.ended_at,
+                duration_seconds: call.duration_seconds
+            }
+        });
+    } catch (err) {
+        console.error('Lỗi GET /api/workplace/calls/status:', err.message);
         res.status(500).json({ success: false, error: err.message });
     }
 });

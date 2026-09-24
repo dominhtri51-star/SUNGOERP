@@ -1,5 +1,5 @@
 // SUNGO ERP - Service Worker for PWA
-const CACHE_NAME = 'sungo-erp-v2-ai-20260909';
+const CACHE_NAME = 'sungo-erp-v2-call-20260924';
 const STATIC_ASSETS = [
   '/',
   '/index.html',
@@ -105,17 +105,31 @@ self.addEventListener('push', (event) => {
     }
   }
 
+  const isCall = (data.is_call === true || (data.tag && data.tag.startsWith('wp-call-'))) && !data.is_missed_call;
+
   const options = {
     body: data.body,
     icon: data.icon || '/icons/icon-192.png',
     badge: data.badge || '/icons/icon-192.png',
-    vibrate: [200, 100, 200, 100, 200],
+    // Nhịp rung dồn dập mô phỏng chuông điện thoại nếu là cuộc gọi: rung dài, ngắt ngắn, liên tục
+    vibrate: isCall 
+      ? [600, 200, 600, 200, 1000, 400, 1000, 400, 1200] 
+      : [200, 100, 200, 100, 200],
     tag: data.tag || 'sungo-workplace-msg',
     renotify: true,
+    requireInteraction: isCall ? true : false, // Cuộc gọi: Giữ nguyên thông báo trên màn hình khóa không cho tự tắt
     data: {
-      url: data.url || '/dashboard.html#workplace'
+      url: data.url || '/dashboard.html#workplace',
+      is_call: isCall,
+      call_id: data.call_id,
+      caller_id: data.caller_id,
+      caller_name: data.caller_name,
+      call_type: data.call_type
     },
-    actions: [
+    actions: isCall ? [
+      { action: 'answer', title: '📞 Trả lời ngay' },
+      { action: 'reject', title: '❌ Từ chối' }
+    ] : [
       { action: 'open', title: 'Mở xem ngay' },
       { action: 'close', title: 'Đóng' }
     ]
@@ -129,18 +143,51 @@ self.addEventListener('push', (event) => {
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
 
+  const notifData = (event.notification && event.notification.data) || {};
+
+  // Nếu người dùng bấm từ chối cuộc gọi
+  if (event.action === 'reject') {
+    if (notifData.call_id) {
+      event.waitUntil(
+        fetch('/api/workplace/calls/respond', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            call_id: notifData.call_id,
+            action: 'REJECT',
+            caller_id: notifData.caller_id
+          })
+        }).catch(() => {})
+      );
+    }
+    return;
+  }
+
   if (event.action === 'close') {
     return;
   }
 
-  const targetUrl = (event.notification.data && event.notification.data.url) || '/dashboard.html#workplace';
+  let targetUrl = notifData.url || '/dashboard.html#workplace';
+  const shouldAutoAnswer = event.action === 'answer';
+  if (shouldAutoAnswer && !targetUrl.includes('auto_answer=1')) {
+    targetUrl += (targetUrl.includes('?') ? '&' : '?') + 'auto_answer=1';
+  }
 
   event.waitUntil(
     clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientList) => {
-      // Nếu đã có tab đang mở -> chuyển tới tab đó và điều hướng
+      // Nếu đã có tab đang mở -> chuyển tới tab đó, post message và điều hướng
       for (const client of clientList) {
         if ('focus' in client) {
           if (client.url.includes('/dashboard.html')) {
+            try {
+              client.postMessage({
+                type: 'CALL_NOTIFICATION_CLICK',
+                action: event.action,
+                call_id: notifData.call_id,
+                auto_answer: shouldAutoAnswer,
+                targetUrl
+              });
+            } catch (postErr) {}
             client.navigate(targetUrl);
             return client.focus();
           }

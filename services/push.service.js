@@ -70,11 +70,15 @@ async function sendPushToUsers(targetUserIds, payload, excludeUserId = null) {
             url: payload.url || '/dashboard.html#workplace',
             icon: payload.icon || '/icons/icon-192.png',
             badge: payload.badge || '/icons/icon-192.png',
-            tag: payload.tag || 'sungo-wp-msg'
+            tag: payload.tag || 'sungo-wp-msg',
+            ...payload
         });
 
         let sentCount = 0;
         let expiredEndpoints = [];
+
+        // TTL: Nếu là cuộc gọi thì thời gian sống chỉ trong 60 giây để tránh reo trễ
+        const ttl = payload.is_call ? 60 : (payload.ttl || 86400);
 
         for (const sub of subsRes.rows) {
             const pushConfig = {
@@ -87,7 +91,7 @@ async function sendPushToUsers(targetUserIds, payload, excludeUserId = null) {
 
             try {
                 await webpush.sendNotification(pushConfig, stringPayload, {
-                    TTL: 86400,
+                    TTL: ttl,
                     urgency: 'high'
                 });
                 sentCount++;

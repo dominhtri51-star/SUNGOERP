@@ -1220,19 +1220,30 @@ window.modWorkplace = {
         this.initScrollTracker();
         this.initSoundSetting();
 
-        // Kiểm tra xem có tham số điều hướng từ thông báo không (#workplace?channel_id=... hoặc ?direct_user_id=...)
+        // Kiểm tra xem có tham số điều hướng từ thông báo không (#workplace?channel_id=... hoặc ?incoming_call_id=...)
         let targetChanId = null;
         let targetDirectId = null;
-        if (window.location.hash && window.location.hash.includes('?')) {
-            try {
-                const searchPart = window.location.hash.split('?')[1];
-                const params = new URLSearchParams(searchPart);
-                targetChanId = params.get('channel_id');
-                targetDirectId = params.get('direct_user_id');
-            } catch(e) {}
-        }
+        let incomingCallId = null;
+        let autoAnswer = false;
 
-        if (targetDirectId) {
+        const parseWorkplaceParams = (str) => {
+            if (!str) return;
+            try {
+                const searchPart = str.includes('?') ? str.split('?')[1] : str;
+                const params = new URLSearchParams(searchPart);
+                if (params.get('channel_id')) targetChanId = params.get('channel_id');
+                if (params.get('direct_user_id')) targetDirectId = params.get('direct_user_id');
+                if (params.get('incoming_call_id')) incomingCallId = params.get('incoming_call_id');
+                if (params.get('auto_answer') === '1') autoAnswer = true;
+            } catch(e) {}
+        };
+
+        if (window.location.hash) parseWorkplaceParams(window.location.hash);
+        if (window.location.search) parseWorkplaceParams(window.location.search);
+
+        if (incomingCallId) {
+            this.handleCallFromNotification(incomingCallId, autoAnswer);
+        } else if (targetDirectId) {
             const numDirectId = parseInt(targetDirectId, 10);
             const directUser = this.directUsers.find(u => u.id === numDirectId);
             if (directUser) {
@@ -1282,12 +1293,33 @@ window.modWorkplace = {
             });
         }
 
-        // Lắng nghe đổi URL hash để dọn dẹp class wp-chat-active khi chuyển sang module khác
+        // Lắng nghe sự kiện click thông báo Push từ Service Worker khi app đang mở hoặc chạy nền
+        if (!this._swMessageListenerAttached && 'serviceWorker' in navigator) {
+            this._swMessageListenerAttached = true;
+            navigator.serviceWorker.addEventListener('message', (event) => {
+                if (event.data && event.data.type === 'CALL_NOTIFICATION_CLICK') {
+                    const { call_id, auto_answer } = event.data;
+                    if (call_id) {
+                        this.handleCallFromNotification(call_id, auto_answer);
+                    }
+                }
+            });
+        }
+
+        // Lắng nghe đổi URL hash để dọn dẹp class wp-chat-active hoặc kích hoạt nhận cuộc gọi
         if (!this._hashChangeListenerAttached) {
             this._hashChangeListenerAttached = true;
             window.addEventListener('hashchange', () => {
                 if (!window.location.hash.startsWith('#workplace')) {
                     document.body.classList.remove('wp-chat-active');
+                } else if (window.location.hash.includes('incoming_call_id')) {
+                    const searchPart = window.location.hash.includes('?') ? window.location.hash.split('?')[1] : '';
+                    if (searchPart) {
+                        const p = new URLSearchParams(searchPart);
+                        const cId = p.get('incoming_call_id');
+                        const aAns = p.get('auto_answer') === '1';
+                        if (cId) this.handleCallFromNotification(cId, aAns);
+                    }
                 }
             });
         }
@@ -1882,6 +1914,69 @@ window.modWorkplace = {
         } catch(err) {
             console.error('Lỗi initiateCall:', err);
             this.cleanupCall('Lỗi kết nối cuộc gọi');
+        }
+    },
+
+    // Xử lý cuộc gọi khi người dùng bấm vào Web Push Notification (lúc app đang tắt hoặc khóa màn hình)
+    handleCallFromNotification: async function(callId, autoAnswer = false) {
+        if (!callId) return;
+
+        // Nếu cuộc gọi này đang đàm thoại rồi thì không lặp lại
+        if (this.activeCall && this.activeCall.callId === callId) return;
+        if (this.incomingCall && this.incomingCall.call_id === callId) {
+            if (autoAnswer) {
+                this.respondToCall('ACCEPT');
+            }
+            return;
+        }
+
+        try {
+            // Dọn dẹp URL hash để tránh kích hoạt lại khi refresh trang
+            if (window.history && window.history.replaceState) {
+                const cleanHash = window.location.hash.split('?')[0];
+                window.history.replaceState(null, '', window.location.pathname + cleanHash);
+            }
+
+            // Gọi API kiểm tra trạng thái cuộc gọi từ máy chủ
+            const res = await fetch(`/api/workplace/calls/status?call_id=${callId}`);
+            const data = await res.json();
+            if (!data.success || !data.call) {
+                console.warn('Cuộc gọi không tồn tại hoặc đã kết thúc:', callId);
+                return;
+            }
+
+            const call = data.call;
+            // Nếu người gọi đã hủy hoặc dập máy trước khi bên này mở app
+            if (['ENDED', 'REJECTED', 'BUSY'].includes(call.status)) {
+                const callerName = call.caller ? (call.caller.full_name || call.caller.username) : 'Đồng nghiệp';
+                alert(`Cuộc gọi thoại từ ${callerName} đã kết thúc hoặc đối phương đã dập máy.`);
+                return;
+            }
+
+            // Nếu cuộc gọi đang ở trạng thái RINGING -> Mở giao diện nhận cuộc gọi đến
+            if (call.status === 'RINGING') {
+                const signal = {
+                    signal_type: 'INCOMING_CALL',
+                    call_id: call.call_id,
+                    call_type: call.call_type,
+                    caller: call.caller,
+                    recipient_id: call.recipient_id,
+                    channel_id: call.channel_id,
+                    channel_name: call.channel_name,
+                    timestamp: Date.now()
+                };
+
+                await this.handleCallSignal(signal);
+
+                // Nếu người dùng bấm trực tiếp nút "Trả lời ngay" trên Web Push
+                if (autoAnswer) {
+                    setTimeout(() => {
+                        this.respondToCall('ACCEPT');
+                    }, 250);
+                }
+            }
+        } catch(err) {
+            console.error('Lỗi handleCallFromNotification:', err);
         }
     },
 
