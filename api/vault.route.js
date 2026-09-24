@@ -4,6 +4,10 @@ const fs = require('fs');
 const path = require('path');
 const multer = require('multer');
 const pool = require('../config/database');
+const { requireRole } = require('../middlewares/auth.middleware');
+
+// Chỉ Ban Giám Đốc, Quản Trị Viên và Kế Toán mới có quyền truy cập Két Sắt Chứng Từ Thuế
+router.use(requireRole(['ADMIN', 'SUPER_ADMIN', 'GIAM_DOC', 'KE_TOAN', 'KE_TOAN_TRUONG']));
 
 // ==========================================
 // CẤU HÌNH LƯU FILE KÉT SẮT CHỨNG TỪ

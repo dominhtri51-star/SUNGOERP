@@ -1,6 +1,10 @@
 const express = require('express');
 const router = express.Router();
 const pool = require('../config/database');
+const { requireRole } = require('../middlewares/auth.middleware');
+
+// Chỉ Ban Giám Đốc, Quản Trị Viên và Kế Toán mới có quyền truy cập Quản Lý Khoản Vay & Lãi Suất
+router.use(requireRole(['ADMIN', 'SUPER_ADMIN', 'GIAM_DOC', 'KE_TOAN', 'KE_TOAN_TRUONG']));
 
 // Lấy danh sách toàn bộ các khoản vay
 router.get('/', async (req, res) => {

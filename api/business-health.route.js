@@ -124,9 +124,17 @@ router.get('/summary', async (req, res) => {
             dateFilter = "o.created_at >= date_trunc('year', CURRENT_DATE)";
             daysInPeriod = 365;
         } else if (period === 'custom' && from_date && to_date) {
-            dateFilter = `DATE(o.created_at) >= '${from_date}' AND DATE(o.created_at) <= '${to_date}'`;
-            const diffTime = Math.abs(new Date(to_date) - new Date(from_date));
-            daysInPeriod = Math.max(1, Math.ceil(diffTime / (1000 * 60 * 60 * 24)));
+            const isValidDate = (d) => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d.trim());
+            if (isValidDate(from_date) && isValidDate(to_date)) {
+                const safeFrom = from_date.trim();
+                const safeTo = to_date.trim();
+                dateFilter = `DATE(o.created_at) >= '${safeFrom}' AND DATE(o.created_at) <= '${safeTo}'`;
+                const diffTime = Math.abs(new Date(safeTo) - new Date(safeFrom));
+                daysInPeriod = Math.max(1, Math.ceil(diffTime / (1000 * 60 * 60 * 24)));
+            } else {
+                dateFilter = "o.created_at >= date_trunc('month', CURRENT_DATE)";
+                daysInPeriod = 30;
+            }
         } else if (period === 'all') {
             dateFilter = "1=1";
             daysInPeriod = 365;

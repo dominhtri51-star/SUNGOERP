@@ -60,11 +60,22 @@ router.get('/run', verifyBackupAuth, async (req, res) => {
     }
 });
 
+// Middleware kiểm tra quyền tải/xem bản sao lưu (Chỉ Admin và Giám Đốc)
+function requireAdminForBackup(req, res, next) {
+    if (req.user && ['ADMIN', 'SUPER_ADMIN', 'GIAM_DOC'].includes(String(req.user.role || '').toUpperCase())) {
+        return next();
+    }
+    return res.status(403).json({
+        success: false,
+        error: '⛔ TỪ CHỐI TRUY CẬP: Chỉ Quản trị viên cấp cao mới có quyền tải hoặc xem danh sách sao lưu CSDL!'
+    });
+}
+
 /**
  * 2. Tải trực tiếp bản sao lưu CSDL mới nhất về máy tính (Yêu cầu xác thực nghiêm ngặt)
  * GET /api/backup/download
  */
-router.get('/download', verifyBackupAuth, async (req, res) => {
+router.get('/download', requireAdminForBackup, async (req, res) => {
     try {
         const result = await backupService.generateDatabaseDump();
         res.setHeader('Content-Type', 'application/sql');
@@ -79,7 +90,7 @@ router.get('/download', verifyBackupAuth, async (req, res) => {
  * 3. Xem danh sách các bản sao lưu đã tạo (Yêu cầu xác thực nghiêm ngặt)
  * GET /api/backup/list
  */
-router.get('/list', verifyBackupAuth, (req, res) => {
+router.get('/list', requireAdminForBackup, (req, res) => {
     try {
         if (!fs.existsSync(BACKUP_DIR)) {
             return res.json({ success: true, files: [] });

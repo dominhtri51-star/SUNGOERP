@@ -191,9 +191,12 @@ router.post('/me/avatar', uploadAvatar.single('avatar'), async (req, res) => {
     }
 });
 
-// Lấy danh sách tài khoản
+// Lấy danh sách tài khoản (Chỉ Admin được phép xem)
 router.get('/', async (req, res) => {
     try {
+        if (!req.user || !['ADMIN', 'SUPER_ADMIN', 'GIAM_DOC'].includes(String(req.user.role || '').toUpperCase())) {
+            return res.status(403).json({ success: false, error: 'Chỉ Quản trị viên mới có quyền xem danh sách người dùng!' });
+        }
         if (pool && typeof pool.query === 'function') {
             const { rows } = await pool.query("SELECT id, emp_id, username, full_name, role, custom_modules, avatar_url FROM users ORDER BY id DESC");
             if (rows) return res.json({ success: true, data: rows.map(formatUserRow) });
@@ -294,9 +297,12 @@ router.post('/login', async (req, res) => {
     }
 });
 
-// Cập nhật riêng quyền bổ sung (PUT /api/users/:id/permissions)
+// Cập nhật riêng quyền bổ sung (PUT /api/users/:id/permissions - Chỉ Admin)
 router.put('/:id/permissions', async (req, res) => {
     try {
+        if (!req.user || !['ADMIN', 'SUPER_ADMIN', 'GIAM_DOC'].includes(String(req.user.role || '').toUpperCase())) {
+            return res.status(403).json({ success: false, error: 'Chỉ Quản trị viên mới có quyền phân quyền truy cập!' });
+        }
         const { id } = req.params;
         const { custom_modules } = req.body;
         const customMods = Array.isArray(custom_modules) ? custom_modules : [];

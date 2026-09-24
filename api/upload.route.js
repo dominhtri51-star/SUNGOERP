@@ -92,18 +92,58 @@ router.post('/', uploadFlexible, async (req, res) => {
     }
 });
 
+function isBlockedHost(host) {
+    if (!host) return true;
+    host = host.toLowerCase().trim();
+    if (host === 'localhost' || host === 'metadata.google.internal' || host === 'metadata') return true;
+    if (host.endsWith('.internal') || host.endsWith('.local') || host.endsWith('.lan')) return true;
+    
+    const ipv4Match = host.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+    if (ipv4Match) {
+        const [, a, b, c, d] = ipv4Match.map(Number);
+        if (a === 0 || a === 127) return true; // 0.0.0.0/8, 127.0.0.0/8
+        if (a === 10) return true; // 10.0.0.0/8
+        if (a === 172 && (b >= 16 && b <= 31)) return true; // 172.16.0.0/12
+        if (a === 192 && b === 168) return true; // 192.168.0.0/16
+        if (a === 169 && b === 254) return true; // 169.254.0.0/16 (Cloud Metadata, Link-Local)
+    }
+    
+    if (host === '::1' || host === '::' || host.startsWith('fe80:') || host.startsWith('fc00:') || host.startsWith('fd00:')) return true;
+    return false;
+}
+
 /**
  * POST /api/upload/from-url
  * Tải ảnh từ URL (Google Drive, CDN ngoài, web) và lưu trữ vĩnh viễn trên Cloud Storage
  */
 router.post('/from-url', async (req, res) => {
     try {
+        if (!req.user) {
+            return res.status(401).json({ success: false, error: 'Yêu cầu đăng nhập tài khoản nội bộ!' });
+        }
+
         let { url, subfolder = 'products' } = req.body;
         if (!url || typeof url !== 'string') {
             return res.status(400).json({ success: false, error: 'Thiếu đường dẫn URL ảnh!' });
         }
 
         url = url.trim();
+
+        // Chống SSRF: Kiểm tra giao thức và hostname
+        let parsedUrl;
+        try {
+            parsedUrl = new URL(url);
+        } catch (e) {
+            return res.status(400).json({ success: false, error: 'URL không đúng định dạng!' });
+        }
+
+        if (parsedUrl.protocol !== 'http:' && parsedUrl.protocol !== 'https:') {
+            return res.status(400).json({ success: false, error: 'Chỉ chấp nhận liên kết http:// hoặc https://!' });
+        }
+
+        if (isBlockedHost(parsedUrl.hostname)) {
+            return res.status(403).json({ success: false, error: '⛔ Không cho phép tải từ IP nội bộ hoặc Cloud Metadata (SSRF Protection)!' });
+        }
 
         // Chuyển đổi nếu là link Google Drive
         const driveMatch1 = url.match(/drive\.google\.com\/file\/d\/([a-zA-Z0-9_-]+)/i);
@@ -130,6 +170,9 @@ router.post('/from-url', async (req, res) => {
                     const arrayBuf = await fallbackRes.arrayBuffer();
                     const buffer = Buffer.from(arrayBuf);
                     const mime = fallbackRes.headers.get('content-type') || 'image/jpeg';
+                    if (!mime.startsWith('image/')) {
+                        return res.status(400).json({ success: false, error: 'Tệp tải về không phải là hình ảnh hợp lệ!' });
+                    }
                     const result = await googleDriveService.uploadFile({
                         buffer,
                         originalname: `drive_${fileId}.jpg`,
@@ -145,6 +188,10 @@ router.post('/from-url', async (req, res) => {
         const arrayBuf = await response.arrayBuffer();
         const buffer = Buffer.from(arrayBuf);
         const contentType = response.headers.get('content-type') || 'image/jpeg';
+
+        if (!contentType.startsWith('image/')) {
+            return res.status(400).json({ success: false, error: 'Tệp tải về không phải là hình ảnh hợp lệ!' });
+        }
         
         let ext = '.jpg';
         if (contentType.includes('png')) ext = '.png';

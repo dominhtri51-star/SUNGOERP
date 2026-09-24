@@ -1,16 +1,18 @@
 const express = require('express');
 const router = express.Router();
 const pool = require('../config/database');
+const { requireRole } = require('../middlewares/auth.middleware');
+
+// Chỉ Ban Giám Đốc, Quản Trị Viên và Kế Toán mới có quyền truy cập Dữ liệu Lương & Tài khoản Ngân hàng
+router.use(requireRole(['ADMIN', 'SUPER_ADMIN', 'GIAM_DOC', 'KE_TOAN', 'KE_TOAN_TRUONG']));
 
 // Lấy danh sách các kỳ bảng lương
 router.get('/', async (req, res) => {
     try {
         const result = await pool.query(`
             SELECT p.*,
-                   COUNT(pi.id) AS total_staff_count
+                   (SELECT COUNT(*) FROM payroll_items pi WHERE pi.payroll_id = p.id) AS total_staff_count
             FROM payrolls p
-            LEFT JOIN payroll_items pi ON p.id = pi.payroll_id
-            GROUP BY p.id
             ORDER BY p.period_key DESC
         `);
         res.json({ success: true, data: result.rows });

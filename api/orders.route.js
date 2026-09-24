@@ -3,6 +3,7 @@ const router = express.Router();
 const pool = require('../config/database');
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
 const googleDriveService = require('../services/googleDrive.service');
 const { recalculateAllOrders, recalculateOrderProfit } = require('../services/orderProfit.service');
 const fifoInventory = require('../services/fifoInventory.service');
@@ -429,26 +430,27 @@ router.post('/', async (req, res) => {
             }
         }
 
+        const genSignToken = 'qt_' + crypto.randomBytes(16).toString('hex');
         const orderRes = await client.query(`
             INSERT INTO orders (
                 order_code, customer_id, customer_name, subtotal_amount, total_amount, paid_amount, 
                 payment_method, notes, status, employee_id,
                 shipping_fee, station_fee, packaging_fee, handling_fee, other_fee, other_fee_note,
                 discount_amount, points_discount, cost_of_goods, gross_profit, net_profit,
-                cost_fund_source, sync_accounting, fee_payer, created_at
+                cost_fund_source, sync_accounting, fee_payer, quote_sign_token, created_at
             ) VALUES (
                 $1, $2, $3, $4, $5, $6, 
                 $7, $8, 'PENDING', $9,
                 $10, $11, $12, $13, $14, $15,
                 $16, $17, $18, $19, $20,
-                $21, $22, $23, NOW()
+                $21, $22, $23, $24, NOW()
             ) RETURNING id
         `, [
             order_code, customer_id || null, customer_name || 'Khách Lẻ', subtotal, finalTotal, finalPaid,
             finalPaymentMethod, finalNotes, resolvedEmpId,
             shipFee, stnFee, packFee, handFee, othFee, othNote,
             discAmount, ptsDiscount, cogs, grossProfit, netProfit,
-            fundSource, shouldSync, finalFeePayer
+            fundSource, shouldSync, finalFeePayer, genSignToken
         ]);
         const orderId = orderRes.rows[0].id;
         
@@ -1716,8 +1718,6 @@ router.post('/bulk-delete', async (req, res) => {
             return res.status(400).json({ success: false, error: 'Vui lòng chọn ít nhất 1 đơn hàng để xóa!' });
         }
 
-        const ADMIN_PASSWORD = 'sungo123';
-
         // Lấy danh sách các đơn hàng cần xóa
         const ordersRes = await client.query(
             'SELECT id, order_code, status, customer_id FROM orders WHERE id = ANY($1::int[])',
@@ -1731,11 +1731,13 @@ router.post('/bulk-delete', async (req, res) => {
         const orders = ordersRes.rows;
         const nonPendingOrders = orders.filter(o => o.status !== 'PENDING' && o.status !== 'NEW' && o.status !== 'CANCELLED');
 
-        // Nếu có đơn không phải PENDING/NEW/CANCELLED -> Cần mật khẩu Admin
-        if (nonPendingOrders.length > 0 && password !== ADMIN_PASSWORD) {
+        const isAdmin = req.user && ['ADMIN', 'SUPER_ADMIN', 'GIAM_DOC'].includes(String(req.user.role || '').toUpperCase());
+
+        // Nếu có đơn không phải PENDING/NEW/CANCELLED -> Chỉ Quản trị viên cấp cao (ADMIN) mới có quyền tiêu hủy
+        if (nonPendingOrders.length > 0 && !isAdmin) {
             return res.status(403).json({
                 success: false,
-                error: `Trong ${order_ids.length} đơn chọn có ${nonPendingOrders.length} đơn đã xử lý. Cần mật khẩu Admin (sungo123) để tiêu hủy!`
+                error: `Trong ${order_ids.length} đơn chọn có ${nonPendingOrders.length} đơn đã xử lý hoặc xuất kho. Chỉ Quản trị viên cấp cao (ADMIN) mới có quyền tiêu hủy!`
             });
         }
 
@@ -1812,13 +1814,12 @@ router.delete('/:id/force', async (req, res) => {
         const status = ord.status;
         const custId = ord.customer_id;
         const orderCode = ord.order_code;
-        const { password } = req.body;
-        const ADMIN_PASSWORD = 'sungo123'; 
+        const isAdmin = req.user && ['ADMIN', 'SUPER_ADMIN', 'GIAM_DOC'].includes(String(req.user.role || '').toUpperCase());
 
         // NẾU ĐƠN KHÔNG PHẢI "CHỜ XÁC NHẬN" -> ADMIN MỚI CÓ QUYỀN TRẢM
-        if (status !== 'PENDING' && status !== 'NEW') {
-            if (password !== ADMIN_PASSWORD) {
-                return res.status(403).json({ success: false, error: 'Đơn đã xử lý hoặc đã hủy/trả! Cần Mật khẩu Admin để tiêu hủy.' });
+        if (status !== 'PENDING' && status !== 'NEW' && status !== 'CANCELLED') {
+            if (!isAdmin) {
+                return res.status(403).json({ success: false, error: 'Đơn đã xử lý hoặc đã hủy/trả! Chỉ Quản trị viên cấp cao (ADMIN) mới có quyền tiêu hủy.' });
             }
             
             // Phục hồi Tồn kho (Nếu đơn hàng đang ở trạng thái đã trừ kho)
@@ -1978,21 +1979,26 @@ router.get('/public-quote/:idOrToken', async (req, res) => {
         const isNumeric = /^\d+$/.test(idOrToken);
 
         if (isNumeric) {
-            orderRes = await pool.query(`
-                SELECT o.*, 
-                       c.full_name as customer_name_joined, 
-                       c.phone as customer_phone, 
-                       c.address as customer_address, 
-                       c.tier as customer_tier,
-                       e.full_name as salesperson_name,
-                       e.emp_code as salesperson_code,
-                       e.phone as salesperson_phone
-                FROM orders o 
-                LEFT JOIN customers c ON o.customer_id = c.id 
-                LEFT JOIN employees e ON o.employee_id = e.id
-                WHERE o.id = $1 OR o.quote_sign_token = $2 OR UPPER(o.order_code) = UPPER($2)
-                LIMIT 1
-            `, [parseInt(idOrToken), idOrToken]);
+            // Chỉ tài khoản nội bộ đã xác thực mới được tra cứu theo ID số tuần tự (Chống IDOR / Enum attack)
+            if (req.user) {
+                orderRes = await pool.query(`
+                    SELECT o.*, 
+                           c.full_name as customer_name_joined, 
+                           c.phone as customer_phone, 
+                           c.address as customer_address, 
+                           c.tier as customer_tier,
+                           e.full_name as salesperson_name,
+                           e.emp_code as salesperson_code,
+                           e.phone as salesperson_phone
+                    FROM orders o 
+                    LEFT JOIN customers c ON o.customer_id = c.id 
+                    LEFT JOIN employees e ON o.employee_id = e.id
+                    WHERE o.id = $1
+                    LIMIT 1
+                `, [parseInt(idOrToken)]);
+            } else {
+                return res.status(403).json({ success: false, error: 'Truy cập bị từ chối! Vui lòng sử dụng đường link ký có chứa mã Token bảo mật.' });
+            }
         } else {
             orderRes = await pool.query(`
                 SELECT o.*, 
@@ -2086,10 +2092,14 @@ router.post('/public-quote/:idOrToken/sign', async (req, res) => {
         const isNumeric = /^\d+$/.test(idOrToken);
 
         if (isNumeric) {
-            orderRes = await pool.query(`
-                SELECT id, order_code, customer_name, quote_sign_token FROM orders 
-                WHERE id = $1 OR quote_sign_token = $2 OR UPPER(order_code) = UPPER($2) LIMIT 1
-            `, [parseInt(idOrToken), idOrToken]);
+            if (req.user) {
+                orderRes = await pool.query(`
+                    SELECT id, order_code, customer_name, quote_sign_token FROM orders 
+                    WHERE id = $1 LIMIT 1
+                `, [parseInt(idOrToken)]);
+            } else {
+                return res.status(403).json({ success: false, error: 'Truy cập bị từ chối! Vui lòng sử dụng đường link ký có chứa mã Token bảo mật.' });
+            }
         } else {
             orderRes = await pool.query(`
                 SELECT id, order_code, customer_name, quote_sign_token FROM orders 
