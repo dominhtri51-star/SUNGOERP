@@ -2310,24 +2310,7 @@ window.modPayment = {
             }
         `;
 
-        const viewportMeta = isMobile
-            ? '<meta name="viewport" content="width=850, initial-scale=0.45, maximum-scale=3.0, user-scalable=yes">'
-            : '<meta name="viewport" content="width=device-width, initial-scale=1.0">';
-
-        const mobileTopBar = isMobile ? `
-        <div class="print:hidden sticky top-0 z-50 bg-slate-900/95 backdrop-blur text-white px-4 py-3 mb-4 rounded-2xl flex items-center justify-between shadow-xl border border-slate-700">
-            <span class="font-bold text-xs flex items-center gap-2">
-                <i class="fas fa-file-invoice text-rose-400"></i> Bảng Đối Chiếu A4 (Khổ chuẩn)
-            </span>
-            <div class="flex items-center gap-2">
-                <button onclick="window.print()" class="bg-blue-600 hover:bg-blue-700 active:scale-95 text-white font-bold py-1.5 px-3 rounded-xl text-xs flex items-center gap-1.5 cursor-pointer shadow-md transition">
-                    <i class="fas fa-print"></i> In / Lưu PDF
-                </button>
-                <button onclick="window.close()" class="bg-slate-700 hover:bg-slate-600 text-slate-200 font-bold py-1.5 px-2.5 rounded-xl text-xs cursor-pointer transition">
-                    Đóng
-                </button>
-            </div>
-        </div>` : '';
+        const viewportMeta = '<meta name="viewport" content="width=850, initial-scale=0.45, minimum-scale=0.2, maximum-scale=3.0, user-scalable=yes">';
 
         const fullHtml = `<!DOCTYPE html>
 <html>
@@ -2341,7 +2324,6 @@ window.modPayment = {
 </head>
 <body>
     <div style="width: 100%; max-width: 100%; margin: 0 auto; padding: 0;">
-        ${mobileTopBar}
         <div class="print-sheet">
             ${htmlContent}
         </div>
@@ -2352,9 +2334,9 @@ window.modPayment = {
         if (isMobile) {
             const printWin = window.open('', '_blank');
             if (printWin) {
-                const actionBarHTML = `<div id="erp-action-bar" style="background:#0f172a;padding:12px 16px;padding-top:max(12px,env(safe-area-inset-top,12px));text-align:center;border-bottom:4px solid #f59e0b;position:sticky;top:0;z-index:999999;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;">
-                    <button onclick="if(window.opener){try{window.close();}catch(e){}} if(history.length>1){history.back();}else{try{window.close();}catch(e){} setTimeout(function(){location.href='/dashboard.html#accounting-payments';},150);}" style="background:#ef4444;color:#fff;border:none;padding:10px 18px;font-size:13px;font-weight:800;border-radius:8px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;box-shadow:0 2px 6px rgba(239,68,68,0.4);text-transform:uppercase;"><span style="font-size:15px;line-height:1;">✕</span> THOÁT / QUAY LẠI</button>
-                    <button onclick="window.print()" style="background:#2563eb;color:#fff;border:none;padding:10px 18px;font-size:13px;font-weight:800;border-radius:8px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;box-shadow:0 2px 6px rgba(37,99,235,0.4);text-transform:uppercase;">🖨️ IN CHỨNG TỪ</button>
+                const actionBarHTML = `<div id="erp-action-bar" style="background:#0f172a;width:100%;padding:12px 16px;padding-top:max(12px,env(safe-area-inset-top,12px));text-align:center;border-bottom:4px solid #f59e0b;position:sticky;top:0;z-index:999999;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;">
+                    <button onclick="try{window.close();}catch(e){} if(history.length>1){history.back();} setTimeout(function(){location.href='/dashboard.html#accounting-payments';},200);" style="background:#ef4444;color:#fff;border:none;padding:10px 18px;font-size:13px;font-weight:800;border-radius:8px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;box-shadow:0 2px 6px rgba(239,68,68,0.4);text-transform:uppercase;"><span style="font-size:15px;line-height:1;">✕</span> THOÁT / QUAY LẠI</button>
+                    <button onclick="window.print()" style="background:#2563eb;color:#fff;border:none;padding:10px 18px;font-size:13px;font-weight:800;border-radius:8px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;box-shadow:0 2px 6px rgba(37,99,235,0.4);text-transform:uppercase;">🖨️ In</button>
                 </div>
                 <style>@media print { #erp-action-bar { display: none !important; } body { padding: 0 !important; margin: 0 !important; } }</style>`;
                 const autoPrintHtml = fullHtml.replace('<body>', '<body>' + actionBarHTML).replace('</body>', `<script>

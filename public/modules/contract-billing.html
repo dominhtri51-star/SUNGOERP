@@ -2670,13 +2670,14 @@ window.modContract = {
             <html lang="vi">
             <head>
                 <meta charset="UTF-8">
+                <meta name="viewport" content="width=850, initial-scale=0.45, minimum-scale=0.2, maximum-scale=3.0, user-scalable=yes">
                 <title>HỢP ĐỒNG - ${code}</title>
                 <script src="https://cdn.tailwindcss.com"><\/script>
                 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
                 <style>
                     @page {
                         size: A4 portrait;
-                        margin: 20mm 15mm 20mm 15mm;
+                        margin: 15mm 15mm 15mm 15mm;
                     }
                     @media print {
                         body {
@@ -2684,6 +2685,8 @@ window.modContract = {
                             padding: 0 !important;
                             color: #000 !important;
                             background: #fff !important;
+                            width: 100% !important;
+                            min-width: 100% !important;
                             -webkit-print-color-adjust: exact !important;
                             print-color-adjust: exact !important;
                         }
@@ -2693,15 +2696,21 @@ window.modContract = {
                         tfoot { display: table-footer-group; }
                         .no-print { display: none !important; }
                     }
+                    @media screen {
+                        body {
+                            min-width: 820px !important;
+                            width: 820px !important;
+                            margin: 0 auto !important;
+                            padding: 15px !important;
+                            background: #fff;
+                        }
+                    }
                     body {
                         font-family: 'Times New Roman', Times, serif;
                         font-size: 13.5pt;
                         line-height: 1.45;
                         color: #111827;
                         background: #fff;
-                        padding: 15px;
-                        max-width: 820px;
-                        margin: 0 auto;
                     }
                     table, th, td {
                         border: 1px solid #1e293b !important;
@@ -2709,9 +2718,9 @@ window.modContract = {
                 </style>
             </head>
             <body>
-                <div id="erp-action-bar" class="no-print" style="background:#0f172a;padding:12px 16px;padding-top:max(12px,env(safe-area-inset-top,12px));text-align:center;border-bottom:4px solid #f59e0b;position:sticky;top:0;z-index:999999;margin:-15px -15px 20px -15px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;">
-                    <button onclick="if(window.opener){try{window.close();}catch(e){}} if(history.length>1){history.back();}else{try{window.close();}catch(e){} setTimeout(function(){location.href='/dashboard.html#contract-billing';},150);}" style="background:#ef4444;color:#fff;border:none;padding:10px 18px;font-size:13px;font-weight:800;border-radius:8px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;box-shadow:0 2px 6px rgba(239,68,68,0.4);text-transform:uppercase;"><span style="font-size:15px;line-height:1;">✕</span> THOÁT / QUAY LẠI</button>
-                    <button onclick="window.print()" style="background:#2563eb;color:#fff;border:none;padding:10px 18px;font-size:13px;font-weight:800;border-radius:8px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;box-shadow:0 2px 6px rgba(37,99,235,0.4);text-transform:uppercase;">🖨️ IN HỢP ĐỒNG NÀY</button>
+                <div id="erp-action-bar" class="no-print" style="background:#0f172a;width:100%;padding:12px 16px;padding-top:max(12px,env(safe-area-inset-top,12px));text-align:center;border-bottom:4px solid #f59e0b;position:sticky;top:0;z-index:999999;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;">
+                    <button onclick="try{window.close();}catch(e){} if(history.length>1){history.back();} setTimeout(function(){location.href='/dashboard.html#contract-billing';},200);" style="background:#ef4444;color:#fff;border:none;padding:10px 18px;font-size:13px;font-weight:800;border-radius:8px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;box-shadow:0 2px 6px rgba(239,68,68,0.4);text-transform:uppercase;"><span style="font-size:15px;line-height:1;">✕</span> THOÁT / QUAY LẠI</button>
+                    <button onclick="window.print()" style="background:#2563eb;color:#fff;border:none;padding:10px 18px;font-size:13px;font-weight:800;border-radius:8px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;box-shadow:0 2px 6px rgba(37,99,235,0.4);text-transform:uppercase;">🖨️ In</button>
                 </div>
                 <div class="print-container">
                     ${sheetHtml}

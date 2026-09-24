@@ -989,6 +989,7 @@ window.modBoq = {
 '<html lang="vi">' +
 '<head>' +
     '<meta charset="UTF-8">' +
+    '<meta name="viewport" content="width=850, initial-scale=0.45, minimum-scale=0.2, maximum-scale=3.0, user-scalable=yes">' +
     '<title>' + (q.quotation_code || "SUNGO") + ' - ' + (q.customer_name || "Khách Hàng") + '</title>' +
     '<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800;900&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">' +
     '<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">' +
@@ -1000,6 +1001,9 @@ window.modBoq = {
             'background: #e2e8f0;' +
             'line-height: 1.45;' +
             '-webkit-font-smoothing: antialiased;' +
+        '}' +
+        '@media screen {' +
+            'body { min-width: 820px; }' +
         '}' +
         '.no-print-bar {' +
             'background: #0f172a;' +
@@ -1392,12 +1396,12 @@ window.modBoq = {
     '<div class="no-print-bar">' +
         '<div style="display: flex; align-items: center; gap: 10px;">' +
             '<i class="fas fa-solar-panel" style="color: #f59e0b; font-size: 18px;"></i>' +
-            '<strong>XEM TRƯỚC BẢN IN BÁO GIÁ & BÓC TÁCH VẬT TƯ BOQ</strong>' +
+            '<strong>BẢNG BÁO GIÁ & BOQ (KHỔ A4 CHUẨN)</strong>' +
         '</div>' +
-        '<div style="display: flex; gap: 10px; align-items: center;">' +
-        (isAdmin ? '<button onclick="if(window.opener && window.opener.modBoq) { window.opener.modBoq.openPrintConfigModal(); window.close(); } else { alert(\'Vui lòng mở cài đặt mẫu in trên màn hình chính!\'); }" style="background:#7c3aed; color:#fff; border:none; padding:9px 16px; font-weight:700; font-size:12.5px; border-radius:8px; cursor:pointer; display:inline-flex; align-items:center; gap:6px; box-shadow:0 2px 6px rgba(124,58,237,0.3);"><i class="fas fa-sliders-h"></i> CÀI ĐẶT MẪU IN</button>' : '') +
-            '<button onclick="window.print()" class="btn-print"><i class="fas fa-print"></i> IN / LƯU PDF</button>' +
-            '<button onclick="if(window.opener){try{window.close();}catch(e){}} if(history.length>1){history.back();}else{try{window.close();}catch(e){} setTimeout(function(){location.href=\'/dashboard.html#boq-list\';},150);}" class="btn-close"><i class="fas fa-times"></i> THOÁT / QUAY LẠI</button>' +
+        '<div style="display: flex; gap: 8px; align-items: center;">' +
+        (isAdmin ? '<button onclick="if(window.opener && window.opener.modBoq) { window.opener.modBoq.openPrintConfigModal(); window.close(); } else { alert(\'Vui lòng mở cài đặt mẫu in trên màn hình chính!\'); }" style="background:#7c3aed; color:#fff; border:none; padding:9px 12px; font-weight:700; font-size:13px; border-radius:8px; cursor:pointer; display:inline-flex; align-items:center; justify-content:center; box-shadow:0 2px 6px rgba(124,58,237,0.3);" title="Cài đặt mẫu in"><i class="fas fa-cog"></i></button>' : '') +
+            '<button onclick="window.print()" class="btn-print"><i class="fas fa-print"></i> In</button>' +
+            '<button onclick="try{window.close();}catch(e){} if(history.length>1){history.back();} setTimeout(function(){location.href=\'/dashboard.html#boq-list\';},200);" class="btn-close"><i class="fas fa-times"></i> THOÁT / QUAY LẠI</button>' +
         '</div>' +
     '</div>' +
 
