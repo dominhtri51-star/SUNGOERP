@@ -1306,6 +1306,30 @@ window.modWorkplace = {
             });
         }
 
+        // Lắng nghe sự kiện Apple CallKit từ iOS Native App
+        if (!this._nativeCallListenersAttached) {
+            this._nativeCallListenersAttached = true;
+            window.addEventListener('sungo:native-call-answer', (e) => {
+                const callId = e && e.detail ? e.detail.call_id : null;
+                if (callId) {
+                    this.handleCallFromNotification(callId, true);
+                }
+            });
+            window.addEventListener('sungo:native-call-end', (e) => {
+                if (this.activeCall) {
+                    this.respondToCall('REJECT');
+                } else if (this.incomingCall) {
+                    this.respondToCall('REJECT');
+                }
+            });
+            window.addEventListener('sungo:voip-token', (e) => {
+                const token = e && e.detail ? e.detail.token : null;
+                if (token) {
+                    this.registerVoipToken(token);
+                }
+            });
+        }
+
         // Lắng nghe đổi URL hash để dọn dẹp class wp-chat-active hoặc kích hoạt nhận cuộc gọi
         if (!this._hashChangeListenerAttached) {
             this._hashChangeListenerAttached = true;
@@ -2402,6 +2426,21 @@ window.modWorkplace = {
         this.isMicMuted = false;
         this._pendingOffer = null;
         this._pendingCandidates = [];
+
+        // Dừng giao diện cuộc gọi hệ thống CallKit nếu đang chạy trên iPhone
+        if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.CallKit) {
+            try { window.Capacitor.Plugins.CallKit.endCall(); } catch(e) {}
+        }
+    },
+
+    // Lưu VoIP Token từ iOS Native PushKit lên hệ thống SUNGO ERP
+    registerVoipToken: function(token) {
+        if (!token) return;
+        fetch('/api/workplace/voip-token', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ token, platform: 'ios' })
+        }).catch(() => {});
     },
 
     // Xử lý khi có tin nhắn mới thời gian thực từ SSE

@@ -98,6 +98,16 @@ const uploadAvatar = multer({
                     NULL;
                 END $$;
 
+                -- 3.1.b Bảng lưu VoIP Token cho Apple CallKit PushKit (iOS Native App)
+                CREATE TABLE IF NOT EXISTS user_voip_tokens (
+                    id SERIAL PRIMARY KEY,
+                    user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+                    token TEXT NOT NULL UNIQUE,
+                    platform VARCHAR(20) DEFAULT 'ios',
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+
                 -- 3.2. Bảng ghi nhận tin nhắn đã đọc (Unread Badge Zalo)
                 CREATE TABLE IF NOT EXISTS workplace_read_receipts (
                     user_id INTEGER NOT NULL,
@@ -518,6 +528,20 @@ router.post('/calls/initiate', async (req, res) => {
             }, caller.id).catch(err => {
                 console.warn('⚠️ Lỗi gửi Web Push cuộc gọi:', err.message);
             });
+
+            // Gửi Apple VoIP Push để kích hoạt màn hình reo chuông CallKit trên iPhone (kể cả khi tắt máy/app)
+            if (typeof pushService.sendVoipPushToUsers === 'function') {
+                pushService.sendVoipPushToUsers(targetUserIds, {
+                    call_id: callId,
+                    caller_id: caller.id,
+                    caller_name: callerDisplayName,
+                    call_type: callType,
+                    channel_id: channel_id || null,
+                    channel_name: channelName || null
+                }, caller.id).catch(err => {
+                    console.warn('⚠️ Lỗi gửi Apple VoIP Push cuộc gọi:', err.message);
+                });
+            }
         } catch (pushErr) {
             console.warn('⚠️ Lỗi khởi tạo Web Push cuộc gọi:', pushErr.message);
         }
@@ -1608,6 +1632,29 @@ router.post('/push-subscription', async (req, res) => {
         res.json({ success: true, data: saved, message: 'Đã đăng ký nhận thông báo chạy ngầm thành công!' });
     } catch (e) {
         console.error('Lỗi lưu push subscription:', e.message);
+        res.status(500).json({ success: false, error: e.message });
+    }
+});
+
+/**
+ * 12.1. POST /api/workplace/voip-token
+ * Lưu VoIP Device Token từ iOS Native CallKit & PushKit
+ */
+router.post('/voip-token', async (req, res) => {
+    try {
+        const { token, platform } = req.body;
+        const currentUserId = req.user ? req.user.id : null;
+
+        if (!token) {
+            return res.status(400).json({ success: false, error: 'Thiếu thông tin VoIP token!' });
+        }
+
+        const pushService = require('../services/push.service');
+        const saved = await pushService.saveVoipToken(currentUserId, token, platform || 'ios');
+
+        res.json({ success: true, data: saved, message: 'Đã lưu VoIP token cho Apple CallKit thành công!' });
+    } catch (e) {
+        console.error('Lỗi lưu voip token:', e.message);
         res.status(500).json({ success: false, error: e.message });
     }
 });

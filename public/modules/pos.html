@@ -413,8 +413,14 @@
         </div>
 
         <div class="flex flex-wrap justify-center gap-2 pt-2">
+            <button type="button" onclick="window.modPos.printBluetooth80mm && window.modPos.printBluetooth80mm()" class="px-3.5 py-2.5 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 text-slate-950 rounded-xl text-xs font-black flex items-center gap-1.5 shadow-md cursor-pointer active:scale-95 transition">
+                <i class="fab fa-bluetooth-b text-sm"></i> In Bluetooth (80mm)
+            </button>
+            <button type="button" onclick="window.modPos.contactCustomer && window.modPos.contactCustomer()" class="px-3 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-md cursor-pointer active:scale-95 transition">
+                <i class="fas fa-headset text-sm"></i> Liên Lạc
+            </button>
             <button type="button" onclick="window.modPos.printReceipt()" class="px-3.5 py-2.5 bg-slate-800 hover:bg-slate-900 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-md cursor-pointer">
-                <i class="fas fa-print"></i> In Hóa Đơn
+                <i class="fas fa-print"></i> In Máy Tính
             </button>
             <button type="button" onclick="window.modPos.closeSuccessModal(true)" class="px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-black shadow-md cursor-pointer">
                 <i class="fas fa-plus mr-1"></i> Tạo Đơn Mới
@@ -1283,6 +1289,55 @@ window.modPos = {
         window.modPos.closeSuccessModal();
         if (typeof loadModule === 'function') {
             loadModule('order-history', 'Quản Lý Đơn Hàng');
+        }
+    },
+
+    printBluetooth80mm: () => {
+        const order = window.modPos.lastCreatedOrder;
+        if (!order) {
+            alert('⚠️ Chưa có dữ liệu đơn hàng để in!');
+            return;
+        }
+        const printFn = (window.SUNGO && window.SUNGO.print80mm) || 
+                        (window.parent && window.parent.SUNGO && window.parent.SUNGO.print80mm);
+        if (printFn) {
+            printFn({
+                title: 'HÓA ĐƠN BÁN LẺ POS',
+                code: order.order_code,
+                date: order.created_at || new Date().toLocaleString('vi-VN'),
+                customerName: order.customer_name || 'Khách Lẻ',
+                phone: order.customer_phone || '',
+                address: order.customer_address || '',
+                totalAmount: order.total_amount || 0,
+                paymentMethod: order.payment_method === 'TIEN_MAT' ? 'Tien Mat' : (order.payment_method === 'CHUYEN_KHOAN' ? 'Chuyen Khoan' : 'Ghi No'),
+                items: (order.items || []).map(i => ({
+                    name: i.product_name,
+                    quantity: Number(i.quantity) || 1,
+                    price: Number(i.price) || 0
+                }))
+            });
+        } else {
+            window.modPos.printReceipt();
+        }
+    },
+
+    contactCustomer: () => {
+        const order = window.modPos.lastCreatedOrder;
+        if (!order || !order.customer_phone) {
+            alert('⚠️ Đơn hàng này không có số điện thoại khách hàng!');
+            return;
+        }
+        const contactFn = (window.SUNGO && window.SUNGO.openContactModal) || 
+                          (window.parent && window.parent.SUNGO && window.parent.SUNGO.openContactModal);
+        if (contactFn) {
+            contactFn({
+                name: order.customer_name || 'Khách Hàng',
+                phone: order.customer_phone,
+                orderCode: order.order_code,
+                amount: order.total_amount
+            });
+        } else {
+            window.location.href = 'tel:' + order.customer_phone;
         }
     },
 

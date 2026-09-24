@@ -954,7 +954,7 @@ window.modWmsOut = {
                     <div class="flex items-center justify-between gap-2 pb-2 border-b border-slate-100">
                         <div class="flex items-center gap-2 min-w-0">
                             <span class="px-2 py-0.5 rounded-lg bg-orange-50 text-orange-800 border border-orange-200 font-mono font-black text-xs shrink-0">${o.order_code}</span>
-                            ${o.phone ? `<a href="tel:${o.phone}" onclick="event.stopPropagation()" class="text-[11px] text-slate-500 font-bold hover:text-blue-600 flex items-center gap-1 shrink-0"><i class="fas fa-phone-alt text-[9px] text-emerald-600"></i> ${o.phone}</a>` : ''}
+                            ${o.phone ? `<button type="button" onclick="event.stopPropagation(); (window.SUNGO && window.SUNGO.openContactModal ? window.SUNGO : window.parent.SUNGO).openContactModal({ name: '${(o.customer_name || 'Khách Hàng').replace(/'/g, "\\'")}', phone: '${o.phone}', orderCode: '${o.order_code}' })" class="text-[11px] text-slate-600 font-bold hover:text-blue-600 flex items-center gap-1 shrink-0 cursor-pointer bg-slate-100 hover:bg-blue-50 px-1.5 py-0.5 rounded-md transition"><i class="fas fa-headset text-[9px] text-emerald-600"></i> ${o.phone}</button>` : ''}
                         </div>
                         <div class="shrink-0 whitespace-nowrap">${stBadge}</div>
                     </div>
@@ -1589,8 +1589,12 @@ window.modWmsOut = {
 
         const printWin = window.open('', '_blank');
         if (printWin) {
+            const actionBarHTML = '<div id="erp-action-bar" style="background:#0f172a;padding:12px 16px;padding-top:max(12px,env(safe-area-inset-top,12px));text-align:center;border-bottom:4px solid #f59e0b;position:sticky;top:0;z-index:999999;margin:-20px -20px 20px -20px;font-family:-apple-system,BlinkMacSystemFont,\'Segoe UI\',Roboto,sans-serif;display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;">' +
+                '<button onclick="if(window.opener){try{window.close();}catch(e){}} if(history.length>1){history.back();}else{try{window.close();}catch(e){} setTimeout(function(){location.href=\'/dashboard.html#warehouse-out\';},150);}" style="background:#ef4444;color:#fff;border:none;padding:10px 18px;font-size:13px;font-weight:800;border-radius:8px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;box-shadow:0 2px 6px rgba(239,68,68,0.4);text-transform:uppercase;"><span style="font-size:15px;line-height:1;">✕</span> THOÁT / QUAY LẠI</button>' +
+                '<button onclick="window.print()" style="background:#2563eb;color:#fff;border:none;padding:10px 18px;font-size:13px;font-weight:800;border-radius:8px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;box-shadow:0 2px 6px rgba(37,99,235,0.4);text-transform:uppercase;">🖨️ IN PHIẾU NÀY</button>' +
+                '</div><style>@media print { #erp-action-bar { display: none !important; } body { padding: 0 !important; margin: 0 !important; } }</style>';
             printWin.document.open();
-            printWin.document.write('<!DOCTYPE html><html><head><meta charset="utf-8"><title>' + printFileName + '</title><style>@page{size:auto;margin:10mm;} body{font-family:"Arial",sans-serif;color:#000;margin:0;padding:20px;background:#f8fafc;}</style></head><body><div style="max-width:650px;margin:0 auto;background:#fff;padding:20px;border-radius:12px;box-shadow:0 4px 6px -1px rgba(0,0,0,0.1);">' + html + '</div></body></html>');
+            printWin.document.write('<!DOCTYPE html><html><head><meta charset="utf-8"><title>' + printFileName + '</title><style>@page{size:auto;margin:10mm;} body{font-family:"Arial",sans-serif;color:#000;margin:0;padding:20px;background:#f8fafc;}</style></head><body>' + actionBarHTML + '<div style="max-width:650px;margin:0 auto;background:#fff;padding:20px;border-radius:12px;box-shadow:0 4px 6px -1px rgba(0,0,0,0.1);">' + html + '</div></body></html>');
             printWin.document.close();
         } else {
             alert('Trình duyệt đã chặn cửa sổ pop-up. Vui lòng cho phép mở pop-up để xem tab mới!');
@@ -1679,7 +1683,11 @@ window.modWmsOut = {
         if (isMobile && html) {
             const printWin = window.open('', '_blank');
             if (printWin) {
-                const fullHTML = '<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>' + printFileName + '</title><style>@page{size:auto;margin:8mm;} body{font-family:"Arial",sans-serif;color:#000;margin:0;padding:12px;}</style></head><body>' + html + '<script>window.onload=function(){ setTimeout(function(){ window.print(); }, 350); };<\/script></body></html>';
+                const actionBarHTML = '<div id="erp-action-bar" style="background:#0f172a;padding:12px 16px;padding-top:max(12px,env(safe-area-inset-top,12px));text-align:center;border-bottom:4px solid #f59e0b;position:sticky;top:0;z-index:999999;margin:-12px -12px 15px -12px;font-family:-apple-system,BlinkMacSystemFont,\'Segoe UI\',Roboto,sans-serif;display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;">' +
+                    '<button onclick="if(window.opener){try{window.close();}catch(e){}} if(history.length>1){history.back();}else{try{window.close();}catch(e){} setTimeout(function(){location.href=\'/dashboard.html#warehouse-out\';},150);}" style="background:#ef4444;color:#fff;border:none;padding:10px 18px;font-size:13px;font-weight:800;border-radius:8px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;box-shadow:0 2px 6px rgba(239,68,68,0.4);text-transform:uppercase;"><span style="font-size:15px;line-height:1;">✕</span> THOÁT / QUAY LẠI</button>' +
+                    '<button onclick="window.print()" style="background:#2563eb;color:#fff;border:none;padding:10px 18px;font-size:13px;font-weight:800;border-radius:8px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;box-shadow:0 2px 6px rgba(37,99,235,0.4);text-transform:uppercase;">🖨️ IN LẠI PHIẾU NÀY</button>' +
+                    '</div><style>@media print { #erp-action-bar { display: none !important; } body { padding: 0 !important; margin: 0 !important; } }</style>';
+                const fullHTML = '<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>' + printFileName + '</title><style>@page{size:auto;margin:8mm;} body{font-family:"Arial",sans-serif;color:#000;margin:0;padding:12px;}</style></head><body>' + actionBarHTML + html + '<script>window.onload=function(){ setTimeout(function(){ window.print(); }, 400); };<\/script></body></html>';
                 printWin.document.open();
                 printWin.document.write(fullHTML);
                 printWin.document.close();

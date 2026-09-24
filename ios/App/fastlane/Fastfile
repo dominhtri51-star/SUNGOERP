@@ -1,0 +1,45 @@
+default_platform(:ios)
+
+platform :ios do
+  desc "Tự động build và upload ứng dụng SUNGO ERP lên Apple TestFlight"
+  lane :beta do
+    # 1. Xác thực tự động với App Store Connect qua API Key
+    api_key = app_store_connect_api_key(
+      key_id: ENV["APP_STORE_CONNECT_API_KEY_ID"],
+      issuer_id: ENV["APP_STORE_CONNECT_API_ISSUER_ID"],
+      key_content: ENV["APP_STORE_CONNECT_API_KEY_CONTENT"],
+      is_key_content_base64: false,
+      in_house: false
+    )
+
+    # 2. Tự động tăng build number theo bản mới nhất trên TestFlight
+    begin
+      current_build = latest_testflight_build_number(api_key: api_key)
+      increment_build_number(
+        build_number: (current_build ? current_build + 1 : 1),
+        xcodeproj: "App.xcodeproj"
+      )
+    rescue => ex
+      UI.message("Chưa có bản build nào trên TestFlight, đặt build number mặc định là 1: #{ex}")
+      increment_build_number(
+        build_number: 1,
+        xcodeproj: "App.xcodeproj"
+      )
+    end
+
+    # 3. Đóng gói bản cài đặt IPA
+    build_app(
+      project: "App.xcodeproj",
+      scheme: "App",
+      clean: true,
+      export_method: "app-store"
+    )
+
+    # 4. Tải lên Apple TestFlight
+    upload_to_testflight(
+      api_key: api_key,
+      skip_waiting_for_build_processing: true,
+      distribute_external: false
+    )
+  end
+end

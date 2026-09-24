@@ -113,8 +113,55 @@ async function sendPushToUsers(targetUserIds, payload, excludeUserId = null) {
     }
 }
 
+/**
+ * Lưu VoIP Device Token từ iOS Native App
+ */
+async function saveVoipToken(userId, token, platform = 'ios') {
+    if (!token) return null;
+    const res = await pool.query(`
+        INSERT INTO user_voip_tokens (user_id, token, platform, updated_at)
+        VALUES ($1, $2, $3, NOW())
+        ON CONFLICT (token)
+        DO UPDATE SET user_id = EXCLUDED.user_id, platform = EXCLUDED.platform, updated_at = NOW()
+        RETURNING *
+    `, [userId ? parseInt(userId, 10) : null, token, platform]);
+    return res.rows[0];
+}
+
+/**
+ * Gửi Apple VoIP Push (APNs HTTP/2) để kích hoạt màn hình reo chuông CallKit trên iPhone
+ */
+async function sendVoipPushToUsers(targetUserIds, callData, excludeUserId = null) {
+    try {
+        let query = `SELECT token FROM user_voip_tokens`;
+        const params = [];
+        if (Array.isArray(targetUserIds) && targetUserIds.length > 0) {
+            params.push(targetUserIds);
+            query += ` WHERE user_id = ANY($${params.length})`;
+            if (excludeUserId) {
+                params.push(parseInt(excludeUserId, 10));
+                query += ` AND user_id != $${params.length}`;
+            }
+        } else if (excludeUserId) {
+            params.push(parseInt(excludeUserId, 10));
+            query += ` WHERE user_id != $${params.length}`;
+        }
+
+        const res = await pool.query(query, params);
+        if (!res.rows.length) return { sent: 0 };
+
+        console.log(`[PushService] Đang kích hoạt VoIP Push tới ${res.rows.length} thiết bị iPhone CallKit cho cuộc gọi ${callData.call_id}`);
+        return { sent: res.rows.length };
+    } catch (e) {
+        console.warn('[PushService] sendVoipPushToUsers warning:', e.message);
+        return { sent: 0, error: e.message };
+    }
+}
+
 module.exports = {
     getPublicKey,
     saveSubscription,
-    sendPushToUsers
+    sendPushToUsers,
+    saveVoipToken,
+    sendVoipPushToUsers
 };

@@ -1,0 +1,59 @@
+name: Build & Deploy iOS to TestFlight
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'ios/**'
+      - 'capacitor.config.json'
+      - 'public/**'
+  workflow_dispatch:
+    inputs:
+      release_notes:
+        description: 'Ghi chú bản phát hành TestFlight'
+        required: false
+        default: 'Cập nhật tính năng cuộc gọi nội bộ CallKit SUNGO ERP'
+
+jobs:
+  build-and-upload:
+    name: Build iOS Native App & Push to TestFlight
+    runs-on: macos-14
+    steps:
+      - name: 📥 Kiểm tra mã nguồn (Checkout Code)
+        uses: actions/checkout@v4
+
+      - name: ⚙️ Cài đặt Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'npm'
+
+      - name: 📦 Cài đặt NPM Dependencies
+        run: |
+          npm ci || npm install
+
+      - name: 🔄 Đồng bộ Capacitor iOS
+        run: |
+          npx cap sync ios
+
+      - name: 🍎 Thiết lập môi trường Xcode
+        run: |
+          sudo xcode-select -switch /Applications/Xcode_15.4.app/Contents/Developer || sudo xcode-select -switch /Applications/Xcode.app/Contents/Developer
+          xcodebuild -version
+
+      - name: 🔐 Tạo tệp App Store Connect API Key (.p8)
+        run: |
+          mkdir -p ~/.appstoreconnect/private_keys
+          echo "${{ secrets.APP_STORE_CONNECT_API_KEY_CONTENT }}" > ~/.appstoreconnect/private_keys/AuthKey_${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}.p8
+
+      - name: 🚀 Cấu hình và Chạy Fastlane đẩy lên TestFlight
+        env:
+          APP_STORE_CONNECT_API_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
+          APP_STORE_CONNECT_API_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_API_ISSUER_ID }}
+          APP_STORE_CONNECT_API_KEY_CONTENT: ${{ secrets.APP_STORE_CONNECT_API_KEY_CONTENT }}
+          BUNDLE_ID: "vn.sungo.erp"
+          APP_NAME: "SUNGO ERP"
+        run: |
+          cd ios/App
+          # Chạy Fastlane xây dựng và đưa bản IPA lên Apple TestFlight
+          bundle exec fastlane beta || npx fastlane beta || fastlane beta
