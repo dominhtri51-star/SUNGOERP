@@ -17,6 +17,53 @@ const parseSafeNum = (val) => {
     return parseFloat(str) || 0;
 };
 
+/**
+ * Đồng bộ công nợ & doanh số khách hàng chuẩn xác theo Sổ Nợ (Khấu trừ cả debt_transactions)
+ */
+async function syncCustomerBalance(clientOrPool, customerId) {
+    if (!customerId) return;
+    try {
+        await clientOrPool.query(`
+            UPDATE customers 
+            SET 
+                current_debt = agg.debt,
+                total_sales = agg.sales
+            FROM (
+                SELECT 
+                    ROUND(
+                        COALESCE((
+                            SELECT SUM(total_amount) 
+                            FROM orders 
+                            WHERE customer_id = $1 
+                              AND (status IN ('SHIPPING_CMD', 'PACKED', 'SHIPPED', 'COMPLETED') OR dispatched_at IS NOT NULL) 
+                              AND status NOT IN ('CANCELLED', 'RETURNED')
+                        ), 0)
+                        + COALESCE((SELECT SUM(amount) FROM debt_transactions WHERE customer_id = $1 AND transaction_type = 'PAY'), 0)
+                        - COALESCE((SELECT SUM(amount) FROM debt_transactions WHERE customer_id = $1 AND transaction_type = 'RECEIVE'), 0)
+                        - COALESCE((
+                            SELECT SUM(paid_amount) 
+                            FROM orders 
+                            WHERE customer_id = $1 
+                              AND (status IN ('SHIPPING_CMD', 'PACKED', 'SHIPPED', 'COMPLETED') OR dispatched_at IS NOT NULL) 
+                              AND status NOT IN ('CANCELLED', 'RETURNED') 
+                              AND id NOT IN (SELECT order_id FROM debt_transactions WHERE customer_id = $1 AND order_id IS NOT NULL)
+                        ), 0)
+                    ) as debt,
+                    COALESCE((
+                        SELECT SUM(total_amount) 
+                        FROM orders 
+                        WHERE customer_id = $1 
+                          AND (status IN ('SHIPPING_CMD', 'PACKED', 'SHIPPED', 'COMPLETED') OR dispatched_at IS NOT NULL) 
+                          AND status NOT IN ('CANCELLED', 'RETURNED')
+                    ), 0) as sales
+            ) agg
+            WHERE id = $1
+        `, [customerId]);
+    } catch(err) {
+        console.warn('Lỗi syncCustomerBalance:', err.message);
+    }
+}
+
 // GET: LẤY DANH SÁCH ĐƠN HÀNG (Sạch biến rác, Kèm Customer Tier & Nhân viên bán hàng, Hỗ trợ lọc ngày & Siêu tốc)
 router.get('/', async (req, res) => {
     try {
@@ -341,7 +388,25 @@ router.post('/', async (req, res) => {
             const custCheck = await client.query(`
                 SELECT id, name, full_name, 
                        COALESCE(debt_limit, 0) as debt_limit,
-                       COALESCE((SELECT SUM(total_amount - paid_amount) FROM orders WHERE customer_id = $1 AND (status IN ('SHIPPING_CMD', 'PACKED', 'SHIPPED', 'COMPLETED') OR dispatched_at IS NOT NULL) AND status NOT IN ('CANCELLED', 'RETURNED')), 0) as current_debt
+                       ROUND(
+                           COALESCE((
+                               SELECT SUM(total_amount) 
+                               FROM orders 
+                               WHERE customer_id = $1 
+                                 AND (status IN ('SHIPPING_CMD', 'PACKED', 'SHIPPED', 'COMPLETED') OR dispatched_at IS NOT NULL) 
+                                 AND status NOT IN ('CANCELLED', 'RETURNED')
+                           ), 0)
+                           + COALESCE((SELECT SUM(amount) FROM debt_transactions WHERE customer_id = $1 AND transaction_type = 'PAY'), 0)
+                           - COALESCE((SELECT SUM(amount) FROM debt_transactions WHERE customer_id = $1 AND transaction_type = 'RECEIVE'), 0)
+                           - COALESCE((
+                               SELECT SUM(paid_amount) 
+                               FROM orders 
+                               WHERE customer_id = $1 
+                                 AND (status IN ('SHIPPING_CMD', 'PACKED', 'SHIPPED', 'COMPLETED') OR dispatched_at IS NOT NULL) 
+                                 AND status NOT IN ('CANCELLED', 'RETURNED') 
+                                 AND id NOT IN (SELECT order_id FROM debt_transactions WHERE customer_id = $1 AND order_id IS NOT NULL)
+                           ), 0)
+                       ) as current_debt
                 FROM customers WHERE id = $1
             `, [customer_id]);
             
@@ -417,23 +482,9 @@ router.post('/', async (req, res) => {
             }));
         }
 
-        // TỰ ĐỘNG ĐỒNG BỘ CÔNG NỢ & DOANH SỐ VỀ CRM NGAY KHI TẠO ĐƠN (Gộp 1 query)
+        // TỰ ĐỘNG ĐỒNG BỘ CÔNG NỢ & DOANH SỐ VỀ CRM NGAY KHI TẠO ĐƠN (Khớp 100% Sổ Nợ)
         if (customer_id) {
-            await client.query(`
-                UPDATE customers 
-                SET 
-                    current_debt = agg.debt,
-                    total_sales = agg.sales
-                FROM (
-                    SELECT COALESCE(SUM(total_amount - paid_amount), 0) as debt,
-                           COALESCE(SUM(total_amount), 0) as sales
-                    FROM orders 
-                    WHERE customer_id = $1 
-                      AND (status IN ('SHIPPING_CMD', 'PACKED', 'SHIPPED', 'COMPLETED') OR dispatched_at IS NOT NULL)
-                      AND status NOT IN ('CANCELLED', 'RETURNED')
-                ) agg
-                WHERE id = $1
-            `, [customer_id]);
+            await syncCustomerBalance(client, customer_id);
         }
 
         // TỰ ĐỘNG ĐỒNG BỘ CHI PHÍ SANG SỔ QUỸ KẾ TOÁN (cash_transactions)
@@ -771,21 +822,7 @@ router.put('/:id', async (req, res) => {
         // ĐỒNG BỘ CÔNG NỢ & DOANH SỐ VỀ CRM (CẢ KHÁCH HÀNG CŨ & MỚI NẾU CÓ THAY ĐỔI)
         const customersToSync = Array.from(new Set([custId, finalCustomerId].filter(Boolean)));
         for (const cid of customersToSync) {
-            await client.query(`
-                UPDATE customers 
-                SET 
-                    current_debt = agg.debt,
-                    total_sales = agg.sales
-                FROM (
-                    SELECT COALESCE(SUM(total_amount - paid_amount), 0) as debt,
-                           COALESCE(SUM(total_amount), 0) as sales
-                    FROM orders 
-                    WHERE customer_id = $1 
-                      AND (status IN ('SHIPPING_CMD', 'PACKED', 'SHIPPED', 'COMPLETED') OR dispatched_at IS NOT NULL)
-                      AND status NOT IN ('CANCELLED', 'RETURNED')
-                ) agg
-                WHERE id = $1
-            `, [cid]);
+            await syncCustomerBalance(client, cid);
         }
 
         await client.query('COMMIT');
@@ -868,15 +905,9 @@ router.put('/:id/status', async (req, res) => {
             await pool.query("DELETE FROM cash_transactions WHERE order_id = $1 OR order_code = $2 OR notes LIKE $3", [orderId, orderCode, '%' + orderCode + '%']);
         }
         
-        // 4. Đồng bộ Công Nợ & Doanh Số về bảng customers (chỉ các đơn đã xuất kho / có lệnh xuất)
+        // 4. Đồng bộ Công Nợ & Doanh Số về bảng customers (Chuẩn 100% Sổ Nợ)
         if (custId) {
-            await pool.query(`
-                UPDATE customers 
-                SET 
-                    current_debt = (SELECT COALESCE(SUM(total_amount - paid_amount), 0) FROM orders WHERE customer_id = $1 AND (status IN ('SHIPPING_CMD', 'PACKED', 'SHIPPED', 'COMPLETED') OR dispatched_at IS NOT NULL) AND status NOT IN ('CANCELLED', 'RETURNED')),
-                    total_sales = (SELECT COALESCE(SUM(total_amount), 0) FROM orders WHERE customer_id = $1 AND (status IN ('SHIPPING_CMD', 'PACKED', 'SHIPPED', 'COMPLETED') OR dispatched_at IS NOT NULL) AND status NOT IN ('CANCELLED', 'RETURNED'))
-                WHERE id = $1
-            `, [custId]);
+            await syncCustomerBalance(pool, custId);
         }
         
         res.json({ success: true, message: 'Đã cập nhật trạng thái đơn hàng và đồng bộ Sổ Quỹ & Công Nợ' });
@@ -1749,15 +1780,9 @@ router.post('/bulk-delete', async (req, res) => {
             deletedIds.push(orderId);
         }
 
-        // 5. Đồng bộ lại công nợ & doanh số cho các khách hàng liên quan (chỉ đơn có lệnh xuất)
+        // 5. Đồng bộ lại công nợ & doanh số cho các khách hàng liên quan (Chuẩn 100% Sổ Nợ)
         for (const custId of customerIdsToSync) {
-            await client.query(`
-                UPDATE customers 
-                SET 
-                    current_debt = (SELECT COALESCE(SUM(total_amount - paid_amount), 0) FROM orders WHERE customer_id = $1 AND (status IN ('SHIPPING_CMD', 'PACKED', 'SHIPPED', 'COMPLETED') OR dispatched_at IS NOT NULL) AND status NOT IN ('CANCELLED', 'RETURNED')),
-                    total_sales = (SELECT COALESCE(SUM(total_amount), 0) FROM orders WHERE customer_id = $1 AND (status IN ('SHIPPING_CMD', 'PACKED', 'SHIPPED', 'COMPLETED') OR dispatched_at IS NOT NULL) AND status NOT IN ('CANCELLED', 'RETURNED'))
-                WHERE id = $1
-            `, [custId]);
+            await syncCustomerBalance(client, custId);
         }
 
         await client.query('COMMIT');
@@ -1823,15 +1848,9 @@ router.delete('/:id/force', async (req, res) => {
         try { await pool.query('DELETE FROM return_orders WHERE order_id = $1', [orderId]); } catch(e) {}
         await pool.query('DELETE FROM orders WHERE id = $1', [orderId]);
 
-        // 3. Đồng bộ lại Công Nợ & Doanh Số về CRM Khách Hàng (chỉ đơn có lệnh xuất)
+        // 3. Đồng bộ lại Công Nợ & Doanh Số về CRM Khách Hàng (Chuẩn 100% Sổ Nợ)
         if (custId) {
-            await pool.query(`
-                UPDATE customers 
-                SET 
-                    current_debt = (SELECT COALESCE(SUM(total_amount - paid_amount), 0) FROM orders WHERE customer_id = $1 AND (status IN ('SHIPPING_CMD', 'PACKED', 'SHIPPED', 'COMPLETED') OR dispatched_at IS NOT NULL) AND status NOT IN ('CANCELLED', 'RETURNED')),
-                    total_sales = (SELECT COALESCE(SUM(total_amount), 0) FROM orders WHERE customer_id = $1 AND (status IN ('SHIPPING_CMD', 'PACKED', 'SHIPPED', 'COMPLETED') OR dispatched_at IS NOT NULL) AND status NOT IN ('CANCELLED', 'RETURNED'))
-                WHERE id = $1
-            `, [custId]);
+            await syncCustomerBalance(pool, custId);
         }
 
         res.json({ success: true, message: 'Đã xóa vĩnh viễn đơn hàng và dọn dẹp sạch sẽ Sổ Quỹ & Công Nợ liên quan!' });

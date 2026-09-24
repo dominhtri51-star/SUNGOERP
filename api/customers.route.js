@@ -12,6 +12,53 @@ function isAuthorizedAdmin(req) {
     return false;
 }
 
+/**
+ * Đồng bộ công nợ & doanh số khách hàng chuẩn xác theo Sổ Nợ (Khấu trừ cả debt_transactions)
+ */
+async function syncCustomerBalance(clientOrPool, customerId) {
+    if (!customerId) return;
+    try {
+        await clientOrPool.query(`
+            UPDATE customers 
+            SET 
+                current_debt = agg.debt,
+                total_sales = agg.sales
+            FROM (
+                SELECT 
+                    ROUND(
+                        COALESCE((
+                            SELECT SUM(total_amount) 
+                            FROM orders 
+                            WHERE customer_id = $1 
+                              AND (status IN ('SHIPPING_CMD', 'PACKED', 'SHIPPED', 'COMPLETED') OR dispatched_at IS NOT NULL) 
+                              AND status NOT IN ('CANCELLED', 'RETURNED')
+                        ), 0)
+                        + COALESCE((SELECT SUM(amount) FROM debt_transactions WHERE customer_id = $1 AND transaction_type = 'PAY'), 0)
+                        - COALESCE((SELECT SUM(amount) FROM debt_transactions WHERE customer_id = $1 AND transaction_type = 'RECEIVE'), 0)
+                        - COALESCE((
+                            SELECT SUM(paid_amount) 
+                            FROM orders 
+                            WHERE customer_id = $1 
+                              AND (status IN ('SHIPPING_CMD', 'PACKED', 'SHIPPED', 'COMPLETED') OR dispatched_at IS NOT NULL) 
+                              AND status NOT IN ('CANCELLED', 'RETURNED') 
+                              AND id NOT IN (SELECT order_id FROM debt_transactions WHERE customer_id = $1 AND order_id IS NOT NULL)
+                        ), 0)
+                    ) as debt,
+                    COALESCE((
+                        SELECT SUM(total_amount) 
+                        FROM orders 
+                        WHERE customer_id = $1 
+                          AND (status IN ('SHIPPING_CMD', 'PACKED', 'SHIPPED', 'COMPLETED') OR dispatched_at IS NOT NULL) 
+                          AND status NOT IN ('CANCELLED', 'RETURNED')
+                    ), 0) as sales
+            ) agg
+            WHERE id = $1
+        `, [customerId]);
+    } catch(err) {
+        console.warn('Lỗi syncCustomerBalance trong customers.route:', err.message);
+    }
+}
+
 
 // Tự động khởi tạo & đồng bộ cấu trúc bảng customers & customer_logs
 (async () => {
@@ -329,12 +376,13 @@ router.put('/:id/tier', async (req, res) => {
                 tier = $1, 
                 vip_level = $1, 
                 reward_points = $2,
-                debt_limit = $3,
-                current_debt = (SELECT COALESCE(SUM(total_amount - paid_amount), 0) FROM orders WHERE customer_id = $4 AND (status IN ('SHIPPING_CMD', 'PACKED', 'SHIPPED', 'COMPLETED') OR dispatched_at IS NOT NULL) AND status NOT IN ('CANCELLED', 'RETURNED')),
-                total_sales = (SELECT COALESCE(SUM(total_amount), 0) FROM orders WHERE customer_id = $4 AND (status IN ('SHIPPING_CMD', 'PACKED', 'SHIPPED', 'COMPLETED') OR dispatched_at IS NOT NULL) AND status NOT IN ('CANCELLED', 'RETURNED'))
+                debt_limit = $3
             WHERE id = $4
         `, [tierVal, parseFloat(points) || 0, debtLimitVal, id]);
         
+        // Đồng bộ lại công nợ & doanh số chuẩn xác 100% theo Sổ Nợ
+        await syncCustomerBalance(pool, id);
+
         res.json({ success: true });
     } catch (e) {
         res.json({ success: false, error: e.message });
@@ -516,6 +564,7 @@ router.get('/:id/transactions', async (req, res) => {
                 id,
                 order_code,
                 created_at,
+                dispatched_at,
                 COALESCE(total_amount, 0) as total_amount,
                 COALESCE(paid_amount, 0) as paid_amount,
                 (COALESCE(total_amount, 0) - COALESCE(paid_amount, 0)) as debt_amount,
@@ -527,7 +576,28 @@ router.get('/:id/transactions', async (req, res) => {
             ORDER BY id DESC
         `, [custId]);
 
-        // 3. Lấy lịch sử Thu/Chi từ sổ quỹ (Móc theo tên khách hàng)
+        // 3. Lấy lịch sử giao dịch từ Sổ Nợ (debt_transactions theo customer_id)
+        let debtRes = { rows: [] };
+        try {
+            debtRes = await pool.query(`
+                SELECT 
+                    id,
+                    code,
+                    created_at,
+                    transaction_type,
+                    CASE WHEN transaction_type = 'RECEIVE' THEN 'THU' ELSE 'CHI' END as type,
+                    COALESCE(amount, 0) as amount,
+                    order_id,
+                    order_code,
+                    notes,
+                    payment_method
+                FROM debt_transactions
+                WHERE customer_id = $1
+                ORDER BY created_at DESC, id DESC
+            `, [custId]);
+        } catch (tableError) {}
+
+        // 4. Lấy lịch sử Thu/Chi từ Sổ Quỹ (cash_transactions móc theo tên khách hàng)
         let cashRes = { rows: [] };
         if (custName) {
             try {
@@ -544,21 +614,69 @@ router.get('/:id/transactions', async (req, res) => {
                     WHERE target_name ILIKE $1
                     ORDER BY id DESC
                 `, [`%${custName}%`]);
-            } catch (tableError) {
-                // Bỏ qua nếu bảng cash_transactions chưa tạo
-            }
+            } catch (tableError) {}
         }
 
-        // 4. Tính toán tổng hợp công nợ chuẩn xác
-        const validOrders = ordersRes.rows.filter(o => !['CANCELLED', 'RETURNED'].includes(o.status));
+        // Hợp nhất danh sách phiếu thanh toán (Ưu tiên debt_transactions, loại trừ trùng lặp mã code)
+        const seenCodes = new Set();
+        const payments = [];
+        for (const dt of debtRes.rows) {
+            if (dt.code) seenCodes.add(dt.code);
+            payments.push({
+                id: dt.id,
+                code: dt.code,
+                created_at: dt.created_at,
+                type: dt.type,
+                amount: parseFloat(dt.amount) || 0,
+                notes: dt.notes,
+                payment_method: dt.payment_method || 'Chuyển Khoản',
+                source: 'DEBT_BOOK'
+            });
+        }
+        for (const ct of cashRes.rows) {
+            if (ct.code && seenCodes.has(ct.code)) continue;
+            if (ct.code) seenCodes.add(ct.code);
+            payments.push({
+                id: ct.id,
+                code: ct.code,
+                created_at: ct.created_at,
+                type: ct.type,
+                amount: parseFloat(ct.amount) || 0,
+                notes: ct.notes,
+                payment_method: ct.payment_method || 'Tiền mặt',
+                source: 'CASH_BOOK'
+            });
+        }
+        payments.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+
+        // 5. Tính toán tổng hợp công nợ & doanh số chuẩn xác 100% theo Sổ Nợ (Debt Book)
+        const validOrders = ordersRes.rows.filter(o => 
+            !['CANCELLED', 'RETURNED'].includes(o.status) && 
+            (['SHIPPING_CMD', 'PACKED', 'SHIPPED', 'COMPLETED'].includes(o.status) || o.dispatched_at)
+        );
         const totalSales = validOrders.reduce((sum, o) => sum + parseFloat(o.total_amount || 0), 0);
-        const totalPaid = validOrders.reduce((sum, o) => sum + parseFloat(o.paid_amount || 0), 0);
-        const currentDebt = validOrders.reduce((sum, o) => sum + parseFloat(o.debt_amount || 0), 0);
-        const unpaidOrders = validOrders.filter(o => parseFloat(o.debt_amount || 0) > 0);
+        
+        let totalReceived = 0;
+        let totalPaidOut = 0;
+        const linkedOrderIds = new Set();
+        for (const dt of debtRes.rows) {
+            const amt = parseFloat(dt.amount || 0);
+            if (dt.transaction_type === 'RECEIVE') totalReceived += amt;
+            else if (dt.transaction_type === 'PAY') totalPaidOut += amt;
+            if (dt.order_id) linkedOrderIds.add(dt.order_id);
+        }
+
+        const directOrderPaid = validOrders
+            .filter(o => !linkedOrderIds.has(o.id))
+            .reduce((sum, o) => sum + parseFloat(o.paid_amount || 0), 0);
+
+        const totalPaid = Math.round(totalReceived + directOrderPaid);
+        const currentDebt = Math.max(0, Math.round((totalSales + totalPaidOut) - totalPaid));
         const debtLimit = parseFloat(cust ? cust.debt_limit : 0) || 0;
         const isExceeded = debtLimit > 0 && currentDebt >= debtLimit;
+        const unpaidOrders = validOrders.filter(o => parseFloat(o.debt_amount || 0) > 0);
 
-        // 5. Gộp dòng thời gian tổng hợp (Timeline)
+        // 6. Gộp dòng thời gian tổng hợp (Timeline)
         const timeline = [
             ...ordersRes.rows.map(o => ({
                 type: 'ORDER',
@@ -572,20 +690,25 @@ router.get('/:id/transactions', async (req, res) => {
                 payment_method: o.payment_method,
                 note: o.notes
             })),
-            ...cashRes.rows.map(c => ({
+            ...payments.map(p => ({
                 type: 'CASH',
-                id: c.id,
-                code: c.code,
-                created_at: c.created_at,
-                total_amount: c.amount,
-                paid_amount: c.amount,
+                id: p.id,
+                code: p.code,
+                created_at: p.created_at,
+                total_amount: p.amount,
+                paid_amount: p.amount,
                 debt_amount: 0,
-                status: c.type === 'THU' ? 'ĐÃ THU' : 'ĐÃ CHI',
-                payment_method: c.payment_method,
-                note: c.notes
+                status: p.type === 'THU' ? 'ĐÃ THU' : 'ĐÃ CHI',
+                payment_method: p.payment_method,
+                note: p.notes
             }))
         ];
         timeline.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+
+        // Tự động kiểm tra và đồng bộ lại customers.current_debt nếu có sai lệch
+        if (cust && parseFloat(cust.current_debt || 0) !== currentDebt) {
+            syncCustomerBalance(pool, custId).catch(() => {});
+        }
 
         res.json({ 
             success: true, 
@@ -599,7 +722,7 @@ router.get('/:id/transactions', async (req, res) => {
                 total_orders_count: ordersRes.rows.length
             },
             orders: ordersRes.rows,
-            payments: cashRes.rows,
+            payments: payments,
             data: timeline
         });
 
