@@ -268,10 +268,13 @@
         <div class="w-12 h-1 bg-slate-700 rounded-full mx-auto mb-2"></div>
         
         <div class="flex items-center gap-3.5 pb-3 border-b border-slate-800">
-            <div class="w-12 h-12 rounded-2xl bg-gradient-to-tr from-amber-500 to-amber-600 text-slate-900 flex items-center justify-center font-black text-lg shadow-md" id="sheet-user-avatar">
-                AD
+            <div class="relative group cursor-pointer" onclick="toggleMobileProfileSheet(false); window.openChangeAvatarModal && window.openChangeAvatarModal();" title="Đổi ảnh đại diện">
+                <div class="w-12 h-12 rounded-2xl bg-gradient-to-tr from-amber-500 to-amber-600 text-slate-900 flex items-center justify-center font-black text-lg shadow-md overflow-hidden" id="sheet-user-avatar">
+                    AD
+                </div>
+                <span class="absolute -bottom-1 -right-1 w-5 h-5 bg-amber-500 text-slate-950 rounded-full flex items-center justify-center text-[10px] shadow-sm border-2 border-slate-900"><i class="fas fa-camera"></i></span>
             </div>
-            <div class="flex-1 min-w-0">
+            <div class="flex-1 min-w-0 cursor-pointer" onclick="toggleMobileProfileSheet(false); window.openChangeAvatarModal && window.openChangeAvatarModal();">
                 <h3 class="font-bold text-base text-white truncate" id="sheet-user-name">Người Dùng</h3>
                 <p class="text-xs text-amber-400 font-semibold truncate" id="sheet-user-role">ADMIN</p>
             </div>
@@ -281,6 +284,10 @@
         </div>
 
         <div class="space-y-2 text-xs">
+            <button onclick="toggleMobileProfileSheet(false); window.openChangeAvatarModal && window.openChangeAvatarModal();" class="w-full bg-amber-500/15 hover:bg-amber-500/25 active:bg-amber-500/30 text-amber-400 border border-amber-500/30 py-3 px-4 rounded-xl font-bold text-left flex items-center justify-between transition cursor-pointer">
+                <span class="flex items-center gap-2.5"><i class="fas fa-camera"></i> Đổi Ảnh Đại Diện (Avatar)</span>
+                <i class="fas fa-chevron-right text-amber-500/60 text-[10px]"></i>
+            </button>
             <button onclick="toggleMobileProfileSheet(false); window.modNotifications && window.modNotifications.togglePanel(true);" class="w-full bg-slate-800 hover:bg-slate-700 py-3 px-4 rounded-xl font-bold text-left flex items-center justify-between text-slate-200">
                 <span class="flex items-center gap-2.5"><i class="fas fa-bell text-amber-400"></i> Xem Thông Báo Hệ Thống</span>
                 <i class="fas fa-chevron-right text-slate-500 text-[10px]"></i>
@@ -334,9 +341,12 @@
         <!-- USER PROFILE FOOTER TRONG SIDEBAR -->
         <div class="p-4 border-t border-slate-800 bg-slate-950/40 pb-safe md:pb-4" style="padding-bottom: max(1rem, calc(env(safe-area-inset-bottom, 0px) + 0.75rem));">
             <div class="flex items-center gap-3 mb-3">
-                <div class="w-10 h-10 rounded-full bg-gradient-to-tr from-amber-500 to-amber-600 flex items-center justify-center font-black text-slate-900 shadow-md" id="user-avatar-badge">AD</div>
-                <div class="flex-1 min-w-0">
-                    <p class="text-sm font-bold truncate text-white" id="user-name">Đang tải...</p>
+                <div class="relative group cursor-pointer" onclick="window.openChangeAvatarModal && window.openChangeAvatarModal()" title="Nhấn để đổi ảnh đại diện">
+                    <div class="w-10 h-10 rounded-full bg-gradient-to-tr from-amber-500 to-amber-600 flex items-center justify-center font-black text-slate-900 shadow-md overflow-hidden transition group-hover:ring-2 group-hover:ring-amber-400" id="user-avatar-badge">AD</div>
+                    <span class="absolute -bottom-1 -right-1 w-4 h-4 bg-amber-500 text-slate-950 rounded-full flex items-center justify-center text-[9px] shadow-sm border border-slate-900"><i class="fas fa-camera"></i></span>
+                </div>
+                <div class="flex-1 min-w-0 cursor-pointer" onclick="window.openChangeAvatarModal && window.openChangeAvatarModal()" title="Nhấn để đổi ảnh đại diện">
+                    <p class="text-sm font-bold truncate text-white hover:text-amber-400 transition" id="user-name">Đang tải...</p>
                     <p class="text-[10px] text-amber-400 font-semibold truncate" id="user-role">...</p>
                 </div>
             </div>
@@ -415,8 +425,61 @@
     <!-- TOAST NOTIFICATION CONTAINER (NỔI GÓC TRÊN CÙNG ĐỂ HIỂN THỊ THÔNG BÁO TỨC THÌ) -->
     <div id="notif-toast-container" class="fixed top-safe right-3 sm:right-6 z-[9999] flex flex-col gap-2.5 pointer-events-none max-w-[92vw] sm:max-w-md w-full" style="top: max(0.75rem, calc(env(safe-area-inset-top, 0px) + 0.5rem));"></div>
 
-    <script src="/js/notifications.js?v=20260909_v5"></script>
-    <script src="/js/app.js?v=20260911_v1"></script>
-    <script src="/js/ai-assistant.js?v=20260911_v1"></script>
+    <!-- ======================================================== -->
+    <!-- MODAL TOÀN CỤC: CẬP NHẬT ẢNH ĐẠI DIỆN (AVATAR)           -->
+    <!-- ======================================================== -->
+    <div id="global-modal-change-avatar" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 z-[999] hidden select-none">
+        <div class="bg-white rounded-3xl max-w-md w-full shadow-2xl overflow-hidden border border-slate-200 flex flex-col animate-in fade-in zoom-in-95 duration-200">
+            <div class="bg-gradient-to-r from-amber-500 to-orange-600 px-5 py-3.5 flex items-center justify-between text-white shrink-0">
+                <div class="flex items-center gap-2">
+                    <i class="fas fa-user-circle text-lg"></i>
+                    <h3 class="font-black text-sm sm:text-base">Cập Nhật Ảnh Đại Diện (Avatar)</h3>
+                </div>
+                <button onclick="window.closeChangeAvatarModal()" class="text-white/80 hover:text-white text-lg cursor-pointer">
+                    <i class="fas fa-times"></i>
+                </button>
+            </div>
+
+            <div class="p-5 space-y-4 max-h-[75vh] overflow-y-auto">
+                <!-- Vùng xem trước Avatar tròn -->
+                <div class="flex flex-col items-center justify-center">
+                    <div class="relative group">
+                        <div id="global-avatar-preview-box" class="w-24 h-24 sm:w-28 sm:h-28 rounded-full border-4 border-amber-400/50 shadow-xl overflow-hidden flex items-center justify-center bg-gradient-to-tr from-slate-700 to-slate-900 text-white font-black text-3xl">
+                            <span id="global-avatar-preview-text">AD</span>
+                        </div>
+                        <button type="button" onclick="document.getElementById('global-avatar-file-input').click()" class="absolute bottom-0 right-0 w-8 h-8 rounded-full bg-amber-500 hover:bg-amber-600 text-white flex items-center justify-center shadow-md cursor-pointer border-2 border-white transition active:scale-90" title="Chụp hoặc chọn ảnh">
+                            <i class="fas fa-camera text-xs"></i>
+                        </button>
+                    </div>
+                    <p class="text-xs text-slate-500 mt-2 font-medium text-center">Ảnh đại diện hiển thị toàn hệ thống ERP & Workplace</p>
+                    <input type="file" id="global-avatar-file-input" accept="image/*" class="hidden" onchange="window.handleGlobalAvatarFileSelect(this)">
+                </div>
+
+                <!-- Nút chọn ảnh từ thiết bị -->
+                <button type="button" onclick="document.getElementById('global-avatar-file-input').click()" class="w-full py-2.5 px-4 rounded-xl bg-slate-100 hover:bg-slate-200/80 text-slate-700 font-bold text-xs flex items-center justify-center gap-2 transition cursor-pointer border border-slate-300">
+                    <i class="fas fa-upload text-amber-600"></i> Chọn Ảnh Từ Máy Hoặc Chụp Ảnh Điện Thoại
+                </button>
+
+                <!-- Bộ sưu tập Avatar mẫu văn phòng -->
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-2">Hoặc chọn nhanh từ bộ sưu tập công sở:</label>
+                    <div class="grid grid-cols-4 gap-2.5" id="global-avatar-presets-grid">
+                        <!-- Render dynamic -->
+                    </div>
+                </div>
+            </div>
+
+            <div class="bg-slate-50 px-5 py-3 border-t border-slate-100 flex items-center justify-end gap-2 shrink-0">
+                <button type="button" onclick="window.closeChangeAvatarModal()" class="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-200 transition cursor-pointer">Hủy Bỏ</button>
+                <button type="button" id="global-btn-save-avatar" onclick="window.saveGlobalAvatar()" class="px-5 py-2 rounded-xl text-xs font-bold bg-amber-500 hover:bg-amber-600 active:bg-amber-700 text-white shadow-xs transition cursor-pointer flex items-center gap-1.5">
+                    <i class="fas fa-check"></i> Lưu Ảnh Đại Diện
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script src="/js/notifications.js?v=20260924_v1"></script>
+    <script src="/js/app.js?v=20260924_avatar1"></script>
+    <script src="/js/ai-assistant.js?v=20260924_v1"></script>
 </body>
 </html>

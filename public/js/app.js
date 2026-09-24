@@ -961,10 +961,10 @@ window.updateCurrentUserAvatar = function(newAvatarUrl) {
     const userDataStr = localStorage.getItem('sungo_user');
     if (!userDataStr) return;
     const currentUser = JSON.parse(userDataStr);
-    currentUser.avatar_url = newAvatarUrl;
+    currentUser.avatar_url = newAvatarUrl || null;
     localStorage.setItem('sungo_user', JSON.stringify(currentUser));
 
-    const roleInitials = (currentUser.role || 'AD').substring(0, 2).toUpperCase();
+    const roleInitials = (currentUser.name || currentUser.username || currentUser.role || 'AD').substring(0, 2).toUpperCase();
     const avatarBadgeEl = document.getElementById('user-avatar-badge');
     if (avatarBadgeEl) {
         avatarBadgeEl.innerHTML = newAvatarUrl ? `<img src="${newAvatarUrl}" class="w-full h-full object-cover rounded-full">` : roleInitials;
@@ -976,6 +976,139 @@ window.updateCurrentUserAvatar = function(newAvatarUrl) {
     const sheetAvatar = document.getElementById('sheet-user-avatar');
     if (sheetAvatar) {
         sheetAvatar.innerHTML = newAvatarUrl ? `<img src="${newAvatarUrl}" class="w-full h-full object-cover rounded-2xl">` : roleInitials;
+    }
+    const wpTopbarAvatar = document.getElementById('wp-topbar-my-avatar');
+    if (wpTopbarAvatar) {
+        wpTopbarAvatar.innerHTML = newAvatarUrl ? `<img src="${newAvatarUrl}" class="w-full h-full object-cover">` : roleInitials;
+    }
+};
+
+// ==========================================
+// QUẢN LÝ ẢNH ĐẠI DIỆN TOÀN CỤC (GLOBAL AVATAR MODAL)
+// ==========================================
+window.openChangeAvatarModal = function() {
+    let modal = document.getElementById('global-modal-change-avatar');
+    if (!modal) {
+        if (window.modWorkplace && typeof window.modWorkplace.openAvatarModal === 'function') {
+            return window.modWorkplace.openAvatarModal();
+        }
+        return;
+    }
+    const userDataStr = localStorage.getItem('sungo_user');
+    const u = userDataStr ? JSON.parse(userDataStr) : {};
+    const initials = (u.name || u.username || 'AD').substring(0, 2).toUpperCase();
+
+    window.__selectedAvatarUrl = u.avatar_url || null;
+    window.__selectedAvatarFile = null;
+
+    const previewBox = document.getElementById('global-avatar-preview-box');
+    if (previewBox) {
+        if (u.avatar_url) {
+            previewBox.innerHTML = `<img src="${u.avatar_url}" class="w-full h-full object-cover">`;
+        } else {
+            previewBox.innerHTML = `<span id="global-avatar-preview-text">${initials}</span>`;
+        }
+    }
+
+    const presetsGrid = document.getElementById('global-avatar-presets-grid');
+    if (presetsGrid) {
+        const presets = [
+            { title: 'Tổng Giám Đốc', url: 'https://images.unsplash.com/photo-1560250097-0b93528c311a?w=150&auto=format&fit=crop&q=80' },
+            { title: 'Quản Lý Nữ', url: 'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=150&auto=format&fit=crop&q=80' },
+            { title: 'Kỹ Sư Trưởng', url: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150&auto=format&fit=crop&q=80' },
+            { title: 'Kế Toán Trưởng', url: 'https://images.unsplash.com/photo-1580489944761-15a19d654956?w=150&auto=format&fit=crop&q=80' },
+            { title: 'Thủ Kho Vận', url: 'https://images.unsplash.com/photo-1519085360753-af0119f7cbe7?w=150&auto=format&fit=crop&q=80' },
+            { title: 'Chuyên Viên Sale', url: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80' },
+            { title: 'Chuyên Viên Kỹ Thuật', url: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=150&auto=format&fit=crop&q=80' },
+            { title: 'Chăm Sóc KH', url: 'https://images.unsplash.com/photo-1544005313-94ddf0286df2?w=150&auto=format&fit=crop&q=80' }
+        ];
+        presetsGrid.innerHTML = presets.map(p => `
+            <div onclick="window.selectGlobalAvatarPreset('${p.url}')" class="group flex flex-col items-center p-1.5 rounded-xl border border-slate-200 hover:border-amber-400 hover:bg-amber-50/60 cursor-pointer transition text-center active:scale-95">
+                <img src="${p.url}" class="w-11 h-11 sm:w-12 sm:h-12 rounded-full object-cover shadow-2xs border border-slate-200 group-hover:scale-105 transition">
+                <span class="text-[10px] font-bold text-slate-600 mt-1 truncate max-w-full">${p.title}</span>
+            </div>
+        `).join('');
+    }
+
+    modal.classList.remove('hidden');
+};
+
+window.closeChangeAvatarModal = function() {
+    const modal = document.getElementById('global-modal-change-avatar');
+    if (modal) modal.classList.add('hidden');
+};
+
+window.selectGlobalAvatarPreset = function(url) {
+    window.__selectedAvatarUrl = url;
+    window.__selectedAvatarFile = null;
+    const previewBox = document.getElementById('global-avatar-preview-box');
+    if (previewBox) {
+        previewBox.innerHTML = `<img src="${url}" class="w-full h-full object-cover">`;
+    }
+};
+
+window.handleGlobalAvatarFileSelect = function(input) {
+    if (!input.files || input.files.length === 0) return;
+    const file = input.files[0];
+    window.__selectedAvatarFile = file;
+    window.__selectedAvatarUrl = null;
+
+    const reader = new FileReader();
+    reader.onload = (e) => {
+        const previewBox = document.getElementById('global-avatar-preview-box');
+        if (previewBox) {
+            previewBox.innerHTML = `<img src="${e.target.result}" class="w-full h-full object-cover">`;
+        }
+    };
+    reader.readAsDataURL(file);
+};
+
+window.saveGlobalAvatar = async function() {
+    const btnSave = document.getElementById('global-btn-save-avatar');
+    if (btnSave) {
+        btnSave.disabled = true;
+        btnSave.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Đang lưu...';
+    }
+
+    try {
+        let res;
+        if (window.__selectedAvatarFile) {
+            const formData = new FormData();
+            formData.append('avatar', window.__selectedAvatarFile);
+            res = await fetch('/api/users/me/avatar', {
+                method: 'POST',
+                body: formData
+            });
+        } else if (window.__selectedAvatarUrl) {
+            res = await fetch('/api/users/me/avatar', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ avatar_url: window.__selectedAvatarUrl })
+            });
+        } else {
+            alert('Vui lòng chọn hoặc tải lên ảnh đại diện!');
+            if (btnSave) { btnSave.disabled = false; btnSave.innerHTML = '<i class="fas fa-check"></i> Lưu Ảnh Đại Diện'; }
+            return;
+        }
+
+        const json = await res.json();
+        if (json.success && json.avatar_url) {
+            window.updateCurrentUserAvatar(json.avatar_url);
+            window.closeChangeAvatarModal();
+            alert('✅ Đã cập nhật ảnh đại diện thành công!');
+            if (window.modWorkplace && typeof window.modWorkplace.updateMyAvatarTopbar === 'function') {
+                window.modWorkplace.updateMyAvatarTopbar();
+            }
+        } else {
+            alert('❌ Lỗi: ' + (json.error || 'Không thể lưu avatar'));
+        }
+    } catch(e) {
+        alert('Lỗi cập nhật ảnh đại diện: ' + e.message);
+    } finally {
+        if (btnSave) {
+            btnSave.disabled = false;
+            btnSave.innerHTML = '<i class="fas fa-check"></i> Lưu Ảnh Đại Diện';
+        }
     }
 };
 
@@ -1008,7 +1141,7 @@ async function initApp() {
     if (!userDataStr) return window.location.href = '/index.html';
     
     const currentUser = JSON.parse(userDataStr);
-    const roleInitials = (currentUser.role || 'AD').substring(0, 2).toUpperCase();
+    const roleInitials = (currentUser.name || currentUser.username || currentUser.role || 'AD').substring(0, 2).toUpperCase();
     
     // Tải cấu hình phân quyền động từ settings
     try {
@@ -1020,6 +1153,43 @@ async function initApp() {
     } catch(e) {
         console.warn("Không tải được role_permissions động, dùng mặc định");
     }
+
+    // Tự động đồng bộ tài khoản và avatar mới nhất từ CSDL máy chủ
+    fetch('/api/users/me')
+        .then(r => r.json())
+        .then(res => {
+            if (res.success && res.data) {
+                const u = res.data;
+                const localStr = localStorage.getItem('sungo_user');
+                if (localStr) {
+                    const localUser = JSON.parse(localStr);
+                    let changed = false;
+                    if (localUser.avatar_url !== (u.avatar_url || null)) {
+                        localUser.avatar_url = u.avatar_url || null;
+                        changed = true;
+                    }
+                    if (u.full_name && localUser.name !== u.full_name) {
+                        localUser.name = u.full_name;
+                        changed = true;
+                    }
+                    if (u.role && localUser.role !== u.role) {
+                        localUser.role = u.role;
+                        changed = true;
+                    }
+                    if (changed) {
+                        localStorage.setItem('sungo_user', JSON.stringify(localUser));
+                        if (typeof window.updateCurrentUserAvatar === 'function') {
+                            window.updateCurrentUserAvatar(localUser.avatar_url);
+                        }
+                        const uName = document.getElementById('user-name');
+                        if (uName && localUser.name) uName.innerText = localUser.name;
+                        const sName = document.getElementById('sheet-user-name');
+                        if (sName && localUser.name) sName.innerText = localUser.name;
+                    }
+                }
+            }
+        })
+        .catch(err => console.warn('Không thể đồng bộ /api/users/me:', err));
 
     // Cập nhật tên và role trên Desktop
     const userNameEl = document.getElementById('user-name');

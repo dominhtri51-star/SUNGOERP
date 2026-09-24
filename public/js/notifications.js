@@ -165,12 +165,15 @@ window.modNotifications = {
                     if (window.modWorkplace && typeof window.modWorkplace.handleAvatarUpdated === 'function') {
                         window.modWorkplace.handleAvatarUpdated(data);
                     }
-                    const currentUser = JSON.parse(localStorage.getItem('currentUser') || '{}');
-                    if (currentUser && currentUser.id === data.user_id) {
-                        currentUser.avatar_url = data.avatar_url;
-                        localStorage.setItem('currentUser', JSON.stringify(currentUser));
-                        if (typeof window.updateCurrentUserAvatar === 'function') {
-                            window.updateCurrentUserAvatar(data.avatar_url);
+                    const sungoUserStr = localStorage.getItem('sungo_user') || localStorage.getItem('currentUser');
+                    if (sungoUserStr) {
+                        const currentUser = JSON.parse(sungoUserStr);
+                        if (currentUser && (currentUser.id === data.user_id || String(currentUser.id) === String(data.user_id))) {
+                            currentUser.avatar_url = data.avatar_url;
+                            localStorage.setItem('sungo_user', JSON.stringify(currentUser));
+                            if (typeof window.updateCurrentUserAvatar === 'function') {
+                                window.updateCurrentUserAvatar(data.avatar_url);
+                            }
                         }
                     }
                 } catch(parseErr) {

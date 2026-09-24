@@ -4,7 +4,13 @@ const pool = require('../config/database');
 const fs = require('fs');
 const path = require('path');
 const bcrypt = require('bcryptjs');
+const multer = require('multer');
 const { generateToken, requireRole } = require('../middlewares/auth.middleware');
+
+const uploadAvatar = multer({
+    storage: multer.memoryStorage(),
+    limits: { fileSize: 10 * 1024 * 1024 }
+});
 
 const usersFile = path.join(__dirname, '../data/users.json');
 
@@ -74,6 +80,116 @@ function formatUserRow(row) {
         avatar_url: row.avatar_url || null
     };
 }
+
+// Lấy thông tin tài khoản hiện tại của người dùng đang đăng nhập (GET /api/users/me)
+router.get('/me', async (req, res) => {
+    try {
+        let currentUserId = req.user ? req.user.id : null;
+        let currentUsername = req.user ? req.user.username : null;
+        if (!currentUserId && !currentUsername) {
+            return res.status(401).json({ success: false, error: 'Chưa đăng nhập!' });
+        }
+        if (pool && typeof pool.query === 'function') {
+            let rows = [];
+            if (currentUserId && !isNaN(parseInt(currentUserId, 10))) {
+                const dbRes = await pool.query(
+                    "SELECT id, emp_id, username, full_name, role, custom_modules, avatar_url FROM users WHERE id = $1",
+                    [parseInt(currentUserId, 10)]
+                );
+                rows = dbRes.rows;
+            }
+            if ((!rows || rows.length === 0) && currentUsername) {
+                const dbRes = await pool.query(
+                    "SELECT id, emp_id, username, full_name, role, custom_modules, avatar_url FROM users WHERE LOWER(username) = LOWER($1)",
+                    [currentUsername]
+                );
+                rows = dbRes.rows;
+            }
+            if (rows && rows.length > 0) {
+                return res.json({ success: true, data: formatUserRow(rows[0]) });
+            }
+        }
+        if (fs.existsSync(usersFile)) {
+            const fileUsers = JSON.parse(fs.readFileSync(usersFile, 'utf8'));
+            const u = fileUsers.find(x => (currentUserId && x.id === currentUserId) || (currentUsername && (x.username || '').toLowerCase() === currentUsername.toLowerCase()));
+            if (u) return res.json({ success: true, data: formatUserRow(u) });
+        }
+        return res.status(404).json({ success: false, error: 'Không tìm thấy người dùng' });
+    } catch (err) {
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+
+// Cập nhật ảnh đại diện người dùng hiện tại (POST /api/users/me/avatar)
+router.post('/me/avatar', uploadAvatar.single('avatar'), async (req, res) => {
+    try {
+        let currentUserId = req.user ? req.user.id : null;
+        let currentUsername = req.user ? req.user.username : null;
+        if (!currentUserId && !currentUsername) {
+            return res.status(401).json({ success: false, error: 'Chưa xác thực người dùng!' });
+        }
+
+        if (pool && typeof pool.query === 'function' && (!currentUserId || isNaN(parseInt(currentUserId, 10))) && currentUsername) {
+            const uRes = await pool.query("SELECT id FROM users WHERE LOWER(username) = LOWER($1)", [currentUsername]);
+            if (uRes.rows.length > 0) currentUserId = uRes.rows[0].id;
+        }
+
+        let avatarUrl = req.body.avatar_url ? String(req.body.avatar_url).trim() : null;
+
+        if (req.file) {
+            const googleDriveService = require('../services/googleDrive.service');
+            const uploadRes = await googleDriveService.uploadFile({
+                buffer: req.file.buffer,
+                originalname: req.file.originalname || `avatar_user_${currentUserId || 'me'}.jpg`,
+                mimetype: req.file.mimetype || 'image/jpeg',
+                subfolder: 'avatars'
+            });
+            avatarUrl = uploadRes.url;
+        }
+
+        if (!avatarUrl) {
+            return res.status(400).json({ success: false, error: 'Vui lòng cung cấp link ảnh hoặc tải lên file ảnh đại diện!' });
+        }
+
+        if (pool && typeof pool.query === 'function') {
+            if (currentUserId && !isNaN(parseInt(currentUserId, 10))) {
+                await pool.query("UPDATE users SET avatar_url = $1 WHERE id = $2", [avatarUrl, parseInt(currentUserId, 10)]);
+            } else if (currentUsername) {
+                await pool.query("UPDATE users SET avatar_url = $1 WHERE LOWER(username) = LOWER($2)", [avatarUrl, currentUsername]);
+            }
+        }
+
+        // Đồng bộ file fallback nếu có
+        try {
+            if (fs.existsSync(usersFile)) {
+                const fileUsers = JSON.parse(fs.readFileSync(usersFile, 'utf8'));
+                const idx = fileUsers.findIndex(u => (currentUserId && u.id === currentUserId) || (currentUsername && (u.username || '').toLowerCase() === currentUsername.toLowerCase()));
+                if (idx !== -1) {
+                    fileUsers[idx].avatar_url = avatarUrl;
+                    fs.writeFileSync(usersFile, JSON.stringify(fileUsers, null, 2), 'utf8');
+                }
+            }
+        } catch(e) {}
+
+        // Gửi broadcast SSE để cập nhật avatar thời gian thực
+        try {
+            const notificationService = require('../services/notification.service');
+            notificationService.broadcastToUsers(null, 'user_avatar_updated', {
+                user_id: currentUserId,
+                avatar_url: avatarUrl
+            });
+        } catch(e) {}
+
+        res.json({
+            success: true,
+            avatar_url: avatarUrl,
+            message: 'Cập nhật ảnh đại diện thành công!'
+        });
+    } catch (err) {
+        console.error('Lỗi POST /api/users/me/avatar:', err.message);
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
 
 // Lấy danh sách tài khoản
 router.get('/', async (req, res) => {
