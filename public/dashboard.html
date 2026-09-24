@@ -67,14 +67,18 @@
             display: none !important;
         }
 
-        /* Tối ưu hóa Workplace Full Màn Hình trên Di Động (Native Mobile App) */
+        /* Tối ưu hóa Workplace Full Màn Hình trên Di Động (Giữ vùng an toàn Safe Area đỉnh máy) */
         @media (max-width: 767px) {
             body[data-module="workplace"] {
                 overflow: hidden !important;
             }
             body[data-module="workplace"] #main-content {
-                padding: 0 !important;
+                padding-left: 0 !important;
+                padding-right: 0 !important;
+                padding-bottom: 0 !important;
+                padding-top: max(1.25rem, calc(env(safe-area-inset-top, 0px) + 0.5rem)) !important;
                 margin: 0 !important;
+                background-color: #ffffff !important;
                 overflow: hidden !important;
                 height: calc(100dvh - 3.75rem) !important;
                 max-height: calc(100dvh - 3.75rem) !important;
@@ -84,6 +88,7 @@
             body[data-module="workplace"].wp-chat-active #main-content {
                 height: 100dvh !important;
                 max-height: 100dvh !important;
+                padding-top: max(1.25rem, calc(env(safe-area-inset-top, 0px) + 0.5rem)) !important;
             }
             body[data-module="workplace"].wp-chat-active #mobile-bottom-nav {
                 display: none !important;
