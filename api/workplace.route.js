@@ -84,6 +84,20 @@ const uploadAvatar = multer({
                     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
                 );
 
+                -- Đảm bảo UNIQUE (endpoint) cho user_push_subscriptions kể cả khi bảng đã tồn tại từ trước mà thiếu constraint
+                DO $$
+                BEGIN
+                    IF NOT EXISTS (
+                        SELECT 1 FROM pg_constraint c
+                        JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = ANY(c.conkey)
+                        WHERE c.conrelid = 'user_push_subscriptions'::regclass AND c.contype = 'u' AND a.attname = 'endpoint'
+                    ) THEN
+                        ALTER TABLE user_push_subscriptions ADD CONSTRAINT user_push_subscriptions_endpoint_key UNIQUE (endpoint);
+                    END IF;
+                EXCEPTION WHEN OTHERS THEN
+                    NULL;
+                END $$;
+
                 -- 3.2. Bảng ghi nhận tin nhắn đã đọc (Unread Badge Zalo)
                 CREATE TABLE IF NOT EXISTS workplace_read_receipts (
                     user_id INTEGER NOT NULL,
