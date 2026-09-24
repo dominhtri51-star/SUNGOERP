@@ -1328,10 +1328,7 @@
                     ${isAdmin ? `<td class="p-4 text-center border-b"><input type="checkbox" value="${c.id}" onchange="window.modCRM.toggleSelectRow(${c.id}, this.checked)" class="crm-cust-cb w-4 h-4 rounded text-blue-600 cursor-pointer accent-blue-600" ${window.modCRM.selectedIds.has(c.id) ? "checked" : ""}></td>` : ""} 
                     <td class="p-4 border-b">
                         <p class="font-black text-slate-800 text-sm">${displayName} ${nicknameHTML}</p>
-                        <p class="text-[11px] font-mono font-bold text-slate-500 mt-1 whitespace-nowrap">
-                            ${c.phone ? `<button type="button" onclick="event.stopPropagation(); (window.SUNGO && window.SUNGO.openContactModal ? window.SUNGO : window.parent.SUNGO).openContactModal({ name: '${(c.name || 'Khách Hàng').replace(/'/g, "\\'")}', phone: '${c.phone}' })" class="text-blue-600 hover:text-blue-800 hover:underline cursor-pointer inline-flex items-center gap-1 font-bold"><i class="fas fa-headset text-emerald-600 text-[10px]"></i> ${c.phone}</button>` : '<span class="text-slate-400">---</span>'} 
-                            ${addressHTML}
-                        </p>
+                        <p class="text-[11px] font-mono font-bold text-slate-500 mt-1 whitespace-nowrap"><i class="fas fa-phone-alt opacity-50 mr-1"></i> ${c.phone || '---'} ${addressHTML}</p>
                     </td>
                     <td class="p-4 border-b">${vatInfo}</td>
                     <td class="p-4 text-center border-b">
@@ -1384,7 +1381,7 @@
                     </div>
 
                     <div class="flex items-center gap-2 pt-1 border-t border-slate-100">
-                        ${c.phone ? `<button type="button" onclick="event.stopPropagation(); (window.SUNGO && window.SUNGO.openContactModal ? window.SUNGO : window.parent.SUNGO).openContactModal({ name: '${(c.name || 'Khách Hàng').replace(/'/g, "\\'")}', phone: '${c.phone}' })" class="flex-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-bold py-2 rounded-xl text-center text-xs flex items-center justify-center gap-1.5 transition border border-emerald-200 cursor-pointer"><i class="fas fa-headset text-xs"></i> Liên Lạc</button>` : ''}
+                        ${c.phone ? `<a href="tel:${c.phone}" class="flex-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-bold py-2 rounded-xl text-center text-xs flex items-center justify-center gap-1.5 transition border border-emerald-200"><i class="fas fa-phone-alt"></i> Gọi Điện</a>` : ''}
                         <button onclick="window.modCRM.openDrawer(${c.id})" class="flex-1 bg-slate-800 hover:bg-slate-900 text-white font-bold py-2 rounded-xl text-xs flex items-center justify-center gap-1.5 shadow-xs transition cursor-pointer">
                             <i class="fas fa-edit"></i> Xem & Sửa
                         </button>
