@@ -406,19 +406,16 @@
     <div class="relative max-w-full max-h-[85vh] flex flex-col items-center">
         <img id="wp-zoomed-image" src="" class="max-w-full max-h-[72vh] rounded-2xl shadow-2xl object-contain border border-slate-700">
         
-        <!-- Thanh tác vụ chia sẻ Zalo & tải ảnh nổi bật -->
-        <div class="mt-3 flex items-center flex-wrap justify-center gap-2 bg-slate-900/90 border border-slate-700 p-2 rounded-2xl shadow-2xl backdrop-blur-md">
-            <button type="button" onclick="window.modWorkplace.shareCurrentZoomedImageToZalo()" class="bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white font-bold text-xs sm:text-sm px-4 py-2 rounded-xl flex items-center gap-2 transition cursor-pointer shadow-md">
-                <i class="fas fa-share-nodes"></i> <span>Chia Sẻ Qua Zalo Cho Khách</span>
+        <!-- Thanh công cụ phóng to ảnh tối giản, hiện đại -->
+        <div class="mt-3 flex items-center justify-center gap-2 bg-slate-900/90 border border-slate-700/80 px-3 py-1.5 rounded-full shadow-2xl backdrop-blur-md text-white text-xs">
+            <button type="button" onclick="window.modWorkplace.shareCurrentZoomedImage()" class="bg-blue-600 hover:bg-blue-500 active:bg-blue-700 text-white font-bold px-3.5 py-1.5 rounded-full flex items-center gap-1.5 transition cursor-pointer shadow-sm">
+                <i class="fas fa-share-nodes text-xs"></i> <span>Chia sẻ ảnh</span>
             </button>
-            <button type="button" onclick="window.modWorkplace.copyCurrentZoomedImage()" class="bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs sm:text-sm px-3.5 py-2 rounded-xl flex items-center gap-1.5 transition cursor-pointer border border-slate-600">
-                <i class="fas fa-copy text-amber-400"></i> <span>Copy Ảnh</span>
+            <button type="button" onclick="window.modWorkplace.downloadCurrentZoomedImage()" class="bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold px-3.5 py-1.5 rounded-full flex items-center gap-1.5 transition cursor-pointer border border-slate-600">
+                <i class="fas fa-download text-xs"></i> <span>Tải về</span>
             </button>
-            <button type="button" onclick="window.modWorkplace.downloadCurrentZoomedImage()" class="bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs sm:text-sm px-3.5 py-2 rounded-xl flex items-center gap-1.5 transition cursor-pointer border border-slate-600">
-                <i class="fas fa-download"></i> <span>Tải Về</span>
-            </button>
-            <button type="button" onclick="window.modWorkplace.closeZoomModal()" class="bg-rose-600/80 hover:bg-rose-600 text-white font-bold text-xs sm:text-sm px-3.5 py-2 rounded-xl flex items-center gap-1.5 transition cursor-pointer">
-                <i class="fas fa-times"></i> <span>Đóng</span>
+            <button type="button" onclick="window.modWorkplace.closeZoomModal()" class="bg-slate-800 hover:bg-rose-600 text-slate-300 hover:text-white font-bold px-3.5 py-1.5 rounded-full flex items-center gap-1 transition cursor-pointer border border-slate-600">
+                <i class="fas fa-times text-xs"></i> <span>Đóng</span>
             </button>
         </div>
     </div>
@@ -477,79 +474,7 @@
     </div>
 </div>
 
-<!-- ======================================================== -->
-<!-- MODAL: CHIA SẺ ẢNH GIAO HÀNG QUA ZALO CHO KHÁCH          -->
-<!-- ======================================================== -->
-<div id="wp-modal-share-zalo" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 z-50 hidden select-none">
-    <div class="bg-white rounded-3xl max-w-sm sm:max-w-md w-full shadow-2xl overflow-hidden border border-slate-200 flex flex-col animate-in fade-in zoom-in-95 duration-200">
-        <div class="bg-gradient-to-r from-blue-600 to-sky-600 px-5 py-3.5 flex items-center justify-between text-white shrink-0">
-            <div class="flex items-center gap-2">
-                <i class="fas fa-share-nodes text-lg"></i>
-                <h3 class="font-black text-sm sm:text-base">Chia Sẻ Ảnh Qua Zalo Cho Khách</h3>
-            </div>
-            <button onclick="window.modWorkplace.closeZaloShareModal()" class="text-white/80 hover:text-white text-lg cursor-pointer">
-                <i class="fas fa-times"></i>
-            </button>
-        </div>
 
-        <div class="p-4 sm:p-5 space-y-3.5">
-            <!-- Xem trước ảnh được chọn chia sẻ -->
-            <div class="flex items-center gap-3 p-2 bg-slate-50 border border-slate-200 rounded-2xl">
-                <img id="wp-share-zalo-preview" src="" class="w-16 h-16 sm:w-20 sm:h-20 object-cover rounded-xl border border-slate-200 shrink-0 shadow-2xs">
-                <div class="min-w-0 flex-1">
-                    <p class="font-bold text-xs text-slate-800 truncate" id="wp-share-zalo-title">Ảnh giao hàng SUNGO</p>
-                    <p class="text-[11px] text-slate-500 line-clamp-2 mt-0.5">Xác nhận giao hàng, kiểm kho hoặc hóa đơn gửi khách hàng.</p>
-                </div>
-            </div>
-
-            <!-- Danh sách các hành động chia sẻ Zalo nhanh -->
-            <div class="space-y-2">
-                <!-- Tác vụ 1: Chia sẻ trực tiếp Web Share qua điện thoại (mở thẳng Zalo) -->
-                <button type="button" onclick="window.modWorkplace.executeNativeShare()" class="w-full p-3 rounded-2xl bg-gradient-to-r from-blue-600 to-sky-600 hover:from-blue-700 hover:to-sky-700 text-white font-bold text-xs sm:text-sm flex items-center justify-between shadow-md transition active:scale-98 cursor-pointer">
-                    <span class="flex items-center gap-2.5">
-                        <i class="fas fa-mobile-alt text-base text-sky-200"></i>
-                        <span class="text-left">
-                            <span class="block">Gửi Qua Zalo Trên Điện Thoại</span>
-                            <span class="text-[10px] font-normal text-sky-100">Mở Share Sheet chọn Zalo gửi khách</span>
-                        </span>
-                    </span>
-                    <i class="fas fa-arrow-right text-xs text-sky-200"></i>
-                </button>
-
-                <!-- Tác vụ 2: Copy ảnh vào Clipboard để dán vào Zalo -->
-                <button type="button" onclick="window.modWorkplace.executeCopyImageToClipboard()" class="w-full p-3 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs sm:text-sm flex items-center justify-between border border-slate-200 transition active:scale-98 cursor-pointer">
-                    <span class="flex items-center gap-2.5">
-                        <i class="fas fa-copy text-base text-amber-600"></i>
-                        <span class="text-left">
-                            <span class="block">Sao Chép Ảnh (Copy)</span>
-                            <span class="text-[10px] font-normal text-slate-500">Copy ảnh vào bộ nhớ để dán vào Zalo</span>
-                        </span>
-                    </span>
-                    <i class="fas fa-clipboard-check text-xs text-slate-400"></i>
-                </button>
-
-                <!-- Tác vụ 3: Mở ứng dụng Zalo (Deep Link) -->
-                <button type="button" onclick="window.modWorkplace.openZaloApp()" class="w-full p-2.5 rounded-2xl bg-blue-50 hover:bg-blue-100 text-blue-800 font-bold text-xs flex items-center justify-center gap-2 transition cursor-pointer border border-blue-200">
-                    <i class="fas fa-external-link-alt text-blue-600"></i> Mở Ứng Dụng Zalo (Chat Zalo)
-                </button>
-
-                <!-- Tác vụ 4 & 5: Copy Link và Tải Về -->
-                <div class="grid grid-cols-2 gap-2 pt-1">
-                    <button type="button" onclick="window.modWorkplace.executeCopyLink()" class="py-2 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-[11px] flex items-center justify-center gap-1.5 transition cursor-pointer border border-slate-200">
-                        <i class="fas fa-link text-slate-500"></i> Copy Link Ảnh
-                    </button>
-                    <button type="button" onclick="window.modWorkplace.executeDownloadImage()" class="py-2 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-[11px] flex items-center justify-center gap-1.5 transition cursor-pointer border border-slate-200">
-                        <i class="fas fa-download text-slate-500"></i> Tải Về Máy
-                    </button>
-                </div>
-            </div>
-        </div>
-
-        <div class="bg-slate-50 px-4 py-2.5 border-t border-slate-100 text-center">
-            <button type="button" onclick="window.modWorkplace.closeZaloShareModal()" class="text-xs text-slate-500 hover:text-slate-800 font-bold cursor-pointer">Đóng</button>
-        </div>
-    </div>
-</div>
 
 
 <!-- ======================================================== -->
@@ -2719,38 +2644,28 @@ window.modWorkplace = {
             let isVoiceMessage = msg.message_type === 'AUDIO';
             let voiceAudioUrl = null;
             let voiceDuration = null;
+            let hasImages = false;
 
             const fileAttachments = attachments.filter(att => att && att.type !== 'order_card' && att.type !== 'print_slip');
             if (fileAttachments.length > 0) {
                 attachmentHtml = '<div class="mt-2 space-y-1.5">';
                 fileAttachments.forEach(att => {
                     const isAudio = (att.type && att.type.startsWith('audio/')) || /\.(webm|mp3|mp4|m4a|ogg|wav|aac)$/i.test(att.name || att.url || '');
-                    const isImg = !isAudio && (att.type && att.type.startsWith('image/') || /\.(jpg|jpeg|png|webp|gif)$/i.test(att.name || att.url));
+                    const isImg = !isAudio && (att.type && att.type.startsWith('image/') || /\.(jpg|jpeg|png|webp|gif|heic|heif)$/i.test(att.name || att.url));
                     
                     if (isAudio) {
                         isVoiceMessage = true;
                         voiceAudioUrl = att.url;
                         voiceDuration = att.duration || null;
                     } else if (isImg) {
-                        const safeAttName = (att.name || 'Ảnh giao hàng SUNGO').replace(/'/g, "\\'");
+                        hasImages = true;
                         attachmentHtml += `
-                            <div class="max-w-xs rounded-xl overflow-hidden border border-slate-200 shadow-2xs bg-white my-1">
-                                <div class="relative group cursor-pointer overflow-hidden bg-slate-900/5" onclick="window.modWorkplace.zoomImage('${att.url}')">
-                                    <img src="${att.url}" class="w-full max-h-56 object-cover transition transform group-hover:scale-102" loading="lazy">
-                                    <div class="absolute inset-0 bg-black/25 opacity-0 group-hover:opacity-100 flex items-center justify-center text-white text-xs font-bold transition">
-                                        <i class="fas fa-search-plus mr-1"></i> Phóng to
-                                    </div>
-                                </div>
-                                <div class="p-1.5 bg-slate-50 border-t border-slate-100 flex items-center gap-1 justify-between">
-                                    <button type="button" onclick="event.stopPropagation(); window.modWorkplace.shareToZalo('${att.url}', '${safeAttName}')" class="flex-1 bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white text-[11px] font-bold py-1 px-2 rounded-lg flex items-center justify-center gap-1.5 transition cursor-pointer shadow-2xs" title="Chia sẻ nhanh ảnh này qua Zalo cho khách hàng">
-                                        <i class="fas fa-share-nodes text-xs"></i> <span>Chia Sẻ Zalo</span>
-                                    </button>
-                                    <button type="button" onclick="event.stopPropagation(); window.modWorkplace.copyImageToClipboard('${att.url}')" class="bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 text-[11px] font-bold py-1 px-2 rounded-lg flex items-center justify-center transition cursor-pointer" title="Sao chép ảnh để dán vào Zalo">
-                                        <i class="fas fa-copy text-xs"></i>
-                                    </button>
-                                    <a href="${att.url}" download="${safeAttName}" onclick="event.stopPropagation()" class="bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 text-[11px] font-bold py-1 px-2 rounded-lg flex items-center justify-center transition cursor-pointer" title="Tải ảnh về máy">
-                                        <i class="fas fa-download text-xs"></i>
-                                    </a>
+                            <div class="max-w-xs sm:max-w-sm rounded-2xl overflow-hidden border border-slate-200/80 shadow-xs bg-slate-900/5 my-1.5 relative group cursor-pointer" onclick="window.modWorkplace.zoomImage('${att.url}')">
+                                <img src="${att.url}" class="w-full max-h-64 object-cover transition transform duration-200 group-hover:scale-102" loading="lazy" alt="Ảnh đính kèm">
+                                <div class="absolute inset-0 bg-black/20 opacity-0 group-hover:opacity-100 flex items-center justify-center text-white text-xs font-bold transition">
+                                    <span class="bg-black/50 backdrop-blur-xs px-2.5 py-1 rounded-full flex items-center gap-1.5 shadow-md">
+                                        <i class="fas fa-search-plus text-xs"></i> Phóng to
+                                    </span>
                                 </div>
                             </div>
                         `;
@@ -2945,6 +2860,7 @@ window.modWorkplace = {
                                     <button type="button" onclick="window.modWorkplace.quickReaction(${msg.id}, '👍')" class="hover:text-amber-500 p-1 transition cursor-pointer text-xs" title="Thích">👍</button>
                                     <button type="button" onclick="window.modWorkplace.quickReaction(${msg.id}, '❤️')" class="hover:text-red-500 p-1 transition cursor-pointer text-xs" title="Thả tim">❤️</button>
                                     <button type="button" onclick="window.modWorkplace.openEmojiPickerForReaction(${msg.id}, event)" class="hover:text-amber-500 p-1 transition cursor-pointer text-xs" title="Thêm biểu cảm khác">➕</button>
+                                    ${hasImages ? `<button type="button" onclick="window.modWorkplace.shareMessageImage(${msg.id})" class="hover:text-blue-600 p-1 transition cursor-pointer text-xs" title="Chia sẻ ảnh qua app khác"><i class="fas fa-share-nodes"></i></button>` : ''}
                                     <button type="button" onclick="window.modWorkplace.openMessageActions(${msg.id}, this)" class="hover:text-amber-600 p-1 transition cursor-pointer text-xs font-black" title="Xem thêm tác vụ"><i class="fas fa-ellipsis-h"></i></button>
                                 </div>
                                 
@@ -3026,6 +2942,7 @@ window.modWorkplace = {
                                             <button type="button" onclick="window.modWorkplace.quickReaction(${msg.id}, '👍')" class="hover:text-amber-500 p-1 transition cursor-pointer text-xs" title="Thích">👍</button>
                                             <button type="button" onclick="window.modWorkplace.quickReaction(${msg.id}, '❤️')" class="hover:text-red-500 p-1 transition cursor-pointer text-xs" title="Thả tim">❤️</button>
                                             <button type="button" onclick="window.modWorkplace.openEmojiPickerForReaction(${msg.id}, event)" class="hover:text-amber-500 p-1 transition cursor-pointer text-xs" title="Thêm biểu cảm khác">➕</button>
+                                            ${hasImages ? `<button type="button" onclick="window.modWorkplace.shareMessageImage(${msg.id})" class="hover:text-blue-600 p-1 transition cursor-pointer text-xs" title="Chia sẻ ảnh qua app khác"><i class="fas fa-share-nodes"></i></button>` : ''}
                                             <button type="button" onclick="window.modWorkplace.openMessageActions(${msg.id}, this)" class="hover:text-amber-600 p-1 transition cursor-pointer text-xs font-black" title="Xem thêm tác vụ"><i class="fas fa-ellipsis-h"></i></button>
                                         </div>
                                     </div>
@@ -3505,84 +3422,105 @@ window.modWorkplace = {
     },
 
     // ==========================================
-    // TÍNH NĂNG 2: CHIA SẺ ẢNH GIAO HÀNG QUA ZALO
+    // CHIA SẺ ẢNH THÔNG MINH (NATIVE SHARE SHEET VỚI TỰ ĐỘNG NÉN)
     // ==========================================
-    shareToZalo: async function(imageUrl, caption) {
-        this.currentShareImageUrl = imageUrl;
-        this.currentShareCaption = caption || 'Ảnh giao hàng từ SUNGO Solar';
-
-        // Trên thiết bị di động có Web Share API hỗ trợ File
-        if (/Android|iPhone|iPad|iPod/i.test(navigator.userAgent) && navigator.share) {
-            try {
-                const success = await this.tryNativeWebShare(imageUrl, this.currentShareCaption);
-                if (success) return;
-            } catch(e) {
-                console.warn('Native share fallback sang modal:', e);
-            }
+    shareMessageImage: function(msgId) {
+        const msg = this.messages.find(m => m.id === msgId);
+        if (!msg) return;
+        const attachments = Array.isArray(msg.attachments) ? msg.attachments : (typeof msg.attachments === 'string' ? JSON.parse(msg.attachments || '[]') : []);
+        const imgAtt = attachments.find(att => (att.type && att.type.startsWith('image/')) || /\.(jpg|jpeg|png|webp|gif|heic|heif)$/i.test(att.name || att.url || ''));
+        if (imgAtt && imgAtt.url) {
+            this.shareImageSmart(imgAtt.url, msg.content || 'Ảnh giao hàng SUNGO Solar');
+        } else {
+            if (window.showToast) window.showToast('Không tìm thấy hình ảnh trong tin nhắn này!', 'warning');
+            else alert('Không tìm thấy hình ảnh trong tin nhắn này!');
         }
-
-        // Mở modal chia sẻ nhanh
-        this.openZaloShareModal(imageUrl, caption);
     },
 
-    openZaloShareModal: function(imageUrl, caption) {
-        this.currentShareImageUrl = imageUrl;
-        this.currentShareCaption = caption || 'Ảnh giao hàng SUNGO';
-
-        const previewImg = document.getElementById('wp-share-zalo-preview');
-        if (previewImg) previewImg.src = imageUrl;
-
-        const titleEl = document.getElementById('wp-share-zalo-title');
-        if (titleEl) titleEl.innerText = caption || 'Ảnh giao hàng SUNGO';
-
-        const modal = document.getElementById('wp-modal-share-zalo');
-        if (modal) modal.classList.remove('hidden');
-    },
-
-    closeZaloShareModal: function() {
-        const modal = document.getElementById('wp-modal-share-zalo');
-        if (modal) modal.classList.add('hidden');
-    },
-
-    tryNativeWebShare: async function(imageUrl, caption) {
+    shareImageSmart: async function(imageUrl, caption) {
         try {
-            const res = await fetch(imageUrl);
-            const blob = await res.blob();
-            const ext = (blob.type && blob.type.split('/')[1]) || 'jpg';
-            const file = new File([blob], `Anh_Giao_Hang_SUNGO.${ext}`, { type: blob.type || 'image/jpeg' });
+            if (window.showToast) {
+                window.showToast('⏳ Đang chuẩn bị ảnh chia sẻ...', 'info');
+            }
 
+            const res = await fetch(imageUrl);
+            const rawBlob = await res.blob();
+
+            // Tự động nén ảnh qua Canvas (tối đa 1600px, 82% quality) để nhẹ và chia sẻ siêu tốc
+            let finalBlob = rawBlob;
+            try {
+                finalBlob = await this.compressImageBlob(rawBlob, 1600, 0.82);
+            } catch(compErr) {
+                console.warn('Dùng ảnh gốc do lỗi nén:', compErr);
+            }
+
+            const ext = finalBlob.type === 'image/png' ? 'png' : 'jpg';
+            const cleanFileName = `SUNGO_Photo_${Date.now()}.${ext}`;
+            const file = new File([finalBlob], cleanFileName, { type: finalBlob.type || 'image/jpeg' });
+
+            // 1. Điện thoại thông minh (iOS Safari, Android Chrome): Mở bảng chọn App của điện thoại (Zalo, Messenger, Telegram, AirDrop, Messages...)
             if (navigator.canShare && navigator.canShare({ files: [file] })) {
                 await navigator.share({
                     files: [file],
-                    title: 'Ảnh Giao Hàng SUNGO Solar',
-                    text: caption || 'Kính gửi Quý khách ảnh xác nhận giao hàng từ SUNGO Solar'
+                    title: 'SUNGO Solar',
+                    text: caption || 'Ảnh chia sẻ từ SUNGO Solar'
                 });
-                return true;
+                return;
             } else if (navigator.share) {
                 await navigator.share({
-                    title: 'Ảnh Giao Hàng SUNGO Solar',
-                    text: caption || 'Kính gửi Quý khách ảnh xác nhận giao hàng từ SUNGO Solar',
+                    title: 'SUNGO Solar',
+                    text: caption || 'Ảnh chia sẻ từ SUNGO Solar',
                     url: imageUrl
                 });
-                return true;
+                return;
             }
-        } catch(err) {
-            if (err.name !== 'AbortError') console.warn('Lỗi tryNativeWebShare:', err);
+
+            // 2. Trên Desktop không có Web Share: Sao chép ảnh vào Clipboard để dán nhanh (Ctrl+V)
+            await this.copyImageToClipboard(imageUrl);
+        } catch (err) {
+            if (err.name === 'AbortError') return; // Người dùng tự bấm Hủy trên Share Sheet của máy
+            console.warn('Lỗi chia sẻ:', err);
+            if (window.showToast) {
+                window.showToast('Không thể chia sẻ ảnh: ' + err.message, 'warning');
+            } else {
+                alert('Không thể chia sẻ ảnh: ' + err.message);
+            }
         }
-        return false;
     },
 
-    executeNativeShare: async function() {
-        if (!this.currentShareImageUrl) return;
-        const shared = await this.tryNativeWebShare(this.currentShareImageUrl, this.currentShareCaption);
-        if (!shared) {
-            this.openZaloApp();
-        }
-    },
-
-    executeCopyImageToClipboard: async function() {
-        if (!this.currentShareImageUrl) return;
-        await this.copyImageToClipboard(this.currentShareImageUrl);
+    // Hàm nén ảnh nhẹ bằng Canvas (giảm độ phân giải & dung lượng file)
+    compressImageBlob: function(blob, maxDim = 1600, quality = 0.82) {
+        return new Promise((resolve) => {
+            const img = new Image();
+            const url = URL.createObjectURL(blob);
+            img.onload = () => {
+                URL.revokeObjectURL(url);
+                let w = img.naturalWidth || img.width;
+                let h = img.naturalHeight || img.height;
+                if (w > maxDim || h > maxDim) {
+                    if (w > h) {
+                        h = Math.round((h * maxDim) / w);
+                        w = maxDim;
+                    } else {
+                        w = Math.round((w * maxDim) / h);
+                        h = maxDim;
+                    }
+                }
+                const canvas = document.createElement('canvas');
+                canvas.width = w;
+                canvas.height = h;
+                const ctx = canvas.getContext('2d');
+                ctx.drawImage(img, 0, 0, w, h);
+                canvas.toBlob((compressed) => {
+                    resolve(compressed || blob);
+                }, 'image/jpeg', quality);
+            };
+            img.onerror = () => {
+                URL.revokeObjectURL(url);
+                resolve(blob);
+            };
+            img.src = url;
+        });
     },
 
     copyImageToClipboard: async function(imageUrl) {
@@ -3590,7 +3528,6 @@ window.modWorkplace = {
             const res = await fetch(imageUrl);
             const blob = await res.blob();
             
-            // Clipboard API yêu cầu PNG format
             let pngBlob = blob;
             if (blob.type !== 'image/png') {
                 pngBlob = await new Promise((resolve, reject) => {
@@ -3613,47 +3550,26 @@ window.modWorkplace = {
                 await navigator.clipboard.write([
                     new ClipboardItem({ 'image/png': pngBlob })
                 ]);
-                alert('✅ Đã sao chép ảnh vào bộ nhớ tạm!\n\n👉 Bạn hãy mở Zalo của khách và bấm Dán (Paste / Ctrl+V) để gửi ảnh ngay.');
+                if (window.showToast) {
+                    window.showToast('✅ Đã sao chép ảnh! Bạn hãy mở Zalo hoặc ứng dụng khác rồi bấm Dán (Ctrl+V / Paste)', 'success');
+                } else {
+                    alert('✅ Đã sao chép ảnh vào bộ nhớ tạm!\n\n👉 Bạn hãy mở Zalo hoặc ứng dụng khác rồi bấm Dán (Paste / Ctrl+V) để gửi ảnh.');
+                }
             } else {
                 throw new Error('Trình duyệt chưa hỗ trợ ghi ảnh vào Clipboard');
             }
         } catch(e) {
-            // Fallback copy link
             if (navigator.clipboard && navigator.clipboard.writeText) {
                 await navigator.clipboard.writeText(imageUrl);
-                alert('📋 Đã sao chép đường link ảnh vào bộ nhớ tạm! Bạn có thể dán vào Zalo khách hàng.');
+                if (window.showToast) {
+                    window.showToast('📋 Đã sao chép đường link ảnh vào bộ nhớ tạm!', 'info');
+                } else {
+                    alert('📋 Đã sao chép đường link ảnh vào bộ nhớ tạm!');
+                }
             } else {
-                alert('Không thể sao chép tự động: ' + e.message);
+                alert('Không thể sao chép: ' + e.message);
             }
         }
-    },
-
-    openZaloApp: function() {
-        const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
-        if (isMobile) {
-            window.location.href = 'zalo://';
-            setTimeout(() => {
-                window.open('https://chat.zalo.me', '_blank');
-            }, 1000);
-        } else {
-            window.open('https://chat.zalo.me', '_blank');
-        }
-    },
-
-    executeCopyLink: function() {
-        if (!this.currentShareImageUrl) return;
-        navigator.clipboard.writeText(this.currentShareImageUrl);
-        alert('🔗 Đã sao chép link ảnh thành công!');
-    },
-
-    executeDownloadImage: function() {
-        if (!this.currentShareImageUrl) return;
-        const a = document.createElement('a');
-        a.href = this.currentShareImageUrl;
-        a.download = 'Anh_Giao_Hang_SUNGO.jpg';
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
     },
 
     // Phóng to ảnh & tác vụ trên modal phóng to
@@ -3670,15 +3586,9 @@ window.modWorkplace = {
         if (modal) modal.classList.add('hidden');
     },
 
-    shareCurrentZoomedImageToZalo: function() {
+    shareCurrentZoomedImage: function() {
         if (this.currentZoomedSrc) {
-            this.shareToZalo(this.currentZoomedSrc, 'Ảnh giao hàng SUNGO Solar');
-        }
-    },
-
-    copyCurrentZoomedImage: function() {
-        if (this.currentZoomedSrc) {
-            this.copyImageToClipboard(this.currentZoomedSrc);
+            this.shareImageSmart(this.currentZoomedSrc, 'Ảnh chia sẻ từ SUNGO Solar');
         }
     },
 
@@ -3686,7 +3596,7 @@ window.modWorkplace = {
         if (this.currentZoomedSrc) {
             const a = document.createElement('a');
             a.href = this.currentZoomedSrc;
-            a.download = 'Anh_Giao_Hang_SUNGO.jpg';
+            a.download = `SUNGO_Photo_${Date.now()}.jpg`;
             document.body.appendChild(a);
             a.click();
             document.body.removeChild(a);
@@ -4754,9 +4664,10 @@ window.modWorkplace = {
         const isMe = msg.sender_id === currentUserId;
         const msgAgeMinutes = (Date.now() - this.parseDate(msg.created_at).getTime()) / 60000;
         const canEditOrRecall = isMe && (this.isAdmin || msgAgeMinutes <= 15);
-        const isVoice = msg.message_type === 'VOICE' || (msg.attachments && msg.attachments.some(a => a.type && a.type.startsWith('audio')));
-        const hasMedia = (msg.attachments && msg.attachments.length > 0) || isVoice;
-        const hasImages = msg.attachments && msg.attachments.some(a => a.type && a.type.startsWith('image'));
+        const attachments = Array.isArray(msg.attachments) ? msg.attachments : (typeof msg.attachments === 'string' ? JSON.parse(msg.attachments || '[]') : []);
+        const isVoice = msg.message_type === 'VOICE' || (attachments && attachments.some(a => a.type && a.type.startsWith('audio')));
+        const hasMedia = (attachments && attachments.length > 0) || isVoice;
+        const hasImages = attachments && attachments.some(a => (a.type && a.type.startsWith('image')) || /\.(jpg|jpeg|png|webp|gif|heic|heif)$/i.test(a.name || a.url || ''));
         const hasUrls = msg.content && /https?:\/\/[^\s]+/i.test(msg.content);
 
         // Chuẩn bị danh sách các tác vụ thông minh
@@ -4782,7 +4693,18 @@ window.modWorkplace = {
             });
         }
 
-        // 3. Tải ảnh / Tải media
+        // 3. Chia sẻ ảnh thông minh (Tự động nén và gọi bảng chọn App của điện thoại/máy tính)
+        if (hasImages) {
+            actions.push({
+                id: 'share_image',
+                icon: 'fas fa-share-nodes',
+                color: 'text-sky-600 bg-sky-50',
+                label: 'Chia sẻ ảnh',
+                run: () => this.shareMessageImage(msgId)
+            });
+        }
+
+        // 4. Tải ảnh / Tải media
         if (hasMedia) {
             actions.push({
                 id: 'download',
