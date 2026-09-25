@@ -259,16 +259,25 @@ window.modWmsDash = {
             tbody.innerHTML = filtered.map(p => {
                 const sq = parseFloat(p.stock_qty) || 0;
                 const vq = parseFloat(p.virtual_stock) || 0;
-                const avail = sq - vq;
+                const avail = sq;
                 let availClass = avail > 5 ? 'text-emerald-600' : (avail > 0 ? 'text-orange-500' : 'text-red-500');
 
+                let stocksMap = (p.stocks && typeof p.stocks === 'object') ? { ...p.stocks } : {};
+                let sumFromStocks = 0;
+                window.modWmsDash.warehouses.forEach(wh => {
+                    sumFromStocks += parseFloat(stocksMap[wh.id]) || 0;
+                });
+                if (Math.abs(sumFromStocks - sq) > 0.001) {
+                    const primaryWhId = 'W_1787251248452';
+                    let otherWhSum = 0;
+                    window.modWmsDash.warehouses.forEach(wh => {
+                        if (wh.id !== primaryWhId) otherWhSum += parseFloat(stocksMap[wh.id]) || 0;
+                    });
+                    stocksMap[primaryWhId] = Math.max(0, sq - otherWhSum);
+                }
+
                 let whCells = window.modWmsDash.warehouses.map(wh => {
-                    let whStock = 0;
-                    if (p.stocks && typeof p.stocks === 'object' && p.stocks[wh.id] !== undefined) {
-                        whStock = p.stocks[wh.id];
-                    } else if (!p.stocks && window.modWmsDash.warehouses.length > 0 && wh.id === window.modWmsDash.warehouses[0].id) {
-                        whStock = p.stock_qty || 0;
-                    }
+                    let whStock = parseFloat(stocksMap[wh.id]) || 0;
                     let stockColorClass = whStock > 0 ? 'text-blue-700 font-bold' : 'text-slate-300 font-normal';
                     return `<td class="p-3 text-center border-l border-slate-100 ${stockColorClass}">${whStock}</td>`;
                 }).join('');
@@ -280,7 +289,10 @@ window.modWmsDash = {
                     <td class="p-3 text-center font-black text-slate-800 bg-slate-50 border-x border-slate-100">${sq}</td>
                     ${whCells}
                     <td class="p-3 text-center font-bold text-slate-400 border-l border-slate-100">${vq}</td>
-                    <td class="p-3 text-center font-black ${availClass}">${avail}</td>
+                    <td class="p-3 text-center font-black ${availClass}">
+                        ${avail}
+                        ${vq > 0 ? `<span class="text-[9px] font-bold text-blue-600 block">(+${vq} NCC)</span>` : ''}
+                    </td>
                     <td class="p-3 text-xs text-blue-600 font-black"><span class="px-2 py-0.5 rounded-md bg-blue-50 border border-blue-200">📍 ${p.bin_location || 'A1-00'}</span></td>
                 </tr>`;
             }).join('');
@@ -291,21 +303,32 @@ window.modWmsDash = {
             mobileContainer.innerHTML = filtered.map(p => {
                 const sq = parseFloat(p.stock_qty) || 0;
                 const vq = parseFloat(p.virtual_stock) || 0;
-                const avail = sq - vq;
+                const avail = sq;
                 let availBadge = avail > 5 
-                    ? '<span class="px-2 py-0.5 rounded-md text-[10px] font-black bg-emerald-100 text-emerald-800 border border-emerald-300">🟢 Xuất được: ' + avail + '</span>'
+                    ? '<span class="px-2 py-0.5 rounded-md text-[10px] font-black bg-emerald-100 text-emerald-800 border border-emerald-300">🟢 Xuất được: ' + avail + (vq > 0 ? ` (+${vq} NCC)` : '') + '</span>'
                     : (avail > 0 
-                        ? '<span class="px-2 py-0.5 rounded-md text-[10px] font-black bg-orange-100 text-orange-800 border border-orange-300">🟠 Còn ít: ' + avail + '</span>'
-                        : '<span class="px-2 py-0.5 rounded-md text-[10px] font-black bg-rose-100 text-rose-800 border border-rose-300">🔴 Hết hàng</span>'
+                        ? '<span class="px-2 py-0.5 rounded-md text-[10px] font-black bg-orange-100 text-orange-800 border border-orange-300">🟠 Còn ít: ' + avail + (vq > 0 ? ` (+${vq} NCC)` : '') + '</span>'
+                        : (vq > 0
+                            ? '<span class="px-2 py-0.5 rounded-md text-[10px] font-black bg-blue-100 text-blue-800 border border-blue-300">🔵 Kho NCC: ' + vq + '</span>'
+                            : '<span class="px-2 py-0.5 rounded-md text-[10px] font-black bg-rose-100 text-rose-800 border border-rose-300">🔴 Hết hàng</span>')
                     );
 
+                let stocksMap = (p.stocks && typeof p.stocks === 'object') ? { ...p.stocks } : {};
+                let sumFromStocks = 0;
+                window.modWmsDash.warehouses.forEach(wh => {
+                    sumFromStocks += parseFloat(stocksMap[wh.id]) || 0;
+                });
+                if (Math.abs(sumFromStocks - sq) > 0.001) {
+                    const primaryWhId = 'W_1787251248452';
+                    let otherWhSum = 0;
+                    window.modWmsDash.warehouses.forEach(wh => {
+                        if (wh.id !== primaryWhId) otherWhSum += parseFloat(stocksMap[wh.id]) || 0;
+                    });
+                    stocksMap[primaryWhId] = Math.max(0, sq - otherWhSum);
+                }
+
                 let whPills = window.modWmsDash.warehouses.map(wh => {
-                    let whStock = 0;
-                    if (p.stocks && typeof p.stocks === 'object' && p.stocks[wh.id] !== undefined) {
-                        whStock = p.stocks[wh.id];
-                    } else if (!p.stocks && window.modWmsDash.warehouses.length > 0 && wh.id === window.modWmsDash.warehouses[0].id) {
-                        whStock = p.stock_qty || 0;
-                    }
+                    let whStock = parseFloat(stocksMap[wh.id]) || 0;
                     return `<span class="px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-bold text-[10px] border border-slate-200">${wh.name || wh.code}: <b>${whStock}</b></span>`;
                 }).join(' ');
 

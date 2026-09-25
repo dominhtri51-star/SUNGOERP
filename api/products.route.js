@@ -373,7 +373,18 @@ router.put('/:id/accounting', async (req, res) => {
 router.put('/:id/stock', async (req, res) => {
     try {
         const { stock_qty, virtual_stock } = req.body;
-        await pool.query('UPDATE products SET stock_qty=$1, virtual_stock=$2 WHERE id=$3', [stock_qty||0, virtual_stock||0, req.params.id]);
+        const prodId = req.params.id;
+        const sq = parseInt(stock_qty) || 0;
+        const vq = parseInt(virtual_stock) || 0;
+
+        const pRes = await pool.query("SELECT stocks FROM products WHERE id = $1", [prodId]);
+        let stocks = (pRes.rows[0] && typeof pRes.rows[0].stocks === 'object') ? { ...pRes.rows[0].stocks } : {};
+        const otherWh = (parseFloat(stocks['W_1787251173853']) || 0) + (parseFloat(stocks['W_1787299591212']) || 0);
+        stocks['W_1787251248452'] = Math.max(0, sq - otherWh);
+        stocks['W_1787251173853'] = stocks['W_1787251173853'] || 0;
+        stocks['W_1787299591212'] = stocks['W_1787299591212'] || 0;
+
+        await pool.query('UPDATE products SET stock_qty=$1, stocks=$2, virtual_stock=$3 WHERE id=$4', [sq, JSON.stringify(stocks), vq, prodId]);
         invalidateProductCache();
         res.json({ success: true });
     } catch (err) { res.status(500).json({ success: false, error: err.message }); }

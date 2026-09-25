@@ -2373,24 +2373,39 @@
                 window.modProducts.onDocInput('cat', p.doc_catalog || '');
                 window.modProducts.onDocInput('man', p.doc_manual || '');
 
+                const realStockQty = parseInt(p.stock_qty) || 0;
                 let totalActualStock = 0;
-                if (p.stocks && typeof p.stocks === 'object') {
+
+                // Chuẩn hóa map kho từ dữ liệu sản phẩm
+                let stocksMap = (p.stocks && typeof p.stocks === 'object') ? { ...p.stocks } : {};
+                let sumFromStocks = 0;
+                window.modProducts.systemWarehouses.forEach(wh => {
+                    sumFromStocks += parseInt(stocksMap[wh.id]) || 0;
+                });
+
+                // Nếu tổng kho bị lệch so với tồn kho thực tế p.stock_qty (do đơn bán hàng trừ stock_qty)
+                // -> Tự động cân đối về Tổng Kho Thủ Đức W_1787251248452 để số lượng khớp 100%
+                if (sumFromStocks !== realStockQty) {
+                    const primaryWhId = 'W_1787251248452'; // Kho Thủ Đức (Tổng kho)
+                    let otherWhSum = 0;
                     window.modProducts.systemWarehouses.forEach(wh => {
-                        const el = document.getElementById(`stock_${wh.id}`);
-                        if (el) {
-                            const val = parseInt(p.stocks[wh.id]) || 0;
-                            el.value = val;
-                            totalActualStock += val;
+                        if (wh.id !== primaryWhId) {
+                            otherWhSum += parseInt(stocksMap[wh.id]) || 0;
                         }
                     });
-                } else {
-                    if (p.stock_qty > 0 && window.modProducts.systemWarehouses.length > 0) {
-                        const firstWhEl = document.getElementById(`stock_${window.modProducts.systemWarehouses[0].id}`);
-                        if (firstWhEl) firstWhEl.value = p.stock_qty;
-                    }
-                    totalActualStock = p.stock_qty || 0;
+                    stocksMap[primaryWhId] = Math.max(0, realStockQty - otherWhSum);
                 }
-                document.getElementById('p-total-stock').value = totalActualStock;
+
+                window.modProducts.systemWarehouses.forEach(wh => {
+                    const el = document.getElementById(`stock_${wh.id}`);
+                    if (el) {
+                        const val = parseInt(stocksMap[wh.id]) || 0;
+                        el.value = val;
+                        totalActualStock += val;
+                    }
+                });
+
+                document.getElementById('p-total-stock').value = realStockQty;
             } else {
                 ['p-sku', 'p-name', 'p-acc-code', 'p-acc-name', 'p-desc', 'p-bin-location', 'p-image', 'p-doc-cocq', 'p-doc-ds', 'p-doc-cat', 'p-doc-man', 'p-virtual-stock', 'p-import', 'p-retail', 'p-price2', 'p-price3', 'p-price4', 'p-price5', 'p-price6'].forEach(fid => {
                     const el = document.getElementById(fid);

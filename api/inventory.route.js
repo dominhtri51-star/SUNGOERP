@@ -197,36 +197,44 @@ router.post('/audits', async (req, res) => {
             totalVarianceQty += varianceQty;
             totalVarianceValue += (varianceQty * costPrice);
 
-            // Cập nhật sản phẩm trong CSDL
+            // Cập nhật sản phẩm trong CSDL & Đồng bộ stocks JSONB
             if (pId && !isNaN(pId)) {
+                const pStockRes = await client.query("SELECT stocks FROM products WHERE id = $1", [pId]);
+                let curStocks = (pStockRes.rows[0] && typeof pStockRes.rows[0].stocks === 'object') ? { ...pStockRes.rows[0].stocks } : {};
+                const otherWh = (parseFloat(curStocks['W_1787251173853']) || 0) + (parseFloat(curStocks['W_1787299591212']) || 0);
+                curStocks['W_1787251248452'] = Math.max(0, actualQty - otherWh);
+                curStocks['W_1787251173853'] = curStocks['W_1787251173853'] || 0;
+                curStocks['W_1787299591212'] = curStocks['W_1787299591212'] || 0;
+                const stocksJson = JSON.stringify(curStocks);
+
                 // Cập nhật stock_qty, bin_location, và import_price nếu có
                 if (costPrice > 0 && binLoc !== null) {
                     await client.query(
                         `UPDATE products 
-                         SET stock_qty = $1, bin_location = $2, import_price = $3 
-                         WHERE id = $4`,
-                        [actualQty, binLoc, costPrice, pId]
+                         SET stock_qty = $1, stocks = $2, bin_location = $3, import_price = $4 
+                         WHERE id = $5`,
+                        [actualQty, stocksJson, binLoc, costPrice, pId]
                     );
                 } else if (binLoc !== null) {
                     await client.query(
                         `UPDATE products 
-                         SET stock_qty = $1, bin_location = $2 
-                         WHERE id = $3`,
-                        [actualQty, binLoc, pId]
+                         SET stock_qty = $1, stocks = $2, bin_location = $3 
+                         WHERE id = $4`,
+                        [actualQty, stocksJson, binLoc, pId]
                     );
                 } else if (costPrice > 0) {
                     await client.query(
                         `UPDATE products 
-                         SET stock_qty = $1, import_price = $2 
-                         WHERE id = $3`,
-                        [actualQty, costPrice, pId]
+                         SET stock_qty = $1, stocks = $2, import_price = $3 
+                         WHERE id = $4`,
+                        [actualQty, stocksJson, costPrice, pId]
                     );
                 } else {
                     await client.query(
                         `UPDATE products 
-                         SET stock_qty = $1 
-                         WHERE id = $2`,
-                        [actualQty, pId]
+                         SET stock_qty = $1, stocks = $2 
+                         WHERE id = $3`,
+                        [actualQty, stocksJson, pId]
                     );
                 }
             } else if (item.sku) {
@@ -331,12 +339,18 @@ router.post('/quick-adjust', async (req, res) => {
         const costPrice = parseFloat(import_price) !== undefined && parseFloat(import_price) > 0 ? parseFloat(import_price) : (parseFloat(product.import_price) || 0);
         const newBin = bin_location !== undefined ? bin_location.trim() : (product.bin_location || '');
 
-        // Cập nhật sản phẩm
+        // Cập nhật sản phẩm & Đồng bộ stocks JSONB
+        let curStocks = (product.stocks && typeof product.stocks === 'object') ? { ...product.stocks } : {};
+        const otherWh = (parseFloat(curStocks['W_1787251173853']) || 0) + (parseFloat(curStocks['W_1787299591212']) || 0);
+        curStocks['W_1787251248452'] = Math.max(0, newStock - otherWh);
+        curStocks['W_1787251173853'] = curStocks['W_1787251173853'] || 0;
+        curStocks['W_1787299591212'] = curStocks['W_1787299591212'] || 0;
+
         await client.query(
             `UPDATE products 
-             SET stock_qty = $1, bin_location = $2, import_price = $3 
-             WHERE id = $4`,
-            [newStock, newBin, costPrice, product_id]
+             SET stock_qty = $1, stocks = $2, bin_location = $3, import_price = $4 
+             WHERE id = $5`,
+            [newStock, JSON.stringify(curStocks), newBin, costPrice, product_id]
         );
 
         // Tạo log phiếu kiểm kê dạng điều chỉnh nhanh (ADJUSTMENT)

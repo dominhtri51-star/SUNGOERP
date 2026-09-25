@@ -280,11 +280,115 @@ async function getProductBatches(clientOrPool, productId) {
     return res.rows;
 }
 
+/**
+ * 7. Đồng bộ Tồn Kho Toàn Diện (Multi-Warehouse & Single Source of Truth)
+ * Đảm bảo: stock_qty LUÔN LUÔN BẰNG TỔNG CÁC KHO (stocks JSONB)
+ * Đồng thời khấu trừ hoặc hoàn lại các lô hàng FIFO tương ứng
+ * 
+ * @param {object} clientOrPool - PostgreSQL client hoặc pool
+ * @param {number} productId - ID sản phẩm
+ * @param {number} deltaQty - Số lượng thay đổi (Âm: trừ kho xuất bán; Dương: hoàn trả/nhập kho)
+ * @param {string} warehouseId - ID kho chỉ định (Mặc định: Kho Thủ Đức W_1787251248452)
+ */
+const DEFAULT_PRIMARY_WH = 'W_1787251248452'; // Kho Thủ Đức (Tổng Kho SunGo)
+
+async function adjustProductStock(clientOrPool, productId, deltaQty, warehouseId = null) {
+    const db = clientOrPool || pool;
+    const prodId = parseInt(productId, 10);
+    const delta = parseFloat(deltaQty) || 0;
+    if (!prodId || delta === 0) return;
+
+    // Khóa dòng sản phẩm để cập nhật an toàn trong transaction
+    const pRes = await db.query(
+        "SELECT id, stock_qty, stocks FROM products WHERE id = $1 FOR UPDATE",
+        [prodId]
+    );
+    if (pRes.rows.length === 0) return;
+
+    const prod = pRes.rows[0];
+    let stocks = {};
+    if (prod.stocks && typeof prod.stocks === 'object') {
+        stocks = { ...prod.stocks };
+    }
+    // Đảm bảo 3 kho mặc định luôn tồn tại
+    if (stocks['W_1787251173853'] === undefined) stocks['W_1787251173853'] = 0; // KBH
+    if (stocks['W_1787251248452'] === undefined) stocks['W_1787251248452'] = 0; // KTD
+    if (stocks['W_1787299591212'] === undefined) stocks['W_1787299591212'] = 0; // KBD
+
+    const targetWh = warehouseId && stocks[warehouseId] !== undefined ? warehouseId : DEFAULT_PRIMARY_WH;
+
+    if (delta < 0) {
+        // TRỪ KHO (Xuất hàng bán / Xuất kho)
+        let needed = Math.abs(delta);
+        
+        // 1. Ưu tiên trừ kho chỉ định
+        const curTargetStock = parseFloat(stocks[targetWh]) || 0;
+        if (curTargetStock >= needed) {
+            stocks[targetWh] = Math.max(0, curTargetStock - needed);
+            needed = 0;
+        } else {
+            needed -= curTargetStock;
+            stocks[targetWh] = 0;
+            // 2. Nếu kho chỉ định không đủ, trừ tiếp từ các kho còn hàng khác (ưu tiên KTD -> KBH -> KBD)
+            const fallbackOrder = [DEFAULT_PRIMARY_WH, 'W_1787251173853', 'W_1787299591212'];
+            for (const wh of fallbackOrder) {
+                if (needed <= 0) break;
+                if (wh === targetWh) continue;
+                const whQty = parseFloat(stocks[wh]) || 0;
+                if (whQty > 0) {
+                    if (whQty >= needed) {
+                        stocks[wh] = whQty - needed;
+                        needed = 0;
+                    } else {
+                        needed -= whQty;
+                        stocks[wh] = 0;
+                    }
+                }
+            }
+        }
+
+        // Tính lại tổng tồn kho thực tế chính xác bằng tổng các kho
+        const newTotalStock = Math.max(0, Object.values(stocks).reduce((sum, v) => sum + (parseFloat(v) || 0), 0));
+
+        await db.query(
+            "UPDATE products SET stock_qty = $1, stocks = $2 WHERE id = $3",
+            [newTotalStock, JSON.stringify(stocks), prodId]
+        );
+
+        // Khấu trừ lô FIFO
+        try {
+            await consumeInventoryFifo(db, prodId, Math.abs(delta));
+        } catch (fifoErr) {
+            console.error(`[FIFO] Lỗi khấu trừ lô sp ${prodId}:`, fifoErr.message);
+        }
+    } else {
+        // CỘNG KHO (Hoàn hủy đơn / Nhập hàng mới)
+        const curTargetStock = parseFloat(stocks[targetWh]) || 0;
+        stocks[targetWh] = curTargetStock + delta;
+
+        const newTotalStock = Math.max(0, Object.values(stocks).reduce((sum, v) => sum + (parseFloat(v) || 0), 0));
+
+        await db.query(
+            "UPDATE products SET stock_qty = $1, stocks = $2 WHERE id = $3",
+            [newTotalStock, JSON.stringify(stocks), prodId]
+        );
+
+        // Hoàn lại lô FIFO
+        try {
+            await restoreInventoryFifo(db, prodId, delta);
+        } catch (fifoErr) {
+            console.error(`[FIFO] Lỗi hoàn lô sp ${prodId}:`, fifoErr.message);
+        }
+    }
+}
+
 module.exports = {
     allotFeesToItems,
     recordPurchaseBatches,
     consumeInventoryFifo,
     restoreInventoryFifo,
     recalculateProductFifoCost,
-    getProductBatches
+    getProductBatches,
+    adjustProductStock
 };
+

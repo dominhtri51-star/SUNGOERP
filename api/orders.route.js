@@ -475,16 +475,15 @@ router.post('/', async (req, res) => {
                 itemParams
             );
 
-            // Trừ kho song song & Khấu trừ lô hàng FIFO
-            await Promise.all(items.filter(i => i.product_id).map(async (item) => {
+            // Trừ kho song song (Đồng bộ stocks JSONB + stock_qty) & Khấu trừ lô hàng FIFO
+            for (let item of items.filter(i => i.product_id)) {
                 const qty = parseFloat(item.quantity) || 1;
-                await client.query("UPDATE products SET stock_qty = GREATEST(0, stock_qty - $1) WHERE id = $2", [qty, item.product_id]);
                 try {
-                    await fifoInventory.consumeInventoryFifo(client, item.product_id, qty);
-                } catch (fifoErr) {
-                    console.error(`[FIFO] Lỗi khấu trừ tồn kho lô hàng sp ${item.product_id}:`, fifoErr.message);
+                    await fifoInventory.adjustProductStock(client, item.product_id, -qty);
+                } catch (stkErr) {
+                    console.error(`[Stock] Lỗi trừ kho sản phẩm ${item.product_id}:`, stkErr.message);
                 }
-            }));
+            }
         }
 
         // TỰ ĐỘNG ĐỒNG BỘ CÔNG NỢ & DOANH SỐ VỀ CRM NGAY KHI TẠO ĐƠN (Khớp 100% Sổ Nợ)
@@ -622,12 +621,7 @@ router.put('/:id', async (req, res) => {
                 for (let oldItem of oldItemsRes.rows) {
                     if (oldItem.product_id) {
                         const oQty = parseFloat(oldItem.quantity) || 0;
-                        await client.query("UPDATE products SET stock_qty = stock_qty + $1 WHERE id = $2", [oQty, oldItem.product_id]);
-                        try {
-                            await fifoInventory.restoreInventoryFifo(client, oldItem.product_id, oQty);
-                        } catch (fifoErr) {
-                            console.error(`[FIFO] Lỗi hoàn tồn kho lô hàng cũ sp ${oldItem.product_id}:`, fifoErr.message);
-                        }
+                        await fifoInventory.adjustProductStock(client, oldItem.product_id, +oQty);
                     }
                 }
             }
@@ -656,12 +650,7 @@ router.put('/:id', async (req, res) => {
 
                 // Trừ kho thực tế nếu trạng thái đơn không phải CANCELLED hoặc RETURNED
                 if (finalStatus !== 'CANCELLED' && finalStatus !== 'RETURNED' && i.product_id) {
-                    await client.query("UPDATE products SET stock_qty = GREATEST(0, stock_qty - $1) WHERE id = $2", [qty, i.product_id]);
-                    try {
-                        await fifoInventory.consumeInventoryFifo(client, i.product_id, qty);
-                    } catch (fifoErr) {
-                        console.error(`[FIFO] Lỗi khấu trừ tồn kho lô hàng sp ${i.product_id}:`, fifoErr.message);
-                    }
+                    await fifoInventory.adjustProductStock(client, i.product_id, -qty);
                 }
 
                 // Tự động kích hoạt bảo hành
@@ -852,15 +841,19 @@ router.put('/:id/status', async (req, res) => {
     try {
         const { status, dispatched_by } = req.body;
         const orderId = req.params.id;
-        
+        // Lấy thông tin đơn hàng và trạng thái hiện tại
+        const curOrd = await pool.query("SELECT status, customer_id, order_code, dispatched_by, gross_profit, total_amount, cost_of_goods FROM orders WHERE id = $1", [orderId]);
+        if (curOrd.rows.length === 0) return res.status(404).json({ success: false, error: 'Không tìm thấy đơn hàng' });
+        const ordData = curOrd.rows[0];
+        const oldStatus = ordData.status;
+        const custId = ordData.customer_id;
+        const orderCode = ordData.order_code;
+
         // 1. Nếu chuyển sang trạng thái xuất kho (PACKED, SHIPPING_CMD, SHIPPED, COMPLETED)
         let finalDispatchedBy = dispatched_by ? parseInt(dispatched_by, 10) : null;
         const isDispatchedStatus = ['PACKED', 'SHIPPING_CMD', 'SHIPPED', 'COMPLETED'].includes(status);
 
         if (isDispatchedStatus) {
-            const curOrd = await pool.query("SELECT dispatched_by, gross_profit, total_amount, cost_of_goods FROM orders WHERE id = $1", [orderId]);
-            const ordData = curOrd.rows[0] || {};
-
             if (!finalDispatchedBy) {
                 finalDispatchedBy = ordData.dispatched_by;
                 if (!finalDispatchedBy && req.user) {
@@ -899,23 +892,45 @@ router.put('/:id/status', async (req, res) => {
         } else {
             await pool.query("UPDATE orders SET status = $1 WHERE id = $2", [status, orderId]);
         }
-        
-        // 2. Lấy customer_id & order_code để đồng bộ
-        const orderInfo = await pool.query("SELECT customer_id, order_code FROM orders WHERE id = $1", [orderId]);
-        const custId = orderInfo.rows[0] ? orderInfo.rows[0].customer_id : null;
-        const orderCode = orderInfo.rows[0] ? orderInfo.rows[0].order_code : null;
 
-        // 3. Nếu đơn hàng bị HỦY -> Tự động xóa sạch mọi giao dịch/chi phí phát sinh của đơn trong Sổ Quỹ
-        if (status === 'CANCELLED') {
+        // 2. ĐỒNG BỘ TỒN KHO & LÔ HÀNG FIFO KHI THAY ĐỔI TRẠNG THÁI:
+        // A. HỦY ĐƠN: Hoàn lại tồn kho & khôi phục lô FIFO cho các sản phẩm trong đơn
+        if (status === 'CANCELLED' && oldStatus !== 'CANCELLED' && oldStatus !== 'RETURNED') {
+            const itemsRes = await pool.query("SELECT product_id, quantity FROM order_items WHERE order_id = $1", [orderId]);
+            for (let item of itemsRes.rows) {
+                if (item.product_id) {
+                    const rQty = parseFloat(item.quantity) || 0;
+                    try {
+                        await fifoInventory.adjustProductStock(pool, item.product_id, +rQty);
+                    } catch (stkErr) {
+                        console.error(`[Stock Rollback] Lỗi hoàn kho sp ${item.product_id}:`, stkErr.message);
+                    }
+                }
+            }
+            // Tự động xóa sạch mọi giao dịch/chi phí phát sinh của đơn trong Sổ Quỹ
             await pool.query("DELETE FROM cash_transactions WHERE order_id = $1 OR order_code = $2 OR notes LIKE $3", [orderId, orderCode, '%' + orderCode + '%']);
         }
+        // B. MỞ LẠI ĐƠN TỪ CANCELLED SANG ĐANG HOẠT ĐỘNG: Trừ lại tồn kho & khấu trừ lô FIFO
+        else if (oldStatus === 'CANCELLED' && status !== 'CANCELLED' && status !== 'RETURNED') {
+            const itemsRes = await pool.query("SELECT product_id, quantity FROM order_items WHERE order_id = $1", [orderId]);
+            for (let item of itemsRes.rows) {
+                if (item.product_id) {
+                    const dQty = parseFloat(item.quantity) || 0;
+                    try {
+                        await fifoInventory.adjustProductStock(pool, item.product_id, -dQty);
+                    } catch (stkErr) {
+                        console.error(`[Stock Deduct] Lỗi trừ kho sp ${item.product_id}:`, stkErr.message);
+                    }
+                }
+            }
+        }
         
-        // 4. Đồng bộ Công Nợ & Doanh Số về bảng customers (Chuẩn 100% Sổ Nợ)
+        // 3. Đồng bộ Công Nợ & Doanh Số về bảng customers (Chuẩn 100% Sổ Nợ)
         if (custId) {
             await syncCustomerBalance(pool, custId);
         }
         
-        res.json({ success: true, message: 'Đã cập nhật trạng thái đơn hàng và đồng bộ Sổ Quỹ & Công Nợ' });
+        res.json({ success: true, message: 'Đã cập nhật trạng thái đơn hàng và đồng bộ Tồn Kho, Sổ Quỹ & Công Nợ' });
     } catch(e) { 
         res.status(500).json({ success: false, error: e.message }); 
     }
@@ -1168,11 +1183,10 @@ router.post('/returns/:id/process', async (req, res) => {
                 }
 
                 if (item.product_id) {
-                    // Hàng tốt đạt chuẩn -> Cộng vào tồn kho bán hàng (stock_qty) & Khôi phục lô FIFO
+                    // Hàng tốt đạt chuẩn -> Cộng vào tồn kho bán hàng (stocks JSONB + stock_qty) & Khôi phục lô FIFO
                     if (goodQty > 0) {
-                        await client.query("UPDATE products SET stock_qty = stock_qty + $1 WHERE id = $2", [goodQty, item.product_id]);
                         try {
-                            await fifoInventory.restoreInventoryFifo(client, item.product_id, goodQty);
+                            await fifoInventory.adjustProductStock(client, item.product_id, +goodQty);
                         } catch (fifoErr) {
                             console.error(`[FIFO] Lỗi hoàn tồn kho lô trả hàng sp ${item.product_id}:`, fifoErr.message);
                         }
@@ -1755,16 +1769,17 @@ router.post('/bulk-delete', async (req, res) => {
             const status = ord.status;
             if (ord.customer_id) customerIdsToSync.add(ord.customer_id);
 
-            // 1. Phục hồi kho nếu đơn đã xuất kho
-            if (['PACKED', 'SHIPPING_CMD', 'SHIPPED', 'COMPLETED'].includes(status)) {
+            // 1. Phục hồi kho nếu đơn chưa bị hủy/trả trước đó
+            if (status !== 'CANCELLED' && status !== 'RETURNED') {
                 const itemsRes = await client.query('SELECT product_id, quantity FROM order_items WHERE order_id = $1', [orderId]);
                 for (let item of itemsRes.rows) {
                     if (item.product_id) {
                         const rQty = parseFloat(item.quantity) || 0;
-                        await client.query('UPDATE products SET stock_qty = stock_qty + $1 WHERE id = $2', [rQty, item.product_id]);
                         try {
-                            await fifoInventory.restoreInventoryFifo(client, item.product_id, rQty);
-                        } catch (fifoErr) {}
+                            await fifoInventory.adjustProductStock(client, item.product_id, +rQty);
+                        } catch (fifoErr) {
+                            console.error(`[Bulk Delete Stock] Lỗi hoàn kho sp ${item.product_id}:`, fifoErr.message);
+                        }
                     }
                 }
             }
@@ -1824,17 +1839,18 @@ router.delete('/:id/force', async (req, res) => {
             if (!isAdmin) {
                 return res.status(403).json({ success: false, error: 'Đơn đã xử lý hoặc đã hủy/trả! Chỉ Quản trị viên cấp cao (ADMIN) mới có quyền tiêu hủy.' });
             }
-            
-            // Phục hồi Tồn kho (Nếu đơn hàng đang ở trạng thái đã trừ kho)
-            if (['PACKED', 'SHIPPING_CMD', 'SHIPPED', 'COMPLETED'].includes(status)) {
-                const itemsRes = await pool.query('SELECT product_id, quantity FROM order_items WHERE order_id = $1', [orderId]);
-                for (let item of itemsRes.rows) {
-                    if (item.product_id) {
-                        const rQty = parseFloat(item.quantity) || 0;
-                        await pool.query('UPDATE products SET stock_qty = stock_qty + $1 WHERE id = $2', [rQty, item.product_id]);
-                        try {
-                            await fifoInventory.restoreInventoryFifo(pool, item.product_id, rQty);
-                        } catch (fifoErr) {}
+        }
+
+        // Phục hồi Tồn kho (Nếu đơn hàng chưa bị hủy/trả trước đó)
+        if (status !== 'CANCELLED' && status !== 'RETURNED') {
+            const itemsRes = await pool.query('SELECT product_id, quantity FROM order_items WHERE order_id = $1', [orderId]);
+            for (let item of itemsRes.rows) {
+                if (item.product_id) {
+                    const rQty = parseFloat(item.quantity) || 0;
+                    try {
+                        await fifoInventory.adjustProductStock(pool, item.product_id, +rQty);
+                    } catch (fifoErr) {
+                        console.error(`[Force Delete Stock] Lỗi hoàn kho sp ${item.product_id}:`, fifoErr.message);
                     }
                 }
             }

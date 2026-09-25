@@ -334,19 +334,11 @@ router.put('/:id/receive', uploadWms.array('receipt_documents', 5), async (req, 
                             if (pId && !isNaN(pId) && pool && typeof pool.query === 'function') {
                                 if (binLoc) {
                                     await pool.query(
-                                        `UPDATE products 
-                                         SET stock_qty = stock_qty + $1, bin_location = COALESCE($2, bin_location) 
-                                         WHERE id = $3`,
-                                        [actQty, binLoc, pId]
-                                    );
-                                } else {
-                                    await pool.query(
-                                        `UPDATE products 
-                                         SET stock_qty = stock_qty + $1 
-                                         WHERE id = $2`,
-                                        [actQty, pId]
+                                        `UPDATE products SET bin_location = COALESCE($1, bin_location) WHERE id = $2`,
+                                        [binLoc, pId]
                                     );
                                 }
+                                await fifoInventory.adjustProductStock(pool, pId, +actQty);
                             }
                         } catch (dbErr) {
                             console.error('Error incrementing stock on PO receive:', dbErr);
@@ -499,10 +491,7 @@ router.delete('/:id', async (req, res) => {
                     const qty = parseFloat(it.actual_qty || it.qty) || 0;
                     if (pId && qty > 0) {
                         try {
-                            await pool.query(
-                                "UPDATE products SET stock_qty = GREATEST(0, stock_qty - $1) WHERE id = $2",
-                                [qty, pId]
-                            );
+                            await fifoInventory.adjustProductStock(pool, pId, -qty);
                         } catch (stockErr) {
                             console.error('Lỗi hoàn trả tồn kho khi xóa PO:', stockErr.message);
                         }
