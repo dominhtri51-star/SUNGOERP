@@ -61,11 +61,6 @@
         </div>
 
         <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
-            <!-- Nút Đồng Bộ / Tự Động Phân Loại Từ Sản Phẩm (Chỉ Admin) -->
-            <button id="btn-sync-cats" onclick="window.modCats.syncFromProducts()" class="hidden bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white font-bold py-1.5 px-2.5 sm:px-3 rounded-lg text-xs transition shadow flex items-center gap-1 cursor-pointer" title="Tự động phân loại toàn bộ sản phẩm vào cây danh mục chuẩn">
-                <i class="fas fa-wand-magic-sparkles"></i> <span>Tự Động Phân Loại</span>
-            </button>
-
             <!-- Nút Upload Nhanh Excel (Nổi bật) -->
             <button id="btn-quick-upload-excel" onclick="window.modProducts.openUploadModal()" class="bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 active:scale-95 text-white font-black py-1.5 px-2.5 sm:px-3.5 rounded-lg text-xs transition shadow-md shadow-emerald-600/20 flex items-center gap-1 cursor-pointer" title="Nhập danh sách hàng trăm sản phẩm cùng lúc từ file Excel">
                 <i class="fas fa-file-excel"></i> <span class="hidden xs:inline">Upload </span><span>Excel</span>
@@ -906,11 +901,6 @@
                     btnAddRoot.classList.remove('hidden');
                     btnAddRoot.classList.add('flex');
                 }
-                const btnSync = document.getElementById('btn-sync-cats');
-                if (btnSync) {
-                    btnSync.classList.remove('hidden');
-                    btnSync.classList.add('flex');
-                }
             }
 
             // Render icon palette in modal
@@ -1424,25 +1414,6 @@
                 }
             } catch (err) {
                 alert("Lỗi kết nối xóa danh mục!");
-            }
-        },
-
-        syncFromProducts: async () => {
-            if (!window.modCats.isAdmin) return window.showToast('error', 'Chỉ Admin mới có quyền đồng bộ danh mục!');
-            if (!confirm("🔄 Tính năng Tự Động Phân Loại:\n\nHệ thống sẽ quét toàn bộ sản phẩm đã tải lên và tự động tạo cây danh mục chuẩn (Tấm pin, Inverter, Pin lưu trữ, Bơm NLMT, Tủ điện, Phụ kiện...) và phân loại sản phẩm vào đúng nhánh.\n\nSếp có muốn tiến hành không?")) return;
-
-            try {
-                window.showToast('success', 'Đang quét và phân loại dữ liệu...', 4000);
-                const res = await fetch('/api/categories/sync-from-products', { method: 'POST' });
-                const json = await res.json();
-                if (json.success) {
-                    window.showToast('success', json.message, 5000);
-                    await window.modStore.init();
-                } else {
-                    alert("Lỗi: " + json.error);
-                }
-            } catch (err) {
-                alert("Lỗi đồng bộ danh mục!");
             }
         }
     };

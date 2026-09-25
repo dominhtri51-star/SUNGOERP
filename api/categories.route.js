@@ -357,8 +357,12 @@ router.post('/reorder', async (req, res) => {
     }
 });
 
-// 5. POST /api/categories/sync-from-products - Tự động tạo cây danh mục chuẩn và phân loại 397 sản phẩm
+// 5. POST /api/categories/sync-from-products - ĐÃ BỊ VÔ HIỆU HÓA HOÀN TOÀN THEO YÊU CẦU
 router.post('/sync-from-products', async (req, res) => {
+    return res.status(403).json({ success: false, error: 'Tính năng Tự Động Phân Loại đã bị vô hiệu hóa theo yêu cầu quản trị.' });
+});
+/*
+router.post('/sync-from-products-legacy', async (req, res) => {
     const client = await pool.connect();
     try {
         await client.query('BEGIN');
@@ -431,6 +435,7 @@ router.post('/sync-from-products', async (req, res) => {
         client.release();
     }
 });
+*/
 
 // 6. DELETE /api/categories/:id - Xóa danh mục an toàn
 router.delete('/:id', async (req, res) => {
