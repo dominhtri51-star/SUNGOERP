@@ -236,6 +236,35 @@ function normalizeMessage(m) {
 }
 
 /**
+ * GET /api/workplace/proxy-image
+ * Proxy hình ảnh để tải về hoặc chia sẻ tránh lỗi CORS từ phía client
+ */
+router.get('/proxy-image', async (req, res) => {
+    try {
+        const { url } = req.query;
+        if (!url || typeof url !== 'string' || !/^https?:\/\//i.test(url)) {
+            return res.status(400).send('Invalid image URL');
+        }
+        const parsed = new URL(url);
+        // Bảo mật: Chỉ cho phép proxy từ googleapis hoặc hệ thống sungo
+        if (!parsed.hostname.includes('googleapis.com') && !parsed.hostname.includes('sungo.vn')) {
+            return res.status(403).send('Forbidden domain');
+        }
+        const imgRes = await fetch(url);
+        if (!imgRes.ok) throw new Error(`HTTP ${imgRes.status}`);
+        const cType = imgRes.headers.get('content-type') || 'image/jpeg';
+        res.setHeader('Content-Type', cType);
+        res.setHeader('Cache-Control', 'public, max-age=86400');
+        res.setHeader('Access-Control-Allow-Origin', '*');
+        const arrayBuffer = await imgRes.arrayBuffer();
+        res.send(Buffer.from(arrayBuffer));
+    } catch(e) {
+        console.error('Lỗi proxy image:', e.message);
+        res.status(502).send('Error fetching image');
+    }
+});
+
+/**
  * 1. GET /api/workplace/channels
  * Lấy danh sách các kênh công khai + các nhóm mà user được phân công tham gia + Danh bạ nhân viên
  * Có đầy đủ số lượng tin nhắn chưa đọc phong cách Zalo, người gửi gần nhất, thời gian tương đối

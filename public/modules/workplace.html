@@ -3437,36 +3437,92 @@ window.modWorkplace = {
         }
     },
 
+    fetchImageBlobSafe: async function(imageUrl) {
+        // Tầng 1: Thử tải trực tiếp (GCS CORS đã bật)
+        try {
+            const res = await fetch(imageUrl, { mode: 'cors' });
+            if (res.ok) {
+                return await res.blob();
+            }
+        } catch (e1) {
+            console.warn('Direct fetch image failed, trying proxy...', e1.message);
+        }
+
+        // Tầng 2: Proxy qua backend cùng origin (/api/workplace/proxy-image)
+        try {
+            const proxyUrl = `/api/workplace/proxy-image?url=${encodeURIComponent(imageUrl)}`;
+            const res2 = await fetch(proxyUrl);
+            if (res2.ok) {
+                return await res2.blob();
+            }
+        } catch (e2) {
+            console.warn('Proxy fetch image failed, trying canvas fallback...', e2.message);
+        }
+
+        // Tầng 3: Sử dụng Image Element + Canvas
+        return new Promise((resolve, reject) => {
+            const img = new Image();
+            img.crossOrigin = 'anonymous';
+            img.onload = () => {
+                try {
+                    const canvas = document.createElement('canvas');
+                    canvas.width = img.naturalWidth || img.width;
+                    canvas.height = img.naturalHeight || img.height;
+                    const ctx = canvas.getContext('2d');
+                    ctx.drawImage(img, 0, 0);
+                    canvas.toBlob((b) => {
+                        if (b) resolve(b);
+                        else reject(new Error('Canvas toBlob returned null'));
+                    }, 'image/jpeg', 0.95);
+                } catch(canvasErr) {
+                    reject(canvasErr);
+                }
+            };
+            img.onerror = () => reject(new Error('Không thể nạp ảnh từ đường dẫn'));
+            img.src = imageUrl;
+        });
+    },
+
     shareImageSmart: async function(imageUrl, caption) {
         try {
             if (window.showToast) {
                 window.showToast('⏳ Đang chuẩn bị ảnh chia sẻ...', 'info');
             }
 
-            const res = await fetch(imageUrl);
-            const rawBlob = await res.blob();
-
-            // Tự động nén ảnh qua Canvas (tối đa 1600px, 82% quality) để nhẹ và chia sẻ siêu tốc
-            let finalBlob = rawBlob;
+            let rawBlob = null;
             try {
-                finalBlob = await this.compressImageBlob(rawBlob, 1600, 0.82);
-            } catch(compErr) {
-                console.warn('Dùng ảnh gốc do lỗi nén:', compErr);
+                rawBlob = await this.fetchImageBlobSafe(imageUrl);
+            } catch(fetchErr) {
+                console.warn('Lỗi lấy blob ảnh:', fetchErr);
             }
 
-            const ext = finalBlob.type === 'image/png' ? 'png' : 'jpg';
-            const cleanFileName = `SUNGO_Photo_${Date.now()}.${ext}`;
-            const file = new File([finalBlob], cleanFileName, { type: finalBlob.type || 'image/jpeg' });
+            // Nếu lấy được blob:
+            if (rawBlob) {
+                let finalBlob = rawBlob;
+                try {
+                    finalBlob = await this.compressImageBlob(rawBlob, 1600, 0.82);
+                } catch(compErr) {
+                    console.warn('Dùng ảnh gốc do lỗi nén:', compErr);
+                }
 
-            // 1. Điện thoại thông minh (iOS Safari, Android Chrome): Mở bảng chọn App của điện thoại (Zalo, Messenger, Telegram, AirDrop, Messages...)
-            if (navigator.canShare && navigator.canShare({ files: [file] })) {
-                await navigator.share({
-                    files: [file],
-                    title: 'SUNGO Solar',
-                    text: caption || 'Ảnh chia sẻ từ SUNGO Solar'
-                });
-                return;
-            } else if (navigator.share) {
+                const ext = (finalBlob.type && finalBlob.type.includes('png')) ? 'png' : 'jpg';
+                const mime = finalBlob.type || 'image/jpeg';
+                const cleanFileName = `SUNGO_Photo_${Date.now()}.${ext}`;
+                const file = new File([finalBlob], cleanFileName, { type: mime });
+
+                // 1. Điện thoại thông minh (iOS Safari, Android Chrome): Mở bảng chọn App của điện thoại (Zalo, Messenger, Telegram, AirDrop, Messages...)
+                if (navigator.canShare && navigator.canShare({ files: [file] })) {
+                    await navigator.share({
+                        files: [file],
+                        title: 'SUNGO Solar',
+                        text: caption || 'Ảnh chia sẻ từ SUNGO Solar'
+                    });
+                    return;
+                }
+            }
+
+            // Nếu không thể share file (hoặc trên Desktop, hoặc canShare files false), nhưng có navigator.share text/url:
+            if (navigator.share) {
                 await navigator.share({
                     title: 'SUNGO Solar',
                     text: caption || 'Ảnh chia sẻ từ SUNGO Solar',
@@ -3476,10 +3532,22 @@ window.modWorkplace = {
             }
 
             // 2. Trên Desktop không có Web Share: Sao chép ảnh vào Clipboard để dán nhanh (Ctrl+V)
-            await this.copyImageToClipboard(imageUrl);
+            await this.copyImageToClipboard(imageUrl, rawBlob);
         } catch (err) {
             if (err.name === 'AbortError') return; // Người dùng tự bấm Hủy trên Share Sheet của máy
             console.warn('Lỗi chia sẻ:', err);
+            // Fallback cuối cùng: Sao chép link ảnh
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                try {
+                    await navigator.clipboard.writeText(imageUrl);
+                    if (window.showToast) {
+                        window.showToast('📋 Đã sao chép link ảnh vào bộ nhớ tạm để gửi!', 'info');
+                    } else {
+                        alert('📋 Đã sao chép link ảnh vào bộ nhớ tạm để gửi!');
+                    }
+                    return;
+                } catch(clipErr) {}
+            }
             if (window.showToast) {
                 window.showToast('Không thể chia sẻ ảnh: ' + err.message, 'warning');
             } else {
@@ -3523,26 +3591,33 @@ window.modWorkplace = {
         });
     },
 
-    copyImageToClipboard: async function(imageUrl) {
+    copyImageToClipboard: async function(imageUrl, existingBlob) {
         try {
-            const res = await fetch(imageUrl);
-            const blob = await res.blob();
+            let blob = existingBlob;
+            if (!blob) {
+                blob = await this.fetchImageBlobSafe(imageUrl);
+            }
             
             let pngBlob = blob;
             if (blob.type !== 'image/png') {
                 pngBlob = await new Promise((resolve, reject) => {
                     const img = new Image();
                     img.crossOrigin = 'anonymous';
+                    const objectUrl = URL.createObjectURL(blob);
                     img.onload = () => {
+                        URL.revokeObjectURL(objectUrl);
                         const canvas = document.createElement('canvas');
-                        canvas.width = img.naturalWidth;
-                        canvas.height = img.naturalHeight;
+                        canvas.width = img.naturalWidth || img.width;
+                        canvas.height = img.naturalHeight || img.height;
                         const ctx = canvas.getContext('2d');
                         ctx.drawImage(img, 0, 0);
                         canvas.toBlob(b => resolve(b), 'image/png');
                     };
-                    img.onerror = reject;
-                    img.src = imageUrl;
+                    img.onerror = (e) => {
+                        URL.revokeObjectURL(objectUrl);
+                        reject(e);
+                    };
+                    img.src = objectUrl;
                 });
             }
 
@@ -3592,10 +3667,23 @@ window.modWorkplace = {
         }
     },
 
-    downloadCurrentZoomedImage: function() {
-        if (this.currentZoomedSrc) {
+    downloadCurrentZoomedImage: async function() {
+        if (!this.currentZoomedSrc) return;
+        try {
+            if (window.showToast) window.showToast('⏳ Đang tải ảnh...', 'info');
+            const blob = await this.fetchImageBlobSafe(this.currentZoomedSrc);
+            const blobUrl = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = blobUrl;
+            a.download = `SUNGO_Photo_${Date.now()}.jpg`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            setTimeout(() => URL.revokeObjectURL(blobUrl), 10000);
+        } catch(e) {
             const a = document.createElement('a');
             a.href = this.currentZoomedSrc;
+            a.target = '_blank';
             a.download = `SUNGO_Photo_${Date.now()}.jpg`;
             document.body.appendChild(a);
             a.click();
