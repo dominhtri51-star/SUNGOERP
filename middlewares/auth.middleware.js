@@ -15,7 +15,8 @@ const PUBLIC_PREFIXES = [
     "/api/quotations/public",
     "/api/backup/run",
     "/api/upload",
-    "/api/ai"
+    "/api/ai",
+    "/api/workplace/proxy-image"
 ];
 
 /**
