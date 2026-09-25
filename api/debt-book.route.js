@@ -56,7 +56,7 @@ router.get('/summary', async (req, res) => {
                 SELECT 
                     customer_id,
                     COALESCE(SUM(total_amount), 0) as total_orders,
-                    COALESCE(SUM(paid_amount), 0) as order_paid
+                    COALESCE(SUM(paid_amount), 0) as total_order_paid
                 FROM orders 
                 WHERE (status IN ('SHIPPING_CMD', 'PACKED', 'SHIPPED', 'COMPLETED') OR dispatched_at IS NOT NULL)
                   AND status NOT IN ('CANCELLED', 'RETURNED') 
@@ -163,6 +163,7 @@ router.get('/partners', async (req, res) => {
                 SELECT 
                     customer_id,
                     COALESCE(SUM(total_amount), 0) as total_orders,
+                    COALESCE(SUM(paid_amount), 0) as total_order_paid,
                     COUNT(id) as orders_count,
                     MAX(created_at) as latest_order_date
                 FROM orders 
