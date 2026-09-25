@@ -25,6 +25,7 @@ const pool = require('../config/database.js');
             ALTER TABLE products ADD COLUMN IF NOT EXISTS bin_location VARCHAR(100) DEFAULT '';
             ALTER TABLE products ADD COLUMN IF NOT EXISTS stocks JSONB DEFAULT '{}'::jsonb;
             ALTER TABLE products ADD COLUMN IF NOT EXISTS category_id INTEGER DEFAULT NULL;
+            ALTER TABLE products ADD COLUMN IF NOT EXISTS category_ids INTEGER[] DEFAULT '{}';
         `);
         console.log("✅ Đã nâng cấp cấu trúc bảng categories & products sẵn sàng cho Drag & Drop.");
     } catch (e) {
@@ -211,26 +212,28 @@ function matchProductToCategory(p) {
 router.get('/', async (req, res) => {
     try {
         const catResult = await pool.query('SELECT * FROM categories ORDER BY sort_order ASC, id ASC');
-        const prodResult = await pool.query('SELECT id, category, category_id FROM products');
+        const prodResult = await pool.query('SELECT id, category, category_id, category_ids FROM products');
         
         const categories = catResult.rows;
         const products = prodResult.rows;
 
-        // Tính toán số lượng sản phẩm cho từng danh mục
-        const counts = {};
-        categories.forEach(c => { counts[c.id] = 0; });
-
-        products.forEach(p => {
-            // 1. Khớp chính xác category_id
-            let matched = null;
-            if (p.category_id) {
-                matched = categories.find(c => c.id === parseInt(p.category_id, 10));
+        // Xây dựng tập hợp Category ID mà từng sản phẩm thuộc về
+        const productCatMap = products.map(p => {
+            const catSet = new Set();
+            if (Array.isArray(p.category_ids) && p.category_ids.length > 0) {
+                p.category_ids.forEach(cid => {
+                    const parsed = parseInt(cid, 10);
+                    if (!isNaN(parsed)) catSet.add(parsed);
+                });
             }
-            // 2. Khớp chuỗi category
-            if (!matched) {
+            if (p.category_id) {
+                const parsed = parseInt(p.category_id, 10);
+                if (!isNaN(parsed)) catSet.add(parsed);
+            }
+            if (catSet.size === 0 && p.category) {
                 const catName = (p.category || '').trim().toLowerCase();
                 if (catName) {
-                    matched = categories.find(c => c.name.trim().toLowerCase() === catName);
+                    let matched = categories.find(c => c.name.trim().toLowerCase() === catName);
                     if (!matched) {
                         matched = categories.find(c => {
                             const clean = c.name.replace(/\s*\([^)]*\)/g, '').trim().toLowerCase();
@@ -243,28 +246,43 @@ router.get('/', async (req, res) => {
                             return (clean.length > 3 && catName.includes(clean)) || (c.name.length > 3 && catName.includes(c.name.trim().toLowerCase()));
                         });
                     }
+                    if (matched) catSet.add(matched.id);
                 }
             }
-            if (matched) {
-                counts[matched.id] = (counts[matched.id] || 0) + 1;
-            }
+            return { id: p.id, catSet };
         });
 
-        // Hàm tính tổng sản phẩm đệ quy (gồm cả con)
-        const getRecursiveCount = (catId) => {
-            let total = counts[catId] || 0;
+        // Hàm lấy danh sách ID của nhánh (bao gồm chính nó và tất cả con cháu đệ quy)
+        const getBranchIds = (catId) => {
+            const ids = [catId];
             const children = categories.filter(c => c.parent_id === catId);
             children.forEach(ch => {
-                total += getRecursiveCount(ch.id);
+                ids.push(...getBranchIds(ch.id));
             });
-            return total;
+            return ids;
         };
 
-        const enriched = categories.map(c => ({
-            ...c,
-            direct_count: counts[c.id] || 0,
-            product_count: getRecursiveCount(c.id)
-        }));
+        const enriched = categories.map(c => {
+            const branchIds = getBranchIds(c.id);
+            const branchIdSet = new Set(branchIds);
+
+            // Số lượng sản phẩm trực tiếp thuộc danh mục này
+            const direct_count = productCatMap.filter(p => p.catSet.has(c.id)).length;
+
+            // Số lượng sản phẩm đệ quy (thuộc chính nó hoặc bất kỳ con cháu nào)
+            const product_count = productCatMap.filter(p => {
+                for (const cid of p.catSet) {
+                    if (branchIdSet.has(cid)) return true;
+                }
+                return false;
+            }).length;
+
+            return {
+                ...c,
+                direct_count,
+                product_count
+            };
+        });
 
         res.json({ success: true, data: enriched, total_products: products.length });
     } catch (err) {

@@ -414,13 +414,46 @@
                             <input type="text" id="p-sku" class="w-full border border-slate-300 p-2 rounded-lg outline-none font-black text-blue-700 uppercase focus:border-blue-500" placeholder="VD: INV-DEYE-6KW">
                         </div>
                         <div>
-                            <label class="block font-bold text-slate-700 mb-1">Danh Mục Cây Chuẩn <span class="text-red-500">*</span></label>
-                            <select id="p-cat-select" class="w-full border border-amber-300 bg-amber-50/50 p-2 rounded-lg outline-none font-bold text-slate-800 focus:border-amber-500"></select>
+                            <label class="block font-bold text-slate-700 mb-1">Danh Mục Cây Chuẩn (Chính) <span class="text-red-500">*</span></label>
+                            <select id="p-cat-select" onchange="window.modProducts.onPrimaryCatChange()" class="w-full border border-amber-300 bg-amber-50/50 p-2 rounded-lg outline-none font-bold text-slate-800 focus:border-amber-500"></select>
                         </div>
                     </div>
                     <div>
                         <label class="block font-bold text-slate-700 mb-1">Tên Thiết Bị <span class="text-red-500">*</span></label>
                         <input type="text" id="p-name" class="w-full border border-slate-300 p-2 rounded-lg outline-none font-bold text-slate-900 focus:border-blue-500" placeholder="VD: Biến tần Hybrid Deye 6kW 1 Pha...">
+                    </div>
+
+                    <!-- KHỐI CHỌN NHIỀU DANH MỤC ĐỒNG THỜI (MULTI-CATEGORY) -->
+                    <div class="bg-amber-50/70 p-2.5 rounded-xl border border-amber-200 space-y-2">
+                        <div class="flex justify-between items-center">
+                            <label class="block text-[11px] font-bold text-amber-900 flex items-center gap-1.5">
+                                <i class="fas fa-tags text-amber-600"></i> Danh Mục Phụ / Đồng Thời (Cho phép 1 SP nằm trong 2 hoặc nhiều danh mục)
+                            </label>
+                            <button type="button" onclick="window.modProducts.toggleMultiCatPicker()" class="text-[11px] bg-white hover:bg-amber-100 text-amber-800 font-bold px-2.5 py-1 rounded-lg border border-amber-300 shadow-2xs transition flex items-center gap-1.5 cursor-pointer">
+                                <i class="fas fa-plus-circle text-amber-600"></i> + Chọn Thêm Danh Mục
+                            </button>
+                        </div>
+                        
+                        <!-- Danh sách chip danh mục đã chọn -->
+                        <div id="p-selected-cats-chips" class="flex flex-wrap gap-1.5 min-h-[28px] items-center">
+                            <!-- JS render chips here -->
+                        </div>
+
+                        <!-- Popover/Dropdown Checklist để chọn nhiều danh mục -->
+                        <div id="p-multi-cat-dropdown" class="hidden p-2.5 bg-white rounded-xl border border-amber-300 shadow-xl space-y-2 max-h-60 overflow-y-auto">
+                            <div class="flex items-center gap-2 border-b border-slate-100 pb-1.5">
+                                <div class="relative flex-1">
+                                    <i class="fas fa-search absolute left-2.5 top-2 text-slate-400 text-xs"></i>
+                                    <input type="text" id="p-multi-cat-search" oninput="window.modProducts.filterMultiCatList()" placeholder="Tìm nhanh danh mục cần gán (vd: deye, hot, voltique...)" class="w-full text-xs pl-7 pr-2 py-1.5 border border-slate-200 rounded-lg outline-none focus:border-amber-500 font-medium">
+                                </div>
+                                <button type="button" onclick="window.modProducts.toggleMultiCatPicker(false)" class="text-xs text-slate-400 hover:text-slate-600 px-2 py-1 rounded">
+                                    <i class="fas fa-times"></i> Đóng
+                                </button>
+                            </div>
+                            <div id="p-multi-cat-checklist" class="space-y-1 text-xs">
+                                <!-- JS renders checkboxes with tree indentation -->
+                            </div>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -1096,7 +1129,7 @@
                                 <!-- Menu Thao Tác Admin (Hiện khi Hover nếu là Admin) -->
                                 ${window.modCats.isAdmin ? `
                                     <div class="opacity-0 group-hover:opacity-100 flex items-center gap-1 transition-opacity">
-                                        ${level < 3 ? `
+                                        ${level < 5 ? `
                                             <button onclick="window.modCats.openAddModal(${cat.id}, event)" class="w-5 h-5 rounded bg-emerald-50 hover:bg-emerald-600 text-emerald-600 hover:text-white flex items-center justify-center text-[9px] transition" title="Thêm danh mục con">
                                                 <i class="fas fa-plus"></i>
                                             </button>
@@ -1269,39 +1302,45 @@
             window.modCats.dragPosition = null;
         },
 
-        // NẠP DANH SÁCH CHA VÀO DROPDOWN
+        // NẠP DANH SÁCH CHA VÀO DROPDOWN (ĐỆ QUY TOÀN BỘ CẤP 1, 2, 3, 4...)
         populateParentDropdown: (excludeId = null) => {
             const sel = document.getElementById('cat-form-parent');
-            if (!sel) return;
+            if (sel) {
+                let html = '<option value="">📁 [Thư Mục Gốc - Cấp 1]</option>';
+                const buildParentOptions = (parentId, depth) => {
+                    const children = (window.modCats.data || []).filter(c => (parentId === null ? !c.parent_id : c.parent_id === parentId) && c.id !== excludeId);
+                    children.sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0) || a.name.localeCompare(b.name));
+                    children.forEach(c => {
+                        let indent = '';
+                        for (let i = 0; i < depth; i++) indent += '&nbsp;&nbsp;&nbsp;&nbsp;';
+                        const icon = depth === 0 ? '📁 ' : (depth === 1 ? '└── 📂 ' : (depth === 2 ? '└── 🏷️ ' : '└── 🔹 '));
+                        const levelText = `[Cấp ${depth + 1}]`;
+                        html += `<option value="${c.id}">${indent}${icon}${c.name} ${levelText}</option>`;
+                        buildParentOptions(c.id, depth + 1);
+                    });
+                };
+                buildParentOptions(null, 0);
+                sel.innerHTML = html;
+            }
 
-            let html = '<option value="">📁 [Thư Mục Gốc - Cấp 1]</option>';
-            const roots = window.modCats.data.filter(c => !c.parent_id && c.id !== excludeId);
-            roots.forEach(r => {
-                html += `<option value="${r.id}">📁 ${r.name}</option>`;
-                const level2 = window.modCats.data.filter(c => c.parent_id === r.id && c.id !== excludeId);
-                level2.forEach(l2 => {
-                    html += `<option value="${l2.id}">&nbsp;&nbsp;&nbsp;&nbsp;└── 🏷️ ${l2.name}</option>`;
-                });
-            });
-            sel.innerHTML = html;
-
-            // Đồng thời nạp vào Dropdown chọn Danh mục của Form Sản Phẩm
+            // Đồng thời nạp vào Dropdown chọn Danh mục của Form Sản Phẩm (HỖ TRỢ ĐỆ QUY TẤT CẢ CẤP 1, 2, 3, 4...)
             const prodCatSel = document.getElementById('p-cat-select');
             if (prodCatSel) {
-                let pCatHtml = '<option value="Khác">-- Chọn Danh Mục Chuẩn --</option>';
-                roots.forEach(r => {
-                    pCatHtml += `<optgroup label="📁 ${r.name}">`;
-                    const subCats = window.modCats.data.filter(c => c.parent_id === r.id);
-                    if (subCats.length === 0) {
-                        pCatHtml += `<option value="${r.name}">${r.name}</option>`;
-                    } else {
-                        subCats.forEach(s => {
-                            pCatHtml += `<option value="${s.name}">└── ${s.name}</option>`;
-                        });
-                    }
-                    pCatHtml += `</optgroup>`;
-                });
-                pCatHtml += '<option value="Linh Kiện & Phụ Kiện Khác">📦 Linh Kiện & Phụ Kiện Khác</option>';
+                let pCatHtml = '<option value="">-- Chọn Danh Mục Chính --</option>';
+                const buildProdCatOptions = (parentId, depth) => {
+                    const children = (window.modCats.data || []).filter(c => (parentId === null ? !c.parent_id : c.parent_id === parentId));
+                    children.sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0) || a.name.localeCompare(b.name));
+                    children.forEach(c => {
+                        let indent = '';
+                        for (let i = 0; i < depth; i++) indent += '&nbsp;&nbsp;&nbsp;&nbsp;';
+                        const icon = depth === 0 ? '📁 ' : (depth === 1 ? '└── 📂 ' : (depth === 2 ? '└── 🏷️ ' : '└── 🔹 '));
+                        const levelBadge = depth >= 2 ? ` (Cấp ${depth + 1})` : '';
+                        pCatHtml += `<option value="${c.id}" data-name="${c.name.replace(/"/g, '&quot;')}">${indent}${icon}${c.name}${levelBadge}</option>`;
+                        buildProdCatOptions(c.id, depth + 1);
+                    });
+                };
+                buildProdCatOptions(null, 0);
+                pCatHtml += '<option value="OTHER" data-name="Khác">📦 Khác / Chưa phân loại</option>';
                 prodCatSel.innerHTML = pCatHtml;
             }
         },
@@ -1564,6 +1603,26 @@
             }) || null;
         },
 
+        // Lấy toàn bộ ID danh mục của sản phẩm (hỗ trợ 1 sản phẩm nằm trong nhiều danh mục)
+        getProductCategoryIds: (p) => {
+            const set = new Set();
+            if (Array.isArray(p.category_ids) && p.category_ids.length > 0) {
+                p.category_ids.forEach(cid => {
+                    const num = parseInt(cid, 10);
+                    if (!isNaN(num)) set.add(num);
+                });
+            }
+            if (p.category_id) {
+                const num = parseInt(p.category_id, 10);
+                if (!isNaN(num)) set.add(num);
+            }
+            if (set.size === 0 && p.category) {
+                const matched = window.modProducts.getProductMatchedCategory(p);
+                if (matched) set.add(matched.id);
+            }
+            return Array.from(set);
+        },
+
         // Lấy danh sách tên danh mục của nhánh (bao gồm con cháu)
         getBranchCategoryNames: (catId) => {
             const names = [];
@@ -1635,12 +1694,12 @@
 
             let filtered = [...window.modProducts.list];
 
-            // 1. Lọc theo Danh mục Cây (sử dụng logic đệ quy ID và nhận diện danh mục chuẩn xác 100%)
+            // 1. Lọc theo Danh mục Cây (hỗ trợ đa danh mục và đệ quy toàn nhánh cây chuẩn xác 100%)
             if (window.modProducts.currentCatId !== 'ALL') {
                 const branchIds = window.modProducts.getBranchCategoryIds(window.modProducts.currentCatId);
                 filtered = filtered.filter(p => {
-                    const matched = window.modProducts.getProductMatchedCategory(p);
-                    return matched && branchIds.includes(matched.id);
+                    const pCatIds = window.modProducts.getProductCategoryIds(p);
+                    return pCatIds.some(cid => branchIds.includes(cid));
                 });
             }
 
@@ -1714,6 +1773,37 @@
                     const safeName = (p.product_name || 'Chưa đặt tên').replace(/'/g, "\\'");
                     const safeSku = (p.sku || 'SKU').replace(/'/g, "\\'");
 
+                    const pCatIds = window.modProducts.getProductCategoryIds(p);
+                    let catBadgesHtml = '';
+                    if (pCatIds.length > 0) {
+                        const cats = pCatIds.map(cid => (window.modCats.data || []).find(c => c.id === cid)).filter(Boolean);
+                        if (cats.length === 1) {
+                            catBadgesHtml = `
+                                <span class="text-amber-800 bg-amber-50 px-1.5 py-0.5 rounded border border-amber-200 text-[10px] font-bold shrink-0 truncate max-w-[150px]" title="${cats[0].name}">
+                                    <i class="fas fa-tag mr-0.5 text-[9px]"></i>${cats[0].name}
+                                </span>
+                            `;
+                        } else if (cats.length > 1) {
+                            const primaryCat = cats.find(c => c.id === p.category_id) || cats[0];
+                            const otherCats = cats.filter(c => c.id !== primaryCat.id);
+                            const otherNames = otherCats.map(c => c.name).join(', ');
+                            catBadgesHtml = `
+                                <span class="text-amber-800 bg-amber-50 px-1.5 py-0.5 rounded border border-amber-200 text-[10px] font-bold shrink-0 truncate max-w-[130px]" title="${primaryCat.name}">
+                                    <i class="fas fa-tag mr-0.5 text-[9px]"></i>${primaryCat.name}
+                                </span>
+                                <span class="text-indigo-800 bg-indigo-50 px-1.5 py-0.5 rounded border border-indigo-200 text-[10px] font-bold shrink-0 cursor-help" title="Các danh mục khác: ${otherNames}">
+                                    +${otherCats.length} DM
+                                </span>
+                            `;
+                        }
+                    } else {
+                        catBadgesHtml = `
+                            <span class="text-slate-500 bg-slate-50 px-1.5 py-0.5 rounded border border-slate-200 text-[10px] font-bold shrink-0">
+                                Khác
+                            </span>
+                        `;
+                    }
+
                     return `
                     <tr class="hover:bg-blue-50/40 transition border-b border-slate-100 group">
                         <!-- 1. Hồ Sơ Thiết Bị & Danh Mục (Thumbnail Cố Định 48x48px + Click Phóng To) -->
@@ -1741,9 +1831,7 @@
                                     
                                     <div class="flex items-center gap-1.5 mt-1 flex-wrap">
                                         <span class="font-mono font-bold text-blue-700 bg-blue-50 px-1.5 py-0.5 rounded border border-blue-200 text-[10px] shrink-0">${p.sku || 'SKU?'}</span>
-                                        <span class="text-amber-800 bg-amber-50 px-1.5 py-0.5 rounded border border-amber-200 text-[10px] font-bold shrink-0 truncate max-w-[150px]" title="${p.category || 'Khác'}">
-                                            <i class="fas fa-tag mr-0.5 text-[9px]"></i>${p.category || 'Khác'}
-                                        </span>
+                                        ${catBadgesHtml}
                                         ${p.bin_location ? `<span class="text-slate-600 bg-slate-100 px-1.5 py-0.5 rounded text-[10px] font-medium shrink-0"><i class="fas fa-map-marker-alt mr-0.5 text-red-500"></i>${p.bin_location}</span>` : ''}
                                     </div>
 
@@ -1841,6 +1929,37 @@
                     const safeSku = (p.sku || 'SKU').replace(/'/g, "\\'");
                     const canEdit = typeof window.canEditModule === 'function' ? window.canEditModule('admin-products') : window.modCats.isAdmin;
 
+                    const pCatIds = window.modProducts.getProductCategoryIds(p);
+                    let catBadgesHtml = '';
+                    if (pCatIds.length > 0) {
+                        const cats = pCatIds.map(cid => (window.modCats.data || []).find(c => c.id === cid)).filter(Boolean);
+                        if (cats.length === 1) {
+                            catBadgesHtml = `
+                                <span class="text-amber-800 bg-amber-50 px-2 py-0.5 rounded-md border border-amber-200 text-[10px] font-bold shrink-0">
+                                    <i class="fas fa-tag mr-0.5 text-[9px]"></i>${cats[0].name}
+                                </span>
+                            `;
+                        } else if (cats.length > 1) {
+                            const primaryCat = cats.find(c => c.id === p.category_id) || cats[0];
+                            const otherCats = cats.filter(c => c.id !== primaryCat.id);
+                            const otherNames = otherCats.map(c => c.name).join(', ');
+                            catBadgesHtml = `
+                                <span class="text-amber-800 bg-amber-50 px-2 py-0.5 rounded-md border border-amber-200 text-[10px] font-bold shrink-0">
+                                    <i class="fas fa-tag mr-0.5 text-[9px]"></i>${primaryCat.name}
+                                </span>
+                                <span class="text-indigo-800 bg-indigo-50 px-1.5 py-0.5 rounded-md border border-indigo-200 text-[10px] font-bold shrink-0" title="Các danh mục khác: ${otherNames}">
+                                    +${otherCats.length} DM
+                                </span>
+                            `;
+                        }
+                    } else {
+                        catBadgesHtml = `
+                            <span class="text-slate-500 bg-slate-50 px-2 py-0.5 rounded-md border border-slate-200 text-[10px] font-bold shrink-0">
+                                Khác
+                            </span>
+                        `;
+                    }
+
                     return `
                     <div class="bg-white rounded-2xl border border-slate-200/90 shadow-2xs p-3 space-y-2.5 hover:shadow-md transition">
                         <!-- Phần 1: Ảnh + Tên + SKU + Danh mục + Vị trí kho -->
@@ -1870,9 +1989,7 @@
                                     <span class="font-mono font-bold text-blue-700 bg-blue-50 px-2 py-0.5 rounded-md border border-blue-200 text-[10px] shrink-0">
                                         ${p.sku || 'SKU?'}
                                     </span>
-                                    <span class="text-amber-800 bg-amber-50 px-2 py-0.5 rounded-md border border-amber-200 text-[10px] font-bold shrink-0">
-                                        <i class="fas fa-tag mr-0.5 text-[9px]"></i>${p.category || 'Khác'}
-                                    </span>
+                                    ${catBadgesHtml}
                                     ${p.bin_location ? `<span class="text-slate-600 bg-slate-100 px-1.5 py-0.5 rounded-md text-[10px] font-medium shrink-0"><i class="fas fa-map-marker-alt mr-0.5 text-red-500"></i>${p.bin_location}</span>` : ''}
                                 </div>
                                 ${hasDocs ? `
@@ -2253,6 +2370,145 @@
             }
         },
 
+        selectedCategoryIds: new Set(),
+
+        toggleMultiCatPicker: (forceState = null) => {
+            const dropdown = document.getElementById('p-multi-cat-dropdown');
+            if (!dropdown) return;
+            const isHidden = dropdown.classList.contains('hidden');
+            const shouldShow = forceState !== null ? forceState : isHidden;
+            if (shouldShow) {
+                dropdown.classList.remove('hidden');
+                window.modProducts.renderMultiCatChecklist();
+                const searchInput = document.getElementById('p-multi-cat-search');
+                if (searchInput) {
+                    searchInput.value = '';
+                    setTimeout(() => searchInput.focus(), 50);
+                }
+            } else {
+                dropdown.classList.add('hidden');
+            }
+        },
+
+        onPrimaryCatChange: () => {
+            const val = document.getElementById('p-cat-select').value;
+            if (val && val !== 'OTHER') {
+                const catId = parseInt(val, 10);
+                if (!isNaN(catId)) {
+                    window.modProducts.selectedCategoryIds.add(catId);
+                    window.modProducts.renderMultiCatChips();
+                    window.modProducts.renderMultiCatChecklist();
+                }
+            }
+        },
+
+        renderMultiCatChips: () => {
+            const container = document.getElementById('p-selected-cats-chips');
+            if (!container) return;
+            const primaryVal = document.getElementById('p-cat-select')?.value;
+            const primaryId = (primaryVal && primaryVal !== 'OTHER') ? parseInt(primaryVal, 10) : null;
+            
+            const selectedIds = Array.from(window.modProducts.selectedCategoryIds || []);
+            if (selectedIds.length === 0) {
+                container.innerHTML = `<span class="text-xs text-slate-400 italic">Chưa chọn thêm danh mục phụ nào.</span>`;
+                return;
+            }
+
+            let html = '';
+            selectedIds.forEach(cid => {
+                const cat = (window.modCats.data || []).find(c => c.id === cid);
+                if (!cat) return;
+                const isPrimary = (cid === primaryId);
+                html += `
+                <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold transition shadow-2xs ${
+                    isPrimary 
+                        ? 'bg-amber-100 text-amber-900 border border-amber-300' 
+                        : 'bg-indigo-50 text-indigo-800 border border-indigo-200'
+                }">
+                    <i class="fas ${cat.icon || 'fa-tag'} text-[10px] ${isPrimary ? 'text-amber-600' : 'text-indigo-500'}"></i>
+                    <span>${cat.name}</span>
+                    ${isPrimary ? `<span class="text-[9px] bg-amber-200/90 text-amber-900 px-1 py-0.2 rounded font-black">Chính</span>` : ''}
+                    <button type="button" onclick="window.modProducts.removeSelectedCategory(${cid})" class="text-slate-400 hover:text-red-600 ml-0.5 transition cursor-pointer" title="Bỏ danh mục này">
+                        <i class="fas fa-times text-[10px]"></i>
+                    </button>
+                </span>
+                `;
+            });
+            container.innerHTML = html;
+        },
+
+        renderMultiCatChecklist: () => {
+            const listEl = document.getElementById('p-multi-cat-checklist');
+            if (!listEl) return;
+            const query = (document.getElementById('p-multi-cat-search')?.value || '').trim().toLowerCase();
+            const allCats = window.modCats.data || [];
+
+            const renderCheckItem = (parentId, depth) => {
+                const children = allCats.filter(c => (parentId === null ? !c.parent_id : c.parent_id === parentId));
+                children.sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0) || a.name.localeCompare(b.name));
+                let res = '';
+                children.forEach(c => {
+                    const isChecked = window.modProducts.selectedCategoryIds.has(c.id);
+                    const matches = !query || c.name.toLowerCase().includes(query);
+                    const subHtml = renderCheckItem(c.id, depth + 1);
+
+                    if (matches || subHtml) {
+                        let indent = '';
+                        for (let i = 0; i < depth; i++) indent += '&nbsp;&nbsp;&nbsp;&nbsp;';
+                        const icon = depth === 0 ? '📁 ' : (depth === 1 ? '└── 📂 ' : (depth === 2 ? '└── 🏷️ ' : '└── 🔹 '));
+                        const levelBadge = depth >= 2 ? `<span class="text-[9px] text-slate-400 ml-1">(Cấp ${depth + 1})</span>` : '';
+                        
+                        res += `
+                        <div class="cat-check-row flex items-center justify-between p-1.5 rounded-lg hover:bg-amber-50/80 transition cursor-pointer" onclick="window.modProducts.toggleCategorySelection(${c.id}, event)">
+                            <div class="flex items-center gap-1.5 truncate">
+                                <span>${indent}${icon}</span>
+                                <input type="checkbox" id="cat-check-${c.id}" ${isChecked ? 'checked' : ''} class="rounded text-amber-600 focus:ring-amber-500 cursor-pointer pointer-events-none">
+                                <span class="font-bold text-slate-800 ${isChecked ? 'text-blue-700' : ''}">${c.name}</span>
+                                ${levelBadge}
+                            </div>
+                            <span class="text-[10px] text-slate-400 font-mono">${c.product_count || 0} SP</span>
+                        </div>
+                        `;
+                        res += subHtml;
+                    }
+                });
+                return res;
+            };
+
+            const html = renderCheckItem(null, 0);
+            listEl.innerHTML = html || `<div class="p-3 text-center text-slate-400 text-xs">Không tìm thấy danh mục phù hợp.</div>`;
+        },
+
+        filterMultiCatList: () => {
+            window.modProducts.renderMultiCatChecklist();
+        },
+
+        toggleCategorySelection: (catId, e) => {
+            if (window.modProducts.selectedCategoryIds.has(catId)) {
+                window.modProducts.selectedCategoryIds.delete(catId);
+            } else {
+                window.modProducts.selectedCategoryIds.add(catId);
+                // Nếu chưa có danh mục chính thì gán luôn
+                const primarySel = document.getElementById('p-cat-select');
+                if (primarySel && (!primarySel.value || primarySel.value === 'OTHER')) {
+                    primarySel.value = String(catId);
+                }
+            }
+            window.modProducts.renderMultiCatChips();
+            window.modProducts.renderMultiCatChecklist();
+        },
+
+        removeSelectedCategory: (catId) => {
+            window.modProducts.selectedCategoryIds.delete(catId);
+            const primarySel = document.getElementById('p-cat-select');
+            if (primarySel && parseInt(primarySel.value, 10) === catId) {
+                const remaining = Array.from(window.modProducts.selectedCategoryIds);
+                primarySel.value = remaining.length > 0 ? String(remaining[0]) : '';
+            }
+            window.modProducts.renderMultiCatChips();
+            window.modProducts.renderMultiCatChecklist();
+        },
+
         openModal: (id = null, viewOnly = false) => {
             window.modProducts.isEdit = !!id;
             window.modProducts.editId = id;
@@ -2313,6 +2569,7 @@
             }
 
             window.modCats.populateParentDropdown();
+            window.modProducts.selectedCategoryIds = new Set();
 
             if (id) {
                 const p = window.modProducts.list.find(x => x.id === id);
@@ -2322,7 +2579,33 @@
                 document.getElementById('p-acc-name').value = p.accounting_name || p.product_name || '';
                 document.getElementById('p-unit').value = p.unit || 'Bộ';
                 document.getElementById('p-vat-rate').value = p.vat_rate !== undefined ? String(p.vat_rate) : '8';
-                document.getElementById('p-cat-select').value = p.category || 'Khác';
+                
+                // Nạp multi-category
+                if (Array.isArray(p.category_ids) && p.category_ids.length > 0) {
+                    p.category_ids.forEach(cid => {
+                        const num = parseInt(cid, 10);
+                        if (!isNaN(num)) window.modProducts.selectedCategoryIds.add(num);
+                    });
+                }
+                if (p.category_id) {
+                    const num = parseInt(p.category_id, 10);
+                    if (!isNaN(num)) window.modProducts.selectedCategoryIds.add(num);
+                }
+
+                let primaryVal = '';
+                if (p.category_id) {
+                    primaryVal = String(p.category_id);
+                } else if (p.category) {
+                    const matched = (window.modCats.data || []).find(c => c.name.trim().toLowerCase() === String(p.category || '').trim().toLowerCase());
+                    if (matched) {
+                        primaryVal = String(matched.id);
+                        window.modProducts.selectedCategoryIds.add(matched.id);
+                    } else if (p.category === 'Khác') {
+                        primaryVal = 'OTHER';
+                    }
+                }
+                document.getElementById('p-cat-select').value = primaryVal;
+
                 document.getElementById('p-desc').value = p.description || '';
                 document.getElementById('p-bin-location').value = p.bin_location || '';
                 document.getElementById('p-image').value = p.image_url || '';
@@ -2385,14 +2668,23 @@
                 document.getElementById('p-unit').value = 'Bộ';
                 document.getElementById('p-vat-rate').value = '8';
                 document.getElementById('p-total-stock').value = '0';
-                if (window.modProducts.currentCatName && window.modProducts.currentCatName !== 'Tất Cả Sản Phẩm') {
-                    document.getElementById('p-cat-select').value = window.modProducts.currentCatName;
+                if (window.modProducts.currentCatId && window.modProducts.currentCatId !== 'ALL') {
+                    const cid = parseInt(window.modProducts.currentCatId, 10);
+                    if (!isNaN(cid)) {
+                        window.modProducts.selectedCategoryIds.add(cid);
+                        document.getElementById('p-cat-select').value = String(cid);
+                    }
+                } else {
+                    document.getElementById('p-cat-select').value = '';
                 }
                 window.modProducts.onImageInput('');
                 ['cocq', 'ds', 'cat', 'man'].forEach(type => {
                     window.modProducts.onDocInput(type, '');
                 });
             }
+
+            window.modProducts.renderMultiCatChips();
+            window.modProducts.toggleMultiCatPicker(false);
 
             document.getElementById('product-modal').classList.replace('hidden', 'flex');
         },
@@ -2425,8 +2717,19 @@
                 totalStockQty += val;
             });
 
-            const selectedCat = document.getElementById('p-cat-select').value || 'Khác';
-            const matchedCatObj = window.modCats.data.find(c => c.name === selectedCat);
+            const primaryVal = document.getElementById('p-cat-select').value;
+            let primaryCatId = (primaryVal && primaryVal !== 'OTHER') ? parseInt(primaryVal, 10) : null;
+            if (isNaN(primaryCatId)) primaryCatId = null;
+
+            let selectedCatIds = Array.from(window.modProducts.selectedCategoryIds || []);
+            if (primaryCatId && !selectedCatIds.includes(primaryCatId)) {
+                selectedCatIds.unshift(primaryCatId);
+            } else if (!primaryCatId && selectedCatIds.length > 0) {
+                primaryCatId = selectedCatIds[0];
+            }
+
+            const matchedCatObj = (window.modCats.data || []).find(c => c.id === primaryCatId);
+            const selectedCatName = matchedCatObj ? matchedCatObj.name : (primaryVal === 'OTHER' ? 'Khác' : (matchedCatObj?.name || 'Khác'));
 
             const payload = {
                 sku: document.getElementById('p-sku').value.trim().toUpperCase(),
@@ -2435,8 +2738,9 @@
                 accounting_name: document.getElementById('p-acc-name').value.trim() || document.getElementById('p-name').value.trim(),
                 unit: document.getElementById('p-unit').value.trim() || 'Bộ',
                 vat_rate: parseFloat(document.getElementById('p-vat-rate').value || 8),
-                category: selectedCat,
-                category_id: matchedCatObj ? matchedCatObj.id : null,
+                category: selectedCatName,
+                category_id: primaryCatId,
+                category_ids: selectedCatIds,
                 description: document.getElementById('p-desc').value.trim(),
                 bin_location: document.getElementById('p-bin-location').value.trim(),
                 image_url: window.modProducts.formatImageUrl(document.getElementById('p-image').value.trim()),

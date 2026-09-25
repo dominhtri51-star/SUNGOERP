@@ -57,6 +57,7 @@ router.get('/', async (req, res) => {
                 product_name: p.product_name,
                 category: p.category,
                 category_id: p.category_id,
+                category_ids: p.category_ids || [],
                 retail_price: p.retail_price,
                 price_2: p.price_2,
                 price_3: p.price_3,
@@ -196,7 +197,7 @@ router.post('/bulk', async (req, res) => {
 
 router.post('/', async (req, res) => {
     try {
-        const { sku, product_name, category, category_id, description, bin_location, stocks, image_url, doc_cocq, doc_datasheet, doc_catalog, doc_manual, import_price, retail_price, price_2, price_3, price_4, price_5, price_6, stock_qty, virtual_stock, unit, accounting_code, accounting_name, vat_rate } = req.body;
+        const { sku, product_name, category, category_id, category_ids: rawCatIds, description, bin_location, stocks, image_url, doc_cocq, doc_datasheet, doc_catalog, doc_manual, import_price, retail_price, price_2, price_3, price_4, price_5, price_6, stock_qty, virtual_stock, unit, accounting_code, accounting_name, vat_rate } = req.body;
         
         const cleanSku = String(sku || '').trim().toUpperCase();
         const cleanName = String(product_name || '').trim();
@@ -204,19 +205,33 @@ router.post('/', async (req, res) => {
             return res.status(400).json({ success: false, error: 'Mã SKU và Tên thiết bị không được để trống!' });
         }
 
+        let category_ids = [];
+        if (Array.isArray(rawCatIds)) {
+            category_ids = rawCatIds.map(x => parseInt(x, 10)).filter(n => !isNaN(n));
+        }
+        let primaryCatId = category_id ? parseInt(category_id, 10) : null;
+        if (isNaN(primaryCatId)) primaryCatId = null;
+
+        if (primaryCatId && !category_ids.includes(primaryCatId)) {
+            category_ids.unshift(primaryCatId);
+        } else if (!primaryCatId && category_ids.length > 0) {
+            primaryCatId = category_ids[0];
+        }
+
         const result = await pool.query(
             `INSERT INTO products (
-                sku, product_name, category, category_id, description, bin_location, 
+                sku, product_name, category, category_id, category_ids, description, bin_location, 
                 stocks, image_url, doc_cocq, doc_datasheet, doc_catalog, doc_manual, 
                 import_price, retail_price, price_2, price_3, price_4, price_5, price_6, 
                 stock_qty, virtual_stock, unit, accounting_code, accounting_name, vat_rate
             ) VALUES (
-                $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25
+                $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26
             )
             ON CONFLICT (sku) DO UPDATE SET
                 product_name = EXCLUDED.product_name,
                 category = EXCLUDED.category,
                 category_id = EXCLUDED.category_id,
+                category_ids = EXCLUDED.category_ids,
                 description = EXCLUDED.description,
                 bin_location = EXCLUDED.bin_location,
                 stocks = EXCLUDED.stocks,
@@ -243,7 +258,8 @@ router.post('/', async (req, res) => {
                 cleanSku, 
                 cleanName, 
                 category || 'Khác', 
-                category_id || null, 
+                primaryCatId, 
+                category_ids,
                 description || '', 
                 bin_location || '', 
                 typeof stocks === 'object' ? JSON.stringify(stocks) : (stocks || '{}'), 
@@ -260,10 +276,10 @@ router.post('/', async (req, res) => {
                 parseFloat(price_5) || 0, 
                 parseFloat(price_6) || 0, 
                 parseInt(stock_qty) || 0, 
-                parseInt(virtual_stock) || 0,
-                unit || 'Bộ',
-                accounting_code || cleanSku,
-                accounting_name || cleanName,
+                parseInt(virtual_stock) || 0, 
+                unit || 'Bộ', 
+                accounting_code || cleanSku, 
+                accounting_name || cleanName, 
                 vat_rate !== undefined && vat_rate !== null ? parseFloat(vat_rate) : 8
             ]
         );
@@ -274,13 +290,26 @@ router.post('/', async (req, res) => {
 
 router.put('/:id', async (req, res) => {
     try {
-        const { sku, product_name, category, category_id, description, bin_location, stocks, image_url, doc_cocq, doc_datasheet, doc_catalog, doc_manual, import_price, retail_price, price_2, price_3, price_4, price_5, price_6, stock_qty, virtual_stock, unit, accounting_code, accounting_name, vat_rate } = req.body;
+        const { sku, product_name, category, category_id, category_ids: rawCatIds, description, bin_location, stocks, image_url, doc_cocq, doc_datasheet, doc_catalog, doc_manual, import_price, retail_price, price_2, price_3, price_4, price_5, price_6, stock_qty, virtual_stock, unit, accounting_code, accounting_name, vat_rate } = req.body;
         
         const cleanSku = String(sku || '').trim().toUpperCase();
         const cleanName = String(product_name || '').trim();
 
         if (!cleanSku || !cleanName) {
             return res.status(400).json({ success: false, error: 'Mã SKU và Tên thiết bị không được để trống!' });
+        }
+
+        let category_ids = [];
+        if (Array.isArray(rawCatIds)) {
+            category_ids = rawCatIds.map(x => parseInt(x, 10)).filter(n => !isNaN(n));
+        }
+        let primaryCatId = category_id ? parseInt(category_id, 10) : null;
+        if (isNaN(primaryCatId)) primaryCatId = null;
+
+        if (primaryCatId && !category_ids.includes(primaryCatId)) {
+            category_ids.unshift(primaryCatId);
+        } else if (!primaryCatId && category_ids.length > 0) {
+            primaryCatId = category_ids[0];
         }
 
         // Kiểm tra xem có sản phẩm khác đang dùng SKU này không (không phân biệt hoa thường)
@@ -297,16 +326,17 @@ router.put('/:id', async (req, res) => {
 
         await pool.query(
             `UPDATE products SET 
-                sku=$1, product_name=$2, category=$3, category_id=$4, description=$5, bin_location=$6, stocks=$7, 
-                image_url=$8, doc_cocq=$9, doc_datasheet=$10, doc_catalog=$11, doc_manual=$12, 
-                import_price=$13, retail_price=$14, price_2=$15, price_3=$16, price_4=$17, price_5=$18, price_6=$19, 
-                stock_qty=$20, virtual_stock=$21, unit=$22, accounting_code=$23, accounting_name=$24, vat_rate=$25 
-             WHERE id=$26`, 
+                sku=$1, product_name=$2, category=$3, category_id=$4, category_ids=$5, description=$6, bin_location=$7, stocks=$8, 
+                image_url=$9, doc_cocq=$10, doc_datasheet=$11, doc_catalog=$12, doc_manual=$13, 
+                import_price=$14, retail_price=$15, price_2=$16, price_3=$17, price_4=$18, price_5=$19, price_6=$20, 
+                stock_qty=$21, virtual_stock=$22, unit=$23, accounting_code=$24, accounting_name=$25, vat_rate=$26 
+             WHERE id=$27`, 
             [
                 cleanSku, 
                 cleanName, 
                 category || 'Khác', 
-                category_id || null, 
+                primaryCatId, 
+                category_ids, 
                 description || '', 
                 bin_location || '', 
                 typeof stocks === 'object' ? JSON.stringify(stocks) : (stocks || '{}'), 
