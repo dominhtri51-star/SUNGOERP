@@ -27,7 +27,8 @@ async function syncCustomerBalance(clientOrPool, customerId) {
         await clientOrPool.query(`
             UPDATE customers 
             SET 
-                current_debt = agg.debt,
+                current_debt = GREATEST(0, agg.debt),
+                payable_debt = GREATEST(0, -agg.debt),
                 total_sales = agg.sales
             FROM (
                 SELECT 
@@ -40,15 +41,16 @@ async function syncCustomerBalance(clientOrPool, customerId) {
                               AND status NOT IN ('CANCELLED', 'RETURNED')
                         ), 0)
                         + COALESCE((SELECT SUM(amount) FROM debt_transactions WHERE customer_id = $1 AND transaction_type = 'PAY'), 0)
-                        - COALESCE((SELECT SUM(amount) FROM debt_transactions WHERE customer_id = $1 AND transaction_type = 'RECEIVE'), 0)
-                        - COALESCE((
-                            SELECT SUM(paid_amount) 
-                            FROM orders 
-                            WHERE customer_id = $1 
-                              AND (status IN ('SHIPPING_CMD', 'PACKED', 'SHIPPED', 'COMPLETED') OR dispatched_at IS NOT NULL) 
-                              AND status NOT IN ('CANCELLED', 'RETURNED') 
-                              AND id NOT IN (SELECT order_id FROM debt_transactions WHERE customer_id = $1 AND order_id IS NOT NULL)
-                        ), 0)
+                        - GREATEST(
+                            COALESCE((SELECT SUM(amount) FROM debt_transactions WHERE customer_id = $1 AND transaction_type = 'RECEIVE'), 0),
+                            COALESCE((
+                                SELECT SUM(paid_amount) 
+                                FROM orders 
+                                WHERE customer_id = $1 
+                                  AND (status IN ('SHIPPING_CMD', 'PACKED', 'SHIPPED', 'COMPLETED') OR dispatched_at IS NOT NULL) 
+                                  AND status NOT IN ('CANCELLED', 'RETURNED')
+                            ), 0)
+                        )
                     ) as debt,
                     COALESCE((
                         SELECT SUM(total_amount) 
@@ -398,15 +400,16 @@ router.post('/', async (req, res) => {
                                  AND status NOT IN ('CANCELLED', 'RETURNED')
                            ), 0)
                            + COALESCE((SELECT SUM(amount) FROM debt_transactions WHERE customer_id = $1 AND transaction_type = 'PAY'), 0)
-                           - COALESCE((SELECT SUM(amount) FROM debt_transactions WHERE customer_id = $1 AND transaction_type = 'RECEIVE'), 0)
-                           - COALESCE((
-                               SELECT SUM(paid_amount) 
-                               FROM orders 
-                               WHERE customer_id = $1 
-                                 AND (status IN ('SHIPPING_CMD', 'PACKED', 'SHIPPED', 'COMPLETED') OR dispatched_at IS NOT NULL) 
-                                 AND status NOT IN ('CANCELLED', 'RETURNED') 
-                                 AND id NOT IN (SELECT order_id FROM debt_transactions WHERE customer_id = $1 AND order_id IS NOT NULL)
-                           ), 0)
+                           - GREATEST(
+                               COALESCE((SELECT SUM(amount) FROM debt_transactions WHERE customer_id = $1 AND transaction_type = 'RECEIVE'), 0),
+                               COALESCE((
+                                   SELECT SUM(paid_amount) 
+                                   FROM orders 
+                                   WHERE customer_id = $1 
+                                     AND (status IN ('SHIPPING_CMD', 'PACKED', 'SHIPPED', 'COMPLETED') OR dispatched_at IS NOT NULL) 
+                                     AND status NOT IN ('CANCELLED', 'RETURNED')
+                               ), 0)
+                           )
                        ) as current_debt
                 FROM customers WHERE id = $1
             `, [customer_id]);

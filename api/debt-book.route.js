@@ -25,6 +25,7 @@ async function calculatePartnerBalance(client, customerId) {
           AND status NOT IN ('CANCELLED', 'RETURNED')
     `, [customerId]);
     const totalSales = parseFloat(ordRes.rows[0]?.total_sales || 0);
+    const totalOrderPaid = parseFloat(ordRes.rows[0]?.total_order_paid || 0);
 
     // 2. Tổng giao dịch trực tiếp từ sổ nợ
     const txRes = await client.query(`
@@ -37,19 +38,11 @@ async function calculatePartnerBalance(client, customerId) {
     const totalReceived = parseFloat(txRes.rows[0]?.total_received || 0);
     const totalPaidOut = parseFloat(txRes.rows[0]?.total_paid_out || 0);
 
-    // Đếm các đơn thanh toán tiền mặt/chuyển khoản lúc tạo đơn mà chưa qua debt_transactions:
-    const directOrderPaidRes = await client.query(`
-        SELECT COALESCE(SUM(o.paid_amount), 0) as initial_paid
-        FROM orders o
-        WHERE o.customer_id = $1 
-          AND (o.status IN ('SHIPPING_CMD', 'PACKED', 'SHIPPED', 'COMPLETED') OR o.dispatched_at IS NOT NULL)
-          AND o.status NOT IN ('CANCELLED', 'RETURNED')
-          AND o.id NOT IN (SELECT order_id FROM debt_transactions WHERE order_id IS NOT NULL AND customer_id = $1)
-    `, [customerId]);
-    const initialPaid = parseFloat(directOrderPaidRes.rows[0]?.initial_paid || 0);
+    // Tiền thanh toán ban đầu thực tế của đơn hàng vượt ngoài các khoản đã ghi trong debt_transactions
+    const unlinkedInitialPaid = Math.max(0, totalOrderPaid - totalReceived);
 
     // Dư nợ = Tổng tiền hàng + Tiền chi ra cho khách - Tiền khách đã trả (gồm giao dịch nhận + cọc ban đầu)
-    const netBalance = (totalSales + totalPaidOut) - (totalReceived + initialPaid);
+    const netBalance = (totalSales + totalPaidOut) - (totalReceived + unlinkedInitialPaid);
     return netBalance;
 }
 
@@ -78,30 +71,18 @@ router.get('/summary', async (req, res) => {
                 FROM debt_transactions
                 WHERE customer_id IS NOT NULL
                 GROUP BY customer_id
-            ),
-            partner_unlinked_paid AS (
-                SELECT 
-                    o.customer_id,
-                    COALESCE(SUM(o.paid_amount), 0) as unlinked_paid
-                FROM orders o
-                WHERE (o.status IN ('SHIPPING_CMD', 'PACKED', 'SHIPPED', 'COMPLETED') OR o.dispatched_at IS NOT NULL)
-                  AND o.status NOT IN ('CANCELLED', 'RETURNED') 
-                  AND o.customer_id IS NOT NULL
-                  AND o.id NOT IN (SELECT order_id FROM debt_transactions WHERE order_id IS NOT NULL)
-                GROUP BY o.customer_id
             )
             SELECT 
                 c.id,
                 c.name,
                 c.full_name,
                 COALESCE(po.total_orders, 0) as total_orders,
+                COALESCE(po.total_order_paid, 0) as total_order_paid,
                 COALESCE(ptx.total_received, 0) as total_received,
-                COALESCE(ptx.total_paid_out, 0) as total_paid_out,
-                COALESCE(pup.unlinked_paid, 0) as unlinked_paid
+                COALESCE(ptx.total_paid_out, 0) as total_paid_out
             FROM customers c
             LEFT JOIN partner_orders po ON c.id = po.customer_id
             LEFT JOIN partner_tx ptx ON c.id = ptx.customer_id
-            LEFT JOIN partner_unlinked_paid pup ON c.id = pup.customer_id
             WHERE (COALESCE(po.total_orders, 0) > 0 OR COALESCE(ptx.total_received, 0) > 0 OR COALESCE(ptx.total_paid_out, 0) > 0)
         `;
 
@@ -116,7 +97,8 @@ router.get('/summary', async (req, res) => {
             const orders = parseFloat(r.total_orders || 0);
             const received = parseFloat(r.total_received || 0);
             const paidOut = parseFloat(r.total_paid_out || 0);
-            const unlinked = parseFloat(r.unlinked_paid || 0);
+            const orderPaid = parseFloat(r.total_order_paid || 0);
+            const unlinked = Math.max(0, orderPaid - received);
             
             const net = (orders + paidOut) - (received + unlinked);
             if (net > 0) {
@@ -200,17 +182,6 @@ router.get('/partners', async (req, res) => {
                 WHERE customer_id IS NOT NULL
                 GROUP BY customer_id
             ),
-            partner_unlinked_paid AS (
-                SELECT 
-                    o.customer_id,
-                    COALESCE(SUM(o.paid_amount), 0) as unlinked_paid
-                FROM orders o
-                WHERE (o.status IN ('SHIPPING_CMD', 'PACKED', 'SHIPPED', 'COMPLETED') OR o.dispatched_at IS NOT NULL)
-                  AND o.status NOT IN ('CANCELLED', 'RETURNED') 
-                  AND o.customer_id IS NOT NULL
-                  AND o.id NOT IN (SELECT order_id FROM debt_transactions WHERE order_id IS NOT NULL)
-                GROUP BY o.customer_id
-            ),
             partner_uncompleted AS (
                 SELECT 
                     o.customer_id,
@@ -233,9 +204,9 @@ router.get('/partners', async (req, res) => {
                 c.customer_code,
                 COALESCE(po.total_orders, 0) as total_orders,
                 COALESCE(po.orders_count, 0) as orders_count,
+                COALESCE(po.total_order_paid, 0) as total_order_paid,
                 COALESCE(ptx.total_received, 0) as total_received,
                 COALESCE(ptx.total_paid_out, 0) as total_paid_out,
-                COALESCE(pup.unlinked_paid, 0) as unlinked_paid,
                 COALESCE(punc.uncompleted_count, 0) as uncompleted_count,
                 COALESCE(punc.uncompleted_total, 0) as uncompleted_total,
                 COALESCE(punc.uncompleted_remaining, 0) as uncompleted_remaining,
@@ -245,7 +216,6 @@ router.get('/partners', async (req, res) => {
             FROM customers c
             LEFT JOIN partner_orders po ON c.id = po.customer_id
             LEFT JOIN partner_tx ptx ON c.id = ptx.customer_id
-            LEFT JOIN partner_unlinked_paid pup ON c.id = pup.customer_id
             LEFT JOIN partner_uncompleted punc ON c.id = punc.customer_id
             ORDER BY c.id DESC
         `;
@@ -256,7 +226,8 @@ router.get('/partners', async (req, res) => {
             const orders = parseFloat(r.total_orders || 0);
             const received = parseFloat(r.total_received || 0);
             const paidOut = parseFloat(r.total_paid_out || 0);
-            const unlinked = parseFloat(r.unlinked_paid || 0);
+            const orderPaid = parseFloat(r.total_order_paid || 0);
+            const unlinked = Math.max(0, orderPaid - received);
 
             const net = (orders + paidOut) - (received + unlinked);
             const roundedNet = Math.round(net);
@@ -380,7 +351,18 @@ router.get('/partner/:id', async (req, res) => {
 
         // 4. Kết hợp và tính toán Running Balance (Dòng thời gian giao dịch)
         const timelineEvents = [];
-        const txOrderIds = new Set(txRes.rows.map(t => t.order_id).filter(Boolean));
+
+        // Tổng tiền đã nhận qua các phiếu thu debt_transactions
+        const totalReceived = txRes.rows
+            .filter(t => t.transaction_type === 'RECEIVE')
+            .reduce((sum, t) => sum + parseFloat(t.amount || 0), 0);
+
+        // Tổng tiền đã thanh toán trực tiếp trên các đơn hàng
+        const totalOrderPaid = ordersRes.rows
+            .reduce((sum, o) => sum + parseFloat(o.paid_amount || 0), 0);
+
+        // Quỹ thanh toán ban đầu thực tế (vượt ngoài các phiếu thu debt_transactions để tránh nhân đôi thanh toán)
+        let unlinkedInitialPool = Math.max(0, totalOrderPaid - totalReceived);
 
         ordersRes.rows.forEach(o => {
             const ordTotal = parseFloat(o.total_amount || 0);
@@ -397,21 +379,25 @@ router.get('/partner/:id', async (req, res) => {
                 is_order: true
             });
 
-            // Nếu đơn này có thanh toán ban đầu mà không qua debt_transactions
-            const paid = parseFloat(o.paid_amount || 0);
-            if (paid > 0 && !txOrderIds.has(o.id)) {
-                timelineEvents.push({
-                    type: 'RECEIVE',
-                    type_label: 'Tôi đã nhận',
-                    code: 'TT-' + o.order_code,
-                    order_id: o.id,
-                    order_code: o.order_code,
-                    amount: paid,
-                    change: -paid, // Giảm nợ khách
-                    notes: `Thanh toán cho đơn ${o.order_code}`,
-                    created_at: new Date(new Date(o.created_at).getTime() + 1000).toISOString(),
-                    is_initial_paid: true
-                });
+            // Nếu đơn này có thanh toán ban đầu chưa được phản ánh qua các phiếu thu debt_transactions
+            const ordPaid = parseFloat(o.paid_amount || 0);
+            if (ordPaid > 0 && unlinkedInitialPool > 0) {
+                const initialPaidForThisOrder = Math.min(ordPaid, unlinkedInitialPool);
+                if (initialPaidForThisOrder > 0) {
+                    timelineEvents.push({
+                        type: 'RECEIVE',
+                        type_label: 'Tôi đã nhận',
+                        code: 'TT-' + o.order_code,
+                        order_id: o.id,
+                        order_code: o.order_code,
+                        amount: initialPaidForThisOrder,
+                        change: -initialPaidForThisOrder, // Giảm nợ khách
+                        notes: `Thanh toán cho đơn ${o.order_code}`,
+                        created_at: new Date(new Date(o.created_at).getTime() + 1000).toISOString(),
+                        is_initial_paid: true
+                    });
+                    unlinkedInitialPool -= initialPaidForThisOrder;
+                }
             }
         });
 
