@@ -213,59 +213,105 @@
             <span class="text-xs font-bold text-slate-400">Balance Sheet Dynamics</span>
         </div>
 
-        <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6">
-            <!-- 🌟 1. VỐN CHỦ SỞ HỮU (EQUITY) -->
-            <div class="lg:col-span-6 bg-gradient-to-br from-emerald-900 via-teal-900 to-slate-900 rounded-3xl p-5 sm:p-6 text-white shadow-md relative overflow-hidden border border-emerald-700/50 flex flex-col justify-between">
-                <i class="fas fa-crown absolute -right-4 -bottom-4 text-9xl text-white/5 pointer-events-none"></i>
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-6">
+            <!-- 📋 1. TÀI SẢN & KHOẢN PHẢI THU (ASSETS & RECEIVABLES) -->
+            <div class="bg-gradient-to-br from-slate-900 via-sky-950 to-slate-900 rounded-3xl p-5 sm:p-6 text-white shadow-md relative overflow-hidden border border-sky-600/40 flex flex-col justify-between">
+                <i class="fas fa-layer-group absolute -right-4 -bottom-4 text-9xl text-white/5 pointer-events-none"></i>
                 
                 <div>
                     <div class="flex items-start justify-between gap-3 mb-3">
                         <div class="flex items-center gap-2.5">
-                            <span class="w-9 h-9 rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center text-base border border-emerald-400/30">
-                                🌟
+                            <span class="w-9 h-9 rounded-xl bg-sky-500/20 text-sky-400 flex items-center justify-center text-base border border-sky-400/30">
+                                📋
                             </span>
                             <div>
-                                <h4 class="text-base sm:text-lg font-black text-white">1. Vốn Chủ Sở Hữu (Equity)</h4>
-                                <span class="text-[10px] font-black text-emerald-300 uppercase tracking-wider bg-emerald-950/90 px-2 py-0.5 rounded border border-emerald-500/30">Nguồn vốn an toàn nhất - 0% Lãi Vay</span>
+                                <h4 class="text-base sm:text-lg font-black text-white">1. Tài Sản & Phải Thu (Assets)</h4>
+                                <span class="text-[10px] font-black text-sky-300 uppercase tracking-wider bg-sky-950/90 px-2 py-0.5 rounded border border-sky-500/30">Nơi tiền & vốn lưu động đang nằm</span>
                             </div>
                         </div>
-                        <span id="equity-ratio-badge" class="text-xs font-black px-2.5 py-1 rounded-xl bg-emerald-500 text-slate-950 shadow-xs">
-                            --% Tổng Tài Sản
+                        <span id="asset-ratio-badge" class="text-xs font-black px-2.5 py-1 rounded-xl bg-sky-500 text-slate-950 shadow-xs">
+                            100% Tổng Tài Sản
                         </span>
                     </div>
 
-                    <p class="text-xs text-emerald-100/90 leading-relaxed mb-4">
-                        Đây là nguồn vốn an toàn nhất vì doanh nghiệp <b>không phải trả lãi</b> và <b>không bị áp lực đòi nợ</b> từ bất kỳ bên nào.
+                    <p class="text-xs text-sky-100/90 leading-relaxed mb-4">
+                        Toàn bộ tài sản doanh nghiệp đang nắm giữ gồm tiền mặt, hàng trong kho và <b>tiền hàng khách đang nợ</b>.
                     </p>
 
-                    <!-- Danh sách 2 thành tố vốn chủ -->
-                    <div class="space-y-2.5 bg-slate-950/40 p-4 rounded-2xl border border-emerald-500/20 text-xs">
-                        <div class="flex justify-between items-center pb-2 border-b border-white/10">
-                            <div>
-                                <p class="font-black text-emerald-300">Vốn Góp Ban Đầu (Vốn Điều Lệ)</p>
-                                <p class="text-[11px] text-slate-400">Tiền túi của bạn hoặc các cổ đông cùng góp vào mở công ty.</p>
+                    <!-- Danh sách 4 thành tố Tài sản -->
+                    <div class="space-y-2.5 bg-slate-950/40 p-4 rounded-2xl border border-sky-500/20 text-xs">
+                        <!-- Khoản phải thu khách hàng -->
+                        <div class="pb-2.5 border-b border-white/10">
+                            <div class="flex justify-between items-start">
+                                <div>
+                                    <p class="font-black text-sky-300 flex items-center gap-1.5">
+                                        Khoản Phải Thu Của Khách Hàng (TK 131)
+                                        <span class="text-[9px] bg-sky-400/20 text-sky-300 font-bold px-1.5 py-0.5 rounded">Sổ Nợ Live</span>
+                                    </p>
+                                    <p class="text-[11px] text-slate-400 mt-0.5">
+                                        <span id="val-debtor-count" class="text-white font-bold">0</span> khách hàng nợ tiền hàng • <span id="val-receivable-ratio" class="text-sky-300 font-bold">0%</span> tài sản
+                                    </p>
+                                </div>
+                                <span id="val-receivable" class="font-black text-base text-sky-300 font-mono">0 đ</span>
                             </div>
-                            <span id="val-initial-equity" class="font-black text-base text-white font-mono">0 đ</span>
+                            <div class="mt-1.5 flex items-center justify-between">
+                                <span class="text-[10px] text-slate-400">Đơn hàng đã xuất kho / giao hàng</span>
+                                <a href="#debt-book" class="inline-flex items-center gap-1 text-[11px] font-bold text-sky-300 hover:text-white transition bg-sky-900/50 hover:bg-sky-800/60 px-2 py-0.5 rounded-lg border border-sky-500/30">
+                                    <i class="fas fa-book-open text-[10px]"></i> Xem Sổ Nợ Khách
+                                </a>
+                            </div>
                         </div>
 
+                        <!-- Hàng tồn kho -->
+                        <div class="pb-2.5 border-b border-white/10">
+                            <div class="flex justify-between items-start">
+                                <div>
+                                    <p class="font-black text-amber-300 flex items-center gap-1.5">
+                                        Giá Trị Hàng Tồn Kho (TK 156)
+                                        <span class="text-[9px] bg-amber-400/20 text-amber-300 font-bold px-1.5 py-0.5 rounded">WMS Live</span>
+                                    </p>
+                                    <p class="text-[11px] text-slate-400 mt-0.5">
+                                        <span id="val-inventory-qty" class="text-white font-bold">0</span> thiết bị • <span id="val-total-products" class="text-white font-bold">0</span> SKU • <span id="val-inventory-ratio" class="text-amber-300 font-bold">0%</span> tài sản
+                                    </p>
+                                </div>
+                                <span id="val-inventory" class="font-black text-base text-amber-300 font-mono">0 đ</span>
+                            </div>
+                            <div class="mt-1.5 flex items-center justify-between">
+                                <span class="text-[10px] text-slate-400">Kho Biên Hòa, Thủ Đức, Bình Dương</span>
+                                <a href="#inventory-dash" class="inline-flex items-center gap-1 text-[11px] font-bold text-amber-300 hover:text-white transition bg-amber-900/50 hover:bg-amber-800/60 px-2 py-0.5 rounded-lg border border-amber-500/30">
+                                    <i class="fas fa-warehouse text-[10px]"></i> Quản Trị Kho
+                                </a>
+                            </div>
+                        </div>
+
+                        <!-- Tiền mặt & Số dư quỹ -->
+                        <div class="flex justify-between items-center pb-2 border-b border-white/10">
+                            <div>
+                                <p class="font-black text-emerald-300">Tiền Mặt & Số Dư Quỹ Khả Dụng</p>
+                                <p class="text-[11px] text-slate-400">Dòng tiền thanh khoản sẵn sàng chi trả • <span id="val-cash-ratio" class="text-emerald-300 font-bold">0%</span> tài sản</p>
+                            </div>
+                            <span id="val-cash" class="font-black text-base text-emerald-300 font-mono">0 đ</span>
+                        </div>
+
+                        <!-- Tài sản cố định -->
                         <div class="flex justify-between items-center pt-1">
                             <div>
-                                <p class="font-black text-teal-300">Lợi Nhuận Giữ Lại Tích Lũy</p>
-                                <p class="text-[11px] text-slate-400">Tiền lãi thu được giữ lại tái đầu tư mở rộng kho hàng.</p>
+                                <p class="font-black text-slate-300">Tài Sản Cố Định (Showroom, Kho, Xe)</p>
+                                <p class="text-[11px] text-slate-400">Trang thiết bị văn phòng, cơ sở vật chất lâu dài.</p>
                             </div>
-                            <span id="val-retained-earnings" class="font-black text-base text-emerald-400 font-mono">0 đ</span>
+                            <span id="val-fixed-assets" class="font-black text-base text-slate-300 font-mono">0 đ</span>
                         </div>
                     </div>
                 </div>
 
                 <div class="mt-4 pt-3 border-t border-white/10 flex justify-between items-center">
-                    <span class="text-xs font-bold text-slate-300 uppercase tracking-wider">Tổng Vốn Chủ Sở Hữu:</span>
-                    <span id="val-total-equity" class="text-xl sm:text-2xl font-black text-emerald-300 font-mono">0 đ</span>
+                    <span class="text-xs font-bold text-slate-300 uppercase tracking-wider">Tổng Tài Sản:</span>
+                    <span id="val-total-assets" class="text-xl sm:text-2xl font-black text-sky-300 font-mono">0 đ</span>
                 </div>
             </div>
 
             <!-- 💳 2. NỢ PHẢI TRẢ (LIABILITIES) -->
-            <div class="lg:col-span-6 bg-gradient-to-br from-slate-900 via-indigo-950 to-slate-900 rounded-3xl p-5 sm:p-6 text-white shadow-md relative overflow-hidden border border-indigo-700/50 flex flex-col justify-between">
+            <div class="bg-gradient-to-br from-slate-900 via-indigo-950 to-slate-900 rounded-3xl p-5 sm:p-6 text-white shadow-md relative overflow-hidden border border-indigo-700/50 flex flex-col justify-between">
                 <i class="fas fa-credit-card absolute -right-4 -bottom-4 text-9xl text-white/5 pointer-events-none"></i>
                 
                 <div>
@@ -285,28 +331,38 @@
                     </div>
 
                     <p class="text-xs text-indigo-100/90 leading-relaxed mb-4">
-                        Doanh nghiệp thương mại Solar tận dụng rất mạnh nguồn vốn này để mở rộng quy mô kinh doanh vượt mức vốn tự có.
+                        Doanh nghiệp thương mại Solar tận dụng nguồn nợ NCC và ngân hàng để mở rộng kinh doanh vượt vốn tự có.
                     </p>
 
                     <!-- Danh sách 3 nguồn nợ phải trả -->
                     <div class="space-y-2.5 bg-slate-950/40 p-4 rounded-2xl border border-indigo-500/20 text-xs">
                         <!-- Chiếm dụng NCC -->
-                        <div class="flex justify-between items-center pb-2 border-b border-white/10">
-                            <div>
-                                <p class="font-black text-amber-300 flex items-center gap-1.5">
-                                    Vốn Chiếm Dụng Từ Nhà Cung Cấp
-                                    <span class="text-[9px] bg-amber-400/20 text-amber-300 font-bold px-1.5 py-0.5 rounded">Nguồn béo bở 0% Lãi</span>
-                                </p>
-                                <p class="text-[11px] text-slate-400">Nhập hàng trước, trả sau 30-60 ngày. Bán thu tiền rồi mới trả nợ.</p>
+                        <div class="pb-2.5 border-b border-white/10">
+                            <div class="flex justify-between items-start">
+                                <div>
+                                    <p class="font-black text-amber-300 flex items-center gap-1.5">
+                                        Vốn Chiếm Dụng Nhà Cung Cấp (TK 331)
+                                        <span class="text-[9px] bg-amber-400/20 text-amber-300 font-bold px-1.5 py-0.5 rounded">0% Lãi Suất</span>
+                                    </p>
+                                    <p class="text-[11px] text-slate-400 mt-0.5">
+                                        Nợ <span id="val-supplier-count" class="text-white font-bold">0</span> NCC • Solar E, Cergy, Tín Trung, Việt Hào...
+                                    </p>
+                                </div>
+                                <span id="val-supplier-payable" class="font-black text-base text-amber-300 font-mono">0 đ</span>
                             </div>
-                            <span id="val-supplier-payable" class="font-black text-base text-amber-400 font-mono">0 đ</span>
+                            <div class="mt-1.5 flex items-center justify-between">
+                                <span class="text-[10px] text-slate-400">Đơn hàng nhập PO & thanh toán thực tế</span>
+                                <a href="#accounting-payments" class="inline-flex items-center gap-1 text-[11px] font-bold text-amber-300 hover:text-white transition bg-amber-900/50 hover:bg-amber-800/60 px-2 py-0.5 rounded-lg border border-amber-500/30">
+                                    <i class="fas fa-file-invoice-dollar text-[10px]"></i> Xem Công Nợ NCC
+                                </a>
+                            </div>
                         </div>
 
                         <!-- Vay ngân hàng -->
                         <div class="flex justify-between items-center pb-2 border-b border-white/10">
                             <div>
                                 <p class="font-black text-indigo-300">Vay Vốn Ngân Hàng & Tín Dụng</p>
-                                <p class="text-[11px] text-slate-400">Vay ngắn hạn nhập hàng mùa vụ + Vay dài hạn mở kho, showroom.</p>
+                                <p class="text-[11px] text-slate-400">Ngắn hạn (<span id="val-bank-short">0 đ</span>) + Dài hạn (<span id="val-bank-long">0 đ</span>).</p>
                             </div>
                             <span id="val-bank-debt" class="font-black text-base text-indigo-300 font-mono">0 đ</span>
                         </div>
@@ -315,7 +371,7 @@
                         <div class="flex justify-between items-center pt-1">
                             <div>
                                 <p class="font-black text-cyan-300">Khách Hàng Trả Tiền Trước / Cọc</p>
-                                <p class="text-[11px] text-slate-400">Khách đặt cọc 100% giữ hàng, dùng tiền này mua hàng giao cho họ.</p>
+                                <p class="text-[11px] text-slate-400">Khách đặt cọc trước khi nhận hàng xuất kho.</p>
                             </div>
                             <span id="val-customer-prepay" class="font-black text-base text-cyan-300 font-mono">0 đ</span>
                         </div>
@@ -325,6 +381,64 @@
                 <div class="mt-4 pt-3 border-t border-white/10 flex justify-between items-center">
                     <span class="text-xs font-bold text-slate-300 uppercase tracking-wider">Tổng Nợ Phải Trả:</span>
                     <span id="val-total-liabilities" class="text-xl sm:text-2xl font-black text-indigo-300 font-mono">0 đ</span>
+                </div>
+            </div>
+
+            <!-- 🌟 3. VỐN CHỦ SỞ HỮU (EQUITY) -->
+            <div class="bg-gradient-to-br from-emerald-950 via-teal-950 to-slate-900 rounded-3xl p-5 sm:p-6 text-white shadow-md relative overflow-hidden border border-emerald-700/50 flex flex-col justify-between">
+                <i class="fas fa-crown absolute -right-4 -bottom-4 text-9xl text-white/5 pointer-events-none"></i>
+                
+                <div>
+                    <div class="flex items-start justify-between gap-3 mb-3">
+                        <div class="flex items-center gap-2.5">
+                            <span class="w-9 h-9 rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center text-base border border-emerald-400/30">
+                                🌟
+                            </span>
+                            <div>
+                                <h4 class="text-base sm:text-lg font-black text-white">3. Vốn Chủ Sở Hữu (Equity)</h4>
+                                <span class="text-[10px] font-black text-emerald-300 uppercase tracking-wider bg-emerald-950/90 px-2 py-0.5 rounded border border-emerald-500/30">Nguồn vốn an toàn nhất - 0% Lãi Vay</span>
+                            </div>
+                        </div>
+                        <span id="equity-ratio-badge" class="text-xs font-black px-2.5 py-1 rounded-xl bg-emerald-500 text-slate-950 shadow-xs">
+                            --% Tổng Tài Sản
+                        </span>
+                    </div>
+
+                    <p class="text-xs text-emerald-100/90 leading-relaxed mb-4">
+                        Nguồn vốn tự có an toàn nhất vì doanh nghiệp <b>không phải trả lãi</b> và <b>không bị áp lực đòi nợ</b>.
+                    </p>
+
+                    <!-- Danh sách 3 thành tố vốn chủ -->
+                    <div class="space-y-2.5 bg-slate-950/40 p-4 rounded-2xl border border-emerald-500/20 text-xs">
+                        <div class="flex justify-between items-center pb-2 border-b border-white/10">
+                            <div>
+                                <p class="font-black text-emerald-300">Vốn Góp Ban Đầu (Vốn Điều Lệ)</p>
+                                <p class="text-[11px] text-slate-400">Tiền túi các cổ đông sáng lập góp mở công ty.</p>
+                            </div>
+                            <span id="val-initial-equity" class="font-black text-base text-white font-mono">0 đ</span>
+                        </div>
+
+                        <div class="flex justify-between items-center pb-2 border-b border-white/10">
+                            <div>
+                                <p class="font-black text-teal-300">Lợi Nhuận Giữ Lại Tích Lũy</p>
+                                <p class="text-[11px] text-slate-400">Tiền lãi tích lũy tái đầu tư mở rộng kinh doanh.</p>
+                            </div>
+                            <span id="val-retained-earnings" class="font-black text-base text-emerald-400 font-mono">0 đ</span>
+                        </div>
+
+                        <div class="flex justify-between items-center pt-1">
+                            <div>
+                                <p class="font-black text-purple-300">Tỷ Suất Sinh Lời Vốn Chủ (ROE)</p>
+                                <p class="text-[11px] text-slate-400">1 đồng vốn bỏ ra đem về bao nhiêu % lợi nhuận.</p>
+                            </div>
+                            <span id="val-equity-roe" class="font-black text-base text-purple-300 font-mono">0.0%</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="mt-4 pt-3 border-t border-white/10 flex justify-between items-center">
+                    <span class="text-xs font-bold text-slate-300 uppercase tracking-wider">Tổng Vốn Chủ Sở Hữu:</span>
+                    <span id="val-total-equity" class="text-xl sm:text-2xl font-black text-emerald-300 font-mono">0 đ</span>
                 </div>
             </div>
         </div>
@@ -641,13 +755,21 @@
                     <canvas id="capitalDoughnutChart"></canvas>
                 </div>
                 <div class="grid grid-cols-2 gap-2 mt-4 text-xs pt-3 border-t border-slate-100">
-                    <div class="flex items-center gap-2">
+                    <div class="flex items-center gap-1.5">
                         <span class="w-3 h-3 rounded-full bg-emerald-500 shrink-0"></span>
                         <span class="text-slate-600 truncate">Vốn Chủ Sở Hữu</span>
                     </div>
-                    <div class="flex items-center gap-2">
+                    <div class="flex items-center gap-1.5">
+                        <span class="w-3 h-3 rounded-full bg-amber-500 shrink-0"></span>
+                        <span class="text-slate-600 truncate">Nợ NCC (0% Lãi)</span>
+                    </div>
+                    <div class="flex items-center gap-1.5">
                         <span class="w-3 h-3 rounded-full bg-indigo-500 shrink-0"></span>
-                        <span class="text-slate-600 truncate">Nợ Phải Trả</span>
+                        <span class="text-slate-600 truncate">Vay Ngân Hàng</span>
+                    </div>
+                    <div class="flex items-center gap-1.5">
+                        <span class="w-3 h-3 rounded-full bg-cyan-500 shrink-0"></span>
+                        <span class="text-slate-600 truncate">Khách Cọc Trước</span>
                     </div>
                 </div>
             </div>
@@ -732,6 +854,34 @@
                         <div>
                             <label class="block font-bold text-slate-600 mb-1">Thuế suất TNDN (%)</label>
                             <input type="number" id="cfg-tax-rate" class="w-full border border-slate-300 rounded-xl p-2.5 font-bold font-mono text-slate-800 bg-white" placeholder="20">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Group 4: Đồng bộ Công nợ & Vốn chiếm dụng (Liên kết Live CSDL) -->
+                <div class="bg-amber-50/60 p-4 rounded-2xl border border-amber-200/80 space-y-3">
+                    <div class="flex items-center justify-between">
+                        <h4 class="font-black text-amber-900 uppercase tracking-wider flex items-center gap-1.5">
+                            🤝 4. Đồng Bộ Công Nợ Khách Hàng & Nhà Cung Cấp
+                        </h4>
+                        <span class="text-[10px] font-bold text-amber-700 bg-amber-100 px-2 py-0.5 rounded-full border border-amber-300">Tự động liên kết CSDL</span>
+                    </div>
+                    <p class="text-[11px] text-amber-800/80">Để trống để hệ thống tự động tính toán Live từ Sổ Nợ (các đơn xuất kho) và Đơn hàng nhập NCC (PO). Nhập số tiền nếu muốn ghi đè thủ công.</p>
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        <div>
+                            <label class="block font-bold text-slate-700 mb-1">Khoản phải thu Khách Hàng (VNĐ)</label>
+                            <input type="text" id="cfg-customer-receivable" oninput="window.modHealth.formatMoneyInput(this)" class="w-full border border-slate-300 rounded-xl p-2.5 font-bold font-mono text-slate-800 bg-white" placeholder="Tự động từ Sổ Nợ">
+                            <span class="text-[10px] text-slate-400 mt-0.5 block">Mặc định: Lấy từ Sổ Nợ KH</span>
+                        </div>
+                        <div>
+                            <label class="block font-bold text-slate-700 mb-1">Nợ phải trả Nhà Cung Cấp (VNĐ)</label>
+                            <input type="text" id="cfg-supplier-payable" oninput="window.modHealth.formatMoneyInput(this)" class="w-full border border-slate-300 rounded-xl p-2.5 font-bold font-mono text-slate-800 bg-white" placeholder="Tự động từ Đơn PO">
+                            <span class="text-[10px] text-slate-400 mt-0.5 block">Mặc định: Lấy từ Công Nợ NCC</span>
+                        </div>
+                        <div>
+                            <label class="block font-bold text-slate-700 mb-1">Khách trả trước / Cọc (VNĐ)</label>
+                            <input type="text" id="cfg-customer-prepay" oninput="window.modHealth.formatMoneyInput(this)" class="w-full border border-slate-300 rounded-xl p-2.5 font-bold font-mono text-slate-800 bg-white" placeholder="Tự động cọc giữ hàng">
+                            <span class="text-[10px] text-slate-400 mt-0.5 block">Mặc định: Tiền cọc trước</span>
                         </div>
                     </div>
                 </div>
@@ -844,20 +994,50 @@ window.modHealth = {
             adviceContainer.innerHTML = adviceHtml || '<p class="text-slate-400">Không có cảnh báo rủi ro đặc biệt nào.</p>';
         }
 
-        // 2. Render PHẦN I: Cơ Cấu Vốn & Nợ
+        // 2. Render PHẦN I: Cơ Cấu Tài Sản, Nợ & Vốn Chủ Sở Hữu
         const cap = data.capitalStructure;
         const setVal = (id, text) => { const el = document.getElementById(id); if (el) el.innerText = text; };
         
-        setVal('val-initial-equity', fmt(cap.equity.initial_equity));
-        setVal('val-retained-earnings', fmt(cap.equity.retained_earnings));
-        setVal('val-total-equity', fmt(cap.equity.total_equity));
-        setVal('equity-ratio-badge', `${fmtNum(cap.equity.equity_ratio, 1)}% Tổng Tài Sản`);
+        // Card 1: Tài sản & Phải thu
+        if (cap.assets) {
+            setVal('val-receivable', fmt(cap.assets.receivable));
+            setVal('val-debtor-count', cap.assets.debtor_count || 0);
+            setVal('val-receivable-ratio', `${fmtNum(cap.assets.receivable_ratio, 1)}%`);
 
-        setVal('val-supplier-payable', fmt(cap.liabilities.supplier_payable));
-        setVal('val-bank-debt', fmt(cap.liabilities.total_bank_debt));
-        setVal('val-customer-prepay', fmt(cap.liabilities.customer_prepayments));
-        setVal('val-total-liabilities', fmt(cap.liabilities.total_liabilities));
-        setVal('liab-ratio-badge', `${fmtNum(cap.liabilities.liabilities_ratio, 1)}% Tổng Tài Sản`);
+            setVal('val-inventory', fmt(cap.assets.inventory));
+            setVal('val-inventory-qty', new Intl.NumberFormat('vi-VN').format(cap.assets.inventory_qty || 0));
+            setVal('val-total-products', cap.assets.total_products || 0);
+            setVal('val-inventory-ratio', `${fmtNum(cap.assets.inventory_ratio, 1)}%`);
+
+            setVal('val-cash', fmt(cap.assets.cash));
+            setVal('val-cash-ratio', `${fmtNum(cap.assets.cash_ratio, 1)}%`);
+
+            setVal('val-fixed-assets', fmt(cap.assets.fixed_assets));
+            setVal('val-total-assets', fmt(cap.assets.total_assets));
+        }
+
+        // Card 2: Nợ phải trả
+        if (cap.liabilities) {
+            setVal('val-supplier-payable', fmt(cap.liabilities.supplier_payable));
+            setVal('val-supplier-count', cap.liabilities.suppliers_in_debt_count || 0);
+
+            setVal('val-bank-debt', fmt(cap.liabilities.total_bank_debt));
+            setVal('val-bank-short', fmt(cap.liabilities.bank_debt_short));
+            setVal('val-bank-long', fmt(cap.liabilities.bank_debt_long));
+
+            setVal('val-customer-prepay', fmt(cap.liabilities.customer_prepayments));
+            setVal('val-total-liabilities', fmt(cap.liabilities.total_liabilities));
+            setVal('liab-ratio-badge', `${fmtNum(cap.liabilities.liabilities_ratio, 1)}% Tổng Tài Sản`);
+        }
+
+        // Card 3: Vốn chủ sở hữu
+        if (cap.equity) {
+            setVal('val-initial-equity', fmt(cap.equity.initial_equity));
+            setVal('val-retained-earnings', fmt(cap.equity.retained_earnings));
+            setVal('val-total-equity', fmt(cap.equity.total_equity));
+            setVal('val-equity-roe', `${fmtNum(data.indicators?.profitability?.roe || cap.equity.roe, 1)}%`);
+            setVal('equity-ratio-badge', `${fmtNum(cap.equity.equity_ratio, 1)}% Tổng Tài Sản`);
+        }
 
         // 3. Render PHẦN II: 4 Nhóm Chỉ Số
         const ind = data.indicators;
@@ -1008,7 +1188,7 @@ window.modHealth = {
                 });
             }
 
-            // 2. Doughnut Chart cho Nguồn Vốn
+            // 2. Doughnut Chart cho Nguồn Vốn (4 Thành Tố)
             const ctxCap = document.getElementById('capitalDoughnutChart');
             if (ctxCap) {
                 if (window.modHealth.capitalChart) {
@@ -1017,14 +1197,25 @@ window.modHealth = {
                 }
                 
                 const cap = data.capitalStructure;
+                const equityVal = cap.equity?.total_equity || 0;
+                const supVal = cap.liabilities?.supplier_payable || 0;
+                const bankVal = cap.liabilities?.total_bank_debt || 0;
+                const prepayVal = cap.liabilities?.customer_prepayments || 0;
+                const totalFunding = equityVal + supVal + bankVal + prepayVal;
+
                 window.modHealth.capitalChart = new Chart(ctxCap, {
                     type: 'doughnut',
                     data: {
-                        labels: ['Vốn Chủ Sở Hữu (Equity)', 'Nợ Phải Trả (Liabilities)'],
+                        labels: [
+                            'Vốn Chủ Sở Hữu', 
+                            'Nợ Chiếm Dụng NCC (0% Lãi)', 
+                            'Vay Ngân Hàng', 
+                            'Khách Cọc Trước'
+                        ],
                         datasets: [{
-                            data: [cap.equity.total_equity, cap.liabilities.total_liabilities],
-                            backgroundColor: ['#10b981', '#6366f1'],
-                            hoverOffset: 4,
+                            data: [equityVal, supVal, bankVal, prepayVal],
+                            backgroundColor: ['#10b981', '#f59e0b', '#6366f1', '#06b6d4'],
+                            hoverOffset: 6,
                             borderWidth: 0
                         }]
                     },
@@ -1037,14 +1228,13 @@ window.modHealth = {
                                 callbacks: {
                                     label: function(context) {
                                         const val = context.raw;
-                                        const total = cap.equity.total_equity + cap.liabilities.total_liabilities;
-                                        const pct = total > 0 ? ((val / total) * 100).toFixed(1) : 0;
-                                        return `${new Intl.NumberFormat('vi-VN').format(val)} đ (${pct}%)`;
+                                        const pct = totalFunding > 0 ? ((val / totalFunding) * 100).toFixed(1) : 0;
+                                        return `${context.label}: ${new Intl.NumberFormat('vi-VN').format(val)} đ (${pct}%)`;
                                     }
                                 }
                             }
                         },
-                        cutout: '70%'
+                        cutout: '68%'
                     }
                 });
             }
@@ -1157,6 +1347,22 @@ window.modHealth = {
             setInp('cfg-monthly-opex', fmt(cfg.monthly_opex));
             setInp('cfg-fixed-assets', fmt(cfg.fixed_assets));
             setInp('cfg-tax-rate', cfg.tax_rate || 20);
+
+            // Group 4: Nợ phải thu & Nợ NCC
+            const setInpOrAuto = (id, overrideVal, autoVal) => {
+                const el = document.getElementById(id);
+                if (el) {
+                    if (overrideVal && !isNaN(parseFloat(overrideVal)) && parseFloat(overrideVal) > 0) {
+                        el.value = fmt(parseFloat(overrideVal));
+                    } else {
+                        el.value = '';
+                        el.placeholder = autoVal ? ('Tự động: ' + fmt(autoVal)) : 'Tự động tính từ CSDL';
+                    }
+                }
+            };
+            setInpOrAuto('cfg-customer-receivable', cfg.customer_receivable_override, cfg.auto_customer_receivable);
+            setInpOrAuto('cfg-supplier-payable', cfg.supplier_payable_override, cfg.auto_supplier_payable);
+            setInpOrAuto('cfg-customer-prepay', cfg.customer_prepayment_override, cfg.auto_customer_prepayment);
         }
         const modal = document.getElementById('health-config-modal');
         if (modal) {
@@ -1191,6 +1397,13 @@ window.modHealth = {
             btn.disabled = true;
         }
 
+        const getOverrideVal = (id) => {
+            const el = document.getElementById(id);
+            if (!el || !el.value.trim()) return '';
+            const n = window.modHealth.parseMoneyInput(id);
+            return n > 0 ? String(n) : '';
+        };
+
         const payload = {
             initial_equity: window.modHealth.parseMoneyInput('cfg-initial-equity'),
             retained_earnings_accumulated: window.modHealth.parseMoneyInput('cfg-retained-earnings'),
@@ -1199,7 +1412,10 @@ window.modHealth = {
             bank_interest_rate: parseFloat(document.getElementById('cfg-interest-rate')?.value) || 8.5,
             monthly_opex: window.modHealth.parseMoneyInput('cfg-monthly-opex'),
             fixed_assets: window.modHealth.parseMoneyInput('cfg-fixed-assets'),
-            tax_rate: parseFloat(document.getElementById('cfg-tax-rate')?.value) || 20
+            tax_rate: parseFloat(document.getElementById('cfg-tax-rate')?.value) || 20,
+            customer_receivable_override: getOverrideVal('cfg-customer-receivable'),
+            supplier_payable_override: getOverrideVal('cfg-supplier-payable'),
+            customer_prepayment_override: getOverrideVal('cfg-customer-prepay')
         };
 
         try {

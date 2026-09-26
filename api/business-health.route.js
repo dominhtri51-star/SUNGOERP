@@ -24,7 +24,8 @@ const initConfigTable = async () => {
             ['fixed_assets', '800000000', 'Tài sản cố định (nhà xưởng, xe bán tải, trang thiết bị văn phòng)'],
             ['tax_rate', '20', 'Thuế suất thuế TNDN (%)'],
             ['supplier_payable_override', '', 'Ghi đè nợ NCC thủ công (nếu trống sẽ lấy tự động)'],
-            ['customer_prepayment_override', '', 'Ghi đè tiền khách trả trước thủ công (nếu trống sẽ lấy tự động)']
+            ['customer_prepayment_override', '', 'Ghi đè tiền khách trả trước thủ công (nếu trống sẽ lấy tự động)'],
+            ['customer_receivable_override', '', 'Ghi đè nợ phải thu KH thủ công (nếu trống sẽ lấy tự động từ Sổ Nợ)']
         ];
 
         for (const [k, v, desc] of defaultConfigs) {
@@ -52,7 +53,8 @@ async function getConfigs() {
         fixed_assets: 800000000,
         tax_rate: 20,
         supplier_payable_override: '',
-        customer_prepayment_override: ''
+        customer_prepayment_override: '',
+        customer_receivable_override: ''
     };
 
     try {
@@ -195,18 +197,77 @@ router.get('/summary', async (req, res) => {
             console.error("Lỗi query tồn kho:", e.message);
         }
 
-        // 3. LẤY KHOẢN PHẢI THU (KHÁCH HÀNG NỢ)
+        // 3. LẤY KHOẢN PHẢI THU (KHÁCH HÀNG NỢ - TK 131)
         let totalReceivable = 0;
+        let debtorCount = 0;
+        let customerDeposits = 0;
+        let creditorCount = 0;
+
         try {
-            const custDebtRes = await pool.query("SELECT COALESCE(SUM(current_debt), 0) as total_debt FROM customers WHERE current_debt > 0");
-            totalReceivable = parseFloat(custDebtRes.rows[0].total_debt) || 0;
+            // Đồng bộ chuẩn trực tiếp với Sổ Nợ (Debt Book - /api/debt-book/summary)
+            // Chỉ ghi nhận công nợ với các đơn hàng đã có lệnh xuất kho / đang giao / hoàn tất
+            const custDebtQuery = `
+                WITH partner_orders AS (
+                    SELECT 
+                        customer_id,
+                        COALESCE(SUM(total_amount), 0) as total_orders,
+                        COALESCE(SUM(paid_amount), 0) as total_order_paid
+                    FROM orders 
+                    WHERE (status IN ('SHIPPING_CMD', 'PACKED', 'SHIPPED', 'COMPLETED') OR dispatched_at IS NOT NULL)
+                      AND status NOT IN ('CANCELLED', 'RETURNED') 
+                      AND customer_id IS NOT NULL
+                    GROUP BY customer_id
+                ),
+                partner_tx AS (
+                    SELECT 
+                        customer_id,
+                        COALESCE(SUM(CASE WHEN transaction_type = 'RECEIVE' THEN amount ELSE 0 END), 0) as total_received,
+                        COALESCE(SUM(CASE WHEN transaction_type = 'PAY' THEN amount ELSE 0 END), 0) as total_paid_out
+                    FROM debt_transactions
+                    WHERE customer_id IS NOT NULL
+                    GROUP BY customer_id
+                )
+                SELECT 
+                    c.id,
+                    COALESCE(po.total_orders, 0) as total_orders,
+                    COALESCE(po.total_order_paid, 0) as total_order_paid,
+                    COALESCE(ptx.total_received, 0) as total_received,
+                    COALESCE(ptx.total_paid_out, 0) as total_paid_out
+                FROM customers c
+                LEFT JOIN partner_orders po ON c.id = po.customer_id
+                LEFT JOIN partner_tx ptx ON c.id = ptx.customer_id
+                WHERE (COALESCE(po.total_orders, 0) > 0 OR COALESCE(ptx.total_received, 0) > 0 OR COALESCE(ptx.total_paid_out, 0) > 0)
+            `;
+            const custRes = await pool.query(custDebtQuery);
+            custRes.rows.forEach(r => {
+                const orders = parseFloat(r.total_orders || 0);
+                const received = parseFloat(r.total_received || 0);
+                const paidOut = parseFloat(r.total_paid_out || 0);
+                const orderPaid = parseFloat(r.total_order_paid || 0);
+                const unlinked = Math.max(0, orderPaid - received);
+                
+                const net = (orders + paidOut) - (received + unlinked);
+                if (net > 0) {
+                    totalReceivable += net;
+                    debtorCount++;
+                } else if (net < 0) {
+                    customerDeposits += Math.abs(net);
+                    creditorCount++;
+                }
+            });
 
             if (totalReceivable === 0) {
-                const orderDebtRes = await pool.query("SELECT COALESCE(SUM(total_amount - COALESCE(paid_amount,0)), 0) as debt FROM orders WHERE status != 'CANCELLED' AND status != 'RETURNED' AND (total_amount - COALESCE(paid_amount,0)) > 0");
-                totalReceivable = parseFloat(orderDebtRes.rows[0].debt) || 0;
+                const custDebtRes = await pool.query("SELECT COALESCE(SUM(current_debt), 0) as total_debt, COUNT(id) as count FROM customers WHERE current_debt > 0");
+                totalReceivable = parseFloat(custDebtRes.rows[0]?.total_debt) || 0;
+                debtorCount = parseInt(custDebtRes.rows[0]?.count) || 0;
             }
         } catch (e) {
             console.error("Lỗi query công nợ phải thu:", e.message);
+        }
+
+        const autoReceivable = totalReceivable;
+        if (configs.customer_receivable_override && !isNaN(parseFloat(configs.customer_receivable_override)) && parseFloat(configs.customer_receivable_override) > 0) {
+            totalReceivable = parseFloat(configs.customer_receivable_override);
         }
 
         // 4. LẤY TIỀN MẶT & SỐ DƯ QUỸ
@@ -228,29 +289,58 @@ router.get('/summary', async (req, res) => {
             totalCash = 250000000;
         }
 
-        // 5. LẤY KHOẢN PHẢI TRẢ (NỢ NHÀ CUNG CẤP)
+        // 5. LẤY KHOẢN PHẢI TRẢ (NỢ NHÀ CUNG CẤP - TK 331)
         let totalPayable = 0;
-        if (configs.supplier_payable_override && !isNaN(parseFloat(configs.supplier_payable_override))) {
+        let suppliersInDebtCount = 0;
+
+        try {
+            // Đồng bộ chuẩn với Quản lý Công nợ Nhà Cung Cấp (/api/payments/supplier-debts)
+            const supRes = await pool.query("SELECT id, name, opening_debt FROM suppliers");
+            const purRes = await pool.query("SELECT supplier_id, supplier_name, items_amount, total_amount, status FROM purchases WHERE status != 'Đã Hủy'");
+            const payRes = await pool.query("SELECT supplier_id, supplier_name, amount, status FROM supplier_payments WHERE status = 'Đã Thanh Toán'");
+
+            supRes.rows.forEach(s => {
+                const supPurchases = purRes.rows.filter(po => 
+                    (Number(po.supplier_id) === Number(s.id) || (po.supplier_name && po.supplier_name.toLowerCase() === (s.name || '').toLowerCase()))
+                );
+                const totalPurchased = supPurchases.reduce((sum, po) => sum + parseFloat(po.items_amount || po.total_amount || 0), 0);
+
+                const supPayments = payRes.rows.filter(p => 
+                    (Number(p.supplier_id) === Number(s.id) || (p.supplier_name && p.supplier_name.toLowerCase() === (s.name || '').toLowerCase()))
+                );
+                const totalPaid = supPayments.reduce((sum, p) => sum + parseFloat(p.amount || 0), 0);
+
+                const openingDebt = parseFloat(s.opening_debt || 0);
+                const currentDebt = Math.max(0, openingDebt + totalPurchased - totalPaid);
+                if (currentDebt > 0) {
+                    totalPayable += currentDebt;
+                    suppliersInDebtCount++;
+                }
+            });
+        } catch (e) {
+            console.error("Lỗi query nợ NCC:", e.message);
+        }
+
+        const autoPayable = totalPayable;
+        if (configs.supplier_payable_override && !isNaN(parseFloat(configs.supplier_payable_override)) && parseFloat(configs.supplier_payable_override) > 0) {
             totalPayable = parseFloat(configs.supplier_payable_override);
-        } else {
-            totalPayable = cogs > 0 ? (cogs * 0.35) : (inventoryValue * 0.3);
-            if (totalPayable === 0) totalPayable = 350000000;
         }
 
         // 6. KHÁCH HÀNG TRẢ TIỀN TRƯỚC / ĐẶT CỌC (CUSTOMER PREPAYMENTS)
-        let customerPrepayments = 0;
-        if (configs.customer_prepayment_override && !isNaN(parseFloat(configs.customer_prepayment_override))) {
-            customerPrepayments = parseFloat(configs.customer_prepayment_override);
-        } else {
-            try {
-                const contractPrepayRes = await pool.query("SELECT COALESCE(SUM(paid_amount), 0) as deposit FROM contracts WHERE payment_status = 'Chờ Đặt Cọc' OR payment_status = 'Đang Triển Khai'");
-                customerPrepayments = parseFloat(contractPrepayRes.rows[0].deposit) || 0;
-                if (customerPrepayments === 0 && revenue > 0) {
-                    customerPrepayments = revenue * 0.08;
-                }
-            } catch (e) {
-                customerPrepayments = revenue > 0 ? revenue * 0.08 : 50000000;
+        let customerPrepayments = customerDeposits;
+        try {
+            const contractPrepayRes = await pool.query("SELECT COALESCE(SUM(paid_amount), 0) as deposit FROM contracts WHERE payment_status = 'Chờ Đặt Cọc' OR payment_status = 'Đang Triển Khai'");
+            const contractDeposit = parseFloat(contractPrepayRes.rows[0]?.deposit) || 0;
+            if (contractDeposit > 0) {
+                customerPrepayments += contractDeposit;
             }
+        } catch (e) {
+            // keep customerDeposits
+        }
+
+        const autoPrepayments = customerPrepayments;
+        if (configs.customer_prepayment_override && !isNaN(parseFloat(configs.customer_prepayment_override)) && parseFloat(configs.customer_prepayment_override) > 0) {
+            customerPrepayments = parseFloat(configs.customer_prepayment_override);
         }
 
         // 7. TÍNH TOÁN CÁC THÀNH TỐ TÀI CHÍNH
@@ -406,14 +496,24 @@ router.get('/summary', async (req, res) => {
                 advices: actionAdvices,
                 
                 capitalStructure: {
-                    equity: {
-                        initial_equity: initialEquity,
-                        retained_earnings: retainedEarnings,
-                        total_equity: totalEquity,
-                        equity_ratio: totalAssets > 0 ? (totalEquity / totalAssets) * 100 : 0
+                    assets: {
+                        cash: totalCash,
+                        inventory: inventoryValue,
+                        inventory_qty: inventoryQty,
+                        total_products: totalProducts,
+                        receivable: totalReceivable,
+                        debtor_count: debtorCount,
+                        short_term_assets: shortTermAssets,
+                        fixed_assets: fixedAssets,
+                        total_assets: totalAssets,
+                        receivable_ratio: totalAssets > 0 ? (totalReceivable / totalAssets) * 100 : 0,
+                        inventory_ratio: totalAssets > 0 ? (inventoryValue / totalAssets) * 100 : 0,
+                        cash_ratio: totalAssets > 0 ? (totalCash / totalAssets) * 100 : 0,
+                        fixed_assets_ratio: totalAssets > 0 ? (fixedAssets / totalAssets) * 100 : 0
                     },
                     liabilities: {
                         supplier_payable: totalPayable,
+                        suppliers_in_debt_count: suppliersInDebtCount,
                         bank_debt_short: configs.bank_debt_short,
                         bank_debt_long: configs.bank_debt_long,
                         total_bank_debt: totalBankDebt,
@@ -421,17 +521,15 @@ router.get('/summary', async (req, res) => {
                         short_term_liabilities: shortTermLiabilities,
                         long_term_liabilities: longTermLiabilities,
                         total_liabilities: totalLiabilities,
-                        liabilities_ratio: totalAssets > 0 ? (totalLiabilities / totalAssets) * 100 : 0
+                        liabilities_ratio: totalAssets > 0 ? (totalLiabilities / totalAssets) * 100 : 0,
+                        supplier_payable_ratio: totalAssets > 0 ? (totalPayable / totalAssets) * 100 : 0
                     },
-                    assets: {
-                        cash: totalCash,
-                        inventory: inventoryValue,
-                        inventory_qty: inventoryQty,
-                        total_products: totalProducts,
-                        receivable: totalReceivable,
-                        short_term_assets: shortTermAssets,
-                        fixed_assets: fixedAssets,
-                        total_assets: totalAssets
+                    equity: {
+                        initial_equity: initialEquity,
+                        retained_earnings: retainedEarnings,
+                        total_equity: totalEquity,
+                        equity_ratio: totalAssets > 0 ? (totalEquity / totalAssets) * 100 : 0,
+                        roe: roe
                     }
                 },
 
@@ -482,7 +580,12 @@ router.get('/summary', async (req, res) => {
                     }
                 },
 
-                configs
+                configs: {
+                    ...configs,
+                    auto_supplier_payable: autoPayable,
+                    auto_customer_receivable: autoReceivable,
+                    auto_customer_prepayment: autoPrepayments
+                }
             }
         });
     } catch (err) {
@@ -507,7 +610,8 @@ router.post('/config', async (req, res) => {
             'fixed_assets',
             'tax_rate',
             'supplier_payable_override',
-            'customer_prepayment_override'
+            'customer_prepayment_override',
+            'customer_receivable_override'
         ];
 
         for (const key of allowedKeys) {
