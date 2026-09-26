@@ -2,6 +2,42 @@ const express = require('express');
 const router = express.Router();
 const pool = require('../config/database.js');
 
+// Tự động đảm bảo UNIQUE constraint trên warranties(serial_number) và PRIMARY KEY
+(async () => {
+    try {
+        if (pool && typeof pool.query === 'function') {
+            await pool.query(`
+                DO $$
+                BEGIN
+                    IF NOT EXISTS (
+                        SELECT 1 FROM pg_constraint c
+                        JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = ANY(c.conkey)
+                        WHERE c.conrelid = 'warranties'::regclass AND c.contype IN ('u', 'p') AND a.attname = 'serial_number'
+                    ) THEN
+                        ALTER TABLE warranties ADD CONSTRAINT warranties_serial_number_unique UNIQUE (serial_number);
+                    END IF;
+                EXCEPTION WHEN OTHERS THEN
+                    NULL;
+                END $$;
+
+                DO $$
+                BEGIN
+                    IF NOT EXISTS (
+                        SELECT 1 FROM pg_constraint c
+                        WHERE c.conrelid = 'warranties'::regclass AND c.contype = 'p'
+                    ) THEN
+                        ALTER TABLE warranties ADD PRIMARY KEY (id);
+                    END IF;
+                EXCEPTION WHEN OTHERS THEN
+                    NULL;
+                END $$;
+            `);
+        }
+    } catch (e) {
+        console.warn('Warranties constraint check warning:', e.message);
+    }
+})();
+
 // Helper function để tính toán thông tin bảo hành (ngày hết hạn, số ngày còn lại, % đã dùng)
 function calculateWarrantyMetrics(warranty) {
     const activatedAt = new Date(warranty.activated_at || Date.now());

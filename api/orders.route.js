@@ -8,6 +8,42 @@ const googleDriveService = require('../services/googleDrive.service');
 const { recalculateAllOrders, recalculateOrderProfit } = require('../services/orderProfit.service');
 const fifoInventory = require('../services/fifoInventory.service');
 
+// Tự động đảm bảo UNIQUE constraint trên warranties(serial_number) và PRIMARY KEY
+(async () => {
+    try {
+        if (pool && typeof pool.query === 'function') {
+            await pool.query(`
+                DO $$
+                BEGIN
+                    IF NOT EXISTS (
+                        SELECT 1 FROM pg_constraint c
+                        JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = ANY(c.conkey)
+                        WHERE c.conrelid = 'warranties'::regclass AND c.contype IN ('u', 'p') AND a.attname = 'serial_number'
+                    ) THEN
+                        ALTER TABLE warranties ADD CONSTRAINT warranties_serial_number_unique UNIQUE (serial_number);
+                    END IF;
+                EXCEPTION WHEN OTHERS THEN
+                    NULL;
+                END $$;
+
+                DO $$
+                BEGIN
+                    IF NOT EXISTS (
+                        SELECT 1 FROM pg_constraint c
+                        WHERE c.conrelid = 'warranties'::regclass AND c.contype = 'p'
+                    ) THEN
+                        ALTER TABLE warranties ADD PRIMARY KEY (id);
+                    END IF;
+                EXCEPTION WHEN OTHERS THEN
+                    NULL;
+                END $$;
+            `);
+        }
+    } catch (e) {
+        console.warn('Warranties constraint check warning in orders:', e.message);
+    }
+})();
+
 const parseSafeNum = (val) => {
     if (val === null || val === undefined || val === '') return 0;
     if (typeof val === 'number') return isNaN(val) ? 0 : val;
@@ -654,18 +690,27 @@ router.put('/:id', async (req, res) => {
                 }
 
                 // Tự động kích hoạt bảo hành
-                if (i.serial_number && i.serial_number.trim() !== '') {
-                    await client.query(`
-                        INSERT INTO warranties (serial_number, sku, customer_name, warranty_months, activated_at) 
-                        VALUES (
-                            $1, 
-                            (SELECT sku FROM products WHERE id = $2), 
-                            $3, 
-                            120, 
-                            CURRENT_TIMESTAMP
-                        )
-                        ON CONFLICT (serial_number) DO NOTHING
-                    `, [i.serial_number.trim(), i.product_id, finalCustomerName]);
+                if (i.serial_number && String(i.serial_number).trim() !== '') {
+                    const rawSerials = String(i.serial_number).split(/[\n,;]+/).map(s => s.trim()).filter(Boolean);
+                    for (const sn of rawSerials) {
+                        await client.query(`
+                            INSERT INTO warranties (serial_number, sku, customer_name, warranty_months, activated_at, product_id, status) 
+                            VALUES (
+                                $1, 
+                                (SELECT sku FROM products WHERE id = $2), 
+                                $3, 
+                                '120', 
+                                CURRENT_TIMESTAMP,
+                                $2,
+                                'ACTIVE'
+                            )
+                            ON CONFLICT (serial_number) DO UPDATE
+                            SET customer_name = COALESCE(EXCLUDED.customer_name, warranties.customer_name),
+                                sku = COALESCE(EXCLUDED.sku, warranties.sku),
+                                product_id = COALESCE(EXCLUDED.product_id, warranties.product_id),
+                                status = COALESCE(warranties.status, 'ACTIVE')
+                        `, [sn, i.product_id, finalCustomerName]);
+                    }
                 }
             }
         } else {
@@ -1564,20 +1609,28 @@ router.put('/:id/wms-out', async (req, res) => {
                 [i.serial_number || '', i.product_id, id]);
 
                 // [THÊM MỚI] Tự động kích hoạt bảo hành
-                if (i.serial_number && i.serial_number.trim() !== '') {
-                    await client.query(`
-                        INSERT INTO warranties (serial_number, sku, customer_name, warranty_months, activated_at) 
-                        VALUES (
-                            $1, 
-                            (SELECT sku FROM products WHERE id = $2), 
-                            $3, 
-                            COALESCE((SELECT warranty_months FROM products WHERE id = $2), 24), 
-                            NOW()
-                        )
-                        ON CONFLICT (serial_number) DO UPDATE 
-                        SET activated_at = NOW(), 
-                            customer_name = EXCLUDED.customer_name
-                    `, [i.serial_number.trim(), i.product_id, warrantyCustomer]);
+                if (i.serial_number && String(i.serial_number).trim() !== '') {
+                    const rawSerials = String(i.serial_number).split(/[\n,;]+/).map(s => s.trim()).filter(Boolean);
+                    for (const sn of rawSerials) {
+                        await client.query(`
+                            INSERT INTO warranties (serial_number, sku, customer_name, warranty_months, activated_at, product_id, status) 
+                            VALUES (
+                                $1, 
+                                (SELECT sku FROM products WHERE id = $2), 
+                                $3, 
+                                '120', 
+                                NOW(),
+                                $2,
+                                'ACTIVE'
+                            )
+                            ON CONFLICT (serial_number) DO UPDATE 
+                            SET activated_at = COALESCE(warranties.activated_at, NOW()), 
+                                customer_name = COALESCE(EXCLUDED.customer_name, warranties.customer_name),
+                                sku = COALESCE(EXCLUDED.sku, warranties.sku),
+                                product_id = COALESCE(EXCLUDED.product_id, warranties.product_id),
+                                status = COALESCE(warranties.status, 'ACTIVE')
+                        `, [sn, i.product_id, warrantyCustomer]);
+                    }
                 }
             }
         }
