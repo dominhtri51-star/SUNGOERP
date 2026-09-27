@@ -1,3 +1,29 @@
+<style>
+    /* Vùng đệm Safe-Area cho Modal Xem Trước Phiếu In Workplace trên Mobile (iPhone Notch / Dynamic Island / Cột sóng, Pin) */
+    #wp-modal-order-print-card {
+        top: max(3.5rem, calc(env(safe-area-inset-top, 0px) + 0.875rem));
+        bottom: max(0.875rem, calc(env(safe-area-inset-bottom, 0px) + 0.5rem));
+        left: 0.5rem;
+        right: 0.5rem;
+    }
+    @media (min-width: 640px) {
+        #wp-modal-order-print-card {
+            top: 1.5rem !important;
+            bottom: 1.5rem !important;
+            left: 1.5rem !important;
+            right: 1.5rem !important;
+        }
+    }
+    @media (min-width: 768px) {
+        #wp-modal-order-print-card {
+            top: 2.5rem !important;
+            bottom: 2.5rem !important;
+            left: 2.5rem !important;
+            right: 2.5rem !important;
+        }
+    }
+</style>
+
 <div id="workplace-container" class="h-full md:h-[calc(100vh-5rem)] flex flex-col bg-slate-100 md:-m-6 lg:-m-8 overflow-hidden relative">
     <!-- Header Topbar của Workplace -->
     <div id="wp-topbar" class="bg-white border-b border-slate-200 px-3 sm:px-4 py-2 sm:py-3 flex items-center justify-between shadow-2xs shrink-0 z-10 transition-all">
@@ -689,10 +715,10 @@
 <!-- ======================================================== -->
 <div id="wp-modal-pick-order" class="fixed inset-0 z-50 hidden">
     <!-- Backdrop mờ -->
-    <div onclick="window.modWorkplace.closePickOrderModal()" class="absolute inset-0 bg-slate-900/60 backdrop-blur-xs transition-opacity"></div>
+    <div onclick="window.modWorkplace.closePickOrderModal()" class="absolute inset-0 bg-slate-950/70 backdrop-blur-xs transition-opacity cursor-pointer"></div>
     
-    <!-- Khung Modal -->
-    <div class="absolute bottom-0 inset-x-0 sm:bottom-auto sm:inset-auto sm:top-1/2 sm:left-1/2 sm:-translate-x-1/2 sm:-translate-y-1/2 w-full sm:max-w-2xl bg-white rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden border border-slate-200 z-10 animate-in slide-in-from-bottom sm:zoom-in-95 duration-200 flex flex-col max-h-[88vh] sm:max-h-[620px]">
+    <!-- Khung Modal (Được chặn chiều cao tối đa an toàn dưới thanh trạng thái điện thoại) -->
+    <div class="absolute bottom-0 inset-x-0 sm:bottom-auto sm:inset-auto sm:top-1/2 sm:left-1/2 sm:-translate-x-1/2 sm:-translate-y-1/2 w-full sm:max-w-2xl bg-white rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden border border-slate-200 z-10 animate-in slide-in-from-bottom sm:zoom-in-95 duration-200 flex flex-col max-h-[calc(100dvh-max(3.5rem,calc(env(safe-area-inset-top,0px)+1rem)))] sm:max-h-[620px]">
         
         <!-- Header -->
         <div class="bg-gradient-to-r from-amber-500 to-orange-600 px-4 sm:px-6 py-3.5 sm:py-4 flex items-center justify-between text-white shrink-0">
@@ -705,7 +731,7 @@
                     <p class="text-[11px] text-amber-100 font-medium">Chia sẻ thẻ đơn hàng hoặc gửi trực tiếp phiếu báo giá, phiếu xuất kho, tem vận chuyển</p>
                 </div>
             </div>
-            <button type="button" onclick="window.modWorkplace.closePickOrderModal()" class="text-white/80 hover:text-white text-lg cursor-pointer">
+            <button type="button" onclick="window.modWorkplace.closePickOrderModal()" class="w-8 h-8 rounded-xl bg-white/10 hover:bg-white/20 text-white flex items-center justify-center text-sm transition cursor-pointer">
                 <i class="fas fa-times"></i>
             </button>
         </div>
@@ -732,7 +758,7 @@
         </div>
 
         <!-- Footer -->
-        <div class="p-3 bg-slate-50 border-t border-slate-200 flex items-center justify-between text-xs text-slate-500 shrink-0">
+        <div class="p-3 bg-slate-50 border-t border-slate-200 flex items-center justify-between text-xs text-slate-500 shrink-0 pb-[max(0.75rem,calc(env(safe-area-inset-bottom,0px)+0.5rem))] sm:pb-3">
             <span>💡 Bấm nút gửi để đẩy thẻ tương tác hoặc phiếu in vào kênh chat</span>
             <button type="button" onclick="window.modWorkplace.closePickOrderModal()" class="px-3.5 py-1.5 rounded-xl bg-slate-200 hover:bg-slate-300 font-bold text-slate-700 transition cursor-pointer">
                 Đóng
@@ -742,46 +768,63 @@
 </div>
 
 <!-- ======================================================== -->
-<!-- MODAL: XEM TRƯỚC & IN PHIẾU ĐƠN HÀNG TRỰC TIẾP WORKPLACE -->
+<!-- MODAL: XEM TRƯỚC & IN PHIẾU ĐƠN HÀNG TRỰC TIẾP WORKPLACE (TỐI ƯU VÙNG ĐỆM SAFE-AREA CHO IPHONE / NOTCH / CỘT SÓNG & PIN) -->
 <!-- ======================================================== -->
 <div id="wp-modal-order-print" class="fixed inset-0 z-50 hidden">
-    <!-- Backdrop mờ -->
-    <div onclick="window.modWorkplace.closeOrderPrintModal()" class="absolute inset-0 bg-slate-900/70 backdrop-blur-xs transition-opacity"></div>
+    <!-- Backdrop mờ (Chạm vào vùng đệm trên/ngoài để đóng modal) -->
+    <div onclick="window.modWorkplace.closeOrderPrintModal()" class="absolute inset-0 bg-slate-950/80 backdrop-blur-xs transition-opacity cursor-pointer"></div>
 
-    <!-- Khung Modal -->
-    <div class="absolute inset-2 sm:inset-6 md:inset-10 bg-white rounded-2xl sm:rounded-3xl shadow-2xl overflow-hidden border border-slate-200 z-10 flex flex-col">
+    <!-- Khung Modal (Được đẩy xuống dưới thanh trạng thái cột sóng & pin điện thoại) -->
+    <div id="wp-modal-order-print-card" class="absolute inset-x-2 sm:inset-6 md:inset-10 bg-white rounded-2xl sm:rounded-3xl shadow-2xl overflow-hidden border border-slate-200 z-10 flex flex-col transition-all">
         
-        <!-- Top Toolbar -->
-        <div class="bg-slate-900 text-white px-4 sm:px-6 py-3 flex items-center justify-between shrink-0">
-            <div class="flex items-center gap-2.5 min-w-0 pr-2">
-                <div class="w-8 h-8 rounded-lg bg-amber-500 flex items-center justify-center text-white text-sm shrink-0">
+        <!-- Top Toolbar (Không bị che bởi Notch/Cột sóng/Pin) -->
+        <div class="bg-slate-900 text-white px-3 sm:px-6 py-2.5 sm:py-3 flex items-center justify-between shrink-0 border-b border-slate-800 gap-1.5">
+            <div class="flex items-center gap-2 min-w-0 flex-1 pr-1">
+                <div class="w-8 h-8 rounded-lg bg-amber-500 flex items-center justify-center text-white text-sm shrink-0 shadow-xs">
                     <i class="fas fa-print"></i>
                 </div>
-                <div class="min-w-0">
-                    <h3 class="font-black text-xs sm:text-sm truncate" id="wp-print-modal-title">Xem Trước Phiếu In</h3>
+                <div class="min-w-0 flex-1">
+                    <h3 class="font-black text-xs sm:text-sm truncate text-white" id="wp-print-modal-title">Xem Trước Phiếu In</h3>
                     <p class="text-[10px] sm:text-[11px] text-slate-400 truncate" id="wp-print-modal-subtitle">Định dạng A4 / A5 chuẩn SUNGO ERP</p>
                 </div>
             </div>
             
-            <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
-                <button type="button" id="btn-wp-export-image" onclick="window.modWorkplace.exportAsImage()" class="bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 text-white font-black text-xs px-3 sm:px-3.5 py-1.5 sm:py-2 rounded-xl shadow-md transition flex items-center gap-1.5 cursor-pointer shrink-0" title="Gửi qua Zalo hoặc ứng dụng khác">
-                    <i class="fas fa-paper-plane text-emerald-200"></i> <span>Gửi</span>
+            <div class="flex items-center gap-1 sm:gap-2 shrink-0">
+                <button type="button" id="btn-wp-export-image" onclick="window.modWorkplace.exportAsImage()" class="bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 active:scale-95 text-white font-bold text-xs px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-xl shadow-xs transition flex items-center gap-1 cursor-pointer shrink-0" title="Gửi qua Zalo hoặc ứng dụng khác">
+                    <i class="fas fa-paper-plane text-emerald-200 text-xs"></i> <span>Gửi</span>
                 </button>
-                <button type="button" onclick="window.modWorkplace.openInNewTab()" class="w-8 h-8 sm:w-9 sm:h-9 bg-slate-800 hover:bg-slate-700 text-slate-200 hover:text-amber-400 font-bold text-xs rounded-xl border border-slate-700 transition flex items-center justify-center cursor-pointer shrink-0" title="Mở trang in trong tab riêng">
+                <button type="button" onclick="window.modWorkplace.openInNewTab()" class="w-8 h-8 sm:w-9 sm:h-9 bg-slate-800 hover:bg-slate-700 active:scale-95 text-slate-200 hover:text-amber-400 font-bold text-xs rounded-xl border border-slate-700 transition flex items-center justify-center cursor-pointer shrink-0" title="Mở trang in trong tab riêng">
                     <i class="fas fa-external-link-alt text-xs"></i>
                 </button>
-                <button type="button" onclick="window.modWorkplace.executeOrderPrint()" class="px-3 sm:px-4 py-1.5 sm:py-2 rounded-xl bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white font-black text-xs shadow-md transition flex items-center gap-1.5 cursor-pointer shrink-0" title="In phiếu / lưu PDF">
-                    <i class="fas fa-print"></i> <span>In</span>
+                <button type="button" onclick="window.modWorkplace.executeOrderPrint()" class="px-2.5 sm:px-4 py-1.5 sm:py-2 rounded-xl bg-blue-600 hover:bg-blue-700 active:bg-blue-800 active:scale-95 text-white font-bold text-xs shadow-xs transition flex items-center gap-1 cursor-pointer shrink-0" title="In phiếu / lưu PDF">
+                    <i class="fas fa-print text-xs"></i> <span>In</span>
                 </button>
-                <button type="button" onclick="window.modWorkplace.closeOrderPrintModal()" class="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-red-500/20 text-red-300 hover:text-white hover:bg-red-500 border border-red-500/30 flex items-center justify-center transition cursor-pointer shrink-0" title="Đóng thoát ra">
+                <button type="button" onclick="window.modWorkplace.closeOrderPrintModal()" class="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-rose-500/20 text-rose-300 hover:text-white hover:bg-rose-600 active:scale-95 border border-rose-500/40 flex items-center justify-center transition cursor-pointer shrink-0 ml-0.5" title="Đóng thoát ra">
                     <i class="fas fa-times text-sm sm:text-base font-bold"></i>
                 </button>
             </div>
         </div>
 
         <!-- Iframe preview container -->
-        <div class="flex-1 bg-slate-200/80 p-2 sm:p-4 overflow-hidden flex items-center justify-center">
+        <div class="flex-1 bg-slate-200/80 p-1.5 sm:p-4 overflow-hidden flex items-center justify-center">
             <iframe id="wp-order-print-iframe" class="w-full h-full max-w-4xl bg-white shadow-lg rounded-xl border border-slate-300" src="about:blank"></iframe>
+        </div>
+
+        <!-- Bottom Action Bar (Hỗ trợ thao tác 1 chạm dưới ngón tay cái trên Mobile) -->
+        <div class="bg-slate-50 border-t border-slate-200 px-3 py-2 sm:px-5 sm:py-2.5 flex items-center justify-between text-xs text-slate-600 shrink-0">
+            <div class="flex items-center gap-1.5 text-[11px] text-slate-500 truncate">
+                <i class="fas fa-info-circle text-amber-500 shrink-0"></i>
+                <span class="truncate hidden sm:inline">Khổ in chuẩn A4 / A5. Vuốt hoặc phóng to để xem chi tiết.</span>
+                <span class="truncate sm:hidden">Vuốt / phóng to xem chi tiết</span>
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+                <button type="button" onclick="window.modWorkplace.exportAsImage()" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white font-bold text-xs flex items-center gap-1.5 shadow-2xs transition cursor-pointer">
+                    <i class="fas fa-paper-plane text-emerald-200 text-xs"></i> <span>Chia sẻ Zalo</span>
+                </button>
+                <button type="button" onclick="window.modWorkplace.closeOrderPrintModal()" class="px-3.5 py-1.5 rounded-xl bg-slate-200 hover:bg-slate-300 active:scale-95 text-slate-700 font-bold text-xs flex items-center gap-1 transition cursor-pointer">
+                    <i class="fas fa-times text-xs"></i> <span>Đóng</span>
+                </button>
+            </div>
         </div>
     </div>
 </div>
