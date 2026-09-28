@@ -240,7 +240,7 @@ router.get('/partners', async (req, res) => {
                 debtLabel = 'Phải thu';
             } else if (roundedNet < 0) {
                 debtType = 'PAYABLE';
-                debtLabel = 'Phải trả';
+                debtLabel = 'Khách trả dư / Cọc trước (Dư Có)';
             }
 
             return {
@@ -264,8 +264,9 @@ router.get('/partners', async (req, res) => {
             };
         });
 
-        // 1. Lọc theo tìm kiếm từ khóa
-        if (search && search.trim()) {
+        // 1. Khi có từ khóa tìm kiếm: Tìm trên TOÀN BỘ đối tác khách hàng (không bị chặn bởi bộ lọc tab)
+        const hasSearch = (search && search.trim().length > 0);
+        if (hasSearch) {
             const q = search.trim().toLowerCase();
             partners = partners.filter(p => 
                 (p.name && p.name.toLowerCase().includes(q)) ||
@@ -273,25 +274,31 @@ router.get('/partners', async (req, res) => {
                 (p.customer_code && p.customer_code.toLowerCase().includes(q)) ||
                 (p.sales_names && p.sales_names.toLowerCase().includes(q))
             );
-        }
-
-        // 2. Lọc theo trạng thái nợ
-        if (debt_status === 'UNCOMPLETED') {
-            // Lọc các khách hàng có đơn chưa hoàn thành / chưa xuất kho
-            partners = partners.filter(p => (p.uncompleted_orders_count || 0) > 0);
-            partners.sort((a, b) => (b.uncompleted_orders_total || 0) - (a.uncompleted_orders_total || 0));
-        } else if (debt_status && debt_status !== 'ALL') {
-            partners = partners.filter(p => p.debt_type === debt_status);
-        } else {
-            // Mặc định ưu tiên hiển thị những người CÓ NỢ lên đầu, sau đó đến người CÓ ĐƠN CHƯA HOÀN TẤT
             partners.sort((a, b) => {
                 const aHasDebt = a.debt_type !== 'ZERO';
                 const bHasDebt = b.debt_type !== 'ZERO';
                 if (aHasDebt && !bHasDebt) return -1;
                 if (!aHasDebt && bHasDebt) return 1;
-                if (a.amount !== b.amount) return b.amount - a.amount;
-                return (b.uncompleted_orders_total || 0) - (a.uncompleted_orders_total || 0);
+                return b.amount - a.amount;
             });
+        } else {
+            // 2. Lọc theo trạng thái nợ khi không tìm kiếm
+            if (debt_status === 'UNCOMPLETED') {
+                partners = partners.filter(p => (p.uncompleted_orders_count || 0) > 0);
+                partners.sort((a, b) => (b.uncompleted_orders_total || 0) - (a.uncompleted_orders_total || 0));
+            } else if (debt_status && debt_status !== 'ALL') {
+                partners = partners.filter(p => p.debt_type === debt_status);
+            } else {
+                // Mặc định ưu tiên hiển thị những người CÓ NỢ lên đầu, sau đó đến người CÓ ĐƠN CHƯA HOÀN TẤT
+                partners.sort((a, b) => {
+                    const aHasDebt = a.debt_type !== 'ZERO';
+                    const bHasDebt = b.debt_type !== 'ZERO';
+                    if (aHasDebt && !bHasDebt) return -1;
+                    if (!aHasDebt && bHasDebt) return 1;
+                    if (a.amount !== b.amount) return b.amount - a.amount;
+                    return (b.uncompleted_orders_total || 0) - (a.uncompleted_orders_total || 0);
+                });
+            }
         }
 
         res.json({

@@ -30,11 +30,11 @@
         </div>
     </div>
 
-    <!-- RADAR CÔNG NỢ KHÁCH HÀNG 131 -->
-    <div class="grid grid-cols-2 md:grid-cols-4 gap-3 shrink-0">
+    <!-- RADAR CÔNG NỢ KHÁCH HÀNG 131 (ĐỒNG BỘ 100% SỔ NỢ) -->
+    <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 shrink-0">
         <!-- 1. TỔNG CÔNG NỢ 131 -->
-        <div class="bg-white p-3.5 rounded-xl border border-blue-200 shadow-sm flex items-center gap-3">
-            <div class="w-10 h-10 rounded-lg bg-blue-50 border border-blue-200 flex items-center justify-center text-blue-600 font-black shrink-0">
+        <div onclick="window.modCash.filterByStatusQuick('ALL')" class="bg-white p-3.5 rounded-xl border border-blue-200 shadow-sm flex items-center gap-3 cursor-pointer hover:bg-blue-50/40 transition group">
+            <div class="w-10 h-10 rounded-lg bg-blue-50 border border-blue-200 flex items-center justify-center text-blue-600 font-black shrink-0 group-hover:scale-105 transition">
                 <i class="fas fa-users text-lg"></i>
             </div>
             <div class="min-w-0">
@@ -45,8 +45,8 @@
         </div>
 
         <!-- 2. NỢ TRONG HẠN -->
-        <div class="bg-white p-3.5 rounded-xl border border-emerald-200 shadow-sm flex items-center gap-3">
-            <div class="w-10 h-10 rounded-lg bg-emerald-50 border border-emerald-200 flex items-center justify-center text-emerald-600 font-black shrink-0">
+        <div onclick="window.modCash.filterByStatusQuick('NORMAL')" class="bg-white p-3.5 rounded-xl border border-emerald-200 shadow-sm flex items-center gap-3 cursor-pointer hover:bg-emerald-50/40 transition group">
+            <div class="w-10 h-10 rounded-lg bg-emerald-50 border border-emerald-200 flex items-center justify-center text-emerald-600 font-black shrink-0 group-hover:scale-105 transition">
                 <i class="fas fa-circle-check text-lg"></i>
             </div>
             <div class="min-w-0">
@@ -57,8 +57,8 @@
         </div>
 
         <!-- 3. NỢ QUÁ HẠN -->
-        <div class="bg-white p-3.5 rounded-xl border border-amber-200 shadow-sm flex items-center gap-3">
-            <div class="w-10 h-10 rounded-lg bg-amber-50 border border-amber-200 flex items-center justify-center text-amber-600 font-black shrink-0">
+        <div onclick="window.modCash.filterByStatusQuick('WARNING')" class="bg-white p-3.5 rounded-xl border border-amber-200 shadow-sm flex items-center gap-3 cursor-pointer hover:bg-amber-50/40 transition group">
+            <div class="w-10 h-10 rounded-lg bg-amber-50 border border-amber-200 flex items-center justify-center text-amber-600 font-black shrink-0 group-hover:scale-105 transition">
                 <i class="fas fa-clock text-lg"></i>
             </div>
             <div class="min-w-0">
@@ -69,14 +69,26 @@
         </div>
 
         <!-- 4. NỢ NGUY CƠ CAO -->
-        <div class="bg-white p-3.5 rounded-xl border border-red-200 shadow-sm flex items-center gap-3">
-            <div class="w-10 h-10 rounded-lg bg-red-50 border border-red-200 flex items-center justify-center text-red-600 font-black shrink-0">
+        <div onclick="window.modCash.filterByStatusQuick('DANGER')" class="bg-white p-3.5 rounded-xl border border-red-200 shadow-sm flex items-center gap-3 cursor-pointer hover:bg-red-50/40 transition group">
+            <div class="w-10 h-10 rounded-lg bg-red-50 border border-red-200 flex items-center justify-center text-red-600 font-black shrink-0 group-hover:scale-105 transition">
                 <i class="fas fa-ban text-lg"></i>
             </div>
             <div class="min-w-0">
                 <p class="text-[10px] font-black uppercase text-red-700 tracking-wider">Khóa Đơn (> 25 Ngày)</p>
                 <h4 class="text-lg md:text-xl font-black text-red-600 truncate" id="ar-danger-debt">0 đ</h4>
                 <p class="text-[10px] text-slate-500 font-semibold">Tạm dừng xuất hàng</p>
+            </div>
+        </div>
+
+        <!-- 5. KHÁCH TRẢ DƯ / CỌC TRƯỚC (DƯ CÓ 131) -->
+        <div onclick="window.modCash.filterByStatusQuick('PAYABLE')" class="col-span-2 sm:col-span-1 bg-white p-3.5 rounded-xl border border-purple-200 shadow-sm flex items-center gap-3 cursor-pointer hover:bg-purple-50/40 transition group">
+            <div class="w-10 h-10 rounded-lg bg-purple-50 border border-purple-200 flex items-center justify-center text-purple-600 font-black shrink-0 group-hover:scale-105 transition">
+                <i class="fas fa-hand-holding-dollar text-lg"></i>
+            </div>
+            <div class="min-w-0">
+                <p class="text-[10px] font-black uppercase text-purple-800 tracking-wider">Khách Trả Dư / Cọc (Dư Có)</p>
+                <h4 class="text-lg md:text-xl font-black text-purple-700 truncate" id="ar-payable-debt">0 đ</h4>
+                <p class="text-[10px] text-purple-600 font-semibold" id="ar-creditor-count">0 khách cọc trước</p>
             </div>
         </div>
     </div>
@@ -162,10 +174,13 @@
                 <div class="flex items-center gap-2">
                     <span class="font-bold text-slate-700">Lọc Tuổi Nợ:</span>
                     <select id="ar-filter-status" onchange="window.modCash.applyDebtFilter()" class="border border-slate-300 bg-white px-2.5 py-1.5 rounded-lg font-bold text-slate-700 outline-none focus:border-blue-500">
-                        <option value="ALL">-- Tất Cả Khách Nợ --</option>
+                        <option value="ALL">-- Tất Cả Khách Nợ (Phải Thu) --</option>
                         <option value="NORMAL">🟢 Trong Hạn (0 - 10 ngày)</option>
                         <option value="WARNING">🟡 Quá Hạn Nhắc Nợ (11 - 25 ngày)</option>
                         <option value="DANGER">🔴 Nguy Cơ Khóa Đơn (> 25 ngày)</option>
+                        <option value="PAYABLE">🟣 Khách Trả Dư / Cọc Trước (Dư Có 131)</option>
+                        <option value="ZERO">⚪ Khách Đã Hết Nợ (0 đ)</option>
+                        <option value="SHOW_ALL">🌐 Tất Cả Đối Tác Khách Hàng</option>
                     </select>
                 </div>
                 <input type="text" id="ar-search-input" oninput="window.modCash.applyDebtFilter()" placeholder="Tìm tên khách hàng, số điện thoại, mã đơn..." class="border border-slate-300 bg-white p-1.5 rounded-lg text-xs font-medium outline-none focus:border-blue-500 w-full sm:w-72">
@@ -559,6 +574,11 @@ window.modCash = {
                 document.getElementById('ar-danger-debt').innerText = fmt(s.danger_debt) + ' đ';
                 document.getElementById('ar-cust-count').innerText = `${s.debtor_count || 0} khách hàng nợ`;
 
+                const payEl = document.getElementById('ar-payable-debt');
+                if (payEl) payEl.innerText = fmt(s.total_payable) + ' đ';
+                const credEl = document.getElementById('ar-creditor-count');
+                if (credEl) credEl.innerText = `${s.creditor_count || 0} khách cọc / trả dư`;
+
                 window.modCash.debts = dataAging.debts || [];
                 window.modCash.applyDebtFilter();
                 window.modCash.populateCustomerDatalist();
@@ -585,7 +605,7 @@ window.modCash = {
         try {
             const [sumRes, partRes] = await Promise.all([
                 fetch('/api/debt-book/summary?t=' + Date.now()),
-                fetch('/api/debt-book/partners?partner_type=CUSTOMER&debt_status=RECEIVABLE&t=' + Date.now())
+                fetch('/api/debt-book/partners?partner_type=CUSTOMER&debt_status=ALL&t=' + Date.now())
             ]);
             const [sumData, partData] = await Promise.all([sumRes.json(), partRes.json()]);
 
@@ -775,8 +795,15 @@ window.modCash = {
         }
 
         tbody.innerHTML = list.map((d, idx) => {
+            const isPayable = (d.remaining_debt < 0);
+            const isZero = (d.remaining_debt === 0);
+
             let statusBadge = '<span class="bg-emerald-100 text-emerald-800 border border-emerald-300 px-2 py-0.5 rounded text-[10px] font-bold">🟢 Trong Hạn</span>';
-            if (d.aging_status === 'WARNING') {
+            if (isPayable) {
+                statusBadge = '<span class="bg-purple-100 text-purple-800 border border-purple-300 px-2 py-0.5 rounded text-[10px] font-bold">🟣 Khách Trả Dư (Dư Có)</span>';
+            } else if (isZero) {
+                statusBadge = '<span class="bg-slate-100 text-slate-600 border border-slate-300 px-2 py-0.5 rounded text-[10px] font-bold">⚪ Hết Nợ</span>';
+            } else if (d.aging_status === 'WARNING') {
                 statusBadge = '<span class="bg-amber-100 text-amber-800 border border-amber-300 px-2 py-0.5 rounded text-[10px] font-bold">🟡 Nhắc Nợ</span>';
             } else if (d.aging_status === 'DANGER') {
                 statusBadge = '<span class="bg-red-100 text-red-800 border border-red-300 px-2 py-0.5 rounded text-[10px] font-bold animate-pulse">🔴 Khóa Đơn</span>';
@@ -784,6 +811,28 @@ window.modCash = {
 
             const orders = Array.isArray(d.orders_detail) ? d.orders_detail : [];
             const safeName = (d.customer_name || '').replace(/'/g, "\\'");
+
+            let remainingDebtHtml = `<span class="font-black text-rose-600 text-sm font-mono">${new Intl.NumberFormat('vi-VN').format(d.remaining_debt)} đ</span>`;
+            if (isPayable) {
+                remainingDebtHtml = `<span class="font-black text-purple-700 text-sm font-mono">-${new Intl.NumberFormat('vi-VN').format(Math.abs(d.remaining_debt))} đ</span><br><span class="text-[9px] text-purple-600 font-bold uppercase">Dư Có 131</span>`;
+            } else if (isZero) {
+                remainingDebtHtml = `<span class="font-bold text-slate-400 text-sm font-mono">0 đ</span>`;
+            }
+
+            let actionBtnHtml = `
+                <button onclick="window.modCash.quickCollect('${safeName}', ${d.customer_id || 0}, ${d.remaining_debt})" class="bg-emerald-600 hover:bg-emerald-700 text-white font-black px-2.5 py-1.5 rounded-lg text-xs shadow-sm transition inline-flex items-center gap-1 cursor-pointer">
+                    <i class="fas fa-hand-holding-dollar"></i> Thu Nợ
+                </button>
+            `;
+            if (isPayable) {
+                actionBtnHtml = `
+                    <button onclick="window.modCash.quickCollect('${safeName}', ${d.customer_id || 0}, ${Math.abs(d.remaining_debt)})" class="bg-purple-600 hover:bg-purple-700 text-white font-black px-2.5 py-1.5 rounded-lg text-xs shadow-sm transition inline-flex items-center gap-1 cursor-pointer">
+                        <i class="fas fa-wallet"></i> Thu / Cấn Trừ
+                    </button>
+                `;
+            } else if (isZero) {
+                actionBtnHtml = ``;
+            }
 
             // Render dòng chi tiết đơn hàng con
             const detailRows = orders.map(o => `
@@ -821,7 +870,7 @@ window.modCash = {
                     </td>
                     <td class="p-3 text-right font-bold text-slate-700">${new Intl.NumberFormat('vi-VN').format(d.total_order_amount)} đ</td>
                     <td class="p-3 text-right font-bold text-emerald-600">${new Intl.NumberFormat('vi-VN').format(d.total_paid)} đ</td>
-                    <td class="p-3 text-right font-black text-rose-600 text-sm">${new Intl.NumberFormat('vi-VN').format(d.remaining_debt)} đ</td>
+                    <td class="p-3 text-right">${remainingDebtHtml}</td>
                     <td class="p-3 text-center font-bold text-slate-800">${d.days_overdue || 0} ngày</td>
                     <td class="p-3 text-center">${statusBadge}</td>
                     <td class="p-3 text-right">
@@ -829,9 +878,7 @@ window.modCash = {
                             <button onclick="window.modCash.openDebtStatementModal('${safeName}', ${d.customer_id || 0})" class="bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-300 font-bold px-2.5 py-1.5 rounded-lg text-xs shadow-xs transition inline-flex items-center gap-1 cursor-pointer">
                                 <i class="fas fa-file-invoice"></i> Đối Chiếu
                             </button>
-                            <button onclick="window.modCash.quickCollect('${safeName}', ${d.customer_id || 0}, ${d.remaining_debt})" class="bg-emerald-600 hover:bg-emerald-700 text-white font-black px-2.5 py-1.5 rounded-lg text-xs shadow-sm transition inline-flex items-center gap-1 cursor-pointer">
-                                <i class="fas fa-hand-holding-dollar"></i> Thu Nợ
-                            </button>
+                            ${actionBtnHtml}
                         </div>
                     </td>
                 </tr>
@@ -932,21 +979,40 @@ window.modCash = {
         `).join('');
     },
 
+    filterByStatusQuick: (status) => {
+        window.modCash.switchTab('DEBT_LIST');
+        const sel = document.getElementById('ar-filter-status');
+        if (sel) sel.value = status;
+        window.modCash.applyDebtFilter();
+    },
+
     applyDebtFilter: () => {
         const statusFilter = document.getElementById('ar-filter-status')?.value || 'ALL';
         const q = (document.getElementById('ar-search-input')?.value || '').toLowerCase().trim();
 
         let filtered = window.modCash.debts || [];
-        if (statusFilter !== 'ALL') {
-            filtered = filtered.filter(x => x.aging_status === statusFilter);
-        }
         if (q) {
+            // Khi có từ khóa tìm kiếm: Tìm trên toàn bộ danh sách khách hàng (không giới hạn trạng thái)
             filtered = filtered.filter(x => 
                 (x.customer_name && x.customer_name.toLowerCase().includes(q)) ||
                 (x.customer_phone && x.customer_phone.toLowerCase().includes(q)) ||
                 (x.customer_code && x.customer_code.toLowerCase().includes(q)) ||
                 (x.latest_order_code && x.latest_order_code.toLowerCase().includes(q))
             );
+        } else {
+            // Khi không tìm kiếm: Lọc theo trạng thái
+            if (statusFilter === 'ALL') {
+                filtered = filtered.filter(x => x.remaining_debt > 0);
+            } else if (statusFilter === 'PAYABLE') {
+                filtered = filtered.filter(x => x.remaining_debt < 0);
+            } else if (statusFilter === 'ZERO') {
+                filtered = filtered.filter(x => x.remaining_debt === 0);
+            } else if (statusFilter === 'SHOW_ALL') {
+                // Hiển thị tất cả
+            } else {
+                // NORMAL, WARNING, DANGER
+                filtered = filtered.filter(x => x.remaining_debt > 0 && x.aging_status === statusFilter);
+            }
         }
         window.modCash.filteredDebts = filtered;
         window.modCash.displayedDebtsCount = window.modCash.pageSize; // Reset to 10

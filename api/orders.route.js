@@ -552,6 +552,37 @@ router.post('/', async (req, res) => {
             }
         }
 
+        // TỰ ĐỘNG ĐỒNG BỘ TIỀN THANH TOÁN / CỌC VÀO SỔ NỢ (debt_transactions)
+        if (finalPaid > 0) {
+            const pMethod = (fundSource === 'TIEN_MAT_QUY' || fundSource === 'Tiền Mặt') ? 'Tiền Mặt' : 'Chuyển Khoản';
+            try {
+                await client.query(`
+                    INSERT INTO debt_transactions 
+                    (code, customer_id, customer_name, transaction_type, amount, payment_method, source_fund, notes, order_id, order_code, created_by, created_at)
+                    VALUES ($1, $2, $3, 'RECEIVE', $4, $5, $6, $7, $8, $9, $10, NOW())
+                    ON CONFLICT (code) DO UPDATE 
+                    SET amount = EXCLUDED.amount,
+                        customer_id = EXCLUDED.customer_id,
+                        customer_name = EXCLUDED.customer_name,
+                        payment_method = EXCLUDED.payment_method,
+                        notes = EXCLUDED.notes
+                `, [
+                    'TT-' + order_code,
+                    customer_id || null,
+                    customer_name || 'Khách Lẻ',
+                    finalPaid,
+                    pMethod,
+                    fundSource || 'TK_CONG_TY',
+                    `Thanh toán / Cọc đơn hàng ${order_code}`,
+                    orderId,
+                    order_code,
+                    req.user?.full_name || req.user?.username || 'Hệ Thống'
+                ]);
+            } catch (dtErr) {
+                console.warn('Lỗi ghi nhận debt_transactions khi tạo đơn:', dtErr.message);
+            }
+        }
+
         // TỰ ĐỘNG ĐỒNG BỘ CÔNG NỢ & DOANH SỐ VỀ CRM NGAY KHI TẠO ĐƠN (Khớp 100% Sổ Nợ)
         if (customer_id) {
             await syncCustomerBalance(client, customer_id);
@@ -826,11 +857,47 @@ router.put('/:id', async (req, res) => {
             parseInt(req.params.id, 10)
         ]);
         
-        // ĐỒNG BỘ SANG SỔ QUỸ KẾ TOÁN (cash_transactions)
+        // ĐỒNG BỘ SANG SỔ QUỸ KẾ TOÁN (cash_transactions) VÀ SỔ NỢ (debt_transactions)
         if (finalStatus === 'CANCELLED') {
-            // Nếu đơn hàng bị HỦY -> Tự động xóa sạch mọi giao dịch/chi phí phát sinh của đơn hàng trong Sổ Quỹ
+            // Nếu đơn hàng bị HỦY -> Tự động xóa sạch mọi giao dịch/chi phí phát sinh của đơn hàng trong Sổ Quỹ & Sổ Nợ
             await client.query("DELETE FROM cash_transactions WHERE order_id = $1 OR order_code = $2 OR notes LIKE $3", [parseInt(req.params.id, 10), orderCode, '%' + orderCode + '%']);
-        } else if (shouldSync) {
+            await client.query("DELETE FROM debt_transactions WHERE code = $1 OR order_id = $2 OR order_code = $3", ['TT-' + orderCode, parseInt(req.params.id, 10), orderCode]);
+        } else {
+            // Cập nhật giao dịch cọc/thanh toán trên đơn hàng vào Sổ Nợ (debt_transactions)
+            const pMethod = (fundSource === 'TIEN_MAT_QUY' || fundSource === 'Tiền Mặt') ? 'Tiền Mặt' : 'Chuyển Khoản';
+            if (finalPaidAmount > 0) {
+                try {
+                    await client.query(`
+                        INSERT INTO debt_transactions 
+                        (code, customer_id, customer_name, transaction_type, amount, payment_method, source_fund, notes, order_id, order_code, created_by, created_at)
+                        VALUES ($1, $2, $3, 'RECEIVE', $4, $5, $6, $7, $8, $9, $10, NOW())
+                        ON CONFLICT (code) DO UPDATE 
+                        SET amount = EXCLUDED.amount,
+                            customer_id = EXCLUDED.customer_id,
+                            customer_name = EXCLUDED.customer_name,
+                            payment_method = EXCLUDED.payment_method,
+                            notes = EXCLUDED.notes
+                    `, [
+                        'TT-' + orderCode,
+                        finalCustomerId || null,
+                        finalCustomerName || 'Khách Lẻ',
+                        finalPaidAmount,
+                        pMethod,
+                        fundSource || 'TK_CONG_TY',
+                        `Thanh toán / Cọc đơn hàng ${orderCode}`,
+                        parseInt(req.params.id, 10),
+                        orderCode,
+                        req.user?.full_name || req.user?.username || 'Hệ Thống'
+                    ]);
+                } catch (dtErr) {
+                    console.warn('Lỗi ghi nhận debt_transactions khi cập nhật đơn:', dtErr.message);
+                }
+            } else {
+                await client.query("DELETE FROM debt_transactions WHERE code = $1", ['TT-' + orderCode]);
+            }
+        }
+        
+        if (shouldSync && finalStatus !== 'CANCELLED') {
             await client.query("DELETE FROM cash_transactions WHERE order_id = $1 AND cost_type IS NOT NULL", [parseInt(req.params.id, 10)]);
 
             const pMethod = (fundSource === 'TIEN_MAT_QUY' || fundSource === 'Tiền Mặt') ? 'Tiền Mặt' : 'Chuyển Khoản';

@@ -58,6 +58,56 @@ const initTable = async () => {
 };
 initTable();
 
+// Hàm đồng bộ công nợ khách hàng (100% khớp logic Sổ Nợ debt-book & CRM)
+async function syncCustomerBalance(clientOrPool, customerId) {
+    if (!customerId) return;
+    try {
+        await clientOrPool.query(`
+            UPDATE customers 
+            SET 
+                current_debt = GREATEST(0, agg.debt),
+                payable_debt = GREATEST(0, -agg.debt),
+                total_sales = agg.sales
+            FROM (
+                SELECT 
+                    ROUND(
+                        COALESCE((
+                            SELECT SUM(total_amount) 
+                            FROM orders 
+                            WHERE customer_id = $1 
+                              AND (status IN ('SHIPPING_CMD', 'PACKED', 'SHIPPED', 'COMPLETED') OR dispatched_at IS NOT NULL) 
+                              AND status NOT IN ('CANCELLED', 'RETURNED')
+                        ), 0)
+                        + COALESCE((SELECT SUM(amount) FROM debt_transactions WHERE customer_id = $1 AND transaction_type = 'PAY'), 0)
+                        - (
+                            COALESCE((SELECT SUM(amount) FROM debt_transactions WHERE customer_id = $1 AND transaction_type = 'RECEIVE'), 0)
+                            + GREATEST(0, 
+                                COALESCE((
+                                    SELECT SUM(paid_amount) 
+                                    FROM orders 
+                                    WHERE customer_id = $1 
+                                      AND (status IN ('SHIPPING_CMD', 'PACKED', 'SHIPPED', 'COMPLETED') OR dispatched_at IS NOT NULL) 
+                                      AND status NOT IN ('CANCELLED', 'RETURNED')
+                                ), 0) 
+                                - COALESCE((SELECT SUM(amount) FROM debt_transactions WHERE customer_id = $1 AND transaction_type = 'RECEIVE'), 0)
+                            )
+                        )
+                    ) as debt,
+                    COALESCE((
+                        SELECT SUM(total_amount) 
+                        FROM orders 
+                        WHERE customer_id = $1 
+                          AND (status IN ('SHIPPING_CMD', 'PACKED', 'SHIPPED', 'COMPLETED') OR dispatched_at IS NOT NULL) 
+                          AND status NOT IN ('CANCELLED', 'RETURNED')
+                    ), 0) as sales
+            ) agg
+            WHERE id = $1
+        `, [customerId]);
+    } catch(err) {
+        console.warn('Lỗi syncCustomerBalance trong accounting:', err.message);
+    }
+}
+
 // 1. GET: Lấy thống kê Sổ Quỹ & Danh sách Giao Dịch Thu/Chi (Hỗ trợ lọc ngày & Siêu tốc chống nghẽn mạng)
 router.get('/cash', async (req, res) => {
     try {
@@ -303,80 +353,118 @@ router.delete('/cash/:id', async (req, res) => {
 router.get('/receivables-aging', async (req, res) => {
     try {
         const query = `
-            WITH partner_dt AS (
+            WITH partner_orders AS (
                 SELECT 
-                    COALESCE(dt.customer_id, c.id) as cust_id,
+                    o.customer_id,
+                    COALESCE(SUM(o.total_amount), 0) as total_orders,
+                    COALESCE(SUM(o.paid_amount), 0) as total_order_paid,
+                    COUNT(o.id) as orders_count,
+                    MIN(o.created_at) as oldest_order_date,
+                    MAX(o.created_at) as latest_order_date,
+                    (ARRAY_AGG(o.order_code ORDER BY o.created_at DESC))[1] as latest_order_code,
+                    JSON_AGG(
+                        JSON_BUILD_OBJECT(
+                            'id', o.id,
+                            'order_code', o.order_code,
+                            'total_amount', o.total_amount,
+                            'paid_amount', COALESCE(o.paid_amount, 0),
+                            'remaining', (o.total_amount - COALESCE(o.paid_amount, 0)),
+                            'created_at', o.created_at,
+                            'status', o.status,
+                            'days_overdue', GREATEST(0, DATE_PART('day', NOW() - o.created_at)::int)
+                        ) ORDER BY o.created_at ASC
+                    ) as orders_detail
+                FROM orders o
+                WHERE (o.status IN ('SHIPPING_CMD', 'PACKED', 'SHIPPED', 'COMPLETED') OR o.dispatched_at IS NOT NULL)
+                  AND o.status NOT IN ('CANCELLED', 'RETURNED')
+                  AND o.customer_id IS NOT NULL
+                GROUP BY o.customer_id
+            ),
+            partner_tx AS (
+                SELECT 
+                    dt.customer_id,
                     COALESCE(SUM(CASE WHEN dt.transaction_type = 'RECEIVE' THEN dt.amount ELSE 0 END), 0) as total_received,
-                    COALESCE(SUM(CASE WHEN dt.transaction_type = 'PAY' THEN dt.amount ELSE 0 END), 0) as total_paid_out
+                    COALESCE(SUM(CASE WHEN dt.transaction_type = 'PAY' THEN dt.amount ELSE 0 END), 0) as total_paid_out,
+                    MIN(dt.created_at) as oldest_tx_date,
+                    MAX(dt.created_at) as latest_tx_date
                 FROM debt_transactions dt
-                LEFT JOIN customers c ON (dt.customer_id = c.id OR dt.customer_name = c.name OR dt.customer_name = c.full_name)
-                GROUP BY COALESCE(dt.customer_id, c.id)
+                WHERE dt.customer_id IS NOT NULL
+                GROUP BY dt.customer_id
             )
             SELECT 
-                MAX(COALESCE(c.id, o.customer_id, 0)) as customer_id,
-                COALESCE(NULLIF(c.name, ''), NULLIF(c.full_name, ''), o.customer_name, 'Khách Vãng Lai') as customer_name,
-                MAX(c.phone) as customer_phone,
-                MAX(c.address) as customer_address,
-                MAX(c.customer_code) as customer_code,
-                MAX(COALESCE(c.debt_limit, 0)) as debt_limit,
-                MAX(COALESCE(c.tier, c.vip_level, 1)) as customer_tier,
-                COUNT(o.id) as unpaid_orders_count,
-                SUM(o.total_amount) + MAX(COALESCE(pdt.total_paid_out, 0)) as total_order_amount,
-                SUM(COALESCE(o.paid_amount, 0)) + MAX(COALESCE(pdt.total_received, 0)) as total_paid,
-                (SUM(o.total_amount) + MAX(COALESCE(pdt.total_paid_out, 0))) - (SUM(COALESCE(o.paid_amount, 0)) + MAX(COALESCE(pdt.total_received, 0))) as remaining_debt,
-                MIN(o.created_at) as oldest_order_date,
-                MAX(o.created_at) as latest_order_date,
-                (ARRAY_AGG(o.order_code ORDER BY o.created_at DESC))[1] as latest_order_code,
-                GREATEST(0, DATE_PART('day', NOW() - MIN(o.created_at))::int) as days_overdue,
-                JSON_AGG(
-                    JSON_BUILD_OBJECT(
-                        'id', o.id,
-                        'order_code', o.order_code,
-                        'total_amount', o.total_amount,
-                        'paid_amount', COALESCE(o.paid_amount, 0),
-                        'remaining', (o.total_amount - COALESCE(o.paid_amount, 0)),
-                        'created_at', o.created_at,
-                        'status', o.status,
-                        'days_overdue', GREATEST(0, DATE_PART('day', NOW() - o.created_at)::int)
-                    ) ORDER BY o.created_at ASC
-                ) as orders_detail
-            FROM orders o
-            LEFT JOIN customers c ON (o.customer_id = c.id OR (o.customer_id IS NULL AND (c.name = o.customer_name OR c.full_name = o.customer_name)))
-            LEFT JOIN partner_dt pdt ON (c.id = pdt.cust_id)
-            WHERE (o.status IN ('SHIPPING_CMD', 'PACKED', 'SHIPPED', 'COMPLETED') OR o.dispatched_at IS NOT NULL)
-              AND o.status NOT IN ('CANCELLED', 'RETURNED')
-            GROUP BY COALESCE(NULLIF(c.name, ''), NULLIF(c.full_name, ''), o.customer_name, 'Khách Vãng Lai')
-            HAVING ((SUM(o.total_amount) + MAX(COALESCE(pdt.total_paid_out, 0))) - (SUM(COALESCE(o.paid_amount, 0)) + MAX(COALESCE(pdt.total_received, 0)))) > 0
+                c.id as customer_id,
+                COALESCE(NULLIF(c.full_name, ''), NULLIF(c.name, ''), 'Khách Hàng') as customer_name,
+                c.phone as customer_phone,
+                c.address as customer_address,
+                c.customer_code,
+                COALESCE(c.debt_limit, 0) as debt_limit,
+                COALESCE(c.tier, c.vip_level, 1) as customer_tier,
+                COALESCE(po.orders_count, 0) as unpaid_orders_count,
+                (COALESCE(po.total_orders, 0) + COALESCE(ptx.total_paid_out, 0)) as total_order_amount,
+                (COALESCE(ptx.total_received, 0) + GREATEST(0, COALESCE(po.total_order_paid, 0) - COALESCE(ptx.total_received, 0))) as total_paid,
+                ROUND((COALESCE(po.total_orders, 0) + COALESCE(ptx.total_paid_out, 0)) - (COALESCE(ptx.total_received, 0) + GREATEST(0, COALESCE(po.total_order_paid, 0) - COALESCE(ptx.total_received, 0)))) as remaining_debt,
+                COALESCE(po.oldest_order_date, ptx.oldest_tx_date) as oldest_order_date,
+                GREATEST(po.latest_order_date, ptx.latest_tx_date) as latest_order_date,
+                po.latest_order_code,
+                GREATEST(0, DATE_PART('day', NOW() - COALESCE(po.oldest_order_date, ptx.oldest_tx_date))::int) as days_overdue,
+                COALESCE(po.orders_detail, '[]'::json) as orders_detail
+            FROM customers c
+            LEFT JOIN partner_orders po ON c.id = po.customer_id
+            LEFT JOIN partner_tx ptx ON c.id = ptx.customer_id
+            WHERE (COALESCE(po.total_orders, 0) > 0 OR COALESCE(ptx.total_received, 0) > 0 OR COALESCE(ptx.total_paid_out, 0) > 0)
             ORDER BY remaining_debt DESC
         `;
 
         const { rows } = await pool.query(query);
 
         let totalDebt = 0;
+        let totalPayable = 0;
         let normalDebt = 0;
         let warningDebt = 0;
         let dangerDebt = 0;
+        let debtorCount = 0;
+        let creditorCount = 0;
 
         const debtorList = rows.map(d => {
             const rem = parseFloat(d.remaining_debt || 0);
             const days = parseInt(d.days_overdue || 0);
-            totalDebt += rem;
 
-            let aging_status = 'NORMAL';
-            if (days > 25) {
-                aging_status = 'DANGER';
-                dangerDebt += rem;
-            } else if (days > 10) {
-                aging_status = 'WARNING';
-                warningDebt += rem;
+            let debt_type = 'ZERO';
+            let debt_label = 'Hết nợ';
+            let aging_status = 'ZERO';
+
+            if (rem > 0) {
+                debt_type = 'RECEIVABLE';
+                debt_label = 'Phải thu';
+                totalDebt += rem;
+                debtorCount++;
+
+                if (days > 25) {
+                    aging_status = 'DANGER';
+                    dangerDebt += rem;
+                } else if (days > 10) {
+                    aging_status = 'WARNING';
+                    warningDebt += rem;
+                } else {
+                    aging_status = 'NORMAL';
+                    normalDebt += rem;
+                }
+            } else if (rem < 0) {
+                debt_type = 'PAYABLE';
+                debt_label = 'Khách trả dư / Cọc trước (Dư Có 131)';
+                aging_status = 'PAYABLE';
+                totalPayable += Math.abs(rem);
+                creditorCount++;
             } else {
-                aging_status = 'NORMAL';
-                normalDebt += rem;
+                aging_status = 'ZERO';
             }
 
             return {
                 ...d,
                 remaining_debt: rem,
+                amount: Math.abs(rem),
+                debt_type,
+                debt_label,
                 total_order_amount: parseFloat(d.total_order_amount || 0),
                 total_paid: parseFloat(d.total_paid || 0),
                 aging_status
@@ -387,10 +475,12 @@ router.get('/receivables-aging', async (req, res) => {
             success: true,
             summary: {
                 total_debt: totalDebt,
+                total_payable: totalPayable,
                 normal_debt: normalDebt,
                 warning_debt: warningDebt,
                 danger_debt: dangerDebt,
-                debtor_count: debtorList.length
+                debtor_count: debtorCount,
+                creditor_count: creditorCount
             },
             debts: debtorList
         });
@@ -732,18 +822,6 @@ router.post('/collect-debt', async (req, res) => {
             VALUES ($1, 'THU', $2, $3, $4, 'Thu tiền hàng', 'KHONG_AP_DUNG', $5, $6, $7)
         `, [code, custName, collectAmt, method, fund, notes || `Thu nợ khách hàng ${custName}`, (customer_id && parseInt(customer_id) > 0) ? customer_id : null]);
 
-        // 1b. Ghi nhận đồng bộ vào debt_transactions để hiển thị ngay trong Sổ Nợ
-        const cIdInt = (customer_id && parseInt(customer_id) > 0) ? parseInt(customer_id) : null;
-        await client.query(`
-            INSERT INTO debt_transactions 
-            (code, customer_id, customer_name, transaction_type, amount, payment_method, source_fund, notes, created_by, created_at)
-            VALUES ($1, $2, $3, 'RECEIVE', $4, $5, $6, $7, $8, NOW())
-        `, [
-            code, cIdInt, custName, collectAmt, method, fund, 
-            notes || `Thu nợ khách hàng ${custName}`,
-            req.user?.full_name || req.user?.username || 'Kế Toán'
-        ]);
-
         // 2. Phân bổ tiền thu trừ nợ vào Đơn Hàng (orders)
         let remainingToApply = collectAmt;
         let settledOrders = [];
@@ -757,7 +835,7 @@ router.post('/collect-debt', async (req, res) => {
                 const apply = Math.min(remainingToApply, currentUnpaid);
                 const newPaid = parseFloat(ord.paid_amount || 0) + apply;
                 await client.query("UPDATE orders SET paid_amount = $1 WHERE id = $2", [newPaid, ord.id]);
-                settledOrders.push({ order_code: ord.order_code, applied: apply });
+                settledOrders.push({ order_id: ord.id, order_code: ord.order_code, applied: apply });
                 remainingToApply -= apply;
             }
         } else {
@@ -787,25 +865,31 @@ router.post('/collect-debt', async (req, res) => {
                     const apply = Math.min(remainingToApply, currentUnpaid);
                     const newPaid = parseFloat(ord.paid_amount || 0) + apply;
                     await client.query("UPDATE orders SET paid_amount = $1 WHERE id = $2", [newPaid, ord.id]);
-                    settledOrders.push({ order_code: ord.order_code, applied: apply });
+                    settledOrders.push({ order_id: ord.id, order_code: ord.order_code, applied: apply });
                     remainingToApply -= apply;
                 }
             }
         }
 
-        // 3. Cập nhật current_debt trong bảng customers (chỉ tính đơn có lệnh xuất kho)
-        if (customer_id && parseInt(customer_id) > 0) {
-            await client.query(`
-                UPDATE customers 
-                SET current_debt = (
-                    SELECT COALESCE(SUM(total_amount - COALESCE(paid_amount, 0)), 0)
-                    FROM orders 
-                    WHERE customer_id = customers.id 
-                      AND (status IN ('SHIPPING_CMD', 'PACKED', 'SHIPPED', 'COMPLETED') OR dispatched_at IS NOT NULL)
-                      AND status NOT IN ('CANCELLED', 'RETURNED')
-                )
-                WHERE id = $1
-            `, [customer_id]);
+        // 1b. Ghi nhận đồng bộ vào debt_transactions để hiển thị ngay trong Sổ Nợ
+        const cIdInt = (customer_id && parseInt(customer_id) > 0) ? parseInt(customer_id) : null;
+        const linkedOrderId = order_id ? parseInt(order_id) : (settledOrders.length > 0 ? settledOrders[0].order_id : null);
+        const linkedOrderCode = settledOrders.length > 0 ? settledOrders.map(s => s.order_code).join(', ') : null;
+
+        await client.query(`
+            INSERT INTO debt_transactions 
+            (code, customer_id, customer_name, transaction_type, amount, payment_method, source_fund, notes, order_id, order_code, created_by, created_at)
+            VALUES ($1, $2, $3, 'RECEIVE', $4, $5, $6, $7, $8, $9, $10, NOW())
+        `, [
+            code, cIdInt, custName, collectAmt, method, fund, 
+            notes || `Thu nợ khách hàng ${custName}`,
+            linkedOrderId, linkedOrderCode,
+            req.user?.full_name || req.user?.username || 'Kế Toán'
+        ]);
+
+        // 3. Cập nhật current_debt & payable_debt trong bảng customers
+        if (cIdInt) {
+            await syncCustomerBalance(client, cIdInt);
         }
 
         await client.query('COMMIT');

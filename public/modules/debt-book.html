@@ -45,8 +45,8 @@
                 <span>Đơn có lệnh xuất</span>
             </button>
             <button type="button" onclick="window.modDebtBook.setStatusFilter('PAYABLE')" data-status="PAYABLE" class="debt-status-pill shrink-0 px-3.5 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer bg-white text-slate-700 border border-slate-200 hover:bg-slate-50">
-                <span class="w-2 h-2 rounded-full bg-amber-500"></span>
-                <span>Tiền cọc (Phải trả)</span>
+                <span class="w-2 h-2 rounded-full bg-purple-500"></span>
+                <span>Khách trả dư / Cọc trước</span>
             </button>
             <button type="button" onclick="window.modDebtBook.setStatusFilter('ZERO')" data-status="ZERO" class="debt-status-pill shrink-0 px-3.5 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer bg-white text-slate-700 border border-slate-200 hover:bg-slate-50">
                 <span class="w-2 h-2 rounded-full bg-slate-400"></span>
@@ -73,17 +73,17 @@
                 </div>
             </div>
 
-            <!-- THẺ 2: PHẢI TRẢ (MÀU VÀNG CAM PASTEL) -->
+            <!-- THẺ 2: PHẢI TRẢ / KHÁCH TRẢ DƯ (MÀU VÀNG CAM PASTEL) -->
             <div onclick="window.modDebtBook.quickFilterStatus('PAYABLE')" class="bg-amber-50/90 hover:bg-amber-100/90 active:scale-[0.98] border border-amber-200/80 rounded-2xl p-3.5 sm:p-4.5 flex flex-col justify-between transition shadow-2xs cursor-pointer group">
                 <div class="flex items-center gap-1.5 text-amber-800 text-[11px] sm:text-xs font-bold mb-1">
                     <span class="w-4 h-4 rounded-full bg-amber-600 text-white flex items-center justify-center text-[9px] font-black group-hover:scale-110 transition">
                         <i class="fas fa-minus"></i>
                     </span>
-                    <span>Phải trả (Cọc trước)</span>
+                    <span>Khách trả dư / Cọc trước</span>
                 </div>
                 <div>
                     <h2 class="text-base sm:text-2xl font-black text-slate-900 tracking-tight leading-tight truncate" id="kpi-total-payable">0</h2>
-                    <p class="text-[10px] text-amber-700/80 font-medium mt-0.5" id="kpi-creditor-count">0 khách cọc trước</p>
+                    <p class="text-[10px] text-amber-700/80 font-medium mt-0.5" id="kpi-creditor-count">0 khách cọc / trả dư</p>
                 </div>
             </div>
 
@@ -870,8 +870,8 @@ window.modDebtBook = {
                 labelClass = "text-emerald-600 font-bold";
                 avatarBg = "bg-emerald-100 text-emerald-800";
             } else if (p.debt_type === 'PAYABLE') {
-                labelClass = "text-amber-600 font-bold";
-                avatarBg = "bg-amber-100 text-amber-900";
+                labelClass = "text-purple-700 font-bold";
+                avatarBg = "bg-purple-100 text-purple-900";
             }
 
             const hasUncompleted = (p.uncompleted_orders_count || 0) > 0;
@@ -904,7 +904,7 @@ window.modDebtBook = {
 
                 <!-- CỘT PHẢI: SỐ TIỀN -->
                 <div class="text-right shrink-0">
-                    <span class="text-xs sm:text-base font-black text-slate-900 block font-mono">${window.modDebtBook.fmtMoney(p.amount)}</span>
+                    <span class="text-xs sm:text-base font-black ${p.debt_type === 'PAYABLE' ? 'text-purple-700' : 'text-slate-900'} block font-mono">${p.debt_type === 'PAYABLE' ? '-' : ''}${window.modDebtBook.fmtMoney(p.amount)}</span>
                 </div>
             </div>
             `;
@@ -951,7 +951,7 @@ window.modDebtBook = {
         switch(status) {
             case 'RECEIVABLE': return 'bg-emerald-600 text-white border border-emerald-600';
             case 'UNCOMPLETED': return 'bg-indigo-600 text-white border border-indigo-600';
-            case 'PAYABLE': return 'bg-amber-600 text-white border border-amber-600';
+            case 'PAYABLE': return 'bg-purple-600 text-white border border-purple-600';
             case 'ZERO': return 'bg-slate-800 text-white border border-slate-800';
             default: return 'bg-slate-900 text-white border border-slate-900';
         }
@@ -990,10 +990,15 @@ window.modDebtBook = {
             if (lbl) {
                 lbl.innerText = p.debt_label;
                 if (p.debt_type === 'RECEIVABLE') lbl.className = "text-[11px] font-black uppercase tracking-wider text-emerald-700 block";
-                else if (p.debt_type === 'PAYABLE') lbl.className = "text-[11px] font-black uppercase tracking-wider text-amber-700 block";
+                else if (p.debt_type === 'PAYABLE') lbl.className = "text-[11px] font-black uppercase tracking-wider text-purple-700 block";
                 else lbl.className = "text-[11px] font-black uppercase tracking-wider text-slate-500 block";
             }
-            if (amt) amt.innerText = window.modDebtBook.fmtMoney(p.amount) + ' đ';
+            if (amt) {
+                amt.innerText = (p.debt_type === 'PAYABLE' ? '-' : '') + window.modDebtBook.fmtMoney(p.amount) + ' đ';
+                if (p.debt_type === 'PAYABLE') amt.className = "text-xl sm:text-2xl font-black text-purple-700 font-mono tracking-tight";
+                else if (p.debt_type === 'RECEIVABLE') amt.className = "text-xl sm:text-2xl font-black text-slate-900 font-mono tracking-tight";
+                else amt.className = "text-xl sm:text-2xl font-black text-slate-400 font-mono tracking-tight";
+            }
 
             const remBtnText = document.getElementById('detail-reminder-btn-text');
             if (remBtnText) {
