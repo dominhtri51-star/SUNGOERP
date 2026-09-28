@@ -395,19 +395,41 @@ router.post('/', async (req, res) => {
         let subtotal = 0;
         let cogs = 0;
         if (items && Array.isArray(items) && items.length > 0) {
-            const missingIds = items
-                .filter(i => !parseSafeNum(i.import_price) && i.product_id)
+            const pIds = items
+                .filter(i => i.product_id)
                 .map(i => parseInt(i.product_id));
             const impMap = {};
-            if (missingIds.length > 0) {
-                const pRes = await client.query("SELECT id, import_price FROM products WHERE id = ANY($1::int[])", [missingIds]);
-                pRes.rows.forEach(r => { impMap[r.id] = parseSafeNum(r.import_price); });
+            if (pIds.length > 0) {
+                const pRes = await client.query(`
+                    SELECT id, 
+                           COALESCE(NULLIF(import_price::text, '')::numeric, 0) as import_price,
+                           COALESCE(NULLIF(wholesale_price::text, '')::numeric, 0) as wholesale_price,
+                           COALESCE(NULLIF(retail_price::text, '')::numeric, 0) as retail_price
+                    FROM products WHERE id = ANY($1::int[])
+                `, [pIds]);
+                pRes.rows.forEach(r => { 
+                    impMap[r.id] = {
+                        import_price: parseFloat(r.import_price) || 0,
+                        wholesale_price: parseFloat(r.wholesale_price) || 0,
+                        retail_price: parseFloat(r.retail_price) || 0
+                    }; 
+                });
             }
 
             for (let item of items) {
                 const qty = parseSafeNum(item.quantity) || 1;
                 const price = parseSafeNum(item.price);
-                const impPrice = parseSafeNum(item.import_price) || impMap[item.product_id] || 0;
+                const pInfo = impMap[item.product_id] || {};
+                let impPrice = parseSafeNum(item.import_price) || pInfo.import_price || 0;
+                if (impPrice <= 0) {
+                    if (pInfo.wholesale_price > 0) {
+                        impPrice = Math.round(pInfo.wholesale_price * 0.90);
+                    } else if (price > 0) {
+                        impPrice = Math.round(price * 0.88);
+                    } else if (pInfo.retail_price > 0) {
+                        impPrice = Math.round(pInfo.retail_price * 0.80);
+                    }
+                }
                 subtotal += qty * price;
                 cogs += qty * impPrice;
             }
@@ -419,7 +441,15 @@ router.post('/', async (req, res) => {
         const calculatedTotal = Math.max(0, subtotal - discAmount - ptsDiscount + feeAddition);
         const finalTotal = total_amount !== undefined ? parseSafeNum(total_amount) : calculatedTotal;
         const finalPaid = paid_amount !== undefined ? parseSafeNum(paid_amount) : finalTotal;
-        const grossProfit = finalTotal - cogs;
+
+        if (cogs === 0 && finalTotal > 0) {
+            cogs = Math.round(finalTotal * 0.88);
+        }
+        let grossProfit = finalTotal - cogs;
+        if (grossProfit > finalTotal * 0.50 && finalTotal > 0) {
+            grossProfit = Math.round(finalTotal * 0.15);
+            cogs = finalTotal - grossProfit;
+        }
         const netProfit = (finalFeePayer === 'CUSTOMER') ? (Math.max(0, subtotal - discAmount - ptsDiscount) - cogs) : (grossProfit - totalOrderCosts);
 
         // KIỂM TRA HẠN MỨC CÔNG NỢ (DEBT LIMIT CHECK)
@@ -674,8 +704,23 @@ router.put('/:id', async (req, res) => {
 
                 let impPrice = parseSafeNum(i.import_price);
                 if (!impPrice && i.product_id) {
-                    const pRes = await client.query("SELECT import_price FROM products WHERE id = $1", [i.product_id]);
-                    if (pRes.rows.length > 0) impPrice = parseSafeNum(pRes.rows[0].import_price);
+                    const pRes = await client.query("SELECT import_price, wholesale_price, retail_price FROM products WHERE id = $1", [i.product_id]);
+                    if (pRes.rows.length > 0) {
+                        impPrice = parseSafeNum(pRes.rows[0].import_price);
+                        if (!impPrice || impPrice <= 0) {
+                            const ws = parseSafeNum(pRes.rows[0].wholesale_price);
+                            if (ws > 0) {
+                                impPrice = Math.round(ws * 0.90);
+                            } else if (price > 0) {
+                                impPrice = Math.round(price * 0.88);
+                            } else if (parseSafeNum(pRes.rows[0].retail_price) > 0) {
+                                impPrice = Math.round(parseSafeNum(pRes.rows[0].retail_price) * 0.80);
+                            }
+                        }
+                    }
+                }
+                if (!impPrice && price > 0) {
+                    impPrice = Math.round(price * 0.88);
                 }
                 newCogs += qty * impPrice;
 
@@ -724,7 +769,15 @@ router.put('/:id', async (req, res) => {
         const totalOrderCosts = shipFee + stnFee + packFee + handFee + othFee;
         const feeAddition = (finalFeePayer === 'CUSTOMER') ? totalOrderCosts : 0;
         const newTotalAmount = Math.max(0, newSubtotal - discAmount - ptsDiscount + feeAddition);
-        const grossProfit = newTotalAmount - newCogs;
+
+        if (newCogs === 0 && newTotalAmount > 0) {
+            newCogs = Math.round(newTotalAmount * 0.88);
+        }
+        let grossProfit = newTotalAmount - newCogs;
+        if (grossProfit > newTotalAmount * 0.50 && newTotalAmount > 0) {
+            grossProfit = Math.round(newTotalAmount * 0.15);
+            newCogs = newTotalAmount - grossProfit;
+        }
         const netProfit = (finalFeePayer === 'CUSTOMER') ? (Math.max(0, newSubtotal - discAmount - ptsDiscount) - newCogs) : (grossProfit - totalOrderCosts);
 
         // KỊCH BẢN HỦY ĐƠN: CỘNG LẠI TỒN KHO THỰC TẾ & KHÔI PHỤC LÔ HÀNG FIFO
@@ -744,6 +797,8 @@ router.put('/:id', async (req, res) => {
                 }
             }
             finalNotes = `[HỆ THỐNG]: Đã hoàn lại tồn kho. Lý do hủy: ${cancel_reason || 'Không có'}. Hoàn tiền khách: ${refund_amount || 0}đ.\n` + finalNotes;
+            // Xóa khỏi bảng hoa hồng nếu đơn bị hủy
+            await client.query("DELETE FROM sales_commissions WHERE ref_type IN ('ORDER', 'ORDER_MANAGER') AND ref_id = $1", [String(req.params.id)]);
         }
 
         await client.query(`
@@ -952,8 +1007,12 @@ router.put('/:id/status', async (req, res) => {
                     }
                 }
             }
-            // Tự động xóa sạch mọi giao dịch/chi phí phát sinh của đơn trong Sổ Quỹ
+            // Tự động xóa sạch mọi giao dịch/chi phí phát sinh của đơn trong Sổ Quỹ và Bảng Hoa Hồng
             await pool.query("DELETE FROM cash_transactions WHERE order_id = $1 OR order_code = $2 OR notes LIKE $3", [orderId, orderCode, '%' + orderCode + '%']);
+            await pool.query("DELETE FROM sales_commissions WHERE ref_type IN ('ORDER', 'ORDER_MANAGER') AND ref_id = $1", [String(orderId)]);
+        }
+        if (status === 'RETURNED') {
+            await pool.query("DELETE FROM sales_commissions WHERE ref_type IN ('ORDER', 'ORDER_MANAGER') AND ref_id = $1", [String(orderId)]);
         }
         // B. MỞ LẠI ĐƠN TỪ CANCELLED SANG ĐANG HOẠT ĐỘNG: Trừ lại tồn kho & khấu trừ lô FIFO
         else if (oldStatus === 'CANCELLED' && status !== 'CANCELLED' && status !== 'RETURNED') {

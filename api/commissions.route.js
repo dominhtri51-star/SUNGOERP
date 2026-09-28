@@ -189,6 +189,9 @@ router.get('/summary', async (req, res) => {
 
         const summaryRes = await pool.query(`
             SELECT 
+                COALESCE(SUM(revenue_amount), 0) AS total_revenue,
+                COALESCE(SUM(cogs_amount), 0) AS total_cogs,
+                COALESCE(SUM(gross_profit), 0) AS total_gross_profit,
                 COALESCE(SUM(commission_amount), 0) AS total_commission,
                 COALESCE(SUM(CASE WHEN paid_status = 'PENDING' THEN commission_amount ELSE 0 END), 0) AS pending_commission,
                 COALESCE(SUM(CASE WHEN paid_status = 'ELIGIBLE' THEN commission_amount ELSE 0 END), 0) AS eligible_commission,
@@ -381,27 +384,55 @@ router.post('/sync-orders', async (req, res) => {
     try {
         await client.query('BEGIN');
 
-        // Lấy các đơn hàng chưa bị hủy
+        // 1. Tự động dọn sạch các bản ghi hoa hồng của đơn nháp (PENDING), chưa xuất kho hoặc đã hủy/trả
+        await client.query(`
+            DELETE FROM sales_commissions sc
+            WHERE sc.ref_type IN ('ORDER', 'ORDER_MANAGER')
+              AND (
+                sc.ref_id NOT IN (
+                  SELECT o.id::text FROM orders o
+                  WHERE (o.status IN ('SHIPPING_CMD', 'PACKED', 'SHIPPED', 'COMPLETED') OR o.dispatched_at IS NOT NULL)
+                    AND o.status NOT IN ('CANCELLED', 'RETURNED')
+                )
+              )
+        `);
+
+        // 2. Lấy các đơn hàng ĐÃ CÓ LỆNH XUẤT KHO HOẶC HOÀN TẤT (chuẩn Sổ Nợ & Kế Toán)
         const ordersRes = await client.query(`
             SELECT o.id, o.order_code, o.customer_id, o.customer_name, o.total_amount, o.paid_amount, o.status, o.employee_id, o.created_at,
-                   COALESCE(SUM(oi.quantity * COALESCE(p.import_price, 0)), 0) AS total_cogs,
+                   o.cost_of_goods, o.gross_profit,
+                   COALESCE(SUM(oi.quantity * COALESCE(
+                       NULLIF(NULLIF(p.import_price::text, '')::numeric, 0),
+                       NULLIF(NULLIF(p.wholesale_price::text, '')::numeric * 0.90, 0),
+                       oi.price * 0.88,
+                       0
+                   )), 0) AS total_cogs,
                    COALESCE(SUM(oi.quantity * oi.price), o.total_amount) AS calc_revenue
             FROM orders o
             LEFT JOIN order_items oi ON oi.order_id = o.id
             LEFT JOIN products p ON oi.product_id = p.id
-            WHERE o.status != 'CANCELLED' AND o.status != 'RETURNED'
-            GROUP BY o.id, o.order_code, o.customer_id, o.customer_name, o.total_amount, o.paid_amount, o.status, o.employee_id, o.created_at
+            WHERE (o.status IN ('SHIPPING_CMD', 'PACKED', 'SHIPPED', 'COMPLETED') OR o.dispatched_at IS NOT NULL)
+              AND o.status NOT IN ('CANCELLED', 'RETURNED')
+            GROUP BY o.id, o.order_code, o.customer_id, o.customer_name, o.total_amount, o.paid_amount, o.status, o.employee_id, o.created_at, o.cost_of_goods, o.gross_profit
         `);
 
         let syncedCount = 0;
 
         for (const ord of ordersRes.rows) {
             const rev = parseFloat(ord.calc_revenue) || parseFloat(ord.total_amount) || 0;
-            let cogs = parseFloat(ord.total_cogs) || 0;
-            if (cogs === 0 && rev > 0) {
-                cogs = rev * 0.75;
+            let cogs = parseFloat(ord.cost_of_goods) || parseFloat(ord.total_cogs) || 0;
+            if (cogs <= 0 && rev > 0) {
+                cogs = Math.round(rev * 0.88);
             }
-            const grossProfit = Math.max(0, rev - cogs);
+            let grossProfit = parseFloat(ord.gross_profit);
+            if (isNaN(grossProfit) || grossProfit <= 0 || grossProfit >= rev) {
+                grossProfit = Math.max(0, rev - cogs);
+            }
+            // Kiểm soát cận trên: Không cho phép tỷ suất lợi nhuận bán sỉ thiết bị vượt quá 50%
+            if (grossProfit > rev * 0.50 && rev > 0) {
+                grossProfit = Math.round(rev * 0.15);
+                cogs = rev - grossProfit;
+            }
             const assignedEmpId = await getOrCreateValidEmployeeId(client, ord.employee_id);
 
             // 3.1. Lấy thông tin nhân viên sale & cấu hình hoa hồng cá nhân
@@ -449,11 +480,13 @@ router.post('/sync-orders', async (req, res) => {
                 ]);
                 syncedCount++;
             } else {
-                if (checkExist.rows[0].paid_status === 'PENDING' && isFullyPaid) {
-                    await client.query(
-                        "UPDATE sales_commissions SET paid_status = 'ELIGIBLE', revenue_amount = $1, cogs_amount = $2, gross_profit = $3, commission_amount = $4, employee_id = COALESCE($5, employee_id) WHERE id = $6",
-                        [rev, cogs, grossProfit, commissionAmount, assignedEmpId, checkExist.rows[0].id]
-                    );
+                if (checkExist.rows[0].paid_status !== 'PAID') {
+                    await client.query(`
+                        UPDATE sales_commissions 
+                        SET paid_status = $1, revenue_amount = $2, cogs_amount = $3, gross_profit = $4, 
+                            commission_amount = $5, employee_id = COALESCE($6, employee_id) 
+                        WHERE id = $7
+                    `, [paidStatus, rev, cogs, grossProfit, commissionAmount, assignedEmpId, checkExist.rows[0].id]);
                 }
             }
 
@@ -481,11 +514,13 @@ router.post('/sync-orders', async (req, res) => {
                         ]);
                         syncedCount++;
                     } else {
-                        if (checkMgrExist.rows[0].paid_status === 'PENDING' && isFullyPaid) {
-                            await client.query(
-                                "UPDATE sales_commissions SET paid_status = 'ELIGIBLE', revenue_amount = $1, cogs_amount = $2, gross_profit = $3, commission_amount = $4, subordinate_id = $5 WHERE id = $6",
-                                [rev, cogs, grossProfit, mgrCommAmount, assignedEmpId, checkMgrExist.rows[0].id]
-                            );
+                        if (checkMgrExist.rows[0].paid_status !== 'PAID') {
+                            await client.query(`
+                                UPDATE sales_commissions 
+                                SET paid_status = $1, revenue_amount = $2, cogs_amount = $3, gross_profit = $4, 
+                                    commission_amount = $5, subordinate_id = $6 
+                                WHERE id = $7
+                            `, [paidStatus, rev, cogs, grossProfit, mgrCommAmount, assignedEmpId, checkMgrExist.rows[0].id]);
                         }
                     }
                 }
@@ -503,25 +538,33 @@ router.post('/sync-orders', async (req, res) => {
     }
 });
 
-// 4. Đồng bộ & Tự động tính hoa hồng từ BÁO GIÁ BOQ / HỢP ĐỒNG EPC (10% Lợi nhuận gộp & Hoa hồng Quản lý Trưởng phòng)
+// 4. Đồng bộ & Tự động tính hoa hồng từ BÁO GIÁ BOQ / HỢP ĐỒNG EPC ĐỘC LẬP
 router.post('/sync-boq', async (req, res) => {
     const client = await pool.connect();
     try {
         await client.query('BEGIN');
 
-        // Lấy danh sách hợp đồng
+        // Dọn sạch các hợp đồng bán hàng bị trùng với đơn hàng sỉ (hợp đồng có order_id)
+        await client.query(`
+            DELETE FROM sales_commissions
+            WHERE ref_type IN ('CONTRACT', 'CONTRACT_MANAGER')
+              AND ref_id IN (SELECT id::text FROM contracts WHERE order_id IS NOT NULL)
+        `);
+
+        // Lấy danh sách hợp đồng BOQ / EPC độc lập (không thuộc đơn hàng sỉ đã tính)
         const contractsRes = await client.query(`
             SELECT c.*, o.employee_id AS order_employee_id
             FROM contracts c
             LEFT JOIN orders o ON c.order_id = o.id
             WHERE c.contract_status != 'CANCELLED'
+              AND c.order_id IS NULL
         `);
         let syncedCount = 0;
 
         for (const c of contractsRes.rows) {
             const rev = parseFloat(c.total_value) || 0;
-            // Dự án EPC: Giả định Giá vốn thiết bị & nhân công ~ 70% doanh thu
-            const cogs = rev * 0.70;
+            // Dự án EPC: Giả định Giá vốn thiết bị & nhân công ~ 75% doanh thu (Biên LN ~ 25%)
+            const cogs = Math.round(rev * 0.75);
             const grossProfit = Math.max(0, rev - cogs);
             
             const rawEmp = c.employee_id || c.order_employee_id || null;
@@ -571,11 +614,13 @@ router.post('/sync-boq', async (req, res) => {
                 ]);
                 syncedCount++;
             } else {
-                if (checkExist.rows[0].paid_status === 'PENDING' && isPaid) {
-                    await client.query(
-                        "UPDATE sales_commissions SET paid_status = 'ELIGIBLE', revenue_amount = $1, cogs_amount = $2, gross_profit = $3, commission_amount = $4, employee_id = COALESCE($5, employee_id) WHERE id = $6",
-                        [rev, cogs, grossProfit, commissionAmount, assignedEmpId, checkExist.rows[0].id]
-                    );
+                if (checkExist.rows[0].paid_status !== 'PAID') {
+                    await client.query(`
+                        UPDATE sales_commissions 
+                        SET paid_status = $1, revenue_amount = $2, cogs_amount = $3, gross_profit = $4, 
+                            commission_amount = $5, employee_id = COALESCE($6, employee_id) 
+                        WHERE id = $7
+                    `, [paidStatus, rev, cogs, grossProfit, commissionAmount, assignedEmpId, checkExist.rows[0].id]);
                 }
             }
 
@@ -603,11 +648,13 @@ router.post('/sync-boq', async (req, res) => {
                         ]);
                         syncedCount++;
                     } else {
-                        if (checkMgrExist.rows[0].paid_status === 'PENDING' && isPaid) {
-                            await client.query(
-                                "UPDATE sales_commissions SET paid_status = 'ELIGIBLE', revenue_amount = $1, cogs_amount = $2, gross_profit = $3, commission_amount = $4, subordinate_id = $5 WHERE id = $6",
-                                [rev, cogs, grossProfit, mgrBoqCommAmount, assignedEmpId, checkMgrExist.rows[0].id]
-                            );
+                        if (checkMgrExist.rows[0].paid_status !== 'PAID') {
+                            await client.query(`
+                                UPDATE sales_commissions 
+                                SET paid_status = $1, revenue_amount = $2, cogs_amount = $3, gross_profit = $4, 
+                                    commission_amount = $5, subordinate_id = $6 
+                                WHERE id = $7
+                            `, [paidStatus, rev, cogs, grossProfit, mgrBoqCommAmount, assignedEmpId, checkMgrExist.rows[0].id]);
                         }
                     }
                 }
