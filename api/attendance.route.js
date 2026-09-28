@@ -1116,6 +1116,10 @@ router.get('/yunatt/status', async (req, res) => {
             yunattService.fetchMonthList().catch(() => [])
         ]);
 
+        const offlineDevices = (devices || []).filter(d => d.status === 'OFFLINE');
+        const onlineDevices = (devices || []).filter(d => d.status === 'ONLINE');
+        const hasOffline = offlineDevices.length > 0;
+
         res.json({
             success: true,
             account: {
@@ -1125,7 +1129,13 @@ router.get('/yunatt/status', async (req, res) => {
             },
             devices,
             months,
-            status: 'CONNECTED'
+            status: hasOffline ? 'WARNING_OFFLINE' : 'CONNECTED',
+            has_offline: hasOffline,
+            offline_devices: offlineDevices,
+            online_devices: onlineDevices,
+            warning_message: hasOffline 
+                ? `Cảnh báo: Có ${offlineDevices.length} máy chấm công (${offlineDevices.map(d => `${d.name} - ${d.model}`).join(', ')}) đang bị MẤT KẾT NỐI (OFFLINE). Dữ liệu chỉ kéo được từ các máy ONLINE.`
+                : null
         });
     } catch (err) {
         console.error('Lỗi lấy trạng thái YunAtt:', err.message);

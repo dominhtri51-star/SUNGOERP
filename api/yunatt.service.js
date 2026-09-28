@@ -101,15 +101,43 @@ class YunAttService {
         });
 
         const data = await res.json();
-        return (data.rows || []).map(d => ({
-            id: d.id,
-            name: d.name,
-            model: d.modelname,
-            series: d.series,
-            ip: d.ip,
-            status: d.status === 1 ? 'ONLINE' : 'OFFLINE',
-            last_contact: d.contactTime ? new Date(d.contactTime).toLocaleString('vi-VN') : 'N/A'
-        }));
+        return (data.rows || []).map(d => {
+            const isOnline = d.status === 1;
+            const isOffice = (d.name && d.name.toUpperCase().includes('VĂN PHÒNG')) || (d.modelname && d.modelname.trim() === '6300 PRO');
+            return {
+                id: d.id,
+                name: d.name,
+                location: isOffice ? 'Văn Phòng SUNGO' : 'Kho Vận (417/21)',
+                model: d.modelname,
+                series: d.series,
+                ip: d.ip,
+                status: isOnline ? 'ONLINE' : 'OFFLINE',
+                is_online: isOnline,
+                last_contact: d.contactTime ? new Date(d.contactTime).toLocaleString('vi-VN') : 'Chưa từng liên lạc',
+                last_contact_timestamp: d.contactTime || 0
+            };
+        });
+    }
+
+    // Lấy danh sách nhân viên và phòng ban từ YunAtt để phân loại máy chấm công chính xác
+    async fetchStaff() {
+        await this.ensureSession();
+        try {
+            const res = await fetch(`${this.baseUrl}/staff/query`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8',
+                    'Cookie': this.cookies,
+                    'X-Requested-With': 'XMLHttpRequest'
+                },
+                body: 'offset=0&limit=100'
+            });
+            const data = await res.json();
+            return data.rows || [];
+        } catch(e) {
+            console.warn('Không thể lấy staff từ YunAtt:', e.message);
+            return [];
+        }
     }
 
     // 4. Lấy dữ liệu ma trận chấm công tháng từ YunAtt
@@ -190,6 +218,14 @@ class YunAttService {
                 empMap[e.full_name.trim().toUpperCase()] = e.id;
             });
 
+            // 5b. Lấy thông tin phòng ban & thiết bị trên YunAtt Cloud để map chính xác máy chấm công
+            const yunStaffList = await this.fetchStaff().catch(() => []);
+            const staffDeptMap = {};
+            yunStaffList.forEach(s => {
+                if (s.staffNumber) staffDeptMap[s.staffNumber.trim().toUpperCase()] = (s.departmentName || '');
+                if (s.name) staffDeptMap[s.name.trim().toUpperCase()] = (s.departmentName || '');
+            });
+
             let syncedEmployees = 0;
             let totalDaysProcessed = 0;
 
@@ -197,6 +233,11 @@ class YunAttService {
                 const staffCode = (row.staffNumber || '').trim().toUpperCase();
                 const staffName = (row.staffName || '').trim();
                 if (!staffCode && !staffName) continue;
+
+                // Xác định máy chấm công ghi nhận dựa vào phòng ban
+                const deptName = (staffDeptMap[staffCode] || staffDeptMap[staffName.toUpperCase()] || '').toLowerCase();
+                const isKho = deptName.includes('kho') || staffCode === 'NV04';
+                const deviceName = isKho ? 'Máy Chấm Công Kho (6300 Pro Wifi)' : 'Máy Chấm Công Văn Phòng (6300 PRO)';
 
                 // Tìm hoặc tự động tạo nhân sự nếu chưa có trong ERP
                 let empId = empMap[staffCode] || empMap[staffName.toUpperCase()];
@@ -234,14 +275,14 @@ class YunAttService {
                     // Lưu vào attendance_logs nếu chưa có
                     await client.query(`
                         INSERT INTO attendance_logs (employee_id, emp_code, scan_time, scan_type, source, device_name)
-                        VALUES ($1, $2, $3, 'CHECK_IN', 'YUNATT_CLOUD', 'Máy Chấm Công Vân Tay')
-                    `, [empId, staffCode, firstCheckIn]);
+                        VALUES ($1, $2, $3, 'CHECK_IN', 'YUNATT_CLOUD', $4)
+                    `, [empId, staffCode, firstCheckIn, deviceName]);
 
                     if (timeParts.length > 1) {
                         await client.query(`
                             INSERT INTO attendance_logs (employee_id, emp_code, scan_time, scan_type, source, device_name)
-                            VALUES ($1, $2, $3, 'CHECK_OUT', 'YUNATT_CLOUD', 'Máy Chấm Công Vân Tay')
-                        `, [empId, staffCode, lastCheckOut]);
+                            VALUES ($1, $2, $3, 'CHECK_OUT', 'YUNATT_CLOUD', $4)
+                        `, [empId, staffCode, lastCheckOut, deviceName]);
                     }
 
                     // Kiểm tra Ngày Nghỉ Lễ & Thứ trong tuần

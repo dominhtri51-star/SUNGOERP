@@ -35,35 +35,78 @@
     </div>
 
     <!-- BANNER KẾT NỐI MÁY CHẤM CÔNG CLOUD (YUNATT GLOBAL) -->
-    <div class="bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 rounded-2xl p-4 text-white shadow-md border border-indigo-800/40 mb-6 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
-        <div class="flex items-center gap-3.5">
-            <div class="w-11 h-11 rounded-2xl bg-indigo-600/30 border border-indigo-400/30 flex items-center justify-center text-indigo-400 text-xl shrink-0">
-                <i class="fas fa-cloud-download-alt"></i>
-            </div>
-            <div>
-                <div class="flex items-center gap-2">
-                    <span class="font-black text-sm text-amber-400">YunAtt Global Cloud Attendance</span>
-                    <span id="att-cloud-status-badge" class="px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 flex items-center gap-1">
-                        <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span> ĐÃ KẾT NỐI
-                    </span>
+    <div class="bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 rounded-2xl p-4 sm:p-5 text-white shadow-md border border-indigo-800/40 mb-6">
+        <div class="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 pb-4 border-b border-indigo-800/30">
+            <div class="flex items-center gap-3.5">
+                <div class="w-11 h-11 rounded-2xl bg-indigo-600/30 border border-indigo-400/30 flex items-center justify-center text-indigo-400 text-xl shrink-0">
+                    <i class="fas fa-cloud-download-alt"></i>
                 </div>
-                <p class="text-xs text-slate-300 mt-0.5 flex flex-wrap items-center gap-2 font-mono">
-                    <span><i class="fas fa-user-circle text-slate-400"></i> vinhfuc92@gmail.com</span>
-                    <span>•</span>
-                    <span id="att-cloud-devices"><i class="fas fa-microchip text-slate-400"></i> Thiết bị: <b>6300 Pro Wifi</b> (IP: 42.116.172.254)</span>
-                </p>
+                <div>
+                    <div class="flex items-center gap-2 flex-wrap">
+                        <span class="font-black text-sm text-amber-400">YunAtt Global Cloud Attendance</span>
+                        <span id="att-cloud-status-badge" class="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 flex items-center gap-1">
+                            <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span> ĐÃ KẾT NỐI CLOUD
+                        </span>
+                    </div>
+                    <p class="text-xs text-slate-300 mt-0.5 flex flex-wrap items-center gap-2 font-mono">
+                        <span><i class="fas fa-user-circle text-slate-400"></i> vinhfuc92@gmail.com</span>
+                        <span>•</span>
+                        <span>Máy chủ: <b>global.yunatt.com</b> (Port 80)</span>
+                    </p>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-2.5 w-full md:w-auto">
+                <select id="att-cloud-month-sel" class="bg-slate-800/90 border border-slate-700 text-amber-300 font-black text-xs rounded-xl px-3 py-2 outline-none">
+                    <option value="2026-09">Kỳ 2026-09</option>
+                    <option value="2026-08">Kỳ 2026-08</option>
+                    <option value="2026-07">Kỳ 2026-07</option>
+                    <option value="2026-06">Kỳ 2026-06</option>
+                </select>
+                <button id="btn-cloud-sync" onclick="window.modAtt.triggerCloudSync()" class="flex-1 md:flex-none px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-black text-xs transition shadow-md flex items-center justify-center gap-2">
+                    <i class="fas fa-bolt text-amber-400"></i> Đồng Bộ Trực Tiếp Từ Máy Chấm Công
+                </button>
             </div>
         </div>
 
-        <div class="flex items-center gap-2.5 w-full md:w-auto">
-            <select id="att-cloud-month-sel" class="bg-slate-800/90 border border-slate-700 text-amber-300 font-black text-xs rounded-xl px-3 py-2 outline-none">
-                <option value="2026-08">Kỳ 2026-08</option>
-                <option value="2026-07">Kỳ 2026-07</option>
-                <option value="2026-06">Kỳ 2026-06</option>
-            </select>
-            <button id="btn-cloud-sync" onclick="window.modAtt.triggerCloudSync()" class="flex-1 md:flex-none px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-black text-xs transition shadow-md flex items-center justify-center gap-2">
-                <i class="fas fa-bolt text-amber-400"></i> Đồng Bộ Trực Tiếp Từ Máy Chấm Công
-            </button>
+        <!-- DANH SÁCH 2 MÁY CHẤM CÔNG & TRẠNG THÁI TRỰC TIẾP -->
+        <div class="pt-3.5">
+            <div class="flex items-center justify-between mb-2">
+                <span class="text-[11px] font-black uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
+                    <i class="fas fa-microchip text-indigo-400"></i> Trạng thái 2 máy chấm công phần cứng:
+                </span>
+                <span id="att-devices-summary-badge" class="text-[10px] font-bold text-slate-300"></span>
+            </div>
+            
+            <div id="att-devices-grid" class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <!-- Sẽ được render bởi loadCloudStatus() -->
+                <div class="p-3 rounded-xl bg-slate-800/60 border border-slate-700/60 flex items-center gap-3">
+                    <div class="w-8 h-8 rounded-lg bg-slate-700 flex items-center justify-center text-slate-400">
+                        <i class="fas fa-spinner fa-spin text-xs"></i>
+                    </div>
+                    <div class="text-xs text-slate-400">Đang kiểm tra trạng thái máy chấm công...</div>
+                </div>
+            </div>
+
+            <!-- CẢNH BÁO KHI CÓ MÁY OFFLINE -->
+            <div id="att-offline-alert" class="hidden mt-3 p-3.5 bg-rose-950/70 border border-rose-500/50 rounded-xl text-xs text-rose-200">
+                <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+                    <div class="flex items-start gap-2.5">
+                        <i class="fas fa-exclamation-triangle text-amber-400 text-base mt-0.5 shrink-0"></i>
+                        <div>
+                            <b class="text-amber-300 text-xs uppercase tracking-wide">Giải thích lý do chỉ kéo được dữ liệu từ 1 máy chấm công:</b>
+                            <p class="text-slate-200 mt-1 leading-relaxed">
+                                Máy <b id="att-offline-device-names" class="text-white underline">VĂN PHÒNG SUNGO</b> đang bị <b>MẤT KẾT NỐI (OFFLINE)</b> với máy chủ Đám mây từ ngày <span id="att-offline-last-time" class="font-bold text-amber-300">25/08/2026</span>.
+                                <br>
+                                <span class="text-slate-300">Nhân viên vẫn đặt ngón tay / khuôn mặt chấm công bình thường tại máy (dữ liệu được lưu trong bộ nhớ máy), nhưng <b>máy chưa truyền được dữ liệu lên Cloud</b>, dẫn đến hệ thống chỉ kéo được dữ liệu của máy Kho.</span>
+                            </p>
+                        </div>
+                    </div>
+                    <button onclick="window.modAtt.openTroubleshootModal()" class="shrink-0 w-full sm:w-auto px-4 py-2.5 bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-slate-950 font-black rounded-xl text-xs flex items-center justify-center gap-2 shadow-lg transition">
+                        <i class="fas fa-wrench"></i> Hướng Dẫn Khắc Phục Ngay
+                    </button>
+                </div>
+            </div>
         </div>
     </div>
 
@@ -513,6 +556,133 @@
     </div>
 </div>
 
+<!-- MODAL: HƯỚNG DẪN XỬ LÝ MÁY CHẤM CÔNG VĂN PHÒNG BỊ OFFLINE -->
+<div id="modal-att-troubleshoot" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 hidden items-center justify-center p-4">
+    <div class="bg-white rounded-3xl shadow-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto border border-slate-100 animate-in fade-in zoom-in-95 duration-200">
+        <div class="bg-gradient-to-r from-rose-600 via-rose-700 to-amber-700 p-5 text-white flex items-center justify-between sticky top-0 z-10 shadow-sm">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-white/20 flex items-center justify-center text-lg">
+                    <i class="fas fa-tools"></i>
+                </div>
+                <div>
+                    <h3 class="font-black text-sm uppercase tracking-wide">Hướng Dẫn Khắc Phục Máy Chấm Công Bị Offline</h3>
+                    <p class="text-[11px] text-rose-100">Khôi phục kết nối Đám Mây & kéo dữ liệu chấm công về ERP</p>
+                </div>
+            </div>
+            <button onclick="window.modAtt.closeModal('modal-att-troubleshoot')" class="w-8 h-8 rounded-full bg-white/20 hover:bg-white/30 flex items-center justify-center transition">
+                <i class="fas fa-times text-xs"></i>
+            </button>
+        </div>
+
+        <div class="p-5 sm:p-6 space-y-4">
+            <!-- Thông tin máy gặp sự cố -->
+            <div class="p-4 rounded-2xl bg-rose-50 border border-rose-200/80 text-rose-900">
+                <div class="flex items-center justify-between flex-wrap gap-2 mb-2">
+                    <span class="text-xs font-black uppercase text-rose-700 flex items-center gap-1.5">
+                        <i class="fas fa-exclamation-triangle"></i> Máy đang bị mất kết nối:
+                    </span>
+                    <span class="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-rose-200 text-rose-800">MẤT MẠNG TỪ 25/08/2026</span>
+                </div>
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+                    <div>
+                        <span class="text-[10px] text-rose-500 uppercase font-bold block">Tên thiết bị</span>
+                        <b class="text-rose-950">VĂN PHÒNG SUNGO</b>
+                    </div>
+                    <div>
+                        <span class="text-[10px] text-rose-500 uppercase font-bold block">Model</span>
+                        <b class="text-rose-950 font-mono">6300 PRO</b>
+                    </div>
+                    <div>
+                        <span class="text-[10px] text-rose-500 uppercase font-bold block">Số Serial (S/N)</span>
+                        <b class="text-rose-950 font-mono">ZYTH03083979</b>
+                    </div>
+                    <div>
+                        <span class="text-[10px] text-rose-500 uppercase font-bold block">Địa chỉ IP cũ</span>
+                        <b class="text-rose-950 font-mono">14.191.95.26</b>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Giải thích cơ chế lưu dữ liệu -->
+            <div class="p-4 rounded-2xl bg-amber-50/80 border border-amber-200 text-amber-950 text-xs leading-relaxed">
+                <p class="font-bold text-amber-900 flex items-center gap-1.5">
+                    <i class="fas fa-shield-alt text-amber-600"></i> Dữ liệu chấm công của nhân viên có bị mất không?
+                </p>
+                <p class="mt-1 text-slate-700">
+                    <b>HOÀN TOÀN KHÔNG BỊ MẤT!</b> Máy chấm công có bộ nhớ Flash nội bộ lưu trữ lên tới <b>100.000 lượt chấm công</b>. Khi nhân viên đặt ngón tay / khuôn mặt và máy báo <i>"Xin cảm ơn"</i>, lượt chấm công đã được lưu an toàn trong máy.
+                    <br>
+                    Ngay khi máy được kết nối lại mạng Internet, máy sẽ <b>tự động đẩy tất cả các lượt chấm công từ ngày 25/08 đến nay</b> lên Cloud YunAtt.
+                </p>
+            </div>
+
+            <!-- Các bước xử lý tại máy -->
+            <div class="space-y-3 pt-1">
+                <h4 class="text-xs font-black uppercase tracking-wider text-slate-700 flex items-center gap-1.5">
+                    <i class="fas fa-list-ol text-indigo-600"></i> Các bước thao tác trên máy chấm công tại văn phòng:
+                </h4>
+
+                <!-- Bước 1 -->
+                <div class="p-3.5 rounded-xl border border-slate-200 bg-slate-50/60 flex items-start gap-3">
+                    <span class="w-6 h-6 rounded-full bg-indigo-600 text-white font-black text-xs flex items-center justify-center shrink-0">1</span>
+                    <div class="text-xs text-slate-700 leading-relaxed">
+                        <b class="text-slate-900">Kiểm tra kết nối mạng vật lý (Dây mạng LAN / Wi-Fi):</b>
+                        <p class="mt-0.5 text-slate-600">
+                            - Nhìn vào góc trên màn hình máy chấm công: Có biểu tượng cột sóng Wi-Fi hoặc 2 máy tính cắm dây mạng không? Nếu có dấu gạch chéo đỏ ❌ hoặc biểu tượng chớp nhấp nháy là máy đang không có mạng.
+                            <br>
+                            - Kiểm tra đầu dây mạng cắm phía sau máy xem đèn xanh/vàng có sáng không, hoặc kết nối lại Wi-Fi văn phòng nếu Wi-Fi vừa đổi mật khẩu gần đây.
+                        </p>
+                    </div>
+                </div>
+
+                <!-- Bước 2 -->
+                <div class="p-3.5 rounded-xl border border-slate-200 bg-slate-50/60 flex items-start gap-3">
+                    <span class="w-6 h-6 rounded-full bg-indigo-600 text-white font-black text-xs flex items-center justify-center shrink-0">2</span>
+                    <div class="text-xs text-slate-700 leading-relaxed">
+                        <b class="text-slate-900">Kiểm tra cấu hình Đám mây (Cloud Server / ADMS):</b>
+                        <p class="mt-0.5 text-slate-600">
+                            - Bấm phím <b>M/OK</b> trên bàn phím máy để vào <b>Menu</b>.
+                            <br>
+                            - Chọn <b>Thiết lập liên kết</b> (hoặc <i>Giao tiếp / Comm.</i>) -> Chọn <b>Cài đặt máy chủ đám mây</b> (hoặc <i>Cloud Server / ADMS / Webserver</i>).
+                            <br>
+                            - Kiểm tra các thông số bắt buộc:
+                        </p>
+                        <div class="mt-1.5 p-2.5 rounded-lg bg-slate-900 text-amber-300 font-mono text-[11px] space-y-0.5">
+                            <div>• Địa chỉ máy chủ (Server Address): <b class="text-white">global.yunatt.com</b> (hoặc IP: <b class="text-white">8.219.14.147</b>)</div>
+                            <div>• Cổng máy chủ (Server Port): <b class="text-white">80</b></div>
+                            <div>• Bật máy chủ đám mây (Cloud/ADMS): <b class="text-emerald-400">BẬT (ON)</b></div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Bước 3 -->
+                <div class="p-3.5 rounded-xl border border-slate-200 bg-slate-50/60 flex items-start gap-3">
+                    <span class="w-6 h-6 rounded-full bg-indigo-600 text-white font-black text-xs flex items-center justify-center shrink-0">3</span>
+                    <div class="text-xs text-slate-700 leading-relaxed">
+                        <b class="text-slate-900">Khởi động lại máy & Đồng bộ về ERP:</b>
+                        <p class="mt-0.5 text-slate-600">
+                            - Rút nguồn máy chấm công và cắm lại (hoặc khởi động lại từ menu).
+                            <br>
+                            - Khi màn hình máy hiển thị biểu tượng đám mây kết nối sáng thành công (không còn gạch chéo), máy sẽ tự động gửi toàn bộ lịch sử chấm công lên YunAtt.
+                            <br>
+                            - Trở lại trang này, chọn <b>Kỳ 2026-09</b> (và 2026-08) rồi bấm nút <b class="text-indigo-600">"Đồng Bộ Trực Tiếp Từ Máy Chấm Công"</b>. Toàn bộ công của các nhân viên văn phòng sẽ lập tức hiện ra đầy đủ!
+                        </p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Footer nút bấm -->
+            <div class="pt-3 border-t border-slate-100 flex items-center justify-between">
+                <button onclick="window.modAtt.closeModal('modal-att-troubleshoot')" class="px-5 py-2.5 rounded-xl border border-slate-200 text-slate-600 font-bold text-xs hover:bg-slate-100 transition">
+                    Đóng
+                </button>
+                <button onclick="window.modAtt.closeModal('modal-att-troubleshoot'); window.modAtt.triggerCloudSync();" class="px-6 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-black text-xs transition shadow-md flex items-center gap-2">
+                    <i class="fas fa-sync-alt"></i> Kiểm Tra & Thử Đồng Bộ Lại Ngay
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
 <!-- MODAL: CẤU HÌNH CHÍNH SÁCH CA, THỨ BẢY NGHỈ CHIỀU & THƯỞNG PHẠT -->
 <div id="att-policy-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 hidden items-center justify-center p-4">
     <div class="bg-white rounded-3xl shadow-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto border border-slate-100">
@@ -777,12 +947,84 @@ window.modAtt = {
                     monthSel.innerHTML = data.months.map(m => `<option value="${m.period_key}">${m.period_key}</option>`).join('');
                 }
 
-                if (data.devices && data.devices.length > 0) {
-                    const devStr = data.devices.map(d => `<b>${d.model}</b> (${d.ip})`).join(' • ');
-                    document.getElementById('att-cloud-devices').innerHTML = `<i class="fas fa-microchip text-slate-400"></i> Máy: ${devStr}`;
+                // Render 2 máy chấm công & trạng thái
+                const devicesGrid = document.getElementById('att-devices-grid');
+                if (devicesGrid && data.devices && data.devices.length > 0) {
+                    devicesGrid.innerHTML = data.devices.map(d => {
+                        const isOnline = d.status === 'ONLINE';
+                        const statusBadge = isOnline 
+                            ? `<span class="px-2.5 py-1 rounded-full text-[10px] font-black bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span> ONLINE</span>`
+                            : `<span class="px-2.5 py-1 rounded-full text-[10px] font-black bg-rose-500/20 text-rose-300 border border-rose-500/40 flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-rose-400"></span> OFFLINE (MẤT MẠNG)</span>`;
+
+                        const cardBorder = isOnline 
+                            ? 'bg-slate-800/80 border-slate-700/80 hover:border-emerald-500/50' 
+                            : 'bg-rose-950/40 border-rose-700/70 hover:border-rose-500 ring-1 ring-rose-500/30';
+
+                        const iconBox = isOnline 
+                            ? 'text-emerald-400 bg-emerald-950/60 border-emerald-500/40' 
+                            : 'text-rose-400 bg-rose-950/80 border-rose-500/50';
+
+                        return `
+                        <div class="p-3.5 rounded-2xl border ${cardBorder} transition shadow-xs flex items-start justify-between gap-3">
+                            <div class="flex items-start gap-3">
+                                <div class="w-10 h-10 rounded-xl border ${iconBox} flex items-center justify-center shrink-0 text-lg mt-0.5">
+                                    <i class="fas ${isOnline ? 'fa-fingerprint' : 'fa-exclamation-triangle'}"></i>
+                                </div>
+                                <div>
+                                    <div class="flex items-center gap-2 flex-wrap">
+                                        <b class="text-xs text-white">${d.name || d.location}</b>
+                                        <span class="text-[10px] text-amber-300 font-mono font-bold bg-amber-400/10 px-1.5 py-0.5 rounded border border-amber-400/20">${d.model}</span>
+                                    </div>
+                                    <p class="text-[11px] text-slate-300 mt-1">
+                                        Vị trí: <b class="text-indigo-300">${d.location}</b> • S/N: <span class="font-mono text-slate-200 font-bold">${d.series}</span>
+                                    </p>
+                                    <p class="text-[10px] text-slate-400 mt-0.5">
+                                        IP: <span class="font-mono">${d.ip}</span> • Lần cuối liên lạc: <b class="${isOnline ? 'text-emerald-400' : 'text-rose-400 font-bold'}">${d.last_contact}</b>
+                                    </p>
+                                </div>
+                            </div>
+                            <div class="shrink-0">
+                                ${statusBadge}
+                            </div>
+                        </div>
+                        `;
+                    }).join('');
+                }
+
+                // Xử lý cảnh báo Offline
+                const offlineAlert = document.getElementById('att-offline-alert');
+                const cloudStatusBadge = document.getElementById('att-cloud-status-badge');
+                const summaryBadge = document.getElementById('att-devices-summary-badge');
+
+                if (data.has_offline && data.offline_devices && data.offline_devices.length > 0) {
+                    if (offlineAlert) {
+                        offlineAlert.classList.remove('hidden');
+                        const offNames = data.offline_devices.map(d => `${d.name} (S/N: ${d.series})`).join(', ');
+                        const offLastTime = data.offline_devices[0].last_contact;
+                        document.getElementById('att-offline-device-names').innerText = offNames;
+                        document.getElementById('att-offline-last-time').innerText = offLastTime;
+                    }
+                    if (cloudStatusBadge) {
+                        cloudStatusBadge.className = 'px-2.5 py-0.5 rounded-full text-[10px] font-black bg-rose-500/20 text-rose-300 border border-rose-500/40 flex items-center gap-1';
+                        cloudStatusBadge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-rose-400"></span> CÓ MÁY OFFLINE`;
+                    }
+                    if (summaryBadge) {
+                        summaryBadge.innerHTML = `<span class="text-amber-300 font-bold"><i class="fas fa-exclamation-circle text-rose-400"></i> ${data.online_devices.length} Online / ${data.offline_devices.length} Offline</span>`;
+                    }
+                } else {
+                    if (offlineAlert) offlineAlert.classList.add('hidden');
+                    if (cloudStatusBadge) {
+                        cloudStatusBadge.className = 'px-2.5 py-0.5 rounded-full text-[10px] font-black bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 flex items-center gap-1';
+                        cloudStatusBadge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span> 2/2 MÁY ONLINE`;
+                    }
+                    if (summaryBadge) {
+                        summaryBadge.innerHTML = `<span class="text-emerald-400 font-bold"><i class="fas fa-check-circle"></i> Toàn bộ 2 máy đang hoạt động tốt</span>`;
+                    }
                 }
             }
-        } catch(e){}
+        } catch(e){
+            console.error('Lỗi loadCloudStatus:', e);
+        }
     },
 
     triggerCloudSync: async () => {
@@ -1690,6 +1932,14 @@ window.modAtt = {
             }
         } catch(err) {
             alert('Lỗi import: ' + err.message);
+        }
+    },
+
+    openTroubleshootModal: () => {
+        const m = document.getElementById('modal-att-troubleshoot');
+        if (m) {
+            m.classList.remove('hidden');
+            m.classList.add('flex');
         }
     },
 
