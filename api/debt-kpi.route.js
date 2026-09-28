@@ -2,6 +2,14 @@ const express = require('express');
 const router = express.Router();
 const pool = require('../config/database');
 
+(async function initDebtKpiTable() {
+    try {
+        await pool.query(`
+            CREATE UNIQUE INDEX IF NOT EXISTS uq_debt_kpi_period_emp ON debt_kpi_evaluations (period_key, employee_id);
+        `);
+    } catch (e) {}
+})();
+
 // 1. GET: Lấy danh sách đánh giá KPI Thu Nợ theo kỳ
 router.get('/', async (req, res) => {
     try {

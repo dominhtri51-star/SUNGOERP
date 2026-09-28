@@ -1,5 +1,18 @@
 const pool = require('../config/database');
 
+(async function initNotificationTable() {
+    try {
+        await pool.query(`
+            CREATE TABLE IF NOT EXISTS app_notification_reads (
+                user_id INTEGER NOT NULL,
+                notification_id INTEGER NOT NULL,
+                read_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+            CREATE UNIQUE INDEX IF NOT EXISTS uq_app_notif_reads_user_notif ON app_notification_reads (user_id, notification_id);
+        `);
+    } catch (e) {}
+})();
+
 /**
  * Quản lý danh sách kết nối SSE đang hoạt động
  * Map<userId, Set<{ res, role, userId }>>

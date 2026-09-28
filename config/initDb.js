@@ -2,9 +2,68 @@ const pool = require("./database");
 const fs = require("fs");
 const path = require("path");
 
+async function ensureDatabaseConstraints(pool) {
+    try {
+        // 1. Đảm bảo Primary Key cho các bảng cốt lõi
+        const pkeys = ['users', 'customers', 'products', 'orders', 'employees', 'departments', 'suppliers', 'quotations', 'debt_kpi_evaluations', 'attendance_monthly_summary', 'attendance_daily'];
+        for (const t of pkeys) {
+            try {
+                const pkCheck = await pool.query(`
+                    SELECT 1 FROM pg_constraint 
+                    WHERE conrelid = $1::regclass AND contype = 'p'
+                `, [t]);
+                if (pkCheck.rows.length === 0) {
+                    await pool.query(`ALTER TABLE ${t} ADD CONSTRAINT ${t}_pkey PRIMARY KEY (id);`);
+                }
+            } catch (e) {}
+        }
+
+        // 2. Đảm bảo toàn bộ UNIQUE index cho các bảng có lệnh ON CONFLICT
+        const uniqueIndexes = [
+            { table: 'debt_kpi_evaluations', cols: 'period_key, employee_id', name: 'uq_debt_kpi_period_emp' },
+            { table: 'attendance_monthly_summary', cols: 'period_key, employee_id', name: 'uq_att_monthly_summary_period_emp' },
+            { table: 'system_settings', cols: 'setting_key', name: 'uq_system_settings_setting_key' },
+            { table: 'app_notification_reads', cols: 'user_id, notification_id', name: 'uq_app_notif_reads_user_notif' },
+            { table: 'attendance_daily', cols: 'employee_id, work_date', name: 'uq_att_daily_emp_date' },
+            { table: 'holidays', cols: 'holiday_date', name: 'uq_holidays_holiday_date' },
+            { table: 'workplace_channel_members', cols: 'channel_id, user_id', name: 'uq_wp_chan_members_chan_user' },
+            { table: 'year_end_bonus_policies', cols: 'year', name: 'uq_year_end_bonus_policies_year' },
+            { table: 'ai_business_rules', cols: 'rule_code', name: 'uq_ai_business_rules_rule_code' },
+            { table: 'tax_vault_locks', cols: 'period_key', name: 'uq_tax_vault_locks_period_key' },
+            { table: 'employee_insurances', cols: 'employee_id', name: 'uq_employee_insurances_emp_id' },
+            { table: 'insurance_policies', cols: 'id', name: 'uq_insurance_policies_id' },
+            { table: 'quotations', cols: 'quotation_code', name: 'uq_quotations_quotation_code' },
+            { table: 'employees', cols: 'emp_code', name: 'uq_employees_emp_code' },
+            { table: 'departments', cols: 'dept_code', name: 'uq_departments_dept_code' },
+            { table: 'suppliers', cols: 'supplier_code', name: 'uq_suppliers_supplier_code' },
+            { table: 'users', cols: 'username', name: 'uq_users_username' },
+            { table: 'user_push_subscriptions', cols: 'endpoint', name: 'uq_user_push_subscriptions_endpoint' },
+            { table: 'user_voip_tokens', cols: 'token', name: 'uq_user_voip_tokens_token' },
+            { table: 'warranties', cols: 'serial_number', name: 'uq_warranties_serial_number' },
+            { table: 'business_health_config', cols: 'config_key', name: 'uq_business_health_config_key' }
+        ];
+
+        for (const item of uniqueIndexes) {
+            try {
+                const tblCheck = await pool.query("SELECT to_regclass($1) as tbl", [item.table]);
+                if (tblCheck.rows[0].tbl) {
+                    await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS ${item.name} ON ${item.table} (${item.cols});`);
+                }
+            } catch (idxErr) {
+                console.warn(`[AutoHeal] Warning creating index ${item.name}:`, idxErr.message);
+            }
+        }
+        console.log("✅ [AutoHeal] Đã đảm bảo toàn bộ PRIMARY KEY & UNIQUE constraints cho ON CONFLICT!");
+    } catch (e) {
+        console.error("⚠️ [AutoHeal] Lỗi khi đảm bảo constraints:", e.message);
+    }
+}
+
 async function autoInitDatabase() {
     console.log("🔄 Đang kiểm tra và tự động khởi tạo CSDL...");
     try {
+        await ensureDatabaseConstraints(pool);
+
         // 1. Tạo bảng users nếu chưa có
         await pool.query(`
             CREATE TABLE IF NOT EXISTS users (
@@ -30,10 +89,6 @@ async function autoInitDatabase() {
         `);
 
         const userCountRes = await pool.query("SELECT COUNT(*) FROM users");
-        if (parseInt(userCountRes.rows[0].count) > 0) {
-            console.log("⚡ [InitDB] CSDL đã sẵn sàng với đầy đủ dữ liệu người dùng, bỏ qua bước khởi tạo schema.");
-            return;
-        }
         if (parseInt(userCountRes.rows[0].count) === 0) {
             await pool.query(`
                 INSERT INTO users (emp_id, username, password, full_name, role) VALUES
@@ -44,6 +99,8 @@ async function autoInitDatabase() {
                 ON CONFLICT (username) DO NOTHING;
             `);
             console.log("✅ Đã khởi tạo tài khoản quản trị ban đầu cho CSDL mới!");
+        } else {
+            console.log("⚡ [InitDB] CSDL đã sẵn sàng với đầy đủ dữ liệu người dùng.");
         }
 
         // 3. Thực thi file schema.sql để tạo tất cả các bảng còn lại

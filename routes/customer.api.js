@@ -71,28 +71,44 @@ router.post('/', async (req, res) => {
     const points = parseFloat(b.points || b.reward_points || 0) || 0;
     const code = 'KH-' + Math.floor(100000 + Math.random() * 900000);
 
-    const sql = `
-      INSERT INTO customers (
-        customer_code, full_name, name, phone, nickname, address,
-        vip_level, tier, reward_points, points, total_spent, total_sales,
-        vat_company, company_name, vat_taxcode, tax_code,
-        vat_address, company_address, vat_email
-      ) VALUES ($1, $2, $2, $3, $4, $5, $6, $6, $7, $7, 0, 0, $8, $8, $9, $9, $10, $10, $11)
-      ON CONFLICT (phone) DO UPDATE SET
-        name = EXCLUDED.name,
-        full_name = EXCLUDED.full_name,
-        nickname = EXCLUDED.nickname,
-        address = EXCLUDED.address,
-        vat_company = EXCLUDED.vat_company,
-        vat_taxcode = EXCLUDED.vat_taxcode,
-        vat_address = EXCLUDED.vat_address,
-        vat_email = EXCLUDED.vat_email
-      RETURNING *;
-    `;
+    let result;
+    if (phone) {
+      const existing = await pool.query("SELECT id FROM customers WHERE phone = $1 LIMIT 1", [phone]);
+      if (existing.rows.length > 0) {
+        const updateSql = `
+          UPDATE customers SET
+            name = $1,
+            full_name = $1,
+            nickname = $2,
+            address = $3,
+            vat_company = $4,
+            company_name = $4,
+            vat_taxcode = $5,
+            tax_code = $5,
+            vat_address = $6,
+            company_address = $6,
+            vat_email = $7
+          WHERE id = $8
+          RETURNING *;
+        `;
+        result = await pool.query(updateSql, [name, nickname, address, vatCompany, vatTax, vatAddr, vatEmail, existing.rows[0].id]);
+      }
+    }
 
-    const values = [code, name, phone, nickname, address, tier, points, vatCompany, vatTax, vatAddr, vatEmail];
-    const { rows } = await pool.query(sql, values);
-    res.status(201).json({ success: true, data: rows[0] });
+    if (!result || result.rows.length === 0) {
+      const insertSql = `
+        INSERT INTO customers (
+          customer_code, full_name, name, phone, nickname, address,
+          vip_level, tier, reward_points, points, total_spent, total_sales,
+          vat_company, company_name, vat_taxcode, tax_code,
+          vat_address, company_address, vat_email
+        ) VALUES ($1, $2, $2, $3, $4, $5, $6, $6, $7, $7, 0, 0, $8, $8, $9, $9, $10, $10, $11)
+        RETURNING *;
+      `;
+      const values = [code, name, phone, nickname, address, tier, points, vatCompany, vatTax, vatAddr, vatEmail];
+      result = await pool.query(insertSql, values);
+    }
+    res.status(201).json({ success: true, data: result.rows[0] });
   } catch (err) {
     console.error('Lỗi POST /api/customers:', err);
     res.status(500).json({ success: false, error: err.message });

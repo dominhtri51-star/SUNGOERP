@@ -189,6 +189,7 @@ const initTable = async () => {
                     setting_key VARCHAR(100) PRIMARY KEY,
                     setting_value TEXT
                 );
+                CREATE UNIQUE INDEX IF NOT EXISTS uq_system_settings_setting_key ON system_settings (setting_key);
             `);
             
             const defaults = [

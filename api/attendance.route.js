@@ -2,6 +2,16 @@ const express = require('express');
 const router = express.Router();
 const pool = require('../config/database');
 
+(async function initAttendanceIndexes() {
+    try {
+        await pool.query(`
+            CREATE UNIQUE INDEX IF NOT EXISTS uq_att_monthly_summary_period_emp ON attendance_monthly_summary (period_key, employee_id);
+            CREATE UNIQUE INDEX IF NOT EXISTS uq_att_daily_emp_date ON attendance_daily (employee_id, work_date);
+            CREATE UNIQUE INDEX IF NOT EXISTS uq_holidays_holiday_date ON holidays (holiday_date);
+        `);
+    } catch (e) {}
+})();
+
 // Helper: parse time string HH:mm to minutes from midnight
 function timeToMinutes(timeStr) {
     if (!timeStr) return 0;
