@@ -368,10 +368,34 @@ router.put("/projects/:id", (req, res) => {
         if (pIndex === -1) return res.status(404).json({ success: false, error: "Không tìm thấy dự án" });
 
         const b = req.body;
+        const teams = readDB(teamsFile);
+        let assignedContractorName = projects[pIndex].assigned_contractor_name;
+        if (b.assigned_contractor_id !== undefined) {
+            const team = teams.find(t => Number(t.id) === Number(b.assigned_contractor_id));
+            assignedContractorName = team ? team.name : (b.assigned_contractor_id ? "Đội #" + b.assigned_contractor_id : "Chưa chỉ định");
+        }
+        let assignedSupervisorName = projects[pIndex].assigned_supervisor_name;
+        if (b.assigned_supervisor_id !== undefined) {
+            const team = teams.find(t => Number(t.id) === Number(b.assigned_supervisor_id));
+            assignedSupervisorName = team ? team.name : "";
+        }
+        let assignedSupplierName = projects[pIndex].assigned_supplier_name;
+        if (b.assigned_supplier_id !== undefined) {
+            const team = teams.find(t => Number(t.id) === Number(b.assigned_supplier_id));
+            assignedSupplierName = team ? team.name : "";
+        }
+
         projects[pIndex] = {
             ...projects[pIndex],
             ...b,
             id: projectId, // không đổi ID
+            assigned_contractor_name: assignedContractorName,
+            assigned_supervisor_name: assignedSupervisorName,
+            assigned_supplier_name: assignedSupplierName,
+            progress: b.progress !== undefined ? Math.min(100, Math.max(0, Number(b.progress) || 0)) : (projects[pIndex].progress || 0),
+            labor_cost: b.labor_cost !== undefined ? Number(b.labor_cost) || 0 : (projects[pIndex].labor_cost || 0),
+            capacity_kwp: b.capacity_kwp !== undefined ? Number(b.capacity_kwp) || 0 : (projects[pIndex].capacity_kwp || 0),
+            battery_kwh: b.battery_kwh !== undefined ? Number(b.battery_kwh) || 0 : (projects[pIndex].battery_kwh || 0),
             survey_photos: Array.isArray(b.survey_photos) ? b.survey_photos : (projects[pIndex].survey_photos || []),
             updated_at: new Date().toISOString()
         };
