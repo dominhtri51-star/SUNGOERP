@@ -664,8 +664,7 @@ window.modCash = {
         }
         if (q) {
             list = list.filter(p => 
-                (p.name && p.name.toLowerCase().includes(q)) ||
-                (p.phone && p.phone.includes(q))
+                (window.smartSearchMatch ? window.smartSearchMatch([p.name, p.phone, p.customer_code, p.address], q) : (p.name && p.name.toLowerCase().includes(q)))
             );
         }
 
@@ -992,12 +991,9 @@ window.modCash = {
 
         let filtered = window.modCash.debts || [];
         if (q) {
-            // Khi có từ khóa tìm kiếm: Tìm trên toàn bộ danh sách khách hàng (không giới hạn trạng thái)
+            // Khi có từ khóa tìm kiếm: Tìm thông minh (không dấu, đa từ) trên toàn bộ danh sách khách hàng
             filtered = filtered.filter(x => 
-                (x.customer_name && x.customer_name.toLowerCase().includes(q)) ||
-                (x.customer_phone && x.customer_phone.toLowerCase().includes(q)) ||
-                (x.customer_code && x.customer_code.toLowerCase().includes(q)) ||
-                (x.latest_order_code && x.latest_order_code.toLowerCase().includes(q))
+                (window.smartSearchMatch ? window.smartSearchMatch([x.customer_name, x.customer_phone, x.customer_code, x.latest_order_code], q) : (x.customer_name && x.customer_name.toLowerCase().includes(q)))
             );
         } else {
             // Khi không tìm kiếm: Lọc theo trạng thái

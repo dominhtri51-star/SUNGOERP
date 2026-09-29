@@ -724,10 +724,13 @@ window.modCashbook = {
 
         if (q) {
             filtered = filtered.filter(x => 
-                (x.code && x.code.toLowerCase().includes(q)) ||
-                (x.target_name && x.target_name.toLowerCase().includes(q)) ||
-                (x.notes && x.notes.toLowerCase().includes(q)) ||
-                (x.category && x.category.toLowerCase().includes(q))
+                window.smartSearchMatch ? window.smartSearchMatch([x.code, x.target_name, x.notes, x.category], q) :
+                (
+                    (x.code && x.code.toLowerCase().includes(q.toLowerCase())) ||
+                    (x.target_name && x.target_name.toLowerCase().includes(q.toLowerCase())) ||
+                    (x.notes && x.notes.toLowerCase().includes(q.toLowerCase())) ||
+                    (x.category && x.category.toLowerCase().includes(q.toLowerCase()))
+                )
             );
         }
 

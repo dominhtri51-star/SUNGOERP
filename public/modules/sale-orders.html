@@ -798,10 +798,13 @@ window.modPos = {
         // 2. Lọc theo Từ khóa tìm kiếm
         if (term) {
             list = list.filter(p => 
-                (p.product_name || '').toLowerCase().includes(term) || 
-                (p.sku || '').toLowerCase().includes(term) ||
-                (p.category || '').toLowerCase().includes(term) ||
-                (p.description || '').toLowerCase().includes(term)
+                window.smartSearchMatch ? window.smartSearchMatch([p.product_name, p.sku, p.category, p.description], term) :
+                (
+                    (p.product_name || '').toLowerCase().includes(term) || 
+                    (p.sku || '').toLowerCase().includes(term) ||
+                    (p.category || '').toLowerCase().includes(term) ||
+                    (p.description || '').toLowerCase().includes(term)
+                )
             );
         }
 
@@ -1079,13 +1082,16 @@ window.modPos = {
             return; 
         }
         
-        const q = term.toLowerCase().trim();
+        const q = term.trim();
         const filtered = window.modPos.customers.filter(c => 
-            (c.full_name || '').toLowerCase().includes(q) || 
-            (c.name || '').toLowerCase().includes(q) ||
-            (c.phone || '').includes(q) ||
-            (c.nickname || '').toLowerCase().includes(q) ||
-            (c.customer_code || '').toLowerCase().includes(q)
+            window.smartSearchMatch ? window.smartSearchMatch([c.full_name, c.name, c.phone, c.nickname, c.customer_code], q) :
+            (
+                (c.full_name || '').toLowerCase().includes(q.toLowerCase()) || 
+                (c.name || '').toLowerCase().includes(q.toLowerCase()) ||
+                (c.phone || '').includes(q) ||
+                (c.nickname || '').toLowerCase().includes(q.toLowerCase()) ||
+                (c.customer_code || '').toLowerCase().includes(q.toLowerCase())
+            )
         ).slice(0, 7);
         
         if (filtered.length === 0) {

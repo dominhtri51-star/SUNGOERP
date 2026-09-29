@@ -1035,7 +1035,7 @@
             // Hàm kiểm tra danh mục hoặc con của nó có khớp tìm kiếm không
             const isMatchOrHasMatchChild = (cat) => {
                 if (!query) return true;
-                if (cat.name.toLowerCase().includes(query)) return true;
+                if (window.smartSearchMatch ? window.smartSearchMatch(cat.name, query) : cat.name.toLowerCase().includes(query)) return true;
                 const children = allCats.filter(c => c.parent_id === cat.id);
                 return children.some(isMatchOrHasMatchChild);
             };
@@ -1706,11 +1706,14 @@
             // 2. Lọc theo Tìm kiếm
             if (term) {
                 filtered = filtered.filter(p => 
-                    String(p.product_name || '').toLowerCase().includes(term) ||
-                    String(p.sku || '').toLowerCase().includes(term) ||
-                    String(p.category || '').toLowerCase().includes(term) ||
-                    String(p.description || '').toLowerCase().includes(term) ||
-                    String(p.bin_location || '').toLowerCase().includes(term)
+                    window.smartSearchMatch ? window.smartSearchMatch([p.product_name, p.sku, p.category, p.description, p.bin_location], term) :
+                    (
+                        String(p.product_name || '').toLowerCase().includes(term) ||
+                        String(p.sku || '').toLowerCase().includes(term) ||
+                        String(p.category || '').toLowerCase().includes(term) ||
+                        String(p.description || '').toLowerCase().includes(term) ||
+                        String(p.bin_location || '').toLowerCase().includes(term)
+                    )
                 );
             }
 
@@ -2449,7 +2452,7 @@
                 let res = '';
                 children.forEach(c => {
                     const isChecked = window.modProducts.selectedCategoryIds.has(c.id);
-                    const matches = !query || c.name.toLowerCase().includes(query);
+                    const matches = !query || (window.smartSearchMatch ? window.smartSearchMatch(c.name, query) : c.name.toLowerCase().includes(query));
                     const subHtml = renderCheckItem(c.id, depth + 1);
 
                     if (matches || subHtml) {

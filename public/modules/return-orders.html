@@ -440,13 +440,17 @@ window.modReturn = {
 
         // Lọc theo từ khóa tìm kiếm
         if (term) {
-            filtered = filtered.filter(r => 
-                (r.order_code || '').toLowerCase().includes(term) ||
-                (r.customer_name || '').toLowerCase().includes(term) ||
-                (r.customer_phone || '').includes(term) ||
-                (r.reason || '').toLowerCase().includes(term) ||
-                (r.items || []).some(i => (i.product_name || '').toLowerCase().includes(term) || (i.sku || '').toLowerCase().includes(term))
-            );
+            filtered = filtered.filter(r => {
+                if (window.smartSearchMatch) {
+                    const itemTexts = (r.items || []).map(i => `${i.product_name || ''} ${i.sku || ''}`);
+                    return window.smartSearchMatch([r.order_code, r.customer_name, r.customer_phone, r.reason, ...itemTexts], term);
+                }
+                return (r.order_code || '').toLowerCase().includes(term) ||
+                    (r.customer_name || '').toLowerCase().includes(term) ||
+                    (r.customer_phone || '').includes(term) ||
+                    (r.reason || '').toLowerCase().includes(term) ||
+                    (r.items || []).some(i => (i.product_name || '').toLowerCase().includes(term) || (i.sku || '').toLowerCase().includes(term));
+            });
         }
 
         const statEl = document.getElementById('return-stat-text');
@@ -743,12 +747,15 @@ window.modReturn = {
             return;
         }
 
-        const q = term.toLowerCase().trim();
+        const q = term.trim();
         const orders = window.modReturn.recentOrders || [];
         const matches = orders.filter(o => 
-            (o.order_code || '').toLowerCase().includes(q) ||
-            (o.customer_name || '').toLowerCase().includes(q) ||
-            (o.phone || '').includes(q)
+            window.smartSearchMatch ? window.smartSearchMatch([o.order_code, o.customer_name, o.phone], q) :
+            (
+                (o.order_code || '').toLowerCase().includes(q.toLowerCase()) ||
+                (o.customer_name || '').toLowerCase().includes(q.toLowerCase()) ||
+                (o.phone || '').includes(q)
+            )
         ).slice(0, 6);
 
         if (matches.length === 0) {

@@ -382,11 +382,14 @@ window.modBoq = {
 
         if (term) {
             filtered = filtered.filter(o => 
-                (o.quotation_code || '').toLowerCase().includes(term) || 
-                (o.project_name || '').toLowerCase().includes(term) || 
-                (o.customer_name || '').toLowerCase().includes(term) ||
-                (o.phone || '').toLowerCase().includes(term) ||
-                (o.sale_name || '').toLowerCase().includes(term)
+                window.smartSearchMatch ? window.smartSearchMatch([o.quotation_code, o.project_name, o.customer_name, o.phone, o.sale_name], term) :
+                (
+                    (o.quotation_code || '').toLowerCase().includes(term) || 
+                    (o.project_name || '').toLowerCase().includes(term) || 
+                    (o.customer_name || '').toLowerCase().includes(term) ||
+                    (o.phone || '').toLowerCase().includes(term) ||
+                    (o.sale_name || '').toLowerCase().includes(term)
+                )
             );
         }
         window.modBoq.renderTable(filtered);

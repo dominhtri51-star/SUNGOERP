@@ -1157,15 +1157,21 @@
             let filtered = allList.filter(c => {
                 // 1. Lọc theo từ khóa tìm kiếm
                 if (term) {
-                    const name = String(c.name || c.full_name || "").toLowerCase();
-                    const nickname = String(c.nickname || "").toLowerCase();
-                    const phone = String(c.phone || "");
-                    const code = String(c.customer_code || "").toLowerCase();
-                    const tax = String(c.vat_taxcode || "").toLowerCase();
-                    const company = String(c.vat_company || "").toLowerCase();
-                    const addr = String(c.address || "").toLowerCase();
-                    const matchText = name.includes(term) || nickname.includes(term) || phone.includes(term) || code.includes(term) || tax.includes(term) || company.includes(term) || addr.includes(term);
-                    if (!matchText) return false;
+                    if (window.smartSearchMatch) {
+                        if (!window.smartSearchMatch([c.name, c.full_name, c.nickname, c.phone, c.customer_code, c.vat_taxcode, c.vat_company, c.address], term)) {
+                            return false;
+                        }
+                    } else {
+                        const name = String(c.name || c.full_name || "").toLowerCase();
+                        const nickname = String(c.nickname || "").toLowerCase();
+                        const phone = String(c.phone || "");
+                        const code = String(c.customer_code || "").toLowerCase();
+                        const tax = String(c.vat_taxcode || "").toLowerCase();
+                        const company = String(c.vat_company || "").toLowerCase();
+                        const addr = String(c.address || "").toLowerCase();
+                        const matchText = name.includes(term) || nickname.includes(term) || phone.includes(term) || code.includes(term) || tax.includes(term) || company.includes(term) || addr.includes(term);
+                        if (!matchText) return false;
+                    }
                 }
 
                 // 2. Lọc theo Hạng (1, 2, 3, 4, 5, 6, VIP)

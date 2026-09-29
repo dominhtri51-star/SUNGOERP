@@ -56,6 +56,50 @@ window.escapeHtml = function(str) {
 };
 
 // ==========================================
+// CÔNG CỤ TÌM KIẾM THÔNG MINH TIẾNG VIỆT (SMART SEARCH)
+// Bỏ dấu tiếng Việt, tìm không phân biệt hoa thường, tách từ đa từ khóa (token-based)
+// ==========================================
+window.removeVietnameseTones = function(str) {
+    if (str === null || str === undefined) return '';
+    return String(str)
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/[đĐ]/g, 'd')
+        .replace(/[ơƠớỚờỜởỞỡỠợỢ]/g, 'o')
+        .replace(/[ưƯứỨừỪửỬữỮựỰ]/g, 'u')
+        .toLowerCase()
+        .trim();
+};
+
+window.smartSearchMatch = function(targets, query) {
+    if (!query) return true;
+    if (!targets) return false;
+
+    let combinedRaw = '';
+    if (Array.isArray(targets)) {
+        combinedRaw = targets.filter(v => v !== null && v !== undefined).map(String).join(' ').toLowerCase();
+    } else {
+        combinedRaw = String(targets).toLowerCase();
+    }
+    const combinedClean = window.removeVietnameseTones(combinedRaw);
+
+    const rawQuery = String(query).toLowerCase().trim();
+    const cleanQuery = window.removeVietnameseTones(rawQuery);
+    if (!cleanQuery) return true;
+
+    // 1. Khớp nguyên cụm trực tiếp (cả có dấu lẫn không dấu)
+    if (combinedRaw.includes(rawQuery) || combinedClean.includes(cleanQuery)) {
+        return true;
+    }
+
+    // 2. Khớp đa từ (token-based): MỌI từ trong query đều phải có mặt trong chuỗi đích
+    const tokens = cleanQuery.split(/\s+/).filter(Boolean);
+    if (tokens.length === 0) return true;
+
+    return tokens.every(tok => combinedClean.includes(tok) || combinedRaw.includes(tok));
+};
+
+// ==========================================
 // CHUẨN HÓA MÚI GIỜ VIỆT NAM (ASIA/HO_CHI_MINH - GMT+7) TOÀN HỆ THỐNG
 // Tuân thủ 100% Nguyên Tắc Vàng: An toàn dữ liệu, không can thiệp CSDL.
 // ==========================================

@@ -1435,10 +1435,13 @@ window.modPayment = {
         if (!q) return window.modPayment.renderSupplierDebts(window.modPayment.supplierDebts);
 
         const filtered = window.modPayment.supplierDebts.filter(s => 
-            (s.name && s.name.toLowerCase().includes(q)) ||
-            (s.supplier_code && s.supplier_code.toLowerCase().includes(q)) ||
-            (s.tax_code && s.tax_code.toLowerCase().includes(q)) ||
-            (s.phone && s.phone.toLowerCase().includes(q))
+            window.smartSearchMatch ? window.smartSearchMatch([s.name, s.supplier_code, s.tax_code, s.phone], q) :
+            (
+                (s.name && s.name.toLowerCase().includes(q.toLowerCase())) ||
+                (s.supplier_code && s.supplier_code.toLowerCase().includes(q.toLowerCase())) ||
+                (s.tax_code && s.tax_code.toLowerCase().includes(q.toLowerCase())) ||
+                (s.phone && s.phone.toLowerCase().includes(q.toLowerCase()))
+            )
         );
         window.modPayment.renderSupplierDebts(filtered);
     },
@@ -1622,9 +1625,12 @@ window.modPayment = {
         }
         if (q) {
             filtered = filtered.filter(x => 
-                (x.payment_code && x.payment_code.toLowerCase().includes(q)) ||
-                (x.supplier_name && x.supplier_name.toLowerCase().includes(q)) ||
-                (x.note && x.note.toLowerCase().includes(q))
+                window.smartSearchMatch ? window.smartSearchMatch([x.payment_code, x.supplier_name, x.note], q) :
+                (
+                    (x.payment_code && x.payment_code.toLowerCase().includes(q.toLowerCase())) ||
+                    (x.supplier_name && x.supplier_name.toLowerCase().includes(q.toLowerCase())) ||
+                    (x.note && x.note.toLowerCase().includes(q.toLowerCase()))
+                )
             );
         }
         window.modPayment.renderPayments(filtered);

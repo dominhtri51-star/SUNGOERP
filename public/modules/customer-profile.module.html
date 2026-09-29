@@ -74,7 +74,10 @@
         render: () => {
             const term = document.getElementById('prof-search').value.toLowerCase();
             const tbody = document.getElementById('tbl-profile');
-            let filtered = window.modProfile.list.filter(c => String(c.name).toLowerCase().includes(term) || String(c.phone||'').includes(term) || String(c.vat_taxcode||'').includes(term));
+            let filtered = window.modProfile.list.filter(c => 
+                !term || (window.smartSearchMatch ? window.smartSearchMatch([c.name, c.phone, c.vat_taxcode], term) :
+                (String(c.name).toLowerCase().includes(term) || String(c.phone||'').includes(term) || String(c.vat_taxcode||'').includes(term)))
+            );
             
             if(filtered.length === 0) return tbody.innerHTML = `<tr><td colspan="3" class="p-8 text-center text-slate-400 font-bold">Chưa có hồ sơ khách hàng.</td></tr>`;
             

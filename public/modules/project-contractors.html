@@ -961,11 +961,12 @@ window.modProjContractors = {
     const contractorId = document.getElementById("pc-filter-contractor").value;
 
     const filtered = window.modProjContractors.projects.filter(p => {
-      const matchTerm = (p.project_name || "").toLowerCase().includes(term) ||
+      const matchTerm = !term || (window.smartSearchMatch ? window.smartSearchMatch([p.project_name, p.project_code, p.province_city, p.district, p.customer_name], term) :
+                        ((p.project_name || "").toLowerCase().includes(term) ||
                         (p.project_code || "").toLowerCase().includes(term) ||
                         (p.province_city || "").toLowerCase().includes(term) ||
                         (p.district || "").toLowerCase().includes(term) ||
-                        (p.customer_name || "").toLowerCase().includes(term);
+                        (p.customer_name || "").toLowerCase().includes(term)));
       const matchStatus = !status || p.status === status;
       const matchCont = !contractorId || p.assigned_contractor_id == contractorId;
       return matchTerm && matchStatus && matchCont;

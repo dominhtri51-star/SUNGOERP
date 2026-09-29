@@ -1279,8 +1279,7 @@ window.modSaleHybrid = {
             const cat = (p.category || '').toLowerCase();
             const brand = (p.brand || '').toLowerCase();
 
-            // Match search query
-            const matchTerm = !term || name.includes(term) || sku.includes(term) || cat.includes(term) || brand.includes(term);
+            const matchTerm = !term || (window.smartSearchMatch ? window.smartSearchMatch([p.product_name, p.sku, p.category, p.brand], term) : (name.includes(term) || sku.includes(term) || cat.includes(term) || brand.includes(term)));
             if (!matchTerm) return false;
 
             // Match category tab

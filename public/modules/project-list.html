@@ -441,10 +441,11 @@ window.modConstruction = {
     const status = document.getElementById("pl-filter-status").value;
 
     const filtered = window.modConstruction.allProjects.filter(p => {
-      const matchTerm = (p.project_name || "").toLowerCase().includes(term) ||
+      const matchTerm = !term || (window.smartSearchMatch ? window.smartSearchMatch([p.project_name, p.project_code, p.customer_name, p.customer_phone], term) :
+                        ((p.project_name || "").toLowerCase().includes(term) ||
                         (p.project_code || "").toLowerCase().includes(term) ||
                         (p.customer_name || "").toLowerCase().includes(term) ||
-                        (p.customer_phone && p.customer_phone.includes(term));
+                        (p.customer_phone && p.customer_phone.includes(term))));
       const matchType = !type || p.system_type === type;
       const matchStatus = !status || p.status === status || (status === "COMPLETED" && p.progress >= 100);
       return matchTerm && matchType && matchStatus;

@@ -238,9 +238,12 @@ window.modWmsDash = {
 
         if (term) {
             filtered = filtered.filter(p => 
-                (p.product_name || '').toLowerCase().includes(term) || 
-                (p.sku || '').toLowerCase().includes(term) || 
-                (p.bin_location || '').toLowerCase().includes(term)
+                window.smartSearchMatch ? window.smartSearchMatch([p.product_name, p.sku, p.bin_location, p.category], term) :
+                (
+                    (p.product_name || '').toLowerCase().includes(term) || 
+                    (p.sku || '').toLowerCase().includes(term) || 
+                    (p.bin_location || '').toLowerCase().includes(term)
+                )
             );
         }
 

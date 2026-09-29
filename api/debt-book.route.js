@@ -1,6 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const pool = require('../config/database');
+const { smartMatch } = require('../services/smartSearch.service');
 
 // Hàm tạo chữ viết tắt Avatar (VD: "Anh Quốc Lưu" -> "AL", "Đức Camera" -> "ĐC")
 function getAvatarInitials(name) {
@@ -264,15 +265,11 @@ router.get('/partners', async (req, res) => {
             };
         });
 
-        // 1. Khi có từ khóa tìm kiếm: Tìm trên TOÀN BỘ đối tác khách hàng (không bị chặn bởi bộ lọc tab)
+        // 1. Khi có từ khóa tìm kiếm: Tìm thông minh (không dấu, đa từ) trên TOÀN BỘ đối tác khách hàng
         const hasSearch = (search && search.trim().length > 0);
         if (hasSearch) {
-            const q = search.trim().toLowerCase();
             partners = partners.filter(p => 
-                (p.name && p.name.toLowerCase().includes(q)) ||
-                (p.phone && p.phone.includes(q)) ||
-                (p.customer_code && p.customer_code.toLowerCase().includes(q)) ||
-                (p.sales_names && p.sales_names.toLowerCase().includes(q))
+                smartMatch([p.name, p.phone, p.customer_code, p.sales_names, p.address], search)
             );
             partners.sort((a, b) => {
                 const aHasDebt = a.debt_type !== 'ZERO';

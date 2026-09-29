@@ -7,6 +7,7 @@ const crypto = require('crypto');
 const googleDriveService = require('../services/googleDrive.service');
 const { recalculateAllOrders, recalculateOrderProfit } = require('../services/orderProfit.service');
 const fifoInventory = require('../services/fifoInventory.service');
+const { buildSqlUnaccentSearch } = require('../services/smartSearch.service');
 
 // Tự động đảm bảo UNIQUE constraint trên warranties(serial_number) và PRIMARY KEY
 (async () => {
@@ -155,15 +156,13 @@ router.get('/', async (req, res) => {
         }
 
         if (search && search.trim()) {
-            params.push(`%${search.trim()}%`);
-            whereClauses.push(`(
-                o.order_code ILIKE $${params.length} OR 
-                o.customer_name ILIKE $${params.length} OR 
-                o.customer_phone ILIKE $${params.length} OR 
-                c.full_name ILIKE $${params.length} OR 
-                c.phone ILIKE $${params.length} OR 
-                o.notes ILIKE $${params.length}
-            )`);
+            const searchObj = buildSqlUnaccentSearch(
+                ['o.order_code', 'o.customer_name', 'o.customer_phone', 'c.full_name', 'c.phone', 'o.notes'],
+                search.trim(),
+                params.length + 1
+            );
+            whereClauses.push(searchObj.clause);
+            params.push(...searchObj.params);
         }
 
         if (whereClauses.length > 0) {

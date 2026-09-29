@@ -32,4 +32,9 @@ pool.on('error', (err) => {
     console.error('Unexpected error on idle database client:', err.message);
 });
 
+// Đảm bảo tiện ích unaccent luôn sẵn sàng cho tìm kiếm tiếng Việt không dấu
+pool.query('CREATE EXTENSION IF NOT EXISTS unaccent;').catch(err => {
+    console.warn('Init unaccent extension warning:', err.message);
+});
+
 module.exports = pool;

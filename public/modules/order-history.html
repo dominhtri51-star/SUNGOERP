@@ -1712,6 +1712,19 @@ window.modOrders = {
         // 2. Lọc theo từ khóa tìm kiếm
         if (term) {
             filtered = filtered.filter(o => {
+                if (window.smartSearchMatch) {
+                    const itemTexts = (o.items || []).map(i => `${i.product_name || ''} ${i.sku || ''}`);
+                    return window.smartSearchMatch([
+                        o.order_code,
+                        o.customer_name,
+                        o.customer_phone,
+                        o.phone,
+                        o.salesperson_name,
+                        o.salesperson_code,
+                        o.notes,
+                        ...itemTexts
+                    ], term);
+                }
                 const code = String(o.order_code || '').toLowerCase();
                 const name = String(o.customer_name || '').toLowerCase();
                 const phone = String(o.customer_phone || o.phone || '').toLowerCase();
@@ -2327,8 +2340,11 @@ window.modOrders = {
 
         const prods = window.modOrders.allProductsList || [];
         const filtered = prods.filter(p => 
-            (p.product_name && p.product_name.toLowerCase().includes(term)) ||
-            (p.sku && p.sku.toLowerCase().includes(term))
+            window.smartSearchMatch ? window.smartSearchMatch([p.product_name, p.sku], term) :
+            (
+                (p.product_name && p.product_name.toLowerCase().includes(term)) ||
+                (p.sku && p.sku.toLowerCase().includes(term))
+            )
         ).slice(0, 10);
 
         if (filtered.length === 0) {
@@ -2421,6 +2437,9 @@ window.modOrders = {
             matched = custs.slice(0, 10);
         } else {
             matched = custs.filter(c => {
+                if (window.smartSearchMatch) {
+                    return window.smartSearchMatch([c.full_name, c.name, c.phone, c.customer_code, c.nickname, c.vat_taxcode, c.vat_company, c.address], term);
+                }
                 const name = (c.full_name || c.name || '').toLowerCase();
                 const phone = (c.phone || '').toLowerCase();
                 const code = (c.customer_code || '').toLowerCase();

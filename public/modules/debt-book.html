@@ -1384,7 +1384,8 @@ window.modDebtBook = {
         if (!q.trim()) { dd.classList.add('hidden'); return; }
 
         const filtered = (window.modDebtBook.partners || []).filter(p => 
-            p.name.toLowerCase().includes(q.toLowerCase()) || (p.phone && p.phone.includes(q))
+            window.smartSearchMatch ? window.smartSearchMatch([p.name, p.phone, p.customer_code], q) :
+            (p.name.toLowerCase().includes(q.toLowerCase()) || (p.phone && p.phone.includes(q)))
         ).slice(0, 5);
 
         if (filtered.length === 0) {

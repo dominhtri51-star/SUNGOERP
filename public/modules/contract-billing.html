@@ -1513,10 +1513,13 @@ window.modContract = {
         }
         if (q) {
             filtered = filtered.filter(c => 
-                (c.contract_code && c.contract_code.toLowerCase().includes(q)) ||
-                (c.customer_name && c.customer_name.toLowerCase().includes(q)) ||
-                (c.customer_company && c.customer_company.toLowerCase().includes(q)) ||
-                (c.order_code && c.order_code.toLowerCase().includes(q))
+                window.smartSearchMatch ? window.smartSearchMatch([c.contract_code, c.customer_name, c.customer_company, c.order_code], q) :
+                (
+                    (c.contract_code && c.contract_code.toLowerCase().includes(q.toLowerCase())) ||
+                    (c.customer_name && c.customer_name.toLowerCase().includes(q.toLowerCase())) ||
+                    (c.customer_company && c.customer_company.toLowerCase().includes(q.toLowerCase())) ||
+                    (c.order_code && c.order_code.toLowerCase().includes(q.toLowerCase()))
+                )
             );
         }
         window.modContract.renderTable(filtered);
@@ -1778,10 +1781,13 @@ window.modContract = {
         if (!q) return;
 
         const c = window.modContract.crmCustomers.find(x => 
-            (x.vat_company && x.vat_company.toLowerCase().includes(q)) ||
-            (x.full_name && x.full_name.toLowerCase().includes(q)) ||
-            (x.name && x.name.toLowerCase().includes(q)) ||
-            (x.customer_code && x.customer_code.toLowerCase().includes(q))
+            window.smartSearchMatch ? window.smartSearchMatch([x.vat_company, x.full_name, x.name, x.customer_code], q) :
+            (
+                (x.vat_company && x.vat_company.toLowerCase().includes(q.toLowerCase())) ||
+                (x.full_name && x.full_name.toLowerCase().includes(q.toLowerCase())) ||
+                (x.name && x.name.toLowerCase().includes(q.toLowerCase())) ||
+                (x.customer_code && x.customer_code.toLowerCase().includes(q.toLowerCase()))
+            )
         );
 
         if (c) {

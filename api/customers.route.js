@@ -1,6 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const pool = require('../config/database');
+const { buildSqlUnaccentSearch } = require('../services/smartSearch.service');
 
 function isAuthorizedAdmin(req) {
     // Bảo mật: Đọc role từ req.user đã được giải mã và xác thực qua JWT
@@ -214,6 +215,11 @@ router.get('/search', async (req, res) => {
     try {
         const q = (req.query.q || '').trim();
         if (!q) return res.json([]);
+        const searchObj = buildSqlUnaccentSearch(
+            ['name', 'full_name', 'phone', 'nickname', 'customer_code', 'vat_taxcode', 'vat_company', 'address'],
+            q,
+            1
+        );
         const { rows } = await pool.query(`
             SELECT id, 
                    COALESCE(NULLIF(name, ''), full_name, 'Khách Lẻ') as name, 
@@ -229,10 +235,10 @@ router.get('/search', async (req, res) => {
                    COALESCE(tier, vip_level, 1) as vip_level,
                    COALESCE(tier, vip_level, 1) as tier
             FROM customers 
-            WHERE name ILIKE $1 OR full_name ILIKE $1 OR phone ILIKE $1 OR nickname ILIKE $1 OR customer_code ILIKE $1 OR vat_taxcode ILIKE $1 OR vat_company ILIKE $1 OR address ILIKE $1
+            WHERE ${searchObj.clause}
             ORDER BY id DESC
             LIMIT 20
-        `, [`%${q}%`]);
+        `, searchObj.params);
         res.json(rows);
     } catch (e) {
         res.json([]);

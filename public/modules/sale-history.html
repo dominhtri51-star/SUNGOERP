@@ -159,11 +159,14 @@ window.modOrders = {
     },
 
     filterOrders: (val) => {
-        const q = val.toLowerCase().trim();
+        const q = (val || '').trim();
         const filtered = window.modOrders.allOrders.filter(o => 
-            (o.order_code || '').toLowerCase().includes(q) || 
-            (o.customer_name || '').toLowerCase().includes(q) ||
-            (o.phone || '').includes(q)
+            window.smartSearchMatch ? window.smartSearchMatch([o.order_code, o.customer_name, o.phone, o.customer_phone], q) :
+            (
+                (o.order_code || '').toLowerCase().includes(q.toLowerCase()) || 
+                (o.customer_name || '').toLowerCase().includes(q.toLowerCase()) ||
+                (o.phone || '').includes(q)
+            )
         );
         window.modOrders.renderTable(filtered);
     },

@@ -438,6 +438,9 @@
 
             if (searchVal) {
                 filtered = filtered.filter(i => {
+                    if (window.smartSearchMatch) {
+                        return window.smartSearchMatch([i.po_code, i.supplier_name, i.note, i.fee_notes], searchVal);
+                    }
                     const po = (i.po_code || '').toLowerCase();
                     const sup = (i.supplier_name || '').toLowerCase();
                     const note = (i.note || '').toLowerCase();
