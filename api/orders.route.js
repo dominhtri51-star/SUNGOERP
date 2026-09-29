@@ -440,7 +440,7 @@ router.post('/', async (req, res) => {
         const feeAddition = (finalFeePayer === 'CUSTOMER') ? totalOrderCosts : 0;
         const calculatedTotal = Math.max(0, subtotal - discAmount - ptsDiscount + feeAddition);
         const finalTotal = total_amount !== undefined ? parseSafeNum(total_amount) : calculatedTotal;
-        const finalPaid = paid_amount !== undefined ? parseSafeNum(paid_amount) : finalTotal;
+        const finalPaid = (paid_amount !== undefined && paid_amount !== null && paid_amount !== '') ? parseSafeNum(paid_amount) : 0;
 
         if (cogs === 0 && finalTotal > 0) {
             cogs = Math.round(finalTotal * 0.88);

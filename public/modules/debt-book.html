@@ -1706,6 +1706,33 @@ window.modDebtBook = {
             ];
 
             let stt = 1;
+            const txOrderIds = new Set(transactions.map(t => t.order_id).filter(Boolean));
+            let running = 0;
+            timeline.forEach(item => {
+                if (item.type === 'ORDER') {
+                    const ord = item.order;
+                    const debit = parseFloat(ord.total_amount) || 0;
+                    const hasSeparateTx = txOrderIds.has(ord.order_id || ord.id);
+                    const credit = (!hasSeparateTx && parseFloat(ord.paid_amount) > 0) ? parseFloat(ord.paid_amount) : 0;
+                    running += (debit - credit);
+                    item.debit = debit;
+                    item.credit = credit;
+                    item.running = running;
+                } else if (item.type === 'RECEIVE') {
+                    const credit = parseFloat(item.tx.amount) || 0;
+                    running -= credit;
+                    item.debit = 0;
+                    item.credit = credit;
+                    item.running = running;
+                } else if (item.type === 'PAY') {
+                    const debit = parseFloat(item.tx.amount) || 0;
+                    running += debit;
+                    item.debit = debit;
+                    item.credit = 0;
+                    item.running = running;
+                }
+            });
+
             timeline.forEach(item => {
                 if (item.type === 'ORDER') {
                     const ord = item.order;
@@ -1714,9 +1741,9 @@ window.modDebtBook = {
                     ];
                     items.forEach((it, idx) => {
                         const isFirst = idx === 0;
-                        const totalOrd = isFirst ? (parseFloat(ord.total_amount) || 0) : "";
-                        const paidOrd = isFirst ? (parseFloat(ord.paid_amount) || 0) : "";
-                        const remOrd = isFirst ? (parseFloat(ord.remaining_debt != null ? ord.remaining_debt : (ord.total_amount - (ord.paid_amount || 0))) || 0) : "";
+                        const totalOrd = isFirst ? item.debit : "";
+                        const paidOrd = isFirst ? (item.credit > 0 ? item.credit : "") : "";
+                        const remOrd = isFirst ? item.running : "";
 
                         rows.push([
                             stt++,
@@ -1734,33 +1761,35 @@ window.modDebtBook = {
                     });
                 } else if (item.type === 'RECEIVE') {
                     const tx = item.tx;
+                    const isEarly = tx.notes && (tx.notes.toLowerCase().includes('đầu kỳ') || tx.notes.toLowerCase().includes('dau ky') || tx.notes.toLowerCase().includes('nợ cũ'));
                     rows.push([
                         stt++,
                         item.dateStr,
                         tx.code || '',
-                        `[TÔI ĐÃ NHẬN TIỀN] ${tx.notes || 'Thu nợ / Khách cọc trước'} (${tx.payment_method || 'CK'})`,
+                        `[${isEarly ? 'THU NỢ ĐẦU KỲ' : 'TÔI ĐÃ NHẬN TIỀN'}] ${tx.notes || 'Thu nợ / Khách cọc trước'} (${tx.payment_method || 'CK'})`,
                         "-",
                         "-",
                         "-",
                         "-",
                         "-",
-                        parseFloat(tx.amount) || 0,
-                        "-"
+                        item.credit,
+                        item.running
                     ]);
                 } else if (item.type === 'PAY') {
                     const tx = item.tx;
+                    const isEarly = tx.notes && (tx.notes.toLowerCase().includes('đầu kỳ') || tx.notes.toLowerCase().includes('dau ky') || tx.notes.toLowerCase().includes('nợ cũ'));
                     rows.push([
                         stt++,
                         item.dateStr,
                         tx.code || '',
-                        `[TÔI ĐÃ ĐƯA TIỀN] ${tx.notes || 'Chi tiền / trả cọc'} (${tx.payment_method || 'TM'})`,
+                        `[${isEarly ? 'DƯ NỢ ĐẦU KỲ' : 'CHI HOÀN TRẢ KHÁCH'}] ${tx.notes || 'Chi tiền / trả cọc'} (${tx.payment_method || 'TM'})`,
                         "-",
                         "-",
                         "-",
                         "-",
-                        parseFloat(tx.amount) || 0,
+                        item.debit,
                         "-",
-                        "-"
+                        item.running
                     ]);
                 }
             });
@@ -2005,6 +2034,34 @@ window.modDebtBook = {
         });
         timeline.sort((a, b) => a.date - b.date);
 
+        // Precompute running balance & debit/credit for each timeline item
+        const txOrderIds = new Set(transactions.map(t => t.order_id).filter(Boolean));
+        let runningBalance = 0;
+        timeline.forEach(item => {
+            if (item.type === 'ORDER') {
+                const ord = item.order;
+                const debit = parseFloat(ord.total_amount) || 0;
+                const hasSeparateTx = txOrderIds.has(ord.order_id || ord.id);
+                const credit = (!hasSeparateTx && parseFloat(ord.paid_amount) > 0) ? parseFloat(ord.paid_amount) : 0;
+                runningBalance += (debit - credit);
+                item.debit = debit;
+                item.credit = credit;
+                item.runningBalance = runningBalance;
+            } else if (item.type === 'RECEIVE') {
+                const credit = parseFloat(item.tx.amount) || 0;
+                runningBalance -= credit;
+                item.debit = 0;
+                item.credit = credit;
+                item.runningBalance = runningBalance;
+            } else if (item.type === 'PAY') {
+                const debit = parseFloat(item.tx.amount) || 0;
+                runningBalance += debit;
+                item.debit = debit;
+                item.credit = 0;
+                item.runningBalance = runningBalance;
+            }
+        });
+
         // 3. Render Table Body (10 cột chuẩn)
         const tbody = document.getElementById('debt-stmt-table-body');
         if (!tbody) return;
@@ -2027,7 +2084,6 @@ window.modDebtBook = {
                     items.forEach((it, idx) => {
                         const isFirst = (idx === 0);
                         const rowStt = stt++;
-                        const isPaid = (ord.paid_amount > 0);
 
                         rowsHtml += `
                         <tr class="hover:bg-slate-50 transition border-b border-slate-200">
@@ -2045,13 +2101,13 @@ window.modDebtBook = {
                             
                             ${isFirst ? `
                             <td rowspan="${itemRowspan}" class="border border-slate-800 py-1 px-1 text-right font-mono font-black text-rose-700 bg-rose-50/10 align-middle text-[9.5px] tracking-tight whitespace-nowrap">
-                                ${window.modDebtBook.fmtMoney(ord.total_amount || 0)} đ
+                                ${window.modDebtBook.fmtMoney(item.debit || 0)} đ
                             </td>
                             <td rowspan="${itemRowspan}" class="border border-slate-800 py-1 px-1 text-right font-mono font-black text-emerald-700 bg-emerald-50/10 align-middle text-[9.5px] tracking-tight whitespace-nowrap">
-                                ${isPaid ? window.modDebtBook.fmtMoney(ord.paid_amount) + ' đ' : '-'}
+                                ${item.credit > 0 ? window.modDebtBook.fmtMoney(item.credit) + ' đ' : '-'}
                             </td>
-                            <td rowspan="${itemRowspan}" class="border border-slate-800 py-1 px-1 text-right font-mono font-black text-rose-700 bg-amber-50/20 align-middle text-[9.5px] tracking-tight whitespace-nowrap">
-                                ${window.modDebtBook.fmtMoney(ord.remaining_debt != null ? ord.remaining_debt : (ord.total_amount - (ord.paid_amount || 0)))} đ
+                            <td rowspan="${itemRowspan}" class="border border-slate-800 py-1 px-1 text-right font-mono font-black align-middle text-[9.5px] tracking-tight whitespace-nowrap ${item.runningBalance > 0 ? 'text-rose-700 bg-amber-50/20' : (item.runningBalance < 0 ? 'text-purple-700 bg-purple-50/20' : 'text-emerald-700 bg-emerald-50/20')}">
+                                ${window.modDebtBook.fmtMoney(item.runningBalance || 0)} đ
                             </td>
                             ` : ''}
                         </tr>
@@ -2061,6 +2117,7 @@ window.modDebtBook = {
                     const tx = item.tx;
                     const dateStr = item.dateStr;
                     const rowStt = stt++;
+                    const isEarly = tx.notes && (tx.notes.toLowerCase().includes('đầu kỳ') || tx.notes.toLowerCase().includes('dau ky') || tx.notes.toLowerCase().includes('nợ cũ'));
 
                     rowsHtml += `
                     <tr class="bg-emerald-50/40 hover:bg-emerald-50 transition border-b border-emerald-200">
@@ -2071,8 +2128,8 @@ window.modDebtBook = {
                         </td>
                         <td class="border border-slate-800 py-1 px-1">
                             <div class="flex items-center gap-1.5 flex-wrap">
-                                <span class="inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-300 whitespace-nowrap">
-                                    <i class="fas fa-arrow-down mr-1"></i>TÔI ĐÃ NHẬN TIỀN
+                                <span class="inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-bold ${isEarly ? 'bg-indigo-100 text-indigo-900 border border-indigo-300' : 'bg-emerald-100 text-emerald-800 border border-emerald-300'} whitespace-nowrap">
+                                    <i class="fas ${isEarly ? 'fa-thumbtack' : 'fa-arrow-down'} mr-1"></i>${isEarly ? 'THU NỢ ĐẦU KỲ' : 'TÔI ĐÃ NHẬN TIỀN'}
                                 </span>
                                 <span class="font-bold text-slate-900 text-[9.5px]">${tx.notes || 'Thu nợ / Khách cọc trước'}</span>
                             </div>
@@ -2086,15 +2143,18 @@ window.modDebtBook = {
                         <td class="border border-slate-800 py-1 px-1 text-right text-slate-400 font-mono whitespace-nowrap">-</td>
                         <td class="border border-slate-800 py-1 px-1 text-right text-slate-400 font-mono whitespace-nowrap">-</td>
                         <td class="border border-slate-800 py-1 px-1 text-right font-mono font-black text-emerald-700 bg-emerald-100/30 align-middle text-[9.5px] tracking-tight whitespace-nowrap">
-                            ${window.modDebtBook.fmtMoney(tx.amount || 0)} đ
+                            ${window.modDebtBook.fmtMoney(item.credit || 0)} đ
                         </td>
-                        <td class="border border-slate-800 py-1 px-1 text-right text-slate-400 font-mono whitespace-nowrap">-</td>
+                        <td class="border border-slate-800 py-1 px-1 text-right font-mono font-black align-middle text-[9.5px] tracking-tight whitespace-nowrap ${item.runningBalance > 0 ? 'text-rose-700 bg-amber-50/20' : (item.runningBalance < 0 ? 'text-purple-700 bg-purple-50/20' : 'text-emerald-700 bg-emerald-50/20')}">
+                            ${window.modDebtBook.fmtMoney(item.runningBalance || 0)} đ
+                        </td>
                     </tr>
                     `;
                 } else if (item.type === 'PAY') {
                     const tx = item.tx;
                     const dateStr = item.dateStr;
                     const rowStt = stt++;
+                    const isEarly = tx.notes && (tx.notes.toLowerCase().includes('đầu kỳ') || tx.notes.toLowerCase().includes('dau ky') || tx.notes.toLowerCase().includes('nợ cũ'));
 
                     rowsHtml += `
                     <tr class="bg-rose-50/40 hover:bg-rose-50 transition border-b border-rose-200">
@@ -2105,10 +2165,10 @@ window.modDebtBook = {
                         </td>
                         <td class="border border-slate-800 py-1 px-1">
                             <div class="flex items-center gap-1.5 flex-wrap">
-                                <span class="inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-bold bg-rose-100 text-rose-800 border border-rose-300 whitespace-nowrap">
-                                    <i class="fas fa-arrow-up mr-1"></i>TÔI ĐÃ ĐƯA TIỀN
+                                <span class="inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-bold ${isEarly ? 'bg-amber-100 text-amber-900 border border-amber-400' : 'bg-rose-100 text-rose-800 border border-rose-300'} whitespace-nowrap">
+                                    <i class="fas ${isEarly ? 'fa-thumbtack' : 'fa-arrow-up'} mr-1"></i>${isEarly ? 'DƯ NỢ ĐẦU KỲ' : 'CHI HOÀN TRẢ KHÁCH'}
                                 </span>
-                                <span class="font-bold text-slate-900 text-[9.5px]">${tx.notes || 'Chi tiền hoàn cọc / Trả nợ'}</span>
+                                <span class="font-bold text-slate-900 text-[9.5px]">${tx.notes || (isEarly ? 'Dư nợ đầu kỳ' : 'Chi hoàn tiền khách hàng')}</span>
                             </div>
                             <div class="text-[9px] text-slate-500 font-normal mt-0.5">
                                 Hình thức: <b>${tx.payment_method || 'Tiền Mặt'}</b>${tx.source_fund ? ' • Quỹ: ' + (tx.source_fund === 'TIEN_MAT_QUY' ? 'Tiền mặt' : 'TK Công ty') : ''}${tx.created_by ? ' • Người lập: ' + tx.created_by : ''}
@@ -2119,10 +2179,12 @@ window.modDebtBook = {
                         <td class="border border-slate-800 py-1 px-1 text-right text-slate-400 font-mono whitespace-nowrap">-</td>
                         <td class="border border-slate-800 py-1 px-1 text-right text-slate-400 font-mono whitespace-nowrap">-</td>
                         <td class="border border-slate-800 py-1 px-1 text-right font-mono font-black text-rose-700 bg-rose-100/30 align-middle text-[9.5px] tracking-tight whitespace-nowrap">
-                            ${window.modDebtBook.fmtMoney(tx.amount || 0)} đ
+                            ${window.modDebtBook.fmtMoney(item.debit || 0)} đ
                         </td>
                         <td class="border border-slate-800 py-1 px-1 text-right text-slate-400 font-mono whitespace-nowrap">-</td>
-                        <td class="border border-slate-800 py-1 px-1 text-right text-slate-400 font-mono whitespace-nowrap">-</td>
+                        <td class="border border-slate-800 py-1 px-1 text-right font-mono font-black align-middle text-[9.5px] tracking-tight whitespace-nowrap ${item.runningBalance > 0 ? 'text-rose-700 bg-amber-50/20' : (item.runningBalance < 0 ? 'text-purple-700 bg-purple-50/20' : 'text-emerald-700 bg-emerald-50/20')}">
+                            ${window.modDebtBook.fmtMoney(item.runningBalance || 0)} đ
+                        </td>
                     </tr>
                     `;
                 }
