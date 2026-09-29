@@ -141,13 +141,13 @@ router.get('/', async (req, res) => {
         if (date_from && date_to) {
             params.push(date_from + ' 00:00:00');
             params.push(date_to + ' 23:59:59');
-            whereClauses.push(`o.created_at >= $${params.length - 1}::timestamp AND o.created_at <= $${params.length}::timestamp`);
+            whereClauses.push(`(o.created_at + INTERVAL '7 hours') >= $${params.length - 1}::timestamp AND (o.created_at + INTERVAL '7 hours') <= $${params.length}::timestamp`);
         } else if (date_from) {
             params.push(date_from + ' 00:00:00');
-            whereClauses.push(`o.created_at >= $${params.length}::timestamp`);
+            whereClauses.push(`(o.created_at + INTERVAL '7 hours') >= $${params.length}::timestamp`);
         } else if (date_to) {
             params.push(date_to + ' 23:59:59');
-            whereClauses.push(`o.created_at <= $${params.length}::timestamp`);
+            whereClauses.push(`(o.created_at + INTERVAL '7 hours') <= $${params.length}::timestamp`);
         }
 
         if (status && status !== 'ALL') {
