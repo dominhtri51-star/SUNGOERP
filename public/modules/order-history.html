@@ -59,17 +59,24 @@
             <div class="flex flex-nowrap items-center gap-1.5 w-full lg:w-auto overflow-x-auto no-scrollbar py-0.5">
                 <!-- Nút lọc nhanh theo mốc thời gian -->
                 <div class="flex items-center gap-0.5 bg-slate-100 p-0.5 rounded-xl border border-slate-200 text-[10px] font-bold text-slate-600 shrink-0">
-                    <button type="button" onclick="window.modOrders.setDatePreset('ALL')" id="preset-date-ALL" class="px-2 py-1 rounded-lg text-slate-600 hover:text-slate-900 transition">Tất Cả</button>
-                    <button type="button" onclick="window.modOrders.setDatePreset('TODAY')" id="preset-date-TODAY" class="px-2 py-1 rounded-lg bg-white text-slate-900 shadow-2xs transition font-black">Hôm Nay</button>
-                    <button type="button" onclick="window.modOrders.setDatePreset('7DAYS')" id="preset-date-7DAYS" class="px-2 py-1 rounded-lg text-slate-600 hover:text-slate-900 transition">7 Ngày</button>
-                    <button type="button" onclick="window.modOrders.setDatePreset('MONTH')" id="preset-date-MONTH" class="px-2 py-1 rounded-lg text-slate-600 hover:text-slate-900 transition">Tháng Này</button>
+                    <button type="button" onclick="window.modOrders.setDatePreset('ALL')" id="preset-date-ALL" class="px-2 py-1 rounded-lg text-slate-600 hover:text-slate-900 transition cursor-pointer">Tất Cả</button>
+                    <button type="button" onclick="window.modOrders.setDatePreset('YESTERDAY')" id="preset-date-YESTERDAY" class="px-2 py-1 rounded-lg text-slate-600 hover:text-slate-900 transition cursor-pointer">Hôm Qua</button>
+                    <button type="button" onclick="window.modOrders.setDatePreset('TODAY')" id="preset-date-TODAY" class="px-2 py-1 rounded-lg bg-white text-slate-900 shadow-2xs transition font-black cursor-pointer">Hôm Nay</button>
+                    <button type="button" onclick="window.modOrders.setDatePreset('7DAYS')" id="preset-date-7DAYS" class="px-2 py-1 rounded-lg text-slate-600 hover:text-slate-900 transition cursor-pointer">7 Ngày</button>
+                    <button type="button" onclick="window.modOrders.setDatePreset('MONTH')" id="preset-date-MONTH" class="px-2 py-1 rounded-lg text-slate-600 hover:text-slate-900 transition cursor-pointer">Tháng Này</button>
                 </div>
 
-                <!-- Cặp chọn ngày Từ - Đến gộp chung 1 capsule gọn gàng -->
-                <div class="flex items-center gap-1 bg-slate-50 border border-slate-200 rounded-xl px-2 py-1 shrink-0 text-xs">
+                <!-- Cặp chọn ngày Từ - Đến gộp chung 1 capsule gọn gàng kèm 2 nút mũi tên Trước / Sau -->
+                <div class="flex items-center gap-1 bg-slate-50 border border-slate-200 rounded-xl px-1.5 py-1 shrink-0 text-xs">
+                    <button type="button" onclick="window.modOrders.shiftDate(-1)" class="w-6 h-6 rounded-lg hover:bg-slate-200/80 active:scale-90 text-slate-500 hover:text-slate-800 flex items-center justify-center transition cursor-pointer" title="Lùi 1 ngày (Ngày trước)">
+                        <i class="fas fa-chevron-left text-[10px]"></i>
+                    </button>
                     <input type="date" id="filter-date-from" onchange="window.modOrders.onCustomDateChange()" title="Từ ngày" class="text-[11px] font-bold outline-none text-blue-700 bg-transparent cursor-pointer w-24 sm:w-28">
                     <span class="text-slate-400 font-bold text-[10px]">-</span>
                     <input type="date" id="filter-date-to" onchange="window.modOrders.onCustomDateChange()" title="Đến ngày" class="text-[11px] font-bold outline-none text-blue-700 bg-transparent cursor-pointer w-24 sm:w-28">
+                    <button type="button" onclick="window.modOrders.shiftDate(1)" class="w-6 h-6 rounded-lg hover:bg-slate-200/80 active:scale-90 text-slate-500 hover:text-slate-800 flex items-center justify-center transition cursor-pointer" title="Tiến 1 ngày (Ngày sau)">
+                        <i class="fas fa-chevron-right text-[10px]"></i>
+                    </button>
                     <button type="button" onclick="window.modOrders.clearDateFilter()" id="btn-clear-date" class="text-slate-300 hover:text-red-500 text-xs px-0.5 transition cursor-pointer" title="Xem tất cả đơn hàng">
                         <i class="fas fa-times-circle"></i>
                     </button>
@@ -1460,7 +1467,7 @@ window.modOrders = {
         if (clearDateBtn) clearDateBtn.classList.remove('hidden');
 
         // Style nút preset TODAY active mặc định
-        ['ALL', 'TODAY', '7DAYS', 'MONTH'].forEach(p => {
+        ['ALL', 'YESTERDAY', 'TODAY', '7DAYS', 'MONTH'].forEach(p => {
             const btn = document.getElementById('preset-date-' + p);
             if (btn) {
                 if (p === 'TODAY') {
@@ -1556,13 +1563,13 @@ window.modOrders = {
         window.modOrders.currentDatePreset = preset;
         
         // Cập nhật giao diện nút preset
-        ['ALL', 'TODAY', '7DAYS', 'MONTH'].forEach(p => {
+        ['ALL', 'YESTERDAY', 'TODAY', '7DAYS', 'MONTH'].forEach(p => {
             const btn = document.getElementById('preset-date-' + p);
             if (btn) {
                 if (p === preset) {
-                    btn.className = "px-2 py-1 rounded-lg bg-white text-slate-900 shadow-2xs transition font-black";
+                    btn.className = "px-2 py-1 rounded-lg bg-white text-slate-900 shadow-2xs transition font-black cursor-pointer";
                 } else {
-                    btn.className = "px-2 py-1 rounded-lg text-slate-600 hover:text-slate-900 transition";
+                    btn.className = "px-2 py-1 rounded-lg text-slate-600 hover:text-slate-900 transition cursor-pointer";
                 }
             }
         });
@@ -1583,6 +1590,12 @@ window.modOrders = {
             if (df) df.value = '';
             if (dt) dt.value = '';
             if (clearDateBtn) clearDateBtn.classList.add('hidden');
+        } else if (preset === 'YESTERDAY') {
+            const yesterday = new Date(now.getTime() - 24 * 60 * 60 * 1000);
+            const yestStr = fmtDate(yesterday);
+            if (df) df.value = yestStr;
+            if (dt) dt.value = yestStr;
+            if (clearDateBtn) clearDateBtn.classList.remove('hidden');
         } else if (preset === 'TODAY') {
             const todayStr = fmtDate(now);
             if (df) df.value = todayStr;
@@ -1604,6 +1617,59 @@ window.modOrders = {
         window.modOrders.loadData();
     },
 
+    shiftDate: (offsetDays) => {
+        const df = document.getElementById('filter-date-from');
+        const dt = document.getElementById('filter-date-to');
+        const clearDateBtn = document.getElementById('btn-clear-date');
+
+        let baseDate = new Date();
+        if (df && df.value) {
+            const parts = df.value.split('-');
+            if (parts.length === 3) {
+                baseDate = new Date(parseInt(parts[0], 10), parseInt(parts[1], 10) - 1, parseInt(parts[2], 10));
+            }
+        }
+        // Tăng / giảm offset ngày
+        baseDate.setDate(baseDate.getDate() + offsetDays);
+
+        const fmtDate = (d) => {
+            const y = d.getFullYear();
+            const m = String(d.getMonth() + 1).padStart(2, '0');
+            const day = String(d.getDate()).padStart(2, '0');
+            return `${y}-${m}-${day}`;
+        };
+
+        const targetDateStr = fmtDate(baseDate);
+        if (df) df.value = targetDateStr;
+        if (dt) dt.value = targetDateStr;
+        if (clearDateBtn) clearDateBtn.classList.remove('hidden');
+
+        // Kiểm tra xem ngày mới có trùng TODAY hoặc YESTERDAY không để highlight đúng nút
+        const now = new Date();
+        const todayStr = fmtDate(now);
+        const yesterday = new Date(now.getTime() - 24 * 60 * 60 * 1000);
+        const yesterdayStr = fmtDate(yesterday);
+
+        let activePreset = null;
+        if (targetDateStr === todayStr) activePreset = 'TODAY';
+        else if (targetDateStr === yesterdayStr) activePreset = 'YESTERDAY';
+
+        window.modOrders.currentDatePreset = activePreset || 'CUSTOM';
+
+        ['ALL', 'YESTERDAY', 'TODAY', '7DAYS', 'MONTH'].forEach(p => {
+            const btn = document.getElementById('preset-date-' + p);
+            if (btn) {
+                if (p === activePreset) {
+                    btn.className = "px-2 py-1 rounded-lg bg-white text-slate-900 shadow-2xs transition font-black cursor-pointer";
+                } else {
+                    btn.className = "px-2 py-1 rounded-lg text-slate-600 hover:text-slate-900 transition cursor-pointer";
+                }
+            }
+        });
+
+        window.modOrders.loadData();
+    },
+
     onCustomDateChange: () => {
         const df = document.getElementById('filter-date-from')?.value;
         const dt = document.getElementById('filter-date-to')?.value;
@@ -1611,15 +1677,50 @@ window.modOrders = {
         
         if (df || dt) {
             if (clearDateBtn) clearDateBtn.classList.remove('hidden');
+            
+            const now = new Date();
+            const fmtDate = (d) => {
+                const y = d.getFullYear();
+                const m = String(d.getMonth() + 1).padStart(2, '0');
+                const day = String(d.getDate()).padStart(2, '0');
+                return `${y}-${m}-${day}`;
+            };
+            const todayStr = fmtDate(now);
+            const yesterday = new Date(now.getTime() - 24 * 60 * 60 * 1000);
+            const yesterdayStr = fmtDate(yesterday);
+
+            let activePreset = null;
+            if (df === dt) {
+                if (df === todayStr) activePreset = 'TODAY';
+                else if (df === yesterdayStr) activePreset = 'YESTERDAY';
+            }
+
+            window.modOrders.currentDatePreset = activePreset || 'CUSTOM';
+
             // Reset active preset button styling
-            ['ALL', 'TODAY', '7DAYS', 'MONTH'].forEach(p => {
+            ['ALL', 'YESTERDAY', 'TODAY', '7DAYS', 'MONTH'].forEach(p => {
                 const btn = document.getElementById('preset-date-' + p);
-                if (btn) btn.className = "px-2 py-1 rounded-lg text-slate-600 hover:text-slate-900 transition";
+                if (btn) {
+                    if (p === activePreset) {
+                        btn.className = "px-2 py-1 rounded-lg bg-white text-slate-900 shadow-2xs transition font-black cursor-pointer";
+                    } else {
+                        btn.className = "px-2 py-1 rounded-lg text-slate-600 hover:text-slate-900 transition cursor-pointer";
+                    }
+                }
             });
         } else {
             if (clearDateBtn) clearDateBtn.classList.add('hidden');
-            const btnAll = document.getElementById('preset-date-ALL');
-            if (btnAll) btnAll.className = "px-2 py-1 rounded-lg bg-white text-slate-900 shadow-2xs transition font-black";
+            window.modOrders.currentDatePreset = 'ALL';
+            ['ALL', 'YESTERDAY', 'TODAY', '7DAYS', 'MONTH'].forEach(p => {
+                const btn = document.getElementById('preset-date-' + p);
+                if (btn) {
+                    if (p === 'ALL') {
+                        btn.className = "px-2 py-1 rounded-lg bg-white text-slate-900 shadow-2xs transition font-black cursor-pointer";
+                    } else {
+                        btn.className = "px-2 py-1 rounded-lg text-slate-600 hover:text-slate-900 transition cursor-pointer";
+                    }
+                }
+            });
         }
 
         // Tải lại dữ liệu theo khoảng ngày người dùng tự chọn
