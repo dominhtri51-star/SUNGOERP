@@ -100,6 +100,22 @@ app.get(['/warranty', '/baohanh', '/tra-cuu-bao-hanh', '/bao-hanh', '/warranty-p
 app.get(['/sign', '/ky-hop-dong'], (req, res) => {
     res.sendFile(path.join(__dirname, 'public', 'sign-contract.html'));
 });
+// ==========================================
+// ĐIỀU HƯỚNG TỰ ĐỘNG THEO TÊN MIỀN RIÊNG (shop.sungo.vn / store.*)
+// ==========================================
+app.use((req, res, next) => {
+    const host = (req.hostname || req.headers.host || '').toLowerCase();
+    if (host.startsWith('shop.') || host.startsWith('store.')) {
+        // Cho phép đi tiếp với API, file tĩnh hoặc tài nguyên hệ thống
+        if (req.path.startsWith('/api/') || req.path.startsWith('/assets/') || req.path.startsWith('/js/') || req.path.startsWith('/css/') || req.path.startsWith('/uploads/') || req.path.includes('.')) {
+            return next();
+        }
+        // Khách vào shop.sungo.vn (trang chủ / hoặc các path danh mục) -> mở ngay Cổng Khách Hàng
+        return res.sendFile(path.join(__dirname, 'public', 'portal.html'));
+    }
+    next();
+});
+
 
 // ==========================================
 // CHỐNG SẬP GIAO DIỆN & TRÁNH LỖI LỒNG TRANG
