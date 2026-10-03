@@ -7,6 +7,7 @@ const JWT_SECRET = process.env.JWT_SECRET || "SUNGO_ERP_JWT_SUPER_SECRET_KEY_202
  * Cho phép khách hàng hoặc hệ thống bên ngoài gọi mà không cần JWT người dùng nội bộ
  */
 const PUBLIC_PREFIXES = [
+    "/api/portal",
     "/api/users/login",
     "/api/warranties/lookup",
     "/api/warranties/public",

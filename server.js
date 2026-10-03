@@ -89,8 +89,11 @@ try { app.use('/api/debt-book', require('./api/debt-book.route')); } catch(e) {}
 try { app.use('/api/notifications', require('./api/notifications.route')); } catch(e) {}
 
 // ==========================================
-// CỔNG DỊCH VỤ CÔNG KHAI (BẢO HÀNH & KÝ HĐ)
+// CỔNG DỊCH VỤ CÔNG KHAI (BẢO HÀNH & KÝ HĐ & CỔNG KHÁCH HÀNG ĐẶT HÀNG)
 // ==========================================
+app.get(['/portal', '/shop', '/store', '/dat-hang', '/san-pham', '/khach-hang'], (req, res) => {
+    res.sendFile(path.join(__dirname, 'public', 'portal.html'));
+});
 app.get(['/warranty', '/baohanh', '/tra-cuu-bao-hanh', '/bao-hanh', '/warranty-portal'], (req, res) => {
     res.sendFile(path.join(__dirname, 'public', 'warranty.html'));
 });
