@@ -798,9 +798,14 @@
 
             <!-- ============ PANEL ĐĂNG KÝ ============ -->
             <div id="auth-panel-register" class="hidden">
-                <div class="mb-4 p-3 rounded-2xl bg-amber-50 border border-amber-200 text-[11px] text-amber-900 leading-relaxed">
-                    <p class="font-bold flex items-center gap-1.5"><i class="fas fa-shield-halved text-amber-600"></i> Quy trình mở tài khoản an toàn</p>
-                    <p class="mt-1">1. Điền thông tin bên dưới → 2. Nhân viên SUNGO <b>gọi điện xác minh đúng số điện thoại</b> → 3. Được duyệt, đăng nhập bằng mật khẩu bạn đặt để xem giá sỉ & lịch sử đơn hàng.</p>
+                <div class="mb-4 p-3 rounded-2xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-900 flex items-center gap-2.5">
+                    <div class="w-8 h-8 rounded-xl bg-emerald-500 text-white flex items-center justify-center shrink-0">
+                        <i class="fas fa-gift text-sm"></i>
+                    </div>
+                    <div>
+                        <p class="font-bold text-emerald-800">Ưu Đãi Giá Sỉ Tận Gốc Cho Đại Lý &amp; Thợ Lắp Đặt</p>
+                        <p class="text-[11px] text-emerald-700">Đăng ký mở tài khoản nhận ngay quyền xem <b>Giá Sỉ Đại Lý (Cấp 2)</b> &amp; đặt hàng tức thì!</p>
+                    </div>
                 </div>
 
                 <form onsubmit="handleRegister(event)" class="space-y-3" novalidate>
@@ -847,7 +852,7 @@
                     </div>
                     <p id="reg-error" class="hidden text-xs font-semibold text-rose-600 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2"></p>
                     <button type="submit" id="btn-register-submit" class="w-full py-3 rounded-xl bg-sungo-600 hover:bg-sungo-700 text-white font-extrabold text-sm shadow-md shadow-sungo-600/30 flex items-center justify-center gap-2 transition active:scale-[0.98] cursor-pointer">
-                        <i class="fas fa-paper-plane"></i> Gửi Yêu Cầu Mở Tài Khoản
+                        <i class="fas fa-user-plus"></i> Đăng Ký &amp; Nhận Giá Sỉ Ngay (Cấp 2)
                     </button>
                 </form>
 
@@ -1432,7 +1437,7 @@
 
             const btn = document.getElementById('btn-register-submit');
             btn.disabled = true;
-            btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Đang gửi yêu cầu...';
+            btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Đang đăng ký & kích hoạt...';
             try {
                 const res = await fetch('/api/portal/auth/register', {
                     method: 'POST',
@@ -1441,18 +1446,31 @@
                 });
                 const data = await res.json();
                 if (!data.success) {
-                    showRegisterError(data.message || 'Không gửi được yêu cầu, vui lòng thử lại.');
+                    showRegisterError(data.message || 'Không thể đăng ký, vui lòng thử lại.');
                     return;
                 }
                 ['reg-full-name', 'reg-shop-name', 'reg-phone', 'reg-province', 'reg-email', 'reg-tax-code', 'reg-note', 'reg-password', 'reg-password2']
                     .forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
+
+                if (data.token && data.customer) {
+                    STATE.token = data.token;
+                    STATE.customer = data.customer;
+                    localStorage.setItem('sungo_portal_token', data.token);
+                    localStorage.setItem('sungo_portal_customer', JSON.stringify(data.customer));
+                    closeAuthModal();
+                    showToast('🎉 Chúc mừng Quý khách! Đã kích hoạt Mức Giá Sỉ Đại Lý (Cấp 2) thành công.', 'success');
+                    renderUserAuthNav();
+                    await loadProducts();
+                    return;
+                }
+
                 closeAuthModal();
-                showNoticeModal('Đã gửi yêu cầu mở tài khoản', data.message);
+                showNoticeModal('Đăng ký thành công', data.message || 'Tài khoản của Quý khách đã sẵn sàng.');
             } catch (err) {
                 showRegisterError('Lỗi kết nối máy chủ: ' + err.message);
             } finally {
                 btn.disabled = false;
-                btn.innerHTML = '<i class="fas fa-paper-plane"></i> Gửi Yêu Cầu Mở Tài Khoản';
+                btn.innerHTML = '<i class="fas fa-user-plus"></i> Đăng Ký & Nhận Giá Sỉ Ngay (Cấp 2)';
             }
         }
 

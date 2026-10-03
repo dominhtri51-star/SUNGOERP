@@ -7,7 +7,7 @@
                 <h3 class="font-black text-slate-900 text-base sm:text-lg flex items-center gap-1.5">
                     <i class="fas fa-user-check text-emerald-600"></i> Duyệt Tài Khoản Cổng Khách Hàng (Portal)
                 </h3>
-                <p class="text-xs text-slate-500 mt-0.5 font-medium">Khách tự đăng ký trên <a href="/portal" target="_blank" class="text-blue-600 font-bold hover:underline">/portal</a> → nhân viên gọi xác minh → gắn vào hồ sơ CRM hoặc tạo khách mới → khách đăng nhập xem giá sỉ.</p>
+                <p class="text-xs text-slate-500 mt-0.5 font-medium">Khách đăng ký trên <a href="/portal" target="_blank" class="text-blue-600 font-bold hover:underline">/portal</a> được <b>nhận ngay Mức Giá Sỉ Cấp 2</b> → Nhân viên lọc khách, duyệt nâng hạng giá (Cấp 3, 4, 5, 6) &amp; gắn hồ sơ CRM chuẩn.</p>
             </div>
             <button type="button" onclick="window.modPortalAcc.refresh()" class="bg-slate-800 hover:bg-slate-900 text-white px-3.5 py-2 rounded-xl font-bold text-xs transition flex items-center gap-1.5 shrink-0 cursor-pointer">
                 <i class="fas fa-rotate"></i> Làm mới
@@ -278,10 +278,10 @@
 
         pendingCard(r) {
             const cands = r.candidates || [];
-            const tierOptions = [1, 2, 3, 4, 5, 6].map(t => `<option value="${t}">${t} – ${TIER_NAMES[t]}</option>`).join('');
+            const tierOptions = [1, 2, 3, 4, 5, 6].map(t => `<option value="${t}" ${t === 2 ? 'selected' : ''}>${t} – ${TIER_NAMES[t]}</option>`).join('');
             const phoneDigits = String(r.phone || '').replace(/\D/g, '');
             const verifyText = r.phone
-                ? `Tôi đã <b>gọi điện tới ${esc(r.phone)}</b> và xác nhận đúng người đăng ký`
+                ? `Tôi đã <b>gọi điện tới ${esc(r.phone)}</b> và xác nhận thông tin đại lý để duyệt nâng hạng / gắn CRM`
                 : `Tôi đã xác minh danh tính khách (đăng ký qua Google, chưa có SĐT — liên hệ qua email ${esc(r.email || '')} hoặc gắn vào hồ sơ CRM đã biết)`;
             return `
             <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden" id="pa-reg-${r.id}">
@@ -290,6 +290,7 @@
                         <div class="flex flex-wrap items-center gap-1.5">
                             <h4 class="font-black text-slate-900 text-sm sm:text-base">${esc(r.full_name || '(chưa có tên)')}</h4>
                             ${SOURCE_BADGE[r.source] || ''}
+                            <span class="px-2 py-0.5 rounded-lg bg-emerald-100 text-emerald-800 text-[10px] font-extrabold"><i class="fas fa-bolt text-emerald-600"></i> Đang xem Giá Sỉ Cấp 2</span>
                             <span class="text-[10px] text-slate-400 font-semibold">${timeAgo(r.created_at)} · ${fmtTime(r.created_at)}</span>
                         </div>
                         ${r.shop_name ? `<p class="text-xs font-bold text-slate-600 mt-0.5"><i class="fas fa-store text-slate-400"></i> ${esc(r.shop_name)}</p>` : ''}
@@ -307,7 +308,7 @@
 
                 <div class="p-3.5 sm:p-4 space-y-3 bg-slate-50/50">
                     <div>
-                        <p class="text-[11px] font-black text-slate-700 uppercase mb-1.5"><i class="fas fa-address-book text-blue-500"></i> Bước 1 · Chọn hồ sơ khách hàng trong CRM</p>
+                        <p class="text-[11px] font-black text-slate-700 uppercase mb-1.5"><i class="fas fa-address-book text-blue-500"></i> Bước 1 · Chọn hồ sơ khách hàng trong CRM để gắn</p>
                         <div class="space-y-1.5" id="pa-cands-${r.id}">
                             ${cands.length ? cands.map(c => this.candidateRow(r, c)).join('') : '<p class="text-[11px] text-slate-500 italic px-1">Không tìm thấy hồ sơ CRM nào trùng SĐT / email / MST.</p>'}
                         </div>
@@ -317,19 +318,19 @@
                         </div>
                         <div class="space-y-1.5 mt-1.5" id="pa-search-res-${r.id}"></div>
                         <label class="mt-1.5 flex items-center gap-2.5 p-2.5 rounded-xl border border-dashed border-slate-300 hover:border-blue-400 hover:bg-blue-50/40 cursor-pointer transition">
-                            <input type="radio" name="pa-target-${r.id}" value="new" onchange="window.modPortalAcc.pick(${r.id}, 'new', 1)" class="accent-blue-600">
-                            <span class="text-xs font-bold text-blue-700"><i class="fas fa-user-plus"></i> Khách mới – tạo hồ sơ mới trong CRM từ thông tin đăng ký</span>
+                            <input type="radio" name="pa-target-${r.id}" value="new" onchange="window.modPortalAcc.pick(${r.id}, 'new', 2)" class="accent-blue-600">
+                            <span class="text-xs font-bold text-blue-700"><i class="fas fa-user-check"></i> Xác nhận hồ sơ mới (Mặc định Cấp 2 Đại Lý) – duyệt giữ nguyên hoặc nâng hạng</span>
                         </label>
                     </div>
 
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div>
-                            <p class="text-[11px] font-black text-slate-700 uppercase mb-1.5"><i class="fas fa-layer-group text-purple-500"></i> Bước 2 · Hạng giá</p>
+                            <p class="text-[11px] font-black text-slate-700 uppercase mb-1.5"><i class="fas fa-layer-group text-purple-500"></i> Bước 2 · Duyệt nâng hạng giá sỉ</p>
                             <select id="pa-tier-${r.id}" ${state.canSetTier ? '' : 'disabled'} class="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-xs font-bold text-slate-700 disabled:bg-slate-100 disabled:text-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500">${tierOptions}</select>
-                            <p class="text-[10px] text-slate-500 mt-1">${state.canSetTier ? 'Gắn hồ sơ có sẵn: mặc định giữ hạng hiện tại trong CRM.' : '<i class="fas fa-lock"></i> Chỉ Admin / Giám đốc được đổi hạng. Khách giữ hạng trong CRM (khách mới: Hạng 1).'}</p>
+                            <p class="text-[10px] text-slate-500 mt-1">${state.canSetTier ? 'Mặc định khách đang nhận Cấp 2. Admin/Giám đốc có thể nâng lên Cấp 3, 4, 5, 6.' : '<i class="fas fa-lock"></i> Chỉ Admin / Giám đốc mới có quyền đổi hạng giá.'}</p>
                         </div>
                         <div>
-                            <p class="text-[11px] font-black text-slate-700 uppercase mb-1.5"><i class="fas fa-phone-volume text-emerald-600"></i> Bước 3 · Xác minh</p>
+                            <p class="text-[11px] font-black text-slate-700 uppercase mb-1.5"><i class="fas fa-phone-volume text-emerald-600"></i> Bước 3 · Xác nhận duyệt</p>
                             <label class="flex items-start gap-2 p-2.5 rounded-xl bg-white border border-amber-300 cursor-pointer">
                                 <input type="checkbox" id="pa-verify-${r.id}" class="mt-0.5 accent-emerald-600">
                                 <span class="text-[11px] text-slate-700 leading-snug">${verifyText}</span>
@@ -338,8 +339,8 @@
                     </div>
 
                     <div class="flex flex-col sm:flex-row gap-2 pt-1">
-                        <button type="button" id="pa-approve-${r.id}" onclick="window.modPortalAcc.approve(${r.id})" class="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white font-black py-2.5 rounded-xl text-xs transition cursor-pointer shadow-sm"><i class="fas fa-circle-check"></i> Duyệt & Mở Tài Khoản</button>
-                        <button type="button" onclick="window.modPortalAcc.reject(${r.id})" class="sm:w-40 bg-white hover:bg-rose-50 text-rose-600 border border-rose-200 font-bold py-2.5 rounded-xl text-xs transition cursor-pointer"><i class="fas fa-ban"></i> Từ chối</button>
+                        <button type="button" id="pa-approve-${r.id}" onclick="window.modPortalAcc.approve(${r.id})" class="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white font-black py-2.5 rounded-xl text-xs transition cursor-pointer shadow-sm"><i class="fas fa-circle-check"></i> Duyệt Hạng Giá & Gắn CRM</button>
+                        <button type="button" onclick="window.modPortalAcc.reject(${r.id})" class="sm:w-40 bg-white hover:bg-rose-50 text-rose-600 border border-rose-200 font-bold py-2.5 rounded-xl text-xs transition cursor-pointer"><i class="fas fa-ban"></i> Khóa / Từ chối</button>
                     </div>
                 </div>
             </div>`;
@@ -348,7 +349,7 @@
         pick(regId, target, tier) {
             state.selection[regId] = target;
             const sel = document.getElementById('pa-tier-' + regId);
-            if (sel) sel.value = String(target === 'new' ? 1 : (tier || 1));
+            if (sel) sel.value = String(target === 'new' ? 2 : (tier || 2));
         },
 
         async searchCrm(regId) {
@@ -366,8 +367,8 @@
 
         async approve(regId) {
             const target = state.selection[regId];
-            if (!target) { toast('Bước 1: chọn hồ sơ CRM để gắn, hoặc chọn "Khách mới".', 'error'); return; }
-            if (!document.getElementById('pa-verify-' + regId).checked) { toast('Bước 3: xác nhận đã gọi điện xác minh khách.', 'error'); return; }
+            if (!target) { toast('Bước 1: chọn hồ sơ CRM để gắn, hoặc chọn "Xác nhận hồ sơ mới (Mặc định Cấp 2)".', 'error'); return; }
+            if (!document.getElementById('pa-verify-' + regId).checked) { toast('Bước 3: xác nhận đã gọi điện / xác minh thông tin đại lý.', 'error'); return; }
             const reg = state.regs.find(x => x.id === regId) || {};
             const tier = parseInt(document.getElementById('pa-tier-' + regId).value, 10);
             const body = target === 'new' ? { mode: 'create' } : { mode: 'link', customer_id: target };

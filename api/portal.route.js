@@ -380,27 +380,54 @@ router.post('/auth/google', async (req, res) => {
             throw new HttpError(409, `Email này đang gắn với nhiều hồ sơ khách hàng. Vui lòng liên hệ ${HOTLINE} để được hỗ trợ.`);
         }
 
-        // 3) Đã gửi yêu cầu trước đó, đang chờ duyệt
-        const pend = await pool.query(
-            `SELECT id FROM portal_registrations WHERE google_id = $1 AND status = 'pending' LIMIT 1`,
+        // 3) Đã có hồ sơ liên kết google trước đó nhưng chưa active
+        const existingGoogle = await pool.query(
+            `SELECT ${CUSTOMER_COLS} FROM customers WHERE google_id = $1 LIMIT 1`,
             [g.sub]
         );
-        if (pend.rows[0]) return res.json({ success: false, pending: true, message: PENDING_MESSAGE });
+        if (existingGoogle.rows[0]) {
+            const c = existingGoogle.rows[0];
+            if (c.portal_status === 'locked') throw new HttpError(403, LOCKED_MESSAGE);
+            await pool.query(`UPDATE customers SET portal_status = 'active', tier = GREATEST(COALESCE(tier, 1), 2), vip_level = GREATEST(COALESCE(vip_level, 1), 2) WHERE id = $1`, [c.id]);
+            const updated = await pool.query(`SELECT ${CUSTOMER_COLS} FROM customers WHERE id = $1`, [c.id]);
+            return loginSuccess(res, req, updated.rows[0], 'google');
+        }
 
-        // 4) Tạo yêu cầu mới — KHÔNG ghi vào bảng customers (CRM) cho tới khi nhân viên duyệt
-        if (!rateLimit('register:' + clientIp(req), 5, 60 * 60 * 1000)) {
+        // 4) Tạo khách hàng mới qua Google — CẤP NGAY MỨC GIÁ SỈ ĐẠI LÝ (CẤP 2) & ĐĂNG NHẬP NGAY
+        if (!rateLimit('register:' + clientIp(req), 10, 60 * 60 * 1000)) {
             throw new HttpError(429, 'Bạn đã gửi quá nhiều yêu cầu, vui lòng thử lại sau.');
         }
-        const suggested = await findSuggestedCustomer([], email);
-        const ins = await pool.query(
-            `INSERT INTO portal_registrations (source, full_name, email, google_id, suggested_customer_id, ip)
-             VALUES ('google', $1, $2, $3, $4, $5)
-             RETURNING id, source, full_name, email, phone, shop_name, province`,
-            [displayName, email, g.sub, suggested, clientIp(req)]
+
+        const customerCode = 'KH' + Date.now().toString().slice(-6) + crypto.randomInt(100, 999);
+        const insCust = await pool.query(
+            `INSERT INTO customers
+             (customer_code, name, full_name, email, tier, vip_level, debt_limit, portal_status, google_id, portal_token_version)
+             VALUES ($1, $2, $2, $3, 2, 2, 0, 'active', $4, 1)
+             RETURNING ${CUSTOMER_COLS}`,
+            [customerCode, displayName, email, g.sub]
         );
-        await auditLog(null, 'register', { via: 'google', email }, req, ins.rows[0].id);
-        notifyNewRegistration(ins.rows[0]);
-        return res.json({ success: false, pending: true, message: PENDING_MESSAGE });
+        const newCust = insCust.rows[0];
+
+        const ins = await pool.query(
+            `INSERT INTO portal_registrations (source, full_name, email, google_id, status, customer_id, suggested_customer_id, ip)
+             VALUES ('google', $1, $2, $3, 'pending', $4, $4, $5)
+             RETURNING id, source, full_name, email, phone, shop_name, province`,
+            [displayName, email, g.sub, newCust.id, clientIp(req)]
+        );
+        await auditLog(newCust.id, 'register_active_tier2_google', { via: 'google', email, tier: 2 }, req, ins.rows[0].id);
+
+        notifyStaff({
+            type: 'PORTAL_SIGNUP',
+            title: `⭐ Khách Google mới đăng ký: ${displayName}`,
+            body: `${email} (Đã nhận Cấp 2 Đại Lý) — cần kiểm tra & gắn CRM / nâng hạng giá.`,
+            link: '#portal-accounts',
+            sender_id: null,
+            sender_name: 'Cổng Khách Hàng',
+            target_roles: STAFF_REVIEW_ROLES,
+            data: { registration_id: ins.rows[0].id, customer_id: newCust.id, source: 'google' }
+        });
+
+        return loginSuccess(res, req, newCust, 'google');
     } catch (err) {
         return sendError(res, err, 'Portal Google Auth Error:');
     }
@@ -464,19 +491,90 @@ router.post('/auth/register', async (req, res) => {
             throw new HttpError(429, `Số điện thoại này đã có yêu cầu đang chờ duyệt. Nhân viên SUNGO sẽ sớm liên hệ, cần gấp vui lòng gọi ${HOTLINE}.`);
         }
 
-        const suggested = await findSuggestedCustomer(phoneVariants(phone), email);
+        const variants = phoneVariants(phone);
         const hash = await bcrypt.hash(password, 10);
-        const ins = await pool.query(
-            `INSERT INTO portal_registrations
-             (source, full_name, shop_name, phone, phone_digits, email, province, tax_code, note, password_hash, suggested_customer_id, ip)
-             VALUES ('form', $1, $2, $3, $3, NULLIF($4, ''), $5, NULLIF($6, ''), NULLIF($7, ''), $8, $9, $10)
-             RETURNING id, source, full_name, shop_name, phone, email, province`,
-            [fullName, shopName || null, phone, email, province, taxCode, note, hash, suggested, clientIp(req)]
-        );
-        await auditLog(null, 'register', { via: 'form', phone }, req, ins.rows[0].id);
-        notifyNewRegistration(ins.rows[0]);
 
-        return res.json({ success: true, pending: true, message: PENDING_MESSAGE });
+        // 1. Kiểm tra xem SĐT này đã có trong bảng customers (CRM) chưa
+        const existing = await pool.query(
+            `SELECT ${CUSTOMER_COLS}, password_hash
+             FROM customers
+             WHERE regexp_replace(COALESCE(phone, ''), '\\D', '', 'g') = ANY($1::text[])
+             ORDER BY id ASC LIMIT 5`,
+            [variants]
+        );
+
+        let customerRow = null;
+
+        if (existing.rows.length > 0) {
+            const locked = existing.rows.find(c => c.portal_status === 'locked');
+            if (locked) {
+                throw new HttpError(403, `Tài khoản liên kết với số điện thoại này đang bị tạm khoá. Vui lòng liên hệ Hotline SUNGO: ${HOTLINE}.`);
+            }
+
+            // Đã có hồ sơ CRM: Cập nhật mật khẩu, kích hoạt portal và nâng hạng giá lên ít nhất Cấp 2
+            const target = existing.rows[0];
+            const updated = await pool.query(
+                `UPDATE customers SET
+                    portal_status = 'active',
+                    password_hash = $1,
+                    password_set_at = NOW(),
+                    tier = GREATEST(COALESCE(tier, 1), 2),
+                    vip_level = GREATEST(COALESCE(vip_level, 1), 2),
+                    full_name = COALESCE(NULLIF(full_name, ''), $2),
+                    name = COALESCE(NULLIF(name, ''), $2),
+                    address = COALESCE(NULLIF(address, ''), $3),
+                    vat_taxcode = COALESCE(NULLIF(vat_taxcode, ''), $4),
+                    nickname = COALESCE(NULLIF(nickname, ''), $5),
+                    email = COALESCE(NULLIF(email, ''), $6),
+                    portal_failed_logins = 0,
+                    portal_locked_until = NULL,
+                    portal_token_version = portal_token_version + 1
+                 WHERE id = $7
+                 RETURNING ${CUSTOMER_COLS}`,
+                [hash, fullName, province, taxCode || null, shopName || null, email || null, target.id]
+            );
+            customerRow = updated.rows[0];
+        } else {
+            // Khách hoàn toàn mới: Tạo ngay hồ sơ trong customers với tier = 2 (Đại Lý / Khách Sỉ)
+            const customerCode = 'KH' + Date.now().toString().slice(-6) + crypto.randomInt(100, 999);
+            const insCust = await pool.query(
+                `INSERT INTO customers
+                 (customer_code, name, full_name, phone, address, nickname, vat_taxcode, email,
+                  tier, vip_level, debt_limit, portal_status, password_hash, password_set_at, portal_token_version)
+                 VALUES ($1, $2, $2, $3, $4, $5, $6, NULLIF($7, ''),
+                         2, 2, 0, 'active', $8, NOW(), 1)
+                 RETURNING ${CUSTOMER_COLS}`,
+                [customerCode, fullName, phone, province, shopName || null, taxCode || null, email, hash]
+            );
+            customerRow = insCust.rows[0];
+        }
+
+        // 2. Ghi nhận yêu cầu vào portal_registrations để nhân viên CRM thấy trong module Duyệt Tài Khoản Portal
+        // (để lọc khách, duyệt nâng hạng giá lên Cấp 3, 4, 5, 6 và gắn CRM chuẩn)
+        const insReg = await pool.query(
+            `INSERT INTO portal_registrations
+             (source, full_name, shop_name, phone, phone_digits, email, province, tax_code, note, password_hash, status, customer_id, suggested_customer_id, ip)
+             VALUES ('form', $1, $2, $3, $3, NULLIF($4, ''), $5, NULLIF($6, ''), NULLIF($7, ''), $8, 'pending', $9, $9, $10)
+             RETURNING id, source, full_name, shop_name, phone, email, province`,
+            [fullName, shopName || null, phone, email, province, taxCode, note, hash, customerRow.id, clientIp(req)]
+        );
+
+        await auditLog(customerRow.id, 'register_active_tier2', { via: 'form', phone, tier: 2 }, req, insReg.rows[0].id);
+
+        // 3. Báo chuông thông báo ERP cho nhân viên bán hàng / Admin
+        notifyStaff({
+            type: 'PORTAL_SIGNUP',
+            title: `⭐ Đại lý mới đăng ký: ${customerRow.full_name || phone}`,
+            body: `${shopName ? shopName + ' • ' : ''}${phone}${province ? ' • ' + province : ''} (Đã nhận Cấp 2 Đại Lý) — cần kiểm tra & gắn CRM / nâng hạng giá.`,
+            link: '#portal-accounts',
+            sender_id: null,
+            sender_name: 'Cổng Khách Hàng',
+            target_roles: STAFF_REVIEW_ROLES,
+            data: { registration_id: insReg.rows[0].id, customer_id: customerRow.id, source: 'form' }
+        });
+
+        // 4. Kích hoạt và tự động đăng nhập luôn với Mức Giá Sỉ Cấp 2!
+        return loginSuccess(res, req, customerRow, 'register');
     } catch (err) {
         return sendError(res, err, 'Portal Register Error:');
     }

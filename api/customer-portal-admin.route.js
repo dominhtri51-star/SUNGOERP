@@ -251,26 +251,53 @@ router.post('/registrations/:id/approve', async (req, res) => {
                  WHERE id = $1`,
                 [customerId, canSetTier ? tierReq : null, reg.password_hash, reg.google_id, reg.email, staff.id]
             );
+            if (reg.customer_id && reg.customer_id !== customerId) {
+                await client.query(`UPDATE orders SET customer_id = $2 WHERE customer_id = $1`, [reg.customer_id, customerId]);
+                await client.query(`UPDATE customers SET portal_status = 'merged' WHERE id = $1`, [reg.customer_id]);
+            }
             customerLabel = `${c.customer_code} – ${c.full_name}`;
         } else {
-            const tier = canSetTier ? (tierReq || 1) : 1;
-            if (tierReq !== null && tierReq !== 1 && !canSetTier) {
-                throw new HttpError(403, 'Chỉ Admin / Giám đốc mới được chọn hạng giá cao hơn Khách Lẻ khi tạo khách mới.');
+            if (reg.customer_id) {
+                customerId = reg.customer_id;
+                const cr = await client.query(
+                    `SELECT id, customer_code, COALESCE(NULLIF(full_name, ''), name) AS full_name,
+                            COALESCE(tier, vip_level, 2) AS tier
+                     FROM customers WHERE id = $1 FOR UPDATE`,
+                    [customerId]
+                );
+                const c = cr.rows[0];
+                if (tierReq !== null && tierReq !== Number(c?.tier || 2) && !canSetTier) {
+                    throw new HttpError(403, 'Chỉ Admin / Giám đốc mới được đổi hạng giá.');
+                }
+                const targetTier = canSetTier ? (tierReq || c?.tier || 2) : (c?.tier || 2);
+                await client.query(
+                    `UPDATE customers SET
+                        tier = $2,
+                        vip_level = $2,
+                        portal_status = 'active',
+                        portal_approved_by = $3,
+                        portal_approved_at = NOW()
+                     WHERE id = $1`,
+                    [customerId, targetTier, staff.id]
+                );
+                customerLabel = `${c?.customer_code || 'KH'} – ${c?.full_name || 'Khách'}`;
+            } else {
+                const tier = canSetTier ? (tierReq || 2) : 2;
+                const code = 'KH' + Date.now() + crypto.randomInt(100, 999);
+                const name = reg.full_name || reg.shop_name || 'Khách Portal';
+                const ins = await client.query(
+                    `INSERT INTO customers
+                     (customer_code, name, full_name, phone, address, nickname, vat_taxcode, email, tier, vip_level, debt_limit,
+                      portal_status, password_hash, password_set_at, google_id, portal_approved_by, portal_approved_at)
+                     VALUES ($1, $2, $2, $3, $4, $5, $6, $7, $8, $8, 0,
+                             'active', $9, CASE WHEN $9::text IS NOT NULL THEN NOW() END, $10, $11, NOW())
+                     RETURNING id`,
+                    [code, name, reg.phone || '', reg.province || '', reg.shop_name || '', reg.tax_code || '', reg.email,
+                     tier, reg.password_hash, reg.google_id, staff.id]
+                );
+                customerId = ins.rows[0].id;
+                customerLabel = `${code} – ${name}`;
             }
-            const code = 'KH' + Date.now() + crypto.randomInt(100, 999);
-            const name = reg.full_name || reg.shop_name || 'Khách Portal';
-            const ins = await client.query(
-                `INSERT INTO customers
-                 (customer_code, name, full_name, phone, address, nickname, vat_taxcode, email, tier, vip_level, debt_limit,
-                  portal_status, password_hash, password_set_at, google_id, portal_approved_by, portal_approved_at)
-                 VALUES ($1, $2, $2, $3, $4, $5, $6, $7, $8, $8, 0,
-                         'active', $9, CASE WHEN $9::text IS NOT NULL THEN NOW() END, $10, $11, NOW())
-                 RETURNING id`,
-                [code, name, reg.phone || '', reg.province || '', reg.shop_name || '', reg.tax_code || '', reg.email,
-                 tier, reg.password_hash, reg.google_id, staff.id]
-            );
-            customerId = ins.rows[0].id;
-            customerLabel = `${code} – ${name}`;
         }
 
         await client.query(
@@ -290,7 +317,7 @@ router.post('/registrations/:id/approve', async (req, res) => {
 
         return res.json({
             success: true,
-            message: mode === 'create' ? `Đã tạo khách mới trong CRM (${customerLabel}) và mở tài khoản portal.` : `Đã gắn vào hồ sơ CRM ${customerLabel} và mở tài khoản portal.`,
+            message: mode === 'create' ? `Đã xác nhận tài khoản (${customerLabel}) và cập nhật hạng giá.` : `Đã gắn vào hồ sơ CRM ${customerLabel} và cập nhật portal.`,
             customer_id: customerId,
             login_hint: reg.password_hash ? 'Khách đăng nhập bằng SĐT/Email + mật khẩu đã đặt lúc đăng ký.' : 'Khách đăng nhập bằng nút "Tiếp tục với Google".'
         });
@@ -311,12 +338,15 @@ router.post('/registrations/:id/reject', async (req, res) => {
         const r = await pool.query(
             `UPDATE portal_registrations
              SET status = 'rejected', reject_reason = $2, reviewed_by = $3, reviewed_by_name = $4, reviewed_at = NOW()
-             WHERE id = $1 AND status = 'pending' RETURNING id`,
+             WHERE id = $1 AND status = 'pending' RETURNING id, customer_id`,
             [regId, reason, staff.id, staff.name]
         );
         if (!r.rows[0]) return res.status(409).json({ success: false, message: 'Yêu cầu không còn ở trạng thái chờ duyệt.' });
+        if (r.rows[0].customer_id) {
+            await pool.query(`UPDATE customers SET portal_status = 'locked' WHERE id = $1`, [r.rows[0].customer_id]);
+        }
         await audit(pool, { registrationId: regId, staff, action: 'reject', detail: { reason } });
-        return res.json({ success: true, message: 'Đã từ chối yêu cầu.' });
+        return res.json({ success: true, message: 'Đã từ chối yêu cầu và khóa tài khoản.' });
     } catch (err) {
         return fail(res, err, 'Portal Admin Reject Error:');
     }
