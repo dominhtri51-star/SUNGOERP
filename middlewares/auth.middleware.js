@@ -2,6 +2,12 @@ const jwt = require("jsonwebtoken");
 
 const JWT_SECRET = process.env.JWT_SECRET || "SUNGO_ERP_JWT_SUPER_SECRET_KEY_2026_@#!$";
 
+// Cảnh báo: khoá mặc định ở trên đã nằm trong mã nguồn, ai có code đều tự tạo được token nhân viên.
+// Giữ nguyên để không làm đăng xuất hàng loạt; hãy đặt biến môi trường JWT_SECRET thật trên server.
+if (!process.env.JWT_SECRET) {
+    console.error("[AUTH] ⚠️ CHƯA ĐẶT JWT_SECRET – đang dùng khoá mặc định viết trong code. Hãy đặt biến môi trường JWT_SECRET!");
+}
+
 /**
  * Danh sách các đường dẫn công khai (Public Endpoints)
  * Cho phép khách hàng hoặc hệ thống bên ngoài gọi mà không cần JWT người dùng nội bộ
@@ -41,7 +47,11 @@ function authMiddleware(req, res, next) {
     // Giải mã token nếu có (kể cả trên public route) để phục vụ phân quyền
     if (token) {
         try {
-            req.user = jwt.verify(token, JWT_SECRET);
+            const decoded = jwt.verify(token, JWT_SECRET);
+            // Token của khách hàng cổng portal (bản cũ ký chung khoá này) KHÔNG được coi là nhân viên
+            if (decoded && decoded.type !== "customer") {
+                req.user = decoded;
+            }
         } catch (err) {
             // Token không hợp lệ
         }

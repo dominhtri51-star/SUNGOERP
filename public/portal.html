@@ -713,17 +713,6 @@
                 </button>
             </div>
 
-            <!-- Phone Lookup Bar -->
-            <div class="px-4 sm:px-6 py-3 bg-slate-50 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3 text-xs">
-                <div class="flex items-center gap-2 flex-1 min-w-[260px]">
-                    <span class="text-slate-600 font-bold shrink-0"><i class="fas fa-phone text-sungo-600 mr-1"></i> Số điện thoại:</span>
-                    <input type="tel" id="my-orders-phone-input" placeholder="Nhập số điện thoại đã đặt đơn..." class="flex-1 px-3 py-2 rounded-xl border border-slate-300 text-xs font-mono font-bold bg-white focus:outline-none focus:ring-2 focus:ring-sungo-500">
-                    <button type="button" onclick="loadMyOrders()" class="px-4 py-2 rounded-xl bg-sungo-600 hover:bg-sungo-700 text-white font-bold text-xs shrink-0 transition flex items-center gap-1.5 cursor-pointer shadow-sm">
-                        <i class="fas fa-magnifying-glass"></i> Tra Cứu
-                    </button>
-                </div>
-            </div>
-
             <!-- Status Tabs -->
             <div class="flex items-center gap-2 px-4 sm:px-6 pt-3 pb-2 border-b border-slate-100 overflow-x-auto hide-scrollbar text-xs">
                 <button onclick="filterMyOrders('ALL')" id="tab-order-ALL" class="px-3 py-1.5 rounded-xl font-bold bg-sungo-600 text-white shrink-0">Tất Cả</button>
@@ -740,64 +729,210 @@
         </div>
     </div>
 
-    <!-- 6. AUTH MODAL (ĐĂNG NHẬP HỆ THỐNG GIÁ SỈ) -->
-    <div id="auth-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 hidden flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
-        <div class="bg-white rounded-3xl max-w-md w-full p-6 sm:p-7 shadow-2xl relative border border-slate-200 animate-in fade-in zoom-in-95 duration-200">
-            <button onclick="closeAuthModal()" class="absolute top-4 right-4 w-8 h-8 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center transition cursor-pointer">
+    <!-- 6. AUTH MODAL: ĐĂNG NHẬP / ĐĂNG KÝ (nhân viên SUNGO duyệt tay) -->
+    <div id="auth-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 hidden flex items-start sm:items-center justify-center p-3 sm:p-4 overflow-y-auto">
+        <div class="bg-white rounded-3xl max-w-md w-full p-6 sm:p-7 shadow-2xl relative border border-slate-200 my-4">
+            <button onclick="closeAuthModal()" class="absolute top-4 right-4 w-8 h-8 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center transition cursor-pointer" aria-label="Đóng">
                 <i class="fas fa-xmark"></i>
             </button>
 
-            <div class="text-center mb-6">
+            <div class="text-center mb-5">
                 <div class="w-12 h-12 rounded-2xl bg-gradient-to-tr from-sungo-700 to-emerald-500 text-white flex items-center justify-center mx-auto mb-3 text-xl shadow-md shadow-emerald-500/20">
-                    <i class="fas fa-lock"></i>
+                    <i class="fas fa-store"></i>
                 </div>
-                <h3 class="text-lg font-black text-slate-900">ĐĂNG NHẬP HỆ THỐNG GIÁ SỈ</h3>
-                <p class="text-xs text-slate-500 mt-1">Cổng B2B dành riêng cho Đại lý & Thợ kỹ thuật lắp đặt</p>
+                <h3 class="text-lg font-black text-slate-900">CỔNG GIÁ SỈ SUNGO</h3>
+                <p class="text-xs text-slate-500 mt-1">Dành riêng cho Đại lý, Thợ lắp đặt & Nhà phân phối</p>
             </div>
 
-            <!-- Login Form -->
-            <form onsubmit="handleLogin(event)" class="space-y-4">
-                <div>
-                    <label class="block text-xs font-bold text-slate-700 mb-1">Số điện thoại hoặc Email *</label>
-                    <div class="relative">
-                        <input type="text" id="login-identifier" required placeholder="Nhập số điện thoại hoặc email đại lý..." class="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs sm:text-sm font-medium focus:bg-white focus:outline-none focus:ring-2 focus:ring-sungo-500 focus:border-sungo-500 transition">
-                        <i class="fas fa-user absolute left-3.5 top-3 text-slate-400 text-xs"></i>
+            <!-- Tabs -->
+            <div class="grid grid-cols-2 gap-1 p-1 bg-slate-100 rounded-2xl mb-5" role="tablist">
+                <button type="button" id="auth-tab-login" onclick="switchAuthTab('login')" role="tab" class="py-2 rounded-xl text-xs sm:text-sm font-extrabold transition cursor-pointer bg-white text-sungo-700 shadow-sm">
+                    <i class="fas fa-right-to-bracket mr-1"></i> Đăng Nhập
+                </button>
+                <button type="button" id="auth-tab-register" onclick="switchAuthTab('register')" role="tab" class="py-2 rounded-xl text-xs sm:text-sm font-extrabold transition cursor-pointer text-slate-500 hover:text-slate-800">
+                    <i class="fas fa-user-plus mr-1"></i> Đăng Ký Mới
+                </button>
+            </div>
+
+            <!-- ============ PANEL ĐĂNG NHẬP ============ -->
+            <div id="auth-panel-login">
+                <form onsubmit="handleLogin(event)" class="space-y-4">
+                    <div>
+                        <label for="login-identifier" class="block text-xs font-bold text-slate-700 mb-1">Số điện thoại hoặc Email *</label>
+                        <div class="relative">
+                            <input type="text" id="login-identifier" required autocomplete="username" placeholder="VD: 0901234567" class="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm font-medium focus:bg-white focus:outline-none focus:ring-2 focus:ring-sungo-500 focus:border-sungo-500 transition">
+                            <i class="fas fa-user absolute left-3.5 top-3.5 text-slate-400 text-xs"></i>
+                        </div>
                     </div>
+                    <div>
+                        <div class="flex items-center justify-between mb-1">
+                            <label for="login-password" class="block text-xs font-bold text-slate-700">Mật khẩu *</label>
+                            <a href="tel:0988762435" class="text-[11px] text-sungo-600 hover:underline">Quên mật khẩu? Gọi SUNGO</a>
+                        </div>
+                        <div class="relative">
+                            <input type="password" id="login-password" required autocomplete="current-password" placeholder="Nhập mật khẩu..." class="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm font-medium focus:bg-white focus:outline-none focus:ring-2 focus:ring-sungo-500 focus:border-sungo-500 transition pr-10">
+                            <i class="fas fa-lock absolute left-3.5 top-3.5 text-slate-400 text-xs"></i>
+                            <button type="button" onclick="togglePasswordVisibility('login-password')" class="absolute right-3 top-3 text-slate-400 hover:text-slate-600 text-xs cursor-pointer" aria-label="Hiện mật khẩu">
+                                <i class="fas fa-eye"></i>
+                            </button>
+                        </div>
+                    </div>
+                    <button type="submit" id="btn-login-submit" class="w-full py-3 rounded-xl bg-sungo-600 hover:bg-sungo-700 text-white font-extrabold text-sm shadow-md shadow-sungo-600/30 flex items-center justify-center gap-2 transition active:scale-[0.98] cursor-pointer">
+                        <i class="fas fa-key text-amber-300"></i> Đăng Nhập Xem Giá Sỉ
+                    </button>
+                </form>
+
+                <div class="flex items-center gap-3 my-4 text-[11px] text-slate-400 font-semibold">
+                    <div class="flex-1 h-px bg-slate-200"></div> HOẶC <div class="flex-1 h-px bg-slate-200"></div>
+                </div>
+                <button type="button" onclick="triggerGoogleSignIn()" class="w-full py-2.5 px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs flex items-center justify-center gap-2 transition cursor-pointer">
+                    <svg class="w-4 h-4" viewBox="0 0 24 24"><path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.8-2.4 3.66v3.05h3.88c2.27-2.09 3.66-5.17 3.66-9.15z"/><path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.1-6.72-4.93H1.26v3.15C3.25 21.36 7.33 24 12 24z"/><path fill="#FBBC05" d="M5.28 14.27c-.25-.72-.38-1.49-.38-2.27s.13-1.55.38-2.27V6.58H1.26C.46 8.16 0 9.98 0 12s.46 3.84 1.26 5.42l4.02-3.15z"/><path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.33 0 3.25 2.64 1.26 6.58l4.02 3.15c.95-2.83 3.6-4.98 6.72-4.98z"/></svg>
+                    <span>Tiếp tục với Google (Gmail)</span>
+                </button>
+
+                <p class="mt-4 text-center text-[11px] text-slate-500">
+                    Chưa có tài khoản?
+                    <button type="button" onclick="switchAuthTab('register')" class="font-bold text-sungo-600 hover:underline cursor-pointer">Đăng ký mở tài khoản giá sỉ</button>
+                </p>
+            </div>
+
+            <!-- ============ PANEL ĐĂNG KÝ ============ -->
+            <div id="auth-panel-register" class="hidden">
+                <div class="mb-4 p-3 rounded-2xl bg-amber-50 border border-amber-200 text-[11px] text-amber-900 leading-relaxed">
+                    <p class="font-bold flex items-center gap-1.5"><i class="fas fa-shield-halved text-amber-600"></i> Quy trình mở tài khoản an toàn</p>
+                    <p class="mt-1">1. Điền thông tin bên dưới → 2. Nhân viên SUNGO <b>gọi điện xác minh đúng số điện thoại</b> → 3. Được duyệt, đăng nhập bằng mật khẩu bạn đặt để xem giá sỉ & lịch sử đơn hàng.</p>
                 </div>
 
-                <div>
-                    <div class="flex items-center justify-between mb-1">
-                        <label class="block text-xs font-bold text-slate-700">Mật khẩu *</label>
-                        <a href="tel:0988762435" class="text-[11px] text-sungo-600 hover:underline">Quên mật khẩu?</a>
+                <form onsubmit="handleRegister(event)" class="space-y-3" novalidate>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div class="sm:col-span-2">
+                            <label for="reg-full-name" class="block text-xs font-bold text-slate-700 mb-1">Họ tên người liên hệ *</label>
+                            <input type="text" id="reg-full-name" maxlength="150" autocomplete="name" placeholder="VD: Nguyễn Văn An" class="w-full px-3 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-sungo-500">
+                        </div>
+                        <div class="sm:col-span-2">
+                            <label for="reg-shop-name" class="block text-xs font-bold text-slate-700 mb-1">Tên cửa hàng / công ty</label>
+                            <input type="text" id="reg-shop-name" maxlength="200" autocomplete="organization" placeholder="VD: Điện Mặt Trời An Phát" class="w-full px-3 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-sungo-500">
+                        </div>
+                        <div>
+                            <label for="reg-phone" class="block text-xs font-bold text-slate-700 mb-1">Số điện thoại *</label>
+                            <input type="tel" id="reg-phone" inputmode="numeric" maxlength="15" autocomplete="tel" placeholder="0901234567" class="w-full px-3 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm font-mono focus:bg-white focus:outline-none focus:ring-2 focus:ring-sungo-500">
+                        </div>
+                        <div>
+                            <label for="reg-province" class="block text-xs font-bold text-slate-700 mb-1">Tỉnh / Thành phố *</label>
+                            <input type="text" id="reg-province" maxlength="100" list="vn-provinces" placeholder="VD: Đồng Nai" class="w-full px-3 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-sungo-500">
+                        </div>
+                        <div>
+                            <label for="reg-email" class="block text-xs font-bold text-slate-700 mb-1">Email <span class="font-normal text-slate-400">(không bắt buộc)</span></label>
+                            <input type="email" id="reg-email" maxlength="255" autocomplete="email" placeholder="ten@gmail.com" class="w-full px-3 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-sungo-500">
+                        </div>
+                        <div>
+                            <label for="reg-tax-code" class="block text-xs font-bold text-slate-700 mb-1">Mã số thuế <span class="font-normal text-slate-400">(nếu có)</span></label>
+                            <input type="text" id="reg-tax-code" maxlength="30" inputmode="numeric" placeholder="0312345678" class="w-full px-3 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm font-mono focus:bg-white focus:outline-none focus:ring-2 focus:ring-sungo-500">
+                        </div>
+                        <div>
+                            <label for="reg-password" class="block text-xs font-bold text-slate-700 mb-1">Mật khẩu * <span class="font-normal text-slate-400">(≥ 8 ký tự)</span></label>
+                            <div class="relative">
+                                <input type="password" id="reg-password" minlength="8" autocomplete="new-password" class="w-full px-3 pr-9 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-sungo-500">
+                                <button type="button" onclick="togglePasswordVisibility('reg-password')" class="absolute right-3 top-3 text-slate-400 hover:text-slate-600 text-xs cursor-pointer" aria-label="Hiện mật khẩu"><i class="fas fa-eye"></i></button>
+                            </div>
+                        </div>
+                        <div>
+                            <label for="reg-password2" class="block text-xs font-bold text-slate-700 mb-1">Nhập lại mật khẩu *</label>
+                            <input type="password" id="reg-password2" minlength="8" autocomplete="new-password" class="w-full px-3 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-sungo-500">
+                        </div>
+                        <div class="sm:col-span-2">
+                            <label for="reg-note" class="block text-xs font-bold text-slate-700 mb-1">Ghi chú cho SUNGO <span class="font-normal text-slate-400">(VD: đã mua hàng qua anh/chị sale nào)</span></label>
+                            <textarea id="reg-note" rows="2" maxlength="500" class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-sungo-500"></textarea>
+                        </div>
                     </div>
+                    <p id="reg-error" class="hidden text-xs font-semibold text-rose-600 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2"></p>
+                    <button type="submit" id="btn-register-submit" class="w-full py-3 rounded-xl bg-sungo-600 hover:bg-sungo-700 text-white font-extrabold text-sm shadow-md shadow-sungo-600/30 flex items-center justify-center gap-2 transition active:scale-[0.98] cursor-pointer">
+                        <i class="fas fa-paper-plane"></i> Gửi Yêu Cầu Mở Tài Khoản
+                    </button>
+                </form>
+
+                <div class="flex items-center gap-3 my-4 text-[11px] text-slate-400 font-semibold">
+                    <div class="flex-1 h-px bg-slate-200"></div> HOẶC <div class="flex-1 h-px bg-slate-200"></div>
+                </div>
+                <button type="button" onclick="triggerGoogleSignIn()" class="w-full py-2.5 px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs flex items-center justify-center gap-2 transition cursor-pointer">
+                    <svg class="w-4 h-4" viewBox="0 0 24 24"><path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.8-2.4 3.66v3.05h3.88c2.27-2.09 3.66-5.17 3.66-9.15z"/><path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.1-6.72-4.93H1.26v3.15C3.25 21.36 7.33 24 12 24z"/><path fill="#FBBC05" d="M5.28 14.27c-.25-.72-.38-1.49-.38-2.27s.13-1.55.38-2.27V6.58H1.26C.46 8.16 0 9.98 0 12s.46 3.84 1.26 5.42l4.02-3.15z"/><path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.33 0 3.25 2.64 1.26 6.58l4.02 3.15c.95-2.83 3.6-4.98 6.72-4.98z"/></svg>
+                    <span>Đăng ký nhanh bằng Google</span>
+                </button>
+                <p class="mt-4 text-center text-[11px] text-slate-500">
+                    Đã có tài khoản?
+                    <button type="button" onclick="switchAuthTab('login')" class="font-bold text-sungo-600 hover:underline cursor-pointer">Đăng nhập</button>
+                </p>
+            </div>
+        </div>
+    </div>
+
+    <datalist id="vn-provinces">
+        <option value="TP. Hồ Chí Minh"><option value="Hà Nội"><option value="Đà Nẵng"><option value="Hải Phòng"><option value="Cần Thơ">
+        <option value="An Giang"><option value="Bà Rịa - Vũng Tàu"><option value="Bắc Giang"><option value="Bắc Kạn"><option value="Bạc Liêu">
+        <option value="Bắc Ninh"><option value="Bến Tre"><option value="Bình Định"><option value="Bình Dương"><option value="Bình Phước">
+        <option value="Bình Thuận"><option value="Cà Mau"><option value="Cao Bằng"><option value="Đắk Lắk"><option value="Đắk Nông">
+        <option value="Điện Biên"><option value="Đồng Nai"><option value="Đồng Tháp"><option value="Gia Lai"><option value="Hà Giang">
+        <option value="Hà Nam"><option value="Hà Tĩnh"><option value="Hải Dương"><option value="Hậu Giang"><option value="Hòa Bình">
+        <option value="Hưng Yên"><option value="Khánh Hòa"><option value="Kiên Giang"><option value="Kon Tum"><option value="Lai Châu">
+        <option value="Lâm Đồng"><option value="Lạng Sơn"><option value="Lào Cai"><option value="Long An"><option value="Nam Định">
+        <option value="Nghệ An"><option value="Ninh Bình"><option value="Ninh Thuận"><option value="Phú Thọ"><option value="Phú Yên">
+        <option value="Quảng Bình"><option value="Quảng Nam"><option value="Quảng Ngãi"><option value="Quảng Ninh"><option value="Quảng Trị">
+        <option value="Sóc Trăng"><option value="Sơn La"><option value="Tây Ninh"><option value="Thái Bình"><option value="Thái Nguyên">
+        <option value="Thanh Hóa"><option value="Thừa Thiên Huế"><option value="Tiền Giang"><option value="Trà Vinh"><option value="Tuyên Quang">
+        <option value="Vĩnh Long"><option value="Vĩnh Phúc"><option value="Yên Bái">
+    </datalist>
+
+    <!-- 6b. ACTIVATE / RESET PASSWORD MODAL (mở từ link nhân viên gửi qua Zalo) -->
+    <div id="activate-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 hidden flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
+        <div class="bg-white rounded-3xl max-w-md w-full p-6 sm:p-7 shadow-2xl relative border border-slate-200">
+            <button onclick="closeActivateModal()" class="absolute top-4 right-4 w-8 h-8 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center transition cursor-pointer">
+                <i class="fas fa-xmark"></i>
+            </button>
+            <div class="text-center mb-5">
+                <div class="w-12 h-12 rounded-2xl bg-gradient-to-tr from-sungo-700 to-emerald-500 text-white flex items-center justify-center mx-auto mb-3 text-xl shadow-md shadow-emerald-500/20">
+                    <i class="fas fa-user-shield"></i>
+                </div>
+                <h3 class="text-lg font-black text-slate-900">ĐẶT MẬT KHẨU TÀI KHOẢN</h3>
+                <p class="text-xs text-slate-500 mt-1">Link này chỉ dùng được một lần. Sau khi lưu, Quý khách đăng nhập bằng SĐT hoặc Email đã đăng ký với SUNGO.</p>
+            </div>
+            <form onsubmit="handleActivate(event)" class="space-y-4">
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1">Mật khẩu mới (tối thiểu 8 ký tự) *</label>
                     <div class="relative">
-                        <input type="password" id="login-password" required placeholder="Nhập mật khẩu..." class="w-full pl-10 pr-10 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs sm:text-sm font-medium focus:bg-white focus:outline-none focus:ring-2 focus:ring-sungo-500 focus:border-sungo-500 transition">
+                        <input type="password" id="activate-password" required minlength="8" autocomplete="new-password" class="w-full pl-10 pr-10 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm font-medium focus:bg-white focus:outline-none focus:ring-2 focus:ring-sungo-500">
                         <i class="fas fa-lock absolute left-3.5 top-3 text-slate-400 text-xs"></i>
-                        <button type="button" onclick="togglePasswordVisibility('login-password')" class="absolute right-3 top-3 text-slate-400 hover:text-slate-600 text-xs cursor-pointer">
+                        <button type="button" onclick="togglePasswordVisibility('activate-password')" class="absolute right-3 top-3 text-slate-400 hover:text-slate-600 text-xs cursor-pointer">
                             <i class="fas fa-eye"></i>
                         </button>
                     </div>
                 </div>
-
-                <button type="submit" id="btn-login-submit" class="w-full py-3 rounded-xl bg-sungo-600 hover:bg-sungo-700 text-white font-extrabold text-xs sm:text-sm shadow-md shadow-sungo-600/30 flex items-center justify-center gap-2 transition transform active:scale-98 cursor-pointer">
-                    <i class="fas fa-key text-amber-300"></i> Đăng Nhập Xem Giá Sỉ
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1">Nhập lại mật khẩu *</label>
+                    <div class="relative">
+                        <input type="password" id="activate-password-confirm" required minlength="8" autocomplete="new-password" class="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm font-medium focus:bg-white focus:outline-none focus:ring-2 focus:ring-sungo-500">
+                        <i class="fas fa-lock absolute left-3.5 top-3 text-slate-400 text-xs"></i>
+                    </div>
+                </div>
+                <button type="submit" id="btn-activate-submit" class="w-full py-3 rounded-xl bg-sungo-600 hover:bg-sungo-700 text-white font-extrabold text-sm shadow-md shadow-sungo-600/30 flex items-center justify-center gap-2 transition cursor-pointer">
+                    <i class="fas fa-check-circle"></i> Lưu Mật Khẩu & Đăng Nhập
                 </button>
             </form>
+        </div>
+    </div>
 
-            <!-- Social / Google Sign-In -->
-            <div class="mt-4 pt-4 border-t border-slate-100 space-y-2">
-                <button type="button" onclick="triggerGoogleSignIn()" class="w-full py-2.5 px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs flex items-center justify-center gap-2 shadow-xs transition cursor-pointer">
-                    <svg class="w-4 h-4" viewBox="0 0 24 24"><path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.8-2.4 3.66v3.05h3.88c2.27-2.09 3.66-5.17 3.66-9.15z"/><path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.1-6.72-4.93H1.26v3.15C3.25 21.36 7.33 24 12 24z"/><path fill="#FBBC05" d="M5.28 14.27c-.25-.72-.38-1.49-.38-2.27s.13-1.55.38-2.27V6.58H1.26C.46 8.16 0 9.98 0 12s.46 3.84 1.26 5.42l4.02-3.15z"/><path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.33 0 3.25 2.64 1.26 6.58l4.02 3.15c.95-2.83 3.6-4.98 6.72-4.98z"/></svg>
-                    <span>Tiếp tục với Google (Gmail)</span>
-                </button>
+    <!-- 6c. NOTICE MODAL (thông báo chờ duyệt) -->
+    <div id="notice-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 hidden flex items-center justify-center p-3 sm:p-4">
+        <div class="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-slate-200 text-center">
+            <div class="w-12 h-12 rounded-2xl bg-amber-100 text-amber-600 flex items-center justify-center mx-auto mb-3 text-xl">
+                <i class="fas fa-hourglass-half"></i>
             </div>
-
-            <!-- Registration Notice (Locked) -->
-            <div class="mt-4 p-3 bg-slate-50 rounded-2xl border border-slate-200 text-center">
-                <p class="text-[11px] text-slate-500 leading-relaxed">
-                    <i class="fas fa-lock text-amber-500 mr-1"></i> Cổng đăng ký mới tự do đang tạm khóa.<br>
-                    Quý khách là Đại lý / Thợ kỹ thuật cần cấp tài khoản vui lòng liên hệ <b>Hotline: <a href="tel:0988762435" class="text-sungo-600 hover:underline">0988.762.435</a></b>
-                </p>
+            <h3 id="notice-modal-title" class="text-base font-black text-slate-900 mb-2">Thông báo</h3>
+            <p id="notice-modal-body" class="text-xs text-slate-600 leading-relaxed"></p>
+            <div class="mt-5 flex flex-col sm:flex-row gap-2 justify-center">
+                <a href="tel:0988762435" class="px-4 py-2.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 font-bold text-xs border border-amber-200 transition">
+                    <i class="fas fa-phone-volume"></i> Gọi 0988.762.435
+                </a>
+                <button onclick="closeNoticeModal()" class="px-5 py-2.5 rounded-xl bg-sungo-600 hover:bg-sungo-700 text-white font-bold text-xs transition cursor-pointer">Đã hiểu</button>
             </div>
         </div>
     </div>
@@ -879,6 +1014,16 @@
             activeOrderFilter: 'ALL'
         };
 
+        function escapeHtml(str) {
+            if (str === null || str === undefined) return '';
+            return String(str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
         function escapeAttr(str) {
             if (!str) return '';
             return String(str).replace(/"/g, '&quot;').replace(/'/g, '&#39;');
@@ -915,6 +1060,15 @@
                 const mInput = document.getElementById('mobile-search-input');
                 if (gInput) gInput.value = STATE.searchQuery;
                 if (mInput) mInput.value = STATE.searchQuery;
+            }
+
+            // Link kích hoạt / đặt lại mật khẩu do nhân viên gửi: /portal?activate=<mã>
+            const activationToken = urlParams.get('activate');
+            if (activationToken) {
+                urlParams.delete('activate');
+                const rest = urlParams.toString();
+                window.history.replaceState({}, '', window.location.pathname + (rest ? '?' + rest : ''));
+                openActivateModal(activationToken);
             }
 
             if (STATE.token) {
@@ -980,7 +1134,7 @@
                     localStorage.setItem('sungo_portal_customer', JSON.stringify(data.customer));
                     renderUserAuthNav();
                 } else if (res.status === 401) {
-                    handleLogout();
+                    handleLogout(true);
                 }
             } catch (e) {
                 console.warn('Sync profile warning:', e);
@@ -1054,6 +1208,11 @@
                     body: JSON.stringify({ credential: response.credential })
                 });
                 const data = await res.json();
+                if (data.pending) {
+                    closeAuthModal();
+                    showNoticeModal('Đã nhận yêu cầu mở tài khoản', data.message);
+                    return;
+                }
                 if (!data.success) {
                     showToast(data.message || 'Đăng nhập Google thất bại!', 'error');
                     return;
@@ -1082,6 +1241,11 @@
                     body: JSON.stringify({ token })
                 });
                 const data = await res.json();
+                if (data.pending) {
+                    closeAuthModal();
+                    showNoticeModal('Đã nhận yêu cầu mở tài khoản', data.message);
+                    return;
+                }
                 if (!data.success) {
                     showToast(data.message || 'Đăng nhập Google thất bại!', 'error');
                     return;
@@ -1098,50 +1262,6 @@
                 await loadProducts();
             } catch (err) {
                 showToast('Lỗi xác thực: ' + err.message, 'error');
-            }
-        }
-
-        async function triggerAppleSignIn() {
-            const userEmail = prompt('Vui lòng nhập Email Apple ID / iCloud của bạn:');
-            if (userEmail === null) return;
-            const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-            if (!userEmail || !emailRegex.test(userEmail.trim())) {
-                showToast('Vui lòng nhập địa chỉ email Apple ID hợp lệ!', 'error');
-                return;
-            }
-
-            const cleanEmail = userEmail.trim().toLowerCase();
-            const defaultName = cleanEmail.split('@')[0];
-            const fullName = prompt('Vui lòng nhập Họ & Tên hiển thị:', defaultName) || defaultName;
-
-            try {
-                showToast('Đang đăng nhập Apple ID...', 'info');
-                const res = await fetch('/api/portal/auth/apple', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        apple_id: 'apple_' + btoa(cleanEmail).replace(/=/g, ''),
-                        email: cleanEmail,
-                        full_name: fullName.trim()
-                    })
-                });
-                const data = await res.json();
-                if (!data.success) {
-                    showToast(data.message || 'Đăng nhập Apple thất bại!', 'error');
-                    return;
-                }
-
-                STATE.token = data.token;
-                STATE.customer = data.customer;
-                localStorage.setItem('sungo_portal_token', data.token);
-                localStorage.setItem('sungo_portal_customer', JSON.stringify(data.customer));
-
-                showToast(data.message || 'Đăng nhập Apple ID thành công! Đã kích hoạt Giá Sỉ.');
-                closeAuthModal();
-                renderUserAuthNav();
-                await loadProducts();
-            } catch (err) {
-                showToast('Lỗi kết nối Apple: ' + err.message, 'error');
             }
         }
 
@@ -1194,11 +1314,9 @@
 
         function openAuthModal(tab = 'login') {
             const modal = document.getElementById('auth-modal');
-            if (modal) {
-                modal.classList.remove('hidden');
-                const idInput = document.getElementById('login-identifier');
-                if (idInput) setTimeout(() => idInput.focus(), 100);
-            }
+            if (!modal) return;
+            modal.classList.remove('hidden');
+            switchAuthTab(tab === 'register' ? 'register' : 'login');
         }
 
         function closeAuthModal() {
@@ -1207,7 +1325,20 @@
         }
 
         function switchAuthTab(tab) {
-            // No-op (Authentication removed)
+            const isReg = tab === 'register';
+            const on = 'bg-white text-sungo-700 shadow-sm';
+            const off = 'text-slate-500 hover:text-slate-800';
+            const tLogin = document.getElementById('auth-tab-login');
+            const tReg = document.getElementById('auth-tab-register');
+            if (tLogin && tReg) {
+                tLogin.className = 'py-2 rounded-xl text-xs sm:text-sm font-extrabold transition cursor-pointer ' + (isReg ? off : on);
+                tReg.className = 'py-2 rounded-xl text-xs sm:text-sm font-extrabold transition cursor-pointer ' + (isReg ? on : off);
+                tLogin.setAttribute('aria-selected', String(!isReg));
+                tReg.setAttribute('aria-selected', String(isReg));
+            }
+            document.getElementById('auth-panel-login')?.classList.toggle('hidden', isReg);
+            document.getElementById('auth-panel-register')?.classList.toggle('hidden', !isReg);
+            setTimeout(() => document.getElementById(isReg ? 'reg-full-name' : 'login-identifier')?.focus(), 80);
         }
 
         function togglePasswordVisibility(id) {
@@ -1242,6 +1373,11 @@
                     body: JSON.stringify({ identifier, password })
                 });
                 const data = await res.json();
+                if (data.pending) {
+                    closeAuthModal();
+                    showNoticeModal('Tài khoản đang chờ xác minh', data.message);
+                    return;
+                }
                 if (!data.success) {
                     showToast(data.message || 'Đăng nhập không thành công', 'error');
                     return;
@@ -1260,166 +1396,160 @@
                 showToast('Lỗi kết nối máy chủ: ' + err.message, 'error');
             } finally {
                 btn.disabled = false;
-                btn.innerHTML = 'Đăng Nhập Ngay';
+                btn.innerHTML = '<i class="fas fa-key text-amber-300"></i> Đăng Nhập Xem Giá Sỉ';
             }
         }
 
-        let emailOtpCooldownTimer = null;
-        let emailOtpExpireTimer = null;
+        function showRegisterError(msg, fieldId) {
+            const el = document.getElementById('reg-error');
+            if (el) { el.textContent = msg; el.classList.remove('hidden'); }
+            if (fieldId) document.getElementById(fieldId)?.focus();
+        }
 
-        async function sendEmailOtp() {
-            const emailInput = document.getElementById('otp-email-input');
-            const email = emailInput ? emailInput.value.trim() : '';
-            const btn = document.getElementById('btn-send-email-otp');
+        async function handleRegister(e) {
+            if (e) e.preventDefault();
+            const v = id => (document.getElementById(id)?.value || '').trim();
+            const payload = {
+                full_name: v('reg-full-name'),
+                shop_name: v('reg-shop-name'),
+                phone: v('reg-phone'),
+                province: v('reg-province'),
+                email: v('reg-email'),
+                tax_code: v('reg-tax-code'),
+                note: v('reg-note'),
+                password: document.getElementById('reg-password')?.value || ''
+            };
+            const pw2 = document.getElementById('reg-password2')?.value || '';
+            document.getElementById('reg-error')?.classList.add('hidden');
 
-            const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-            if (!email || !emailRegex.test(email)) {
-                showToast('Vui lòng nhập địa chỉ email hợp lệ!', 'error');
-                if (emailInput) emailInput.focus();
-                return;
-            }
+            const phoneDigits = payload.phone.replace(/\D/g, '').replace(/^84(\d{9})$/, '0$1');
+            if (payload.full_name.length < 2) return showRegisterError('Vui lòng nhập họ tên người liên hệ.', 'reg-full-name');
+            if (!/^0\d{9}$/.test(phoneDigits)) return showRegisterError('Số điện thoại cần đủ 10 số, ví dụ 0901234567.', 'reg-phone');
+            if (!payload.province) return showRegisterError('Vui lòng nhập Tỉnh / Thành phố.', 'reg-province');
+            if (payload.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(payload.email)) return showRegisterError('Email không hợp lệ.', 'reg-email');
+            if (payload.password.length < 8) return showRegisterError('Mật khẩu cần ít nhất 8 ký tự.', 'reg-password');
+            if (payload.password !== pw2) return showRegisterError('Hai lần nhập mật khẩu không khớp.', 'reg-password2');
 
+            const btn = document.getElementById('btn-register-submit');
             btn.disabled = true;
-            btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Đang gửi...';
-
+            btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Đang gửi yêu cầu...';
             try {
-                const res = await fetch('/api/portal/auth/send-email-otp', {
+                const res = await fetch('/api/portal/auth/register', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ email })
+                    body: JSON.stringify(payload)
                 });
                 const data = await res.json();
-
                 if (!data.success) {
-                    showToast(data.message || 'Không thể gửi mã OTP qua Email', 'error');
-                    btn.disabled = false;
-                    btn.innerHTML = '<i class="fas fa-paper-plane text-xs"></i> <span>Gửi Mã OTP</span>';
+                    showRegisterError(data.message || 'Không gửi được yêu cầu, vui lòng thử lại.');
                     return;
                 }
-
-                showToast(data.message || 'Đã gửi mã xác thực vào email của bạn!');
-                const section = document.getElementById('email-otp-input-section');
-                if (section) section.classList.remove('hidden');
-                const codeInput = document.getElementById('otp-code-input');
-                if (codeInput) codeInput.focus();
-
-                const devBadge = document.getElementById('email-dev-otp-badge');
-                const devCodeElem = document.getElementById('email-dev-otp-code');
-                if (data.dev_otp && devBadge && devCodeElem) {
-                    devBadge.classList.remove('hidden');
-                    devCodeElem.textContent = data.dev_otp;
-                } else if (devBadge) {
-                    devBadge.classList.add('hidden');
-                }
-
-                let remain = 60;
-                clearInterval(emailOtpCooldownTimer);
-                btn.disabled = true;
-                btn.innerHTML = `<span>Gửi lại (${remain}s)</span>`;
-                emailOtpCooldownTimer = setInterval(() => {
-                    remain--;
-                    if (remain <= 0) {
-                        clearInterval(emailOtpCooldownTimer);
-                        btn.disabled = false;
-                        btn.innerHTML = '<i class="fas fa-rotate-right text-xs"></i> <span>Gửi lại OTP</span>';
-                    } else {
-                        btn.innerHTML = `<span>Gửi lại (${remain}s)</span>`;
-                    }
-                }, 1000);
-
-                let expireSeconds = 600;
-                const timerDisplay = document.getElementById('email-otp-timer');
-                clearInterval(emailOtpExpireTimer);
-                emailOtpExpireTimer = setInterval(() => {
-                    expireSeconds--;
-                    if (expireSeconds <= 0) {
-                        clearInterval(emailOtpExpireTimer);
-                        if (timerDisplay) timerDisplay.textContent = 'Hết hạn';
-                    } else {
-                        const m = String(Math.floor(expireSeconds / 60)).padStart(2, '0');
-                        const s = String(expireSeconds % 60).padStart(2, '0');
-                        if (timerDisplay) timerDisplay.textContent = `${m}:${s}`;
-                    }
-                }, 1000);
-
+                ['reg-full-name', 'reg-shop-name', 'reg-phone', 'reg-province', 'reg-email', 'reg-tax-code', 'reg-note', 'reg-password', 'reg-password2']
+                    .forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
+                closeAuthModal();
+                showNoticeModal('Đã gửi yêu cầu mở tài khoản', data.message);
             } catch (err) {
-                showToast('Lỗi mạng: ' + err.message, 'error');
+                showRegisterError('Lỗi kết nối máy chủ: ' + err.message);
+            } finally {
                 btn.disabled = false;
-                btn.innerHTML = '<i class="fas fa-paper-plane text-xs"></i> <span>Gửi Mã OTP</span>';
+                btn.innerHTML = '<i class="fas fa-paper-plane"></i> Gửi Yêu Cầu Mở Tài Khoản';
             }
         }
 
-        function fillEmailDevOtp() {
-            const devCodeElem = document.getElementById('email-dev-otp-code');
-            const codeInput = document.getElementById('otp-code-input');
-            if (devCodeElem && codeInput) {
-                codeInput.value = devCodeElem.textContent.trim();
+        function handleLogout(silent = false) {
+            // Bản cũ gọi closeUserDropdown() không tồn tại → nút Đăng Xuất bị lỗi
+            if (typeof closeUserDropdown === 'function') closeUserDropdown();
+            STATE.token = null;
+            STATE.customer = null;
+            localStorage.removeItem('sungo_portal_token');
+            localStorage.removeItem('sungo_portal_customer');
+            if (silent === true) {
+                showToast('Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại.', 'info');
+            } else {
+                showToast('Đã đăng xuất tài khoản thành công!');
             }
+            renderUserAuthNav();
+            loadProducts();
         }
 
-        async function handleVerifyEmailOtp(e) {
+        // -------------------------------------------------------------
+        // Kích hoạt tài khoản / Đặt lại mật khẩu bằng link của nhân viên
+        // -------------------------------------------------------------
+        let ACTIVATION_TOKEN = null;
+
+        function openActivateModal(token) {
+            ACTIVATION_TOKEN = token;
+            const modal = document.getElementById('activate-modal');
+            if (!modal) return;
+            modal.classList.remove('hidden');
+            setTimeout(() => {
+                const el = document.getElementById('activate-password');
+                if (el) el.focus();
+            }, 100);
+        }
+
+        function closeActivateModal() {
+            const modal = document.getElementById('activate-modal');
+            if (modal) modal.classList.add('hidden');
+        }
+
+        async function handleActivate(e) {
             e.preventDefault();
-            const email = document.getElementById('otp-email-input').value.trim();
-            const otp = document.getElementById('otp-code-input').value.trim();
-            const btn = document.getElementById('btn-verify-otp-submit');
+            const pw = document.getElementById('activate-password').value;
+            const pw2 = document.getElementById('activate-password-confirm').value;
+            const btn = document.getElementById('btn-activate-submit');
 
-            if (!email) {
-                showToast('Vui lòng nhập địa chỉ email!', 'error');
+            if (!ACTIVATION_TOKEN) {
+                showToast('Link kích hoạt không hợp lệ.', 'error');
                 return;
             }
-            if (!otp || otp.length !== 6) {
-                showToast('Vui lòng nhập mã OTP 6 số đã gửi vào email!', 'error');
-                document.getElementById('otp-code-input').focus();
+            if (pw.length < 8) {
+                showToast('Mật khẩu phải có ít nhất 8 ký tự!', 'error');
+                return;
+            }
+            if (pw !== pw2) {
+                showToast('Hai lần nhập mật khẩu không khớp!', 'error');
                 return;
             }
 
             btn.disabled = true;
-            btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Đang xác thực OTP...';
-
+            btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Đang lưu mật khẩu...';
             try {
-                const res = await fetch('/api/portal/auth/verify-email-otp', {
+                const res = await fetch('/api/portal/auth/activate', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ email, otp })
+                    body: JSON.stringify({ token: ACTIVATION_TOKEN, password: pw })
                 });
                 const data = await res.json();
                 if (!data.success) {
-                    showToast(data.message || 'Mã OTP không chính xác!', 'error');
+                    showToast(data.message || 'Không thể kích hoạt tài khoản!', 'error');
                     return;
                 }
-
+                ACTIVATION_TOKEN = null;
                 STATE.token = data.token;
                 STATE.customer = data.customer;
                 localStorage.setItem('sungo_portal_token', data.token);
                 localStorage.setItem('sungo_portal_customer', JSON.stringify(data.customer));
-
-                showToast(data.message || 'Đăng nhập thành công! Đã kích hoạt Giá Sỉ.');
-                closeAuthModal();
+                closeActivateModal();
+                showToast(data.message || 'Đặt mật khẩu thành công!');
                 renderUserAuthNav();
                 await loadProducts();
             } catch (err) {
                 showToast('Lỗi kết nối máy chủ: ' + err.message, 'error');
             } finally {
                 btn.disabled = false;
-                btn.innerHTML = '<i class="fas fa-check-circle"></i> <span>Xác Thực & Đăng Nhập Ngay</span>';
+                btn.innerHTML = '<i class="fas fa-check-circle"></i> Lưu Mật Khẩu & Đăng Nhập';
             }
         }
 
-        async function handleRegister(e) {
-            if (e) e.preventDefault();
-            showToast('Cổng đăng ký tài khoản mới hiện đang tạm khóa. Quý khách vui lòng chọn mục "Đăng Nhập"!', 'warning');
-            switchAuthTab('login');
+        function showNoticeModal(title, message) {
+            document.getElementById('notice-modal-title').textContent = title || 'Thông báo';
+            document.getElementById('notice-modal-body').textContent = message || '';
+            document.getElementById('notice-modal').classList.remove('hidden');
         }
 
-        function handleLogout() {
-            closeUserDropdown();
-            STATE.token = null;
-            STATE.customer = null;
-            localStorage.removeItem('sungo_portal_token');
-            localStorage.removeItem('sungo_portal_customer');
-            showToast('Đã đăng xuất tài khoản thành công!');
-            renderUserAuthNav();
-            loadProducts();
+        function closeNoticeModal() {
+            document.getElementById('notice-modal').classList.add('hidden');
         }
 
         function handleTierLearnMore() {
@@ -1862,12 +1992,15 @@
                         </div>
                         <div>
                             <h4 class="font-bold text-xs sm:text-sm text-slate-900">MỞ KHÓA TOÀN BỘ GIÁ SỈ TẬN GỐC CHO THỢ & ĐẠI LÝ</h4>
-                            <p class="text-[11px] text-slate-600">Đăng nhập tài khoản để xem toàn bộ Giá Sỉ chiết khấu cao cho 340+ thiết bị Inverter, Pin Lithium, Bơm NLMT...</p>
+                            <p class="text-[11px] text-slate-600">Đăng nhập để xem Giá Sỉ cho 340+ thiết bị Inverter, Pin Lithium, Bơm NLMT... Chưa có tài khoản? Đăng ký, SUNGO gọi xác minh & duyệt trong giờ làm việc.</p>
                         </div>
                     </div>
                     <div class="flex items-center gap-2">
                         <button onclick="openAuthModal('login')" class="px-4 py-2 rounded-xl bg-sungo-600 hover:bg-sungo-700 text-white font-bold text-xs shadow-sm transition flex items-center gap-1.5 shrink-0 cursor-pointer">
                             <i class="fas fa-key text-amber-300"></i> Đăng Nhập Xem Giá Sỉ
+                        </button>
+                        <button onclick="openAuthModal('register')" class="px-4 py-2 rounded-xl bg-white hover:bg-emerald-50 text-sungo-700 font-bold text-xs border border-emerald-200 shadow-sm transition flex items-center gap-1.5 shrink-0 cursor-pointer">
+                            <i class="fas fa-user-plus"></i> Đăng Ký Tài Khoản
                         </button>
                     </div>
                 `;
@@ -2576,19 +2709,16 @@
         }
 
         // -------------------------------------------------------------
-        // My Orders Management (Tra cứu đơn hàng tự do theo SĐT)
+        // My Orders Management (chỉ xem đơn của tài khoản đang đăng nhập)
         // -------------------------------------------------------------
         async function openMyOrdersModal() {
             closeVietQrSuccessModal();
-            const modal = document.getElementById('my-orders-modal');
-            modal.classList.remove('hidden');
-
-            const phoneInput = document.getElementById('my-orders-phone-input');
-            const savedPhone = localStorage.getItem('sungo_portal_phone') || STATE.customer?.phone || '';
-            if (phoneInput && !phoneInput.value && savedPhone) {
-                phoneInput.value = savedPhone;
+            if (!STATE.token) {
+                showToast('Vui lòng đăng nhập để xem đơn hàng của bạn!', 'info');
+                openAuthModal('login');
+                return;
             }
-
+            document.getElementById('my-orders-modal').classList.remove('hidden');
             await loadMyOrders();
         }
 
@@ -2598,21 +2728,9 @@
 
         async function loadMyOrders() {
             const list = document.getElementById('my-orders-list');
-            const phoneInput = document.getElementById('my-orders-phone-input');
-            const phone = (phoneInput ? phoneInput.value.trim() : '') || localStorage.getItem('sungo_portal_phone') || STATE.customer?.phone || '';
-
-            if (phone) {
-                localStorage.setItem('sungo_portal_phone', phone);
-            }
-
-            if (!phone && !STATE.token) {
-                list.innerHTML = `
-                    <div class="py-16 text-center text-slate-400">
-                        <i class="fas fa-phone-volume text-4xl mb-3 text-slate-300"></i>
-                        <h4 class="font-bold text-slate-700 text-sm">Tra Cứu Đơn Hàng Bằng Số Điện Thoại</h4>
-                        <p class="text-xs text-slate-500 mt-1 max-w-sm mx-auto">Vui lòng nhập số điện thoại bạn đã dùng khi đặt hàng vào ô bên trên để kiểm tra toàn bộ đơn hàng và tiến độ vận chuyển.</p>
-                    </div>
-                `;
+            if (!STATE.token) {
+                closeMyOrdersModal();
+                openAuthModal('login');
                 return;
             }
 
@@ -2624,21 +2742,24 @@
             `;
 
             try {
-                const headers = {};
-                if (STATE.token) headers['Authorization'] = `Bearer ${STATE.token}`;
-
-                const url = `/api/portal/orders?status=${STATE.activeOrderFilter}${phone ? `&phone=${encodeURIComponent(phone)}` : ''}`;
-                const res = await fetch(url, { headers });
+                const url = `/api/portal/orders?status=${encodeURIComponent(STATE.activeOrderFilter)}`;
+                const res = await fetch(url, { headers: { 'Authorization': `Bearer ${STATE.token}` } });
                 const data = await res.json();
+                if (res.status === 401) {
+                    closeMyOrdersModal();
+                    handleLogout(true);
+                    openAuthModal('login');
+                    return;
+                }
                 if (!data.success) {
-                    list.innerHTML = `<div class="text-rose-500 font-semibold text-center text-xs">Lỗi: ${data.message}</div>`;
+                    list.innerHTML = `<div class="text-rose-500 font-semibold text-center text-xs">Lỗi: ${escapeHtml(data.message)}</div>`;
                     return;
                 }
 
                 STATE.myOrders = data.orders;
                 renderMyOrders();
             } catch (err) {
-                list.innerHTML = `<div class="text-rose-500 font-semibold text-center text-xs">Lỗi kết nối: ${err.message}</div>`;
+                list.innerHTML = `<div class="text-rose-500 font-semibold text-center text-xs">Lỗi kết nối: ${escapeHtml(err.message)}</div>`;
             }
         }
 
@@ -2688,7 +2809,7 @@
                 (o.items || []).forEach(it => {
                     itemsHtml += `
                         <div class="flex items-center justify-between text-xs py-1 border-b border-slate-100 last:border-0">
-                            <span class="text-slate-800 line-clamp-1 pr-2">${it.product_name} (x${it.quantity})</span>
+                            <span class="text-slate-800 line-clamp-1 pr-2">${escapeHtml(it.product_name)} (x${it.quantity})</span>
                             <span class="font-mono text-slate-600 font-semibold shrink-0">${formatVND(it.total)}</span>
                         </div>
                     `;
@@ -2715,8 +2836,8 @@
                         <!-- Summary & Delivery -->
                         <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
                             <div class="text-slate-500">
-                                <span>Giao tới: <b class="text-slate-700">${o.recipient_name}</b> (${o.recipient_phone})</span>
-                                ${o.delivery_company ? `<br><span class="text-sungo-600 font-semibold"><i class="fas fa-truck mr-1"></i>ĐVVC: ${o.delivery_company} ${o.driver_name ? `• Tài xế: ${o.driver_name}` : ''}</span>` : ''}
+                                <span>Giao tới: <b class="text-slate-700">${escapeHtml(o.recipient_name)}</b> (${escapeHtml(o.recipient_phone)})</span>
+                                ${o.delivery_company ? `<br><span class="text-sungo-600 font-semibold"><i class="fas fa-truck mr-1"></i>ĐVVC: ${escapeHtml(o.delivery_company)} ${o.driver_name ? `• Tài xế: ${escapeHtml(o.driver_name)}` : ''}</span>` : ''}
                             </div>
                             <div class="text-right">
                                 <span class="text-slate-500 text-[11px] block">Tổng tiền đơn:</span>
@@ -2760,7 +2881,6 @@
             const reason = prompt('Vui lòng nhập lý do hủy đơn hàng (hoặc nhấn OK để xác nhận):', 'Tôi muốn thay đổi mặt hàng');
             if (reason === null) return;
 
-            const phone = localStorage.getItem('sungo_portal_phone') || document.getElementById('my-orders-phone-input')?.value.trim() || STATE.customer?.phone || '';
 
             try {
                 const headers = { 'Content-Type': 'application/json' };
@@ -2769,7 +2889,7 @@
                 const res = await fetch(`/api/portal/orders/${orderId}/cancel`, {
                     method: 'POST',
                     headers,
-                    body: JSON.stringify({ reason, phone })
+                    body: JSON.stringify({ reason })
                 });
                 const data = await res.json();
                 if (data.success) {
