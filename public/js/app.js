@@ -192,6 +192,7 @@ const ALL_SYSTEM_GROUPS = [
         items: [ 
             { id: 'sale-crm', icon: 'fa-users', title: 'Khách Hàng (CRM)', desc: 'Quản lý thông tin & lịch sử khách hàng' }, 
             { id: 'portal-accounts', icon: 'fa-user-check', title: 'Duyệt Tài Khoản Portal', desc: 'Duyệt khách đăng ký cổng giá sỉ & gắn hồ sơ CRM' }, 
+            { id: 'portal-settings', icon: 'fa-sliders', title: 'Cấu Hình Cổng Khách Hàng', desc: 'Hotline, chân trang footer, VietQR & banner shop' },
             { id: 'sale-orders', icon: 'fa-shopping-cart', title: 'Tạo Đơn Hàng', desc: 'Lập đơn bán buôn & bán sỉ' }, 
             { id: 'order-history', icon: 'fa-receipt', title: 'Quản Lý Đơn Hàng', desc: 'Theo dõi tiến độ đơn hàng' }, 
             { id: 'return-orders', icon: 'fa-boxes', title: 'Kho QC & Trả Hàng', desc: 'Quản lý hàng lỗi & đổi trả' }, 
@@ -288,6 +289,7 @@ const DEFAULT_ROLE_PERMISSIONS = {
         'admin-products': 'EDIT',
         'sale-crm': 'EDIT',
         'portal-accounts': 'EDIT',
+        'portal-settings': 'EDIT',
         'sale-orders': 'EDIT',
         'order-history': 'EDIT',
         'debt-book': 'EDIT',

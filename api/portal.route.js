@@ -265,11 +265,20 @@ function notifyNewRegistration(reg) {
 
 // ==========================================
 // 1. XÁC THỰC
-// ==========================================
+let getPortalConfigFromDb = null;
+try { ({ getPortalConfigFromDb } = require('./portal-settings.route')); } catch(e) {}
 
-/** GET /api/portal/auth/config */
-router.get('/auth/config', (req, res) => {
-    return res.json({ success: true, google_client_id: GOOGLE_CLIENT_ID });
+/** GET /api/portal/auth/config & GET /api/portal/config */
+router.get(['/auth/config', '/config'], async (req, res) => {
+    let portalConfig = {};
+    if (getPortalConfigFromDb) {
+        try { portalConfig = await getPortalConfigFromDb(); } catch(e) {}
+    }
+    return res.json({
+        success: true,
+        google_client_id: GOOGLE_CLIENT_ID,
+        portal_config: portalConfig
+    });
 });
 
 /**
@@ -1068,11 +1077,29 @@ router.get('/products/:id', async (req, res) => {
 });
 
 // ==========================================
-// 3. ĐẶT HÀNG & ĐƠN HÀNG CỦA TÔI
-// ==========================================
+async function getDynamicBankInfo() {
+    if (getPortalConfigFromDb) {
+        try {
+            const cfg = await getPortalConfigFromDb();
+            if (cfg && cfg.bank_account) {
+                return {
+                    bank_id: cfg.bank_code || 'TCB',
+                    bank_name: cfg.bank_name || 'Techcombank',
+                    account_number: cfg.bank_account,
+                    account_name: cfg.bank_holder || 'CONG TY TNHH DIEN MAT TROI SUNGO',
+                    hotline: cfg.hotline_sales || '0988 762 435'
+                };
+            }
+        } catch(e) {}
+    }
+    return BANK_INFO;
+}
 
-function vietQrUrl(amount, memo) {
-    return `https://img.vietqr.io/image/${BANK_INFO.bank_id}-${BANK_INFO.account_number}-compact2.png?amount=${amount}&addInfo=${encodeURIComponent(memo)}&accountName=${encodeURIComponent(BANK_INFO.account_name)}`;
+function vietQrUrl(amount, memo, bInfo = BANK_INFO) {
+    const bankId = bInfo.bank_id || BANK_INFO.bank_id;
+    const accNum = bInfo.account_number || BANK_INFO.account_number;
+    const accName = bInfo.account_name || BANK_INFO.account_name;
+    return `https://img.vietqr.io/image/${bankId}-${accNum}-compact2.png?amount=${amount}&addInfo=${encodeURIComponent(memo)}&accountName=${encodeURIComponent(accName)}`;
 }
 
 const fmtVnd = n => new Intl.NumberFormat('vi-VN').format(n);
@@ -1193,6 +1220,8 @@ router.post('/orders', requireCustomer, async (req, res) => {
             data: { order_id: newOrder.id, order_code: orderCode, customer_name: custName, amount: totalAmount, method: selectedMethod, source: 'CUSTOMER_PORTAL' }
         });
 
+        const bInfo = await getDynamicBankInfo();
+
         return res.json({
             success: true,
             message: 'Đặt hàng thành công! Đơn hàng của quý khách đã được chuyển tới bộ phận kho vận để đóng gói.',
@@ -1201,8 +1230,8 @@ router.post('/orders', requireCustomer, async (req, res) => {
             total_amount: totalAmount,
             payment_method: selectedMethod,
             created_at: newOrder.created_at,
-            qr_url: vietQrUrl(totalAmount, transferMemo),
-            bank_info: { ...BANK_INFO, transfer_memo: transferMemo, amount: totalAmount }
+            qr_url: vietQrUrl(totalAmount, transferMemo, bInfo),
+            bank_info: { ...bInfo, transfer_memo: transferMemo, amount: totalAmount }
         });
     } catch (err) {
         if (inTx) await client.query('ROLLBACK').catch(() => {});
@@ -1212,7 +1241,7 @@ router.post('/orders', requireCustomer, async (req, res) => {
     }
 });
 
-function orderDto(o, items) {
+function orderDto(o, items, bInfo = BANK_INFO) {
     const total = Number(o.total_amount) || 0;
     const paid = Number(o.paid_amount) || 0;
     const memo = `TT ${o.order_code}`;
@@ -1234,7 +1263,7 @@ function orderDto(o, items) {
         cancel_reason: o.cancel_reason,
         created_at: o.created_at,
         items: items || [],
-        qr_url: (paid < total && o.status !== 'CANCELLED') ? vietQrUrl(total - paid, memo) : null,
+        qr_url: (paid < total && o.status !== 'CANCELLED') ? vietQrUrl(total - paid, memo, bInfo) : null,
         can_cancel: o.status === 'PENDING'
     };
 }
@@ -1274,7 +1303,8 @@ router.get('/orders', requireCustomer, async (req, res) => {
             itemsByOrder.get(it.order_id).push(it);
         });
 
-        return res.json({ success: true, orders: ordersRes.rows.map(o => orderDto(o, itemsByOrder.get(o.id))) });
+        const bInfo = await getDynamicBankInfo();
+        return res.json({ success: true, orders: ordersRes.rows.map(o => orderDto(o, itemsByOrder.get(o.id), bInfo)) });
     } catch (err) {
         return sendError(res, err, 'Portal Get Orders Error:');
     }
@@ -1297,8 +1327,9 @@ router.get('/orders/:id', requireCustomer, async (req, res) => {
             `SELECT id, product_id, sku, product_name, quantity, price, total FROM order_items WHERE order_id = $1`,
             [o.id]
         );
-        const dto = orderDto(o, itemsRes.rows);
-        dto.bank_info = { ...BANK_INFO, transfer_memo: `TT ${o.order_code}`, amount: dto.remaining_amount };
+        const bInfo = await getDynamicBankInfo();
+        const dto = orderDto(o, itemsRes.rows, bInfo);
+        dto.bank_info = { ...bInfo, transfer_memo: `TT ${o.order_code}`, amount: dto.remaining_amount };
         return res.json({ success: true, order: dto });
     } catch (err) {
         return sendError(res, err, 'Portal Order Detail Error:');

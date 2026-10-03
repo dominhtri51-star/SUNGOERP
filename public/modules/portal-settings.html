@@ -1,0 +1,419 @@
+<div id="mod-portal-settings" class="w-full min-h-full flex flex-col space-y-4 font-sans pb-28 md:pb-8">
+
+    <!-- HEADER & TOOLBAR -->
+    <div class="bg-white rounded-2xl shadow-xs border border-slate-200 p-4 sm:p-5">
+        <div class="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-3">
+            <div>
+                <h3 class="font-black text-slate-900 text-base sm:text-lg flex items-center gap-2">
+                    <i class="fas fa-sliders text-emerald-600"></i> Cấu Hình Cổng Khách Hàng (Portal &amp; Shop)
+                </h3>
+                <p class="text-xs text-slate-500 mt-0.5 font-medium">
+                    Quản lý Hotline, thông tin doanh nghiệp chân trang, tài khoản VietQR và banner thông báo cho <a href="/portal" target="_blank" class="text-blue-600 font-bold hover:underline">/portal</a> &amp; <a href="https://shop.sungo.vn" target="_blank" class="text-emerald-600 font-bold hover:underline">shop.sungo.vn</a>.
+                </p>
+            </div>
+            <div class="flex items-center gap-2 self-stretch sm:self-auto shrink-0">
+                <a href="/portal" target="_blank" class="flex-1 sm:flex-none px-3.5 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs transition flex items-center justify-center gap-1.5 cursor-pointer border border-slate-200">
+                    <i class="fas fa-arrow-up-right-from-square text-slate-500"></i> Xem Cổng (Live)
+                </a>
+                <button type="button" id="btn-save-portal-settings" onclick="window.modPortalSettings.save()" class="flex-1 sm:flex-none px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white font-extrabold text-xs shadow-md shadow-emerald-600/30 transition flex items-center justify-center gap-2 cursor-pointer">
+                    <i class="fas fa-floppy-disk"></i> Lưu Cấu Hình
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MAIN FORM GRID -->
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+
+        <!-- CARD 1: HOTLINE & HỖ TRỢ -->
+        <div class="bg-white rounded-2xl shadow-xs border border-slate-200 p-4 sm:p-5 space-y-4">
+            <div class="flex items-center gap-2 pb-2.5 border-b border-slate-100">
+                <div class="w-8 h-8 rounded-xl bg-amber-500/15 text-amber-600 flex items-center justify-center text-sm font-black">
+                    <i class="fas fa-phone-volume"></i>
+                </div>
+                <div>
+                    <h4 class="font-black text-slate-800 text-sm">1. Hotline &amp; Kênh Hỗ Trợ</h4>
+                    <p class="text-[11px] text-slate-400">Hiển thị trên Top Navbar, Header, Chi tiết sản phẩm &amp; Chân trang</p>
+                </div>
+            </div>
+
+            <div class="space-y-3 text-xs">
+                <div>
+                    <label class="block font-bold text-slate-700 uppercase text-[10.5px] mb-1">Hotline Bán Hàng / Đặt Hàng Chính *</label>
+                    <div class="relative">
+                        <input type="text" id="cfg-hotline-sales" placeholder="VD: 0988.762.435" class="w-full pl-9 pr-3 py-2.5 bg-slate-50 border border-slate-300 rounded-xl font-mono font-bold text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                        <i class="fas fa-phone absolute left-3 top-3 text-slate-400"></i>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase text-[10.5px] mb-1">Hotline Kỹ Thuật / Bảo Hành</label>
+                        <div class="relative">
+                            <input type="text" id="cfg-hotline-tech" placeholder="VD: 0988.762.435" class="w-full pl-9 pr-3 py-2.5 bg-slate-50 border border-slate-300 rounded-xl font-mono text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                            <i class="fas fa-headset absolute left-3 top-3 text-slate-400"></i>
+                        </div>
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase text-[10.5px] mb-1">Số Điện Thoại Zalo Tư Vấn</label>
+                        <div class="relative">
+                            <input type="text" id="cfg-zalo-phone" placeholder="VD: 0988762435" class="w-full pl-9 pr-3 py-2.5 bg-slate-50 border border-slate-300 rounded-xl font-mono text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                            <i class="fas fa-comment-dots absolute left-3 top-3 text-blue-500"></i>
+                        </div>
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block font-bold text-slate-700 uppercase text-[10.5px] mb-1">Khung Giờ Làm Việc</label>
+                    <div class="relative">
+                        <input type="text" id="cfg-work-hours" placeholder="08:00 – 17:30 (Thứ 2 – Thứ 7)" class="w-full pl-9 pr-3 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                        <i class="fas fa-clock absolute left-3 top-3 text-slate-400"></i>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- CARD 2: TÀI KHOẢN VIETQR -->
+        <div class="bg-white rounded-2xl shadow-xs border border-slate-200 p-4 sm:p-5 space-y-4">
+            <div class="flex items-center gap-2 pb-2.5 border-b border-slate-100">
+                <div class="w-8 h-8 rounded-xl bg-emerald-500/15 text-emerald-600 flex items-center justify-center text-sm font-black">
+                    <i class="fas fa-qrcode"></i>
+                </div>
+                <div>
+                    <h4 class="font-black text-slate-800 text-sm">2. Tài Khoản Nhận Thanh Toán VietQR</h4>
+                    <p class="text-[11px] text-slate-400">Tự động gắn mã VietQR theo cú pháp đơn hàng cho khách quét</p>
+                </div>
+            </div>
+
+            <div class="space-y-3 text-xs">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase text-[10.5px] mb-1">Ngân Hàng Thụ Hưởng *</label>
+                        <select id="cfg-bank-code" onchange="window.modPortalSettings.onBankChange()" class="w-full px-3 py-2.5 bg-slate-50 border border-slate-300 rounded-xl font-bold text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                            <option value="TCB">Techcombank (TCB)</option>
+                            <option value="VCB">Vietcombank (VCB)</option>
+                            <option value="MB">MBBank (MB)</option>
+                            <option value="ACB">ACB</option>
+                            <option value="CTG">VietinBank (CTG)</option>
+                            <option value="BIDV">BIDV</option>
+                            <option value="VPB">VPBank</option>
+                            <option value="STB">Sacombank</option>
+                            <option value="TPB">TPBank</option>
+                            <option value="VIB">VIB</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase text-[10.5px] mb-1">Tên Hiển Thị Ngân Hàng</label>
+                        <input type="text" id="cfg-bank-name" placeholder="Techcombank (TCB)" class="w-full px-3 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block font-bold text-slate-700 uppercase text-[10.5px] mb-1">Số Tài Khoản Ngân Hàng *</label>
+                    <div class="relative">
+                        <input type="text" id="cfg-bank-account" placeholder="VD: 19134128005010" class="w-full pl-9 pr-3 py-2.5 bg-slate-50 border border-slate-300 rounded-xl font-mono font-bold text-emerald-700 text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                        <i class="fas fa-credit-card absolute left-3 top-3.5 text-slate-400"></i>
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block font-bold text-slate-700 uppercase text-[10.5px] mb-1">Tên Chủ Tài Khoản (In Hoa Không Dấu) *</label>
+                    <input type="text" id="cfg-bank-holder" placeholder="CONG TY TNHH DIEN MAT TROI SUNGO" class="w-full px-3 py-2.5 bg-slate-50 border border-slate-300 rounded-xl font-bold uppercase text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                </div>
+            </div>
+        </div>
+
+        <!-- CARD 3: THÔNG TIN DOANH NGHIỆP & CHÂN TRANG FOOTER -->
+        <div class="bg-white rounded-2xl shadow-xs border border-slate-200 p-4 sm:p-5 space-y-4 lg:col-span-2">
+            <div class="flex items-center gap-2 pb-2.5 border-b border-slate-100">
+                <div class="w-8 h-8 rounded-xl bg-blue-500/15 text-blue-600 flex items-center justify-center text-sm font-black">
+                    <i class="fas fa-building"></i>
+                </div>
+                <div>
+                    <h4 class="font-black text-slate-800 text-sm">3. Thông Tin Doanh Nghiệp &amp; Chân Trang (Footer)</h4>
+                    <p class="text-[11px] text-slate-400">Thông tin pháp lý, địa chỉ văn phòng, kho hàng hiển thị cuối trang</p>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+                <div class="md:col-span-2">
+                    <label class="block font-bold text-slate-700 uppercase text-[10.5px] mb-1">Tên Đầy Đủ Doanh Nghiệp / Công Ty *</label>
+                    <input type="text" id="cfg-company-name" placeholder="CÔNG TY TNHH ĐIỆN MẶT TRỜI SUNGO" class="w-full px-3 py-2.5 bg-slate-50 border border-slate-300 rounded-xl font-bold text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                </div>
+
+                <div class="md:col-span-2">
+                    <label class="block font-bold text-slate-700 uppercase text-[10.5px] mb-1">Đoạn Giới Thiệu Ngắn (Footer Description)</label>
+                    <textarea id="cfg-company-desc" rows="2" placeholder="Đơn vị chuyên nhập khẩu, phân phối và lắp đặt trọn gói hệ thống điện năng lượng mặt trời..." class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500 leading-relaxed"></textarea>
+                </div>
+
+                <div>
+                    <label class="block font-bold text-slate-700 uppercase text-[10.5px] mb-1">Địa Chỉ Trụ Sở / Văn Phòng *</label>
+                    <div class="relative">
+                        <input type="text" id="cfg-company-address" placeholder="419/13 Song Hành Hà Nội, P. Trường Thọ, TP. Thủ Đức, TP.HCM" class="w-full pl-9 pr-3 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                        <i class="fas fa-location-dot absolute left-3 top-3 text-slate-400"></i>
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block font-bold text-slate-700 uppercase text-[10.5px] mb-1">Địa Chỉ Kho Vận / Xuất Hàng</label>
+                    <div class="relative">
+                        <input type="text" id="cfg-company-warehouse" placeholder="Kho Vận SUNGO, TP. Thủ Đức, TP.HCM" class="w-full pl-9 pr-3 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                        <i class="fas fa-warehouse absolute left-3 top-3 text-slate-400"></i>
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block font-bold text-slate-700 uppercase text-[10.5px] mb-1">Mã Số Thuế (MST)</label>
+                    <div class="relative">
+                        <input type="text" id="cfg-company-tax" placeholder="0315614349" class="w-full pl-9 pr-3 py-2.5 bg-slate-50 border border-slate-300 rounded-xl font-mono text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                        <i class="fas fa-file-invoice absolute left-3 top-3 text-slate-400"></i>
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block font-bold text-slate-700 uppercase text-[10.5px] mb-1">Email Doanh Nghiệp Liên Hệ</label>
+                    <div class="relative">
+                        <input type="email" id="cfg-company-email" placeholder="contact@sungo.vn" class="w-full pl-9 pr-3 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                        <i class="fas fa-envelope absolute left-3 top-3 text-slate-400"></i>
+                    </div>
+                </div>
+
+                <div class="md:col-span-2">
+                    <label class="block font-bold text-slate-700 uppercase text-[10.5px] mb-1">Dòng Bản Quyền Dưới Cùng (Copyright)</label>
+                    <input type="text" id="cfg-footer-copyright" placeholder="© 2026 SUNGO Solar. All rights reserved." class="w-full px-3 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-slate-600 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                </div>
+            </div>
+        </div>
+
+        <!-- CARD 4: BANNER THÔNG BÁO KHUYẾN MÃI (MARQUEE) -->
+        <div class="bg-white rounded-2xl shadow-xs border border-slate-200 p-4 sm:p-5 space-y-4">
+            <div class="flex items-center justify-between pb-2.5 border-b border-slate-100">
+                <div class="flex items-center gap-2">
+                    <div class="w-8 h-8 rounded-xl bg-rose-500/15 text-rose-600 flex items-center justify-center text-sm font-black">
+                        <i class="fas fa-bullhorn"></i>
+                    </div>
+                    <div>
+                        <h4 class="font-black text-slate-800 text-sm">4. Banner Thông Báo Đầu Trang</h4>
+                        <p class="text-[11px] text-slate-400">Thanh chữ nổi bật chạy trên đỉnh trang Cổng Giá Sỉ</p>
+                    </div>
+                </div>
+                <label class="inline-flex items-center cursor-pointer">
+                    <input type="checkbox" id="cfg-announcement-enabled" class="sr-only peer">
+                    <div class="w-11 h-6 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-emerald-600"></div>
+                </label>
+            </div>
+
+            <div class="space-y-3 text-xs">
+                <div>
+                    <label class="block font-bold text-slate-700 uppercase text-[10.5px] mb-1">Nội Dung Thông Báo (Chữ chạy marquee)</label>
+                    <textarea id="cfg-announcement-text" rows="3" placeholder="🔥 CHÍNH SÁCH GIÁ SỈ TẬN GỐC CHO ĐẠI LÝ..." class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500 leading-relaxed"></textarea>
+                </div>
+            </div>
+        </div>
+
+        <!-- CARD 5: MẠNG XÃ HỘI & QUY ĐỊNH ĐĂNG KÝ -->
+        <div class="bg-white rounded-2xl shadow-xs border border-slate-200 p-4 sm:p-5 space-y-4">
+            <div class="flex items-center gap-2 pb-2.5 border-b border-slate-100">
+                <div class="w-8 h-8 rounded-xl bg-purple-500/15 text-purple-600 flex items-center justify-center text-sm font-black">
+                    <i class="fas fa-share-nodes"></i>
+                </div>
+                <div>
+                    <h4 class="font-black text-slate-800 text-sm">5. Mạng Xã Hội &amp; Quy Định Mở Tài Khoản</h4>
+                    <p class="text-[11px] text-slate-400">Kênh truyền thông &amp; chính sách truy cập khách hàng</p>
+                </div>
+            </div>
+
+            <div class="space-y-3 text-xs">
+                <div>
+                    <label class="block font-bold text-slate-700 uppercase text-[10.5px] mb-1">Link Zalo OA / Chat</label>
+                    <div class="relative">
+                        <input type="text" id="cfg-social-zalo" placeholder="https://zalo.me/0988762435" class="w-full pl-9 pr-3 py-2 bg-slate-50 border border-slate-300 rounded-xl font-mono text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                        <i class="fas fa-comment-dots absolute left-3 top-2.5 text-blue-500"></i>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase text-[10.5px] mb-1">Link Facebook Fanpage</label>
+                        <div class="relative">
+                            <input type="text" id="cfg-social-facebook" placeholder="https://facebook.com/sungo.vn" class="w-full pl-9 pr-3 py-2 bg-slate-50 border border-slate-300 rounded-xl font-mono text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                            <i class="fab fa-facebook absolute left-3 top-2.5 text-blue-600"></i>
+                        </div>
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase text-[10.5px] mb-1">Link YouTube Kênh</label>
+                        <div class="relative">
+                            <input type="text" id="cfg-social-youtube" placeholder="https://youtube.com/@sungosolar" class="w-full pl-9 pr-3 py-2 bg-slate-50 border border-slate-300 rounded-xl font-mono text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                            <i class="fab fa-youtube absolute left-3 top-2.5 text-red-600"></i>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="pt-2 border-t border-slate-100 flex items-center justify-between">
+                    <div>
+                        <p class="font-bold text-slate-800">Cho Phép Khách Mở Tài Khoản Tự Do</p>
+                        <p class="text-[11px] text-slate-500">Đăng ký xong kích hoạt ngay bảng giá sỉ ưu đãi</p>
+                    </div>
+                    <label class="inline-flex items-center cursor-pointer">
+                        <input type="checkbox" id="cfg-allow-registration" checked class="sr-only peer">
+                        <div class="w-11 h-6 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-emerald-600"></div>
+                    </label>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+</div>
+
+<script>
+(() => {
+    const BANK_NAMES = {
+        'TCB': 'Techcombank (TCB)',
+        'VCB': 'Vietcombank (VCB)',
+        'MB': 'MBBank (MB)',
+        'ACB': 'ACB',
+        'CTG': 'VietinBank (CTG)',
+        'BIDV': 'BIDV',
+        'VPB': 'VPBank',
+        'STB': 'Sacombank',
+        'TPB': 'TPBank',
+        'VIB': 'VIB'
+    };
+
+    function toast(msg, type = 'success') {
+        if (window.showToast) window.showToast(msg, type);
+        else alert(msg);
+    }
+
+    window.modPortalSettings = {
+        getHeaders() {
+            const token = localStorage.getItem('sungo_token') || '';
+            const h = { 'Content-Type': 'application/json' };
+            if (token) h['Authorization'] = 'Bearer ' + token;
+            return h;
+        },
+
+        async init() {
+            try {
+                const res = await fetch('/api/portal-settings?t=' + Date.now(), {
+                    headers: this.getHeaders()
+                });
+                const json = await res.json();
+                if (json.success && json.data) {
+                    this.render(json.data);
+                } else {
+                    toast(json.message || 'Không tải được cài đặt Portal', 'error');
+                }
+            } catch (err) {
+                toast('Lỗi kết nối: ' + err.message, 'error');
+            }
+        },
+
+        render(d) {
+            const setVal = (id, val) => { const el = document.getElementById(id); if (el) el.value = val != null ? val : ''; };
+            const setChecked = (id, val) => { const el = document.getElementById(id); if (el) el.checked = !!val; };
+
+            setVal('cfg-hotline-sales', d.hotline_sales);
+            setVal('cfg-hotline-tech', d.hotline_tech);
+            setVal('cfg-zalo-phone', d.zalo_phone);
+            setVal('cfg-work-hours', d.work_hours);
+
+            setVal('cfg-bank-code', d.bank_code || 'TCB');
+            setVal('cfg-bank-name', d.bank_name || 'Techcombank (TCB)');
+            setVal('cfg-bank-account', d.bank_account);
+            setVal('cfg-bank-holder', d.bank_holder);
+
+            setVal('cfg-company-name', d.company_name);
+            setVal('cfg-company-desc', d.company_desc);
+            setVal('cfg-company-address', d.company_address);
+            setVal('cfg-company-warehouse', d.company_warehouse);
+            setVal('cfg-company-tax', d.company_tax_code);
+            setVal('cfg-company-email', d.company_email);
+            setVal('cfg-footer-copyright', d.footer_copyright);
+
+            setChecked('cfg-announcement-enabled', d.announcement_enabled);
+            setVal('cfg-announcement-text', d.announcement_text);
+
+            setVal('cfg-social-zalo', d.social_zalo);
+            setVal('cfg-social-facebook', d.social_facebook);
+            setVal('cfg-social-youtube', d.social_youtube);
+            setChecked('cfg-allow-registration', d.allow_free_registration);
+        },
+
+        onBankChange() {
+            const code = document.getElementById('cfg-bank-code')?.value;
+            const nameInput = document.getElementById('cfg-bank-name');
+            if (code && nameInput && BANK_NAMES[code]) {
+                nameInput.value = BANK_NAMES[code];
+            }
+        },
+
+        async save() {
+            const getVal = id => document.getElementById(id)?.value?.trim() || '';
+            const getChecked = id => !!document.getElementById(id)?.checked;
+
+            const payload = {
+                hotline_sales: getVal('cfg-hotline-sales'),
+                hotline_tech: getVal('cfg-hotline-tech'),
+                zalo_phone: getVal('cfg-zalo-phone'),
+                work_hours: getVal('cfg-work-hours'),
+
+                bank_code: getVal('cfg-bank-code'),
+                bank_name: getVal('cfg-bank-name'),
+                bank_account: getVal('cfg-bank-account'),
+                bank_holder: getVal('cfg-bank-holder').toUpperCase(),
+
+                company_name: getVal('cfg-company-name'),
+                company_desc: getVal('cfg-company-desc'),
+                company_address: getVal('cfg-company-address'),
+                company_warehouse: getVal('cfg-company-warehouse'),
+                company_tax_code: getVal('cfg-company-tax'),
+                company_email: getVal('cfg-company-email'),
+                footer_copyright: getVal('cfg-footer-copyright'),
+
+                announcement_enabled: getChecked('cfg-announcement-enabled'),
+                announcement_text: getVal('cfg-announcement-text'),
+
+                social_zalo: getVal('cfg-social-zalo'),
+                social_facebook: getVal('cfg-social-facebook'),
+                social_youtube: getVal('cfg-social-youtube'),
+                allow_free_registration: getChecked('cfg-allow-registration')
+            };
+
+            if (!payload.hotline_sales) {
+                toast('Vui lòng nhập Hotline Bán Hàng chính!', 'error');
+                return;
+            }
+            if (!payload.bank_account) {
+                toast('Vui lòng nhập Số Tài Khoản Ngân Hàng VietQR!', 'error');
+                return;
+            }
+
+            const btn = document.getElementById('btn-save-portal-settings');
+            const origHtml = btn ? btn.innerHTML : '';
+            if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Đang lưu...'; }
+
+            try {
+                const res = await fetch('/api/portal-settings', {
+                    method: 'PUT',
+                    headers: this.getHeaders(),
+                    body: JSON.stringify(payload)
+                });
+                const json = await res.json();
+                if (json.success) {
+                    toast('✅ Đã lưu cấu hình Cổng Khách Hàng thành công!', 'success');
+                } else {
+                    toast(json.message || 'Lỗi khi lưu cấu hình', 'error');
+                }
+            } catch (err) {
+                toast('Lỗi kết nối: ' + err.message, 'error');
+            } finally {
+                if (btn) { btn.disabled = false; btn.innerHTML = origHtml; }
+            }
+        }
+    };
+
+    window.modPortalSettings.init();
+})();
+</script>

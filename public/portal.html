@@ -103,9 +103,32 @@
         .animate-subtle {
             animation: pulse-subtle 2s infinite ease-in-out;
         }
+        @keyframes marquee {
+            0% { transform: translateX(100%); }
+            100% { transform: translateX(-100%); }
+        }
+        .animate-marquee {
+            display: inline-block;
+            white-space: nowrap;
+            animation: marquee 25s linear infinite;
+        }
+        .animate-marquee:hover {
+            animation-play-state: paused;
+        }
     </style>
 </head>
 <body class="min-h-screen flex flex-col antialiased bg-slate-50">
+
+    <!-- 0. ANNOUNCEMENT MARQUEE BAR (Dynamic from ERP Settings) -->
+    <div id="top-announcement-banner" class="hidden bg-gradient-to-r from-amber-400 via-amber-500 to-amber-400 text-slate-950 font-bold text-xs py-1.5 px-4 overflow-hidden relative shadow-sm z-50 border-b border-amber-500/30">
+        <div class="max-w-7xl mx-auto flex items-center justify-between">
+            <div class="overflow-hidden w-full whitespace-nowrap">
+                <div id="top-announcement-text" class="animate-marquee inline-block font-extrabold text-[12px] tracking-wide text-slate-950 cursor-pointer">
+                    🔥 CHÍNH SÁCH GIÁ SỈ TẬN GỐC CHO ĐẠI LÝ &amp; THỢ LẮP ĐẶT • BẢO HÀNH CHÍNH HÃNG CO/CQ • GIAO HỎA TỐC TOÀN QUỐC • HOTLINE: 0988.762.435
+                </div>
+            </div>
+        </div>
+    </div>
 
     <!-- Top Info Bar -->
     <div class="bg-gradient-to-r from-slate-900 via-sungo-900 to-slate-900 text-white text-xs py-2 px-4 border-b border-sungo-800">
@@ -117,7 +140,7 @@
                 </span>
                 <span class="hidden md:inline text-slate-400">|</span>
                 <span class="hidden md:flex items-center gap-1.5 text-slate-200">
-                    <i class="fas fa-truck-fast text-emerald-400"></i> Giao toàn quốc & chành xe ngay trong ngày
+                    <i class="fas fa-truck-fast text-emerald-400"></i> Giao toàn quốc &amp; chành xe ngay trong ngày
                 </span>
                 <span class="hidden lg:inline text-slate-400">|</span>
                 <span class="hidden lg:flex items-center gap-1.5 text-amber-300 font-semibold">
@@ -125,8 +148,8 @@
                 </span>
             </div>
             <div class="flex items-center gap-4 text-xs font-medium">
-                <a href="tel:0979888999" class="hover:text-emerald-300 transition flex items-center gap-1">
-                    <i class="fas fa-phone-volume text-emerald-400"></i> Hotline: 0979 888 999
+                <a href="tel:0988762435" id="topbar-hotline-link" class="hover:text-emerald-300 transition flex items-center gap-1">
+                    <i class="fas fa-phone-volume text-emerald-400"></i> Hotline: <span id="topbar-hotline-val">0988.762.435</span>
                 </a>
                 <a href="/warranty" target="_blank" class="hover:text-emerald-300 transition hidden sm:flex items-center gap-1">
                     <i class="fas fa-shield-halved text-emerald-400"></i> Tra Cứu Bảo Hành
@@ -180,9 +203,9 @@
                     <!-- Actions Area (Hotline & Đăng Nhập) -->
                     <div id="auth-actions-container" class="relative flex items-center gap-2">
                         <!-- Dynamic: Rendered by renderUserAuthNav() -->
-                        <a href="tel:0988762435" class="hidden sm:inline-flex items-center gap-1.5 px-3 py-2.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 font-bold text-xs border border-amber-200 transition">
+                        <a href="tel:0988762435" id="nav-hotline-link" class="hidden sm:inline-flex items-center gap-1.5 px-3 py-2.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 font-bold text-xs border border-amber-200 transition">
                             <i class="fas fa-phone-volume text-amber-600"></i>
-                            <span>0988.762.435</span>
+                            <span id="nav-hotline-val">0988.762.435</span>
                         </a>
                         <button onclick="openAuthModal('login')" class="px-3.5 sm:px-4 py-2.5 rounded-xl bg-gradient-to-r from-sungo-600 to-emerald-600 hover:from-sungo-700 hover:to-emerald-700 text-white font-bold text-xs sm:text-sm shadow-md shadow-emerald-600/20 flex items-center gap-2 transition transform active:scale-95 cursor-pointer">
                             <i class="fas fa-key text-amber-300"></i>
@@ -397,43 +420,57 @@
                     <div class="w-8 h-8 rounded-lg bg-sungo-600 flex items-center justify-center text-white">
                         <i class="fas fa-solar-panel"></i>
                     </div>
-                    SUNGO SOLAR
+                    <span id="footer-brand-title">SUNGO SOLAR</span>
                 </div>
-                <p class="text-slate-400 leading-relaxed text-[11px]">
-                    CÔNG TY TNHH ĐIỆN MẶT TRỜI SUNGO<br>
-                    Đơn vị chuyên nhập khẩu, phân phối và lắp đặt trọn gói hệ thống điện năng lượng mặt trời hòa lưới, hybrid và lưu trữ công nghiệp hàng đầu Việt Nam.
-                </p>
-                <div class="text-emerald-400 font-semibold flex items-center gap-1.5">
-                    <i class="fas fa-check-circle"></i> Đầy đủ CO/CQ, VAT & Bảo Hành Chính Hãng
+                <div id="footer-company-desc" class="text-slate-400 leading-relaxed text-[11px] space-y-1">
+                    <b class="text-slate-200" id="footer-company-name">CÔNG TY TNHH ĐIỆN MẶT TRỜI SUNGO</b>
+                    <p id="footer-company-sub">Đơn vị chuyên nhập khẩu, phân phối và lắp đặt trọn gói hệ thống điện năng lượng mặt trời hòa lưới, hybrid và lưu trữ công nghiệp hàng đầu Việt Nam.</p>
+                    <p class="text-slate-400 pt-1" id="footer-company-address"><i class="fas fa-map-marker-alt text-emerald-400 mr-1"></i> 419/13 Song Hành Hà Nội, P. Trường Thọ, TP. Thủ Đức, TP.HCM</p>
+                    <p class="text-slate-400" id="footer-company-tax"><i class="fas fa-file-invoice text-amber-400 mr-1"></i> MST: 0315614349</p>
+                </div>
+                <div class="text-emerald-400 font-semibold flex items-center gap-1.5 text-[11px]">
+                    <i class="fas fa-check-circle"></i> Đầy đủ CO/CQ, VAT &amp; Bảo Hành Chính Hãng
+                </div>
+                <!-- Social links -->
+                <div id="footer-social-links" class="flex items-center gap-2 pt-1">
+                    <a id="footer-social-zalo" href="https://zalo.me/0988762435" target="_blank" class="w-7 h-7 rounded-lg bg-blue-600 hover:bg-blue-700 text-white flex items-center justify-center font-bold text-xs transition shadow-sm" title="Zalo Official">
+                        Z
+                    </a>
+                    <a id="footer-social-fb" href="https://facebook.com/sungo.vn" target="_blank" class="w-7 h-7 rounded-lg bg-blue-800 hover:bg-blue-900 text-white flex items-center justify-center text-xs transition shadow-sm" title="Facebook">
+                        <i class="fab fa-facebook-f"></i>
+                    </a>
+                    <a id="footer-social-yt" href="https://youtube.com/@sungosolar" target="_blank" class="w-7 h-7 rounded-lg bg-rose-600 hover:bg-rose-700 text-white flex items-center justify-center text-xs transition shadow-sm" title="YouTube">
+                        <i class="fab fa-youtube"></i>
+                    </a>
                 </div>
             </div>
 
             <div>
                 <h4 class="text-white font-bold text-xs uppercase tracking-wider mb-3">Trung Tâm Hỗ Trợ</h4>
                 <ul class="space-y-2 text-[11px]">
-                    <li><a href="tel:0979888999" class="hover:text-emerald-400 transition"><i class="fas fa-phone mr-1.5"></i> Hotline Bán Hàng: 0979 888 999</a></li>
-                    <li><a href="tel:0988762435" class="hover:text-emerald-400 transition"><i class="fas fa-headset mr-1.5"></i> Hỗ Trợ Kỹ Thuật: 0988 762 435</a></li>
+                    <li><a href="tel:0988762435" id="footer-hotline-sales-link" class="hover:text-emerald-400 transition"><i class="fas fa-phone mr-1.5"></i> Hotline Bán Hàng: <span id="footer-hotline-sales-val">0988.762.435</span></a></li>
+                    <li><a href="tel:0988762435" id="footer-hotline-tech-link" class="hover:text-emerald-400 transition"><i class="fas fa-headset mr-1.5"></i> Hỗ Trợ Kỹ Thuật: <span id="footer-hotline-tech-val">0988.762.435</span></a></li>
                     <li><a href="/warranty" target="_blank" class="hover:text-emerald-400 transition"><i class="fas fa-shield-check mr-1.5"></i> Cổng Tra Cứu Bảo Hành</a></li>
-                    <li><span class="hover:text-white"><i class="fas fa-clock mr-1.5"></i> Giờ làm việc: 08:00 - 17:30 (Thứ 2 - Thứ 7)</span></li>
+                    <li><span id="footer-work-hours" class="hover:text-white"><i class="fas fa-clock mr-1.5"></i> Giờ làm việc: 08:00 - 17:30 (Thứ 2 - Thứ 7)</span></li>
                 </ul>
             </div>
 
             <div>
-                <h4 class="text-white font-bold text-xs uppercase tracking-wider mb-3">Chính Sách B2B & Đại Lý</h4>
+                <h4 class="text-white font-bold text-xs uppercase tracking-wider mb-3">Chính Sách B2B &amp; Đại Lý</h4>
                 <ul class="space-y-2 text-[11px]">
                     <li><a href="javascript:void(0)" onclick="handleTierLearnMore()" class="hover:text-emerald-400 transition">Chính sách chiết khấu 6 hạng giá sỉ</a></li>
                     <li><a href="javascript:void(0)" onclick="handleTierLearnMore()" class="hover:text-emerald-400 transition">Quy trình cấp hạn mức công nợ</a></li>
-                    <li><a href="javascript:void(0)" onclick="handleTierLearnMore()" class="hover:text-emerald-400 transition">Hỗ trợ kỹ thuật dự án & Đấu nối solar</a></li>
-                    <li><a href="javascript:void(0)" onclick="handleTierLearnMore()" class="hover:text-emerald-400 transition">Vận chuyển chành xe & Giao hỏa tốc</a></li>
+                    <li><a href="javascript:void(0)" onclick="handleTierLearnMore()" class="hover:text-emerald-400 transition">Hỗ trợ kỹ thuật dự án &amp; Đấu nối solar</a></li>
+                    <li><a href="javascript:void(0)" onclick="handleTierLearnMore()" class="hover:text-emerald-400 transition">Vận chuyển chành xe &amp; Giao hỏa tốc</a></li>
                 </ul>
             </div>
 
             <div>
                 <h4 class="text-white font-bold text-xs uppercase tracking-wider mb-3">Tài Khoản Thanh Toán VietQR</h4>
                 <div class="bg-slate-800/80 p-3 rounded-xl border border-slate-700 text-[11px] space-y-1 text-slate-300">
-                    <p><b class="text-white">Ngân hàng:</b> Techcombank (TCB)</p>
-                    <p><b class="text-white">Số tài khoản:</b> <span class="text-emerald-400 font-mono font-bold">19134128005010</span></p>
-                    <p><b class="text-white">Chủ tài khoản:</b> CONG TY TNHH DIEN MAT TROI SUNGO</p>
+                    <p><b class="text-white">Ngân hàng:</b> <span id="footer-bank-name">Techcombank (TCB)</span></p>
+                    <p><b class="text-white">Số tài khoản:</b> <span id="footer-bank-account" class="text-emerald-400 font-mono font-bold">19134128005010</span></p>
+                    <p><b class="text-white">Chủ tài khoản:</b> <span id="footer-bank-holder">CONG TY TNHH DIEN MAT TROI SUNGO</span></p>
                     <p class="text-[10px] text-amber-300 mt-1 flex items-center gap-1">
                         <i class="fas fa-shield-alt"></i> Hệ thống tự động tạo mã VietQR theo từng đơn
                     </p>
@@ -441,7 +478,7 @@
             </div>
         </div>
 
-        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 border-t border-slate-800 mt-8 pt-6 text-center text-[11px] text-slate-500">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 border-t border-slate-800 mt-8 pt-6 text-center text-[11px] text-slate-500" id="footer-copyright">
             © 2026 SUNGO Solar. All rights reserved. Hệ thống Cổng Khách Hàng Đồng Bộ ERP Độc Quyền.
         </div>
     </footer>
@@ -650,20 +687,20 @@
                 <div class="bg-slate-100 p-3.5 rounded-2xl text-left text-xs space-y-2 border border-slate-200">
                     <div class="flex items-center justify-between">
                         <span class="text-slate-500">Ngân hàng:</span>
-                        <span class="font-bold text-slate-900">Techcombank (TCB)</span>
+                        <span id="vietqr-bank-name" class="font-bold text-slate-900">Techcombank (TCB)</span>
                     </div>
                     <div class="flex items-center justify-between">
                         <span class="text-slate-500">Số tài khoản:</span>
                         <div class="flex items-center gap-1.5">
-                            <span class="font-mono font-extrabold text-sungo-700 text-sm">19134128005010</span>
-                            <button onclick="copyText('19134128005010', 'Đã sao chép số tài khoản!')" class="text-xs text-slate-400 hover:text-slate-600">
+                            <span id="vietqr-bank-account" class="font-mono font-extrabold text-sungo-700 text-sm">19134128005010</span>
+                            <button id="btn-copy-bank-account" onclick="copyDynamicBankAccount()" class="text-xs text-slate-400 hover:text-slate-600">
                                 <i class="fas fa-copy"></i>
                             </button>
                         </div>
                     </div>
                     <div class="flex items-center justify-between">
                         <span class="text-slate-500">Chủ tài khoản:</span>
-                        <span class="font-bold text-slate-900 text-[11px]">CONG TY TNHH DIEN MAT TROI SUNGO</span>
+                        <span id="vietqr-bank-holder" class="font-bold text-slate-900 text-[11px]">CONG TY TNHH DIEN MAT TROI SUNGO</span>
                     </div>
                     <div class="flex items-center justify-between border-t border-slate-200 pt-1.5">
                         <span class="text-slate-500">Số tiền:</span>
@@ -803,8 +840,8 @@
                         <i class="fas fa-gift text-sm"></i>
                     </div>
                     <div>
-                        <p class="font-bold text-emerald-800">Ưu Đãi Giá Sỉ Tận Gốc Cho Đại Lý &amp; Thợ Lắp Đặt</p>
-                        <p class="text-[11px] text-emerald-700">Đăng ký mở tài khoản nhận ngay quyền xem <b>Giá Sỉ Đại Lý (Cấp 2)</b> &amp; đặt hàng tức thì!</p>
+                        <p class="font-bold text-emerald-800">Đặc Quyền Dành Riêng Cho Thợ Lắp Đặt &amp; Đại Lý</p>
+                        <p class="text-[11px] text-emerald-700">Đăng ký mở tài khoản để nhận ngay <b>Bảng Giá Sỉ Tận Gốc Ưu Đãi Tốt Nhất</b> &amp; đặt hàng trực tuyến 24/7!</p>
                     </div>
                 </div>
 
@@ -852,7 +889,7 @@
                     </div>
                     <p id="reg-error" class="hidden text-xs font-semibold text-rose-600 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2"></p>
                     <button type="submit" id="btn-register-submit" class="w-full py-3 rounded-xl bg-sungo-600 hover:bg-sungo-700 text-white font-extrabold text-sm shadow-md shadow-sungo-600/30 flex items-center justify-center gap-2 transition active:scale-[0.98] cursor-pointer">
-                        <i class="fas fa-user-plus"></i> Đăng Ký &amp; Nhận Giá Sỉ Ngay (Cấp 2)
+                        <i class="fas fa-user-plus"></i> Đăng Ký &amp; Nhận Ưu Đãi Giá Sỉ Ngay
                     </button>
                 </form>
 
@@ -1045,6 +1082,7 @@
 
         // Initialize App
         document.addEventListener('DOMContentLoaded', async () => {
+            applyPortalConfig(PORTAL_CONFIG);
             updateCartBadge();
             renderUserAuthNav();
             setupSearchListeners();
@@ -1146,14 +1184,167 @@
             }
         }
 
+        let PORTAL_CONFIG = {
+            hotline_sales: '0988.762.435',
+            hotline_tech: '0988.762.435',
+            zalo_phone: '0988762435',
+            work_hours: '08:00 – 17:30 (Thứ 2 – Thứ 7)',
+            company_name: 'CÔNG TY TNHH ĐIỆN MẶT TRỜI SUNGO',
+            company_desc: 'Đơn vị chuyên nhập khẩu, phân phối và lắp đặt trọn gói hệ thống điện năng lượng mặt trời hòa lưới, hybrid và lưu trữ công nghiệp hàng đầu Việt Nam.',
+            company_address: '419/13 Song Hành Hà Nội, P. Trường Thọ, TP. Thủ Đức, TP.HCM',
+            company_warehouse: 'Kho Vận SUNGO, TP. Thủ Đức, TP.HCM',
+            company_tax_code: '0315614349',
+            company_email: 'contact@sungo.vn',
+            footer_copyright: '© 2026 SUNGO Solar. All rights reserved. Hệ thống Cổng Khách Hàng Đồng Bộ ERP Độc Quyền.',
+            bank_name: 'Techcombank (TCB)',
+            bank_code: 'TCB',
+            bank_account: '19134128005010',
+            bank_holder: 'CONG TY TNHH DIEN MAT TROI SUNGO',
+            announcement_enabled: true,
+            announcement_text: '🔥 CHÍNH SÁCH GIÁ SỈ TẬN GỐC CHO ĐẠI LÝ & THỢ LẮP ĐẶT • BẢO HÀNH CHÍNH HÃNG CO/CQ • GIAO HỎA TỐC TOÀN QUỐC • HOTLINE: 0988.762.435',
+            social_zalo: 'https://zalo.me/0988762435',
+            social_facebook: 'https://facebook.com/sungo.vn',
+            social_youtube: 'https://youtube.com/@sungosolar'
+        };
+        window.PORTAL_CONFIG = PORTAL_CONFIG;
+
+        function copyDynamicBankAccount() {
+            const acc = (window.PORTAL_CONFIG && window.PORTAL_CONFIG.bank_account) || '19134128005010';
+            copyText(acc, 'Đã sao chép số tài khoản: ' + acc);
+        }
+
+        function applyPortalConfig(cfg) {
+            if (!cfg) return;
+            PORTAL_CONFIG = { ...PORTAL_CONFIG, ...cfg };
+            window.PORTAL_CONFIG = PORTAL_CONFIG;
+
+            // 1. Hotline
+            const salesPhone = PORTAL_CONFIG.hotline_sales || '0988.762.435';
+            const techPhone = PORTAL_CONFIG.hotline_tech || salesPhone;
+            const cleanSales = salesPhone.replace(/[^0-9]/g, '');
+            const cleanTech = techPhone.replace(/[^0-9]/g, '');
+
+            const topLink = document.getElementById('topbar-hotline-link');
+            const topVal = document.getElementById('topbar-hotline-val');
+            if (topLink) topLink.href = 'tel:' + cleanSales;
+            if (topVal) topVal.textContent = salesPhone;
+
+            const navLink = document.getElementById('nav-hotline-link');
+            const navVal = document.getElementById('nav-hotline-val');
+            if (navLink) navLink.href = 'tel:' + cleanSales;
+            if (navVal) navVal.textContent = salesPhone;
+
+            const fSalesLink = document.getElementById('footer-hotline-sales-link');
+            const fSalesVal = document.getElementById('footer-hotline-sales-val');
+            if (fSalesLink) fSalesLink.href = 'tel:' + cleanSales;
+            if (fSalesVal) fSalesVal.textContent = salesPhone;
+
+            const fTechLink = document.getElementById('footer-hotline-tech-link');
+            const fTechVal = document.getElementById('footer-hotline-tech-val');
+            if (fTechLink) fTechLink.href = 'tel:' + cleanTech;
+            if (fTechVal) fTechVal.textContent = techPhone;
+
+            const fWork = document.getElementById('footer-work-hours');
+            if (fWork && PORTAL_CONFIG.work_hours) {
+                fWork.innerHTML = `<i class="fas fa-clock mr-1.5"></i> Giờ làm việc: ${PORTAL_CONFIG.work_hours}`;
+            }
+
+            // 2. Doanh nghiệp & Footer
+            const fName = document.getElementById('footer-company-name');
+            if (fName && PORTAL_CONFIG.company_name) fName.textContent = PORTAL_CONFIG.company_name;
+
+            const fSub = document.getElementById('footer-company-sub');
+            if (fSub && PORTAL_CONFIG.company_desc) fSub.textContent = PORTAL_CONFIG.company_desc;
+
+            const fAddr = document.getElementById('footer-company-address');
+            if (fAddr && PORTAL_CONFIG.company_address) {
+                fAddr.innerHTML = `<i class="fas fa-map-marker-alt text-emerald-400 mr-1"></i> ${PORTAL_CONFIG.company_address}`;
+            }
+
+            const fTax = document.getElementById('footer-company-tax');
+            if (fTax && PORTAL_CONFIG.company_tax_code) {
+                let taxHtml = `<i class="fas fa-file-invoice text-amber-400 mr-1"></i> MST: ${PORTAL_CONFIG.company_tax_code}`;
+                if (PORTAL_CONFIG.company_email) {
+                    taxHtml += ` • <a href="mailto:${PORTAL_CONFIG.company_email}" class="hover:text-emerald-400">${PORTAL_CONFIG.company_email}</a>`;
+                }
+                fTax.innerHTML = taxHtml;
+            }
+
+            const fCopy = document.getElementById('footer-copyright');
+            if (fCopy && PORTAL_CONFIG.footer_copyright) {
+                fCopy.textContent = PORTAL_CONFIG.footer_copyright;
+            }
+
+            // 3. Tài khoản VietQR
+            const bName = document.getElementById('footer-bank-name');
+            const bAcc = document.getElementById('footer-bank-account');
+            const bHolder = document.getElementById('footer-bank-holder');
+            if (bName && PORTAL_CONFIG.bank_name) bName.textContent = PORTAL_CONFIG.bank_name;
+            if (bAcc && PORTAL_CONFIG.bank_account) bAcc.textContent = PORTAL_CONFIG.bank_account;
+            if (bHolder && PORTAL_CONFIG.bank_holder) bHolder.textContent = PORTAL_CONFIG.bank_holder;
+
+            const vName = document.getElementById('vietqr-bank-name');
+            const vAcc = document.getElementById('vietqr-bank-account');
+            const vHolder = document.getElementById('vietqr-bank-holder');
+            if (vName && PORTAL_CONFIG.bank_name) vName.textContent = PORTAL_CONFIG.bank_name;
+            if (vAcc && PORTAL_CONFIG.bank_account) vAcc.textContent = PORTAL_CONFIG.bank_account;
+            if (vHolder && PORTAL_CONFIG.bank_holder) vHolder.textContent = PORTAL_CONFIG.bank_holder;
+
+            // 4. Marquee announcement banner
+            const annBanner = document.getElementById('top-announcement-banner');
+            const annText = document.getElementById('top-announcement-text');
+            if (annBanner && annText) {
+                if (PORTAL_CONFIG.announcement_enabled && PORTAL_CONFIG.announcement_text) {
+                    annText.textContent = PORTAL_CONFIG.announcement_text;
+                    annBanner.classList.remove('hidden');
+                } else {
+                    annBanner.classList.add('hidden');
+                }
+            }
+
+            // 5. Social Links
+            const sZalo = document.getElementById('footer-social-zalo');
+            const sFb = document.getElementById('footer-social-fb');
+            const sYt = document.getElementById('footer-social-yt');
+            if (sZalo) {
+                if (PORTAL_CONFIG.social_zalo) {
+                    sZalo.href = PORTAL_CONFIG.social_zalo;
+                    sZalo.classList.remove('hidden');
+                } else {
+                    sZalo.classList.add('hidden');
+                }
+            }
+            if (sFb) {
+                if (PORTAL_CONFIG.social_facebook) {
+                    sFb.href = PORTAL_CONFIG.social_facebook;
+                    sFb.classList.remove('hidden');
+                } else {
+                    sFb.classList.add('hidden');
+                }
+            }
+            if (sYt) {
+                if (PORTAL_CONFIG.social_youtube) {
+                    sYt.href = PORTAL_CONFIG.social_youtube;
+                    sYt.classList.remove('hidden');
+                } else {
+                    sYt.classList.add('hidden');
+                }
+            }
+        }
+
         let googleClientId = '812216379673-s3i99t7igtt9gs2ghhr5bijm0pnuk1o8.apps.googleusercontent.com';
 
         async function initGoogleAuth() {
             try {
                 const res = await fetch('/api/portal/auth/config');
                 const cfg = await res.json();
-                if (cfg && cfg.google_client_id) {
-                    googleClientId = cfg.google_client_id;
+                if (cfg) {
+                    if (cfg.google_client_id) {
+                        googleClientId = cfg.google_client_id;
+                    }
+                    if (cfg.portal_config) {
+                        applyPortalConfig(cfg.portal_config);
+                    }
                 }
             } catch (e) {
                 console.warn('Auth config notice:', e);
@@ -1302,11 +1493,13 @@
                     </div>
                 `;
             } else {
+                const sPhone = (window.PORTAL_CONFIG && window.PORTAL_CONFIG.hotline_sales) || '0988.762.435';
+                const cPhone = sPhone.replace(/[^0-9]/g, '');
                 container.innerHTML = `
                     <div class="flex items-center gap-2">
-                        <a href="tel:0988762435" class="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 font-bold text-xs border border-amber-200 transition">
+                        <a href="tel:${cPhone}" id="nav-hotline-link" class="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 font-bold text-xs border border-amber-200 transition">
                             <i class="fas fa-phone-volume text-amber-600"></i>
-                            <span>0988.762.435</span>
+                            <span id="nav-hotline-val">${sPhone}</span>
                         </a>
                         <button type="button" onclick="openAuthModal('login')" class="px-3.5 sm:px-4 py-2 rounded-xl bg-gradient-to-r from-sungo-600 to-emerald-600 hover:from-sungo-700 hover:to-emerald-700 text-white font-bold text-xs sm:text-sm shadow-md shadow-emerald-600/20 flex items-center gap-2 transition transform active:scale-95 cursor-pointer">
                             <i class="fas fa-key text-amber-300"></i>
@@ -1458,7 +1651,7 @@
                     localStorage.setItem('sungo_portal_token', data.token);
                     localStorage.setItem('sungo_portal_customer', JSON.stringify(data.customer));
                     closeAuthModal();
-                    showToast('🎉 Chúc mừng Quý khách! Đã kích hoạt Mức Giá Sỉ Đại Lý (Cấp 2) thành công.', 'success');
+                    showToast('🎉 Chúc mừng Quý khách! Đăng ký thành công, đã kích hoạt Bảng Giá Sỉ Ưu Đãi!', 'success');
                     renderUserAuthNav();
                     await loadProducts();
                     return;
@@ -1470,7 +1663,7 @@
                 showRegisterError('Lỗi kết nối máy chủ: ' + err.message);
             } finally {
                 btn.disabled = false;
-                btn.innerHTML = '<i class="fas fa-user-plus"></i> Đăng Ký & Nhận Giá Sỉ Ngay (Cấp 2)';
+                btn.innerHTML = '<i class="fas fa-user-plus"></i> Đăng Ký & Nhận Ưu Đãi Giá Sỉ Ngay';
             }
         }
 
