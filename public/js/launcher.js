@@ -14,7 +14,7 @@
 
     // Tên ngắn hiển thị dưới icon (giống tên app trên Launchpad)
     const SHORT = {
-        'ai-assistant': 'Trợ Lý AI', 'workplace': 'Workplace',
+        'ai-assistant': 'Trợ Lý AI', 'workplace': 'Workplace', 'my-hub': 'Cá Nhân',
         'admin-dash': 'Doanh Thu', 'business-health': 'Sức Khoẻ DN', 'admin-products': 'Sản Phẩm',
         'cost-price': 'Giá Vốn', 'admin-approve': 'Duyệt Báo Giá', 'settings': 'Cài Đặt', 'admin-users': 'Tài Khoản',
         'sale-crm': 'Khách Hàng', 'portal-accounts': 'Duyệt Portal', 'portal-settings': 'Cổng Khách',
@@ -42,7 +42,7 @@
         rose: ['#fda4af', '#e11d48'], sky: ['#bae6fd', '#0284c7'], white: ['#ffffff', '#e2e8f0']
     };
     const COLOR = {
-        'ai-assistant': 'purple', 'workplace': 'green',
+        'ai-assistant': 'purple', 'workplace': 'green', 'my-hub': 'teal',
         'admin-dash': 'orange', 'business-health': 'rose', 'admin-products': 'amber', 'cost-price': 'red',
         'admin-approve': 'teal', 'settings': 'slate', 'admin-users': 'dark',
         'sale-crm': 'brown', 'portal-accounts': 'lime', 'portal-settings': 'cyan', 'sale-orders': 'blue',

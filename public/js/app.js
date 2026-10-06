@@ -242,6 +242,7 @@ const ALL_SYSTEM_GROUPS = [
         group: 'Nhân Sự & Tiền Lương', 
         roles: ['ADMIN', 'KE_TOAN', 'HR', 'SALE', 'SALES', 'TRUONG_PHONG_KD', 'SALE_LEAD', 'SALE_ADMIN'], 
         items: [ 
+            { id: 'my-hub', icon: 'fa-user-astronaut', title: 'Trang Cá Nhân Của Tôi', desc: 'Lương, hoa hồng, chấm công, phép & đơn từ của tôi' }, 
             { id: 'hr-employees', icon: 'fa-id-badge', title: 'Hồ Sơ Nhân Sự', desc: 'Hồ sơ nhân viên & hợp đồng' }, 
             { id: 'attendance-manager', icon: 'fa-fingerprint', title: 'Chấm Công & Thưởng Phạt', desc: 'Quét vân tay, đi trễ, chuyên cần' }, 
             { id: 'sales-commissions', icon: 'fa-hand-holding-usd', title: 'Hoa Hồng & Doanh Số', desc: 'Chốt hoa hồng theo kỳ lương & đẩy chi trả' }, 
@@ -710,7 +711,7 @@ function getModulePermission(moduleId, user = null) {
     if (!user) return 'NONE';
     const role = String(user.role || 'GUEST').toUpperCase().trim();
     if (['SUPER_ADMIN', 'ADMIN', 'GIAM_DOC', 'GIÁM ĐỐC', 'QUẢN TRỊ VIÊN'].includes(role)) return 'EDIT';
-    if (moduleId === 'workplace' || moduleId === 'ai-assistant') return 'EDIT';
+    if (moduleId === 'workplace' || moduleId === 'ai-assistant' || moduleId === 'my-hub') return 'EDIT'; // Trang cá nhân: nhân viên nào cũng xem được dữ liệu của chính mình
 
     const parentModuleId = SUB_MODULE_MAP[moduleId] || null;
 

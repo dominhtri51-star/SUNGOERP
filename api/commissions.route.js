@@ -189,7 +189,7 @@ router.get('/', async (req, res) => {
 // 2. Thống kê tổng quan hoa hồng & Đo lường KPI theo Ngưỡng Lợi Nhuận Gộp Tối Thiểu
 router.get('/summary', async (req, res) => {
     try {
-        const { user_role, user_empid, period } = req.query;
+        const { user_role, user_empid, period, employee_id } = req.query;
         const allowedIds = await getAllowedEmployeeIds(user_role, user_empid);
 
         let whereClause = "1=1";
@@ -204,6 +204,11 @@ router.get('/summary', async (req, res) => {
             }
             params.push(allowedIds);
             whereClause += ` AND employee_id = ANY($${params.length})`;
+        }
+
+        if (employee_id) {
+            params.push(parseInt(employee_id) || employee_id);
+            whereClause += ` AND employee_id = $${params.length}`;
         }
 
         if (period && period !== 'all') {
@@ -237,6 +242,10 @@ router.get('/summary', async (req, res) => {
         if (allowedIds !== null) {
             empParams.push(allowedIds);
             empWhere += ` AND e.id = ANY($${empParams.length})`;
+        }
+        if (employee_id) {
+            empParams.push(parseInt(employee_id) || employee_id);
+            empWhere += ` AND e.id = $${empParams.length}`;
         }
 
         let periodJoinCond = "";
@@ -293,6 +302,12 @@ router.get('/summary', async (req, res) => {
             }
         }
 
+        let mgrEmpCond = "";
+        if (employee_id) {
+            mgrParams.push(parseInt(employee_id) || employee_id);
+            mgrEmpCond = ` AND (sc.employee_id = $${mgrParams.length} OR sc.subordinate_id = $${mgrParams.length})`;
+        }
+
         const mgrSubRes = await pool.query(`
             SELECT 
                 sc.employee_id AS manager_id,
@@ -305,7 +320,7 @@ router.get('/summary', async (req, res) => {
                 COALESCE(SUM(CASE WHEN sc.paid_status = 'ELIGIBLE' THEN sc.commission_amount ELSE 0 END), 0) AS raw_eligible_mgr_comm
             FROM sales_commissions sc
             JOIN employees sub ON sc.subordinate_id = sub.id
-            WHERE sc.commission_type = 'MANAGER_OVERRIDE' AND sc.subordinate_id IS NOT NULL ${mgrPeriodCond}
+            WHERE sc.commission_type = 'MANAGER_OVERRIDE' AND sc.subordinate_id IS NOT NULL ${mgrPeriodCond} ${mgrEmpCond}
             GROUP BY sc.employee_id, sc.subordinate_id, sub.emp_code, sub.full_name, sub.min_revenue_threshold, sub.min_gross_profit_threshold
         `, mgrParams);
 
@@ -820,6 +835,192 @@ router.put('/:id/status', async (req, res) => {
         }
         res.json({ success: true, data: result.rows[0] });
     } catch (err) {
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+
+// 6.1. Điều chỉnh hoa hồng và Gán lại nhân viên thụ hưởng (khi lên lệnh sai)
+router.put('/:id/reassign', async (req, res) => {
+    try {
+        const { id } = req.params;
+        const { 
+            new_employee_id, 
+            commission_rate, 
+            commission_amount, 
+            reason, 
+            sync_source = true, 
+            sync_manager = true 
+        } = req.body;
+
+        if (!new_employee_id) {
+            return res.status(400).json({ success: false, error: 'Vui lòng chọn nhân viên thụ hưởng mới!' });
+        }
+
+        // 1. Kiểm tra bản ghi hoa hồng hiện tại
+        const curRes = await pool.query(`
+            SELECT sc.*, e.full_name AS old_emp_name, e.emp_code AS old_emp_code
+            FROM sales_commissions sc
+            LEFT JOIN employees e ON sc.employee_id = e.id
+            WHERE sc.id = $1
+        `, [id]);
+
+        if (curRes.rows.length === 0) {
+            return res.status(404).json({ success: false, error: 'Không tìm thấy bản ghi hoa hồng cần điều chỉnh!' });
+        }
+        const curComm = curRes.rows[0];
+
+        // Nếu đã chi trả (PAID), kiểm tra an toàn
+        if (curComm.paid_status === 'PAID') {
+            return res.status(400).json({ 
+                success: false, 
+                error: 'Khoản hoa hồng này đã được CHI TRẢ thực tế (PAID), không thể gán lại cho nhân viên khác!' 
+            });
+        }
+
+        // Nếu đã chốt vào bảng lương (INCLUDED_PAYROLL), kiểm tra bảng lương đã chi trả chưa
+        if (curComm.payroll_period) {
+            const checkPayroll = await pool.query(
+                "SELECT id, status FROM payrolls WHERE period_key = $1", 
+                [curComm.payroll_period]
+            );
+            if (checkPayroll.rows.length > 0 && checkPayroll.rows[0].status === 'PAID') {
+                return res.status(400).json({ 
+                    success: false, 
+                    error: `Bảng lương kỳ ${curComm.payroll_period} đã được CHI TRẢ và khóa sổ, không thể điều chỉnh!` 
+                });
+            }
+        }
+
+        // 2. Lấy thông tin nhân viên mới
+        const newEmpRes = await pool.query(`
+            SELECT id, emp_code, full_name, user_id, manager_id,
+                   COALESCE(commission_rate_wholesale, 5) AS rate_ws,
+                   COALESCE(commission_rate_boq, 10) AS rate_boq
+            FROM employees 
+            WHERE id = $1 AND status = 'ACTIVE'
+        `, [new_employee_id]);
+
+        if (newEmpRes.rows.length === 0) {
+            return res.status(400).json({ success: false, error: 'Nhân viên mới không tồn tại hoặc không còn hoạt động!' });
+        }
+        const newEmp = newEmpRes.rows[0];
+
+        // 3. Tính toán lại tỷ lệ và số tiền hoa hồng mới (nếu không truyền cụ thể)
+        const isBoq = (curComm.ref_type || '').includes('CONTRACT') || (curComm.ref_type || '').includes('BOQ');
+        const defaultRate = isBoq ? parseFloat(newEmp.rate_boq) : parseFloat(newEmp.rate_ws);
+        const finalRate = commission_rate !== undefined && commission_rate !== null && commission_rate !== '' 
+            ? parseFloat(commission_rate) 
+            : defaultRate;
+
+        let finalAmount;
+        if (commission_amount !== undefined && commission_amount !== null && commission_amount !== '') {
+            finalAmount = parseFloat(commission_amount);
+        } else {
+            const grossProfit = parseFloat(curComm.gross_profit) || 0;
+            const revAmount = parseFloat(curComm.revenue_amount) || 0;
+            const baseForComm = grossProfit > 0 ? grossProfit : revAmount;
+            finalAmount = Math.round(baseForComm * finalRate / 100);
+        }
+
+        // Chuẩn bị ghi chú kiểm toán
+        const timestampStr = new Date().toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' });
+        const auditNote = `[Điều chỉnh ${timestampStr}]: Chuyển từ ${curComm.old_emp_name || 'N/A'} (${curComm.old_emp_code || 'N/A'}) sang ${newEmp.full_name} (${newEmp.emp_code}). Lý do: ${reason || 'Lên lệnh nhầm nhân viên'}`;
+        const newNotes = curComm.notes ? `${curComm.notes}\n${auditNote}` : auditNote;
+
+        // 4. Cập nhật bản ghi sales_commissions
+        const updateRes = await pool.query(`
+            UPDATE sales_commissions
+            SET employee_id = $1,
+                commission_rate = $2,
+                commission_amount = $3,
+                notes = $4
+            WHERE id = $5
+            RETURNING *
+        `, [newEmp.id, finalRate, finalAmount, newNotes, id]);
+
+        const updatedComm = updateRes.rows[0];
+
+        // 5. Cập nhật đơn hàng hoặc báo giá gốc (nếu sync_source = true)
+        if (sync_source && curComm.ref_id) {
+            try {
+                if (curComm.ref_type && curComm.ref_type.includes('ORDER')) {
+                    await pool.query(
+                        "UPDATE orders SET employee_id = $1 WHERE id = $2 OR order_code = $3",
+                        [newEmp.id, parseInt(curComm.ref_id) || 0, curComm.ref_code]
+                    );
+                } else if (curComm.ref_type && (curComm.ref_type.includes('CONTRACT') || curComm.ref_type.includes('BOQ'))) {
+                    await pool.query(
+                        "UPDATE quotations SET emp_id = $1, sale_name = $2 WHERE id = $3 OR quotation_code = $4",
+                        [newEmp.emp_code, newEmp.full_name, parseInt(curComm.ref_id) || 0, curComm.ref_code]
+                    );
+                }
+            } catch(syncErr) {
+                console.warn('Lỗi cập nhật chứng từ gốc:', syncErr.message);
+            }
+        }
+
+        // 6. Xử lý hoa hồng Trưởng phòng Quản lý (nếu là DIRECT và có sync_manager = true)
+        if (sync_manager && curComm.commission_type === 'DIRECT' && curComm.ref_id) {
+            try {
+                const mgrCommRes = await pool.query(`
+                    SELECT * FROM sales_commissions 
+                    WHERE commission_type = 'MANAGER_OVERRIDE' AND ref_id = $1
+                `, [curComm.ref_id]);
+
+                if (mgrCommRes.rows.length > 0) {
+                    const mgrRow = mgrCommRes.rows[0];
+                    const newMgrId = newEmp.manager_id || null;
+                    if (newMgrId) {
+                        await pool.query(`
+                            UPDATE sales_commissions
+                            SET subordinate_id = $1,
+                                employee_id = $2,
+                                notes = notes || '\n' || $3
+                            WHERE id = $4
+                        `, [
+                            newEmp.id, 
+                            newMgrId, 
+                            `[Đồng bộ]: Đổi nhân viên chốt sang ${newEmp.full_name} (${newEmp.emp_code})`, 
+                            mgrRow.id
+                        ]);
+                    } else {
+                        await pool.query(`
+                            UPDATE sales_commissions
+                            SET subordinate_id = $1,
+                                notes = notes || '\n' || $2
+                            WHERE id = $3
+                        `, [
+                            newEmp.id, 
+                            `[Đồng bộ]: Đổi nhân viên chốt sang ${newEmp.full_name} (${newEmp.emp_code}) - Không thuộc đội QL`, 
+                            mgrRow.id
+                        ]);
+                    }
+                }
+            } catch(mgrErr) {
+                console.warn('Lỗi đồng bộ hoa hồng quản lý:', mgrErr.message);
+            }
+        }
+
+        // 7. Nếu hoa hồng đang nằm trong bảng lương của một kỳ, tự động tính lại bảng lương kỳ đó
+        let payrollUpdated = false;
+        if (curComm.payroll_period) {
+            try {
+                const { generatePayroll } = require('./payroll.route');
+                await generatePayroll(curComm.payroll_period);
+                payrollUpdated = true;
+            } catch(payErr) {
+                console.warn('Lỗi tính lại bảng lương sau khi điều chuyển hoa hồng:', payErr.message);
+            }
+        }
+
+        res.json({
+            success: true,
+            message: `✅ Đã điều chuyển hoa hồng sang nhân viên "${newEmp.full_name} (${newEmp.emp_code})" thành công!${payrollUpdated ? ' Bảng lương kỳ ' + curComm.payroll_period + ' đã được tự động tính lại.' : ''}`,
+            data: updatedComm
+        });
+
+    } catch(err) {
+        console.error('Lỗi điều chỉnh gán lại hoa hồng:', err.message);
         res.status(500).json({ success: false, error: err.message });
     }
 });
