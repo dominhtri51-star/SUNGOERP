@@ -15,8 +15,10 @@ const pool = require('../config/database');
 // Helper: parse time string HH:mm to minutes from midnight
 function timeToMinutes(timeStr) {
     if (!timeStr) return 0;
-    const parts = timeStr.split(':');
-    return parseInt(parts[0], 10) * 60 + parseInt(parts[1], 10);
+    const parts = String(timeStr).trim().split(':');
+    const hours = parseInt(parts[0], 10) || 0;
+    const minutes = parseInt(parts[1] || '0', 10) || 0;
+    return hours * 60 + minutes;
 }
 
 // Helper: format Date to HH:mm

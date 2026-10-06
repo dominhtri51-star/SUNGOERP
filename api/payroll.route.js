@@ -553,6 +553,92 @@ router.put('/item/:id', async (req, res) => {
     }
 });
 
+// Khôi phục phiếu lương 1 nhân viên về tính toán tự động mặc định (Xóa trạng thái đã sửa)
+router.post('/item/:id/reset', async (req, res) => {
+    const client = await pool.connect();
+    try {
+        await client.query('BEGIN');
+        const { id } = req.params;
+        const currentItemRes = await client.query("SELECT * FROM payroll_items WHERE id = $1", [id]);
+        if (currentItemRes.rows.length === 0) throw new Error('Không tìm thấy dòng phiếu lương');
+        const item = currentItemRes.rows[0];
+
+        const payrollRes = await client.query("SELECT * FROM payrolls WHERE id = $1", [item.payroll_id]);
+        const payroll = payrollRes.rows[0];
+
+        const empRes = await client.query("SELECT * FROM employees WHERE id = $1", [item.employee_id]);
+        const emp = empRes.rows[0];
+
+        const attRes = await client.query(
+            "SELECT * FROM attendance_monthly_summary WHERE period_key = $1 AND employee_id = $2",
+            [payroll.period_key, emp.id]
+        );
+        let actualDays = 26;
+        let paidLeave = 0;
+        let unpaidLeave = 0;
+        let attBonus = 0;
+        let attPenalty = 0;
+        if (attRes.rows.length > 0) {
+            const att = attRes.rows[0];
+            actualDays = parseFloat(att.total_actual_days) || 0;
+            paidLeave = parseFloat(att.total_paid_leave_days) || 0;
+            unpaidLeave = parseFloat(att.total_unpaid_leave_days) || 0;
+            attBonus = parseFloat(att.total_bonus_amount) || 0;
+            attPenalty = parseFloat(att.total_attendance_penalty) || 0;
+        }
+
+        const baseSalary = parseFloat(emp.base_salary) || 0;
+        const payableDays = Math.min(26, actualDays + paidLeave);
+        const salaryByDays = Math.round((baseSalary / 26) * payableDays);
+
+        const meal = 730000;
+        const phone = emp.position && (emp.position.includes('Kinh Doanh') || emp.position.includes('Sale')) ? 500000 : 300000;
+        const resp = emp.position && (emp.position.includes('Trưởng') || emp.position.includes('Giám Đốc')) ? 1500000 : 0;
+        const totalAllow = meal + phone + resp;
+
+        const commPaid = item.commission_paid !== null && item.commission_paid !== undefined
+            ? parseFloat(item.commission_paid)
+            : (parseFloat(item.total_commission) * 0.7);
+
+        const gross = salaryByDays + totalAllow + commPaid + attBonus;
+        const totalInsEmp = parseFloat(item.total_ins_emp) || 0;
+        const net = Math.max(0, gross - totalInsEmp - attPenalty);
+
+        await client.query(`
+            UPDATE payroll_items SET
+                actual_working_days = $1, paid_leave_days = $2, unpaid_leave_days = $3,
+                salary_by_days = $4, allowance_meal = $5, allowance_phone_gas = $6, allowance_responsibility = $7,
+                bonus_amount = $8, deduction_penalty = $9, advance_amount = 0, personal_tax = 0,
+                gross_income = $10, net_salary = $11,
+                is_manually_edited = false, last_edited_at = NULL
+            WHERE id = $12
+        `, [
+            actualDays, paidLeave, unpaidLeave,
+            salaryByDays, meal, phone, resp,
+            attBonus, attPenalty, gross, net, id
+        ]);
+
+        await client.query(`
+            UPDATE payrolls SET
+                total_gross_salary = (SELECT COALESCE(SUM(gross_income),0) FROM payroll_items WHERE payroll_id = $1),
+                total_commission = (SELECT COALESCE(SUM(total_commission),0) FROM payroll_items WHERE payroll_id = $1),
+                total_allowance = (SELECT COALESCE(SUM(allowance_meal + allowance_phone_gas + allowance_responsibility),0) FROM payroll_items WHERE payroll_id = $1),
+                total_bonus = (SELECT COALESCE(SUM(bonus_amount),0) FROM payroll_items WHERE payroll_id = $1),
+                total_advance = (SELECT COALESCE(SUM(advance_amount),0) FROM payroll_items WHERE payroll_id = $1),
+                total_net_salary = (SELECT COALESCE(SUM(net_salary),0) FROM payroll_items WHERE payroll_id = $1)
+            WHERE id = $1
+        `, [item.payroll_id]);
+
+        await client.query('COMMIT');
+        res.json({ success: true, message: 'Đã khôi phục dữ liệu theo chuẩn máy chấm công và mặc định!' });
+    } catch(err) {
+        await client.query('ROLLBACK');
+        res.status(500).json({ success: false, error: err.message });
+    } finally {
+        client.release();
+    }
+});
+
 // Duyệt Chi Bảng Lương -> Hạch toán tự động vào Sổ Quỹ và Chi Phí
 router.post('/:period/approve', async (req, res) => {
     const client = await pool.connect();

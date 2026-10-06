@@ -114,7 +114,7 @@
                     <button onclick="window.modAtt.pushToPayroll()" id="btn-wf-push" class="flex-1 px-3 py-1.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white font-black text-xs flex items-center justify-center gap-1.5 shadow-xs transition">
                         <i class="fas fa-paper-plane"></i> Đẩy Sang Bảng Lương
                     </button>
-                    <a href="#payroll-manager" class="px-3 py-1.5 rounded-xl bg-white border border-emerald-300 text-emerald-700 hover:bg-emerald-100 font-bold text-xs flex items-center gap-1" title="Mở module Bảng Lương & Chi Trả">
+                    <a id="link-wf-view-payroll" href="#payroll-manager" class="px-3 py-1.5 rounded-xl bg-white border border-emerald-300 text-emerald-700 hover:bg-emerald-100 font-bold text-xs flex items-center gap-1" title="Mở module Bảng Lương & Chi Trả">
                         <i class="fas fa-external-link-alt"></i> Xem Lương
                     </a>
                 </div>
@@ -677,6 +677,12 @@
                 <div>
                     <label class="block text-[11px] font-bold text-slate-500 uppercase mb-1">Số Ngày Công Thực Tế <span class="text-rose-500">*</span></label>
                     <input type="number" step="0.5" id="adj-m-actual-days" class="w-full border border-slate-200 rounded-xl p-2.5 text-xs font-black text-blue-700 outline-none focus:border-blue-500">
+                    <div class="flex items-center gap-1.5 mt-1.5 flex-wrap">
+                        <span class="text-[10px] text-slate-400 font-bold">Nhanh:</span>
+                        <button type="button" onclick="document.getElementById('adj-m-actual-days').value = 26" class="px-2 py-0.5 rounded-lg bg-blue-50 text-blue-700 hover:bg-blue-100 text-[10px] font-bold border border-blue-200 transition">26 chuẩn</button>
+                        <button type="button" onclick="document.getElementById('adj-m-actual-days').value = 24" class="px-2 py-0.5 rounded-lg bg-slate-100 text-slate-700 hover:bg-slate-200 text-[10px] font-bold border border-slate-200 transition">24 công</button>
+                        <button type="button" onclick="document.getElementById('adj-m-actual-days').value = 22" class="px-2 py-0.5 rounded-lg bg-slate-100 text-slate-700 hover:bg-slate-200 text-[10px] font-bold border border-slate-200 transition">22 công</button>
+                    </div>
                 </div>
                 <div>
                     <label class="block text-[11px] font-bold text-slate-500 uppercase mb-1">Giờ Làm Thêm OT (h)</label>
@@ -713,6 +719,12 @@
 
             <div>
                 <label class="block text-[11px] font-bold text-slate-500 uppercase mb-1">Lý Do / Giải Trình Hiệu Chỉnh <span class="text-rose-500">*</span></label>
+                <div class="flex items-center gap-1.5 mb-1.5 flex-wrap">
+                    <span class="text-[10px] text-slate-400 font-bold">Lý do mẫu:</span>
+                    <button type="button" onclick="document.getElementById('adj-m-notes').value = 'Bổ sung ngày công tác hiện trường theo giấy điều động'" class="px-2 py-0.5 rounded-lg bg-purple-50 text-purple-700 hover:bg-purple-100 text-[10px] font-bold border border-purple-200 transition">Công tác ngoài</button>
+                    <button type="button" onclick="document.getElementById('adj-m-notes').value = 'Hiệu chỉnh theo thỏa thuận hợp đồng thử việc / mới vào'" class="px-2 py-0.5 rounded-lg bg-purple-50 text-purple-700 hover:bg-purple-100 text-[10px] font-bold border border-purple-200 transition">Nhân viên mới</button>
+                    <button type="button" onclick="document.getElementById('adj-m-notes').value = 'Bù công quên quét vân tay cả tháng'" class="px-2 py-0.5 rounded-lg bg-purple-50 text-purple-700 hover:bg-purple-100 text-[10px] font-bold border border-purple-200 transition">Quên vân tay</button>
+                </div>
                 <textarea id="adj-m-notes" rows="2" placeholder="Ví dụ: Bổ sung 2 ngày công tác hiện trường theo giấy điều động..." class="w-full border border-slate-200 rounded-xl p-2.5 text-xs font-medium text-slate-800 outline-none focus:border-purple-500"></textarea>
             </div>
         </div>
@@ -1079,26 +1091,27 @@ window.modAtt = {
     policy: null,
     cloudMonths: [],
 
-    load: async () => {
-        const now = new Date();
-        const yyyy = now.getFullYear();
-        const mm = String(now.getMonth() + 1).padStart(2, '0');
-        const dd = String(now.getDate()).padStart(2, '0');
-        const currentPeriod = `${yyyy}-${mm}`;
+    getInitialPeriod: () => {
+        // 1. URL hash query ?period=YYYY-MM
+        const hash = window.location.hash || '';
+        const match = hash.match(/period=(\d{4}-\d{2})/);
+        if (match && match[1]) return match[1];
 
-        if (!document.getElementById('att-filter-period').value) {
+        // 2. LocalStorage sync across HR modules (attendance & payroll)
+        const saved = localStorage.getItem('sungo_hr_active_period');
+        if (saved && /^\d{4}-\d{2}$/.test(saved)) return saved;
+
+        // 3. Fallback
+        return new Date().toISOString().slice(0, 7);
+    },
+
+    load: async () => {
+        const currentPeriod = window.modAtt.getInitialPeriod();
+
+        if (document.getElementById('att-filter-period')) {
             document.getElementById('att-filter-period').value = currentPeriod;
         }
-        if (!document.getElementById('att-filter-from').value) {
-            document.getElementById('att-filter-from').value = `${currentPeriod}-01`;
-        }
-        if (!document.getElementById('att-filter-to').value) {
-            document.getElementById('att-filter-to').value = `${currentPeriod}-${dd}`;
-        }
-        const matPeriod = document.getElementById('att-matrix-period');
-        if (matPeriod && !matPeriod.value) {
-            matPeriod.value = currentPeriod;
-        }
+        window.modAtt.syncDateFiltersWithPeriod(currentPeriod);
 
         await window.modAtt.loadCloudStatus();
         await window.modAtt.loadEmployees();
@@ -1491,16 +1504,21 @@ window.modAtt = {
 
     syncDateFiltersWithPeriod: (period) => {
         if (!period) return;
+        try {
+            localStorage.setItem('sungo_hr_active_period', period);
+        } catch(e) {}
         const [yyyy, mm] = period.split('-');
         const lastDay = new Date(parseInt(yyyy, 10), parseInt(mm, 10), 0).getDate();
         const f = document.getElementById('att-filter-from');
         const t = document.getElementById('att-filter-to');
         const mp = document.getElementById('att-matrix-period');
         const fp = document.getElementById('att-filter-period');
+        const lp = document.getElementById('link-wf-view-payroll');
         if (f) f.value = `${period}-01`;
         if (t) t.value = `${period}-${String(lastDay).padStart(2, '0')}`;
         if (mp && mp.value !== period) mp.value = period;
         if (fp && fp.value !== period) fp.value = period;
+        if (lp) lp.href = `#payroll-manager?period=${period}`;
     },
 
     onPeriodFilterChange: () => {
@@ -2096,7 +2114,7 @@ window.modAtt = {
     },
 
     pushToPayroll: async () => {
-        const period = document.getElementById('att-filter-period').value || '2026-08';
+        const period = document.getElementById('att-filter-period').value || window.modAtt.getInitialPeriod();
         if (!confirm(`XÁC NHẬN BƯỚC 3: ĐẨY SANG BẢNG LƯƠNG\n\nBạn có chắc chắn muốn đẩy dữ liệu chấm công tháng ${period} sang Bảng Lương không?\n\n• Ngày công, giờ làm, tiền OT, thưởng chuyên cần & phạt kỷ luật sẽ được cập nhật chuẩn xác.\n• Toàn bộ các khoản phụ cấp, tạm ứng, hoa hồng riêng mà Kế toán đang chỉnh sửa trên Bảng Lương sẽ được BẢO TỒN NGUYÊN VẸN.`)) return;
 
         try {
@@ -2107,8 +2125,11 @@ window.modAtt = {
             });
             const data = await res.json();
             if (data.success) {
-                if (confirm(`✅ ${data.message}\n\nBạn có muốn chuyển sang màn hình "Bảng Lương & Chi Trả" để kiểm tra phiếu lương ngay bây giờ không?`)) {
-                    window.location.hash = '#payroll-manager';
+                try {
+                    localStorage.setItem('sungo_hr_active_period', period);
+                } catch(e) {}
+                if (confirm(`✅ ${data.message}\n\nBạn có muốn chuyển sang màn hình "Bảng Lương & Chi Trả" (Kỳ ${period}) để kiểm tra phiếu lương ngay bây giờ không?`)) {
+                    window.location.hash = `#payroll-manager?period=${period}`;
                 } else {
                     await window.modAtt.loadMonthly(false);
                 }

@@ -102,6 +102,30 @@
                     <h3 class="text-sm sm:text-xl font-black text-emerald-700 truncate" id="pay-stat-net">0 đ</h3>
                     <span class="text-[10px] text-emerald-600 font-bold">Chuyển khoản nhân viên</span>
                 </div>
+        </div>
+
+        <!-- BANNER CAM KẾT LƯU TRỮ VĨNH VIỄN & TIẾN ĐỘ RÀ SOÁT -->
+        <div class="bg-gradient-to-r from-emerald-50 via-teal-50 to-blue-50 border border-emerald-200 rounded-2xl p-3.5 sm:p-4 shadow-2xs flex flex-col md:flex-row items-start md:items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-emerald-600 text-white flex items-center justify-center text-lg shrink-0 shadow-xs">
+                    <i class="fas fa-shield-alt"></i>
+                </div>
+                <div>
+                    <div class="flex items-center gap-2 flex-wrap">
+                        <h4 class="text-xs sm:text-sm font-black text-emerald-950 uppercase tracking-wide">Tiến Độ Rà Soát Lương & Lưu Trữ Tự Động</h4>
+                        <span id="pay-progress-badge" class="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-emerald-200 text-emerald-900 border border-emerald-300">
+                            0 / 0 Đã Lưu Chỉnh Sửa
+                        </span>
+                    </div>
+                    <p class="text-[11px] text-slate-600 mt-0.5 leading-relaxed">
+                        🔒 Mọi khoản phụ cấp, tạm ứng, thưởng/phạt bạn chỉnh sửa đều được <b>LƯU TRỮ VĨNH VIỄN</b> vào hệ thống ngay khi bấm [Lưu Phiếu Lương]. Bạn có thể yên tâm làm việc từng phần (hôm nay làm 5 người, ngày mai tiếp tục mà <b>không bao giờ bị mất dữ liệu</b>). Nút "Tính Lại" sẽ tự động bảo vệ 100% các dòng đã lưu.
+                    </p>
+                </div>
+            </div>
+            <div class="flex items-center gap-2 w-full md:w-auto shrink-0 justify-end">
+                <span class="text-xs font-bold text-slate-700 bg-white px-3 py-1.5 rounded-xl border border-slate-200 shadow-2xs flex items-center gap-1.5">
+                    <i class="fas fa-check-circle text-emerald-600"></i> <b id="pay-edited-count" class="text-emerald-700">0</b> nhân sự đã lưu sửa tay
+                </span>
             </div>
         </div>
 
@@ -308,18 +332,35 @@
                 </div>
                 <button onclick="window.modPayroll.closeEditModal()" class="text-slate-400 hover:text-white cursor-pointer"><i class="fas fa-times"></i></button>
             </div>
-            <div class="p-5 space-y-3 max-h-[70vh] overflow-y-auto">
+            <div class="p-5 space-y-3.5 max-h-[70vh] overflow-y-auto">
                 <input type="hidden" id="edit-item-id">
+                
+                <!-- Quick Days Presets -->
+                <div class="flex items-center gap-1.5 flex-wrap">
+                    <span class="text-[10px] font-bold text-slate-400">Chọn nhanh ngày công:</span>
+                    <button type="button" onclick="document.getElementById('edit-actual-days').value=26; document.getElementById('edit-paid-leave').value=0;" class="px-2 py-0.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold text-[10px] border border-blue-200">26 chuẩn</button>
+                    <button type="button" onclick="document.getElementById('edit-actual-days').value=24;" class="px-2 py-0.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-[10px]">24 công</button>
+                    <button type="button" onclick="document.getElementById('edit-actual-days').value=22;" class="px-2 py-0.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-[10px]">22 công</button>
+                </div>
+
                 <div class="grid grid-cols-2 gap-3">
                     <div>
                         <label class="block text-[11px] font-bold text-slate-500 uppercase mb-1">Ngày công thực tế</label>
-                        <input type="number" step="0.5" id="edit-actual-days" class="w-full border border-slate-200 rounded-xl p-2 text-xs font-black text-blue-600 focus:border-blue-500 outline-none">
+                        <input type="number" step="0.5" id="edit-actual-days" class="w-full border border-slate-200 rounded-xl p-2.5 text-xs font-black text-blue-600 focus:border-blue-500 outline-none">
                     </div>
                     <div>
                         <label class="block text-[11px] font-bold text-slate-500 uppercase mb-1">Nghỉ phép có lương</label>
-                        <input type="number" step="0.5" id="edit-paid-leave" class="w-full border border-slate-200 rounded-xl p-2 text-xs font-medium focus:border-blue-500 outline-none">
+                        <input type="number" step="0.5" id="edit-paid-leave" class="w-full border border-slate-200 rounded-xl p-2.5 text-xs font-medium focus:border-blue-500 outline-none">
                     </div>
                 </div>
+
+                <!-- Quick Allowance Presets -->
+                <div class="flex items-center gap-1.5 flex-wrap pt-1">
+                    <span class="text-[10px] font-bold text-slate-400">Phụ cấp mẫu:</span>
+                    <button type="button" onclick="document.getElementById('edit-meal').value=730000; document.getElementById('edit-phone').value=300000;" class="px-2 py-0.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-bold text-[10px] border border-emerald-200">730k cơm + 300k xăng</button>
+                    <button type="button" onclick="document.getElementById('edit-meal').value=730000; document.getElementById('edit-phone').value=500000;" class="px-2 py-0.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-bold text-[10px] border border-emerald-200">Sale (730k + 500k)</button>
+                </div>
+
                 <div class="grid grid-cols-3 gap-2">
                     <div>
                         <label class="block text-[10px] font-bold text-slate-500 uppercase mb-1">PC Ăn Trưa</label>
@@ -355,9 +396,16 @@
                     </div>
                 </div>
             </div>
-            <div class="bg-slate-50 p-4 border-t border-slate-200 flex justify-end items-center gap-2">
-                <button onclick="window.modPayroll.closeEditModal()" class="px-4 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-600 cursor-pointer">Hủy</button>
-                <button onclick="window.modPayroll.saveItem()" class="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black uppercase cursor-pointer">Lưu Cập Nhật</button>
+            <div class="bg-slate-50 p-4 border-t border-slate-200 flex items-center justify-between gap-2">
+                <button type="button" onclick="window.modPayroll.resetCurrentItem()" id="btn-modal-reset-item" class="px-3 py-2 rounded-xl bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100 text-xs font-bold cursor-pointer flex items-center gap-1.5" style="display: none;">
+                    <i class="fas fa-undo"></i> Khôi Phục Chuẩn Máy
+                </button>
+                <div class="flex items-center gap-2 ml-auto">
+                    <button onclick="window.modPayroll.closeEditModal()" class="px-4 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-600 cursor-pointer hover:bg-slate-100">Hủy</button>
+                    <button onclick="window.modPayroll.saveItem()" class="px-5 py-2 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white text-xs font-black uppercase cursor-pointer shadow-xs flex items-center gap-1.5">
+                        <i class="fas fa-save"></i> Lưu Phiếu Lương
+                    </button>
+                </div>
             </div>
         </div>
     </div>
@@ -457,8 +505,30 @@ window.modPayroll = {
     yearEndData: null,
 
     init: () => {
-        document.getElementById('payroll-period-picker').value = window.modPayroll.currentPeriod;
-        document.getElementById('yearend-picker').value = window.modPayroll.currentYear;
+        // 1. Đồng bộ kỳ từ URL hash (?period=YYYY-MM) hoặc localStorage hoặc tháng hiện tại
+        let defaultPeriod = null;
+        try {
+            const hash = window.location.hash || '';
+            if (hash.includes('?')) {
+                const searchParams = new URLSearchParams(hash.split('?')[1]);
+                if (searchParams.get('period')) defaultPeriod = searchParams.get('period');
+            }
+        } catch(e){}
+
+        if (!defaultPeriod) {
+            defaultPeriod = localStorage.getItem('sungo_hr_active_period');
+        }
+        if (!defaultPeriod) {
+            defaultPeriod = new Date().toISOString().slice(0, 7);
+        }
+
+        window.modPayroll.currentPeriod = defaultPeriod;
+        localStorage.setItem('sungo_hr_active_period', defaultPeriod);
+
+        const periodPicker = document.getElementById('payroll-period-picker');
+        if (periodPicker) periodPicker.value = defaultPeriod;
+        const yearendPicker = document.getElementById('yearend-picker');
+        if (yearendPicker) yearendPicker.value = window.modPayroll.currentYear;
 
         // Listeners
         const gpInput = document.getElementById('target-modal-gp');
@@ -498,8 +568,12 @@ window.modPayroll = {
     // TAB 1: BẢNG LƯƠNG HÀNG THÁNG
     // ==========================================
     changePeriod: () => {
-        window.modPayroll.currentPeriod = document.getElementById('payroll-period-picker').value;
-        window.modPayroll.load();
+        const p = document.getElementById('payroll-period-picker').value;
+        if (p) {
+            window.modPayroll.currentPeriod = p;
+            localStorage.setItem('sungo_hr_active_period', p);
+            window.modPayroll.load();
+        }
     },
 
     load: async () => {
@@ -547,6 +621,11 @@ window.modPayroll = {
                 document.getElementById('pay-stat-net').innerText = '0 đ';
                 document.getElementById('pay-status-badge').innerText = 'CHƯA KHỞI TẠO';
 
+                const progressBadge = document.getElementById('pay-progress-badge');
+                if (progressBadge) progressBadge.innerText = '0 / 0 Đã Lưu';
+                const countBadge = document.getElementById('pay-edited-count');
+                if (countBadge) countBadge.innerText = '0';
+
                 tbody.innerHTML = `
                     <tr>
                         <td colspan="14" class="p-12 text-center">
@@ -579,6 +658,21 @@ window.modPayroll = {
             return;
         }
 
+        // Cập nhật tiến độ lưu trữ
+        const editedItems = window.modPayroll.items.filter(it => it.is_manually_edited);
+        const editedCount = editedItems.length;
+        const totalCount = window.modPayroll.items.length;
+        const pct = totalCount > 0 ? Math.round((editedCount / totalCount) * 100) : 0;
+
+        const progressBadge = document.getElementById('pay-progress-badge');
+        if (progressBadge) {
+            progressBadge.innerText = `${editedCount} / ${totalCount} Đã Lưu Chỉnh Sửa (${pct}%)`;
+        }
+        const editedCountEl = document.getElementById('pay-edited-count');
+        if (editedCountEl) {
+            editedCountEl.innerText = editedCount;
+        }
+
         if (tbody) {
             tbody.innerHTML = window.modPayroll.items.map(item => {
                 const allowances = (parseFloat(item.allowance_meal) || 0) + (parseFloat(item.allowance_phone_gas) || 0) + (parseFloat(item.allowance_responsibility) || 0);
@@ -588,15 +682,24 @@ window.modPayroll = {
                 const commPaid = parseFloat(item.commission_paid) || 0;
                 const commRetained = parseFloat(item.commission_retained) || 0;
                 const cumRetained = parseFloat(item.cumulative_retained_bonus) || 0;
+                const isEdited = !!item.is_manually_edited;
+
+                const editStatusBadge = isEdited
+                    ? `<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9.5px] font-black bg-emerald-100 text-emerald-800 border border-emerald-300 ml-1 shadow-2xs" title="Đã lưu chỉnh sửa riêng bởi Kế toán (Bảo vệ 100%, không bị tính đè)"><i class="fas fa-check-circle text-emerald-600"></i> ĐÃ LƯU</span>`
+                    : `<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] font-medium bg-slate-100 text-slate-400 ml-1">Chuẩn máy</span>`;
 
                 return `
-                    <tr class="hover:bg-emerald-50/30 transition border-b border-slate-100">
+                    <tr class="hover:bg-emerald-50/30 transition border-b border-slate-100 ${isEdited ? 'bg-emerald-50/20' : ''}">
                         <td class="p-3 pl-4 font-black text-amber-600 font-mono">${item.emp_code}</td>
                         <td class="p-3">
-                            <div class="font-bold text-slate-800">${item.full_name}</div>
+                            <div class="font-bold text-slate-800 flex items-center flex-wrap gap-1">
+                                <span>${item.full_name}</span>
+                                ${editStatusBadge}
+                            </div>
                             <div class="text-[10px] text-slate-400">${item.position || 'Nhân viên'}</div>
+                            ${isEdited && item.last_edited_at ? `<span class="text-[9px] text-emerald-700 font-medium block mt-0.5"><i class="fas fa-save mr-0.5"></i>Lưu: ${new Date(item.last_edited_at).toLocaleTimeString('vi-VN', {hour:'2-digit', minute:'2-digit'})} ${new Date(item.last_edited_at).toLocaleDateString('vi-VN')}</span>` : ''}
                         </td>
-                        <td class="p-3 text-center font-bold text-blue-600">${item.actual_working_days}/26</td>
+                        <td class="p-3 text-center font-black text-blue-700">${item.actual_working_days}/26</td>
                         <td class="p-3 text-right font-medium text-slate-600">${(parseFloat(item.base_salary) || 0).toLocaleString('vi-VN')} đ</td>
                         <td class="p-3 text-right font-bold text-slate-800">${(parseFloat(item.salary_by_days) || 0).toLocaleString('vi-VN')} đ</td>
                         <td class="p-3 text-right text-slate-600">${allowances.toLocaleString('vi-VN')} đ</td>
@@ -623,12 +726,19 @@ window.modPayroll = {
                         <td class="p-3 text-right font-black text-emerald-700 text-sm bg-emerald-50/40">${(parseFloat(item.net_salary) || 0).toLocaleString('vi-VN')} đ</td>
                         <td class="p-3 text-right font-medium text-slate-400">${(parseFloat(item.total_ins_comp) || 0).toLocaleString('vi-VN')} đ</td>
                         <td class="p-3 text-center pr-4">
-                            <button onclick="window.modPayroll.openEditModal(${item.id})" class="text-blue-600 hover:text-blue-800 font-bold text-xs p-1 rounded hover:bg-blue-50 mr-1 cursor-pointer" title="Sửa công / thưởng">
-                                <i class="fas fa-edit"></i>
-                            </button>
-                            <button onclick="window.modPayroll.viewPayslip(${item.id})" class="text-emerald-600 hover:text-emerald-800 font-bold text-xs p-1 rounded hover:bg-emerald-50 cursor-pointer" title="Xem phiếu lương">
-                                <i class="fas fa-receipt"></i>
-                            </button>
+                            <div class="flex items-center justify-center gap-1">
+                                <button onclick="window.modPayroll.openEditModal(${item.id})" class="px-2 py-1 bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold text-xs rounded-lg border border-blue-200 transition cursor-pointer" title="Chỉnh sửa chi tiết phiếu lương">
+                                    <i class="fas fa-edit"></i> Sửa
+                                </button>
+                                <button onclick="window.modPayroll.viewPayslip(${item.id})" class="px-2 py-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-bold text-xs rounded-lg border border-emerald-200 transition cursor-pointer" title="Xem phiếu lương cá nhân">
+                                    <i class="fas fa-receipt"></i>
+                                </button>
+                                ${isEdited ? `
+                                    <button onclick="window.modPayroll.resetItem(${item.id}, '${item.full_name}')" class="p-1 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg text-xs transition cursor-pointer" title="Khôi phục lại chuẩn tính toán của máy chấm công">
+                                        <i class="fas fa-undo"></i>
+                                    </button>
+                                ` : ''}
+                            </div>
                         </td>
                     </tr>
                 `;
@@ -640,16 +750,17 @@ window.modPayroll = {
                 const commPaid = parseFloat(item.commission_paid) || 0;
                 const commRetained = parseFloat(item.commission_retained) || 0;
                 const cumRetained = parseFloat(item.cumulative_retained_bonus) || 0;
-                const whComm = parseFloat(item.warehouse_commission) || 0;
+                const isEdited = !!item.is_manually_edited;
 
                 return `
-                <div class="bg-white p-3.5 rounded-2xl border border-slate-200 shadow-2xs space-y-2.5">
+                <div class="bg-white p-3.5 rounded-2xl border ${isEdited ? 'border-emerald-200 ring-1 ring-emerald-200/50' : 'border-slate-200'} shadow-2xs space-y-2.5">
                     <div class="flex items-center justify-between gap-2">
                         <div class="flex items-center gap-1.5 min-w-0">
                             <span class="px-2 py-0.5 rounded bg-amber-50 text-amber-700 font-black font-mono text-[10px] border border-amber-200">
                                 ${item.emp_code}
                             </span>
                             <h4 class="font-black text-slate-900 text-xs sm:text-sm truncate">${item.full_name}</h4>
+                            ${isEdited ? '<span class="px-1.5 py-0.5 rounded text-[9px] font-black bg-emerald-100 text-emerald-800">ĐÃ LƯU</span>' : ''}
                         </div>
                         <span class="text-blue-600 font-bold text-xs shrink-0">
                             ${item.actual_working_days}/26 công
@@ -695,6 +806,11 @@ window.modPayroll = {
                             <button type="button" onclick="window.modPayroll.viewPayslip(${item.id})" class="px-2.5 py-1 bg-emerald-50 text-emerald-700 rounded-lg text-xs font-bold transition border border-emerald-200 cursor-pointer">
                                 <i class="fas fa-receipt"></i> Phiếu
                             </button>
+                            ${isEdited ? `
+                                <button type="button" onclick="window.modPayroll.resetItem(${item.id}, '${item.full_name}')" class="px-2 py-1 text-slate-400 hover:text-rose-600 rounded-lg text-xs font-bold">
+                                    <i class="fas fa-undo"></i>
+                                </button>
+                            ` : ''}
                         </div>
                     </div>
                 </div>`;
@@ -704,6 +820,14 @@ window.modPayroll = {
 
     generatePayroll: async () => {
         const period = window.modPayroll.currentPeriod;
+        const editedCount = (window.modPayroll.items || []).filter(it => it.is_manually_edited).length;
+
+        const confirmMsg = editedCount > 0
+            ? `BẠN ĐANG TÍNH LẠI BẢNG LƯƠNG THÁNG ${period}?\n\n• Hệ thống sẽ tự động cập nhật ngày công và giờ OT mới từ máy chấm công.\n• 🔒 BẢO VỆ 100%: Dữ liệu ${editedCount} nhân sự bạn ĐÃ TỰ TAY SỬA TRƯỚC ĐÓ sẽ được GIỮ NGUYÊN VẸN các khoản phụ cấp, tạm ứng và thưởng riêng!\n\nBạn có muốn tiếp tục?`
+            : `Hệ thống sẽ tự động tính toán ngày công, lương theo công, hoa hồng và trích quỹ thưởng Tết tháng ${period}.\n\nBạn có muốn thực hiện?`;
+
+        if (!confirm(confirmMsg)) return;
+
         try {
             const res = await fetch('/api/payroll/generate', {
                 method: 'POST',
@@ -712,7 +836,7 @@ window.modPayroll = {
             });
             const data = await res.json();
             if (data.success) {
-                alert(data.message);
+                alert(`✅ ${data.message}\n(Đã bảo vệ an toàn các nhân sự đã lưu chỉnh sửa)`);
                 window.modPayroll.load();
             } else {
                 alert('Lỗi: ' + data.error);
@@ -722,21 +846,50 @@ window.modPayroll = {
         }
     },
 
+    resetItem: async (id, name = 'nhân sự này') => {
+        if (!confirm(`Bạn có chắc muốn KHÔI PHỤC lương của ${name} về chuẩn tính toán của máy chấm công và phụ cấp mặc định không?`)) return;
+        try {
+            const res = await fetch(`/api/payroll/item/${id}/reset`, { method: 'POST' });
+            const data = await res.json();
+            if (data.success) {
+                alert(data.message);
+                window.modPayroll.load();
+            } else {
+                alert('Lỗi: ' + data.error);
+            }
+        } catch(e) {
+            alert('Lỗi kết nối: ' + e.message);
+        }
+    },
+
+    resetCurrentItem: async () => {
+        const id = document.getElementById('edit-item-id').value;
+        if (!id) return;
+        window.modPayroll.closeEditModal();
+        await window.modPayroll.resetItem(id);
+    },
+
     openEditModal: (id) => {
         const item = window.modPayroll.items.find(i => i.id === id);
         if (!item) return;
 
+        window.modPayroll.editingItem = item;
         document.getElementById('edit-item-id').value = item.id;
         document.getElementById('payslip-modal-title').innerText = `Chỉnh sửa lương: ${item.full_name} (${item.emp_code})`;
-        document.getElementById('edit-actual-days').value = item.actual_working_days || 26;
+        document.getElementById('edit-actual-days').value = item.actual_working_days !== null && item.actual_working_days !== undefined ? item.actual_working_days : 26;
         document.getElementById('edit-paid-leave').value = item.paid_leave_days || 0;
-        document.getElementById('edit-meal').value = item.allowance_meal || 0;
-        document.getElementById('edit-phone').value = item.allowance_phone_gas || 0;
+        document.getElementById('edit-meal').value = item.allowance_meal !== null && item.allowance_meal !== undefined ? item.allowance_meal : 730000;
+        document.getElementById('edit-phone').value = item.allowance_phone_gas !== null && item.allowance_phone_gas !== undefined ? item.allowance_phone_gas : 300000;
         document.getElementById('edit-resp').value = item.allowance_responsibility || 0;
         document.getElementById('edit-bonus').value = item.bonus_amount || 0;
         document.getElementById('edit-advance').value = item.advance_amount || 0;
         document.getElementById('edit-penalty').value = item.deduction_penalty || 0;
         document.getElementById('edit-tax').value = item.personal_tax || 0;
+
+        const btnReset = document.getElementById('btn-modal-reset-item');
+        if (btnReset) {
+            btnReset.style.display = item.is_manually_edited ? 'inline-flex' : 'none';
+        }
 
         const m = document.getElementById('payslip-edit-modal');
         m.classList.remove('hidden');
@@ -772,7 +925,7 @@ window.modPayroll = {
             const data = await res.json();
             if (data.success) {
                 window.modPayroll.closeEditModal();
-                window.modPayroll.load();
+                await window.modPayroll.load();
             } else {
                 alert('Lỗi: ' + data.error);
             }

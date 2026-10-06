@@ -199,8 +199,10 @@ class YunAttService {
             
             const timeToMinutes = (tStr) => {
                 if (!tStr) return 0;
-                const parts = tStr.split(':');
-                return parseInt(parts[0], 10) * 60 + parseInt(parts[1], 10);
+                const parts = String(tStr).trim().split(':');
+                const hours = parseInt(parts[0], 10) || 0;
+                const minutes = parseInt(parts[1] || '0', 10) || 0;
+                return hours * 60 + minutes;
             };
 
             const startTimeMins = timeToMinutes(policy.work_start_time || '08:30');
