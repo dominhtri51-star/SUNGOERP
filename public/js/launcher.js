@@ -4,7 +4,10 @@
  * - Hiện ngay sau khi đăng nhập (dashboard.html không có #module) và khi bấm "Ứng Dụng".
  * - Chỉ hiện các phân hệ mà tài khoản được phép (dùng chung getMenuForRole với sidebar).
  * - Bấm icon → mở phân hệ. Địa chỉ #home để nút Back của trình duyệt / điện thoại quay về đây.
- * - Không đổi phân quyền, không gọi API mới.
+ * - Nhân viên tự sắp xếp: giữ lâu 1 icon (hoặc bấm nút Sắp xếp) → icon rung → kéo thả đổi chỗ,
+ *   bấm "–" để ẩn app ít dùng → Xong. Lưu theo từng nhân viên: máy này (localStorage) + server
+ *   (/api/ui-prefs/launcher) để điện thoại và máy tính dùng chung một thứ tự.
+ * - Không đổi phân quyền: ẩn / sắp xếp chỉ là giao diện, app không có quyền thì vẫn không hiện.
  */
 (function () {
     'use strict';
@@ -23,7 +26,7 @@
         'project-contractors': 'Chỉ Định Thầu', 'contractor-teams': 'Nhà Thầu', 'marketplace': 'Sàn Đấu Thầu',
         'hr-employees': 'Nhân Sự', 'attendance-manager': 'Chấm Công', 'debt-kpi': 'KPI Thu Nợ', 'payroll-manager': 'Bảng Lương',
         'finance-loans': 'Khoản Vay', 'finance-capital': 'Nguồn Vốn',
-        'accounting-vault': 'Két Hồ Sơ', 'accounting-cashbook': 'Sổ Quỹ', 'debt-book': 'Sổ Nợ',
+        'accounting-vault': 'Két Hồ Sơ', 'accounting-cashbook': 'Sổ Chi', 'debt-book': 'Sổ Nợ',
         'accounting-cash': 'Phải Thu 131', 'accounting-payments': 'Phải Trả 331', 'contract-billing': 'Hợp Đồng',
         'accounting-vat': 'Hoá Đơn VAT', 'accounting-tax': 'Báo Cáo Thuế',
         'contractor-portal': 'Nghiệm Thu', 'contractor-my-profile': 'Năng Lực'
@@ -51,7 +54,7 @@
         'project-contractors': 'indigo', 'contractor-teams': 'purple', 'marketplace': 'red',
         'hr-employees': 'cyan', 'attendance-manager': 'indigo', 'debt-kpi': 'amber', 'payroll-manager': 'green',
         'finance-loans': 'blue', 'finance-capital': 'purple',
-        'accounting-vault': 'dark', 'accounting-cashbook': 'green', 'debt-book': 'orange', 'accounting-cash': 'teal',
+        'accounting-vault': 'dark', 'accounting-cashbook': 'rose', 'debt-book': 'orange', 'accounting-cash': 'teal',
         'accounting-payments': 'rose', 'contract-billing': 'indigo', 'accounting-vat': 'sky', 'accounting-tax': 'lime',
         'contractor-portal': 'teal', 'contractor-my-profile': 'brown'
     };
@@ -126,12 +129,14 @@
 #sungo-launcher .sl-head{text-align:center;padding:6px 16px 4px}
 #sungo-launcher .sl-head h2{font-size:20px;font-weight:800;text-shadow:0 1px 3px rgba(0,0,0,.35)}
 #sungo-launcher .sl-head p{font-size:12px;opacity:.75;margin-top:2px}
-#sungo-launcher .sl-search{max-width:340px;margin:12px auto 4px;position:relative;padding:0 16px}
+#sungo-launcher .sl-search{max-width:390px;margin:12px auto 4px;padding:0 16px;display:flex;gap:8px;align-items:center}
+#sungo-launcher .sl-search-box{position:relative;flex:1;min-width:0}
 #sungo-launcher .sl-search input{width:100%;height:36px;border-radius:10px;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.14);
   color:#fff;padding:0 12px 0 34px;font-size:14px;outline:none;-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
 #sungo-launcher .sl-search input::placeholder{color:rgba(255,255,255,.65)}
 #sungo-launcher .sl-search input:focus{border-color:rgba(255,255,255,.45);background:rgba(255,255,255,.2)}
-#sungo-launcher .sl-search i{position:absolute;left:28px;top:11px;font-size:13px;opacity:.7}
+#sungo-launcher .sl-search-box i{position:absolute;left:12px;top:11px;font-size:13px;opacity:.7}
+#sungo-launcher .sl-edit-btn{width:36px;height:36px;border-radius:10px;flex-shrink:0}
 #sungo-launcher .sl-scroll{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:18px 12px calc(96px + env(safe-area-inset-bottom,0px))}
 #sungo-launcher .sl-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:22px 6px;max-width:1100px;margin:0 auto}
 @media(min-width:480px){#sungo-launcher .sl-grid{grid-template-columns:repeat(5,minmax(0,1fr))}}
@@ -167,6 +172,38 @@
   cursor:pointer;display:flex;align-items:center;gap:10px}
 #sungo-launcher .sl-menu button:hover{background:rgba(255,255,255,.08)}
 #sungo-launcher .sl-menu button.sl-danger{color:#fca5a5}
+/* ---- chế độ sắp xếp ---- */
+#sungo-launcher .sl-editbar{display:none;max-width:560px;margin:12px auto 4px;padding:0 16px;align-items:center;gap:8px}
+#sungo-launcher.is-editing .sl-editbar{display:flex}
+#sungo-launcher.is-editing .sl-search{display:none}
+#sungo-launcher .sl-editbar .sl-hint{flex:1;min-width:0;font-size:12px;font-weight:600;opacity:.9;line-height:1.3}
+#sungo-launcher .sl-pill{height:34px;padding:0 14px;border-radius:17px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.14);
+  color:#fff;font-size:13px;font-weight:700;cursor:pointer;white-space:nowrap}
+#sungo-launcher .sl-pill:hover{background:rgba(255,255,255,.24)}
+#sungo-launcher .sl-pill.is-primary{background:#f59e0b;border-color:#f59e0b;color:#0f172a}
+#sungo-launcher .sl-pill.is-primary:hover{background:#fbbf24}
+#sungo-launcher .sl-app{-webkit-touch-callout:none}
+#sungo-launcher.is-editing .sl-app{touch-action:none;cursor:grab}
+#sungo-launcher.is-editing .sl-app:hover .sl-ico{transform:none}
+#sungo-launcher.is-editing .sl-grid .sl-ico{animation:sl-jiggle .28s ease-in-out infinite alternate}
+#sungo-launcher.is-editing .sl-grid .sl-app:nth-child(2n) .sl-ico{animation-delay:-.14s;animation-duration:.32s}
+#sungo-launcher.is-editing .sl-grid .sl-app:nth-child(3n) .sl-ico{animation-delay:-.07s}
+@keyframes sl-jiggle{from{transform:rotate(-1.6deg)}to{transform:rotate(1.6deg)}}
+@media (prefers-reduced-motion:reduce){#sungo-launcher.is-editing .sl-grid .sl-ico{animation:none}}
+#sungo-launcher .sl-x{position:absolute;top:-7px;left:-7px;z-index:3;width:24px;height:24px;border-radius:50%;background:rgba(30,41,59,.92);
+  border:1.5px solid rgba(255,255,255,.75);color:#fff;font-size:15px;font-weight:900;line-height:1;display:none;align-items:center;justify-content:center;
+  box-shadow:0 2px 6px rgba(0,0,0,.4);cursor:pointer}
+#sungo-launcher .sl-x.is-add{background:#16a34a}
+#sungo-launcher.is-editing .sl-x{display:flex}
+#sungo-launcher .sl-app.sl-placeholder{opacity:.25}
+#sungo-launcher .sl-ghost{position:fixed;z-index:10;pointer-events:none;margin:0;transform:scale(1.12);transition:transform .12s ease;
+  filter:drop-shadow(0 14px 22px rgba(0,0,0,.45))}
+#sungo-launcher .sl-ghost .sl-ico{animation:none!important}
+#sungo-launcher .sl-ghost .sl-x{display:none!important}
+#sungo-launcher .sl-tray{max-width:1100px;margin:30px auto 0;padding:14px 10px 6px;border-top:1px dashed rgba(255,255,255,.3);display:none}
+#sungo-launcher.is-editing .sl-tray.has-items{display:block}
+#sungo-launcher .sl-tray h3{font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.06em;opacity:.8;margin:0 0 14px 4px}
+#sungo-launcher .sl-tray .sl-grid .sl-ico{animation:none;filter:grayscale(.55) brightness(.9)}
 body.sungo-launcher-open{overflow:hidden}
 body.sungo-launcher-open #btn-notif-mobile,body.sungo-launcher-open #sungo-ai-fab{display:none!important}
 `;
@@ -193,6 +230,7 @@ body.sungo-launcher-open #btn-notif-mobile,body.sungo-launcher-open #sungo-ai-fa
                 <div class="sl-avatar" id="sl-avatar" title="Tài khoản" role="button" tabindex="0" aria-label="Tài khoản">AD</div>
                 <div class="sl-menu" id="sl-menu">
                     <div class="sl-who"><b id="sl-menu-name"></b><span id="sl-menu-role"></span></div>
+                    <button type="button" data-act="arrange"><i class="fas fa-up-down-left-right"></i> Sắp xếp ứng dụng</button>
                     <button type="button" data-act="avatar"><i class="fas fa-camera"></i> Đổi ảnh đại diện</button>
                     <button type="button" data-act="menu"><i class="fas fa-list"></i> Xem menu dạng danh sách</button>
                     <button type="button" data-act="reload"><i class="fas fa-rotate"></i> Tải lại ứng dụng</button>
@@ -204,10 +242,24 @@ body.sungo-launcher-open #btn-notif-mobile,body.sungo-launcher-open #sungo-ai-fa
                 <p id="sl-date"></p>
             </div>
             <div class="sl-search">
-                <i class="fas fa-magnifying-glass"></i>
-                <input type="search" id="sl-q" placeholder="Tìm kiếm ứng dụng" autocomplete="off" aria-label="Tìm kiếm ứng dụng">
+                <div class="sl-search-box">
+                    <i class="fas fa-magnifying-glass"></i>
+                    <input type="search" id="sl-q" placeholder="Tìm kiếm ứng dụng" autocomplete="off" aria-label="Tìm kiếm ứng dụng">
+                </div>
+                <button type="button" class="sl-btn sl-edit-btn" id="sl-edit-btn" title="Sắp xếp ứng dụng" aria-label="Sắp xếp ứng dụng"><i class="fas fa-up-down-left-right"></i></button>
             </div>
-            <div class="sl-scroll"><div class="sl-grid" id="sl-grid" role="list"></div></div>`;
+            <div class="sl-editbar">
+                <span class="sl-hint">Kéo thả để đổi chỗ · Bấm <b>–</b> để ẩn</span>
+                <button type="button" class="sl-pill" id="sl-reset">Mặc định</button>
+                <button type="button" class="sl-pill is-primary" id="sl-done">Xong</button>
+            </div>
+            <div class="sl-scroll" id="sl-scroll">
+                <div class="sl-grid" id="sl-grid" role="list"></div>
+                <div class="sl-tray" id="sl-tray">
+                    <h3>Ứng dụng đã ẩn · bấm + để hiện lại</h3>
+                    <div class="sl-grid" id="sl-tray-grid" role="list"></div>
+                </div>
+            </div>`;
         document.body.appendChild(root);
 
         root.querySelector('#sl-q').addEventListener('input', () => renderGrid());
@@ -218,9 +270,28 @@ body.sungo-launcher-open #btn-notif-mobile,body.sungo-launcher-open #sungo-ai-fa
             }
         });
         root.querySelector('#sl-grid').addEventListener('click', e => {
+            if (suppressClick) { suppressClick = false; e.preventDefault(); return; }
+            const x = e.target.closest('.sl-x');
             const btn = e.target.closest('.sl-app');
-            if (btn) openApp(btn.dataset.id, btn.dataset.title);
+            if (!btn) return;
+            if (editing) { if (x) hideApp(btn.dataset.id); return; }
+            openApp(btn.dataset.id, btn.dataset.title);
         });
+        root.querySelector('#sl-tray-grid').addEventListener('click', e => {
+            const btn = e.target.closest('.sl-app');
+            if (btn && editing) unhideApp(btn.dataset.id);
+        });
+        root.querySelector('#sl-edit-btn').addEventListener('click', () => enterEdit());
+        root.querySelector('#sl-done').addEventListener('click', () => exitEdit());
+        root.querySelector('#sl-reset').addEventListener('click', () => {
+            commitLayout({ order: [], hidden: [] });
+            renderGrid();
+            if (window.showToast) window.showToast('Đã đưa các icon về thứ tự mặc định', 'success');
+        });
+        const g = root.querySelector('#sl-grid');
+        g.addEventListener('pointerdown', onPointerDown);
+        g.addEventListener('keydown', onGridKey);
+        g.addEventListener('contextmenu', e => { if (e.target.closest('.sl-app') && (editing || pressTimer)) e.preventDefault(); });
         root.querySelector('#sl-btn-ai').addEventListener('click', () => window.SungoAI && window.SungoAI.toggle(true));
         root.querySelector('#sl-btn-bell').addEventListener('click', () => window.modNotifications && window.modNotifications.togglePanel(true));
         const av = root.querySelector('#sl-avatar');
@@ -233,6 +304,7 @@ body.sungo-launcher-open #btn-notif-mobile,body.sungo-launcher-open #sungo-ai-fa
             if (!b) return;
             menu.classList.remove('is-open');
             const act = b.dataset.act;
+            if (act === 'arrange') enterEdit();
             if (act === 'avatar') window.openChangeAvatarModal && window.openChangeAvatarModal();
             if (act === 'reload') window.location.reload();
             if (act === 'logout') window.logout && window.logout();
@@ -260,26 +332,46 @@ body.sungo-launcher-open #btn-notif-mobile,body.sungo-launcher-open #sungo-ai-fa
         syncBadges();
     }
 
+    function appHtml(a, i, opts = {}) {
+        const [c1, c2] = colorOf(a.id, i);
+        const light = COLOR[a.id] === 'white' || COLOR[a.id] === 'yellow';
+        const wp = window.__wpUnreadCount || 0;
+        const badge = !opts.tray && a.id === 'workplace' && wp > 0 ? `<span class="sl-badge" id="sl-badge-workplace">${wp > 99 ? '99+' : wp}</span>` : '';
+        const x = opts.tray
+            ? `<span class="sl-x is-add" aria-hidden="true">+</span>`
+            : `<span class="sl-x" role="button" aria-label="Ẩn ${esc(a.label)}" title="Ẩn khỏi màn hình">–</span>`;
+        return `<button type="button" class="sl-app" role="listitem" data-id="${esc(a.id)}" data-title="${esc(a.title)}" title="${esc(a.title)}${a.desc ? ' — ' + esc(a.desc) : ''}">
+            <span class="sl-ico${light ? ' is-light' : ''}" style="background:linear-gradient(180deg,${c1},${c2})">${x}${badge}<i class="fas ${esc(a.icon)}"></i></span>
+            <span class="sl-label">${esc(a.label)}</span>
+        </button>`;
+    }
+
     function renderGrid() {
         const grid = document.getElementById('sl-grid');
         if (!grid) return;
-        const q = fold(document.getElementById('sl-q').value.trim());
-        let apps = allowedApps();
-        if (q) apps = apps.filter(a => fold(a.label + ' ' + a.title + ' ' + a.desc + ' ' + a.group).includes(q));
+        const qEl = document.getElementById('sl-q');
+        const q = editing ? '' : fold(qEl.value.trim());
+        const all = orderedApps(allowedApps());
+        const hidden = hiddenSet();
+        const tray = document.getElementById('sl-tray');
+        const trayGrid = document.getElementById('sl-tray-grid');
+        const colorIdx = new Map(allowedApps().map((a, i) => [a.id, i])); // màu cố định theo vị trí mặc định
+
+        let apps;
+        if (q) apps = all.filter(a => fold(a.label + ' ' + a.title + ' ' + a.desc + ' ' + a.group).includes(q)); // tìm cả app đã ẩn
+        else apps = all.filter(a => !hidden.has(a.id));
+
         if (!apps.length) {
-            grid.innerHTML = `<div class="sl-empty" style="grid-column:1/-1">${q ? 'Không tìm thấy ứng dụng phù hợp' : 'Tài khoản chưa được cấp quyền phân hệ nào'}</div>`;
-            return;
+            const msg = q ? 'Không tìm thấy ứng dụng phù hợp'
+                : (all.length ? 'Bạn đã ẩn tất cả ứng dụng — bấm nút Sắp xếp để hiện lại' : 'Tài khoản chưa được cấp quyền phân hệ nào');
+            grid.innerHTML = `<div class="sl-empty" style="grid-column:1/-1">${msg}</div>`;
+        } else {
+            grid.innerHTML = apps.map(a => appHtml(a, colorIdx.get(a.id) || 0)).join('');
         }
-        const wp = window.__wpUnreadCount || 0;
-        grid.innerHTML = apps.map((a, i) => {
-            const [c1, c2] = colorOf(a.id, i);
-            const light = COLOR[a.id] === 'white' || COLOR[a.id] === 'yellow';
-            const badge = a.id === 'workplace' && wp > 0 ? `<span class="sl-badge" id="sl-badge-workplace">${wp > 99 ? '99+' : wp}</span>` : '';
-            return `<button type="button" class="sl-app" role="listitem" data-id="${esc(a.id)}" data-title="${esc(a.title)}" title="${esc(a.title)}${a.desc ? ' — ' + esc(a.desc) : ''}">
-                <span class="sl-ico${light ? ' is-light' : ''}" style="background:linear-gradient(180deg,${c1},${c2})">${badge}<i class="fas ${esc(a.icon)}"></i></span>
-                <span class="sl-label">${esc(a.label)}</span>
-            </button>`;
-        }).join('');
+
+        const hiddenApps = all.filter(a => hidden.has(a.id));
+        trayGrid.innerHTML = hiddenApps.map(a => appHtml(a, colorIdx.get(a.id) || 0, { tray: true })).join('');
+        tray.classList.toggle('has-items', hiddenApps.length > 0);
     }
 
     function syncBadges() {
@@ -292,11 +384,294 @@ body.sungo-launcher-open #btn-notif-mobile,body.sungo-launcher-open #sungo-ai-fa
         }
     }
 
+    // ------------------------------------------------------------------ thứ tự & ẩn (theo nhân viên)
+    let layout = null;          // { order: [id...], hidden: [id...], updatedAt }
+    let editing = false;
+    let drag = null;            // trạng thái kéo thả
+    let pending = null;         // đã nhấn, chưa kéo đủ xa
+    let pressTimer = null;      // giữ lâu để vào chế độ sắp xếp
+    let suppressClick = false;
+    let serverSynced = false;
+    let pushTimer = null;
+
+    const layoutKey = () => 'sungo_launcher_layout_' + ((currentUser() || {}).id || 'guest');
+    function loadLocal() {
+        try { return JSON.parse(localStorage.getItem(layoutKey()) || 'null'); } catch (e) { return null; }
+    }
+    function saveLocal(l) {
+        try { localStorage.setItem(layoutKey(), JSON.stringify(l)); } catch (e) { /* bộ nhớ trình duyệt bị chặn */ }
+    }
+    function pushServer(l) {
+        clearTimeout(pushTimer);
+        pushTimer = setTimeout(() => {
+            fetch('/api/ui-prefs/launcher', {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ layout: l })
+            }).catch(() => {});
+        }, 600);
+    }
+    async function syncFromServer() {
+        if (serverSynced) return;
+        serverSynced = true;
+        try {
+            const r = await fetch('/api/ui-prefs/launcher');
+            const d = await r.json();
+            if (!d || !d.success) return;
+            const srv = d.layout;
+            const loc = layout || loadLocal();
+            if (srv && (!loc || (srv.updatedAt || 0) > (loc.updatedAt || 0))) {
+                layout = srv;
+                saveLocal(srv);
+                if (isOpen && !drag) renderGrid();
+            } else if (loc && (!srv || (loc.updatedAt || 0) > (srv.updatedAt || 0))) {
+                pushServer(loc);
+            }
+        } catch (e) { serverSynced = false; }
+    }
+    function commitLayout(l) {
+        layout = { order: l.order || [], hidden: l.hidden || [], updatedAt: Date.now() };
+        saveLocal(layout);
+        pushServer(layout);
+    }
+    function hiddenSet() { return new Set((layout && layout.hidden) || []); }
+    function orderedApps(apps) {
+        const order = (layout && layout.order) || [];
+        const pos = new Map(order.map((id, i) => [id, i]));
+        const def = new Map(apps.map((a, i) => [a.id, i]));
+        return apps.slice().sort((a, b) => {
+            const pa = pos.has(a.id) ? pos.get(a.id) : null;
+            const pb = pos.has(b.id) ? pos.get(b.id) : null;
+            if (pa !== null && pb !== null) return pa - pb;
+            if (pa !== null) return -1;   // app đã xếp đứng trước
+            if (pb !== null) return 1;    // app mới được cấp quyền thêm vào cuối
+            return def.get(a.id) - def.get(b.id);
+        });
+    }
+    function currentOrderFromDom() {
+        const grid = document.getElementById('sl-grid');
+        const visible = [...grid.querySelectorAll('.sl-app')].map(n => n.dataset.id);
+        const hidden = hiddenSet();
+        const rest = orderedApps(allowedApps()).map(a => a.id).filter(id => hidden.has(id) && !visible.includes(id));
+        return visible.concat(rest);
+    }
+    function hideApp(id) {
+        const hidden = hiddenSet();
+        hidden.add(id);
+        commitLayout({ order: currentOrderFromDom(), hidden: [...hidden] });
+        renderGrid();
+    }
+    function unhideApp(id) {
+        const hidden = hiddenSet();
+        hidden.delete(id);
+        const order = currentOrderFromDom().filter(x => x !== id);
+        order.push(id); // hiện lại ở cuối
+        commitLayout({ order, hidden: [...hidden] });
+        renderGrid();
+    }
+
+    function enterEdit() {
+        const root = ensureRoot();
+        if (!isOpen) show();
+        editing = true;
+        const q = document.getElementById('sl-q');
+        if (q) q.value = '';
+        document.getElementById('sl-menu')?.classList.remove('is-open');
+        root.classList.add('is-editing');
+        renderGrid();
+    }
+    function exitEdit() {
+        const root = document.getElementById('sungo-launcher');
+        cancelDrag();
+        editing = false;
+        if (root) root.classList.remove('is-editing');
+        renderGrid();
+    }
+
+    // ---- kéo thả bằng Pointer Events (chuột + cảm ứng) ----
+    function onPointerDown(e) {
+        const app = e.target.closest('.sl-app');
+        if (!app || (e.pointerType === 'mouse' && e.button !== 0)) return;
+        if (e.target.closest('.sl-x')) return;
+        const pt = { x: e.clientX, y: e.clientY };
+
+        if (!editing) {
+            // Giữ lâu 0,5 giây (không di chuyển) → vào chế độ sắp xếp
+            clearTimeout(pressTimer);
+            const startPt = pt;
+            const onMove = ev => { if (Math.hypot(ev.clientX - startPt.x, ev.clientY - startPt.y) > 8) clear(); };
+            const clear = () => {
+                clearTimeout(pressTimer); pressTimer = null;
+                document.removeEventListener('pointermove', onMove);
+                document.removeEventListener('pointerup', clear);
+                document.removeEventListener('pointercancel', clear);
+            };
+            document.addEventListener('pointermove', onMove);
+            document.addEventListener('pointerup', clear);
+            document.addEventListener('pointercancel', clear);
+            pressTimer = setTimeout(() => {
+                clear();
+                suppressClick = true;
+                if (navigator.vibrate) { try { navigator.vibrate(12); } catch (_) {} }
+                enterEdit();
+                setTimeout(() => { suppressClick = false; }, 700);
+            }, 500);
+            return;
+        }
+
+        e.preventDefault();
+        pending = { el: app, start: pt, id: e.pointerId };
+        document.addEventListener('pointermove', onPointerMove, { passive: false });
+        document.addEventListener('pointerup', onPointerUp);
+        document.addEventListener('pointercancel', onPointerUp);
+    }
+
+    function onPointerMove(e) {
+        if (pending && !drag) {
+            if (Math.hypot(e.clientX - pending.start.x, e.clientY - pending.start.y) < 6) return;
+            beginDrag(pending.el, pending.start);
+            pending = null;
+        }
+        if (!drag) return;
+        e.preventDefault();
+        drag.x = e.clientX; drag.y = e.clientY;
+        drag.ghost.style.left = (drag.x - drag.dx) + 'px';
+        drag.ghost.style.top = (drag.y - drag.dy) + 'px';
+        reorderAt(drag.x, drag.y);
+    }
+
+    function beginDrag(el, pt) {
+        const r = el.getBoundingClientRect();
+        const ghost = el.cloneNode(true);
+        ghost.classList.add('sl-ghost');
+        ghost.style.width = r.width + 'px';
+        ghost.style.height = r.height + 'px';
+        ghost.style.left = r.left + 'px';
+        ghost.style.top = r.top + 'px';
+        document.getElementById('sungo-launcher').appendChild(ghost);
+        el.classList.add('sl-placeholder');
+        drag = { el, ghost, dx: pt.x - r.left, dy: pt.y - r.top, x: pt.x, y: pt.y, raf: 0, moved: false };
+        const loop = () => { if (!drag) return; autoScroll(); drag.raf = requestAnimationFrame(loop); };
+        drag.raf = requestAnimationFrame(loop);
+    }
+
+    function autoScroll() {
+        const sc = document.getElementById('sl-scroll');
+        const r = sc.getBoundingClientRect();
+        const edge = 70;
+        if (drag.y < r.top + edge) sc.scrollTop -= Math.ceil((r.top + edge - drag.y) / 6);
+        else if (drag.y > r.bottom - edge) sc.scrollTop += Math.ceil((drag.y - (r.bottom - edge)) / 6);
+        else return;
+        reorderAt(drag.x, drag.y);
+    }
+
+    function flip(mutate) {
+        const grid = document.getElementById('sl-grid');
+        const items = [...grid.querySelectorAll('.sl-app')];
+        const first = new Map(items.map(n => [n, n.getBoundingClientRect()]));
+        mutate();
+        items.forEach(n => {
+            const a = first.get(n), b = n.getBoundingClientRect();
+            const dx = a.left - b.left, dy = a.top - b.top;
+            if (!dx && !dy) return;
+            n.style.transition = 'none';
+            n.style.translate = `${dx}px ${dy}px`;
+            requestAnimationFrame(() => {
+                n.style.transition = 'translate .2s ease';
+                n.style.translate = '0px 0px';
+            });
+        });
+    }
+
+    function reorderAt(x, y) {
+        const grid = document.getElementById('sl-grid');
+        const ph = drag.el;
+        drag.ghost.style.visibility = 'hidden';
+        const under = document.elementFromPoint(x, y);
+        drag.ghost.style.visibility = '';
+        const target = under && under.closest('#sl-grid .sl-app');
+        // Bỏ qua icon đang trượt về chỗ mới (tránh giật qua lại)
+        if (target && target.getAnimations && target.getAnimations().length) return;
+        if (performance.now() < (drag.lockUntil || 0)) return;
+        if (target && target !== ph) {
+            const items = [...grid.querySelectorAll('.sl-app')];
+            const from = items.indexOf(ph), to = items.indexOf(target);
+            flip(() => grid.insertBefore(ph, from < to ? target.nextSibling : target));
+            drag.moved = true;
+            drag.lockUntil = performance.now() + 120;
+            return;
+        }
+        // Kéo ra sau icon cuối cùng → đưa về cuối
+        const items = [...grid.querySelectorAll('.sl-app')];
+        const last = items[items.length - 1];
+        if (last && last !== ph) {
+            const lr = last.getBoundingClientRect();
+            if (y > lr.bottom || (y > lr.top && x > lr.right)) {
+                flip(() => grid.appendChild(ph));
+                drag.moved = true;
+            }
+        }
+    }
+
+    function onPointerUp() {
+        document.removeEventListener('pointermove', onPointerMove);
+        document.removeEventListener('pointerup', onPointerUp);
+        document.removeEventListener('pointercancel', onPointerUp);
+        pending = null;
+        if (!drag) return;
+        const d = drag;
+        drag = null;
+        cancelAnimationFrame(d.raf);
+        const r = d.el.getBoundingClientRect();
+        d.ghost.style.transition = 'left .15s ease, top .15s ease, transform .15s ease';
+        d.ghost.style.left = r.left + 'px';
+        d.ghost.style.top = r.top + 'px';
+        d.ghost.style.transform = 'scale(1)';
+        setTimeout(() => { d.ghost.remove(); d.el.classList.remove('sl-placeholder'); }, 150);
+        suppressClick = true;
+        setTimeout(() => { suppressClick = false; }, 50);
+        if (d.moved) commitLayout({ order: currentOrderFromDom(), hidden: [...hiddenSet()] });
+    }
+
+    function cancelDrag() {
+        if (drag) {
+            cancelAnimationFrame(drag.raf);
+            drag.ghost.remove();
+            drag.el.classList.remove('sl-placeholder');
+            drag = null;
+        }
+        pending = null;
+        document.removeEventListener('pointermove', onPointerMove);
+        document.removeEventListener('pointerup', onPointerUp);
+        document.removeEventListener('pointercancel', onPointerUp);
+    }
+
+    // Bàn phím trong chế độ sắp xếp: mũi tên trái/phải di chuyển icon đang chọn, Delete để ẩn
+    function onGridKey(e) {
+        if (!editing) return;
+        const app = e.target.closest('.sl-app');
+        if (!app) return;
+        const grid = document.getElementById('sl-grid');
+        const items = [...grid.querySelectorAll('.sl-app')];
+        const i = items.indexOf(app);
+        let j = null;
+        if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') j = i - 1;
+        if (e.key === 'ArrowRight' || e.key === 'ArrowDown') j = i + 1;
+        if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); hideApp(app.dataset.id); return; }
+        if (j === null || j < 0 || j >= items.length) return;
+        e.preventDefault();
+        flip(() => grid.insertBefore(app, j > i ? items[j].nextSibling : items[j]));
+        app.focus();
+        commitLayout({ order: currentOrderFromDom(), hidden: [...hiddenSet()] });
+    }
+
     // ------------------------------------------------------------------ mở / đóng
     let isOpen = false;
 
     function show(opts = {}) {
         const root = ensureRoot();
+        if (!layout) layout = loadLocal();
+        syncFromServer();
         renderHeader();
         renderGrid();
         root.classList.remove('is-closing');
@@ -316,6 +691,7 @@ body.sungo-launcher-open #btn-notif-mobile,body.sungo-launcher-open #sungo-ai-fa
     function hide() {
         const root = document.getElementById('sungo-launcher');
         if (!root || !isOpen) return;
+        if (editing) exitEdit();
         isOpen = false;
         document.body.classList.remove('sungo-launcher-open');
         root.classList.add('is-closing');
@@ -340,6 +716,7 @@ body.sungo-launcher-open #btn-notif-mobile,body.sungo-launcher-open #sungo-ai-fa
 
     // Esc: quay lại phân hệ đang mở (nếu có)
     document.addEventListener('keydown', e => {
+        if (e.key === 'Escape' && isOpen && editing) { if (!drag) exitEdit(); return; }
         if (e.key === 'Escape' && isOpen && window.__currentModuleId) {
             const menu = document.getElementById('sl-menu');
             if (menu && menu.classList.contains('is-open')) { menu.classList.remove('is-open'); return; }
@@ -352,7 +729,7 @@ body.sungo-launcher-open #btn-notif-mobile,body.sungo-launcher-open #sungo-ai-fa
     if (typeof origWp === 'function') {
         window.updateWorkplaceBottomBadge = function (n) {
             origWp.apply(this, arguments);
-            if (isOpen) renderGrid();
+            if (isOpen && !drag) renderGrid();
         };
     }
     setInterval(() => { if (isOpen) syncBadges(); }, 3000);
@@ -360,6 +737,8 @@ body.sungo-launcher-open #btn-notif-mobile,body.sungo-launcher-open #sungo-ai-fa
     window.SungoLauncher = {
         show, hide, toggle: () => (isOpen ? hide() : show()),
         isOpen: () => isOpen,
-        refresh: () => { if (isOpen) { renderHeader(); renderGrid(); } }
+        refresh: () => { if (isOpen) { renderHeader(); renderGrid(); } },
+        arrange: () => enterEdit(),
+        isEditing: () => editing
     };
 })();
