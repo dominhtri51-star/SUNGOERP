@@ -1,6 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const pool = require('../config/database');
+const expenseClassifier = require('../services/expenseClassifier.service');
 
 const initTable = async () => {
     try {
@@ -352,10 +353,18 @@ router.delete('/cash/:id', async (req, res) => {
 // ==========================================
 router.get('/expenses-book', async (req, res) => {
     try {
-        const { category, tax_status, source_fund, cost_type, search, date_from, date_to, limit } = req.query;
-        let query = "SELECT * FROM cash_transactions WHERE type = 'CHI'";
+        const { category, tax_status, source_fund, cost_type, search, date_from, date_to, limit, group } = req.query;
+        // Nhóm của từng phiếu chi (OPEX / trả NCC / lương / vay / rút vốn / hoàn cọc / chuyển quỹ) – dùng chung với Báo Cáo Doanh Thu
+        const feat = await expenseClassifier.detectFeatures(pool);
+        const groupSql = expenseClassifier.cashGroupSql(feat, 'cash_transactions');
+        let query = `SELECT *, ${groupSql} AS expense_group FROM cash_transactions WHERE type = 'CHI'`;
         const params = [];
         const conditions = [];
+
+        if (group && group !== 'ALL' && /^[A-Z_]{2,20}$/.test(group)) {
+            params.push(group);
+            conditions.push(`${groupSql} = $${params.length}`);
+        }
 
         if (category && category !== 'ALL') {
             params.push(category);
@@ -420,12 +429,27 @@ router.get('/expenses-book', async (req, res) => {
                 COALESCE(SUM(CASE WHEN (payment_method = 'Tiền Mặt' OR source_fund = 'TIEN_MAT_QUY') THEN amount ELSE 0 END), 0) as cash_expenses,
                 COALESCE(SUM(CASE WHEN (payment_method != 'Tiền Mặt' AND source_fund != 'TIEN_MAT_QUY') THEN amount ELSE 0 END), 0) as bank_expenses,
                 COALESCE(SUM(CASE WHEN tax_status IN ('CO_HOA_DON', 'BANG_KE_01', 'KHOAN_VIEC_08') THEN amount ELSE 0 END), 0) as tax_valid,
-                COALESCE(SUM(CASE WHEN tax_status = 'KHONG_HOA_DON' OR tax_status IS NULL THEN amount ELSE 0 END), 0) as tax_b4,
-                COALESCE(SUM(CASE WHEN COALESCE(cost_type, '') = 'COGS' OR category ILIKE '%giá vốn%' OR category ILIKE '%nhà cung cấp%' OR category ILIKE '%vật tư%' OR category ILIKE '%trả khách hàng%' OR category ILIKE '%hoàn cọc%' THEN amount ELSE 0 END), 0) as cogs,
-                COALESCE(SUM(CASE WHEN NOT (COALESCE(cost_type, '') = 'COGS' OR category ILIKE '%giá vốn%' OR category ILIKE '%nhà cung cấp%' OR category ILIKE '%vật tư%' OR category ILIKE '%trả khách hàng%' OR category ILIKE '%hoàn cọc%') THEN amount ELSE 0 END), 0) as opex
+                COALESCE(SUM(CASE WHEN tax_status = 'KHONG_HOA_DON' OR tax_status IS NULL THEN amount ELSE 0 END), 0) as tax_b4
             FROM cash_transactions
             WHERE ${dateWhere}
         `, dateParams);
+
+        // Tổng theo nhóm (OPEX thật sự vs trả NCC, lương, vay, rút vốn, hoàn cọc...)
+        const grpRes = await pool.query(`
+            SELECT ${groupSql} AS grp, COALESCE(SUM(amount), 0) AS total, COUNT(*) AS cnt
+            FROM cash_transactions
+            WHERE ${dateWhere}
+            GROUP BY 1
+        `, dateParams);
+        const groups = {};
+        grpRes.rows.forEach(r => {
+            groups[r.grp] = {
+                total: parseFloat(r.total) || 0,
+                count: parseInt(r.cnt, 10) || 0,
+                label: expenseClassifier.GROUP_LABELS[r.grp] || r.grp,
+                reason: expenseClassifier.GROUP_REASONS[r.grp] || ''
+            };
+        });
 
         // Thống kê phân bổ theo danh mục chi phí (để tính toán và phân bổ chi phí)
         const catRes = await pool.query(`
@@ -452,8 +476,9 @@ router.get('/expenses-book', async (req, res) => {
             summary: {
                 total_expenses: totalExp,
                 count: parseInt(sumRes.rows[0]?.count_expenses || 0),
-                opex: parseFloat(sumRes.rows[0]?.opex || 0),
-                cogs: parseFloat(sumRes.rows[0]?.cogs || 0),
+                opex: groups.OPEX ? groups.OPEX.total : 0,
+                cogs: groups.SUPPLIER ? groups.SUPPLIER.total : 0,
+                groups,
                 tax_valid: parseFloat(sumRes.rows[0]?.tax_valid || 0),
                 tax_b4: parseFloat(sumRes.rows[0]?.tax_b4 || 0),
                 cash_expenses: parseFloat(sumRes.rows[0]?.cash_expenses || 0),

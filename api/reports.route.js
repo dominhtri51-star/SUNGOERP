@@ -1,6 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const pool = require('../config/database');
+const classifier = require('../services/expenseClassifier.service');
 
 // Helper định dạng timeline theo chu kỳ
 function formatTimelineData(period, rows, startDate = null, endDate = null, expenseRows = []) {
@@ -308,49 +309,48 @@ router.get('/quick', async (req, res) => {
             }
         } catch(e) { console.log("Lỗi truy vấn kho:", e.message); }
 
-        // 3. TỔNG HỢP CHI PHÍ HOẠT ĐỘNG (OPEX: SỔ QUỸ CHI + EXPENSES HÓA ĐƠN)
+        // 3. TỔNG HỢP CHI PHÍ HOẠT ĐỘNG (OPEX)
+        // Bản cũ cộng MỌI phiếu CHI trong Sổ Quỹ + bảng expenses → tính cả tiền trả nhà cung cấp, trả nợ gốc,
+        // rút vốn, hoàn cọc khách và cộng trùng lương / lãi vay / hoá đơn. Nay phân loại từng khoản
+        // (services/expenseClassifier.service.js) và chỉ cộng nhóm OPEX; các nhóm còn lại trả về để đối soát.
         let operatingExpenses = 0;
         let operatingExpensesCount = 0;
         let expenseCategories = [];
+        let excludedOutflows = [];
+        let cashOutTotal = 0;
+        let outflowsSql = null;
 
         try {
-            const cashChiRes = await pool.query(`
-                SELECT 
-                    COALESCE(SUM(amount), 0) AS total_chi,
-                    COUNT(*) AS chi_count
-                FROM cash_transactions
-                WHERE type = 'CHI' AND ${cashDateFilter}
-            `);
-            const expRes = await pool.query(`
-                SELECT 
-                    COALESCE(SUM(total_amount), 0) AS total_exp,
-                    COUNT(*) AS exp_count
-                FROM expenses
-                WHERE ${expDateFilter}
-                  AND NOT EXISTS (
-                      SELECT 1 FROM cash_transactions ct 
-                      WHERE ct.type = 'CHI' AND (ct.notes LIKE '%' || expenses.description || '%' OR expenses.description LIKE '%' || ct.code || '%')
-                  )
-            `);
+            const feat = await classifier.detectFeatures(pool);
+            outflowsSql = classifier.allOutflowsSql(feat, cashDateFilter, expDateFilter);
 
-            const cashChiTotal = parseFloat(cashChiRes.rows[0]?.total_chi) || 0;
-            const cashChiCount = parseInt(cashChiRes.rows[0]?.chi_count) || 0;
-            const expTotal = parseFloat(expRes.rows[0]?.total_exp) || 0;
-            const expCount = parseInt(expRes.rows[0]?.exp_count) || 0;
-
-            operatingExpenses = cashChiTotal + expTotal;
-            operatingExpensesCount = cashChiCount + expCount;
+            const grpRes = await pool.query(`
+                SELECT grp, src, COALESCE(SUM(amount), 0) AS total, COUNT(*) AS cnt
+                FROM (${outflowsSql}) x
+                GROUP BY grp, src
+            `);
+            const byGroup = {};
+            grpRes.rows.forEach(r => {
+                const t = parseFloat(r.total) || 0, c = parseInt(r.cnt, 10) || 0;
+                if (r.src === 'CASH') cashOutTotal += t;
+                if (!byGroup[r.grp]) byGroup[r.grp] = { total: 0, count: 0 };
+                byGroup[r.grp].total += t;
+                byGroup[r.grp].count += c;
+            });
+            operatingExpenses = (byGroup.OPEX && byGroup.OPEX.total) || 0;
+            operatingExpensesCount = (byGroup.OPEX && byGroup.OPEX.count) || 0;
+            excludedOutflows = Object.keys(byGroup).filter(g => g !== 'OPEX').map(g => ({
+                group: g,
+                label: classifier.GROUP_LABELS[g] || g,
+                reason: classifier.GROUP_REASONS[g] || '',
+                total: byGroup[g].total,
+                count: byGroup[g].count
+            })).sort((x, y) => y.total - x.total);
 
             const catRes = await pool.query(`
-                SELECT category, COALESCE(SUM(amount), 0) AS total, COUNT(*) AS count FROM (
-                    SELECT category, amount FROM cash_transactions WHERE type = 'CHI' AND ${cashDateFilter}
-                    UNION ALL
-                    SELECT category, total_amount as amount FROM expenses WHERE ${expDateFilter}
-                      AND NOT EXISTS (
-                          SELECT 1 FROM cash_transactions ct 
-                          WHERE ct.type = 'CHI' AND (ct.notes LIKE '%' || expenses.description || '%' OR expenses.description LIKE '%' || ct.code || '%')
-                      )
-                ) all_exp
+                SELECT category, COALESCE(SUM(amount), 0) AS total, COUNT(*) AS count
+                FROM (${outflowsSql}) x
+                WHERE grp = 'OPEX'
                 GROUP BY category
                 ORDER BY total DESC
             `);
@@ -548,6 +548,22 @@ router.get('/quick', async (req, res) => {
             `;
         }
 
+        // Chi phí hoạt động trên biểu đồ: dùng CHUNG bộ phân loại với thẻ OPEX (bản cũ cộng mọi phiếu chi)
+        if (outflowsSql) {
+            let timeKey;
+            if (period === 'year') timeKey = `EXTRACT(MONTH FROM ts)::int::text`;
+            else if (period === 'month' || period === 'last_month' || period === 'week') timeKey = `TO_CHAR(ts, 'YYYY-MM-DD')`;
+            else if (period === 'custom') timeKey = diffDays <= 1 ? `TO_CHAR(ts, 'HH24:00')` : (diffDays <= 31 ? `TO_CHAR(ts, 'YYYY-MM-DD')` : `TO_CHAR(ts, 'YYYY-MM')`);
+            else timeKey = `TO_CHAR(ts, 'HH24:00')`;
+            timelineExpenseQuery = `
+                SELECT ${timeKey} AS time_key, COALESCE(SUM(amount), 0) AS expenses
+                FROM (${outflowsSql}) x
+                WHERE grp = 'OPEX'
+                GROUP BY 1
+                ORDER BY 1
+            `;
+        }
+
         let timeline = { labels: [], revenue: [], profit: [], expenses: [], netProfit: [] };
         try {
             const timelineRes = await pool.query(timelineQuery);
@@ -651,6 +667,8 @@ router.get('/quick', async (req, res) => {
                 operatingExpenses,
                 operatingExpensesCount,
                 expenseCategories,
+                excludedOutflows,
+                cashOutTotal,
                 netProfit,
                 grossMarginPct,
                 netMarginPct,

@@ -307,8 +307,8 @@ router.post('/', async (req, res) => {
         if (isAutoApprove && pool && typeof pool.query === 'function') {
             try {
                 await pool.query(`
-                    INSERT INTO cash_transactions (code, type, target_name, amount, payment_method, notes)
-                    VALUES ($1, 'CHI', $2, $3, $4, $5)
+                    INSERT INTO cash_transactions (code, type, target_name, amount, payment_method, notes, category, cost_type)
+                    VALUES ($1, 'CHI', $2, $3, $4, $5, 'Thanh toán Nhà Cung Cấp / Vật tư', 'SUPPLIER')
                 `, [newPayment.payment_code, newPayment.supplier_name, newPayment.amount, newPayment.payment_method, newPayment.note || 'Thanh toán NCC ' + newPayment.supplier_name]);
             } catch (sqlErr) {
                 console.error("Lỗi đồng bộ Sổ Quỹ:", sqlErr.message);
@@ -352,8 +352,8 @@ router.put('/:id/status', async (req, res) => {
                     const checkExist = await pool.query("SELECT id FROM cash_transactions WHERE code = $1", [p.payment_code]);
                     if (checkExist.rows.length === 0) {
                         await pool.query(`
-                            INSERT INTO cash_transactions (code, type, target_name, amount, payment_method, notes)
-                            VALUES ($1, 'CHI', $2, $3, $4, $5)
+                            INSERT INTO cash_transactions (code, type, target_name, amount, payment_method, notes, category, cost_type)
+                            VALUES ($1, 'CHI', $2, $3, $4, $5, 'Thanh toán Nhà Cung Cấp / Vật tư', 'SUPPLIER')
                         `, [p.payment_code, p.supplier_name, p.amount, p.payment_method || 'Chuyển Khoản', p.note || 'Thanh toán tiền hàng NCC ' + p.supplier_name]);
                     }
                 } catch (sqlErr) {

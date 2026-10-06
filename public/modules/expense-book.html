@@ -1,4 +1,111 @@
-<div class="min-h-full flex flex-col space-y-4 font-sans pb-12">
+<div id="exp-root" class="min-h-full flex flex-col space-y-4 font-sans pb-12">
+<!-- =====================================================================
+     GIAO DIỆN ĐIỆN THOẠI (< 768px) – thẻ tổng quan, lọc nhanh, danh sách theo ngày, nút + nhập nhanh
+     Máy tính vẫn dùng bảng như cũ.
+     ===================================================================== -->
+<style>
+    @media (max-width: 767px) {
+        #exp-root > :not(#exp-mobile) { display: none !important; }
+        #exp-root { padding-bottom: 0 !important; }
+        /* Form đầy đủ (sửa phiếu) thành bottom sheet toàn màn hình */
+        #exp-modal { padding: 0 !important; align-items: flex-end !important; }
+        #exp-modal > div { max-width: 100% !important; width: 100% !important; max-height: 94vh !important; border-radius: 22px 22px 0 0 !important; }
+    }
+    #exp-mobile { --em-ink:#0f172a; --em-rose:#e11d48; --em-line:#eef2f7; }
+    #exp-mobile .em-chips { display:flex; gap:8px; overflow-x:auto; scrollbar-width:none; padding:2px 2px 4px; -webkit-overflow-scrolling:touch; }
+    #exp-mobile .em-chips::-webkit-scrollbar { display:none; }
+    #exp-mobile .em-chip { flex-shrink:0; height:34px; padding:0 14px; border-radius:999px; border:1px solid #e2e8f0; background:#fff; color:#475569; font-size:13px; font-weight:700; white-space:nowrap; display:inline-flex; align-items:center; gap:6px; }
+    #exp-mobile .em-chip.is-on { background:#0f172a; border-color:#0f172a; color:#fff; }
+    #exp-mobile .em-chip .em-n { font-size:11px; opacity:.7; font-weight:800; }
+    #exp-mobile .em-hero { border-radius:22px; padding:18px; color:#fff; background: radial-gradient(120% 140% at 100% 0%, #fb7185 0%, #e11d48 45%, #9f1239 100%); box-shadow:0 14px 30px -14px rgba(225,29,72,.6); }
+    #exp-mobile .em-hero-stats { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-top:14px; }
+    #exp-mobile .em-hero-stats button { text-align:left; background:rgba(255,255,255,.14); border:1px solid rgba(255,255,255,.18); border-radius:14px; padding:8px 10px; color:#fff; }
+    #exp-mobile .em-hero-stats button.is-on { background:#fff; color:#9f1239; }
+    #exp-mobile .em-day { position:sticky; top:0; z-index:2; display:flex; justify-content:space-between; align-items:center; padding:10px 4px 6px; font-size:12px; font-weight:800; color:#64748b; background:linear-gradient(#f8fafc 70%, rgba(248,250,252,0)); }
+    #exp-mobile .em-card { display:flex; align-items:center; gap:12px; width:100%; text-align:left; background:#fff; border:1px solid var(--em-line); border-radius:18px; padding:12px; margin-bottom:8px; box-shadow:0 1px 2px rgba(15,23,42,.04); }
+    #exp-mobile .em-card:active { transform:scale(.985); background:#fafafa; }
+    #exp-mobile .em-ic { width:42px; height:42px; border-radius:14px; display:flex; align-items:center; justify-content:center; font-size:17px; flex-shrink:0; }
+    #exp-mobile .em-tag { font-size:10.5px; font-weight:800; padding:2px 7px; border-radius:999px; white-space:nowrap; }
+    #exp-mobile .em-fab { position:fixed; right:16px; bottom:calc(84px + env(safe-area-inset-bottom,0px)); z-index:45; width:58px; height:58px; border-radius:20px; border:0; color:#fff; font-size:22px;
+        background:linear-gradient(135deg,#fb7185,#e11d48); box-shadow:0 14px 28px -10px rgba(225,29,72,.75); display:flex; align-items:center; justify-content:center; }
+    #exp-mobile .em-fab:active { transform:scale(.94); }
+    /* Bottom sheet nhập nhanh */
+    #exp-qa { position:fixed; inset:0; z-index:9998; display:none; }
+    #exp-qa.is-open { display:block; }
+    #exp-qa .qa-bg { position:absolute; inset:0; background:rgba(15,23,42,.55); -webkit-backdrop-filter:blur(3px); backdrop-filter:blur(3px); animation:qa-fade .2s ease; }
+    #exp-qa .qa-sheet { position:absolute; left:0; right:0; bottom:0; max-height:94vh; overflow-y:auto; background:#fff; border-radius:24px 24px 0 0; padding:10px 16px calc(16px + env(safe-area-inset-bottom,0px)); animation:qa-up .25s cubic-bezier(.2,.8,.2,1); }
+    @keyframes qa-up { from { transform:translateY(100%); } to { transform:none; } }
+    @keyframes qa-fade { from { opacity:0; } to { opacity:1; } }
+    #exp-qa .qa-amount { width:100%; border:0; outline:none; text-align:center; font-size:34px; font-weight:900; color:#e11d48; background:transparent; letter-spacing:-.02em; }
+    #exp-qa .qa-quick button { height:32px; padding:0 12px; border-radius:999px; background:#fff1f2; color:#be123c; font-weight:800; font-size:12.5px; border:1px solid #fecdd3; }
+    #exp-qa .qa-cats { display:grid; grid-template-columns:repeat(4,1fr); gap:8px; }
+    #exp-qa .qa-cat { display:flex; flex-direction:column; align-items:center; gap:5px; padding:10px 4px; border-radius:16px; border:1.5px solid #eef2f7; background:#fff; font-size:11px; font-weight:700; color:#334155; line-height:1.2; text-align:center; }
+    #exp-qa .qa-cat i { width:34px; height:34px; border-radius:12px; display:flex; align-items:center; justify-content:center; font-size:15px; }
+    #exp-qa .qa-cat.is-on { border-color:#e11d48; background:#fff1f2; color:#9f1239; }
+    #exp-qa .qa-field { width:100%; height:46px; border-radius:14px; border:1.5px solid #e2e8f0; padding:0 14px; font-size:15px; font-weight:600; color:#0f172a; outline:none; background:#fff; }
+    #exp-qa .qa-field:focus { border-color:#fb7185; box-shadow:0 0 0 4px rgba(251,113,133,.15); }
+    #exp-qa .qa-seg { display:flex; background:#f1f5f9; border-radius:14px; padding:4px; gap:4px; }
+    #exp-qa .qa-seg button { flex:1; height:38px; border-radius:11px; font-size:13px; font-weight:800; color:#64748b; border:0; background:transparent; }
+    #exp-qa .qa-seg button.is-on { background:#fff; color:#0f172a; box-shadow:0 1px 3px rgba(15,23,42,.12); }
+    #exp-qa .qa-label { font-size:12px; font-weight:800; color:#64748b; margin:14px 2px 6px; display:block; }
+    #exp-qa .qa-save { width:100%; height:52px; border-radius:16px; border:0; color:#fff; font-size:16px; font-weight:900; background:linear-gradient(135deg,#fb7185,#e11d48); box-shadow:0 12px 24px -12px rgba(225,29,72,.8); margin-top:16px; }
+    #exp-qa .qa-save:disabled { opacity:.6; }
+</style>
+
+<div id="exp-mobile" class="md:hidden -mx-1 pb-28" style="min-height:100%">
+    <div class="flex items-center justify-between px-1 pt-1 pb-3">
+        <div>
+            <h2 class="text-[22px] font-black text-slate-900 leading-tight">Sổ Chi</h2>
+            <p class="text-xs text-slate-500 font-semibold" id="em-range-label">Hôm nay</p>
+        </div>
+        <div class="flex items-center gap-2">
+            <button type="button" onclick="window.modExpenses.exportExcel()" class="w-10 h-10 rounded-2xl bg-white border border-slate-200 text-slate-600 flex items-center justify-center" aria-label="Xuất Excel"><i class="fas fa-file-export"></i></button>
+            <button type="button" onclick="window.modExpenses.loadData()" class="w-10 h-10 rounded-2xl bg-white border border-slate-200 text-slate-600 flex items-center justify-center" aria-label="Tải lại"><i class="fas fa-rotate"></i></button>
+        </div>
+    </div>
+
+    <div class="em-chips mb-3" id="em-periods">
+        <button type="button" class="em-chip" data-p="TODAY">Hôm nay</button>
+        <button type="button" class="em-chip" data-p="7DAYS">7 ngày</button>
+        <button type="button" class="em-chip" data-p="MONTH">Tháng này</button>
+        <button type="button" class="em-chip" data-p="LAST_MONTH">Tháng trước</button>
+        <button type="button" class="em-chip" data-p="ALL">Tất cả</button>
+        <button type="button" class="em-chip" data-p="CUSTOM"><i class="fas fa-calendar-days"></i> Chọn ngày</button>
+    </div>
+    <div id="em-custom" class="hidden mb-3 flex items-center gap-2 bg-white border border-slate-200 rounded-2xl p-2">
+        <input type="date" id="em-from" class="flex-1 min-w-0 h-10 rounded-xl bg-slate-50 px-2 text-sm font-bold text-slate-700">
+        <span class="text-slate-400">→</span>
+        <input type="date" id="em-to" class="flex-1 min-w-0 h-10 rounded-xl bg-slate-50 px-2 text-sm font-bold text-slate-700">
+        <button type="button" id="em-custom-go" class="h-10 px-3 rounded-xl bg-slate-900 text-white text-sm font-bold">Xem</button>
+    </div>
+
+    <div class="em-hero mb-4">
+        <div class="flex items-center justify-between">
+            <span class="text-[13px] font-bold opacity-90">Chi phí hoạt động (OPEX)</span>
+            <span class="text-[11px] font-bold bg-white/15 border border-white/20 rounded-full px-2 py-0.5" id="em-count">0 phiếu</span>
+        </div>
+        <div class="text-[32px] font-black tracking-tight mt-1" id="em-opex">0 đ</div>
+        <div class="text-[11px] opacity-80 font-semibold">Chỉ gồm chi phí thật sự của công ty – không tính tiền hàng trả NCC, trả nợ vay, rút vốn, hoàn cọc</div>
+        <div class="em-hero-stats">
+            <button type="button" data-g="ALL"><div class="text-[10.5px] font-bold opacity-80">Tổng chi ra</div><div class="text-[13.5px] font-black" id="em-total">0</div></button>
+            <button type="button" data-g="SUPPLIER"><div class="text-[10.5px] font-bold opacity-80">Trả NCC</div><div class="text-[13.5px] font-black" id="em-supplier">0</div></button>
+            <button type="button" data-g="OTHER_OUT"><div class="text-[10.5px] font-bold opacity-80">Khoản khác</div><div class="text-[13.5px] font-black" id="em-other">0</div></button>
+        </div>
+    </div>
+
+    <div class="em-chips mb-2" id="em-groups"></div>
+
+    <div class="relative mb-2">
+        <i class="fas fa-magnifying-glass absolute left-4 top-3.5 text-slate-400 text-sm"></i>
+        <input type="search" id="em-search" placeholder="Tìm người nhận, lý do, mã phiếu..." class="w-full h-11 rounded-2xl bg-white border border-slate-200 pl-10 pr-3 text-[15px] font-medium outline-none focus:border-rose-300">
+    </div>
+
+    <div id="em-list"></div>
+    <div id="em-more" class="pt-1"></div>
+
+    <button type="button" class="em-fab" id="em-fab" aria-label="Thêm phiếu chi"><i class="fas fa-plus"></i></button>
+</div>
+
     
     <!-- HEADER & ACTION BAR -->
     <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-4 shrink-0 flex flex-col md:flex-row justify-between items-start md:items-center gap-3">
@@ -219,6 +326,64 @@
 <!-- ========================================================= -->
 <!-- MODAL LẬP PHIẾU CHI MỚI (SỔ CHI) -->
 <!-- ========================================================= -->
+
+<!-- Bottom sheet NHẬP NHANH phiếu chi (điện thoại) -->
+<div id="exp-qa" aria-modal="true" role="dialog" aria-label="Thêm phiếu chi">
+    <div class="qa-bg" data-close="1"></div>
+    <div class="qa-sheet">
+        <div class="w-10 h-1.5 rounded-full bg-slate-200 mx-auto mb-2"></div>
+        <div class="flex items-center justify-between mb-1">
+            <button type="button" data-close="1" class="text-slate-500 font-bold text-sm px-1 py-2">Huỷ</button>
+            <span class="font-black text-slate-900">Thêm phiếu chi</span>
+            <button type="button" id="qa-full" class="text-rose-600 font-bold text-[13px] px-1 py-2">Form đầy đủ</button>
+        </div>
+        <input id="qa-amount" class="qa-amount" inputmode="numeric" autocomplete="off" placeholder="0 đ" aria-label="Số tiền">
+        <p id="qa-words" class="text-center text-[11.5px] text-slate-400 font-semibold min-h-[16px] -mt-1"></p>
+        <div class="qa-quick flex justify-center gap-2 mt-2 flex-wrap">
+            <button type="button" data-add="50000">+50k</button>
+            <button type="button" data-add="100000">+100k</button>
+            <button type="button" data-add="500000">+500k</button>
+            <button type="button" data-add="1000000">+1tr</button>
+            <button type="button" data-add="0" class="!bg-slate-100 !text-slate-500 !border-slate-200">Xoá</button>
+        </div>
+
+        <span class="qa-label">Khoản chi cho việc gì?</span>
+        <div class="qa-cats" id="qa-cats"></div>
+
+        <span class="qa-label">Chi cho ai?</span>
+        <input id="qa-target" class="qa-field" list="qa-targets" placeholder="Nhà xe, chủ kho, nhân viên, NCC..." autocomplete="off">
+        <datalist id="qa-targets"></datalist>
+
+        <div class="grid grid-cols-2 gap-2">
+            <div>
+                <span class="qa-label">Ngày chi</span>
+                <input id="qa-date" type="date" class="qa-field">
+            </div>
+            <div>
+                <span class="qa-label">Nguồn tiền</span>
+                <div class="qa-seg" id="qa-fund">
+                    <button type="button" data-v="TIEN_MAT_QUY">Tiền mặt</button>
+                    <button type="button" data-v="TK_CONG_TY" class="is-on">Chuyển khoản</button>
+                </div>
+            </div>
+        </div>
+
+        <span class="qa-label">Chứng từ thuế</span>
+        <div class="qa-seg" id="qa-tax">
+            <button type="button" data-v="KHONG_HOA_DON" class="is-on">Không HĐ</button>
+            <button type="button" data-v="CO_HOA_DON">Có HĐ VAT</button>
+            <button type="button" data-v="BANG_KE_01">Bảng kê</button>
+        </div>
+        <input id="qa-invoice" class="qa-field mt-2 hidden" placeholder="Số hoá đơn (VD: 0012345)">
+
+        <span class="qa-label">Ghi chú</span>
+        <input id="qa-notes" class="qa-field" placeholder="VD: Cước xe giao 10 bộ inverter đi Long An">
+
+        <p id="qa-type-hint" class="text-[11.5px] font-semibold mt-3 px-1"></p>
+        <button type="button" id="qa-save" class="qa-save"><i class="fas fa-check mr-1"></i> Lưu phiếu chi</button>
+    </div>
+</div>
+
 <div id="exp-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm hidden items-center justify-center z-[9999] p-4">
     <div class="bg-white rounded-2xl w-full max-w-xl shadow-2xl overflow-hidden border border-slate-200">
         <!-- Header Modal -->
@@ -594,10 +759,10 @@ window.modExpenses = {
         // Lọc Phân loại chi phí (OPEX vs COGS)
         if (window.modExpenses.currentCostType !== 'ALL') {
             filtered = filtered.filter(x => {
-                const isCOGS = (x.cost_type === 'COGS') || 
-                               (x.category && (x.category.includes('giá vốn') || x.category.includes('nhà cung cấp') || x.category.includes('vật tư') || x.category.includes('hoàn cọc') || x.category.includes('trả khách')));
-                if (window.modExpenses.currentCostType === 'COGS') return isCOGS;
-                if (window.modExpenses.currentCostType === 'OPEX') return !isCOGS;
+                // Nhóm do server phân loại (OPEX / SUPPLIER / PAYROLL / LOAN / EQUITY / REFUND / TRANSFER)
+                const grp = x.expense_group || ((x.cost_type === 'COGS') ? 'SUPPLIER' : 'OPEX');
+                if (window.modExpenses.currentCostType === 'COGS') return grp === 'SUPPLIER';
+                if (window.modExpenses.currentCostType === 'OPEX') return grp === 'OPEX';
                 return true;
             });
         }
@@ -704,11 +869,17 @@ window.modExpenses = {
 
         tbody.innerHTML = list.map(t => {
             // Phân loại chi phí
-            const isCOGS = (t.cost_type === 'COGS') || 
-                           (t.category && (t.category.includes('giá vốn') || t.category.includes('nhà cung cấp') || t.category.includes('vật tư') || t.category.includes('hoàn cọc') || t.category.includes('trả khách')));
-            const costTypeBadge = isCOGS 
-                ? '<span class="bg-blue-100 text-blue-800 border border-blue-200 px-2 py-0.5 rounded-full font-black text-[10px] uppercase whitespace-nowrap"><i class="fas fa-truck-ramp-box mr-1"></i> COGS</span>' 
-                : '<span class="bg-amber-100 text-amber-800 border border-amber-200 px-2 py-0.5 rounded-full font-black text-[10px] uppercase whitespace-nowrap"><i class="fas fa-gears mr-1"></i> OPEX</span>';
+            const grp = t.expense_group || ((t.cost_type === 'COGS') ? 'SUPPLIER' : 'OPEX');
+            const GRP_BADGE = {
+                OPEX: ['bg-amber-100 text-amber-800 border-amber-200', 'fa-gears', 'OPEX'],
+                SUPPLIER: ['bg-blue-100 text-blue-800 border-blue-200', 'fa-truck-ramp-box', 'Trả NCC'],
+                PAYROLL: ['bg-indigo-100 text-indigo-800 border-indigo-200', 'fa-users', 'Lương'],
+                LOAN: ['bg-orange-100 text-orange-800 border-orange-200', 'fa-building-columns', 'Trả vay'],
+                EQUITY: ['bg-purple-100 text-purple-800 border-purple-200', 'fa-hand-holding-dollar', 'Rút vốn'],
+                REFUND: ['bg-emerald-100 text-emerald-800 border-emerald-200', 'fa-rotate-left', 'Hoàn cọc'],
+                TRANSFER: ['bg-slate-100 text-slate-700 border-slate-200', 'fa-right-left', 'Chuyển quỹ']
+            }[grp] || ['bg-amber-100 text-amber-800 border-amber-200', 'fa-gears', 'OPEX'];
+            const costTypeBadge = `<span class="${GRP_BADGE[0]} border px-2 py-0.5 rounded-full font-black text-[10px] uppercase whitespace-nowrap" title="${grp === 'OPEX' ? 'Tính vào chi phí hoạt động' : 'Không tính vào chi phí hoạt động'}"><i class="fas ${GRP_BADGE[1]} mr-1"></i> ${GRP_BADGE[2]}</span>`;
 
             // Nguồn chi
             let fundLabel = 'TK Cty (Bank)';
@@ -1166,6 +1337,275 @@ window.modExpenses = {
         }
     }
 };
+
+// =====================================================================
+// GIAO DIỆN ĐIỆN THOẠI CHO SỔ CHI
+// =====================================================================
+(function () {
+    const M = window.modExpenses;
+    const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+    const fmt = v => new Intl.NumberFormat('vi-VN').format(Math.round(Number(v) || 0));
+    const short = v => { v = Number(v) || 0; if (v >= 1e9) return (v / 1e9).toFixed(v >= 1e10 ? 0 : 1).replace('.', ',') + ' tỷ'; if (v >= 1e6) return (v / 1e6).toFixed(v >= 1e8 ? 0 : 1).replace('.', ',') + 'tr'; if (v >= 1e3) return Math.round(v / 1e3) + 'k'; return String(v); };
+
+    // Danh mục nhập nhanh (khớp danh sách của form đầy đủ)
+    const CATS = [
+        { v: 'Chi phí Giao hàng & Vận chuyển', t: 'Giao hàng', i: 'fa-truck-fast', c: '#0284c7', b: '#e0f2fe' },
+        { v: 'Chi phí Thuê Mặt bằng, Kho, Văn phòng', t: 'Thuê MB / Kho', i: 'fa-warehouse', c: '#7c3aed', b: '#ede9fe' },
+        { v: 'Chi phí Nhân công Thời vụ / Bốc xếp', t: 'Bốc xếp', i: 'fa-people-carry-box', c: '#ea580c', b: '#ffedd5' },
+        { v: 'Chi phí Tiếp khách & Đối ngoại', t: 'Tiếp khách', i: 'fa-mug-hot', c: '#b45309', b: '#fef3c7' },
+        { v: 'Chi phí Marketing & Bán hàng', t: 'Marketing', i: 'fa-bullhorn', c: '#db2777', b: '#fce7f3' },
+        { v: 'Vận hành chung', t: 'Văn phòng', i: 'fa-gears', c: '#475569', b: '#f1f5f9' },
+        { v: 'Thanh toán Nhà Cung Cấp / Vật tư', t: 'Trả NCC', i: 'fa-truck-ramp-box', c: '#2563eb', b: '#dbeafe' },
+        { v: 'Chi hoàn cọc / trả khách hàng', t: 'Hoàn cọc', i: 'fa-rotate-left', c: '#059669', b: '#d1fae5' }
+    ];
+    const catMeta = (cat) => CATS.find(x => x.v === cat) || (() => {
+        const s = String(cat || '').toLowerCase();
+        if (s.includes('lương') || s.includes('nhân sự')) return { i: 'fa-users', c: '#4f46e5', b: '#e0e7ff' };
+        if (s.includes('vận chuyển') || s.includes('chành')) return { i: 'fa-truck-fast', c: '#0284c7', b: '#e0f2fe' };
+        if (s.includes('đóng gói')) return { i: 'fa-box', c: '#a16207', b: '#fef9c3' };
+        if (s.includes('bốc xếp')) return { i: 'fa-people-carry-box', c: '#ea580c', b: '#ffedd5' };
+        if (s.includes('vay') || s.includes('lãi')) return { i: 'fa-building-columns', c: '#b45309', b: '#fef3c7' };
+        if (s.includes('ncc') || s.includes('nhà cung cấp') || s.includes('vật tư')) return { i: 'fa-truck-ramp-box', c: '#2563eb', b: '#dbeafe' };
+        return { i: 'fa-receipt', c: '#e11d48', b: '#ffe4e6' };
+    })();
+
+    const GROUPS = [
+        { g: 'ALL', t: 'Tất cả' },
+        { g: 'OPEX', t: 'Chi phí HĐ' },
+        { g: 'SUPPLIER', t: 'Trả NCC' },
+        { g: 'PAYROLL', t: 'Lương' },
+        { g: 'LOAN_EQUITY', t: 'Vay & vốn' },
+        { g: 'REFUND', t: 'Hoàn cọc' },
+        { g: 'TRANSFER', t: 'Chuyển quỹ' }
+    ];
+    const GROUP_TAG = {
+        OPEX: ['Chi phí HĐ', '#9f1239', '#ffe4e6'], SUPPLIER: ['Trả NCC', '#1d4ed8', '#dbeafe'], PAYROLL: ['Lương', '#4338ca', '#e0e7ff'],
+        LOAN: ['Trả vay', '#b45309', '#fef3c7'], EQUITY: ['Rút vốn', '#7e22ce', '#f3e8ff'], REFUND: ['Hoàn cọc', '#047857', '#d1fae5'], TRANSFER: ['Chuyển quỹ', '#475569', '#f1f5f9']
+    };
+    const groupOf = t => t.expense_group || ((t.cost_type === 'COGS') ? 'SUPPLIER' : 'OPEX');
+    const inGroup = (t, g) => g === 'ALL' || (g === 'LOAN_EQUITY' ? ['LOAN', 'EQUITY'].includes(groupOf(t)) : (g === 'OTHER_OUT' ? !['OPEX', 'SUPPLIER'].includes(groupOf(t)) : groupOf(t) === g));
+
+    M.mobileGroup = 'ALL';
+    M.mobileShown = 20;
+
+    const dateOf = t => { const d = new Date(t.created_at); return isNaN(d) ? new Date() : d; };
+    const dayKey = d => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+    const dayLabel = d => {
+        const t = new Date(), y = new Date(); y.setDate(t.getDate() - 1);
+        if (dayKey(d) === dayKey(t)) return 'Hôm nay';
+        if (dayKey(d) === dayKey(y)) return 'Hôm qua';
+        return d.toLocaleDateString('vi-VN', { weekday: 'short', day: '2-digit', month: '2-digit', year: d.getFullYear() === t.getFullYear() ? undefined : 'numeric' });
+    };
+
+    function renderSummary() {
+        const s = M.summary || {}, g = s.groups || {};
+        const val = k => (g[k] && g[k].total) || 0;
+        const total = s.total_expenses || 0;
+        const opex = g.OPEX ? val('OPEX') : (s.opex || 0);
+        const sup = g.SUPPLIER ? val('SUPPLIER') : (s.cogs || 0);
+        const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+        set('em-opex', fmt(opex) + ' đ');
+        set('em-total', short(total));
+        set('em-supplier', short(sup));
+        set('em-other', short(Math.max(0, total - opex - sup)));
+        set('em-count', `${s.count || 0} phiếu`);
+        const df = document.getElementById('exp-date-from')?.value, dt = document.getElementById('exp-date-to')?.value;
+        const p = M.currentDatePreset;
+        const names = { TODAY: 'Hôm nay', '7DAYS': '7 ngày qua', MONTH: 'Tháng này', LAST_MONTH: 'Tháng trước', ALL: 'Toàn bộ thời gian' };
+        const vn = x => x ? x.split('-').reverse().join('/') : '';
+        set('em-range-label', names[p] && p !== 'CUSTOM' ? `${names[p]}${df && p !== 'TODAY' ? ` · ${vn(df)} – ${vn(dt)}` : ''}` : `${vn(df)} – ${vn(dt)}`);
+        document.querySelectorAll('#em-periods .em-chip').forEach(b => b.classList.toggle('is-on', b.dataset.p === p));
+    }
+
+    function renderGroups() {
+        const list = M.expenses || [];
+        const box = document.getElementById('em-groups');
+        if (!box) return;
+        box.innerHTML = GROUPS.map(x => {
+            const n = list.filter(t => inGroup(t, x.g)).length;
+            if (x.g !== 'ALL' && x.g !== 'OPEX' && n === 0) return '';
+            return `<button type="button" class="em-chip ${M.mobileGroup === x.g ? 'is-on' : ''}" data-g="${x.g}">${x.t} <span class="em-n">${n}</span></button>`;
+        }).join('');
+        document.querySelectorAll('#exp-mobile .em-hero-stats button').forEach(b => b.classList.toggle('is-on', b.dataset.g === M.mobileGroup && M.mobileGroup !== 'ALL'));
+    }
+
+    function renderList() {
+        const listEl = document.getElementById('em-list'), moreEl = document.getElementById('em-more');
+        if (!listEl) return;
+        const q = (document.getElementById('em-search')?.value || '').trim().toLowerCase();
+        let rows = (M.expenses || []).filter(t => inGroup(t, M.mobileGroup));
+        if (q) {
+            rows = rows.filter(t => window.smartSearchMatch ? window.smartSearchMatch([t.code, t.target_name, t.notes, t.category], q)
+                : [t.code, t.target_name, t.notes, t.category].some(v => String(v || '').toLowerCase().includes(q)));
+        }
+        if (!rows.length) {
+            listEl.innerHTML = `<div class="text-center py-14 text-slate-400">
+                <div class="w-16 h-16 mx-auto rounded-3xl bg-white border border-slate-200 flex items-center justify-center text-2xl text-slate-300 mb-3"><i class="fas fa-receipt"></i></div>
+                <p class="font-bold text-slate-600">Chưa có phiếu chi nào</p>
+                <p class="text-sm mt-1">Bấm nút <b class="text-rose-600">+</b> để ghi khoản chi đầu tiên</p></div>`;
+            moreEl.innerHTML = '';
+            return;
+        }
+        const shown = rows.slice(0, M.mobileShown);
+        // Tổng theo ngày (trên toàn bộ danh sách đã lọc)
+        const dayTotals = {};
+        rows.forEach(t => { const k = dayKey(dateOf(t)); dayTotals[k] = (dayTotals[k] || 0) + (Number(t.amount) || 0); });
+        let html = '', last = '';
+        shown.forEach(t => {
+            const d = dateOf(t), k = dayKey(d);
+            if (k !== last) { html += `<div class="em-day"><span>${dayLabel(d)}</span><span>−${fmt(dayTotals[k])} đ</span></div>`; last = k; }
+            const m = catMeta(t.category);
+            const grp = groupOf(t), tag = GROUP_TAG[grp];
+            const cash = t.source_fund === 'TIEN_MAT_QUY' || t.payment_method === 'Tiền Mặt';
+            const inv = t.tax_status === 'CO_HOA_DON' ? ['HĐ VAT', '#047857', '#d1fae5'] : t.tax_status === 'BANG_KE_01' ? ['Bảng kê', '#6d28d9', '#ede9fe'] : t.tax_status === 'KHOAN_VIEC_08' ? ['Khoán việc', '#b45309', '#fef3c7'] : null;
+            const time = d.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
+            html += `<button type="button" class="em-card" data-id="${t.id}">
+                <span class="em-ic" style="color:${m.c};background:${m.b}"><i class="fas ${m.i}"></i></span>
+                <span class="flex-1 min-w-0">
+                    <span class="block font-bold text-[15px] text-slate-900 truncate">${esc(t.target_name || 'Không tên')}</span>
+                    <span class="block text-[12.5px] text-slate-500 truncate">${esc(t.notes || t.category || '')}</span>
+                    <span class="flex items-center gap-1.5 mt-1 flex-wrap">
+                        ${tag && grp !== 'OPEX' ? `<span class="em-tag" style="color:${tag[1]};background:${tag[2]}">${tag[0]}</span>` : ''}
+                        <span class="em-tag" style="color:#475569;background:#f1f5f9"><i class="fas ${cash ? 'fa-money-bill-wave' : 'fa-building-columns'} mr-0.5"></i>${cash ? 'Tiền mặt' : 'CK'}</span>
+                        ${inv ? `<span class="em-tag" style="color:${inv[1]};background:${inv[2]}">${inv[0]}</span>` : ''}
+                        <span class="text-[11px] text-slate-400 font-semibold">${time}</span>
+                    </span>
+                </span>
+                <span class="text-right shrink-0">
+                    <span class="block font-black text-[15px] ${grp === 'OPEX' ? 'text-rose-600' : 'text-slate-700'}">−${fmt(t.amount)}</span>
+                    <span class="block text-[10.5px] text-slate-400 font-mono mt-0.5">${esc(t.code || '')}</span>
+                </span>
+            </button>`;
+        });
+        listEl.innerHTML = html;
+        moreEl.innerHTML = rows.length > shown.length
+            ? `<button type="button" id="em-more-btn" class="w-full h-12 rounded-2xl bg-white border border-slate-200 font-bold text-slate-700">Xem thêm ${Math.min(20, rows.length - shown.length)} phiếu <span class="text-slate-400 font-semibold">(${shown.length}/${rows.length})</span></button>`
+            : `<p class="text-center text-xs text-slate-400 py-3">Đã hiển thị toàn bộ ${rows.length} phiếu</p>`;
+    }
+
+    M.renderMobile = function () {
+        if (!document.getElementById('exp-mobile')) return;
+        renderSummary(); renderGroups(); renderList();
+    };
+
+    // Gắn vào luồng sẵn có: mỗi lần nạp / lọc dữ liệu thì vẽ lại giao diện điện thoại
+    const origRender = M.renderCurrentSlice;
+    M.renderCurrentSlice = function () { origRender.apply(this, arguments); M.renderMobile(); };
+
+    // ---------------- Sự kiện ----------------
+    document.getElementById('em-periods')?.addEventListener('click', e => {
+        const b = e.target.closest('.em-chip'); if (!b) return;
+        const p = b.dataset.p;
+        const custom = document.getElementById('em-custom');
+        if (p === 'CUSTOM') {
+            custom.classList.toggle('hidden');
+            document.getElementById('em-from').value = document.getElementById('exp-date-from')?.value || '';
+            document.getElementById('em-to').value = document.getElementById('exp-date-to')?.value || '';
+            return;
+        }
+        custom.classList.add('hidden');
+        M.mobileShown = 20;
+        M.setDatePreset(p);
+    });
+    document.getElementById('em-custom-go')?.addEventListener('click', () => {
+        const f = document.getElementById('em-from').value, t = document.getElementById('em-to').value;
+        if (!f || !t) return;
+        const df = document.getElementById('exp-date-from'), dt = document.getElementById('exp-date-to');
+        if (df) df.value = f; if (dt) dt.value = t;
+        M.currentDatePreset = 'CUSTOM';
+        M.mobileShown = 20;
+        M.loadData();
+    });
+    const pickGroup = g => { M.mobileGroup = (M.mobileGroup === g && g !== 'ALL') ? 'ALL' : g; M.mobileShown = 20; renderGroups(); renderList(); };
+    document.getElementById('em-groups')?.addEventListener('click', e => { const b = e.target.closest('.em-chip'); if (b) pickGroup(b.dataset.g); });
+    document.querySelector('#exp-mobile .em-hero-stats')?.addEventListener('click', e => { const b = e.target.closest('button'); if (b) pickGroup(b.dataset.g); });
+    let st = null;
+    document.getElementById('em-search')?.addEventListener('input', () => { clearTimeout(st); st = setTimeout(() => { M.mobileShown = 20; renderList(); }, 200); });
+    document.getElementById('em-more')?.addEventListener('click', e => { if (e.target.closest('#em-more-btn')) { M.mobileShown += 20; renderList(); } });
+    document.getElementById('em-list')?.addEventListener('click', e => {
+        const c = e.target.closest('.em-card'); if (!c) return;
+        const id = parseInt(c.dataset.id, 10);
+        if (typeof M.openEditModal === 'function') M.openEditModal(id);
+    });
+
+    // ---------------- Nhập nhanh (bottom sheet) ----------------
+    const qa = { cat: 'Vận hành chung', fund: 'TK_CONG_TY', tax: 'KHONG_HOA_DON' };
+    const qaEl = document.getElementById('exp-qa');
+    const amountEl = document.getElementById('qa-amount');
+    const parseAmt = () => parseInt((amountEl.value || '').replace(/\D/g, ''), 10) || 0;
+    const setAmt = n => { amountEl.value = n > 0 ? fmt(n) + ' đ' : ''; document.getElementById('qa-words').textContent = n > 0 && M.readMoneyVietnamese ? M.readMoneyVietnamese(n) : ''; };
+    const typeHint = () => {
+        const el = document.getElementById('qa-type-hint');
+        if (qa.cat.includes('Nhà Cung Cấp')) { el.innerHTML = '<i class="fas fa-circle-info text-blue-500"></i> <span class="text-blue-700">Trả NCC: ghi vào dòng tiền, KHÔNG tính vào chi phí hoạt động (tiền hàng đã nằm trong giá vốn).</span>'; }
+        else if (qa.cat.includes('hoàn cọc')) { el.innerHTML = '<i class="fas fa-circle-info text-emerald-500"></i> <span class="text-emerald-700">Hoàn cọc: trả lại tiền khách, không tính vào chi phí hoạt động.</span>'; }
+        else { el.innerHTML = '<i class="fas fa-circle-check text-rose-500"></i> <span class="text-rose-700">Tính vào chi phí hoạt động (OPEX).</span>'; }
+    };
+    const renderCats = () => {
+        document.getElementById('qa-cats').innerHTML = CATS.map(c => `<button type="button" class="qa-cat ${qa.cat === c.v ? 'is-on' : ''}" data-v="${esc(c.v)}"><i class="fas ${c.i}" style="color:${c.c};background:${c.b}"></i>${c.t}</button>`).join('');
+        typeHint();
+    };
+    const seg = (id, key) => {
+        document.getElementById(id).addEventListener('click', e => {
+            const b = e.target.closest('button[data-v]'); if (!b) return;
+            qa[key] = b.dataset.v;
+            document.querySelectorAll(`#${id} button`).forEach(x => x.classList.toggle('is-on', x === b));
+            if (key === 'tax') document.getElementById('qa-invoice').classList.toggle('hidden', qa.tax !== 'CO_HOA_DON');
+        });
+    };
+    seg('qa-fund', 'fund'); seg('qa-tax', 'tax');
+
+    M.openQuickAdd = function () {
+        const now = new Date();
+        document.getElementById('qa-date').value = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+        ['qa-target', 'qa-notes', 'qa-invoice'].forEach(id => { document.getElementById(id).value = ''; });
+        setAmt(0);
+        // Gợi ý người nhận gần đây
+        const seen = new Set();
+        document.getElementById('qa-targets').innerHTML = (M.expenses || []).map(t => t.target_name).filter(n => n && !seen.has(n) && seen.add(n)).slice(0, 30).map(n => `<option value="${esc(n)}"></option>`).join('');
+        renderCats();
+        qaEl.classList.add('is-open');
+        document.body.style.overflow = 'hidden';
+        setTimeout(() => amountEl.focus(), 260);
+    };
+    M.closeQuickAdd = function () { qaEl.classList.remove('is-open'); document.body.style.overflow = ''; };
+
+    document.getElementById('em-fab')?.addEventListener('click', () => M.openQuickAdd());
+    qaEl.addEventListener('click', e => { if (e.target.closest('[data-close]')) M.closeQuickAdd(); });
+    amountEl.addEventListener('input', () => { const n = parseAmt(); setAmt(n); amountEl.setSelectionRange(amountEl.value.length - 2, amountEl.value.length - 2); });
+    document.querySelector('#exp-qa .qa-quick').addEventListener('click', e => { const b = e.target.closest('button[data-add]'); if (!b) return; const add = parseInt(b.dataset.add, 10); setAmt(add ? parseAmt() + add : 0); });
+    document.getElementById('qa-cats').addEventListener('click', e => { const b = e.target.closest('.qa-cat'); if (!b) return; qa.cat = b.dataset.v; renderCats(); });
+    document.getElementById('qa-full').addEventListener('click', () => { M.closeQuickAdd(); M.openModal(); });
+
+    document.getElementById('qa-save').addEventListener('click', async () => {
+        const amount = parseAmt();
+        const target = document.getElementById('qa-target').value.trim();
+        if (amount <= 0) { amountEl.focus(); return (window.showToast ? window.showToast('Nhập số tiền chi', 'error') : alert('Nhập số tiền chi')); }
+        if (!target) { document.getElementById('qa-target').focus(); return (window.showToast ? window.showToast('Nhập người / đơn vị nhận tiền', 'error') : alert('Nhập người nhận tiền')); }
+        const btn = document.getElementById('qa-save');
+        btn.disabled = true; btn.innerHTML = '<i class="fas fa-spinner fa-spin mr-1"></i> Đang lưu...';
+        const costType = qa.cat.includes('Nhà Cung Cấp') ? 'COGS' : (qa.cat.includes('hoàn cọc') ? 'OTHER' : 'OPEX');
+        try {
+            const res = await fetch('/api/accounting/expenses-book', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    target_name: target, amount, category: qa.cat, cost_type: costType,
+                    tax_status: qa.tax, invoice_no: document.getElementById('qa-invoice').value.trim(),
+                    source_fund: qa.fund, payment_method: qa.fund === 'TIEN_MAT_QUY' ? 'Tiền Mặt' : 'Chuyển Khoản (UNC)',
+                    notes: document.getElementById('qa-notes').value.trim(), expense_date: document.getElementById('qa-date').value
+                })
+            });
+            const data = await res.json();
+            if (!data.success) throw new Error(data.error || 'Không lưu được');
+            M.closeQuickAdd();
+            if (window.showToast) window.showToast(`Đã lưu phiếu chi ${data.code || ''} · −${fmt(amount)} đ`, 'success');
+            await M.loadData();
+        } catch (err) {
+            if (window.showToast) window.showToast('Lỗi: ' + err.message, 'error'); else alert('Lỗi: ' + err.message);
+        } finally {
+            btn.disabled = false; btn.innerHTML = '<i class="fas fa-check mr-1"></i> Lưu phiếu chi';
+        }
+    });
+})();
 
 window.modExpenses.init();
 </script>
