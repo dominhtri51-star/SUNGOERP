@@ -327,6 +327,10 @@ router.get('/quick', async (req, res) => {
                     COUNT(*) AS exp_count
                 FROM expenses
                 WHERE ${expDateFilter}
+                  AND NOT EXISTS (
+                      SELECT 1 FROM cash_transactions ct 
+                      WHERE ct.type = 'CHI' AND (ct.notes LIKE '%' || expenses.description || '%' OR expenses.description LIKE '%' || ct.code || '%')
+                  )
             `);
 
             const cashChiTotal = parseFloat(cashChiRes.rows[0]?.total_chi) || 0;
@@ -338,12 +342,15 @@ router.get('/quick', async (req, res) => {
             operatingExpensesCount = cashChiCount + expCount;
 
             const catRes = await pool.query(`
-                SELECT 
-                    category,
-                    COALESCE(SUM(amount), 0) AS total,
-                    COUNT(*) AS count
-                FROM cash_transactions
-                WHERE type = 'CHI' AND ${cashDateFilter}
+                SELECT category, COALESCE(SUM(amount), 0) AS total, COUNT(*) AS count FROM (
+                    SELECT category, amount FROM cash_transactions WHERE type = 'CHI' AND ${cashDateFilter}
+                    UNION ALL
+                    SELECT category, total_amount as amount FROM expenses WHERE ${expDateFilter}
+                      AND NOT EXISTS (
+                          SELECT 1 FROM cash_transactions ct 
+                          WHERE ct.type = 'CHI' AND (ct.notes LIKE '%' || expenses.description || '%' OR expenses.description LIKE '%' || ct.code || '%')
+                      )
+                ) all_exp
                 GROUP BY category
                 ORDER BY total DESC
             `);

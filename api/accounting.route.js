@@ -348,6 +348,201 @@ router.delete('/cash/:id', async (req, res) => {
 });
 
 // ==========================================
+// 1.2. API SỔ CHI - QUẢN LÝ & TÍNH TOÁN CHI PHÍ CÔNG TY (EXPENSES BOOK)
+// ==========================================
+router.get('/expenses-book', async (req, res) => {
+    try {
+        const { category, tax_status, source_fund, cost_type, search, date_from, date_to, limit } = req.query;
+        let query = "SELECT * FROM cash_transactions WHERE type = 'CHI'";
+        const params = [];
+        const conditions = [];
+
+        if (category && category !== 'ALL') {
+            params.push(category);
+            conditions.push(`category = $${params.length}`);
+        }
+        if (cost_type && cost_type !== 'ALL') {
+            params.push(cost_type);
+            conditions.push(`cost_type = $${params.length}`);
+        }
+        if (tax_status && tax_status !== 'ALL') {
+            params.push(tax_status);
+            conditions.push(`tax_status = $${params.length}`);
+        }
+        if (source_fund && source_fund !== 'ALL') {
+            params.push(source_fund);
+            conditions.push(`source_fund = $${params.length}`);
+        }
+        if (search && search.trim()) {
+            params.push(`%${search.trim()}%`);
+            conditions.push(`(code ILIKE $${params.length} OR target_name ILIKE $${params.length} OR notes ILIKE $${params.length} OR category ILIKE $${params.length} OR order_code ILIKE $${params.length})`);
+        }
+        if (date_from && date_to) {
+            params.push(date_from + ' 00:00:00');
+            params.push(date_to + ' 23:59:59');
+            conditions.push(`created_at >= $${params.length - 1}::timestamp AND created_at <= $${params.length}::timestamp`);
+        } else if (date_from) {
+            params.push(date_from + ' 00:00:00');
+            conditions.push(`created_at >= $${params.length}::timestamp`);
+        } else if (date_to) {
+            params.push(date_to + ' 23:59:59');
+            conditions.push(`created_at <= $${params.length}::timestamp`);
+        }
+
+        if (conditions.length > 0) {
+            query += " AND " + conditions.join(" AND ");
+        }
+
+        const maxLimit = limit ? Math.min(2000, parseInt(limit)) : 2000;
+        params.push(maxLimit);
+        query += ` ORDER BY created_at DESC, id DESC LIMIT $${params.length}`;
+
+        const transRes = await pool.query(query, params);
+
+        // Thống kê chi phí tổng hợp trong kỳ lọc (hoặc toàn bộ)
+        let dateWhere = "type = 'CHI'";
+        let dateParams = [];
+        if (date_from && date_to) {
+            dateParams.push(date_from + ' 00:00:00', date_to + ' 23:59:59');
+            dateWhere += " AND created_at >= $1::timestamp AND created_at <= $2::timestamp";
+        } else if (date_from) {
+            dateParams.push(date_from + ' 00:00:00');
+            dateWhere += " AND created_at >= $1::timestamp";
+        } else if (date_to) {
+            dateParams.push(date_to + ' 23:59:59');
+            dateWhere += " AND created_at <= $1::timestamp";
+        }
+
+        const sumRes = await pool.query(`
+            SELECT 
+                COALESCE(SUM(amount), 0) as total_expenses,
+                COUNT(*) as count_expenses,
+                COALESCE(SUM(CASE WHEN (payment_method = 'Tiền Mặt' OR source_fund = 'TIEN_MAT_QUY') THEN amount ELSE 0 END), 0) as cash_expenses,
+                COALESCE(SUM(CASE WHEN (payment_method != 'Tiền Mặt' AND source_fund != 'TIEN_MAT_QUY') THEN amount ELSE 0 END), 0) as bank_expenses,
+                COALESCE(SUM(CASE WHEN tax_status IN ('CO_HOA_DON', 'BANG_KE_01', 'KHOAN_VIEC_08') THEN amount ELSE 0 END), 0) as tax_valid,
+                COALESCE(SUM(CASE WHEN tax_status = 'KHONG_HOA_DON' OR tax_status IS NULL THEN amount ELSE 0 END), 0) as tax_b4,
+                COALESCE(SUM(CASE WHEN COALESCE(cost_type, '') = 'COGS' OR category ILIKE '%giá vốn%' OR category ILIKE '%nhà cung cấp%' OR category ILIKE '%vật tư%' OR category ILIKE '%trả khách hàng%' OR category ILIKE '%hoàn cọc%' THEN amount ELSE 0 END), 0) as cogs,
+                COALESCE(SUM(CASE WHEN NOT (COALESCE(cost_type, '') = 'COGS' OR category ILIKE '%giá vốn%' OR category ILIKE '%nhà cung cấp%' OR category ILIKE '%vật tư%' OR category ILIKE '%trả khách hàng%' OR category ILIKE '%hoàn cọc%') THEN amount ELSE 0 END), 0) as opex
+            FROM cash_transactions
+            WHERE ${dateWhere}
+        `, dateParams);
+
+        // Thống kê phân bổ theo danh mục chi phí (để tính toán và phân bổ chi phí)
+        const catRes = await pool.query(`
+            SELECT 
+                COALESCE(category, 'Vận hành chung') as category,
+                COALESCE(SUM(amount), 0) as total,
+                COUNT(*) as count
+            FROM cash_transactions
+            WHERE ${dateWhere}
+            GROUP BY category
+            ORDER BY total DESC
+        `, dateParams);
+
+        const totalExp = parseFloat(sumRes.rows[0]?.total_expenses || 0);
+        const categories = catRes.rows.map(r => ({
+            category: r.category || 'Chi phí khác',
+            total: parseFloat(r.total || 0),
+            count: parseInt(r.count || 0),
+            pct: totalExp > 0 ? parseFloat(((parseFloat(r.total || 0) / totalExp) * 100).toFixed(1)) : 0
+        }));
+
+        res.json({
+            success: true,
+            summary: {
+                total_expenses: totalExp,
+                count: parseInt(sumRes.rows[0]?.count_expenses || 0),
+                opex: parseFloat(sumRes.rows[0]?.opex || 0),
+                cogs: parseFloat(sumRes.rows[0]?.cogs || 0),
+                tax_valid: parseFloat(sumRes.rows[0]?.tax_valid || 0),
+                tax_b4: parseFloat(sumRes.rows[0]?.tax_b4 || 0),
+                cash_expenses: parseFloat(sumRes.rows[0]?.cash_expenses || 0),
+                bank_expenses: parseFloat(sumRes.rows[0]?.bank_expenses || 0),
+                categories
+            },
+            expenses: transRes.rows
+        });
+    } catch (e) {
+        res.status(500).json({ success: false, error: e.message });
+    }
+});
+
+router.post('/expenses-book', async (req, res) => {
+    try {
+        const { 
+            target_name, amount, payment_method, 
+            category, tax_status, source_fund, attachment_url, 
+            notes, cost_type, expense_date, invoice_no
+        } = req.body;
+
+        const amt = parseFloat(amount) || 0;
+        if (!target_name || amt <= 0) {
+            return res.status(400).json({ success: false, error: 'Tên người nhận tiền và số tiền chi không hợp lệ' });
+        }
+
+        const method = payment_method || 'Chuyển Khoản';
+        const isUNC = method.includes('UNC') || method.includes('Chuyển Khoản');
+        const code = (isUNC ? 'UNC-' : 'PC-') + Date.now().toString().slice(-6);
+        const cat = category || 'Vận hành chung';
+        const taxStat = tax_status || 'KHONG_HOA_DON';
+        const fund = source_fund || (method === 'Tiền Mặt' ? 'TIEN_MAT_QUY' : 'TK_CONG_TY');
+        const costType = cost_type || (cat.toLowerCase().includes('nhà cung cấp') || cat.toLowerCase().includes('vật tư') ? 'COGS' : 'OPEX');
+        
+        let createdAt = new Date();
+        if (expense_date) {
+            const parsed = new Date(expense_date);
+            if (!isNaN(parsed.getTime())) createdAt = parsed;
+        }
+
+        const insertRes = await pool.query(
+            `INSERT INTO cash_transactions 
+             (code, type, target_name, amount, payment_method, category, tax_status, source_fund, attachment_url, notes, cost_type, created_at) 
+             VALUES ($1, 'CHI', $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING *`,
+            [code, target_name, amt, method, cat, taxStat, fund, attachment_url || '', notes || '', costType, createdAt]
+        );
+
+        // Nếu là chi có hóa đơn VAT / Bảng kê, tự động đồng bộ sang bảng expenses để báo cáo thuế
+        if (taxStat === 'CO_HOA_DON' || taxStat === 'BANG_KE_01') {
+            try {
+                await pool.query(`
+                    INSERT INTO expenses (expense_date, category, description, vendor_name, has_invoice, invoice_no, total_amount, amount_before_tax, tax_status, source_fund)
+                    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+                `, [createdAt, cat, notes || `${code} - ${target_name}`, target_name, taxStat === 'CO_HOA_DON', invoice_no || '', amt, amt, taxStat, fund]);
+            } catch (expErr) {
+                console.error("Lỗi đồng bộ chi phí sang expenses:", expErr.message);
+            }
+        }
+
+        res.json({
+            success: true,
+            code,
+            message: `Đã lập Phiếu Chi #${code} và ghi nhận chi phí vào Sổ Chi thành công!`,
+            transaction: insertRes.rows[0]
+        });
+    } catch(e) {
+        res.status(500).json({ success: false, error: e.message });
+    }
+});
+
+router.delete('/expenses-book/:id', async (req, res) => {
+    try {
+        const { id } = req.params;
+        const txRes = await pool.query("SELECT * FROM cash_transactions WHERE id = $1 AND type = 'CHI'", [id]);
+        if (txRes.rows.length === 0) {
+            return res.json({ success: true, message: 'Phiếu chi không tồn tại hoặc đã được xóa trước đó' });
+        }
+        const tx = txRes.rows[0];
+        await pool.query("DELETE FROM cash_transactions WHERE id = $1", [id]);
+        res.json({ 
+            success: true, 
+            message: `Đã xóa phiếu chi [${tx.code}] khỏi Sổ Chi!` 
+        });
+    } catch(e) {
+        res.status(500).json({ success: false, error: e.message });
+    }
+});
+
+// ==========================================
 // 1.5. API CÔNG NỢ PHẢI THU KHÁCH HÀNG (TK 131) - ĐỒNG BỘ CRM & ĐƠN HÀNG
 // ==========================================
 router.get('/receivables-aging', async (req, res) => {

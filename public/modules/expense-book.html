@@ -1,0 +1,1089 @@
+<div class="min-h-full flex flex-col space-y-4 font-sans pb-12">
+    
+    <!-- HEADER & ACTION BAR -->
+    <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-4 shrink-0 flex flex-col md:flex-row justify-between items-start md:items-center gap-3">
+        <div class="flex items-center gap-3">
+            <div class="w-10 h-10 rounded-xl bg-gradient-to-tr from-rose-600 to-red-500 flex items-center justify-center text-white shadow-md shadow-rose-500/20 shrink-0 font-black">
+                <i class="fas fa-receipt text-xl"></i>
+            </div>
+            <div>
+                <div class="flex items-center gap-2">
+                    <h2 class="text-lg md:text-xl font-black text-slate-900 flex items-center gap-2">
+                        SỔ CHI - QUẢN LÝ & TÍNH CHI PHÍ CÔNG TY
+                    </h2>
+                    <span class="text-[10px] bg-rose-100 text-rose-800 font-bold px-2.5 py-0.5 rounded-full border border-rose-200 uppercase">Quản Trị Chi Phí Doanh Nghiệp</span>
+                </div>
+                <p class="text-xs text-slate-500 font-medium mt-0.5">Ghi nhận toàn bộ hoạt động chi của công ty • Thống kê và tính toán chi phí hoạt động (OPEX), giá vốn (COGS) & phục vụ quản trị, báo cáo tài chính.</p>
+            </div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+            <button onclick="window.modExpenses.openModal()" class="bg-rose-600 hover:bg-rose-700 text-white font-bold py-2 px-3.5 rounded-lg text-xs transition shadow flex items-center gap-1.5 cursor-pointer">
+                <i class="fas fa-plus-circle"></i> <span>Lập Phiếu Chi Mới</span>
+            </button>
+            <button onclick="window.modExpenses.exportExcel()" class="bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-3.5 rounded-lg text-xs transition shadow flex items-center gap-1.5 cursor-pointer">
+                <i class="fas fa-file-excel"></i> <span>Xuất Báo Cáo Sổ Chi</span>
+            </button>
+            <button onclick="window.modExpenses.loadData()" class="bg-slate-800 hover:bg-slate-900 text-white font-bold py-2 px-3 rounded-lg text-xs transition shadow flex items-center gap-1.5 cursor-pointer">
+                <i class="fas fa-sync-alt"></i> <span>Làm Mới</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- RADAR KPI CARDS - TÍNH CHI PHÍ CÔNG TY -->
+    <div class="grid grid-cols-2 md:grid-cols-4 gap-3 shrink-0">
+        <!-- 1. TỔNG CHI PHÍ PHÁT SINH TRONG KỲ -->
+        <div class="bg-white p-3.5 rounded-xl border border-rose-200 shadow-sm flex items-center gap-3">
+            <div class="w-10 h-10 rounded-lg bg-rose-50 border border-rose-200 flex items-center justify-center text-rose-600 font-black shrink-0">
+                <i class="fas fa-receipt text-lg"></i>
+            </div>
+            <div class="min-w-0">
+                <p class="text-[10px] font-black uppercase text-rose-800 tracking-wider">Tổng Chi Phí Trong Kỳ</p>
+                <h4 class="text-lg md:text-xl font-black text-rose-700 truncate" id="exp-total-amount">0 đ</h4>
+                <p class="text-[10px] text-slate-500 font-semibold" id="exp-count-label">0 phiếu chi phát sinh</p>
+            </div>
+        </div>
+
+        <!-- 2. CHI PHÍ VẬN HÀNH (OPEX) -->
+        <div class="bg-white p-3.5 rounded-xl border border-amber-200 shadow-sm flex items-center gap-3">
+            <div class="w-10 h-10 rounded-lg bg-amber-50 border border-amber-200 flex items-center justify-center text-amber-600 font-black shrink-0">
+                <i class="fas fa-gears text-lg"></i>
+            </div>
+            <div class="min-w-0">
+                <p class="text-[10px] font-black uppercase text-amber-800 tracking-wider">Chi Phí Vận Hành (OPEX)</p>
+                <h4 class="text-lg md:text-xl font-black text-amber-700 truncate" id="exp-opex-amount">0 đ</h4>
+                <p class="text-[10px] text-slate-500 font-semibold">Kho bãi, logistics, tiếp khách, VP</p>
+            </div>
+        </div>
+
+        <!-- 3. CHI PHÍ GIÁ VỐN & NCC (COGS) -->
+        <div class="bg-white p-3.5 rounded-xl border border-blue-200 shadow-sm flex items-center gap-3">
+            <div class="w-10 h-10 rounded-lg bg-blue-50 border border-blue-200 flex items-center justify-center text-blue-600 font-black shrink-0">
+                <i class="fas fa-truck-ramp-box text-lg"></i>
+            </div>
+            <div class="min-w-0">
+                <p class="text-[10px] font-black uppercase text-blue-800 tracking-wider">Giá Vốn & NCC (COGS)</p>
+                <h4 class="text-lg md:text-xl font-black text-blue-700 truncate" id="exp-cogs-amount">0 đ</h4>
+                <p class="text-[10px] text-slate-500 font-semibold">Thanh toán vật tư, NCC, hoàn tiền</p>
+            </div>
+        </div>
+
+        <!-- 4. PHÂN TÍCH CHỨNG TỪ THUẾ -->
+        <div class="bg-white p-3.5 rounded-xl border border-purple-200 shadow-sm flex items-center gap-3">
+            <div class="w-10 h-10 rounded-lg bg-purple-50 border border-purple-200 flex items-center justify-center text-purple-600 font-black shrink-0">
+                <i class="fas fa-file-invoice text-lg"></i>
+            </div>
+            <div class="min-w-0">
+                <p class="text-[10px] font-black uppercase text-purple-800 tracking-wider">Chi Có HĐ VAT / Bảng Kê</p>
+                <h4 class="text-lg md:text-xl font-black text-purple-700 truncate" id="exp-tax-valid">0 đ</h4>
+                <p class="text-[10px] text-slate-500 font-semibold truncate" id="exp-tax-b4">Chi nội bộ (B4): 0 đ</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- TỶ TRỌNG CƠ CẤU CHI PHÍ CÔNG TY (BREAKDOWN PANEL) -->
+    <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm shrink-0 space-y-2.5">
+        <div class="flex items-center justify-between">
+            <div class="flex items-center gap-2">
+                <span class="w-2 h-2 rounded-full bg-rose-500"></span>
+                <h3 class="text-xs font-black text-slate-800 uppercase tracking-wide">Cơ Cấu Chi Phí Công Ty Theo Danh Mục</h3>
+                <span class="text-[10px] text-slate-400 font-normal italic">(Click vào từng danh mục để lọc nhanh)</span>
+            </div>
+            <div class="flex items-center gap-3 text-[11px] font-bold text-slate-600">
+                <span id="exp-stat-cash" class="text-emerald-700"><i class="fas fa-money-bill mr-1"></i> Quỹ TM: 0 đ</span>
+                <span class="text-slate-300">|</span>
+                <span id="exp-stat-bank" class="text-blue-700"><i class="fas fa-building-columns mr-1"></i> Ngân Hàng: 0 đ</span>
+            </div>
+        </div>
+
+        <div id="exp-categories-pills" class="flex flex-wrap gap-2">
+            <span class="text-xs text-slate-400 font-medium">Đang tổng hợp cơ cấu chi phí...</span>
+        </div>
+    </div>
+
+    <!-- MAIN CONTAINER SỔ CHI -->
+    <div class="bg-white rounded-xl shadow-sm border border-slate-200 flex-1 flex flex-col overflow-hidden">
+        
+        <div class="flex-1 flex flex-col p-4 bg-white min-h-0 space-y-3">
+            <!-- Filter Bar đa chiều & Mốc thời gian -->
+            <div class="flex flex-col gap-2.5 shrink-0 bg-slate-50 p-3 rounded-xl border border-slate-200 text-xs">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div class="flex flex-wrap items-center gap-2">
+                        <!-- Nút lọc nhanh theo mốc thời gian -->
+                        <div class="flex items-center gap-0.5 bg-slate-200/80 p-0.5 rounded-lg text-[11px] font-bold text-slate-600 shrink-0">
+                            <button type="button" onclick="window.modExpenses.setDatePreset('ALL')" id="exp-preset-ALL" class="px-2 py-1 rounded-md text-slate-600 hover:text-slate-900 transition">Tất Cả</button>
+                            <button type="button" onclick="window.modExpenses.setDatePreset('TODAY')" id="exp-preset-TODAY" class="px-2 py-1 rounded-md bg-white text-slate-900 shadow-2xs transition font-black">Hôm Nay</button>
+                            <button type="button" onclick="window.modExpenses.setDatePreset('7DAYS')" id="exp-preset-7DAYS" class="px-2 py-1 rounded-md text-slate-600 hover:text-slate-900 transition">7 Ngày</button>
+                            <button type="button" onclick="window.modExpenses.setDatePreset('MONTH')" id="exp-preset-MONTH" class="px-2 py-1 rounded-md text-slate-600 hover:text-slate-900 transition">Tháng Này</button>
+                            <button type="button" onclick="window.modExpenses.setDatePreset('LAST_MONTH')" id="exp-preset-LAST_MONTH" class="px-2 py-1 rounded-md text-slate-600 hover:text-slate-900 transition">Tháng Trước</button>
+                        </div>
+
+                        <!-- Cặp chọn ngày Từ - Đến -->
+                        <div class="flex items-center gap-1 bg-white border border-slate-300 rounded-lg px-2 py-1 shrink-0 text-xs">
+                            <input type="date" id="exp-date-from" onchange="window.modExpenses.onCustomDateChange()" title="Từ ngày" class="text-[11px] font-bold outline-none text-rose-700 bg-transparent cursor-pointer w-24 sm:w-28">
+                            <span class="text-slate-400 font-bold text-[10px]">-</span>
+                            <input type="date" id="exp-date-to" onchange="window.modExpenses.onCustomDateChange()" title="Đến ngày" class="text-[11px] font-bold outline-none text-rose-700 bg-transparent cursor-pointer w-24 sm:w-28">
+                            <button type="button" onclick="window.modExpenses.clearDateFilter()" id="exp-btn-clear-date" class="text-slate-300 hover:text-red-500 text-xs px-0.5 transition cursor-pointer hidden" title="Xóa khoảng ngày">
+                                <i class="fas fa-times-circle"></i>
+                            </button>
+                        </div>
+
+                        <!-- Lọc Phân Loại OPEX / COGS -->
+                        <div class="flex items-center gap-1">
+                            <button onclick="window.modExpenses.filterCostType('ALL')" id="exp-btn-cost-ALL" class="px-2.5 py-1.5 rounded-lg font-bold bg-slate-800 text-white shadow-sm transition">Tất Cả</button>
+                            <button onclick="window.modExpenses.filterCostType('OPEX')" id="exp-btn-cost-OPEX" class="px-2.5 py-1.5 rounded-lg font-bold bg-white text-amber-700 border border-amber-300 hover:bg-amber-50 transition"><i class="fas fa-gears mr-1"></i> Vận Hành (OPEX)</button>
+                            <button onclick="window.modExpenses.filterCostType('COGS')" id="exp-btn-cost-COGS" class="px-2.5 py-1.5 rounded-lg font-bold bg-white text-blue-700 border border-blue-300 hover:bg-blue-50 transition"><i class="fas fa-truck-ramp-box mr-1"></i> Giá Vốn (COGS)</button>
+                        </div>
+                    </div>
+
+                    <div class="w-full sm:w-auto">
+                        <input type="text" id="exp-search-input" oninput="window.modExpenses.applyFilters()" placeholder="🔍 Tìm mã phiếu chi, người nhận, lý do..." class="border border-slate-300 bg-white p-1.5 rounded-lg text-xs font-medium outline-none focus:border-rose-500 w-full sm:w-64">
+                    </div>
+                </div>
+
+                <!-- Dòng thứ 2: Các bộ lọc danh mục & nghiệp vụ -->
+                <div class="flex flex-wrap items-center gap-2 pt-1 border-t border-slate-200/60">
+                    <!-- Lọc Danh mục chi phí -->
+                    <select id="exp-filter-cat" onchange="window.modExpenses.applyFilters()" class="border border-slate-300 bg-white px-2 py-1 rounded-lg font-bold text-slate-700 outline-none focus:border-rose-500 text-[11px]">
+                        <option value="ALL">-- Tất Cả Danh Mục Chi Phí --</option>
+                        <option value="Chi phí Giao hàng & Vận chuyển">📦 Giao hàng & Logistics</option>
+                        <option value="Chi phí Thuê Mặt bằng, Kho, Văn phòng">🏢 Thuê Mặt Bằng / Kho / VP</option>
+                        <option value="Chi phí Nhân công Thời vụ / Bốc xếp">👷 Nhân Công Thời Vụ / Bốc Xếp</option>
+                        <option value="Chi phí Tiếp khách & Đối ngoại">☕ Tiếp Khách & Đối Ngoại</option>
+                        <option value="Chi phí Marketing & Bán hàng">📢 Marketing & Bán Hàng</option>
+                        <option value="Chi phí Vay mượn Vốn Chủ sở hữu">💰 Vay Vốn & Chi Phí Tài Chính</option>
+                        <option value="Thanh toán Nhà Cung Cấp / Vật tư">🛒 Thanh Toán Nhà Cung Cấp (Giá Vốn)</option>
+                        <option value="Chi hoàn cọc / trả khách hàng">🔄 Hoàn Cọc / Trả Tiền Khách</option>
+                        <option value="Vận hành chung">⚙️ Vận Hành Chung Văn Phòng</option>
+                    </select>
+
+                    <!-- Lọc Trạng thái Thuế -->
+                    <select id="exp-filter-tax" onchange="window.modExpenses.applyFilters()" class="border border-slate-300 bg-white px-2 py-1 rounded-lg font-bold text-slate-700 outline-none focus:border-rose-500 text-[11px]">
+                        <option value="ALL">-- Tất Cả Trạng Thái Thuế --</option>
+                        <option value="CO_HOA_DON">🟢 Có Hóa Đơn VAT (Khấu trừ)</option>
+                        <option value="BANG_KE_01">🟣 Bảng Kê 01/TNDN (Được trừ)</option>
+                        <option value="KHOAN_VIEC_08">🟡 Khoán Việc / Cam Kết 08</option>
+                        <option value="KHONG_HOA_DON">🔴 Không HĐ (Nội Bộ / Chỉ tiêu B4)</option>
+                    </select>
+
+                    <!-- Lọc Nguồn Tiền -->
+                    <select id="exp-filter-fund" onchange="window.modExpenses.applyFilters()" class="border border-slate-300 bg-white px-2 py-1 rounded-lg font-bold text-slate-700 outline-none focus:border-rose-500 text-[11px]">
+                        <option value="ALL">-- Tất Cả Nguồn Chi --</option>
+                        <option value="TK_CONG_TY">🏦 Tài Khoản Công Ty (Bank / UNC)</option>
+                        <option value="TIEN_MAT_QUY">💵 Quỹ Tiền Mặt (Thủ quỹ)</option>
+                        <option value="TAM_UNG_NV">👤 Tạm Ứng Nhân Viên</option>
+                        <option value="CHU_SO_HUU_CHI">👑 Chủ Sở Hữu Chi Hộ</option>
+                    </select>
+                </div>
+            </div>
+
+            <!-- BẢNG DỮ LIỆU SỔ CHI -->
+            <div class="overflow-y-auto border border-slate-200 rounded-xl flex-1">
+                <table class="w-full text-left text-xs border-collapse">
+                    <thead class="bg-rose-50/70 text-rose-950 sticky top-0 uppercase font-bold text-[10px] shadow-sm z-10 border-b border-rose-200">
+                        <tr>
+                            <th class="p-3">Mã Phiếu Chi & Ngày</th>
+                            <th class="p-3">Đơn Vị / Người Nhận Tiền</th>
+                            <th class="p-3">Danh Mục Khoản Chi</th>
+                            <th class="p-3 text-center">Phân Loại</th>
+                            <th class="p-3 text-center">Chứng Từ Thuế</th>
+                            <th class="p-3 text-right">Số Tiền Chi (VNĐ)</th>
+                            <th class="p-3 text-center">Nguồn & Hình Thức</th>
+                            <th class="p-3">Diễn Giải & Bằng Chứng</th>
+                            <th class="p-3 text-center">Thao Tác</th>
+                        </tr>
+                    </thead>
+                    <tbody id="exp-table-body" class="divide-y divide-slate-100 text-slate-700 font-medium">
+                        <tr><td colspan="9" class="p-8 text-center text-slate-400">Đang nạp dữ liệu Sổ Chi công ty...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <!-- THANH ĐIỀU HƯỚNG PHÂN TRANG & NÚT XEM THÊM -->
+            <div id="exp-load-more-bar" class="flex flex-col sm:flex-row items-center justify-between gap-3 p-3 bg-slate-50 rounded-xl border border-slate-200 text-xs shrink-0">
+                <div class="flex items-center gap-2 text-xs font-bold text-slate-600">
+                    <i class="fas fa-list-ol text-rose-500"></i>
+                    <span>Đang hiển thị <strong class="text-slate-900 text-sm font-black" id="exp-lbl-displayed">0</strong> / <strong class="text-rose-600 text-sm font-black" id="exp-lbl-total">0</strong> phiếu chi</span>
+                </div>
+                <div id="exp-load-more-btn-wrap" class="w-full sm:w-auto">
+                    <button type="button" onclick="window.modExpenses.loadMore()" id="btn-exp-load-more" class="w-full sm:w-auto px-4 py-2 bg-gradient-to-r from-rose-500 to-rose-600 hover:from-rose-600 hover:to-rose-700 active:scale-95 text-white font-black rounded-lg text-xs transition flex items-center justify-center gap-2 cursor-pointer shadow-md">
+                        <i class="fas fa-arrow-down"></i> <span>Xem Thêm 10 Phiếu Tiếp Theo</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+
+    </div>
+</div>
+
+<!-- ========================================================= -->
+<!-- MODAL LẬP PHIẾU CHI MỚI (SỔ CHI) -->
+<!-- ========================================================= -->
+<div id="exp-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm hidden items-center justify-center z-[9999] p-4">
+    <div class="bg-white rounded-2xl w-full max-w-xl shadow-2xl overflow-hidden border border-slate-200">
+        <!-- Header Modal -->
+        <div class="p-4 flex items-center justify-between bg-rose-600 text-white font-black">
+            <div class="flex items-center gap-2">
+                <i class="fas fa-receipt text-lg"></i>
+                <h3 class="text-sm uppercase tracking-wider text-white">LẬP PHIẾU CHI MỚI - GHI NHẬN CHI PHÍ CÔNG TY</h3>
+            </div>
+            <button onclick="window.modExpenses.closeModal()" class="text-white/80 hover:text-white transition"><i class="fas fa-times text-lg"></i></button>
+        </div>
+
+        <div class="p-5 space-y-3 text-xs max-h-[80vh] overflow-y-auto">
+            <div>
+                <label class="block font-bold text-slate-700 mb-1">Đơn Vị / Người Nhận Tiền <span class="text-red-500">*</span></label>
+                <input type="text" id="exp-form-target" placeholder="Nhập tên nhà cung cấp, đối tác, nhà xe, chủ mặt bằng, nhân viên..." class="w-full border border-slate-300 rounded-lg p-2.5 outline-none focus:border-rose-500 font-bold text-slate-800 bg-white">
+            </div>
+
+            <!-- Số Tiền Chi & Đọc Thành Chữ -->
+            <div>
+                <label class="block font-bold text-slate-700 mb-1">Số Tiền Chi (VNĐ) <span class="text-red-500">*</span></label>
+                <input type="text" id="exp-form-amount" placeholder="0" oninput="window.modExpenses.onAmountInput(this)" class="w-full border-2 border-rose-300 rounded-lg p-2.5 text-right font-black text-rose-700 text-lg outline-none bg-rose-50/40">
+                <p id="exp-form-words" class="text-[11px] font-semibold text-rose-800 italic mt-1 min-h-[16px]">Bằng chữ: Không đồng</p>
+            </div>
+
+            <div class="grid grid-cols-2 gap-3">
+                <!-- Danh Mục Chi Phí -->
+                <div>
+                    <label class="block font-bold text-slate-700 mb-1">Danh Mục Khoản Chi <span class="text-red-500">*</span></label>
+                    <select id="exp-form-category" onchange="window.modExpenses.onCategoryChange()" class="w-full border border-slate-300 rounded-lg p-2.5 outline-none font-bold text-slate-800 bg-white">
+                        <option value="Chi phí Giao hàng & Vận chuyển">📦 Giao hàng & Logistics</option>
+                        <option value="Chi phí Thuê Mặt bằng, Kho, Văn phòng">🏢 Thuê Mặt Bằng / Kho / VP</option>
+                        <option value="Chi phí Tiếp khách & Đối ngoại">☕ Tiếp Khách & Đối Ngoại</option>
+                        <option value="Chi phí Nhân công Thời vụ / Bốc xếp">👷 Nhân Công Thời Vụ / Bốc Xếp</option>
+                        <option value="Chi phí Marketing & Bán hàng">📢 Marketing & Bán Hàng</option>
+                        <option value="Chi phí Vay mượn Vốn Chủ sở hữu">💰 Vay Vốn & Chi Phí Tài Chính</option>
+                        <option value="Thanh toán Nhà Cung Cấp / Vật tư">🛒 Thanh Toán Nhà Cung Cấp (Giá Vốn)</option>
+                        <option value="Chi hoàn cọc / trả khách hàng">🔄 Hoàn Cọc / Trả Tiền Khách</option>
+                        <option value="Vận hành chung" selected>⚙️ Vận Hành Chung Văn Phòng</option>
+                    </select>
+                </div>
+
+                <!-- Phân Loại OPEX / COGS -->
+                <div>
+                    <label class="block font-bold text-slate-700 mb-1">Phân Loại Chi Phí <span class="text-red-500">*</span></label>
+                    <select id="exp-form-cost-type" class="w-full border border-slate-300 rounded-lg p-2.5 outline-none font-bold text-slate-800 bg-white">
+                        <option value="OPEX" selected>⚙️ Chi Phí Vận Hành (OPEX)</option>
+                        <option value="COGS">🛒 Chi Phí Giá Vốn / NCC (COGS)</option>
+                        <option value="OTHER">🔄 Chi Hoàn Cọc / Khác</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-2 gap-3">
+                <!-- Phân Loại Chứng Từ Thuế -->
+                <div>
+                    <label class="block font-bold text-slate-700 mb-1">Chứng Từ Thuế <span class="text-red-500">*</span></label>
+                    <select id="exp-form-tax-status" onchange="window.modExpenses.onTaxStatusChange()" class="w-full border border-slate-300 rounded-lg p-2.5 outline-none font-bold text-slate-800 bg-white">
+                        <option value="CO_HOA_DON">🟢 Có Hóa Đơn VAT (Khấu trừ)</option>
+                        <option value="BANG_KE_01">🟣 Bảng Kê 01/TNDN (Được trừ)</option>
+                        <option value="KHOAN_VIEC_08">🟡 HĐ Khoán việc / Cam kết 08</option>
+                        <option value="KHONG_HOA_DON" selected>🔴 Không HĐ (Nội Bộ / Chỉ tiêu B4)</option>
+                    </select>
+                </div>
+
+                <!-- Số Hóa Đơn (nếu có) -->
+                <div>
+                    <label class="block font-bold text-slate-700 mb-1">Số Hóa Đơn (Nếu có)</label>
+                    <input type="text" id="exp-form-invoice-no" placeholder="VD: 0012345" class="w-full border border-slate-300 rounded-lg p-2.5 outline-none font-bold text-slate-800 bg-white">
+                </div>
+            </div>
+
+            <div class="grid grid-cols-2 gap-3">
+                <!-- Nguồn Tiền Chi -->
+                <div>
+                    <label class="block font-bold text-slate-700 mb-1">Nguồn Tiền Chi Trả</label>
+                    <select id="exp-form-source-fund" class="w-full border border-slate-300 rounded-lg p-2.5 outline-none font-bold text-slate-800 bg-white">
+                        <option value="TK_CONG_TY">🏦 Tài Khoản Công Ty (Bank / UNC)</option>
+                        <option value="TIEN_MAT_QUY">💵 Quỹ Tiền Mặt (Thủ quỹ)</option>
+                        <option value="TAM_UNG_NV">👤 Nhân Viên Tạm Ứng (TK 141)</option>
+                        <option value="CHU_SO_HUU_CHI">👑 Chủ Sở Hữu Chi Hộ</option>
+                    </select>
+                </div>
+
+                <!-- Ngày Chi -->
+                <div>
+                    <label class="block font-bold text-slate-700 mb-1">Ngày Chi Thực Tế</label>
+                    <input type="date" id="exp-form-date" class="w-full border border-slate-300 rounded-lg p-2.5 outline-none font-bold text-slate-800 bg-white cursor-pointer">
+                </div>
+            </div>
+
+            <!-- Bằng chứng đính kèm -->
+            <div>
+                <label class="block font-bold text-slate-700 mb-1">Link / Ảnh Chứng Từ Đính Kèm (Hóa đơn, Bill, UNC, Biên lai)</label>
+                <input type="text" id="exp-form-attachment" placeholder="VD: https://drive.google.com/... hoặc ghi chú mã biên lai..." class="w-full border border-slate-300 rounded-lg p-2.5 outline-none font-medium text-slate-700 bg-white">
+            </div>
+
+            <div>
+                <label class="block font-bold text-slate-700 mb-1">Nội Dung / Diễn Giải Lý Do Chi Tiết</label>
+                <textarea id="exp-form-notes" rows="2" placeholder="VD: Chi trả tiền thuê xe vận chuyển 10 bộ inverter DeYe đi Long An..." class="w-full border border-slate-300 rounded-lg p-2.5 outline-none focus:border-rose-500 font-medium"></textarea>
+            </div>
+        </div>
+
+        <div class="p-4 border-t border-slate-200 bg-slate-50 flex justify-end gap-2">
+            <button onclick="window.modExpenses.closeModal()" class="px-4 py-2 bg-slate-200 hover:bg-slate-300 text-slate-700 font-bold rounded-lg transition text-xs">Hủy</button>
+            <button onclick="window.modExpenses.submitExpense()" id="btn-submit-exp" class="px-5 py-2 bg-rose-600 hover:bg-rose-700 text-white font-black rounded-lg transition shadow text-xs flex items-center gap-1.5 cursor-pointer">
+                <i class="fas fa-check"></i> Xác Nhận Lưu Vào Sổ Chi
+            </button>
+        </div>
+    </div>
+</div>
+
+<!-- ========================================================= -->
+<!-- MODAL CHI TIẾT & IN PHIẾU CHI (MẪU 02-TT BỘ TÀI CHÍNH) -->
+<!-- ========================================================= -->
+<div id="exp-voucher-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm hidden items-center justify-center z-[9999] p-4">
+    <div class="bg-white rounded-2xl w-full max-w-2xl shadow-2xl overflow-hidden border border-slate-200 flex flex-col max-h-[90vh]">
+        <div class="p-4 bg-slate-900 text-white flex items-center justify-between shrink-0">
+            <div class="flex items-center gap-2">
+                <i class="fas fa-print text-amber-400"></i>
+                <h3 class="text-sm font-black uppercase tracking-wider" id="exp-voucher-modal-title">CHI TIẾT PHIẾU CHI</h3>
+            </div>
+            <div class="flex items-center gap-2">
+                <button onclick="window.modExpenses.printVoucher()" class="bg-rose-600 hover:bg-rose-700 text-white font-bold py-1.5 px-3 rounded-lg text-xs transition flex items-center gap-1.5 cursor-pointer">
+                    <i class="fas fa-print"></i> In Phiếu Chi
+                </button>
+                <button onclick="window.modExpenses.closeVoucherModal()" class="text-slate-400 hover:text-white transition"><i class="fas fa-times text-lg"></i></button>
+            </div>
+        </div>
+
+        <div class="p-6 overflow-y-auto flex-1 bg-slate-100" id="exp-voucher-printable-area">
+            <!-- Nội dung phiếu in được inject bằng JavaScript -->
+        </div>
+
+        <div class="p-3 border-t border-slate-200 bg-white flex justify-end shrink-0">
+            <button onclick="window.modExpenses.closeVoucherModal()" class="px-4 py-2 bg-slate-200 hover:bg-slate-300 text-slate-700 font-bold rounded-lg transition text-xs">Đóng</button>
+        </div>
+    </div>
+</div>
+
+<script>
+window.modExpenses = {
+    expenses: [],
+    filteredExpenses: [],
+    summary: {},
+    categories: [],
+    currentCostType: 'ALL',
+    pageSize: 10,
+    displayedCount: 10,
+    currentDatePreset: 'TODAY',
+    viewingVoucher: null,
+
+    init: async () => {
+        window.modExpenses.pageSize = 10;
+        window.modExpenses.displayedCount = 10;
+        window.modExpenses.currentDatePreset = 'TODAY';
+
+        const now = new Date();
+        const y = now.getFullYear();
+        const m = String(now.getMonth() + 1).padStart(2, '0');
+        const d = String(now.getDate()).padStart(2, '0');
+        const todayStr = `${y}-${m}-${d}`;
+
+        const df = document.getElementById('exp-date-from');
+        const dt = document.getElementById('exp-date-to');
+        const clearBtn = document.getElementById('exp-btn-clear-date');
+
+        if (df) df.value = todayStr;
+        if (dt) dt.value = todayStr;
+        if (clearBtn) clearBtn.classList.remove('hidden');
+
+        ['ALL', 'TODAY', '7DAYS', 'MONTH', 'LAST_MONTH'].forEach(p => {
+            const btn = document.getElementById('exp-preset-' + p);
+            if (btn) {
+                if (p === 'TODAY') {
+                    btn.className = "px-2 py-1 rounded-md bg-white text-slate-900 shadow-2xs transition font-black";
+                } else {
+                    btn.className = "px-2 py-1 rounded-md text-slate-600 hover:text-slate-900 transition";
+                }
+            }
+        });
+
+        await window.modExpenses.loadData();
+    },
+
+    setDatePreset: (preset) => {
+        window.modExpenses.currentDatePreset = preset;
+        ['ALL', 'TODAY', '7DAYS', 'MONTH', 'LAST_MONTH'].forEach(p => {
+            const btn = document.getElementById('exp-preset-' + p);
+            if (btn) {
+                if (p === preset) {
+                    btn.className = "px-2 py-1 rounded-md bg-white text-slate-900 shadow-2xs transition font-black";
+                } else {
+                    btn.className = "px-2 py-1 rounded-md text-slate-600 hover:text-slate-900 transition";
+                }
+            }
+        });
+
+        const df = document.getElementById('exp-date-from');
+        const dt = document.getElementById('exp-date-to');
+        const clearBtn = document.getElementById('exp-btn-clear-date');
+
+        const now = new Date();
+        const fmtDate = (d) => {
+            const y = d.getFullYear();
+            const m = String(d.getMonth() + 1).padStart(2, '0');
+            const day = String(d.getDate()).padStart(2, '0');
+            return `${y}-${m}-${day}`;
+        };
+
+        if (preset === 'ALL') {
+            if (df) df.value = '';
+            if (dt) dt.value = '';
+            if (clearBtn) clearBtn.classList.add('hidden');
+        } else if (preset === 'TODAY') {
+            const todayStr = fmtDate(now);
+            if (df) df.value = todayStr;
+            if (dt) dt.value = todayStr;
+            if (clearBtn) clearBtn.classList.remove('hidden');
+        } else if (preset === '7DAYS') {
+            const sevenDaysAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+            if (df) df.value = fmtDate(sevenDaysAgo);
+            if (dt) dt.value = fmtDate(now);
+            if (clearBtn) clearBtn.classList.remove('hidden');
+        } else if (preset === 'MONTH') {
+            const firstDay = new Date(now.getFullYear(), now.getMonth(), 1);
+            if (df) df.value = fmtDate(firstDay);
+            if (dt) dt.value = fmtDate(now);
+            if (clearBtn) clearBtn.classList.remove('hidden');
+        } else if (preset === 'LAST_MONTH') {
+            const firstDayLastMonth = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+            const lastDayLastMonth = new Date(now.getFullYear(), now.getMonth(), 0);
+            if (df) df.value = fmtDate(firstDayLastMonth);
+            if (dt) dt.value = fmtDate(lastDayLastMonth);
+            if (clearBtn) clearBtn.classList.remove('hidden');
+        }
+
+        window.modExpenses.loadData();
+    },
+
+    onCustomDateChange: () => {
+        const df = document.getElementById('exp-date-from')?.value;
+        const dt = document.getElementById('exp-date-to')?.value;
+        const clearBtn = document.getElementById('exp-btn-clear-date');
+
+        if (df || dt) {
+            if (clearBtn) clearBtn.classList.remove('hidden');
+            ['ALL', 'TODAY', '7DAYS', 'MONTH', 'LAST_MONTH'].forEach(p => {
+                const btn = document.getElementById('exp-preset-' + p);
+                if (btn) btn.className = "px-2 py-1 rounded-md text-slate-600 hover:text-slate-900 transition";
+            });
+        } else {
+            if (clearBtn) clearBtn.classList.add('hidden');
+            const btnAll = document.getElementById('exp-preset-ALL');
+            if (btnAll) btnAll.className = "px-2 py-1 rounded-md bg-white text-slate-900 shadow-2xs transition font-black";
+        }
+
+        window.modExpenses.loadData();
+    },
+
+    clearDateFilter: () => {
+        window.modExpenses.setDatePreset('ALL');
+    },
+
+    filterCostType: (type) => {
+        window.modExpenses.currentCostType = type;
+        ['ALL', 'OPEX', 'COGS'].forEach(t => {
+            const btn = document.getElementById(`exp-btn-cost-${t}`);
+            if (btn) {
+                if (t === type) {
+                    btn.className = 'px-2.5 py-1.5 rounded-lg font-bold bg-slate-800 text-white shadow-sm transition';
+                } else {
+                    btn.className = 'px-2.5 py-1.5 rounded-lg font-bold bg-white text-slate-700 border border-slate-300 hover:bg-slate-50 transition';
+                }
+            }
+        });
+        window.modExpenses.applyFilters();
+    },
+
+    loadData: async () => {
+        const tbody = document.getElementById('exp-table-body');
+        try {
+            const df = document.getElementById('exp-date-from')?.value || '';
+            const dt = document.getElementById('exp-date-to')?.value || '';
+            let url = '/api/accounting/expenses-book?t=' + Date.now();
+            if (df && dt) {
+                url += '&date_from=' + encodeURIComponent(df) + '&date_to=' + encodeURIComponent(dt);
+            } else if (df) {
+                url += '&date_from=' + encodeURIComponent(df);
+            } else if (dt) {
+                url += '&date_to=' + encodeURIComponent(dt);
+            }
+
+            const res = await fetch(url);
+            const data = await res.json();
+            
+            if (data.success) {
+                const s = data.summary || {};
+                window.modExpenses.summary = s;
+                window.modExpenses.categories = s.categories || [];
+                const fmt = (v) => new Intl.NumberFormat('vi-VN').format(v || 0);
+
+                // Cập nhật các thẻ KPI Chi Phí
+                document.getElementById('exp-total-amount').innerText = fmt(s.total_expenses) + ' đ';
+                document.getElementById('exp-count-label').innerText = `${s.count || 0} phiếu chi phát sinh`;
+                document.getElementById('exp-opex-amount').innerText = fmt(s.opex) + ' đ';
+                document.getElementById('exp-cogs-amount').innerText = fmt(s.cogs) + ' đ';
+                document.getElementById('exp-tax-valid').innerText = fmt(s.tax_valid) + ' đ';
+                document.getElementById('exp-tax-b4').innerText = `Chi nội bộ (B4): ${fmt(s.tax_b4)} đ`;
+
+                document.getElementById('exp-stat-cash').innerHTML = `<i class="fas fa-money-bill mr-1"></i> Quỹ TM: <strong>${fmt(s.cash_expenses)} đ</strong>`;
+                document.getElementById('exp-stat-bank').innerHTML = `<i class="fas fa-building-columns mr-1"></i> Ngân Hàng: <strong>${fmt(s.bank_expenses)} đ</strong>`;
+
+                // Render phân bổ tỷ trọng theo danh mục
+                window.modExpenses.renderCategoryPills(s.categories || [], s.total_expenses || 0);
+
+                window.modExpenses.expenses = data.expenses || [];
+                window.modExpenses.applyFilters();
+            }
+        } catch(e) {
+            tbody.innerHTML = '<tr><td colspan="9" class="p-8 text-center text-red-500 font-bold">Lỗi kết nối API Sổ Chi!</td></tr>';
+        }
+    },
+
+    renderCategoryPills: (cats, totalAmount) => {
+        const container = document.getElementById('exp-categories-pills');
+        if (!container) return;
+
+        if (!cats || cats.length === 0) {
+            container.innerHTML = '<span class="text-xs text-slate-400 font-medium">Chưa có phát sinh chi phí nào trong khoảng thời gian này.</span>';
+            return;
+        }
+
+        const fmt = (v) => new Intl.NumberFormat('vi-VN').format(v || 0);
+        container.innerHTML = cats.map(c => {
+            return `
+                <button type="button" onclick="window.modExpenses.filterByCategory('${c.category.replace(/'/g, "\\'")}')" class="flex items-center gap-2 px-3 py-1.5 bg-slate-50 hover:bg-rose-50 border border-slate-200 hover:border-rose-300 rounded-lg text-left transition group cursor-pointer">
+                    <div>
+                        <div class="flex items-center gap-1.5">
+                            <span class="text-[11px] font-black text-slate-800 group-hover:text-rose-700">${c.category}</span>
+                            <span class="text-[10px] font-bold text-rose-600 bg-rose-100 px-1.5 py-0.2 rounded">${c.pct}%</span>
+                        </div>
+                        <p class="text-[10px] text-slate-500 font-medium">${fmt(c.total)} đ (${c.count} phiếu)</p>
+                    </div>
+                </button>
+            `;
+        }).join('');
+    },
+
+    filterByCategory: (cat) => {
+        const catSelect = document.getElementById('exp-filter-cat');
+        if (catSelect) {
+            catSelect.value = cat;
+            window.modExpenses.applyFilters();
+        }
+    },
+
+    applyFilters: () => {
+        const catFilter = document.getElementById('exp-filter-cat')?.value || 'ALL';
+        const taxFilter = document.getElementById('exp-filter-tax')?.value || 'ALL';
+        const fundFilter = document.getElementById('exp-filter-fund')?.value || 'ALL';
+        const q = (document.getElementById('exp-search-input')?.value || '').toLowerCase().trim();
+
+        let filtered = window.modExpenses.expenses || [];
+
+        // Lọc Phân loại chi phí (OPEX vs COGS)
+        if (window.modExpenses.currentCostType !== 'ALL') {
+            filtered = filtered.filter(x => {
+                const isCOGS = (x.cost_type === 'COGS') || 
+                               (x.category && (x.category.includes('giá vốn') || x.category.includes('nhà cung cấp') || x.category.includes('vật tư') || x.category.includes('hoàn cọc') || x.category.includes('trả khách')));
+                if (window.modExpenses.currentCostType === 'COGS') return isCOGS;
+                if (window.modExpenses.currentCostType === 'OPEX') return !isCOGS;
+                return true;
+            });
+        }
+
+        if (catFilter !== 'ALL') {
+            filtered = filtered.filter(x => (x.category || '') === catFilter);
+        }
+
+        if (taxFilter !== 'ALL') {
+            filtered = filtered.filter(x => (x.tax_status || '') === taxFilter);
+        }
+
+        if (fundFilter !== 'ALL') {
+            filtered = filtered.filter(x => (x.source_fund || '') === fundFilter);
+        }
+
+        if (q) {
+            filtered = filtered.filter(x => 
+                window.smartSearchMatch ? window.smartSearchMatch([x.code, x.target_name, x.notes, x.category], q) :
+                (
+                    (x.code && x.code.toLowerCase().includes(q)) ||
+                    (x.target_name && x.target_name.toLowerCase().includes(q)) ||
+                    (x.notes && x.notes.toLowerCase().includes(q)) ||
+                    (x.category && x.category.toLowerCase().includes(q))
+                )
+            );
+        }
+
+        window.modExpenses.filteredExpenses = filtered;
+        window.modExpenses.displayedCount = window.modExpenses.pageSize;
+        window.modExpenses.renderCurrentSlice();
+    },
+
+    loadMore: () => {
+        window.modExpenses.displayedCount += window.modExpenses.pageSize;
+        window.modExpenses.renderCurrentSlice();
+    },
+
+    renderCurrentSlice: () => {
+        const total = (window.modExpenses.filteredExpenses || []).length;
+        const count = Math.min(window.modExpenses.displayedCount, total);
+        const slice = (window.modExpenses.filteredExpenses || []).slice(0, count);
+        window.modExpenses.renderTable(slice, total, count);
+    },
+
+    renderTable: (list, totalCount, currentCount) => {
+        const tbody = document.getElementById('exp-table-body');
+        const total = (typeof totalCount === 'number') ? totalCount : (list ? list.length : 0);
+        const displayed = (typeof currentCount === 'number') ? currentCount : (list ? list.length : 0);
+
+        const loadMoreBar = document.getElementById('exp-load-more-bar');
+        const lblDisplayed = document.getElementById('exp-lbl-displayed');
+        const lblTotal = document.getElementById('exp-lbl-total');
+        const loadMoreWrap = document.getElementById('exp-load-more-btn-wrap');
+
+        if (lblDisplayed) lblDisplayed.innerText = displayed;
+        if (lblTotal) lblTotal.innerText = total;
+
+        if (!list || list.length === 0 || total === 0) {
+            if (loadMoreBar) loadMoreBar.classList.add('hidden');
+            const isToday = window.modExpenses.currentDatePreset === 'TODAY';
+            return tbody.innerHTML = `
+                <tr>
+                    <td colspan="9" class="p-8 text-center text-slate-400 font-medium">
+                        <i class="fas fa-inbox text-3xl mb-2 text-slate-300 block"></i>
+                        <p class="text-xs font-bold text-slate-600 mb-2">
+                            ${isToday ? 'Hôm nay công ty chưa phát sinh phiếu chi nào mới.' : 'Chưa có khoản chi nào phù hợp với bộ lọc.'}
+                        </p>
+                        ${isToday ? `
+                            <div class="flex flex-wrap justify-center gap-2 mt-3">
+                                <button type="button" onclick="window.modExpenses.setDatePreset('7DAYS')" class="px-3 py-1.5 bg-rose-600 hover:bg-rose-700 active:scale-95 text-white font-bold rounded-lg text-xs transition cursor-pointer shadow-2xs">
+                                    <i class="fas fa-calendar-week mr-1"></i> Xem 7 Ngày Gần Nhất
+                                </button>
+                                <button type="button" onclick="window.modExpenses.setDatePreset('ALL')" class="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 active:scale-95 text-white font-bold rounded-lg text-xs transition cursor-pointer shadow-2xs">
+                                    <i class="fas fa-history mr-1"></i> Xem Toàn Bộ Sổ Chi
+                                </button>
+                            </div>
+                        ` : ''}
+                    </td>
+                </tr>`;
+        }
+
+        if (loadMoreBar) loadMoreBar.classList.remove('hidden');
+
+        if (displayed >= total) {
+            if (loadMoreWrap) {
+                loadMoreWrap.innerHTML = `
+                    <span class="inline-flex items-center gap-1.5 text-xs font-bold text-slate-400 bg-white border border-slate-200 px-3 py-1.5 rounded-lg">
+                        <i class="fas fa-check-circle text-emerald-500"></i> Đã hiển thị tất cả ${total} phiếu chi
+                    </span>
+                `;
+            }
+        } else {
+            const remain = total - displayed;
+            const nextStep = Math.min(window.modExpenses.pageSize, remain);
+            if (loadMoreWrap) {
+                loadMoreWrap.innerHTML = `
+                    <button type="button" onclick="window.modExpenses.loadMore()" id="btn-exp-load-more" class="w-full sm:w-auto px-4 py-2 bg-gradient-to-r from-rose-500 to-rose-600 hover:from-rose-600 hover:to-rose-700 active:scale-95 text-white font-black rounded-lg text-xs transition flex items-center justify-center gap-2 cursor-pointer shadow-md">
+                        <i class="fas fa-arrow-down"></i> <span>Xem Thêm ${nextStep} Phiếu Tiếp Theo</span>
+                    </button>
+                `;
+            }
+        }
+
+        tbody.innerHTML = list.map(t => {
+            // Phân loại chi phí
+            const isCOGS = (t.cost_type === 'COGS') || 
+                           (t.category && (t.category.includes('giá vốn') || t.category.includes('nhà cung cấp') || t.category.includes('vật tư') || t.category.includes('hoàn cọc') || t.category.includes('trả khách')));
+            const costTypeBadge = isCOGS 
+                ? '<span class="bg-blue-100 text-blue-800 border border-blue-200 px-2 py-0.5 rounded-full font-black text-[10px] uppercase whitespace-nowrap"><i class="fas fa-truck-ramp-box mr-1"></i> COGS</span>' 
+                : '<span class="bg-amber-100 text-amber-800 border border-amber-200 px-2 py-0.5 rounded-full font-black text-[10px] uppercase whitespace-nowrap"><i class="fas fa-gears mr-1"></i> OPEX</span>';
+
+            // Nguồn chi
+            let fundLabel = 'TK Cty (Bank)';
+            if (t.source_fund === 'TIEN_MAT_QUY' || t.payment_method === 'Tiền Mặt') fundLabel = 'Quỹ Tiền Mặt';
+            else if (t.source_fund === 'TAM_UNG_NV') fundLabel = 'Tạm Ứng NV';
+            else if (t.source_fund === 'CHU_SO_HUU_CHI') fundLabel = 'Sếp Chi Hộ';
+            const fundBadge = `<span class="bg-slate-100 text-slate-700 px-2 py-0.5 rounded font-bold text-[10px] whitespace-nowrap">${fundLabel}</span>`;
+
+            // Huy hiệu Thuế
+            let taxBadge = '<span class="bg-slate-100 text-slate-500 px-2 py-0.5 rounded text-[10px] font-bold">---</span>';
+            if (t.tax_status === 'CO_HOA_DON') {
+                taxBadge = '<span class="bg-emerald-100 text-emerald-800 border border-emerald-300 px-2 py-0.5 rounded text-[10px] font-black whitespace-nowrap"><i class="fas fa-check-circle mr-0.5"></i> Có HĐ VAT</span>';
+            } else if (t.tax_status === 'BANG_KE_01') {
+                taxBadge = '<span class="bg-purple-100 text-purple-800 border border-purple-300 px-2 py-0.5 rounded text-[10px] font-black whitespace-nowrap"><i class="fas fa-file-lines mr-0.5"></i> Bảng kê 01</span>';
+            } else if (t.tax_status === 'KHOAN_VIEC_08') {
+                taxBadge = '<span class="bg-amber-100 text-amber-800 border border-amber-300 px-2 py-0.5 rounded text-[10px] font-black whitespace-nowrap"><i class="fas fa-user-check mr-0.5"></i> Khoán việc</span>';
+            } else {
+                taxBadge = '<span class="bg-rose-100 text-rose-800 border border-rose-300 px-2 py-0.5 rounded text-[10px] font-black whitespace-nowrap" title="Chỉ tiêu B4 khi quyết toán thuế"><i class="fas fa-triangle-exclamation mr-0.5"></i> K.HĐ (B4)</span>';
+            }
+
+            // Link chứng từ
+            let proofHtml = '';
+            if (t.attachment_url && t.attachment_url.trim()) {
+                const url = t.attachment_url.trim();
+                const isLink = url.startsWith('http');
+                proofHtml = isLink 
+                    ? `<a href="${url}" target="_blank" class="inline-flex items-center gap-1 text-blue-600 hover:underline font-bold mt-1 text-[10px]"><i class="fas fa-paperclip"></i> Xem Hóa Đơn</a>`
+                    : `<span class="text-[10px] text-slate-500 block mt-1"><i class="fas fa-paperclip text-slate-400"></i> ${url}</span>`;
+            }
+
+            return `
+                <tr class="hover:bg-rose-50/30 transition">
+                    <td class="p-3">
+                        <p class="font-mono font-black text-rose-900 text-xs">${t.code}</p>
+                        <p class="text-[10px] text-slate-400 mt-0.5">${window.formatVietnamDateTime ? window.formatVietnamDateTime(t.created_at) : new Date(t.created_at).toLocaleString('vi-VN')}</p>
+                    </td>
+                    <td class="p-3 font-bold text-slate-900 text-xs max-w-[180px] truncate" title="${t.target_name}">
+                        ${t.target_name}
+                    </td>
+                    <td class="p-3 font-bold text-slate-800 text-xs">
+                        <span class="bg-slate-50 border border-slate-200 px-2 py-1 rounded-lg text-slate-700 font-bold block truncate max-w-[160px]">${t.category || 'Vận hành chung'}</span>
+                    </td>
+                    <td class="p-3 text-center">${costTypeBadge}</td>
+                    <td class="p-3 text-center">${taxBadge}</td>
+                    <td class="p-3 font-black text-rose-700 text-right text-sm">
+                        -${new Intl.NumberFormat('vi-VN').format(t.amount)} đ
+                    </td>
+                    <td class="p-3 text-center">${fundBadge}</td>
+                    <td class="p-3 text-xs text-slate-600 max-w-[200px]">
+                        <p class="truncate" title="${t.notes || ''}">${t.notes || '---'}</p>
+                        ${proofHtml}
+                    </td>
+                    <td class="p-3 text-center">
+                        <div class="flex items-center justify-center gap-1">
+                            <button onclick="window.modExpenses.viewVoucherDetail(${t.id})" class="p-1.5 text-blue-600 hover:text-blue-800 hover:bg-blue-50 rounded-lg transition cursor-pointer" title="Xem chi tiết & in phiếu chi">
+                                <i class="fas fa-print"></i>
+                            </button>
+                            <button onclick="window.modExpenses.deleteExpense(${t.id}, '${t.code}')" class="p-1.5 text-rose-500 hover:text-rose-700 hover:bg-rose-50 rounded-lg transition cursor-pointer" title="Xóa phiếu này khỏi Sổ Chi">
+                                <i class="fas fa-trash-alt"></i>
+                            </button>
+                        </div>
+                    </td>
+                </tr>
+            `;
+        }).join('');
+    },
+
+    openModal: () => {
+        document.getElementById('exp-form-target').value = '';
+        document.getElementById('exp-form-amount').value = '';
+        document.getElementById('exp-form-words').innerText = 'Bằng chữ: Không đồng';
+        document.getElementById('exp-form-attachment').value = '';
+        document.getElementById('exp-form-notes').value = '';
+        document.getElementById('exp-form-invoice-no').value = '';
+
+        const now = new Date();
+        const y = now.getFullYear();
+        const m = String(now.getMonth() + 1).padStart(2, '0');
+        const d = String(now.getDate()).padStart(2, '0');
+        document.getElementById('exp-form-date').value = `${y}-${m}-${d}`;
+
+        const mEl = document.getElementById('exp-modal');
+        mEl.classList.remove('hidden'); mEl.classList.add('flex');
+        setTimeout(() => document.getElementById('exp-form-target')?.focus(), 100);
+    },
+
+    closeModal: () => {
+        const mEl = document.getElementById('exp-modal');
+        mEl.classList.add('hidden'); mEl.classList.remove('flex');
+    },
+
+    onCategoryChange: () => {
+        const cat = document.getElementById('exp-form-category')?.value || '';
+        const costTypeSelect = document.getElementById('exp-form-cost-type');
+        if (costTypeSelect) {
+            if (cat.includes('Nhà Cung Cấp') || cat.includes('Vật tư')) {
+                costTypeSelect.value = 'COGS';
+            } else if (cat.includes('Hoàn cọc') || cat.includes('trả khách')) {
+                costTypeSelect.value = 'OTHER';
+            } else {
+                costTypeSelect.value = 'OPEX';
+            }
+        }
+    },
+
+    onTaxStatusChange: () => {
+        const tax = document.getElementById('exp-form-tax-status')?.value;
+        const invInput = document.getElementById('exp-form-invoice-no');
+        if (invInput) {
+            if (tax === 'CO_HOA_DON') {
+                invInput.focus();
+            }
+        }
+    },
+
+    onAmountInput: (input) => {
+        const raw = input.value.replace(/[^0-9]/g, '');
+        const num = parseFloat(raw) || 0;
+        input.value = new Intl.NumberFormat('vi-VN').format(num);
+        document.getElementById('exp-form-words').innerText = 'Bằng chữ: ' + window.modExpenses.readMoneyVietnamese(num);
+    },
+
+    readMoneyVietnamese: (num) => {
+        if (!num || num === 0) return 'Không đồng';
+        const ChuSo = [" không ", " một ", " hai ", " ba ", " bốn ", " năm ", " sáu ", " bảy ", " tám ", " chín "];
+        const Tien = ["", " nghìn", " triệu", " tỷ", " nghìn tỷ", " triệu tỷ"];
+
+        function docSo3ChuSo(baso) {
+            let tram = Math.floor(baso / 100);
+            let chuc = Math.floor((baso % 100) / 10);
+            let donvi = baso % 10;
+            let ketqua = "";
+            if (tram === 0 && chuc === 0 && donvi === 0) return "";
+            if (tram !== 0) {
+                ketqua += ChuSo[tram] + " trăm ";
+                if (chuc === 0 && donvi !== 0) ketqua += " linh ";
+            }
+            if (chuc !== 0 && chuc !== 1) {
+                ketqua += ChuSo[chuc] + " mươi";
+                if (chuc === 0 && donvi !== 0) ketqua = ketqua + " linh ";
+            }
+            if (chuc === 1) ketqua += " mười ";
+            switch (donvi) {
+                case 1:
+                    if (chuc > 1) ketqua += " mốt ";
+                    else ketqua += ChuSo[donvi];
+                    break;
+                case 5:
+                    if (chuc === 0) ketqua += ChuSo[donvi];
+                    else ketqua += " lăm ";
+                    break;
+                default:
+                    if (donvi !== 0) ketqua += ChuSo[donvi];
+                    break;
+            }
+            return ketqua;
+        }
+
+        let so = Math.floor(num);
+        let i = 0;
+        let chuoi = "";
+        while (so > 0) {
+            let baso = so % 1000;
+            if (baso > 0) {
+                let s = docSo3ChuSo(baso);
+                chuoi = s + Tien[i] + chuoi;
+            }
+            i++;
+            so = Math.floor(so / 1000);
+        }
+        chuoi = chuoi.replace(/\s+/g, ' ').trim();
+        if (chuoi.length > 0) {
+            chuoi = chuoi.charAt(0).toUpperCase() + chuoi.slice(1) + " đồng chẵn";
+        } else {
+            chuoi = "Không đồng";
+        }
+        return chuoi;
+    },
+
+    submitExpense: async () => {
+        const targetName = document.getElementById('exp-form-target').value.trim();
+        const amountStr = document.getElementById('exp-form-amount').value.replace(/[^0-9]/g, '');
+        const amount = parseFloat(amountStr) || 0;
+
+        if (!targetName || amount <= 0) {
+            return alert("⚠️ Vui lòng điền đủ Tên Đối Tượng và Số Tiền hợp lệ!");
+        }
+
+        const btn = document.getElementById('btn-submit-exp');
+        btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Đang lưu...';
+        btn.classList.add('opacity-50', 'pointer-events-none');
+
+        const sourceFund = document.getElementById('exp-form-source-fund')?.value || 'TK_CONG_TY';
+        const payload = {
+            target_name: targetName,
+            amount,
+            category: document.getElementById('exp-form-category')?.value || 'Vận hành chung',
+            cost_type: document.getElementById('exp-form-cost-type')?.value || 'OPEX',
+            tax_status: document.getElementById('exp-form-tax-status')?.value || 'KHONG_HOA_DON',
+            invoice_no: document.getElementById('exp-form-invoice-no')?.value.trim() || '',
+            source_fund: sourceFund,
+            payment_method: sourceFund === 'TIEN_MAT_QUY' ? 'Tiền Mặt' : 'Chuyển Khoản (UNC)',
+            attachment_url: document.getElementById('exp-form-attachment')?.value.trim() || '',
+            notes: document.getElementById('exp-form-notes').value.trim(),
+            expense_date: document.getElementById('exp-form-date')?.value || ''
+        };
+
+        try {
+            const res = await fetch('/api/accounting/expenses-book', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+            const data = await res.json();
+            if (data.success) {
+                alert(data.message || "✅ Đã ghi nhận phiếu chi vào Sổ Chi thành công!");
+                window.modExpenses.closeModal();
+                await window.modExpenses.loadData();
+            } else {
+                alert("Lỗi: " + data.error);
+            }
+        } catch (e) {
+            alert("Lỗi kết nối máy chủ khi lưu phiếu chi!");
+        } finally {
+            btn.innerHTML = '<i class="fas fa-check"></i> Xác Nhận Lưu Vào Sổ Chi';
+            btn.classList.remove('opacity-50', 'pointer-events-none');
+        }
+    },
+
+    viewVoucherDetail: (id) => {
+        const item = (window.modExpenses.expenses || []).find(x => x.id === id);
+        if (!item) return;
+        window.modExpenses.viewingVoucher = item;
+
+        const modalTitle = document.getElementById('exp-voucher-modal-title');
+        if (modalTitle) modalTitle.innerText = `CHI TIẾT PHIẾU CHI #${item.code}`;
+
+        const fmt = (v) => new Intl.NumberFormat('vi-VN').format(v || 0);
+        const dateStr = window.formatVietnamDateTime ? window.formatVietnamDateTime(item.created_at) : new Date(item.created_at).toLocaleString('vi-VN');
+        const words = window.modExpenses.readMoneyVietnamese(item.amount);
+
+        const printableArea = document.getElementById('exp-voucher-printable-area');
+        if (!printableArea) return;
+
+        printableArea.innerHTML = `
+            <div class="border border-slate-300 p-6 rounded-xl font-sans text-slate-900 bg-white shadow-sm">
+                <div class="flex justify-between items-start border-b border-slate-200 pb-4 mb-4">
+                    <div>
+                        <h3 class="font-black text-slate-900 text-sm uppercase tracking-wide">CÔNG TY TNHH ĐIỆN MẶT TRỜI SUNGO</h3>
+                        <p class="text-[11px] text-slate-500">Mã số thuế: 0317892345 • Hotline: 0988.762.435</p>
+                        <p class="text-[11px] text-slate-500">Hệ Thống Quản Trị ERP - Sổ Chi & Quản Lý Chi Phí</p>
+                    </div>
+                    <div class="text-right">
+                        <span class="inline-block px-3 py-1 bg-rose-50 text-rose-900 border border-rose-300 rounded font-mono font-black text-xs">${item.code}</span>
+                        <p class="text-[10px] text-slate-400 mt-1">Mẫu số: 02-TT (BTC)</p>
+                    </div>
+                </div>
+
+                <div class="text-center my-4">
+                    <h2 class="text-lg md:text-xl font-black text-rose-700 uppercase">
+                        PHIẾU CHI TIỀN
+                    </h2>
+                    <p class="text-xs text-slate-500 mt-0.5">Ngày lập: ${dateStr}</p>
+                </div>
+
+                <div class="space-y-2 text-xs my-4 leading-relaxed">
+                    <div class="flex"><span class="w-36 text-slate-600 font-bold shrink-0">Người nhận tiền:</span> <strong class="text-slate-900 font-black">${item.target_name}</strong></div>
+                    <div class="flex"><span class="w-36 text-slate-600 font-bold shrink-0">Danh mục chi phí:</span> <span class="font-bold text-slate-800">${item.category || 'Vận hành chung'}</span></div>
+                    <div class="flex"><span class="w-36 text-slate-600 font-bold shrink-0">Lý do chi tiết:</span> <span class="text-slate-700">${item.notes || '---'}</span></div>
+                    <div class="flex"><span class="w-36 text-slate-600 font-bold shrink-0">Số tiền chi:</span> <strong class="text-base font-black text-rose-700">${fmt(item.amount)} VNĐ</strong></div>
+                    <div class="flex"><span class="w-36 text-slate-600 font-bold shrink-0">Bằng chữ:</span> <span class="text-rose-900 font-bold italic">${words}</span></div>
+                    <div class="flex"><span class="w-36 text-slate-600 font-bold shrink-0">Nguồn tiền:</span> <span class="text-slate-700">${item.payment_method || 'Chuyển Khoản'} (${item.source_fund || 'TK_CONG_TY'})</span></div>
+                    <div class="flex"><span class="w-36 text-slate-600 font-bold shrink-0">Chứng từ kèm theo:</span> <span class="text-slate-700 font-mono">${item.attachment_url ? item.attachment_url : 'Không đính kèm'}</span></div>
+                </div>
+
+                <div class="grid grid-cols-4 gap-2 text-center text-[11px] font-bold text-slate-700 pt-8 border-t border-slate-200 mt-6">
+                    <div>
+                        <p class="uppercase font-black text-slate-800">Giám Đốc</p>
+                        <p class="text-[9px] text-slate-400 font-normal italic">(Ký, họ tên, đóng dấu)</p>
+                        <div class="h-16"></div>
+                    </div>
+                    <div>
+                        <p class="uppercase font-black text-slate-800">Kế Toán Trưởng</p>
+                        <p class="text-[9px] text-slate-400 font-normal italic">(Ký, họ tên)</p>
+                        <div class="h-16"></div>
+                    </div>
+                    <div>
+                        <p class="uppercase font-black text-slate-800">Thủ Quỹ</p>
+                        <p class="text-[9px] text-slate-400 font-normal italic">(Ký, họ tên)</p>
+                        <div class="h-16"></div>
+                    </div>
+                    <div>
+                        <p class="uppercase font-black text-slate-800">Người Nhận Tiền</p>
+                        <p class="text-[9px] text-slate-400 font-normal italic">(Ký, họ tên)</p>
+                        <div class="h-16"></div>
+                        <p class="font-bold text-slate-900">${item.target_name}</p>
+                    </div>
+                </div>
+            </div>
+        `;
+
+        const m = document.getElementById('exp-voucher-modal');
+        if (m) { m.classList.remove('hidden'); m.classList.add('flex'); }
+    },
+
+    closeVoucherModal: () => {
+        const m = document.getElementById('exp-voucher-modal');
+        if (m) { m.classList.add('hidden'); m.classList.remove('flex'); }
+    },
+
+    printVoucher: () => {
+        const area = document.getElementById('exp-voucher-printable-area');
+        if (!area) return;
+        const printWin = window.open('', '', 'width=800,height=600');
+        printWin.document.write(`
+            <html>
+                <head>
+                    <title>Phiếu Chi - SUNGO ERP</title>
+                    <script src="https://cdn.tailwindcss.com"><\/script>
+                </head>
+                <body class="p-8 bg-white font-sans">
+                    ${area.innerHTML}
+                    <script>
+                        window.onload = function() { window.print(); window.close(); }
+                    <\/script>
+                </body>
+            </html>
+        `);
+        printWin.document.close();
+    },
+
+    exportExcel: () => {
+        if (!window.modExpenses.expenses || window.modExpenses.expenses.length === 0) {
+            return alert("Chưa có dữ liệu phiếu chi để xuất báo cáo!");
+        }
+
+        let csv = "\uFEFFSTT,Mã Phiếu Chi,Ngày Chi,Người Nhận Tiền,Danh Mục Chi Phí,Phân Loại (OPEX/COGS),Trạng Thái Thuế,Nguồn Chi,Số Tiền Chi (VNĐ),Diễn Giải,Chứng Từ Đính Kèm\n";
+        window.modExpenses.expenses.forEach((t, idx) => {
+            const dateStr = window.formatVietnamDate ? window.formatVietnamDate(t.created_at) : new Date(t.created_at).toLocaleDateString('vi-VN');
+            const safeTarget = `"${(t.target_name || '').replace(/"/g, '""')}"`;
+            const safeNotes = `"${(t.notes || '').replace(/"/g, '""')}"`;
+            csv += `${idx + 1},${t.code},${dateStr},${safeTarget},${t.category},${t.cost_type || 'OPEX'},${t.tax_status},${t.source_fund},${t.amount},${safeNotes},${t.attachment_url || ''}\n`;
+        });
+
+        const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+        const link = document.createElement("a");
+        link.href = URL.createObjectURL(blob);
+        link.download = `So_Chi_Quan_Ly_Chi_Phi_Cong_Ty_${new Date().toISOString().slice(0, 10)}.csv`;
+        link.click();
+    },
+
+    isAdmin: () => {
+        try {
+            const uStr = localStorage.getItem('sungo_user') || localStorage.getItem('currentUser') || sessionStorage.getItem('sungo_user') || sessionStorage.getItem('currentUser');
+            const u = uStr ? JSON.parse(uStr) : (window.currentUser || { role: 'GUEST' });
+            const roleUpper = (u && u.role) ? String(u.role).toUpperCase().trim() : '';
+            return ['ADMIN', 'SUPER_ADMIN', 'GIAM_DOC', 'GIÁM ĐỐC', 'KE_TOAN', 'KẾ TOÁN', 'SALE_ADMIN', 'QUẢN TRỊ VIÊN'].includes(roleUpper);
+        } catch(e) { return false; }
+    },
+
+    deleteExpense: async (id, code) => {
+        if (!window.modExpenses.isAdmin()) {
+            return alert('Chỉ Quản trị viên (Admin / Giám Đốc / Kế Toán) mới có quyền xóa phiếu Sổ Chi!');
+        }
+
+        if (!confirm(`⚠️ CẢNH BÁO: Bạn có chắc chắn muốn XÓA VĨNH VIỄN phiếu chi [${code}] khỏi Sổ Chi?\n\nThao tác này không thể hoàn tác.`)) {
+            return;
+        }
+
+        try {
+            const res = await fetch(`/api/accounting/expenses-book/${id}`, { method: 'DELETE' });
+            const data = await res.json();
+            if (data.success) {
+                alert('Đã xóa phiếu chi thành công!');
+                await window.modExpenses.loadData();
+            } else {
+                alert('Lỗi: ' + (data.error || 'Không thể xóa'));
+            }
+        } catch (e) {
+            alert('Lỗi kết nối máy chủ: ' + e.message);
+        }
+    }
+};
+
+window.modExpenses.init();
+</script>

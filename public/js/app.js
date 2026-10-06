@@ -262,7 +262,8 @@ const ALL_SYSTEM_GROUPS = [
         roles: ['ADMIN', 'KE_TOAN'], 
         items: [ 
             { id: 'accounting-vault', icon: 'fa-vault', title: 'Két Sắt Hồ Sơ & Thuế', desc: 'Kho tài liệu quyết toán thuế' }, 
-            { id: 'accounting-cashbook', icon: 'fa-file-invoice-dollar', title: 'Sổ Chi (Chi Phí Doanh Nghiệp)', desc: 'Lập phiếu chi, theo dõi & lưu trữ chi phí công ty' }, 
+            { id: 'accounting-cashbook', icon: 'fa-book-journal-whills', title: 'Sổ Quỹ (Thu & Chi)', desc: 'Lưu lại các giao dịch thu và chi tiền mặt / NH' }, 
+            { id: 'expense-book', icon: 'fa-receipt', title: 'Sổ Chi (Chi Phí Công Ty)', desc: 'Ghi nhận chi phí, tính toán chi phí công ty & OPEX' }, 
             { id: 'debt-book', icon: 'fa-book-bookmark', title: 'Sổ Nợ (Giao Dịch Nhanh)', desc: 'Ghi nhận cọc, thu chi nhanh, nợ khách hàng' },
             { id: 'accounting-cash', icon: 'fa-wallet', title: 'Công Nợ Phải Thu (131)', desc: 'Theo dõi nợ khách hàng' }, 
             { id: 'accounting-payments', icon: 'fa-file-invoice-dollar', title: 'Phải Trả NCC & UNC (331)', desc: 'Lệnh chi tiền & UNC nhà cung cấp' }, 
@@ -295,6 +296,7 @@ const DEFAULT_ROLE_PERMISSIONS = {
         'sale-orders': 'EDIT',
         'order-history': 'EDIT',
         'debt-book': 'EDIT',
+        'expense-book': 'VIEW',
         'return-orders': 'EDIT',
         'sales-commissions': 'EDIT',
         'sale-boq': 'EDIT',
@@ -375,6 +377,7 @@ const DEFAULT_ROLE_PERMISSIONS = {
         'cost-price': 'EDIT',
         'accounting-vault': 'EDIT',
         'accounting-cashbook': 'EDIT',
+        'expense-book': 'EDIT',
         'debt-book': 'EDIT',
         'accounting-cash': 'EDIT',
         'accounting-payments': 'EDIT',
@@ -394,6 +397,7 @@ const DEFAULT_ROLE_PERMISSIONS = {
         'admin-products': 'VIEW',
         'accounting-vault': 'EDIT',
         'accounting-cashbook': 'EDIT',
+        'expense-book': 'EDIT',
         'debt-book': 'EDIT',
         'accounting-cash': 'EDIT',
         'accounting-payments': 'EDIT',
@@ -622,13 +626,13 @@ const roleBottomNavs = {
     'KE_TOAN_TRUONG': [
         { id: 'workplace', icon: 'fa-comments', label: 'Workplace' },
         { id: 'contract-billing', icon: 'fa-file-signature', label: 'Hợp Đồng' },
-        { id: 'accounting-cashbook', icon: 'fa-file-invoice-dollar', label: 'Sổ Chi' },
+        { id: 'accounting-cashbook', icon: 'fa-book-journal-whills', label: 'Sổ Quỹ' },
         { id: 'debt-book', icon: 'fa-book-bookmark', label: 'Sổ Nợ' },
         { id: '__more__', icon: 'fa-bars', label: 'Menu' }
     ],
     'KE_TOAN': [
         { id: 'workplace', icon: 'fa-comments', label: 'Workplace' },
-        { id: 'accounting-cashbook', icon: 'fa-file-invoice-dollar', label: 'Sổ Chi' },
+        { id: 'accounting-cashbook', icon: 'fa-book-journal-whills', label: 'Sổ Quỹ' },
         { id: 'debt-book', icon: 'fa-book-bookmark', label: 'Sổ Nợ' },
         { id: 'accounting-cash', icon: 'fa-wallet', label: 'Công Nợ 131' },
         { id: '__more__', icon: 'fa-bars', label: 'Menu' }
@@ -1494,6 +1498,7 @@ async function loadModule(moduleId, title) {
 
         let targetFile = moduleId;
         if (targetFile === 'bidding-marketplace') targetFile = 'marketplace';
+        if (targetFile === 'accounting-expenses') targetFile = 'expense-book';
         const res = await fetch(`/modules/${targetFile}.html?v=` + Date.now());
         if (!res.ok) throw new Error("Chưa có file");
         const html = await res.text();

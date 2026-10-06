@@ -26,7 +26,7 @@
         'project-contractors': 'Chỉ Định Thầu', 'contractor-teams': 'Nhà Thầu', 'marketplace': 'Sàn Đấu Thầu',
         'hr-employees': 'Nhân Sự', 'attendance-manager': 'Chấm Công', 'debt-kpi': 'KPI Thu Nợ', 'payroll-manager': 'Bảng Lương',
         'finance-loans': 'Khoản Vay', 'finance-capital': 'Nguồn Vốn',
-        'accounting-vault': 'Két Hồ Sơ', 'accounting-cashbook': 'Sổ Chi', 'debt-book': 'Sổ Nợ',
+        'accounting-vault': 'Két Hồ Sơ', 'accounting-cashbook': 'Sổ Quỹ', 'expense-book': 'Sổ Chi', 'debt-book': 'Sổ Nợ',
         'accounting-cash': 'Phải Thu 131', 'accounting-payments': 'Phải Trả 331', 'contract-billing': 'Hợp Đồng',
         'accounting-vat': 'Hoá Đơn VAT', 'accounting-tax': 'Báo Cáo Thuế',
         'contractor-portal': 'Nghiệm Thu', 'contractor-my-profile': 'Năng Lực'
@@ -54,7 +54,7 @@
         'project-contractors': 'indigo', 'contractor-teams': 'purple', 'marketplace': 'red',
         'hr-employees': 'cyan', 'attendance-manager': 'indigo', 'debt-kpi': 'amber', 'payroll-manager': 'green',
         'finance-loans': 'blue', 'finance-capital': 'purple',
-        'accounting-vault': 'dark', 'accounting-cashbook': 'rose', 'debt-book': 'orange', 'accounting-cash': 'teal',
+        'accounting-vault': 'dark', 'accounting-cashbook': 'green', 'expense-book': 'rose', 'debt-book': 'orange', 'accounting-cash': 'teal',
         'accounting-payments': 'rose', 'contract-billing': 'indigo', 'accounting-vat': 'sky', 'accounting-tax': 'lime',
         'contractor-portal': 'teal', 'contractor-my-profile': 'brown'
     };
