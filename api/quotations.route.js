@@ -87,11 +87,16 @@ router.get('/', async (req, res) => {
                         if (typeof laborItems === 'string') {
                             try { laborItems = JSON.parse(laborItems); } catch(e) { laborItems = []; }
                         }
+                        let shopInfo = row.shop_info;
+                        if (typeof shopInfo === 'string') {
+                            try { shopInfo = JSON.parse(shopInfo); } catch(e) { shopInfo = null; }
+                        }
                         return enrichQuotation({
                             ...row,
                             quotation_id: row.id,
                             items: items || [],
-                            labor_items: laborItems || []
+                            labor_items: laborItems || [],
+                            shop_info: shopInfo || row.shop_info || null
                         });
                     });
                     writeDB(data);
@@ -171,8 +176,8 @@ router.post('/', async (req, res) => {
                         phone, sale_name, created_by, emp_id, system_type, monthly_bill,
                         system_kwp, total_amount, total_cost, profit_margin, is_below_floor,
                         payback_years, npv_amount, roe_percent, status, items, labor_items,
-                        quote_sign_token, created_at, updated_at
-                    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, NOW(), NOW())
+                        quote_sign_token, shop_info, created_at, updated_at
+                    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, NOW(), NOW())
                     ON CONFLICT (quotation_code) DO NOTHING
                 `, [
                     newQuotation.quotation_code, newQuotation.store_id || 1, newQuotation.brand_name, newQuotation.project_name, newQuotation.customer_name,
@@ -180,7 +185,8 @@ router.post('/', async (req, res) => {
                     newQuotation.system_kwp || 0, newQuotation.total_amount || 0, newQuotation.total_cost || 0, newQuotation.profit_margin || 0, newQuotation.is_below_floor || false,
                     newQuotation.payback_years || 0, newQuotation.npv_amount || 0, newQuotation.roe_percent || 0, newQuotation.status || 'QUOTING',
                     JSON.stringify(newQuotation.items || []), JSON.stringify(newQuotation.labor_items || []),
-                    signToken
+                    signToken,
+                    JSON.stringify(newQuotation.shop_info || {})
                 ]);
             } catch (dbErr) {
                 console.error("Lỗi insert DB quotations:", dbErr.message);
@@ -282,11 +288,16 @@ router.get('/:id', async (req, res) => {
                     if (typeof laborItems === 'string') {
                         try { laborItems = JSON.parse(laborItems); } catch(e) { laborItems = []; }
                     }
+                    let shopInfo = row.shop_info;
+                    if (typeof shopInfo === 'string') {
+                        try { shopInfo = JSON.parse(shopInfo); } catch(e) { shopInfo = null; }
+                    }
                     const enriched = enrichQuotation({
                         ...row,
                         quotation_id: row.id,
                         items: items || [],
-                        labor_items: laborItems || []
+                        labor_items: laborItems || [],
+                        shop_info: shopInfo || row.shop_info || null
                     });
                     return res.json({ success: true, quotation: enriched, items: enriched.items || [] });
                 }
@@ -366,12 +377,14 @@ router.put('/:id', async (req, res) => {
                         status = $9,
                         items = $10,
                         labor_items = $11,
+                        shop_info = COALESCE($12, shop_info),
                         updated_at = NOW()
-                    WHERE quotation_code = $12 OR id = $13
+                    WHERE quotation_code = $13 OR id = $14
                 `, [
                     data[idx].brand_name, data[idx].project_name, data[idx].customer_name, data[idx].phone,
                     totalAmount, Math.round(totalCost), profitMargin, isBelowFloor, status,
                     JSON.stringify(data[idx].items || []), JSON.stringify(data[idx].labor_items || []),
+                    JSON.stringify(data[idx].shop_info || {}),
                     data[idx].quotation_code, parseInt(req.params.id) || 0
                 ]);
             } catch(dbErr) {}
