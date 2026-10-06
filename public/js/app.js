@@ -1027,12 +1027,14 @@ window.renderMobileBottomNav = function(role, activeModuleId) {
     let html = '';
     navItems.forEach(item => {
         if (item.id === '__more__') {
-            const isMoreActive = !hasActiveItem;
+            const hasLauncher = !!window.SungoLauncher;
+            const isMoreActive = activeModuleId === '__home__' || !hasActiveItem;
+            if (hasLauncher) item = { ...item, icon: 'fa-grip', label: 'Ứng Dụng' };
             const activeColor = isMoreActive ? 'text-amber-400' : 'text-slate-400 hover:text-slate-200';
             const activeBg = isMoreActive ? 'bg-amber-500/20 text-amber-400 ring-1 ring-amber-400/40 shadow-xs' : 'text-slate-400';
             
             html += `
-            <button onclick="toggleMobileSidebar()" class="flex-1 flex flex-col items-center justify-center py-1 ${activeColor} transition active:scale-90 cursor-pointer group">
+            <button onclick="${hasLauncher ? 'window.SungoLauncher.show()' : 'toggleMobileSidebar()'}" class="flex-1 flex flex-col items-center justify-center py-1 ${activeColor} transition active:scale-90 cursor-pointer group">
                 <div class="w-8 h-8 rounded-xl flex items-center justify-center transition ${activeBg}">
                     <i class="fas ${item.icon} text-sm"></i>
                 </div>
@@ -1377,9 +1379,14 @@ async function initApp() {
         window.initDesktopSidebar();
     }
     
-    const menuToLoad = targetMenu || firstMenu;
-    if (menuToLoad) {
-        loadModule(menuToLoad.id, menuToLoad.title);
+    // Vào app: có #module thì mở thẳng phân hệ đó, không có thì hiện màn hình Ứng Dụng (Launchpad)
+    if (targetMenu) {
+        loadModule(targetMenu.id, targetMenu.title);
+    } else if (window.SungoLauncher) {
+        history.replaceState(null, '', '#home');
+        window.SungoLauncher.show({ noHash: true });
+    } else if (firstMenu) {
+        loadModule(firstMenu.id, firstMenu.title);
     }
 }
 
@@ -1391,6 +1398,7 @@ async function loadModule(moduleId, title) {
         if (window.SungoAI) window.SungoAI.toggle(true);
         return;
     }
+    if (window.SungoLauncher && window.SungoLauncher.isOpen()) window.SungoLauncher.hide();
     window.__currentModuleId = moduleId;
     document.body.setAttribute('data-module', moduleId);
 
@@ -1575,6 +1583,11 @@ window.addEventListener('hashchange', () => {
     const raw = window.location.hash ? window.location.hash.replace('#', '') : '';
     const modId = raw.split('?')[0].split('&')[0];
     if (!modId) return;
+    if (modId === 'home') {
+        if (window.SungoLauncher) window.SungoLauncher.show({ noHash: true });
+        return;
+    }
+    if (window.SungoLauncher && window.SungoLauncher.isOpen()) window.SungoLauncher.hide();
     let found = null;
     for (const g of ALL_SYSTEM_GROUPS) {
         const it = g.items.find(x => x.id === modId);
