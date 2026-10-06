@@ -3,6 +3,14 @@ const router = express.Router();
 const pool = require('../config/database');
 const expenseClassifier = require('../services/expenseClassifier.service');
 
+// cost_type cho phiếu mới suy từ danh mục chuẩn (người dùng chọn rõ "Giá vốn / NCC" thì giữ nguyên)
+function resolveCostType(costType, category, type) {
+    const ct = String(costType || '').toUpperCase();
+    if (type !== 'THU' && (ct === 'COGS' || ct === 'SUPPLIER')) return 'COGS';
+    const m = expenseClassifier.metaFor(category, type === 'THU' ? 'THU' : 'CHI');
+    return m.group === 'SUPPLIER' ? 'COGS' : m.cost_type;
+}
+
 const initTable = async () => {
     try {
         await pool.query(`
@@ -112,10 +120,19 @@ async function syncCustomerBalance(clientOrPool, customerId) {
 // 1. GET: Lấy thống kê Sổ Quỹ & Danh sách Giao Dịch Thu/Chi (Hỗ trợ lọc ngày & Siêu tốc chống nghẽn mạng)
 router.get('/cash', async (req, res) => {
     try {
-        const { type, category, tax_status, source_fund, search, date_from, date_to, limit } = req.query;
-        let query = "SELECT * FROM cash_transactions";
+        const { type, category, tax_status, source_fund, search, date_from, date_to, limit, group } = req.query;
+        // Danh mục hiệu lực + nhóm dòng tiền (phiếu cũ do module khác đẩy sang bị gán 'Vận hành chung' vẫn hiện đúng)
+        const feat = await expenseClassifier.detectFeatures(pool);
+        const catSql = expenseClassifier.cashCategorySql(feat, 'cash_transactions');
+        const grpSql = expenseClassifier.cashFlowGroupSql(feat, 'cash_transactions');
+        let query = `SELECT *, ${catSql} AS category_display, ${grpSql} AS cash_group FROM cash_transactions`;
         const params = [];
         const conditions = [];
+
+        if (group && group !== 'ALL' && /^[A-Z_]{2,20}$/.test(group)) {
+            params.push(group);
+            conditions.push(`${grpSql} = $${params.length}`);
+        }
 
         if (type && type !== 'ALL') {
             params.push(type);
@@ -123,7 +140,7 @@ router.get('/cash', async (req, res) => {
         }
         if (category && category !== 'ALL') {
             params.push(category);
-            conditions.push(`category = $${params.length}`);
+            conditions.push(`${catSql} = $${params.length}`);
         }
         if (tax_status && tax_status !== 'ALL') {
             params.push(tax_status);
@@ -170,7 +187,8 @@ router.get('/cash', async (req, res) => {
                 COALESCE(SUM(CASE WHEN type = 'CHI' AND payment_method != 'Tiền Mặt' AND source_fund != 'TIEN_MAT_QUY' THEN amount ELSE 0 END), 0) as chi_bank,
                 -- Phân loại Thuế vs Quản trị
                 COALESCE(SUM(CASE WHEN type = 'CHI' AND tax_status IN ('CO_HOA_DON', 'BANG_KE_01', 'KHOAN_VIEC_08') THEN amount ELSE 0 END), 0) as chi_tax_valid,
-                COALESCE(SUM(CASE WHEN type = 'CHI' AND (tax_status = 'KHONG_HOA_DON' OR tax_status IS NULL) THEN amount ELSE 0 END), 0) as chi_tax_invalid,
+                -- Chỉ tiêu B4: chỉ tính CHI PHÍ thật không hoá đơn (bỏ trả NCC, lương bảng lương, trả vay, rút vốn, hoàn cọc, chuyển quỹ)
+                COALESCE(SUM(CASE WHEN type = 'CHI' AND (tax_status = 'KHONG_HOA_DON' OR tax_status IS NULL) AND ${grpSql} = 'OPEX' THEN amount ELSE 0 END), 0) as chi_tax_invalid,
                 -- Phân bổ theo 4 nhóm trọng yếu
                 COALESCE(SUM(CASE WHEN type = 'CHI' AND category ILIKE '%Giao hàng%' THEN amount ELSE 0 END), 0) as chi_shipping,
                 COALESCE(SUM(CASE WHEN type = 'CHI' AND (category ILIKE '%Thuê%' OR category ILIKE '%Kho%' OR category ILIKE '%Văn phòng%') THEN amount ELSE 0 END), 0) as chi_rent,
@@ -205,7 +223,7 @@ router.get('/cash', async (req, res) => {
                 SELECT 
                     COALESCE(SUM(CASE WHEN type = 'THU' THEN amount ELSE 0 END), 0) as p_thu,
                     COALESCE(SUM(CASE WHEN type = 'CHI' THEN amount ELSE 0 END), 0) as p_chi,
-                    COALESCE(SUM(CASE WHEN type = 'CHI' AND (tax_status = 'KHONG_HOA_DON' OR tax_status IS NULL) THEN amount ELSE 0 END), 0) as p_b4,
+                    COALESCE(SUM(CASE WHEN type = 'CHI' AND (tax_status = 'KHONG_HOA_DON' OR tax_status IS NULL) AND ${grpSql} = 'OPEX' THEN amount ELSE 0 END), 0) as p_b4,
                     COALESCE(SUM(CASE WHEN type = 'CHI' AND tax_status IN ('CO_HOA_DON', 'BANG_KE_01', 'KHOAN_VIEC_08') THEN amount ELSE 0 END), 0) as p_valid
                 FROM cash_transactions
                 WHERE ${periodWhere.join(' AND ')}
@@ -214,6 +232,31 @@ router.get('/cash', async (req, res) => {
             periodChi = parseFloat(pRes.rows[0].p_chi || 0);
             periodB4 = parseFloat(pRes.rows[0].p_b4 || 0);
             periodValidTax = parseFloat(pRes.rows[0].p_valid || 0);
+        }
+
+        // 3. Phân loại dòng tiền theo nhóm trong kỳ lọc (THU: bán hàng / cọc / góp vốn / vay...; CHI: OPEX / trả NCC / lương / vay...)
+        const flowGroups = { THU: {}, CHI: {} };
+        try {
+            const gParams = [];
+            const gWhere = [];
+            if (date_from) { gParams.push(date_from + ' 00:00:00'); gWhere.push(`created_at >= $${gParams.length}::timestamp`); }
+            if (date_to) { gParams.push(date_to + ' 23:59:59'); gWhere.push(`created_at <= $${gParams.length}::timestamp`); }
+            const gRes = await pool.query(`
+                SELECT type, ${grpSql} AS grp, COALESCE(SUM(amount), 0) AS total, COUNT(*) AS cnt
+                FROM cash_transactions
+                ${gWhere.length ? 'WHERE ' + gWhere.join(' AND ') : ''}
+                GROUP BY 1, 2
+            `, gParams);
+            gRes.rows.forEach(r => {
+                const t = r.type === 'THU' ? 'THU' : 'CHI';
+                flowGroups[t][r.grp] = {
+                    total: parseFloat(r.total) || 0,
+                    count: parseInt(r.cnt, 10) || 0,
+                    label: expenseClassifier.GROUP_LABELS[r.grp] || r.grp
+                };
+            });
+        } catch (gErr) {
+            console.error('Lỗi phân loại nhóm dòng tiền:', gErr.message);
         }
 
         // Tự động tính Nợ Phải Thu Khách Hàng (TK 131 từ Orders: Tổng tiền - Đã thanh toán)
@@ -245,8 +288,10 @@ router.get('/cash', async (req, res) => {
                 chi_rent: parseFloat(sumRes.rows[0].chi_rent || 0),
                 chi_labor: parseFloat(sumRes.rows[0].chi_labor || 0),
                 chi_owner_loan: parseFloat(sumRes.rows[0].chi_owner_loan || 0),
-                count_transactions: transRes.rows.length
+                count_transactions: transRes.rows.length,
+                flow_groups: flowGroups
             },
+            categories: expenseClassifier.CATALOG,
             transactions: transRes.rows
         });
     } catch(e) {
@@ -269,15 +314,19 @@ router.post('/cash', async (req, res) => {
         const taxStat = tax_status || (type === 'THU' ? 'KHONG_AP_DUNG' : 'KHONG_HOA_DON');
         const fund = source_fund || (method === 'Tiền Mặt' ? 'TIEN_MAT_QUY' : 'TK_CONG_TY');
         const amt = parseFloat(amount) || 0;
+        if (type !== 'THU' && type !== 'CHI') return res.status(400).json({ success: false, error: 'Loại phiếu không hợp lệ' });
+        if (!(amt > 0)) return res.status(400).json({ success: false, error: 'Số tiền phải lớn hơn 0' });
+        // Ghi kèm nhóm (cost_type) theo danh mục → báo cáo phân loại chắc chắn, không phải đoán
+        const costType = resolveCostType(req.body.cost_type, cat, type);
 
         await pool.query(
             `INSERT INTO cash_transactions 
-             (code, type, target_name, amount, payment_method, category, tax_status, source_fund, attachment_url, notes, customer_id) 
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
-            [code, type, target_name, amt, method, cat, taxStat, fund, attachment_url || '', notes || '', customer_id || null]
+             (code, type, target_name, amount, payment_method, category, tax_status, source_fund, attachment_url, notes, customer_id, cost_type) 
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
+            [code, type, target_name, amt, method, cat, taxStat, fund, attachment_url || '', notes || '', customer_id || null, costType]
         );
 
-        // Nếu là chi có hóa đơn VAT / Bảng kê hợp lệ, tự động đồng bộ sang bảng expenses
+        // Nếu là chi có hóa đơn VAT / Bảng kê hợp lệ, tự động đồng bộ sang bảng expenses (báo cáo thuế)
         if (type === 'CHI' && (taxStat === 'CO_HOA_DON' || taxStat === 'BANG_KE_01')) {
             try {
                 await pool.query(`
@@ -357,7 +406,9 @@ router.get('/expenses-book', async (req, res) => {
         // Nhóm của từng phiếu chi (OPEX / trả NCC / lương / vay / rút vốn / hoàn cọc / chuyển quỹ) – dùng chung với Báo Cáo Doanh Thu
         const feat = await expenseClassifier.detectFeatures(pool);
         const groupSql = expenseClassifier.cashGroupSql(feat, 'cash_transactions');
-        let query = `SELECT *, ${groupSql} AS expense_group FROM cash_transactions WHERE type = 'CHI'`;
+        // Danh mục hiệu lực: phiếu do module khác đẩy sang bị gán mặc định 'Vận hành chung' sẽ hiện đúng danh mục
+        const catSql = expenseClassifier.cashCategorySql(feat, 'cash_transactions');
+        let query = `SELECT *, ${groupSql} AS expense_group, ${catSql} AS category_display FROM cash_transactions WHERE type = 'CHI'`;
         const params = [];
         const conditions = [];
 
@@ -368,7 +419,7 @@ router.get('/expenses-book', async (req, res) => {
 
         if (category && category !== 'ALL') {
             params.push(category);
-            conditions.push(`category = $${params.length}`);
+            conditions.push(`${catSql} = $${params.length}`);
         }
         if (cost_type && cost_type !== 'ALL') {
             params.push(cost_type);
@@ -454,12 +505,12 @@ router.get('/expenses-book', async (req, res) => {
         // Thống kê phân bổ theo danh mục chi phí (để tính toán và phân bổ chi phí)
         const catRes = await pool.query(`
             SELECT 
-                COALESCE(category, 'Vận hành chung') as category,
+                ${catSql} as category,
                 COALESCE(SUM(amount), 0) as total,
                 COUNT(*) as count
             FROM cash_transactions
             WHERE ${dateWhere}
-            GROUP BY category
+            GROUP BY 1
             ORDER BY total DESC
         `, dateParams);
 
@@ -511,7 +562,7 @@ router.post('/expenses-book', async (req, res) => {
         const cat = category || 'Vận hành chung';
         const taxStat = tax_status || 'KHONG_HOA_DON';
         const fund = source_fund || (method === 'Tiền Mặt' ? 'TIEN_MAT_QUY' : 'TK_CONG_TY');
-        const costType = cost_type || (cat.toLowerCase().includes('nhà cung cấp') || cat.toLowerCase().includes('vật tư') ? 'COGS' : 'OPEX');
+        const costType = resolveCostType(cost_type, cat, 'CHI');
         
         let createdAt = new Date();
         if (expense_date) {
@@ -571,7 +622,7 @@ router.put('/expenses-book/:id', async (req, res) => {
 
         const method = payment_method || (source_fund === 'TIEN_MAT_QUY' ? 'Tiền Mặt' : 'Chuyển Khoản (UNC)');
         const cat = category || 'Vận hành chung';
-        const costType = cost_type || 'OPEX';
+        const costType = resolveCostType(cost_type, cat, 'CHI');
         const taxStat = tax_status || 'KHONG_HOA_DON';
         const fund = source_fund || 'TK_CONG_TY';
         const createdAt = expense_date ? new Date(expense_date) : oldTx.created_at;

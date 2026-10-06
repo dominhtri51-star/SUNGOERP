@@ -675,8 +675,8 @@ router.post('/:period/approve', async (req, res) => {
         // 2. Hạch toán Phiếu Chi vào Sổ Quỹ Tiền Mặt (cash_transactions)
         const cashCode = 'PC-LUONG-' + period.replace('-', '');
         await client.query(`
-            INSERT INTO cash_transactions (code, type, target_name, amount, notes)
-            VALUES ($1, 'CHI', $2, $3, $4)
+            INSERT INTO cash_transactions (code, type, target_name, amount, notes, category, cost_type)
+            VALUES ($1, 'CHI', $2, $3, $4, 'Chi lương theo Bảng Lương', 'PAYROLL')
         `, [
             cashCode, 'Toàn thể Cán bộ Nhân viên', netAmount,
             `Chi trả lương thực lĩnh tháng ${period} theo Bảng Lương duyệt bởi ${approved_by}`
@@ -919,8 +919,8 @@ router.post('/year-end/:year/payout', async (req, res) => {
 
         const cashCode = 'PC-THUONG-TET-' + year;
         await client.query(`
-            INSERT INTO cash_transactions (code, type, target_name, amount, notes)
-            VALUES ($1, 'CHI', $2, $3, $4)
+            INSERT INTO cash_transactions (code, type, target_name, amount, notes, category, cost_type)
+            VALUES ($1, 'CHI', $2, $3, $4, 'Chi thưởng Tết theo Bảng Lương', 'PAYROLL')
         `, [
             cashCode, 'Toàn thể Cán bộ Nhân viên', grandPayout,
             `Chi trả Quỹ Thưởng Tết & Thưởng Vượt Target năm ${year} (Cục 1 Tích lũy: ${totalRetained.toLocaleString('vi-VN')}đ + Cục 2 Thưởng Vượt: ${profitSharingPool.toLocaleString('vi-VN')}đ)`

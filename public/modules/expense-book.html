@@ -59,8 +59,7 @@
             <p class="text-xs text-slate-500 font-semibold" id="em-range-label">Hôm nay</p>
         </div>
         <div class="flex items-center gap-2">
-            <button type="button" onclick="window.modExpenses.exportExcel()" class="w-10 h-10 rounded-2xl bg-white border border-slate-200 text-slate-600 flex items-center justify-center" aria-label="Xuất Excel"><i class="fas fa-file-export"></i></button>
-            <button type="button" onclick="window.modExpenses.loadData()" class="w-10 h-10 rounded-2xl bg-white border border-slate-200 text-slate-600 flex items-center justify-center" aria-label="Tải lại"><i class="fas fa-rotate"></i></button>
+            <button type="button" onclick="window.modExpenses.loadData()" class="w-10 h-10 rounded-2xl bg-white border border-slate-200 text-slate-600 flex items-center justify-center active:scale-95 transition" aria-label="Tải lại"><i class="fas fa-rotate"></i></button>
         </div>
     </div>
 
@@ -253,15 +252,34 @@
                     <!-- Lọc Danh mục chi phí -->
                     <select id="exp-filter-cat" onchange="window.modExpenses.applyFilters()" class="border border-slate-300 bg-white px-2 py-1 rounded-lg font-bold text-slate-700 outline-none focus:border-rose-500 text-[11px]">
                         <option value="ALL">-- Tất Cả Danh Mục Chi Phí --</option>
+<optgroup label="Chi phí hoạt động (tính vào OPEX)">
                         <option value="Chi phí Giao hàng & Vận chuyển">📦 Giao hàng & Logistics</option>
                         <option value="Chi phí Thuê Mặt bằng, Kho, Văn phòng">🏢 Thuê Mặt Bằng / Kho / VP</option>
                         <option value="Chi phí Nhân công Thời vụ / Bốc xếp">👷 Nhân Công Thời Vụ / Bốc Xếp</option>
+                        <option value="Chi lương, thưởng, phụ cấp (chi tay)">👥 Lương / Thưởng Chi Tay (ngoài Bảng Lương)</option>
                         <option value="Chi phí Tiếp khách & Đối ngoại">☕ Tiếp Khách & Đối Ngoại</option>
                         <option value="Chi phí Marketing & Bán hàng">📢 Marketing & Bán Hàng</option>
-                        <option value="Chi phí Vay mượn Vốn Chủ sở hữu">💰 Vay Vốn & Chi Phí Tài Chính</option>
-                        <option value="Thanh toán Nhà Cung Cấp / Vật tư">🛒 Thanh Toán Nhà Cung Cấp (Giá Vốn)</option>
-                        <option value="Chi hoàn cọc / trả khách hàng">🔄 Hoàn Cọc / Trả Tiền Khách</option>
+                        <option value="Điện, nước, Internet & Điện thoại">💡 Điện, Nước, Internet, Điện Thoại</option>
+                        <option value="Chi phí Vay mượn Vốn Chủ sở hữu">💰 Lãi Vay & Chi Phí Tài Chính</option>
                         <option value="Vận hành chung">⚙️ Vận Hành Chung Văn Phòng</option>
+                        </optgroup>
+                        <optgroup label="Không tính vào chi phí hoạt động">
+                        <option value="Thanh toán Nhà Cung Cấp / Vật tư">🛒 Trả Nhà Cung Cấp / Mua Hàng (Giá Vốn)</option>
+                        <option value="Trả nợ vay (gốc)">🏦 Trả Nợ Vay (Tiền Gốc)</option>
+                        <option value="Rút vốn / Chia cổ tức">👑 Rút Vốn / Chia Cổ Tức</option>
+                        <option value="Chi hoàn cọc / trả khách hàng">🔄 Hoàn Cọc / Trả Tiền Khách</option>
+                        <option value="Chuyển quỹ nội bộ">🔁 Chuyển Quỹ Nội Bộ (TM ⇄ NH)</option>
+                        </optgroup>
+                        <optgroup label="Do hệ thống tự ghi">
+                        <option value="Chi lương theo Bảng Lương">👥 Lương theo Bảng Lương</option>
+                        <option value="Chi thưởng Tết theo Bảng Lương">🧧 Thưởng Tết theo Bảng Lương</option>
+                        <option value="Trả nợ vay ngân hàng (gốc + lãi)">🏦 Trả Nợ Vay Ngân Hàng</option>
+                        <option value="Phí vận chuyển giao hàng">🚚 Phí Vận Chuyển (Đơn Hàng)</option>
+                        <option value="Phí gửi hàng ra chành">🚛 Phí Gửi Chành (Đơn Hàng)</option>
+                        <option value="Phí đóng gói hàng hóa">📦 Phí Đóng Gói (Đơn Hàng)</option>
+                        <option value="Phí bốc xếp & nâng hạ">🏗️ Phí Bốc Xếp (Đơn Hàng)</option>
+                        <option value="Chi phí phụ trợ đơn hàng">🧾 Chi Phí Phụ Trợ Đơn Hàng</option>
+                        </optgroup>
                     </select>
 
                     <!-- Lọc Trạng thái Thuế -->
@@ -413,15 +431,24 @@
                 <div>
                     <label class="block font-bold text-slate-700 mb-1">Danh Mục Khoản Chi <span class="text-red-500">*</span></label>
                     <select id="exp-form-category" onchange="window.modExpenses.onCategoryChange()" class="w-full border border-slate-300 rounded-lg p-2.5 outline-none font-bold text-slate-800 bg-white">
+<optgroup label="Chi phí hoạt động (tính vào OPEX)">
                         <option value="Chi phí Giao hàng & Vận chuyển">📦 Giao hàng & Logistics</option>
                         <option value="Chi phí Thuê Mặt bằng, Kho, Văn phòng">🏢 Thuê Mặt Bằng / Kho / VP</option>
-                        <option value="Chi phí Tiếp khách & Đối ngoại">☕ Tiếp Khách & Đối Ngoại</option>
                         <option value="Chi phí Nhân công Thời vụ / Bốc xếp">👷 Nhân Công Thời Vụ / Bốc Xếp</option>
+                        <option value="Chi lương, thưởng, phụ cấp (chi tay)">👥 Lương / Thưởng Chi Tay (ngoài Bảng Lương)</option>
+                        <option value="Chi phí Tiếp khách & Đối ngoại">☕ Tiếp Khách & Đối Ngoại</option>
                         <option value="Chi phí Marketing & Bán hàng">📢 Marketing & Bán Hàng</option>
-                        <option value="Chi phí Vay mượn Vốn Chủ sở hữu">💰 Vay Vốn & Chi Phí Tài Chính</option>
-                        <option value="Thanh toán Nhà Cung Cấp / Vật tư">🛒 Thanh Toán Nhà Cung Cấp (Giá Vốn)</option>
-                        <option value="Chi hoàn cọc / trả khách hàng">🔄 Hoàn Cọc / Trả Tiền Khách</option>
+                        <option value="Điện, nước, Internet & Điện thoại">💡 Điện, Nước, Internet, Điện Thoại</option>
+                        <option value="Chi phí Vay mượn Vốn Chủ sở hữu">💰 Lãi Vay & Chi Phí Tài Chính</option>
                         <option value="Vận hành chung" selected>⚙️ Vận Hành Chung Văn Phòng</option>
+                        </optgroup>
+                        <optgroup label="Không tính vào chi phí hoạt động">
+                        <option value="Thanh toán Nhà Cung Cấp / Vật tư">🛒 Trả Nhà Cung Cấp / Mua Hàng (Giá Vốn)</option>
+                        <option value="Trả nợ vay (gốc)">🏦 Trả Nợ Vay (Tiền Gốc)</option>
+                        <option value="Rút vốn / Chia cổ tức">👑 Rút Vốn / Chia Cổ Tức</option>
+                        <option value="Chi hoàn cọc / trả khách hàng">🔄 Hoàn Cọc / Trả Tiền Khách</option>
+                        <option value="Chuyển quỹ nội bộ">🔁 Chuyển Quỹ Nội Bộ (TM ⇄ NH)</option>
+                        </optgroup>
                     </select>
                 </div>
 
@@ -431,7 +458,7 @@
                     <select id="exp-form-cost-type" class="w-full border border-slate-300 rounded-lg p-2.5 outline-none font-bold text-slate-800 bg-white">
                         <option value="OPEX" selected>⚙️ Chi Phí Vận Hành (OPEX)</option>
                         <option value="COGS">🛒 Chi Phí Giá Vốn / NCC (COGS)</option>
-                        <option value="OTHER">🔄 Chi Hoàn Cọc / Khác</option>
+                        <option value="OTHER">🔄 Không tính chi phí (hoàn cọc, vay, vốn, chuyển quỹ)</option>
                     </select>
                 </div>
             </div>
@@ -707,7 +734,8 @@ window.modExpenses = {
                 // Render phân bổ tỷ trọng theo danh mục
                 window.modExpenses.renderCategoryPills(s.categories || [], s.total_expenses || 0);
 
-                window.modExpenses.expenses = data.expenses || [];
+                // Hiển thị danh mục hiệu lực (phiếu do module khác đẩy sang không còn bị hiện là "Vận hành chung")
+                window.modExpenses.expenses = (data.expenses || []).map(x => Object.assign({}, x, { category_raw: x.category, category: x.category_display || x.category }));
                 window.modExpenses.applyFilters();
             }
         } catch(e) {
@@ -997,7 +1025,12 @@ window.modExpenses = {
         }
         document.getElementById('exp-form-words').innerText = 'Bằng chữ: ' + window.modExpenses.readMoneyVietnamese(item.amount || 0);
         
-        document.getElementById('exp-form-category').value = item.category || 'Vận hành chung';
+        const catSel = document.getElementById('exp-form-category');
+        const catVal = item.category || 'Vận hành chung';
+        if (catSel && ![...catSel.options].some(o => o.value === catVal)) {
+            const o = document.createElement('option'); o.value = catVal; o.textContent = '🧾 ' + catVal; catSel.appendChild(o);
+        }
+        catSel.value = catVal;
         document.getElementById('exp-form-cost-type').value = item.cost_type || 'OPEX';
         document.getElementById('exp-form-tax-status').value = item.tax_status || 'KHONG_HOA_DON';
         document.getElementById('exp-form-invoice-no').value = item.invoice_no || '';
@@ -1040,7 +1073,7 @@ window.modExpenses = {
         if (costTypeSelect) {
             if (cat.includes('Nhà Cung Cấp') || cat.includes('Vật tư')) {
                 costTypeSelect.value = 'COGS';
-            } else if (cat.includes('Hoàn cọc') || cat.includes('trả khách')) {
+            } else if (/hoàn cọc|trả khách|trả nợ vay|rút vốn|cổ tức|chuyển quỹ/i.test(cat)) {
                 costTypeSelect.value = 'OTHER';
             } else {
                 costTypeSelect.value = 'OPEX';

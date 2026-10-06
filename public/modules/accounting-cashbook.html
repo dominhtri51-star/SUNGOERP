@@ -84,6 +84,16 @@
         </div>
     </div>
 
+    <!-- PHÂN LOẠI DÒNG TIỀN TRONG KỲ (tự động theo danh mục / mã phiếu / module nguồn) -->
+    <div id="cb-flow-box" class="bg-white rounded-xl border border-slate-200 shadow-sm p-3 shrink-0 space-y-2 text-xs">
+        <div class="flex items-center justify-between gap-2">
+            <p class="font-black text-slate-800 uppercase text-[11px] tracking-wide"><i class="fas fa-layer-group text-indigo-500 mr-1"></i> Phân loại dòng tiền trong kỳ <span class="normal-case font-semibold text-slate-400 tracking-normal">• bấm vào nhóm để lọc</span></p>
+            <button type="button" id="cb-flow-clear" onclick="window.modCashbook.setGroup(null)" class="hidden text-[11px] font-bold text-slate-500 hover:text-rose-600"><i class="fas fa-times-circle mr-0.5"></i> Bỏ lọc nhóm</button>
+        </div>
+        <div class="flex items-start gap-2"><span class="w-9 shrink-0 pt-1 font-black text-emerald-700">THU</span><div id="cb-flow-thu" class="flex flex-wrap gap-1.5 min-w-0"><span class="text-slate-400 pt-1">—</span></div></div>
+        <div class="flex items-start gap-2"><span class="w-9 shrink-0 pt-1 font-black text-rose-700">CHI</span><div id="cb-flow-chi" class="flex flex-wrap gap-1.5 min-w-0"><span class="text-slate-400 pt-1">—</span></div></div>
+    </div>
+
     <!-- MAIN CONTAINER TABS -->
     <div class="bg-white rounded-xl shadow-sm border border-slate-200 flex-1 flex flex-col overflow-hidden">
         
@@ -141,14 +151,6 @@
                     <!-- Lọc Danh mục chi phí -->
                     <select id="cb-filter-cat" onchange="window.modCashbook.applyFilters()" class="border border-slate-300 bg-white px-2 py-1 rounded-lg font-bold text-slate-700 outline-none focus:border-amber-500 text-[11px]">
                         <option value="ALL">-- Tất Cả Danh Mục --</option>
-                        <option value="Chi phí Giao hàng & Vận chuyển">📦 Giao hàng & Logistics</option>
-                        <option value="Chi phí Thuê Mặt bằng, Kho, Văn phòng">🏢 Thuê Mặt Bằng / Kho / VP</option>
-                        <option value="Chi phí Nhân công Thời vụ / Bốc xếp">👷 Nhân Công Thời Vụ / Bốc Xếp</option>
-                        <option value="Chi phí Vay mượn Vốn Chủ sở hữu">💰 Vay Vốn Chủ Sở Hữu</option>
-                        <option value="Chi phí Tiếp khách & Đối ngoại">☕ Tiếp Khách & Đối Ngoại</option>
-                        <option value="Chi phí Marketing & Bán hàng">📢 Marketing & Bán Hàng</option>
-                        <option value="Vận hành chung">⚙️ Vận Hành Chung</option>
-                        <option value="Thu tiền hàng">💵 Thu Tiền Hàng</option>
                     </select>
 
                     <!-- Lọc Trạng thái Thuế -->
@@ -177,7 +179,7 @@
                         <tr>
                             <th class="p-3 border-b">Mã Phiếu & Ngày</th>
                             <th class="p-3 border-b text-center">Loại & Nguồn Tiền</th>
-                            <th class="p-3 border-b">Danh Mục Khoản Chi</th>
+                            <th class="p-3 border-b">Danh Mục & Phân Loại</th>
                             <th class="p-3 border-b text-center">Chứng Từ Thuế</th>
                             <th class="p-3 border-b">Đối Tượng Nhận / Nộp</th>
                             <th class="p-3 border-b text-right">Số Tiền (VNĐ)</th>
@@ -261,24 +263,15 @@
 
             <div>
                 <label class="block font-bold text-slate-700 mb-1">Đối Tượng Nộp / Nhận Tiền <span class="text-red-500">*</span></label>
-                <input type="text" id="cb-form-target" placeholder="Nhập tên người nhận tiền, nhà xe, chủ nhà, nhân viên..." class="w-full border border-slate-300 rounded-lg p-2.5 outline-none focus:border-amber-500 font-bold text-slate-800 bg-white">
+                <input type="text" id="cb-form-target" list="cb-target-list" autocomplete="off" placeholder="Nhập tên người nhận tiền, nhà xe, chủ nhà, nhân viên..." class="w-full border border-slate-300 rounded-lg p-2.5 outline-none focus:border-amber-500 font-bold text-slate-800 bg-white">
+                <datalist id="cb-target-list"></datalist>
             </div>
 
             <div class="grid grid-cols-2 gap-3">
                 <!-- Danh Mục Chi Phí -->
                 <div>
                     <label class="block font-bold text-slate-700 mb-1">Danh Mục Khoản Thu/Chi <span class="text-red-500">*</span></label>
-                    <select id="cb-form-category" class="w-full border border-slate-300 rounded-lg p-2.5 outline-none font-bold text-slate-800 bg-white">
-                        <option value="Chi phí Giao hàng & Vận chuyển">📦 Giao hàng & Logistics</option>
-                        <option value="Chi phí Thuê Mặt bằng, Kho, Văn phòng">🏢 Thuê Mặt Bằng / Kho / VP</option>
-                        <option value="Chi phí Nhân công Thời vụ / Bốc xếp">👷 Nhân công Thời vụ / Bốc xếp</option>
-                        <option value="Chi phí Vay mượn Vốn Chủ sở hữu">💰 Vay mượn Vốn Chủ sở hữu</option>
-                        <option value="Chi phí Tiếp khách & Đối ngoại">☕ Tiếp khách & Đối ngoại</option>
-                        <option value="Chi phí Marketing & Bán hàng">📢 Marketing & Bán hàng</option>
-                        <option value="Vận hành chung" selected>⚙️ Vận hành chung</option>
-                        <option value="Thu tiền hàng">💵 Thu tiền hàng</option>
-                        <option value="Thu khác">➕ Thu khác</option>
-                    </select>
+                    <select id="cb-form-category" onchange="window.modCashbook.onFormCategoryChange()" class="w-full border border-slate-300 rounded-lg p-2.5 outline-none font-bold text-slate-800 bg-white"></select>
                 </div>
 
                 <!-- Phân Loại Chứng Từ Thuế -->
@@ -293,6 +286,7 @@
                     </select>
                 </div>
             </div>
+            <div id="cb-form-cat-hint" class="hidden rounded-lg border px-3 py-2 text-[11px] font-semibold leading-snug"></div>
 
             <div class="grid grid-cols-2 gap-3">
                 <!-- Nguồn Tiền -->
@@ -339,6 +333,166 @@ window.modCashbook = {
     transactions: [],
     filteredTransactions: [],
     currentFilterType: 'ALL',
+    currentGroup: null,
+    suppliers: null,
+    // Danh mục chuẩn (bản dự phòng – máy chủ trả danh sách mới nhất trong /api/accounting/cash)
+    CATALOG: [
+        { v: 'Chi phí Giao hàng & Vận chuyển', t: 'Giao hàng & Logistics', type: 'CHI', grp: 'OPEX', icon: '📦' },
+        { v: 'Chi phí Thuê Mặt bằng, Kho, Văn phòng', t: 'Thuê mặt bằng / Kho / VP', type: 'CHI', grp: 'OPEX', icon: '🏢' },
+        { v: 'Chi phí Nhân công Thời vụ / Bốc xếp', t: 'Nhân công thời vụ / Bốc xếp', type: 'CHI', grp: 'OPEX', icon: '👷' },
+        { v: 'Chi lương, thưởng, phụ cấp (chi tay)', t: 'Lương / thưởng chi tay (ngoài Bảng Lương)', type: 'CHI', grp: 'OPEX', icon: '👥' },
+        { v: 'Chi phí Tiếp khách & Đối ngoại', t: 'Tiếp khách & Đối ngoại', type: 'CHI', grp: 'OPEX', icon: '☕' },
+        { v: 'Chi phí Marketing & Bán hàng', t: 'Marketing & Bán hàng', type: 'CHI', grp: 'OPEX', icon: '📢' },
+        { v: 'Điện, nước, Internet & Điện thoại', t: 'Điện, nước, Internet, ĐT', type: 'CHI', grp: 'OPEX', icon: '💡' },
+        { v: 'Chi phí Vay mượn Vốn Chủ sở hữu', t: 'Lãi vay & chi phí tài chính', type: 'CHI', grp: 'OPEX', icon: '💰' },
+        { v: 'Vận hành chung', t: 'Vận hành chung / Văn phòng', type: 'CHI', grp: 'OPEX', icon: '⚙️' },
+        { v: 'Thanh toán Nhà Cung Cấp / Vật tư', t: 'Trả nhà cung cấp / Mua hàng', type: 'CHI', grp: 'SUPPLIER', icon: '🛒' },
+        { v: 'Trả nợ vay (gốc)', t: 'Trả nợ vay (tiền gốc)', type: 'CHI', grp: 'LOAN', icon: '🏦' },
+        { v: 'Rút vốn / Chia cổ tức', t: 'Rút vốn / Chia cổ tức', type: 'CHI', grp: 'EQUITY', icon: '👑' },
+        { v: 'Chi hoàn cọc / trả khách hàng', t: 'Hoàn cọc / Trả tiền khách', type: 'CHI', grp: 'REFUND', icon: '🔄' },
+        { v: 'Chi lương theo Bảng Lương', t: 'Lương theo Bảng Lương', type: 'CHI', grp: 'PAYROLL', icon: '👥', auto: true },
+        { v: 'Chi thưởng Tết theo Bảng Lương', t: 'Thưởng Tết theo Bảng Lương', type: 'CHI', grp: 'PAYROLL', icon: '🧧', auto: true },
+        { v: 'Trả nợ vay ngân hàng (gốc + lãi)', t: 'Trả nợ vay ngân hàng', type: 'CHI', grp: 'LOAN', icon: '🏦', auto: true },
+        { v: 'Phí vận chuyển giao hàng', t: 'Phí vận chuyển (đơn hàng)', type: 'CHI', grp: 'OPEX', icon: '🚚', auto: true },
+        { v: 'Phí gửi hàng ra chành', t: 'Phí gửi chành (đơn hàng)', type: 'CHI', grp: 'OPEX', icon: '🚛', auto: true },
+        { v: 'Phí đóng gói hàng hóa', t: 'Phí đóng gói (đơn hàng)', type: 'CHI', grp: 'OPEX', icon: '📦', auto: true },
+        { v: 'Phí bốc xếp & nâng hạ', t: 'Phí bốc xếp (đơn hàng)', type: 'CHI', grp: 'OPEX', icon: '🏗️', auto: true },
+        { v: 'Chi phí phụ trợ đơn hàng', t: 'Chi phí phụ trợ đơn hàng', type: 'CHI', grp: 'OPEX', icon: '🧾', auto: true },
+        { v: 'Thu tiền hàng', t: 'Thu tiền hàng', type: 'THU', grp: 'SALES', icon: '💵' },
+        { v: 'Thu tiền hợp đồng / công trình', t: 'Thu tiền hợp đồng / công trình', type: 'THU', grp: 'SALES', icon: '📑' },
+        { v: 'Thu tiền cọc / công nợ khách hàng', t: 'Thu cọc / công nợ khách hàng', type: 'THU', grp: 'DEPOSIT', icon: '🤝' },
+        { v: 'Góp vốn chủ sở hữu', t: 'Góp vốn chủ sở hữu', type: 'THU', grp: 'CAPITAL', icon: '👑' },
+        { v: 'Nhận tiền vay', t: 'Nhận tiền vay (ngân hàng / cá nhân)', type: 'THU', grp: 'LOAN_IN', icon: '🏦' },
+        { v: 'NCC hoàn tiền / trả lại', t: 'NCC hoàn tiền / trả lại', type: 'THU', grp: 'OTHER_IN', icon: '↩️' },
+        { v: 'Thu khác', t: 'Thu khác', type: 'THU', grp: 'OTHER_IN', icon: '➕' },
+        { v: 'Chuyển quỹ nội bộ', t: 'Chuyển quỹ nội bộ (TM ⇄ NH)', type: 'BOTH', grp: 'TRANSFER', icon: '🔁' }
+    ],
+    // Nhãn + màu nhóm dòng tiền
+    GROUPS: {
+        OPEX:     { t: 'Chi phí hoạt động', s: 'Chi phí HĐ', c: '#be123c', b: '#ffe4e6', opex: true },
+        SUPPLIER: { t: 'Trả nhà cung cấp / mua hàng', s: 'Trả NCC', c: '#1d4ed8', b: '#dbeafe' },
+        PAYROLL:  { t: 'Lương theo Bảng Lương', s: 'Lương', c: '#4338ca', b: '#e0e7ff' },
+        LOAN:     { t: 'Trả nợ vay', s: 'Trả vay', c: '#c2410c', b: '#ffedd5' },
+        EQUITY:   { t: 'Rút vốn / chia cổ tức', s: 'Rút vốn', c: '#7e22ce', b: '#f3e8ff' },
+        REFUND:   { t: 'Hoàn cọc / trả tiền khách', s: 'Hoàn cọc', c: '#047857', b: '#d1fae5' },
+        TRANSFER: { t: 'Chuyển quỹ nội bộ', s: 'Chuyển quỹ', c: '#475569', b: '#f1f5f9' },
+        SALES:    { t: 'Thu bán hàng / hợp đồng', s: 'Bán hàng', c: '#047857', b: '#d1fae5' },
+        DEPOSIT:  { t: 'Thu cọc & công nợ KH', s: 'Cọc & công nợ', c: '#0f766e', b: '#ccfbf1' },
+        CAPITAL:  { t: 'Góp vốn chủ sở hữu', s: 'Góp vốn', c: '#7e22ce', b: '#f3e8ff' },
+        LOAN_IN:  { t: 'Nhận tiền vay', s: 'Nhận vay', c: '#c2410c', b: '#ffedd5' },
+        OTHER_IN: { t: 'Thu khác', s: 'Thu khác', c: '#475569', b: '#f1f5f9' }
+    },
+    esc: (v) => String(v == null ? '' : v).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch])),
+    catOf: (t) => t.category_display || t.category || (t.type === 'THU' ? 'Thu khác' : 'Vận hành chung'),
+    groupOf: (t) => t.cash_group || (t.type === 'THU' ? 'OTHER_IN' : 'OPEX'),
+    groupBadge: (g) => {
+        const m = window.modCashbook.GROUPS[g] || { s: g, c: '#475569', b: '#f1f5f9' };
+        const tip = g === 'OPEX' ? 'Tính vào chi phí hoạt động' : (['SALES', 'DEPOSIT', 'CAPITAL', 'LOAN_IN', 'OTHER_IN'].includes(g) ? m.t : 'Không tính vào chi phí hoạt động');
+        return `<span title="${tip}" style="color:${m.c};background:${m.b}" class="inline-block mt-1 px-1.5 py-0.5 rounded-full text-[9.5px] font-black uppercase whitespace-nowrap">${m.s}</span>`;
+    },
+
+    // Đổ danh mục vào ô lọc (gồm cả danh mục do hệ thống tự ghi)
+    renderCategoryFilter: () => {
+        const sel = document.getElementById('cb-filter-cat');
+        if (!sel) return;
+        const M = window.modCashbook, cur = sel.value || 'ALL', esc = M.esc;
+        const known = new Set(M.CATALOG.map(c => c.v));
+        const extra = [...new Set((M.transactions || []).map(M.catOf))].filter(v => v && !known.has(v));
+        const grp = (label, list) => list.length ? `<optgroup label="${esc(label)}">${list.map(c => `<option value="${esc(c.v)}">${c.icon || '•'} ${esc(c.t)}</option>`).join('')}</optgroup>` : '';
+        sel.innerHTML = '<option value="ALL">-- Tất Cả Danh Mục --</option>'
+            + grp('Thu tiền', M.CATALOG.filter(c => c.type === 'THU' || c.type === 'BOTH'))
+            + grp('Chi phí hoạt động (OPEX)', M.CATALOG.filter(c => c.type === 'CHI' && c.grp === 'OPEX'))
+            + grp('Chi không tính chi phí', M.CATALOG.filter(c => c.type === 'CHI' && c.grp !== 'OPEX'))
+            + grp('Danh mục khác đang có trong sổ', extra.map(v => ({ v, t: v, icon: '🧾' })));
+        sel.value = [...sel.options].some(o => o.value === cur) ? cur : 'ALL';
+    },
+
+    // Thanh phân loại dòng tiền (tổng theo nhóm trong kỳ)
+    renderFlowGroups: (fg) => {
+        const M = window.modCashbook;
+        const fmt = (v) => new Intl.NumberFormat('vi-VN').format(Math.round(v || 0));
+        const chip = (g, d) => {
+            const m = M.GROUPS[g] || { s: g, c: '#475569', b: '#f1f5f9' };
+            const on = M.currentGroup === g;
+            return `<button type="button" onclick="window.modCashbook.setGroup('${g}')" title="${M.esc(m.t)} • ${d.count} phiếu"
+                style="${on ? `background:${m.c};color:#fff;border-color:${m.c}` : `background:${m.b};color:${m.c};border-color:${m.b}`}"
+                class="inline-flex items-center gap-1.5 border px-2.5 py-1 rounded-lg font-bold transition hover:opacity-90">
+                <span>${M.esc(m.s)}</span><span class="font-black">${fmt(d.total)} đ</span><span class="opacity-70 text-[10px]">(${d.count})</span></button>`;
+        };
+        const order = { THU: ['SALES', 'DEPOSIT', 'CAPITAL', 'LOAN_IN', 'TRANSFER', 'OTHER_IN'], CHI: ['OPEX', 'SUPPLIER', 'PAYROLL', 'LOAN', 'EQUITY', 'REFUND', 'TRANSFER'] };
+        ['THU', 'CHI'].forEach(t => {
+            const el = document.getElementById(t === 'THU' ? 'cb-flow-thu' : 'cb-flow-chi');
+            if (!el) return;
+            const data = (fg && fg[t]) || {};
+            const keys = Object.keys(data).sort((a, b) => (order[t].indexOf(a) + 99) % 99 - (order[t].indexOf(b) + 99) % 99);
+            el.innerHTML = keys.length ? keys.map(g => chip(g, data[g])).join('') : '<span class="text-slate-400 pt-1">Chưa có phiếu</span>';
+        });
+        const clr = document.getElementById('cb-flow-clear');
+        if (clr) clr.classList.toggle('hidden', !M.currentGroup);
+    },
+
+    setGroup: (g) => {
+        const M = window.modCashbook;
+        M.currentGroup = (g && M.currentGroup !== g) ? g : null;
+        M.renderFlowGroups(M.flowGroups);
+        M.applyFilters();
+    },
+
+    // Đổi danh mục trong form → giải thích có tính vào chi phí không + gợi ý tên NCC
+    onFormCategoryChange: () => {
+        const M = window.modCashbook;
+        const type = document.getElementById('cb-form-type')?.value || 'CHI';
+        const v = document.getElementById('cb-form-category')?.value || '';
+        const c = M.CATALOG.find(x => x.v === v) || { grp: type === 'THU' ? 'OTHER_IN' : 'OPEX' };
+        const hint = document.getElementById('cb-form-cat-hint');
+        const tax = document.getElementById('cb-form-tax-status');
+        let html = '', cls = '';
+        if (type === 'THU') {
+            html = `<i class="fas fa-circle-info mr-1"></i> Phân loại: <b>${M.esc((M.GROUPS[c.grp] || {}).t || 'Thu khác')}</b>`;
+            cls = 'bg-emerald-50 border-emerald-200 text-emerald-800';
+        } else if (c.grp === 'OPEX') {
+            html = '<i class="fas fa-circle-check mr-1"></i> Tính vào <b>chi phí hoạt động (OPEX)</b> trên báo cáo lợi nhuận.';
+            cls = 'bg-rose-50 border-rose-200 text-rose-800';
+        } else if (c.grp === 'SUPPLIER') {
+            html = '<i class="fas fa-truck-ramp-box mr-1"></i> <b>Trả NCC:</b> chỉ ghi dòng tiền, KHÔNG tính vào chi phí hoạt động (tiền hàng đã nằm trong giá vốn).'
+                + '<br><span class="text-amber-700"><i class="fas fa-triangle-exclamation mr-1"></i>Phiếu lập ở đây không trừ công nợ NCC. Muốn trừ công nợ, hãy chi tại '
+                + '<a href="javascript:void(0)" onclick="window.modCashbook.closeModal(); window.loadModule && window.loadModule(\'accounting-payments\')" class="underline font-black">Phải Trả NCC & UNC (331)</a>.</span>';
+            cls = 'bg-blue-50 border-blue-200 text-blue-800';
+            M.loadSuppliers();
+        } else {
+            html = `<i class="fas fa-circle-info mr-1"></i> <b>${M.esc((M.GROUPS[c.grp] || {}).t || '')}:</b> không tính vào chi phí hoạt động.`;
+            cls = 'bg-slate-50 border-slate-200 text-slate-700';
+        }
+        if (hint) { hint.className = 'rounded-lg border px-3 py-2 text-[11px] font-semibold leading-snug ' + cls; hint.innerHTML = html; }
+        if (tax && type === 'CHI' && ['TRANSFER', 'LOAN', 'EQUITY', 'REFUND'].includes(c.grp) && tax.value === 'KHONG_HOA_DON') tax.value = 'KHONG_AP_DUNG';
+        M.fillTargetList(c.grp === 'SUPPLIER');
+    },
+
+    // Gợi ý đối tượng: danh sách NCC (khi trả NCC) hoặc các đối tượng đã dùng gần đây
+    fillTargetList: (supplierMode) => {
+        const M = window.modCashbook;
+        const dl = document.getElementById('cb-target-list');
+        if (!dl) return;
+        let names = [];
+        if (supplierMode && Array.isArray(M.suppliers)) names = M.suppliers;
+        else {
+            const type = document.getElementById('cb-form-type')?.value || 'CHI';
+            names = [...new Set((M.transactions || []).filter(t => t.type === type).map(t => t.target_name).filter(Boolean))].slice(0, 40);
+        }
+        dl.innerHTML = names.map(n => `<option value="${M.esc(n)}"></option>`).join('');
+    },
+
+    loadSuppliers: async () => {
+        const M = window.modCashbook;
+        if (Array.isArray(M.suppliers)) return M.fillTargetList(true);
+        try {
+            const res = await fetch('/api/suppliers');
+            const data = await res.json();
+            M.suppliers = [...new Set((data.data || []).map(x => x.name || x.supplier_name).filter(Boolean))];
+        } catch (e) { M.suppliers = []; }
+        const v = document.getElementById('cb-form-category')?.value || '';
+        if ((M.CATALOG.find(x => x.v === v) || {}).grp === 'SUPPLIER') M.fillTargetList(true);
+    },
     pageSize: 10,
     displayedCount: 10,
     currentDatePreset: 'TODAY',
@@ -507,7 +661,11 @@ window.modCashbook = {
                 const elTax = document.getElementById('cb-tax-breakdown');
                 if (elTax) elTax.innerText = `Có HĐ: ${fmt(s.period_valid_tax !== undefined ? s.period_valid_tax : s.chi_tax_valid)} đ | K.HĐ: ${fmt(s.period_b4 !== undefined ? s.period_b4 : s.chi_tax_invalid)} đ`;
 
+                if (Array.isArray(data.categories) && data.categories.length) window.modCashbook.CATALOG = data.categories;
                 window.modCashbook.transactions = data.transactions || [];
+                window.modCashbook.flowGroups = s.flow_groups || null;
+                window.modCashbook.renderFlowGroups(window.modCashbook.flowGroups);
+                window.modCashbook.renderCategoryFilter();
                 window.modCashbook.applyFilters();
                 window.modCashbook.renderNonInvoiceTable(window.modCashbook.transactions);
             }
@@ -610,7 +768,7 @@ window.modCashbook = {
                 taxBadge = '<span class="bg-purple-100 text-purple-800 border border-purple-300 px-2 py-0.5 rounded text-[10px] font-black whitespace-nowrap"><i class="fas fa-file-lines mr-0.5"></i> Bảng kê 01</span>';
             } else if (t.tax_status === 'KHOAN_VIEC_08') {
                 taxBadge = '<span class="bg-amber-100 text-amber-800 border border-amber-300 px-2 py-0.5 rounded text-[10px] font-black whitespace-nowrap"><i class="fas fa-user-check mr-0.5"></i> Khoán việc</span>';
-            } else if (t.tax_status === 'KHONG_HOA_DON' || (!isThu && !t.tax_status)) {
+            } else if ((t.tax_status === 'KHONG_HOA_DON' || (!isThu && !t.tax_status)) && !isThu && window.modCashbook.groupOf(t) === 'OPEX') {
                 taxBadge = '<span class="bg-rose-100 text-rose-800 border border-rose-300 px-2 py-0.5 rounded text-[10px] font-black whitespace-nowrap" title="Chỉ tiêu B4 khi quyết toán thuế"><i class="fas fa-triangle-exclamation mr-0.5"></i> K.Hóa Đơn (B4)</span>';
             }
 
@@ -635,7 +793,8 @@ window.modCashbook = {
                         ${fundBadge}
                     </td>
                     <td class="p-3 font-bold text-slate-800 text-xs">
-                        <span class="bg-slate-50 border border-slate-200 px-2 py-1 rounded-lg text-slate-700 font-bold block truncate max-w-[160px]">${t.category || 'Vận hành chung'}</span>
+                        <span class="bg-slate-50 border border-slate-200 px-2 py-1 rounded-lg text-slate-700 font-bold block truncate max-w-[180px]" title="${window.modCashbook.esc(window.modCashbook.catOf(t))}">${window.modCashbook.esc(window.modCashbook.catOf(t))}</span>
+                        ${window.modCashbook.groupBadge(window.modCashbook.groupOf(t))}
                     </td>
                     <td class="p-3 text-center">${taxBadge}</td>
                     <td class="p-3 font-bold text-slate-900 text-xs">${t.target_name}</td>
@@ -658,14 +817,15 @@ window.modCashbook = {
 
     renderNonInvoiceTable: (allList) => {
         const tbody = document.getElementById('cb-non-invoice-tbody');
-        const nonInvoiced = (allList || []).filter(t => t.type === 'CHI' && (t.tax_status === 'KHONG_HOA_DON' || !t.tax_status));
+        // Chỉ các khoản CHI PHÍ thật (bỏ trả NCC, lương theo bảng lương, trả vay, rút vốn, hoàn cọc, chuyển quỹ)
+        const nonInvoiced = (allList || []).filter(t => t.type === 'CHI' && (t.tax_status === 'KHONG_HOA_DON' || !t.tax_status) && window.modCashbook.groupOf(t) === 'OPEX');
 
         if (nonInvoiced.length === 0) {
             return tbody.innerHTML = '<tr><td colspan="7" class="p-8 text-center text-emerald-600 font-bold"><i class="fas fa-check-circle text-xl mr-1.5"></i>Tuyệt vời! 100% các khoản chi đều đã có chứng từ hợp lệ.</td></tr>';
         }
 
         tbody.innerHTML = nonInvoiced.map(t => {
-            const cat = (t.category || '').toLowerCase();
+            const cat = window.modCashbook.catOf(t).toLowerCase();
             let advice = 'Lưu trữ bill lẻ / phiếu chi nội bộ';
             if (cat.includes('giao hàng')) advice = 'Ký HĐ B2B với GHTK/ViettelPost lấy HĐ tổng';
             else if (cat.includes('thuê') || cat.includes('kho')) advice = 'Lập Bảng kê 01/TNDN (nếu <=100tr) hoặc nộp thuế thay';
@@ -678,7 +838,7 @@ window.modCashbook = {
                         <p class="font-mono font-bold text-rose-900">${t.code}</p>
                         <p class="text-[10px] text-slate-400">${window.formatVietnamDate ? window.formatVietnamDate(t.created_at) : new Date(t.created_at).toLocaleDateString('vi-VN')}</p>
                     </td>
-                    <td class="p-3 font-bold text-slate-800">${t.category || 'Chi khác'}</td>
+                    <td class="p-3 font-bold text-slate-800">${window.modCashbook.esc(window.modCashbook.catOf(t))}</td>
                     <td class="p-3 font-bold text-slate-900">${t.target_name}</td>
                     <td class="p-3 text-slate-600 text-xs">${t.source_fund || t.payment_method}</td>
                     <td class="p-3 text-right font-black text-rose-700 text-sm">
@@ -721,7 +881,11 @@ window.modCashbook = {
         }
 
         if (catFilter !== 'ALL') {
-            filtered = filtered.filter(x => (x.category || '') === catFilter);
+            filtered = filtered.filter(x => window.modCashbook.catOf(x) === catFilter);
+        }
+
+        if (window.modCashbook.currentGroup) {
+            filtered = filtered.filter(x => window.modCashbook.groupOf(x) === window.modCashbook.currentGroup);
         }
 
         if (taxFilter !== 'ALL') {
@@ -734,7 +898,7 @@ window.modCashbook = {
 
         if (q) {
             filtered = filtered.filter(x => 
-                window.smartSearchMatch ? window.smartSearchMatch([x.code, x.target_name, x.notes, x.category], q) :
+                window.smartSearchMatch ? window.smartSearchMatch([x.code, x.target_name, x.notes, window.modCashbook.catOf(x)], q) :
                 (
                     (x.code && x.code.toLowerCase().includes(q.toLowerCase())) ||
                     (x.target_name && x.target_name.toLowerCase().includes(q.toLowerCase())) ||
@@ -761,15 +925,16 @@ window.modCashbook = {
             header.className = 'p-4 flex items-center justify-between bg-emerald-600 text-white font-black';
             title.innerText = 'LẬP PHIẾU THU TIỀN MẶT / NGÂN HÀNG';
             amountInput.className = 'w-full border-2 border-emerald-300 rounded-lg p-2 text-right font-black text-emerald-700 text-lg outline-none bg-emerald-50/40';
-            if (catSelect) catSelect.value = 'Thu tiền hàng';
+            window.modCashbook.fillFormCategories('THU', 'Thu tiền hàng');
             if (taxSelect) taxSelect.value = 'KHONG_AP_DUNG';
         } else {
             header.className = 'p-4 flex items-center justify-between bg-rose-600 text-white font-black';
             title.innerText = 'LẬP PHIẾU CHI TIỀN (QUẢN TRỊ CHI PHÍ)';
             amountInput.className = 'w-full border-2 border-rose-300 rounded-lg p-2 text-right font-black text-rose-700 text-lg outline-none bg-rose-50/40';
-            if (catSelect) catSelect.value = 'Chi phí Giao hàng & Vận chuyển';
+            window.modCashbook.fillFormCategories('CHI', 'Chi phí Giao hàng & Vận chuyển');
             if (taxSelect) taxSelect.value = 'KHONG_HOA_DON';
         }
+        window.modCashbook.onFormCategoryChange();
 
         document.getElementById('cb-form-target').value = '';
         document.getElementById('cb-form-amount').value = '';
@@ -779,6 +944,19 @@ window.modCashbook = {
         const m = document.getElementById('cb-modal');
         m.classList.remove('hidden'); m.classList.add('flex');
         setTimeout(() => amountInput.focus(), 100);
+    },
+
+    // Danh mục trong form: chỉ hiện danh mục đúng loại phiếu, chia nhóm rõ ràng
+    fillFormCategories: (type, selected) => {
+        const M = window.modCashbook, esc = M.esc;
+        const sel = document.getElementById('cb-form-category');
+        if (!sel) return;
+        const list = M.CATALOG.filter(c => !c.auto && (c.type === type || c.type === 'BOTH'));
+        const grp = (label, arr) => arr.length ? `<optgroup label="${esc(label)}">${arr.map(c => `<option value="${esc(c.v)}">${c.icon || '•'} ${esc(c.t)}</option>`).join('')}</optgroup>` : '';
+        sel.innerHTML = type === 'THU'
+            ? grp('Thu tiền', list)
+            : grp('Chi phí hoạt động (tính vào OPEX)', list.filter(c => c.grp === 'OPEX')) + grp('Không tính vào chi phí hoạt động', list.filter(c => c.grp !== 'OPEX'));
+        sel.value = selected;
     },
 
     closeModal: () => {
@@ -837,13 +1015,15 @@ window.modCashbook = {
             return alert("Chưa có dữ liệu giao dịch sổ quỹ để xuất Excel!");
         }
 
-        let csv = "\uFEFFSTT,Mã Phiếu,Ngày Giao Dịch,Loại,Danh Mục,Trạng Thái Thuế,Nguồn Tiền,Đối Tượng,Số Tiền (VNĐ),Diễn Giải,Chứng Từ Đính Kèm\n";
+        let csv = "\uFEFFSTT,Mã Phiếu,Ngày Giao Dịch,Loại,Danh Mục,Phân Loại,Trạng Thái Thuế,Nguồn Tiền,Đối Tượng,Số Tiền (VNĐ),Diễn Giải,Chứng Từ Đính Kèm\n";
         window.modCashbook.transactions.forEach((t, idx) => {
             const dateStr = window.formatVietnamDate ? window.formatVietnamDate(t.created_at) : new Date(t.created_at).toLocaleDateString('vi-VN');
             const safeTarget = `"${(t.target_name || '').replace(/"/g, '""')}"`;
             const safeNotes = `"${(t.notes || '').replace(/"/g, '""')}"`;
             const sign = t.type === 'THU' ? '' : '-';
-            csv += `${idx + 1},${t.code},${dateStr},${t.type},${t.category},${t.tax_status},${t.source_fund},${safeTarget},${sign}${t.amount},${safeNotes},${t.attachment_url || ''}\n`;
+            const safeCat = `"${window.modCashbook.catOf(t).replace(/"/g, '""')}"`;
+            const grpLabel = (window.modCashbook.GROUPS[window.modCashbook.groupOf(t)] || {}).t || '';
+            csv += `${idx + 1},${t.code},${dateStr},${t.type},${safeCat},${grpLabel},${t.tax_status},${t.source_fund},${safeTarget},${sign}${t.amount},${safeNotes},${t.attachment_url || ''}\n`;
         });
 
         const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });

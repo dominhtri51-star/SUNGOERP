@@ -284,8 +284,8 @@ router.post('/:id/repay', async (req, res) => {
         // 3. Tự động sinh Phiếu Chi Sổ Quỹ (cash_transactions)
         const cashCode = 'PC-VAY-' + Date.now().toString().slice(-6);
         await client.query(`
-            INSERT INTO cash_transactions (code, type, target_name, amount, notes)
-            VALUES ($1, 'CHI', $2, $3, $4)
+            INSERT INTO cash_transactions (code, type, target_name, amount, notes, category, cost_type)
+            VALUES ($1, 'CHI', $2, $3, $4, 'Trả nợ vay ngân hàng (gốc + lãi)', 'LOAN')
         `, [
             cashCode, loan.lender_name, totalPaid,
             `Thanh toán hợp đồng vay ${loan.loan_code} (Gốc: ${pPaid.toLocaleString('vi-VN')} đ, Lãi: ${iPaid.toLocaleString('vi-VN')} đ) [Mã TT: #${repayId}] - ${notes || ''}`

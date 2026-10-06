@@ -1420,8 +1420,8 @@ router.post('/:id/pay', upload.single('proof_file'), async (req, res) => {
         try {
             const receiptCode = 'PT-HĐ-' + Date.now().toString().slice(-6);
             await client.query(`
-                INSERT INTO cash_transactions (code, type, target_name, amount, payment_method, notes)
-                VALUES ($1, 'THU', $2, $3, $4, $5)
+                INSERT INTO cash_transactions (code, type, target_name, amount, payment_method, notes, category, cost_type, tax_status)
+                VALUES ($1, 'THU', $2, $3, $4, $5, 'Thu tiền hợp đồng / công trình', 'SALES', 'KHONG_AP_DUNG')
             `, [
                 receiptCode,
                 contract.customer_company || contract.customer_name,

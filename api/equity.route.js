@@ -150,8 +150,8 @@ router.post('/transactions', async (req, res) => {
             // Tự động sinh Phiếu Thu trong Sổ Quỹ (cash_transactions)
             const cashCode = 'PT-VON-' + Date.now().toString().slice(-6);
             await client.query(`
-                INSERT INTO cash_transactions (code, type, target_name, amount, notes)
-                VALUES ($1, 'THU', $2, $3, $4)
+                INSERT INTO cash_transactions (code, type, target_name, amount, notes, category, cost_type, tax_status)
+                VALUES ($1, 'THU', $2, $3, $4, 'Góp vốn chủ sở hữu', 'CAPITAL', 'KHONG_AP_DUNG')
             `, [
                 cashCode, shareholder.full_name, numAmount,
                 `Góp vốn điều lệ/bổ sung từ Cổ đông ${shareholder.full_name} (${shareholder.shareholder_code}) - ${notes || ''}`
@@ -165,8 +165,8 @@ router.post('/transactions', async (req, res) => {
             // Tự động sinh Phiếu Chi trong Sổ Quỹ
             const cashCode = 'PC-RUTVON-' + Date.now().toString().slice(-6);
             await client.query(`
-                INSERT INTO cash_transactions (code, type, target_name, amount, notes)
-                VALUES ($1, 'CHI', $2, $3, $4)
+                INSERT INTO cash_transactions (code, type, target_name, amount, notes, category, cost_type)
+                VALUES ($1, 'CHI', $2, $3, $4, 'Rút vốn / Chia cổ tức', 'EQUITY')
             `, [
                 cashCode, shareholder.full_name, numAmount,
                 `Rút vốn hoàn trả Cổ đông ${shareholder.full_name} (${shareholder.shareholder_code}) - ${notes || ''}`
@@ -175,8 +175,8 @@ router.post('/transactions', async (req, res) => {
             // Tự động sinh Phiếu Chi trong Sổ Quỹ
             const cashCode = 'PC-COTUC-' + Date.now().toString().slice(-6);
             await client.query(`
-                INSERT INTO cash_transactions (code, type, target_name, amount, notes)
-                VALUES ($1, 'CHI', $2, $3, $4)
+                INSERT INTO cash_transactions (code, type, target_name, amount, notes, category, cost_type)
+                VALUES ($1, 'CHI', $2, $3, $4, 'Rút vốn / Chia cổ tức', 'EQUITY')
             `, [
                 cashCode, shareholder.full_name, numAmount,
                 `Chi trả cổ tức lợi nhuận cho Cổ đông ${shareholder.full_name} - ${notes || ''}`
