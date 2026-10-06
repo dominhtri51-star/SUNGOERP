@@ -1361,6 +1361,24 @@ router.post('/messages', async (req, res) => {
                 notifTitle = `💬 [${chanName}] ${senderName}`;
             }
 
+            // 1. Xác định danh sách thành viên được phép nhận thông báo (chỉ nhóm tham gia hoặc nhắn tin riêng)
+            let targetRecipientIds = null;
+            if (direct_user_id) {
+                targetRecipientIds = [parseInt(direct_user_id, 10)];
+            } else if (channel_id) {
+                const membersRes = await pool.query("SELECT user_id FROM workplace_channel_members WHERE channel_id = $1", [channel_id]);
+                if (membersRes.rows.length > 0) {
+                    targetRecipientIds = membersRes.rows.map(r => r.user_id);
+                } else {
+                    const allUsers = await pool.query("SELECT id FROM users WHERE is_active IS NOT FALSE");
+                    targetRecipientIds = allUsers.rows.map(r => r.id);
+                }
+            }
+            if (targetRecipientIds) {
+                targetRecipientIds = targetRecipientIds.filter(uid => uid !== currentUserId);
+            }
+
+            // 2. Tạo thông báo trong app & phát SSE tới ĐÚNG thành viên
             notificationService.createNotification({
                 type: 'MESSAGE',
                 title: notifTitle,
@@ -1369,6 +1387,7 @@ router.post('/messages', async (req, res) => {
                 sender_id: currentUserId,
                 sender_name: senderName,
                 recipient_id: direct_user_id ? parseInt(direct_user_id, 10) : null,
+                target_user_ids: targetRecipientIds,
                 target_roles: [],
                 data: {
                     message_id: newMsg.id,
@@ -1377,19 +1396,10 @@ router.post('/messages', async (req, res) => {
                 }
             }).catch(e => console.error('Notification error on message:', e.message));
 
-            // Gửi Web Push Notification chạy ngầm tới điện thoại nếu người nhận tắt màn hình / không mở web
+            // 3. Gửi Web Push Notification chạy ngầm tới đúng người nhận
             try {
                 const pushService = require('../services/push.service');
-                let targetPushUserIds = null;
-                if (direct_user_id) {
-                    targetPushUserIds = [parseInt(direct_user_id, 10)];
-                } else if (channel_id) {
-                    const membersRes = await pool.query("SELECT user_id FROM workplace_channel_members WHERE channel_id = $1", [channel_id]);
-                    if (membersRes.rows.length > 0) {
-                        targetPushUserIds = membersRes.rows.map(r => r.user_id);
-                    }
-                }
-                pushService.sendPushToUsers(targetPushUserIds, {
+                pushService.sendPushToUsers(targetRecipientIds, {
                     title: notifTitle,
                     body: notifBody,
                     url: `/dashboard.html${notifLink}`,
@@ -1402,19 +1412,10 @@ router.post('/messages', async (req, res) => {
             console.warn('⚠️ Lỗi gửi thông báo tin nhắn:', notifErr.message);
         }
 
-        // Bắn tín hiệu tin nhắn qua SSE tới các client để cập nhật huy hiệu Zalo và giao diện chat tức thì
+        // 4. Bắn tín hiệu tin nhắn qua SSE tới ĐÚNG client để cập nhật huy hiệu Zalo và giao diện chat tức thì
         try {
             const notificationService = require('../services/notification.service');
-            let targetSSEUserIds = null;
-            if (direct_user_id) {
-                targetSSEUserIds = [parseInt(direct_user_id, 10)];
-            } else if (channel_id) {
-                const membersRes = await pool.query("SELECT user_id FROM workplace_channel_members WHERE channel_id = $1", [channel_id]);
-                if (membersRes.rows.length > 0) {
-                    targetSSEUserIds = membersRes.rows.map(r => r.user_id);
-                }
-            }
-            notificationService.broadcastToUsers(targetSSEUserIds, 'workplace_message', {
+            notificationService.broadcastToUsers(targetRecipientIds, 'workplace_message', {
                 message: newMsg,
                 channel_id: channel_id ? parseInt(channel_id, 10) : null,
                 direct_user_id: direct_user_id ? parseInt(direct_user_id, 10) : null,

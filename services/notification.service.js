@@ -97,6 +97,7 @@ async function createNotification({
     sender_name = '',
     recipient_id = null,
     target_roles = [],
+    target_user_ids = null,
     data = {}
 }) {
     try {
@@ -105,6 +106,7 @@ async function createNotification({
         const cleanBody = String(body || '').trim();
         const safeRoles = Array.isArray(target_roles) ? target_roles : [];
         const safeData = (typeof data === 'object' && data !== null) ? data : {};
+        const safeTargetUserIds = Array.isArray(target_user_ids) ? target_user_ids.map(Number) : null;
 
         // 1. Ghi vào CSDL PostgreSQL
         let insertedNotif = null;
@@ -163,25 +165,34 @@ async function createNotification({
 
         // 2. Phát sóng thời gian thực qua SSE
         for (const [uId, clientSet] of activeClients.entries()) {
+            // Không gửi lại thông báo cho chính người tạo sự kiện (trừ khi cố ý)
+            if (sender_id && uId === parseInt(sender_id, 10)) {
+                continue;
+            }
+
+            // A. Nếu có danh sách người nhận cụ thể (nhóm tham gia hoặc tin nhắn riêng)
+            if (safeTargetUserIds) {
+                if (!safeTargetUserIds.includes(uId)) {
+                    continue; // Người này không tham gia nhóm hoặc không phải người nhận -> BỎ QUA
+                }
+            } 
+            // B. Nếu là thông báo đích danh 1 người
+            else if (recipient_id) {
+                if (uId !== parseInt(recipient_id, 10)) {
+                    continue;
+                }
+            } 
+            // C. Nếu là thông báo theo vai trò hoặc toàn công ty
+            else {
+                const sampleClient = clientSet.values().next().value;
+                if (!sampleClient || !roleMatches(sampleClient.role, safeRoles)) {
+                    continue;
+                }
+            }
+
             for (const client of clientSet) {
                 try {
-                    // Không gửi lại thông báo cho chính người tạo sự kiện (trừ khi cố ý)
-                    if (sender_id && client.userId === parseInt(sender_id, 10)) {
-                        continue;
-                    }
-
-                    // Nếu là thông báo đích danh 1 người
-                    if (recipient_id) {
-                        if (client.userId === parseInt(recipient_id, 10)) {
-                            client.res.write(sseMessage);
-                        }
-                        continue;
-                    }
-
-                    // Nếu là thông báo theo vai trò hoặc toàn công ty
-                    if (roleMatches(client.role, safeRoles)) {
-                        client.res.write(sseMessage);
-                    }
+                    client.res.write(sseMessage);
                 } catch (sendErr) {
                     console.warn(`[NotificationService] Lỗi gửi SSE tới user ${uId}:`, sendErr.message);
                 }
@@ -239,14 +250,34 @@ async function getNotificationsForUser(userId, userRole, limit = 50) {
                    (CASE WHEN r.read_at IS NOT NULL THEN TRUE ELSE FALSE END) AS is_read
             FROM app_notifications n
             LEFT JOIN app_notification_reads r ON n.id = r.notification_id AND r.user_id = $1
-            WHERE (n.recipient_id = $1 
-               OR (n.recipient_id IS NULL AND (
-                   n.target_roles = '[]'::jsonb 
-                   OR n.target_roles ? $2 
-                   OR $2 = 'ADMIN' 
-                   OR $2 = 'SUPER_ADMIN' 
-                   OR $2 = 'GIAM_DOC'
-               )))
+            WHERE (
+                -- 1. Nếu là thông báo đích danh cho user này (bao gồm tin nhắn riêng direct message)
+                n.recipient_id = $1
+                OR (
+                    n.recipient_id IS NULL AND (
+                        -- 2. Tin nhắn Workplace (MESSAGE): chỉ hiện nếu user tham gia đúng nhóm (kênh)
+                        (n.type = 'MESSAGE' AND (n.data->>'channel_id') IS NOT NULL AND (
+                            EXISTS (
+                                SELECT 1 FROM workplace_channel_members cm 
+                                WHERE cm.channel_id = (n.data->>'channel_id')::int AND cm.user_id = $1
+                            )
+                            OR NOT EXISTS (
+                                SELECT 1 FROM workplace_channel_members cm 
+                                WHERE cm.channel_id = (n.data->>'channel_id')::int
+                            )
+                        ) AND (n.sender_id IS NULL OR n.sender_id != $1))
+
+                        -- 3. Các thông báo nghiệp vụ hệ thống khác (ORDER, QUOTATION, SYSTEM...)
+                        OR (n.type != 'MESSAGE' AND (
+                            n.target_roles = '[]'::jsonb 
+                            OR n.target_roles ? $2 
+                            OR $2 = 'ADMIN' 
+                            OR $2 = 'SUPER_ADMIN' 
+                            OR $2 = 'GIAM_DOC'
+                        ))
+                    )
+                )
+            )
             ORDER BY n.created_at DESC
             LIMIT $3
         `, [uId, uRole, maxLimit]);
@@ -296,14 +327,31 @@ async function getUnreadCount(userId, userRole) {
             FROM app_notifications n
             LEFT JOIN app_notification_reads r ON n.id = r.notification_id AND r.user_id = $1
             WHERE r.read_at IS NULL
-              AND (n.recipient_id = $1 
-               OR (n.recipient_id IS NULL AND (
-                   n.target_roles = '[]'::jsonb 
-                   OR n.target_roles ? $2 
-                   OR $2 = 'ADMIN' 
-                   OR $2 = 'SUPER_ADMIN' 
-                   OR $2 = 'GIAM_DOC'
-               )))
+              AND (
+                  n.recipient_id = $1
+                  OR (
+                      n.recipient_id IS NULL AND (
+                          (n.type = 'MESSAGE' AND (n.data->>'channel_id') IS NOT NULL AND (
+                              EXISTS (
+                                  SELECT 1 FROM workplace_channel_members cm 
+                                  WHERE cm.channel_id = (n.data->>'channel_id')::int AND cm.user_id = $1
+                              )
+                              OR NOT EXISTS (
+                                  SELECT 1 FROM workplace_channel_members cm 
+                                  WHERE cm.channel_id = (n.data->>'channel_id')::int
+                              )
+                          ) AND (n.sender_id IS NULL OR n.sender_id != $1))
+
+                          OR (n.type != 'MESSAGE' AND (
+                              n.target_roles = '[]'::jsonb 
+                              OR n.target_roles ? $2 
+                              OR $2 = 'ADMIN' 
+                              OR $2 = 'SUPER_ADMIN' 
+                              OR $2 = 'GIAM_DOC'
+                          ))
+                      )
+                  )
+              )
         `, [uId, uRole]);
 
         const count = res.rows[0] ? res.rows[0].unread_count : 0;
@@ -350,14 +398,31 @@ async function markAllAsRead(userId, userRole) {
             FROM app_notifications n
             LEFT JOIN app_notification_reads r ON n.id = r.notification_id AND r.user_id = $1
             WHERE r.read_at IS NULL
-              AND (n.recipient_id = $1 
-               OR (n.recipient_id IS NULL AND (
-                   n.target_roles = '[]'::jsonb 
-                   OR n.target_roles ? $2 
-                   OR $2 = 'ADMIN' 
-                   OR $2 = 'SUPER_ADMIN' 
-                   OR $2 = 'GIAM_DOC'
-               )))
+              AND (
+                  n.recipient_id = $1
+                  OR (
+                      n.recipient_id IS NULL AND (
+                          (n.type = 'MESSAGE' AND (n.data->>'channel_id') IS NOT NULL AND (
+                              EXISTS (
+                                  SELECT 1 FROM workplace_channel_members cm 
+                                  WHERE cm.channel_id = (n.data->>'channel_id')::int AND cm.user_id = $1
+                              )
+                              OR NOT EXISTS (
+                                  SELECT 1 FROM workplace_channel_members cm 
+                                  WHERE cm.channel_id = (n.data->>'channel_id')::int
+                              )
+                          ) AND (n.sender_id IS NULL OR n.sender_id != $1))
+
+                          OR (n.type != 'MESSAGE' AND (
+                              n.target_roles = '[]'::jsonb 
+                              OR n.target_roles ? $2 
+                              OR $2 = 'ADMIN' 
+                              OR $2 = 'SUPER_ADMIN' 
+                              OR $2 = 'GIAM_DOC'
+                          ))
+                      )
+                  )
+              )
         `, [uId, uRole]);
 
         if (unreadRes.rows.length > 0) {
