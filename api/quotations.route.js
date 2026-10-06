@@ -256,8 +256,41 @@ router.get('/:id/details', (req, res) => {
 });
 
 // [GET] Lấy chi tiết Báo giá theo ID hoặc Mã Code
-router.get('/:id', (req, res) => {
+router.get('/:id', async (req, res) => {
     try {
+        if (pool && typeof pool.query === 'function') {
+            try {
+                const idParam = req.params.id;
+                const isNum = !isNaN(parseInt(idParam)) && /^\d+$/.test(idParam);
+                let dbRes;
+                if (isNum) {
+                    dbRes = await pool.query("SELECT * FROM quotations WHERE id = $1 LIMIT 1", [parseInt(idParam)]);
+                } else {
+                    dbRes = await pool.query("SELECT * FROM quotations WHERE quote_sign_token = $1 OR UPPER(quotation_code) = UPPER($1) LIMIT 1", [idParam]);
+                }
+                if (dbRes && dbRes.rows.length > 0) {
+                    const row = dbRes.rows[0];
+                    let items = row.items;
+                    if (typeof items === 'string') {
+                        try { items = JSON.parse(items); } catch(e) { items = []; }
+                    }
+                    let laborItems = row.labor_items;
+                    if (typeof laborItems === 'string') {
+                        try { laborItems = JSON.parse(laborItems); } catch(e) { laborItems = []; }
+                    }
+                    const enriched = enrichQuotation({
+                        ...row,
+                        quotation_id: row.id,
+                        items: items || [],
+                        labor_items: laborItems || []
+                    });
+                    return res.json({ success: true, quotation: enriched, items: enriched.items || [] });
+                }
+            } catch(dbErr) {
+                console.warn("DB query error in GET /quotations/:id, fallback to JSON:", dbErr.message);
+            }
+        }
+
         const data = readDB();
         const idx = findQuotationIndex(data, req.params.id);
         const q = idx !== -1 ? data[idx] : null;

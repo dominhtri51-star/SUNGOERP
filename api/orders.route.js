@@ -2227,6 +2227,98 @@ router.get('/public-quote/:idOrToken', async (req, res) => {
         }
 
         if (orderRes.rows.length === 0) {
+            // Kiểm tra xem có phải là Báo Giá BOQ (quotations) không
+            let qRes;
+            if (isNumeric) {
+                qRes = await pool.query('SELECT * FROM quotations WHERE id = $1 LIMIT 1', [parseInt(idOrToken)]);
+            } else {
+                qRes = await pool.query('SELECT * FROM quotations WHERE quote_sign_token = $1 OR UPPER(quotation_code) = UPPER($1) LIMIT 1', [idOrToken]);
+            }
+
+            if (qRes && qRes.rows.length > 0) {
+                const q = qRes.rows[0];
+
+                // Sinh token ký nếu chưa có
+                if (!q.quote_sign_token) {
+                    const genToken = 'QST-BOQ-' + q.id + '-' + Math.random().toString(36).substring(2, 10).toUpperCase();
+                    await pool.query('UPDATE quotations SET quote_sign_token = $1 WHERE id = $2', [genToken, q.id]);
+                    q.quote_sign_token = genToken;
+                }
+
+                let qItems = q.items;
+                if (typeof qItems === 'string') {
+                    try { qItems = JSON.parse(qItems); } catch(e) { qItems = []; }
+                }
+                let laborItems = q.labor_items;
+                if (typeof laborItems === 'string') {
+                    try { laborItems = JSON.parse(laborItems); } catch(e) { laborItems = []; }
+                }
+
+                const mappedItems = (qItems || []).map((it, idx) => ({
+                    id: idx + 1,
+                    product_name: it.product_name || 'Thiết bị BOQ',
+                    sku: it.sku || 'N/A',
+                    unit: it.unit || 'Bộ',
+                    vat_rate: 8,
+                    price: parseFloat(it.price || it.unit_price || 0),
+                    quantity: parseFloat(it.quantity || it.qty || 1),
+                    note: it.description || ''
+                }));
+
+                (laborItems || []).forEach((l, idx) => {
+                    mappedItems.push({
+                        id: 1000 + idx + 1,
+                        product_name: l.name || l.item_name || 'Hạng mục thi công hoàn thiện',
+                        sku: 'LABOR',
+                        unit: l.unit || 'Hệ',
+                        vat_rate: 8,
+                        price: parseFloat(l.price || l.unit_price || 0),
+                        quantity: parseFloat(l.qty || l.quantity || 1),
+                        note: 'Bóc tách chi phí nhân công & lắp đặt trọn gói'
+                    });
+                });
+
+                const quotationOrder = {
+                    id: q.id,
+                    order_code: q.quotation_code,
+                    customer_name: q.customer_name,
+                    customer_phone: q.phone,
+                    customer_address: q.address || '',
+                    salesperson_name: q.sale_name || q.created_by,
+                    total_amount: parseFloat(q.total_amount || 0),
+                    paid_amount: 0,
+                    created_at: q.created_at,
+                    customer_signature: q.customer_signature,
+                    customer_signed_name: q.customer_signed_name,
+                    customer_signed_at: q.customer_signed_at,
+                    sales_signature: q.sales_signature,
+                    sales_signed_name: q.sales_signed_name,
+                    sales_signed_at: q.sales_signed_at,
+                    quote_sign_token: q.quote_sign_token,
+                    items: mappedItems,
+                    is_quotation_boq: true
+                };
+
+                let settings = {};
+                try {
+                    const setRes = await pool.query("SELECT setting_key, setting_value FROM system_settings");
+                    if (setRes.rows && setRes.rows.length > 0) {
+                        setRes.rows.forEach(r => {
+                            try { settings[r.setting_key] = JSON.parse(r.setting_value); }
+                            catch(e) { settings[r.setting_key] = r.setting_value; }
+                        });
+                    }
+                } catch(e) {}
+
+                return res.json({
+                    success: true,
+                    data: {
+                        order: quotationOrder,
+                        settings: settings
+                    }
+                });
+            }
+
             return res.status(404).json({ success: false, error: 'Không tìm thấy thông tin báo giá đơn hàng này' });
         }
 
@@ -2318,7 +2410,45 @@ router.post('/public-quote/:idOrToken/sign', async (req, res) => {
         }
 
         if (orderRes.rows.length === 0) {
-            return res.status(404).json({ success: false, error: 'Không tìm thấy đơn hàng' });
+            let qRes;
+            if (isNumeric) {
+                qRes = await pool.query('SELECT id, quotation_code, customer_name, quote_sign_token FROM quotations WHERE id = $1 LIMIT 1', [parseInt(idOrToken)]);
+            } else {
+                qRes = await pool.query('SELECT id, quotation_code, customer_name, quote_sign_token FROM quotations WHERE quote_sign_token = $1 OR UPPER(quotation_code) = UPPER($1) LIMIT 1', [idOrToken]);
+            }
+
+            if (qRes && qRes.rows.length > 0) {
+                const q = qRes.rows[0];
+                const now = new Date();
+
+                if (party === 'SALES') {
+                    await pool.query(`
+                        UPDATE quotations 
+                        SET sales_signature = $1,
+                            sales_signed_at = $2,
+                            sales_signed_name = $3
+                        WHERE id = $4
+                    `, [signature_base64, now, signer_name || 'Đại diện SUNGO', q.id]);
+                } else {
+                    await pool.query(`
+                        UPDATE quotations 
+                        SET customer_signature = $1,
+                            customer_signed_at = $2,
+                            customer_signed_name = $3,
+                            status = 'CUSTOMER_SIGNED'
+                        WHERE id = $4
+                    `, [signature_base64, now, signer_name || q.customer_name || 'Khách Hàng', q.id]);
+                }
+
+                return res.json({
+                    success: true,
+                    message: party === 'SALES' ? '✅ Đại diện bán hàng đã ký thành công!' : '✅ Khách hàng đã ký xác nhận báo giá thành công!',
+                    party: party,
+                    signed_at: now
+                });
+            }
+
+            return res.status(404).json({ success: false, error: 'Không tìm thấy đơn hàng hoặc báo giá' });
         }
 
         const order = orderRes.rows[0];
