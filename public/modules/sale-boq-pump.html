@@ -790,7 +790,7 @@
                     <!-- THẺ SẢN PHẨM ĐANG CHỌN -->
                     <div class="bg-blue-50/70 p-3 rounded-2xl border border-blue-200 flex items-center gap-3">
                         <div class="w-14 h-14 rounded-xl bg-white border border-blue-200 overflow-hidden shrink-0 flex items-center justify-center p-0.5 shadow-2xs">
-                            <img id="md-preview-img" src="https://images.unsplash.com/photo-1509391365360-2e959784a276?w=100&auto=format&fit=crop&q=60" alt="Preview" class="w-full h-full object-cover rounded-lg">
+                            <img id="md-preview-img" src="/icons/solar-product-placeholder.svg" alt="Preview" class="w-full h-full object-cover rounded-lg">
                         </div>
                         <div class="min-w-0 flex-1">
                             <span id="md-preview-sku-badge" class="px-1.5 py-0.2 rounded bg-blue-200 text-blue-900 text-[10px] font-mono font-black uppercase">CHƯA CHỌN</span>
@@ -1256,7 +1256,7 @@ window.modSalePump = {
                      class="${borderClass} p-2.5 rounded-2xl transition-all duration-200 cursor-pointer flex flex-col justify-between group relative">
                     <div>
                         <div class="w-full h-24 rounded-xl bg-slate-50 border border-slate-100 overflow-hidden flex items-center justify-center p-1 mb-2 group-hover:scale-102 transition">
-                            <img src="${img}" alt="${p.product_name}" class="w-full h-full object-contain rounded-lg" onerror="this.src='https://images.unsplash.com/photo-1509391365360-2e959784a276?w=100&auto=format&fit=crop&q=60'">
+                            <img src="${img}" alt="${p.product_name}" class="w-full h-full object-contain rounded-lg" onerror="this.onerror=null; this.src='/icons/solar-product-placeholder.svg';">
                         </div>
                         <div class="flex items-center justify-between gap-1 mb-1">
                             <span class="px-1.5 py-0.2 rounded bg-slate-100 text-slate-600 font-mono font-black text-[9px] truncate max-w-[90px]">${p.sku || 'N/A'}</span>
@@ -1340,7 +1340,7 @@ window.modSalePump = {
         document.getElementById('md-preview-title').innerText = 'Vui lòng click chọn 1 sản phẩm ở cột bên trái';
         document.getElementById('md-preview-sku-badge').innerText = 'CHƯA CHỌN';
         document.getElementById('md-preview-price-tag').innerText = '0 VNĐ';
-        document.getElementById('md-preview-img').src = 'https://images.unsplash.com/photo-1509391365360-2e959784a276?w=100&auto=format&fit=crop&q=60';
+        document.getElementById('md-preview-img').src = '/icons/solar-product-placeholder.svg';
         document.getElementById('md-picker-subtotal-display').innerText = '0 VNĐ';
     },
 
@@ -1642,7 +1642,7 @@ window.modSalePump = {
             const firstImg = product.image_url.split(',')[0].trim();
             if (firstImg.startsWith('http')) return firstImg;
         }
-        if (defaultCategory === 'PANEL') return 'https://images.unsplash.com/photo-1509391365360-2e959784a276?w=100&auto=format&fit=crop&q=60';
+        if (defaultCategory === 'PANEL') return '/icons/solar-product-placeholder.svg';
         if (defaultCategory === 'INVERTER') return 'https://images.unsplash.com/photo-1613665813446-82a78c468a1d?w=100&auto=format&fit=crop&q=60';
         if (defaultCategory === 'PUMP') return 'https://images.unsplash.com/photo-1581092160607-ee22621dd758?w=100&auto=format&fit=crop&q=60';
         return 'https://images.unsplash.com/photo-1581092160607-ee22621dd758?w=100&auto=format&fit=crop&q=60';
@@ -1940,7 +1940,7 @@ window.modSalePump = {
                 const minPrice = Math.ceil(item.wholesale_price * margin);
                 const isInvalid = item.unit_price < minPrice;
                 const borderClass = isInvalid ? 'border-2 border-red-500 bg-red-50 font-bold text-red-600' : 'border border-amber-300 bg-amber-50/40 font-semibold text-slate-800';
-                const imgUrl = item.image_url || 'https://images.unsplash.com/photo-1509391365360-2e959784a276?w=100&auto=format&fit=crop&q=60';
+                const imgUrl = item.image_url || '/icons/solar-product-placeholder.svg';
                 const shortDesc = item.description || '';
 
                 return `
@@ -1950,7 +1950,7 @@ window.modSalePump = {
                         </td>
                         <td class="py-2.5 px-2 text-center">
                             <div class="w-11 h-11 mx-auto rounded-xl overflow-hidden bg-white border border-slate-200 flex items-center justify-center p-0.5 shadow-2xs">
-                                <img src="${imgUrl}" alt="${item.product_name}" class="w-full h-full object-contain rounded-lg" onerror="this.src='https://images.unsplash.com/photo-1509391365360-2e959784a276?w=100&auto=format&fit=crop&q=60'"/>
+                                <img src="${imgUrl}" alt="${item.product_name}" class="w-full h-full object-contain rounded-lg" onerror="this.onerror=null; this.src='/icons/solar-product-placeholder.svg';"/>
                             </div>
                         </td>
                         <td class="py-2.5 px-2.5">
@@ -1995,7 +1995,7 @@ window.modSalePump = {
                 const minPrice = Math.ceil(item.wholesale_price * margin);
                 const isInvalid = item.unit_price < minPrice;
                 const borderClass = isInvalid ? 'border-2 border-red-500 bg-red-50 font-bold text-red-600' : 'border border-amber-300 bg-amber-50/40 font-semibold text-slate-800';
-                const imgUrl = item.image_url || 'https://images.unsplash.com/photo-1509391365360-2e959784a276?w=100&auto=format&fit=crop&q=60';
+                const imgUrl = item.image_url || '/icons/solar-product-placeholder.svg';
                 const shortDesc = item.description || '';
 
                 return `
@@ -2003,7 +2003,7 @@ window.modSalePump = {
                         <!-- Top: Ảnh + Tên + STT -->
                         <div class="flex items-start gap-2.5">
                             <div class="w-12 h-12 rounded-xl bg-slate-100 border border-slate-200 overflow-hidden shrink-0 flex items-center justify-center p-0.5">
-                                <img src="${imgUrl}" alt="${item.product_name}" class="w-full h-full object-cover rounded-lg" onerror="this.src='https://images.unsplash.com/photo-1509391365360-2e959784a276?w=100&auto=format&fit=crop&q=60'">
+                                <img src="${imgUrl}" alt="${item.product_name}" class="w-full h-full object-cover rounded-lg" onerror="this.onerror=null; this.src='/icons/solar-product-placeholder.svg';">
                             </div>
                             <div class="flex-1 min-w-0">
                                 <div class="flex items-start justify-between gap-1.5">
