@@ -197,7 +197,6 @@ const ALL_SYSTEM_GROUPS = [
             { id: 'sale-orders', icon: 'fa-shopping-cart', title: 'Tạo Đơn Hàng', desc: 'Lập đơn bán buôn & bán sỉ' }, 
             { id: 'order-history', icon: 'fa-receipt', title: 'Quản Lý Đơn Hàng', desc: 'Theo dõi tiến độ đơn hàng' }, 
             { id: 'return-orders', icon: 'fa-boxes', title: 'Kho QC & Trả Hàng', desc: 'Quản lý hàng lỗi & đổi trả' }, 
-            { id: 'sales-commissions', icon: 'fa-hand-holding-usd', title: 'Hoa Hồng Bán Hàng', desc: 'Tính hoa hồng doanh số kinh doanh' }, 
             { id: 'sale-boq', icon: 'fa-file-invoice-dollar', title: 'Báo Giá Dự Án (BOQ)', desc: 'Công cụ tính toán công suất & giá BOQ' }, 
             { id: 'boq-list', icon: 'fa-history', title: 'Danh Sách BOQ', desc: 'Lưu trữ & tra cứu hồ sơ BOQ' } 
         ] 
@@ -241,10 +240,11 @@ const ALL_SYSTEM_GROUPS = [
     },
     { 
         group: 'Nhân Sự & Tiền Lương', 
-        roles: ['ADMIN', 'KE_TOAN', 'HR'], 
+        roles: ['ADMIN', 'KE_TOAN', 'HR', 'SALE', 'SALES', 'TRUONG_PHONG_KD', 'SALE_LEAD', 'SALE_ADMIN'], 
         items: [ 
             { id: 'hr-employees', icon: 'fa-id-badge', title: 'Hồ Sơ Nhân Sự', desc: 'Hồ sơ nhân viên & hợp đồng' }, 
             { id: 'attendance-manager', icon: 'fa-fingerprint', title: 'Chấm Công & Thưởng Phạt', desc: 'Quét vân tay, đi trễ, chuyên cần' }, 
+            { id: 'sales-commissions', icon: 'fa-hand-holding-usd', title: 'Hoa Hồng & Doanh Số', desc: 'Chốt hoa hồng theo kỳ lương & đẩy chi trả' }, 
             { id: 'debt-kpi', icon: 'fa-medal', title: 'KPI Thu Nợ & Thưởng Phạt', desc: 'Đánh giá KPI thu hồi công nợ' }, 
             { id: 'payroll-manager', icon: 'fa-file-invoice-dollar', title: 'Bảng Lương & Chi Trả', desc: 'Bảng lương tháng & bảo hiểm' } 
         ] 

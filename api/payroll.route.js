@@ -63,12 +63,12 @@ router.get('/:period', async (req, res) => {
     }
 });
 
-// Tự động Khởi tạo / Tính toán Bảng Lương tháng
-router.post('/generate', async (req, res) => {
-    const client = await pool.connect();
+// Hàm tính toán & cập nhật bảng lương tháng (Exportable)
+async function generatePayroll(period_key, standard_working_days = 26, providedClient = null) {
+    const isOwnClient = !providedClient;
+    const client = providedClient || await pool.connect();
     try {
-        await client.query('BEGIN');
-        const { period_key, standard_working_days = 26 } = req.body;
+        if (isOwnClient) await client.query('BEGIN');
 
         if (!period_key) {
             return res.status(400).json({ success: false, error: 'Thiếu kỳ lương (period_key YYYY-MM)' });
@@ -159,8 +159,17 @@ router.post('/generate', async (req, res) => {
             // 1. Kéo hoa hồng ĐỦ ĐIỀU KIỆN (ELIGIBLE) chỉ tính trên PHẦN VƯỢT NGƯỠNG DOANH SỐ KPI (Break-Even Revenue Threshold)
             // 1.1. Hoa hồng bán hàng trực tiếp của cá nhân:
             const directRevRes = await client.query(
-                "SELECT COALESCE(SUM(revenue_amount), 0) AS direct_rev, COALESCE(SUM(gross_profit), 0) AS direct_gp, COALESCE(SUM(commission_amount), 0) AS raw_direct_comm FROM sales_commissions WHERE employee_id = $1 AND commission_type = 'DIRECT' AND paid_status = 'ELIGIBLE'",
-                [emp.id]
+                `SELECT COALESCE(SUM(revenue_amount), 0) AS direct_rev, 
+                        COALESCE(SUM(gross_profit), 0) AS direct_gp, 
+                        COALESCE(SUM(commission_amount), 0) AS raw_direct_comm 
+                 FROM sales_commissions 
+                 WHERE employee_id = $1 
+                   AND commission_type = 'DIRECT' 
+                   AND (
+                       (paid_status = 'ELIGIBLE' AND (payroll_period IS NULL OR payroll_period = $2))
+                       OR (paid_status = 'INCLUDED_PAYROLL' AND payroll_period = $2)
+                   )`,
+                [emp.id, period_key]
             );
             const directRev = parseFloat(directRevRes.rows[0].direct_rev) || 0;
             const rawDirectComm = parseFloat(directRevRes.rows[0].raw_direct_comm) || 0;
@@ -186,14 +195,20 @@ router.post('/generate', async (req, res) => {
                             FROM sales_commissions sub_sc
                             WHERE sub_sc.employee_id = sc.subordinate_id
                               AND sub_sc.commission_type = 'DIRECT'
-                              AND sub_sc.paid_status = 'ELIGIBLE'
+                              AND (
+                                  (sub_sc.paid_status = 'ELIGIBLE' AND (sub_sc.payroll_period IS NULL OR sub_sc.payroll_period = $2))
+                                  OR (sub_sc.paid_status = 'INCLUDED_PAYROLL' AND sub_sc.payroll_period = $2)
+                              )
                         ), 0) AS sub_total_direct_rev
                  FROM sales_commissions sc
                  JOIN employees sub ON sc.subordinate_id = sub.id
                  WHERE sc.employee_id = $1
                    AND sc.commission_type = 'MANAGER_OVERRIDE'
-                   AND sc.paid_status = 'ELIGIBLE'`,
-                [emp.id]
+                   AND (
+                       (sc.paid_status = 'ELIGIBLE' AND (sc.payroll_period IS NULL OR sc.payroll_period = $2))
+                       OR (sc.paid_status = 'INCLUDED_PAYROLL' AND sc.payroll_period = $2)
+                   )`,
+                [emp.id, period_key]
             );
 
             for (const mc of mgrCommsRes.rows) {
@@ -215,7 +230,11 @@ router.post('/generate', async (req, res) => {
 
             if (totalCommission > 0 || (rawDirectComm > 0 || mgrCommsRes.rows.length > 0)) {
                 await client.query(
-                    "UPDATE sales_commissions SET paid_status = 'INCLUDED_PAYROLL', payroll_period = $1 WHERE employee_id = $2 AND paid_status = 'ELIGIBLE'",
+                    `UPDATE sales_commissions 
+                     SET paid_status = 'INCLUDED_PAYROLL', payroll_period = $1 
+                     WHERE employee_id = $2 
+                       AND paid_status = 'ELIGIBLE' 
+                       AND (payroll_period IS NULL OR payroll_period = $1)`,
                     [period_key, emp.id]
                 );
             }
@@ -480,14 +499,38 @@ router.post('/generate', async (req, res) => {
             grandInsEmp, grandInsComp, grandAdvance, grandNet, payrollId
         ]);
 
-        await client.query('COMMIT');
-        res.json({ success: true, message: `Khởi tạo bảng lương kỳ ${period_key} thành công!`, payrollId });
+        if (isOwnClient) await client.query('COMMIT');
+        return {
+            success: true,
+            message: `Khởi tạo bảng lương kỳ ${period_key} thành công!`,
+            payrollId,
+            period_key,
+            grandGross,
+            grandCommission,
+            grandCommissionRetained,
+            grandNet
+        };
     } catch (err) {
-        await client.query('ROLLBACK');
+        if (isOwnClient) await client.query('ROLLBACK');
+        console.error('Lỗi tính bảng lương:', err.message);
+        throw err;
+    } finally {
+        if (isOwnClient) client.release();
+    }
+}
+
+// Router API Khởi tạo / Tính toán Bảng Lương tháng
+router.post('/generate', async (req, res) => {
+    try {
+        const { period_key, standard_working_days = 26 } = req.body;
+        if (!period_key) {
+            return res.status(400).json({ success: false, error: 'Thiếu kỳ lương (period_key YYYY-MM)' });
+        }
+        const result = await generatePayroll(period_key, standard_working_days);
+        res.json(result);
+    } catch (err) {
         console.error('Lỗi khởi tạo bảng lương:', err.message);
         res.status(500).json({ success: false, error: err.message });
-    } finally {
-        client.release();
     }
 });
 
@@ -1186,3 +1229,4 @@ router.post('/year-end/:year/payout', async (req, res) => {
 });
 
 module.exports = router;
+module.exports.generatePayroll = generatePayroll;

@@ -154,9 +154,13 @@ router.get('/', async (req, res) => {
             params.push(commission_type);
             query += ` AND sc.commission_type = $${params.length}`;
         }
-        if (period) {
-            params.push(period);
-            query += ` AND sc.payroll_period = $${params.length}`;
+        if (period && period !== 'all') {
+            if (period === 'unassigned') {
+                query += " AND sc.payroll_period IS NULL";
+            } else {
+                params.push(period);
+                query += ` AND (sc.payroll_period = $${params.length} OR (sc.payroll_period IS NULL AND to_char(sc.created_at, 'YYYY-MM') = $${params.length}))`;
+            }
         }
 
         query += " ORDER BY sc.id DESC";
@@ -202,6 +206,15 @@ router.get('/summary', async (req, res) => {
             whereClause += ` AND employee_id = ANY($${params.length})`;
         }
 
+        if (period && period !== 'all') {
+            if (period === 'unassigned') {
+                whereClause += " AND payroll_period IS NULL";
+            } else {
+                params.push(period);
+                whereClause += ` AND (payroll_period = $${params.length} OR (payroll_period IS NULL AND to_char(created_at, 'YYYY-MM') = $${params.length}))`;
+            }
+        }
+
         const summaryRes = await pool.query(`
             SELECT 
                 COALESCE(SUM(revenue_amount), 0) AS total_revenue,
@@ -224,6 +237,16 @@ router.get('/summary', async (req, res) => {
         if (allowedIds !== null) {
             empParams.push(allowedIds);
             empWhere += ` AND e.id = ANY($${empParams.length})`;
+        }
+
+        let periodJoinCond = "";
+        if (period && period !== 'all') {
+            if (period === 'unassigned') {
+                periodJoinCond = " AND sc.payroll_period IS NULL";
+            } else {
+                empParams.push(period);
+                periodJoinCond = ` AND (sc.payroll_period = $${empParams.length} OR (sc.payroll_period IS NULL AND to_char(sc.created_at, 'YYYY-MM') = $${empParams.length}))`;
+            }
         }
 
         const empSummaryRes = await pool.query(`
@@ -252,13 +275,24 @@ router.get('/summary', async (req, res) => {
                 COALESCE(SUM(CASE WHEN sc.paid_status = 'ELIGIBLE' AND sc.commission_type = 'MANAGER_OVERRIDE' THEN sc.commission_amount ELSE 0 END), 0) AS raw_eligible_mgr_comm,
                 COALESCE(SUM(CASE WHEN sc.paid_status = 'ELIGIBLE' THEN sc.commission_amount ELSE 0 END), 0) AS raw_eligible_commission
             FROM employees e
-            LEFT JOIN sales_commissions sc ON e.id = sc.employee_id
+            LEFT JOIN sales_commissions sc ON e.id = sc.employee_id ${periodJoinCond}
             WHERE ${empWhere}
             GROUP BY e.id, e.emp_code, e.full_name, e.position, e.department_role, e.commission_rate_wholesale, e.commission_rate_boq, e.commission_rate_manager_wholesale, e.commission_rate_manager_boq, e.min_gross_profit_threshold, e.min_revenue_threshold
             ORDER BY e.id ASC
         `, empParams);
 
         // Lấy dữ liệu chi tiết hoa hồng quản lý theo từng cặp (Trưởng phòng, Cấp dưới)
+        let mgrPeriodCond = "";
+        const mgrParams = [];
+        if (period && period !== 'all') {
+            if (period === 'unassigned') {
+                mgrPeriodCond = " AND sc.payroll_period IS NULL";
+            } else {
+                mgrParams.push(period);
+                mgrPeriodCond = ` AND (sc.payroll_period = $1 OR (sc.payroll_period IS NULL AND to_char(sc.created_at, 'YYYY-MM') = $1))`;
+            }
+        }
+
         const mgrSubRes = await pool.query(`
             SELECT 
                 sc.employee_id AS manager_id,
@@ -271,9 +305,9 @@ router.get('/summary', async (req, res) => {
                 COALESCE(SUM(CASE WHEN sc.paid_status = 'ELIGIBLE' THEN sc.commission_amount ELSE 0 END), 0) AS raw_eligible_mgr_comm
             FROM sales_commissions sc
             JOIN employees sub ON sc.subordinate_id = sub.id
-            WHERE sc.commission_type = 'MANAGER_OVERRIDE' AND sc.subordinate_id IS NOT NULL
+            WHERE sc.commission_type = 'MANAGER_OVERRIDE' AND sc.subordinate_id IS NOT NULL ${mgrPeriodCond}
             GROUP BY sc.employee_id, sc.subordinate_id, sub.emp_code, sub.full_name, sub.min_revenue_threshold, sub.min_gross_profit_threshold
-        `);
+        `, mgrParams);
 
         // Bản đồ tỷ lệ vượt ngưỡng hòa vốn của từng nhân viên cấp dưới (subordinate excess ratio map) dựa trên DOANH SỐ
         const subExcessMap = {};
@@ -797,6 +831,183 @@ router.delete('/:id', async (req, res) => {
         await pool.query("DELETE FROM sales_commissions WHERE id = $1", [id]);
         res.json({ success: true, message: 'Đã xóa bản ghi hoa hồng thành công' });
     } catch (err) {
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+
+// 8. Danh sách các kỳ lương có hoa hồng / bảng lương
+router.get('/periods', async (req, res) => {
+    try {
+        const query = `
+            SELECT DISTINCT period_key,
+                   (SELECT COUNT(*) FROM sales_commissions sc WHERE (sc.payroll_period = p_all.period_key OR (sc.payroll_period IS NULL AND to_char(sc.created_at, 'YYYY-MM') = p_all.period_key))) AS total_comm_records,
+                   (SELECT COUNT(*) FROM sales_commissions sc WHERE (sc.payroll_period = p_all.period_key OR (sc.payroll_period IS NULL AND to_char(sc.created_at, 'YYYY-MM') = p_all.period_key)) AND sc.paid_status = 'ELIGIBLE') AS eligible_comm_records,
+                   (SELECT COUNT(*) FROM sales_commissions sc WHERE sc.payroll_period = p_all.period_key AND sc.paid_status = 'INCLUDED_PAYROLL') AS locked_comm_records,
+                   (SELECT COALESCE(SUM(sc.commission_amount), 0) FROM sales_commissions sc WHERE sc.payroll_period = p_all.period_key AND sc.paid_status = 'INCLUDED_PAYROLL') AS locked_comm_amount,
+                   (SELECT status FROM payrolls WHERE period_key = p_all.period_key LIMIT 1) AS payroll_status
+            FROM (
+                SELECT period_key FROM payrolls
+                UNION
+                SELECT payroll_period AS period_key FROM sales_commissions WHERE payroll_period IS NOT NULL
+                UNION
+                SELECT to_char(created_at, 'YYYY-MM') AS period_key FROM sales_commissions
+            ) p_all
+            WHERE period_key IS NOT NULL AND period_key ~ '^\\d{4}-\\d{2}$'
+            ORDER BY period_key DESC
+        `;
+        const result = await pool.query(query);
+        res.json({ success: true, data: result.rows });
+    } catch(err) {
+        console.error("Lỗi lấy danh sách kỳ hoa hồng:", err.message);
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+
+// 9. Chốt hoa hồng theo kỳ lương và đồng bộ đẩy sang Bảng Lương (POST /sync-to-payroll)
+router.post('/sync-to-payroll', async (req, res) => {
+    try {
+        const { period_key } = req.body;
+        if (!period_key || !/^\d{4}-\d{1,2}$/.test(period_key)) {
+            return res.status(400).json({ success: false, error: 'Thiếu hoặc sai định dạng kỳ lương (YYYY-MM)' });
+        }
+
+        // 1. Kiểm tra trạng thái bảng lương
+        const checkPayroll = await pool.query("SELECT id, status FROM payrolls WHERE period_key = $1", [period_key]);
+        if (checkPayroll.rows.length > 0 && checkPayroll.rows[0].status === 'PAID') {
+            return res.status(400).json({ success: false, error: `Bảng lương kỳ ${period_key} đã được CHI TRẢ và khóa sổ, không thể chốt thêm hoa hồng!` });
+        }
+
+        // 2. Chốt các hoa hồng ELIGIBLE thuộc kỳ này (hoặc chưa gán kỳ lương)
+        const lockRes = await pool.query(`
+            UPDATE sales_commissions
+            SET paid_status = 'INCLUDED_PAYROLL', payroll_period = $1
+            WHERE paid_status = 'ELIGIBLE'
+              AND (payroll_period = $1 OR payroll_period IS NULL)
+            RETURNING id, commission_amount, employee_id
+        `, [period_key]);
+
+        const lockedCount = lockRes.rows.length;
+        const totalAmountLocked = lockRes.rows.reduce((sum, r) => sum + (parseFloat(r.commission_amount) || 0), 0);
+
+        // 3. Kích hoạt tính toán & đồng bộ đẩy sang bảng lương
+        const { generatePayroll } = require('./payroll.route');
+        const payrollResult = await generatePayroll(period_key);
+
+        res.json({
+            success: true,
+            message: `✅ Đã chốt thành công ${lockedCount} khoản hoa hồng (${totalAmountLocked.toLocaleString('vi-VN')} đ) vào Kỳ Lương Tháng ${period_key} và đồng bộ đẩy sang Bảng Lương!`,
+            data: {
+                period_key,
+                locked_count: lockedCount,
+                total_amount_locked: totalAmountLocked,
+                payroll: payrollResult
+            }
+        });
+    } catch(err) {
+        console.error("Lỗi chốt hoa hồng sang bảng lương:", err.message);
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+
+// 10. Chốt riêng lẻ 1 bản ghi hoa hồng vào 1 kỳ lương cụ thể
+router.post('/lock-item', async (req, res) => {
+    try {
+        const { id, period_key } = req.body;
+        if (!id || !period_key) {
+            return res.status(400).json({ success: false, error: 'Thiếu ID hoa hồng hoặc kỳ lương' });
+        }
+
+        const checkPayroll = await pool.query("SELECT id, status FROM payrolls WHERE period_key = $1", [period_key]);
+        if (checkPayroll.rows.length > 0 && checkPayroll.rows[0].status === 'PAID') {
+            return res.status(400).json({ success: false, error: `Bảng lương kỳ ${period_key} đã được CHI TRẢ, không thể thêm hoa hồng!` });
+        }
+
+        const updateRes = await pool.query(`
+            UPDATE sales_commissions
+            SET paid_status = 'INCLUDED_PAYROLL', payroll_period = $1
+            WHERE id = $2
+            RETURNING *
+        `, [period_key, id]);
+
+        if (updateRes.rows.length === 0) {
+            return res.status(404).json({ success: false, error: 'Không tìm thấy bản ghi hoa hồng' });
+        }
+
+        // Tự động tính lại bảng lương kỳ đó
+        const { generatePayroll } = require('./payroll.route');
+        await generatePayroll(period_key);
+
+        res.json({
+            success: true,
+            message: `Đã chốt khoản hoa hồng vào Kỳ Lương ${period_key} và cập nhật Bảng Lương thành công!`,
+            data: updateRes.rows[0]
+        });
+    } catch(err) {
+        console.error("Lỗi lock-item:", err.message);
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+
+// 11. Mở khóa / Gỡ khoản hoa hồng khỏi kỳ bảng lương (trả về ELIGIBLE)
+router.post('/unlock-item', async (req, res) => {
+    try {
+        const { id } = req.body;
+        if (!id) return res.status(400).json({ success: false, error: 'Thiếu ID hoa hồng' });
+
+        const commRes = await pool.query("SELECT * FROM sales_commissions WHERE id = $1", [id]);
+        if (commRes.rows.length === 0) return res.status(404).json({ success: false, error: 'Không tìm thấy bản ghi hoa hồng' });
+        const comm = commRes.rows[0];
+
+        if (comm.paid_status === 'PAID') {
+            return res.status(400).json({ success: false, error: 'Khoản hoa hồng này đã được chi trả tiền thực tế, không thể gỡ!' });
+        }
+
+        const oldPeriod = comm.payroll_period;
+        const updateRes = await pool.query(`
+            UPDATE sales_commissions
+            SET paid_status = 'ELIGIBLE', payroll_period = NULL
+            WHERE id = $1
+            RETURNING *
+        `, [id]);
+
+        if (oldPeriod) {
+            const { generatePayroll } = require('./payroll.route');
+            await generatePayroll(oldPeriod);
+        }
+
+        res.json({
+            success: true,
+            message: 'Đã gỡ khoản hoa hồng khỏi bảng lương và trả về trạng thái đủ điều kiện!',
+            data: updateRes.rows[0]
+        });
+    } catch(err) {
+        console.error("Lỗi unlock-item:", err.message);
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+
+// 12. Duyệt hàng loạt sang ELIGIBLE
+router.post('/batch-eligible', async (req, res) => {
+    try {
+        const { ids } = req.body;
+        if (!ids || !Array.isArray(ids) || ids.length === 0) {
+            return res.status(400).json({ success: false, error: 'Thiếu danh sách ID hoa hồng cần duyệt' });
+        }
+
+        const updateRes = await pool.query(`
+            UPDATE sales_commissions
+            SET paid_status = 'ELIGIBLE'
+            WHERE id = ANY($1) AND paid_status = 'PENDING'
+            RETURNING id
+        `, [ids]);
+
+        res.json({
+            success: true,
+            message: `Đã duyệt thành công ${updateRes.rows.length} khoản hoa hồng đủ điều kiện chi!`,
+            count: updateRes.rows.length
+        });
+    } catch(err) {
+        console.error("Lỗi batch-eligible:", err.message);
         res.status(500).json({ success: false, error: err.message });
     }
 });

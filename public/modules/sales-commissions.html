@@ -49,6 +49,55 @@
         </div>
     </div>
 
+    <!-- THANH KỲ LƯƠNG & CHỐT ĐỒNG BỘ BẢNG LƯƠNG -->
+    <div class="bg-gradient-to-r from-emerald-950 via-teal-950 to-slate-900 text-white rounded-2xl p-4 sm:p-5 shadow-sm border border-emerald-600/30 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+        <div class="flex items-center gap-3">
+            <span class="w-11 h-11 rounded-2xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center text-xl border border-emerald-500/30 shrink-0 shadow-inner">
+                <i class="fas fa-calendar-check"></i>
+            </span>
+            <div>
+                <div class="flex items-center gap-2 flex-wrap">
+                    <span class="text-xs font-black uppercase tracking-wider text-emerald-300">KỲ LƯƠNG HẠCH TOÁN & CHI TRẢ</span>
+                    <span id="comm-payroll-status-badge" class="text-[10px] px-2.5 py-0.5 rounded-full font-bold bg-amber-400/20 text-amber-300 border border-amber-400/30">Dự Thảo</span>
+                </div>
+                <div class="flex items-center gap-2 mt-2 flex-wrap">
+                    <div class="flex items-center bg-white/10 rounded-xl p-1 border border-white/20">
+                        <button type="button" onclick="window.modComm.changePeriodDelta(-1)" class="px-2 py-1 text-slate-300 hover:text-white text-xs font-bold transition rounded-lg hover:bg-white/10" title="Tháng trước">
+                            <i class="fas fa-chevron-left"></i>
+                        </button>
+                        <input type="month" id="comm-filter-period" value="2026-10" onchange="window.modComm.onPeriodChange()" class="bg-transparent text-white font-black text-xs px-2 py-0.5 outline-none cursor-pointer [color-scheme:dark]">
+                        <button type="button" onclick="window.modComm.changePeriodDelta(1)" class="px-2 py-1 text-slate-300 hover:text-white text-xs font-bold transition rounded-lg hover:bg-white/10" title="Tháng sau">
+                            <i class="fas fa-chevron-right"></i>
+                        </button>
+                    </div>
+                    <button type="button" onclick="window.modComm.setCurrentPeriod()" class="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-emerald-300 text-xs font-bold transition border border-emerald-500/30">
+                        Tháng Này
+                    </button>
+                    <button type="button" onclick="window.modComm.setAllPeriods()" class="px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/15 text-slate-300 text-xs font-bold transition">
+                        Tất Cả Kỳ
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-3 w-full md:w-auto justify-between md:justify-end">
+            <div class="text-left md:text-right">
+                <span class="text-[10px] text-slate-300 block uppercase font-bold">Trạng thái chốt kỳ này:</span>
+                <span id="comm-period-ready-summary" class="text-xs font-black text-emerald-300">0 đơn đủ ĐK • 0 đ</span>
+            </div>
+            <div id="comm-mgmt-actions" class="flex items-center gap-2">
+                <button type="button" id="btn-sync-to-payroll" onclick="window.modComm.syncToPayroll()" class="bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-600 hover:to-teal-600 text-slate-950 font-black py-2.5 px-4 rounded-xl text-xs transition shadow-md flex items-center gap-2 hover:scale-[1.02] active:scale-95">
+                    <i class="fas fa-file-invoice-dollar text-sm"></i>
+                    <span>Chốt & Đẩy Sang Bảng Lương <b id="comm-btn-period-label">10/2026</b></span>
+                </button>
+                <a href="#payroll-manager" class="p-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-bold flex items-center gap-1.5 transition border border-white/20" title="Mở bảng lương tháng">
+                    <i class="fas fa-arrow-up-right-from-square text-emerald-400"></i>
+                    <span class="hidden sm:inline">Bảng Lương</span>
+                </a>
+            </div>
+        </div>
+    </div>
+
     <!-- THẺ THỐNG KÊ DOANH SỐ & HOA HỒNG -->
     <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3 sm:gap-4 shrink-0">
         <div class="bg-white rounded-2xl p-3.5 border border-slate-200 shadow-xs flex items-center gap-3">
@@ -144,6 +193,10 @@
         <!-- Bộ lọc -->
         <div class="p-3 sm:p-4 border-b border-slate-100 bg-slate-50/60 flex flex-wrap items-center justify-between gap-2.5">
             <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+                <select id="comm-filter-period-select" onchange="window.modComm.onPeriodSelect(this.value)" class="bg-white border-2 border-emerald-400 rounded-xl px-3 py-2 text-xs font-black text-emerald-900 outline-none focus:border-emerald-600 shadow-2xs">
+                    <option value="">-- Chọn Kỳ Lương --</option>
+                </select>
+
                 <select id="comm-filter-type" onchange="window.modComm.applyFilter()" class="bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold text-slate-700 outline-none focus:border-amber-500">
                     <option value="">-- Nguồn (Đơn Sỉ & BOQ) --</option>
                     <option value="ORDER">Đơn hàng Khách sỉ</option>
@@ -168,6 +221,12 @@
                     <option value="">-- Tất cả nhân viên trong quyền xem --</option>
                 </select>
             </div>
+
+            <div id="comm-mgmt-batch-actions" class="flex items-center gap-2">
+                <button type="button" onclick="window.modComm.batchApproveEligible()" class="bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-bold px-3 py-2 rounded-xl text-xs border border-emerald-300 flex items-center gap-1.5 transition shadow-2xs" title="Duyệt tất cả đơn chờ thanh toán sang đủ điều kiện chi">
+                    <i class="fas fa-check-double text-emerald-600"></i> <span>Duyệt Nhanh Đủ ĐK</span>
+                </button>
+            </div>
         </div>
 
         <!-- Bảng dữ liệu -->
@@ -176,6 +235,7 @@
                 <thead class="bg-slate-100/80 text-slate-600 text-[11px] uppercase font-black tracking-wider border-b border-slate-200 sticky top-0 z-10">
                     <tr>
                         <th class="p-3.5 pl-4">Mã Giao Dịch</th>
+                        <th class="p-3.5 text-center">Kỳ Lương</th>
                         <th class="p-3.5">Phân Loại & Khách Hàng</th>
                         <th class="p-3.5 text-right font-black text-blue-700">Doanh Số (Doanh Thu)</th>
                         <th class="p-3.5 text-right comm-col-mgmt">Giá Vốn COGS</th>
@@ -189,7 +249,7 @@
                 </thead>
                 <tbody id="comm-tbody" class="divide-y divide-slate-100 text-xs">
                     <tr>
-                        <td colspan="10" class="p-8 text-center text-slate-400">
+                        <td colspan="11" class="p-8 text-center text-slate-400">
                             <i class="fas fa-spinner fa-spin text-2xl mb-2"></i>
                             <p>Đang nạp dữ liệu hoa hồng...</p>
                         </td>
@@ -206,6 +266,8 @@ window.modComm = {
     employees: [],
     summaryData: null,
     currentUser: null,
+    currentPeriod: '2026-10',
+    periods: [],
 
     getCurrentUser: () => {
         try {
@@ -213,6 +275,98 @@ window.modComm = {
             if (raw) return JSON.parse(raw);
         } catch(e){}
         return { role: 'ADMIN', username: 'admin', empId: 'EMP001', full_name: 'Quản Trị Viên' };
+    },
+
+    loadPeriods: async () => {
+        try {
+            const res = await fetch('/api/commissions/periods');
+            const data = await res.json();
+            if (data.success) {
+                window.modComm.periods = data.data || [];
+                const select = document.getElementById('comm-filter-period-select');
+                if (select) {
+                    let html = '<option value="all">-- Xem Tất Cả Các Kỳ --</option>';
+                    html += '<option value="unassigned">-- Chưa Gán Kỳ Lương --</option>';
+                    
+                    let foundCurrent = false;
+                    window.modComm.periods.forEach(p => {
+                        if (p.period_key === window.modComm.currentPeriod) foundCurrent = true;
+                        let statusText = p.payroll_status ? (p.payroll_status === 'PAID' ? 'Đã chi trả' : `Bảng lương: ${p.payroll_status}`) : 'Chưa lập bảng lương';
+                        html += `<option value="${p.period_key}">Kỳ ${p.period_key} (${p.total_comm_records || 0} đơn - ${statusText})</option>`;
+                    });
+                    
+                    if (window.modComm.currentPeriod && window.modComm.currentPeriod !== 'all' && window.modComm.currentPeriod !== 'unassigned' && !foundCurrent) {
+                        html += `<option value="${window.modComm.currentPeriod}">Kỳ ${window.modComm.currentPeriod} (Hiện tại)</option>`;
+                    }
+                    
+                    select.innerHTML = html;
+                    select.value = window.modComm.currentPeriod;
+                }
+            }
+        } catch(e) {
+            console.error('Lỗi tải danh sách kỳ:', e);
+        }
+    },
+
+    onPeriodSelect: (val) => {
+        window.modComm.currentPeriod = val || 'all';
+        const input = document.getElementById('comm-filter-period');
+        if (input && val !== 'all' && val !== 'unassigned') {
+            input.value = val;
+        }
+        window.modComm.load();
+    },
+
+    onPeriodChange: () => {
+        const input = document.getElementById('comm-filter-period');
+        if (input && input.value) {
+            window.modComm.currentPeriod = input.value;
+            const select = document.getElementById('comm-filter-period-select');
+            if (select) select.value = input.value;
+            window.modComm.load();
+        }
+    },
+
+    changePeriodDelta: (delta) => {
+        let p = window.modComm.currentPeriod;
+        if (!p || p === 'all' || p === 'unassigned') {
+            p = '2026-10';
+        }
+        const parts = p.split('-');
+        let y = parseInt(parts[0], 10) || 2026;
+        let m = parseInt(parts[1], 10) || 10;
+        m += delta;
+        if (m < 1) {
+            m = 12;
+            y -= 1;
+        } else if (m > 12) {
+            m = 1;
+            y += 1;
+        }
+        const newPeriod = `${y}-${String(m).padStart(2, '0')}`;
+        window.modComm.currentPeriod = newPeriod;
+        const input = document.getElementById('comm-filter-period');
+        if (input) input.value = newPeriod;
+        const select = document.getElementById('comm-filter-period-select');
+        if (select) select.value = newPeriod;
+        window.modComm.load();
+    },
+
+    setCurrentPeriod: () => {
+        const period = '2026-10';
+        window.modComm.currentPeriod = period;
+        const input = document.getElementById('comm-filter-period');
+        if (input) input.value = period;
+        const select = document.getElementById('comm-filter-period-select');
+        if (select) select.value = period;
+        window.modComm.load();
+    },
+
+    setAllPeriods: () => {
+        window.modComm.currentPeriod = 'all';
+        const select = document.getElementById('comm-filter-period-select');
+        if (select) select.value = 'all';
+        window.modComm.load();
     },
 
     load: async () => {
@@ -245,14 +399,78 @@ window.modComm = {
             }
 
             const isManagement = ['ADMIN', 'SUPER_ADMIN', 'KE_TOAN', 'GIAM_DOC', 'TRUONG_PHONG_KD', 'SALE_ADMIN', 'SALE_LEAD'].includes(role);
+            
             // Ẩn / hiện cột COGS và Lợi nhuận gộp theo quyền
             document.querySelectorAll('.comm-col-mgmt').forEach(el => {
                 el.style.display = isManagement ? '' : 'none';
             });
 
-            const queryParams = `user_role=${encodeURIComponent(role)}&user_empid=${encodeURIComponent(user.empId || user.username)}`;
+            // Ẩn / hiện các nút quản lý kỳ lương
+            const mgmtActions = document.getElementById('comm-mgmt-actions');
+            if (mgmtActions) mgmtActions.style.display = isManagement ? 'flex' : 'none';
+            const mgmtBatchActions = document.getElementById('comm-mgmt-batch-actions');
+            if (mgmtBatchActions) mgmtBatchActions.style.display = isManagement ? 'flex' : 'none';
 
-            // 1. Tải nhân viên
+            // 1. Tải danh sách kỳ lương
+            await window.modComm.loadPeriods();
+
+            // Cập nhật nhãn nút chốt & badge kỳ lương
+            const curP = window.modComm.currentPeriod;
+            const btnLabel = document.getElementById('comm-btn-period-label');
+            const syncBtn = document.getElementById('btn-sync-to-payroll');
+            const statusBadge = document.getElementById('comm-payroll-status-badge');
+
+            if (curP && curP !== 'all' && curP !== 'unassigned') {
+                const parts = curP.split('-');
+                if (btnLabel) btnLabel.innerText = `${parts[1]}/${parts[0]}`;
+                if (syncBtn) {
+                    syncBtn.disabled = false;
+                    syncBtn.classList.remove('opacity-50', 'cursor-not-allowed');
+                }
+
+                // Check status from periods
+                const periodObj = (window.modComm.periods || []).find(p => p.period_key === curP);
+                if (periodObj && periodObj.payroll_status) {
+                    if (periodObj.payroll_status === 'PAID') {
+                        if (statusBadge) {
+                            statusBadge.innerText = 'BẢNG LƯƠNG: ĐÃ CHI TRẢ (ĐÃ KHÓA SỔ)';
+                            statusBadge.className = 'text-[10px] px-2.5 py-0.5 rounded-full font-bold bg-purple-400/20 text-purple-300 border border-purple-400/30';
+                        }
+                        if (syncBtn) {
+                            syncBtn.disabled = true;
+                            syncBtn.classList.add('opacity-50', 'cursor-not-allowed');
+                            syncBtn.title = 'Kỳ lương này đã chi trả và khóa sổ, không thể chốt thêm';
+                        }
+                    } else {
+                        if (statusBadge) {
+                            statusBadge.innerText = `BẢNG LƯƠNG: ${periodObj.payroll_status || 'DỰ THẢO'}`;
+                            statusBadge.className = 'text-[10px] px-2.5 py-0.5 rounded-full font-bold bg-emerald-400/20 text-emerald-300 border border-emerald-400/30';
+                        }
+                    }
+                } else {
+                    if (statusBadge) {
+                        statusBadge.innerText = 'DỰ THẢO (CHƯA LẬP BẢNG LƯƠNG)';
+                        statusBadge.className = 'text-[10px] px-2.5 py-0.5 rounded-full font-bold bg-amber-400/20 text-amber-300 border border-amber-400/30';
+                    }
+                }
+            } else if (curP === 'unassigned') {
+                if (btnLabel) btnLabel.innerText = 'Chưa Gán Kỳ';
+                if (statusBadge) {
+                    statusBadge.innerText = 'ĐƠN CHƯA GÁN KỲ LƯƠNG';
+                    statusBadge.className = 'text-[10px] px-2.5 py-0.5 rounded-full font-bold bg-slate-400/20 text-slate-300 border border-slate-400/30';
+                }
+            } else {
+                if (btnLabel) btnLabel.innerText = 'Tất Cả Kỳ';
+                if (statusBadge) {
+                    statusBadge.innerText = 'TẤT CẢ CÁC KỲ';
+                    statusBadge.className = 'text-[10px] px-2.5 py-0.5 rounded-full font-bold bg-slate-400/20 text-slate-300 border border-slate-400/30';
+                }
+            }
+
+            const periodParam = curP ? `&period=${encodeURIComponent(curP)}` : '';
+            const queryParams = `user_role=${encodeURIComponent(role)}&user_empid=${encodeURIComponent(user.empId || user.username)}${periodParam}`;
+
+            // 2. Tải nhân viên
             const empRes = await fetch(`/api/hr/employees`);
             const empData = await empRes.json();
             if (empData.success) {
@@ -265,7 +483,7 @@ window.modComm = {
                 empSelect.innerHTML = optHtml;
             }
 
-            // 2. Tải danh sách hoa hồng (kèm phân quyền)
+            // 3. Tải danh sách hoa hồng (kèm phân quyền & lọc kỳ)
             const res = await fetch(`/api/commissions?${queryParams}`);
             const data = await res.json();
             if (data.success) {
@@ -273,7 +491,7 @@ window.modComm = {
                 window.modComm.applyFilter();
             }
 
-            // 3. Tải thống kê & Tiến độ Ngưỡng tối thiểu
+            // 4. Tải thống kê & Tiến độ Ngưỡng tối thiểu
             const sumRes = await fetch(`/api/commissions/summary?${queryParams}`);
             const sumData = await sumRes.json();
             if (sumData.success) {
@@ -282,6 +500,14 @@ window.modComm = {
                 const rev = parseFloat(s.total_revenue) || 0;
                 const gp = parseFloat(s.total_gross_profit) || 0;
                 const margin = rev > 0 ? (gp / rev * 100).toFixed(1) : '0';
+
+                // Tóm tắt trạng thái chốt kỳ
+                const readySummary = document.getElementById('comm-period-ready-summary');
+                if (readySummary) {
+                    const eligCount = parseInt(s.eligible_count, 10) || 0;
+                    const eligAmount = parseFloat(s.eligible_commission) || 0;
+                    readySummary.innerText = `${eligCount} đơn đủ ĐK • ${eligAmount.toLocaleString('vi-VN')} đ`;
+                }
 
                 if (document.getElementById('comm-stat-revenue')) {
                     document.getElementById('comm-stat-revenue').innerText = rev.toLocaleString('vi-VN') + ' đ';
@@ -481,9 +707,11 @@ window.modComm = {
 
         const tbody = document.getElementById('comm-tbody');
         if (filtered.length === 0) {
-            tbody.innerHTML = `<tr><td colspan="10" class="p-8 text-center text-slate-400 font-bold">Không tìm thấy bản ghi hoa hồng nào phù hợp trong quyền hạn của bạn</td></tr>`;
+            tbody.innerHTML = `<tr><td colspan="11" class="p-8 text-center text-slate-400 font-bold">Không tìm thấy bản ghi hoa hồng nào phù hợp trong quyền hạn của bạn</td></tr>`;
             return;
         }
+
+        const isManagement = ['ADMIN', 'SUPER_ADMIN', 'KE_TOAN', 'GIAM_DOC', 'TRUONG_PHONG_KD', 'SALE_ADMIN', 'SALE_LEAD'].includes(((window.modComm.currentUser?.role) || 'ADMIN').toUpperCase());
 
         tbody.innerHTML = filtered.map(c => {
             const isManagerOverride = c.commission_type === 'MANAGER_OVERRIDE' || c.ref_type.includes('MANAGER');
@@ -501,12 +729,16 @@ window.modComm = {
             if (c.paid_status === 'ELIGIBLE') {
                 statusBadge = '<span class="px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-100 text-emerald-700 border border-emerald-200">Đủ điều kiện chi</span>';
             } else if (c.paid_status === 'PENDING') {
-                statusBadge = '<span class="px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-100 text-amber-700 border border-amber-200">Chờ khách trả đủ</span>';
+                statusBadge = '<span class="px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-100 text-amber-700 border border-amber-200">Chờ duyệt</span>';
             } else if (c.paid_status === 'INCLUDED_PAYROLL') {
                 statusBadge = '<span class="px-2 py-0.5 rounded-full text-[10px] font-black bg-purple-100 text-purple-700 border border-purple-200">Đã vào bảng lương</span>';
             } else {
                 statusBadge = '<span class="px-2 py-0.5 rounded-full text-[10px] font-black bg-slate-100 text-slate-700 border border-slate-200">Đã chi trả</span>';
             }
+
+            const periodBadge = c.payroll_period 
+                ? `<span class="px-2.5 py-1 rounded-full font-mono text-[10px] font-black bg-indigo-50 text-indigo-700 border border-indigo-200">Kỳ ${c.payroll_period}</span>` 
+                : `<span class="px-2.5 py-1 rounded-full text-[10px] font-bold bg-slate-100 text-slate-500 border border-slate-200">Chưa chốt</span>`;
 
             let beneficiaryHtml = `
                 <div class="font-bold text-indigo-700 flex items-center gap-1">
@@ -524,9 +756,40 @@ window.modComm = {
                 `;
             }
 
+            let actionsHtml = '';
+            if (isManagement) {
+                if (c.paid_status === 'PENDING') {
+                    actionsHtml = `
+                        <button onclick="window.modComm.changeStatus(${c.id}, 'ELIGIBLE')" class="text-emerald-700 hover:text-emerald-900 bg-emerald-50 hover:bg-emerald-100 px-2.5 py-1 rounded-lg font-bold text-xs mr-1 transition border border-emerald-200" title="Duyệt đủ điều kiện chi">
+                            <i class="fas fa-check text-emerald-600"></i> Duyệt ĐK
+                        </button>
+                    `;
+                } else if (c.paid_status === 'ELIGIBLE') {
+                    actionsHtml = `
+                        <button onclick="window.modComm.lockItem(${c.id})" class="text-indigo-700 hover:text-indigo-900 bg-indigo-50 hover:bg-indigo-100 px-2.5 py-1 rounded-lg font-bold text-xs mr-1 transition border border-indigo-200" title="Chốt khoản này vào kỳ lương">
+                            <i class="fas fa-calendar-plus text-indigo-600"></i> Chốt Kỳ
+                        </button>
+                        <button onclick="window.modComm.changeStatus(${c.id}, 'PAID')" class="text-purple-700 hover:text-purple-900 bg-purple-50 hover:bg-purple-100 px-2.5 py-1 rounded-lg font-bold text-xs mr-1 transition border border-purple-200" title="Đánh dấu đã chi trực tiếp">
+                            <i class="fas fa-receipt text-purple-600"></i> Đã chi
+                        </button>
+                    `;
+                } else if (c.paid_status === 'INCLUDED_PAYROLL') {
+                    actionsHtml = `
+                        <button onclick="window.modComm.unlockItem(${c.id})" class="text-amber-700 hover:text-amber-900 bg-amber-50 hover:bg-amber-100 px-2.5 py-1 rounded-lg font-bold text-xs mr-1 transition border border-amber-200" title="Gỡ khỏi kỳ lương để tính lại">
+                            <i class="fas fa-undo text-amber-600"></i> Gỡ kỳ
+                        </button>
+                    `;
+                } else if (c.paid_status === 'PAID') {
+                    actionsHtml = `<span class="text-[11px] text-slate-400 font-medium italic"><i class="fas fa-lock text-slate-300"></i> Đã khóa sổ</span>`;
+                }
+            } else {
+                actionsHtml = `<span class="text-[11px] text-slate-400 font-medium italic">Chỉ xem</span>`;
+            }
+
             return `
                 <tr class="hover:bg-amber-50/40 transition border-b border-slate-100">
                     <td class="p-3.5 pl-4 font-black text-slate-900 font-mono">${c.ref_code}</td>
+                    <td class="p-3.5 text-center">${periodBadge}</td>
                     <td class="p-3.5">
                         <div class="flex items-center gap-1.5 mb-0.5">
                             ${typeBadge}
@@ -541,26 +804,136 @@ window.modComm = {
                     <td class="p-3.5 text-right font-black text-orange-600 font-mono text-sm">${(parseFloat(c.commission_amount) || 0).toLocaleString('vi-VN')} đ</td>
                     <td class="p-3.5">${beneficiaryHtml}</td>
                     <td class="p-3.5 text-center">${statusBadge}</td>
-                    <td class="p-3.5 text-center pr-4">
-                        ${c.paid_status === 'PENDING' ? `
-                            <button onclick="window.modComm.changeStatus(${c.id}, 'ELIGIBLE')" class="text-emerald-600 hover:text-emerald-800 font-bold text-xs p-1.5 rounded-lg hover:bg-emerald-50 mr-1" title="Duyệt đủ điều kiện chi">
-                                <i class="fas fa-check"></i> Duyệt
-                            </button>
-                        ` : ''}
-                        ${c.paid_status === 'ELIGIBLE' ? `
-                            <button onclick="window.modComm.changeStatus(${c.id}, 'PAID')" class="text-purple-600 hover:text-purple-800 font-bold text-xs p-1.5 rounded-lg hover:bg-purple-50 mr-1" title="Đánh dấu đã chi trực tiếp">
-                                <i class="fas fa-receipt"></i> Đã chi
-                            </button>
-                        ` : ''}
-                    </td>
+                    <td class="p-3.5 text-center pr-4">${actionsHtml}</td>
                 </tr>
             `;
         }).join('');
 
-        const isManagement = ['ADMIN', 'SUPER_ADMIN', 'KE_TOAN', 'GIAM_DOC', 'TRUONG_PHONG_KD', 'SALE_ADMIN', 'SALE_LEAD'].includes(((window.modComm.currentUser?.role) || 'ADMIN').toUpperCase());
         document.querySelectorAll('.comm-col-mgmt').forEach(el => {
             el.style.display = isManagement ? '' : 'none';
         });
+    },
+
+    syncToPayroll: async () => {
+        try {
+            const period = window.modComm.currentPeriod;
+            if (!period || period === 'all' || period === 'unassigned' || !/^\d{4}-\d{1,2}$/.test(period)) {
+                alert('Vui lòng chọn một Kỳ Lương cụ thể (ví dụ 2026-10) để chốt và đẩy sang Bảng Lương!');
+                return;
+            }
+
+            const parts = period.split('-');
+            const displayPeriod = `${parts[1]}/${parts[0]}`;
+            if (!confirm(`Bạn có chắc chắn muốn chốt toàn bộ các khoản hoa hồng ĐỦ ĐIỀU KIỆN vào Kỳ Lương Tháng ${displayPeriod} và tự động cập nhật Bảng Lương?`)) {
+                return;
+            }
+
+            const btn = document.getElementById('btn-sync-to-payroll');
+            if (btn) {
+                btn.disabled = true;
+                btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Đang chốt & tính lương...';
+            }
+
+            const res = await fetch('/api/commissions/sync-to-payroll', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ period_key: period })
+            });
+            const data = await res.json();
+            if (data.success) {
+                alert(data.message || 'Chốt hoa hồng sang bảng lương thành công!');
+                await window.modComm.load();
+            } else {
+                alert('Lỗi: ' + data.error);
+            }
+        } catch (err) {
+            alert('Lỗi kết nối: ' + err.message);
+        } finally {
+            const btn = document.getElementById('btn-sync-to-payroll');
+            if (btn) {
+                btn.disabled = false;
+                const parts = (window.modComm.currentPeriod || '2026-10').split('-');
+                btn.innerHTML = `<i class="fas fa-file-invoice-dollar text-sm"></i> <span>Chốt & Đẩy Sang Bảng Lương <b id="comm-btn-period-label">${parts[1]}/${parts[0]}</b></span>`;
+            }
+        }
+    },
+
+    lockItem: async (id) => {
+        try {
+            let targetPeriod = window.modComm.currentPeriod;
+            if (!targetPeriod || targetPeriod === 'all' || targetPeriod === 'unassigned') {
+                targetPeriod = prompt('Nhập kỳ lương muốn chốt hoa hồng vào (định dạng YYYY-MM):', '2026-10');
+                if (!targetPeriod) return;
+            }
+
+            const res = await fetch('/api/commissions/lock-item', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ id, period_key: targetPeriod })
+            });
+            const data = await res.json();
+            if (data.success) {
+                alert(data.message || 'Đã chốt khoản hoa hồng vào kỳ lương thành công!');
+                window.modComm.load();
+            } else {
+                alert('Lỗi: ' + data.error);
+            }
+        } catch (err) {
+            alert('Lỗi kết nối: ' + err.message);
+        }
+    },
+
+    unlockItem: async (id) => {
+        try {
+            if (!confirm('Bạn có chắc chắn muốn gỡ khoản hoa hồng này khỏi bảng lương (trả về trạng thái Đủ ĐK)? Bảng lương kỳ liên quan sẽ tự động được tính lại.')) {
+                return;
+            }
+
+            const res = await fetch('/api/commissions/unlock-item', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ id })
+            });
+            const data = await res.json();
+            if (data.success) {
+                alert(data.message || 'Đã gỡ khoản hoa hồng thành công!');
+                window.modComm.load();
+            } else {
+                alert('Lỗi: ' + data.error);
+            }
+        } catch (err) {
+            alert('Lỗi kết nối: ' + err.message);
+        }
+    },
+
+    batchApproveEligible: async () => {
+        try {
+            const pendingItems = (window.modComm.commissions || []).filter(c => c.paid_status === 'PENDING');
+            if (pendingItems.length === 0) {
+                alert('Hiện không có khoản hoa hồng nào đang ở trạng thái Chờ duyệt trong kỳ này!');
+                return;
+            }
+
+            if (!confirm(`Bạn có chắc chắn muốn duyệt nhanh ${pendingItems.length} khoản hoa hồng Chờ duyệt sang Đủ Điều Kiện Chi?`)) {
+                return;
+            }
+
+            const ids = pendingItems.map(c => c.id);
+            const res = await fetch('/api/commissions/batch-eligible', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ ids })
+            });
+            const data = await res.json();
+            if (data.success) {
+                alert(data.message || 'Đã duyệt thành công!');
+                window.modComm.load();
+            } else {
+                alert('Lỗi: ' + data.error);
+            }
+        } catch (err) {
+            alert('Lỗi kết nối: ' + err.message);
+        }
     },
 
     syncOrders: async () => {

@@ -324,6 +324,22 @@ router.get('/', async (req, res) => {
             mergedPerms[cr]['contractor-my-profile'] = 'EDIT';
         }
     }
+
+    // Đảm bảo các vai trò Kinh doanh, Kế toán, HR luôn có quyền truy cập Hoa Hồng
+    const commissionRoles = ['SALE', 'SALES', 'TRUONG_PHONG_KD', 'SALE_LEAD', 'SALE_ADMIN', 'KE_TOAN', 'HR'];
+    for (const sr of commissionRoles) {
+        const canEdit = ['ADMIN', 'SUPER_ADMIN', 'KE_TOAN', 'TRUONG_PHONG_KD', 'SALE_ADMIN', 'SALE_LEAD'].includes(sr);
+        const level = canEdit ? 'EDIT' : 'VIEW';
+        if (!mergedPerms[sr]) {
+            mergedPerms[sr] = { 'sales-commissions': level };
+        } else if (Array.isArray(mergedPerms[sr])) {
+            if (!mergedPerms[sr].includes('sales-commissions')) mergedPerms[sr].push('sales-commissions');
+        } else if (typeof mergedPerms[sr] === 'object') {
+            if (!mergedPerms[sr]['sales-commissions'] || mergedPerms[sr]['sales-commissions'] === 'NONE') {
+                mergedPerms[sr]['sales-commissions'] = level;
+            }
+        }
+    }
     data.role_permissions = mergedPerms;
 
     // Đảm bảo luôn có quote_templates đầy đủ cho 4 hệ thống
