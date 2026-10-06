@@ -1204,33 +1204,17 @@
                     </button>
                 </div>
 
-                <!-- Category Chips Bar -->
+                <!-- Category Chips Bar (Danh Mục Gốc Hệ Thống) -->
                 <div class="flex items-center gap-1.5 overflow-x-auto pos-scroll pb-0.5" id="pos-picker-cat-bar">
-                    <button type="button" onclick="window.modSaleHybrid.selectPickerCategory('ALL')" id="pp-cat-ALL" class="pp-cat-chip active px-3 py-1 rounded-lg text-[11px] font-bold border border-amber-500 bg-amber-500 text-slate-950 whitespace-nowrap cursor-pointer transition shadow-2xs">
-                        ✨ Tất Cả SP (<span id="pp-cnt-all">0</span>)
-                    </button>
-                    <button type="button" onclick="window.modSaleHybrid.selectPickerCategory('PANEL')" id="pp-cat-PANEL" class="pp-cat-chip px-3 py-1 rounded-lg text-[11px] font-bold border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 whitespace-nowrap cursor-pointer transition shadow-2xs">
-                        ☀️ Tấm Pin PV
-                    </button>
-                    <button type="button" onclick="window.modSaleHybrid.selectPickerCategory('INVERTER')" id="pp-cat-INVERTER" class="pp-cat-chip px-3 py-1 rounded-lg text-[11px] font-bold border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 whitespace-nowrap cursor-pointer transition shadow-2xs">
-                        ⚡ Biến Tần Inverter
-                    </button>
-                    <button type="button" onclick="window.modSaleHybrid.selectPickerCategory('BATTERY')" id="pp-cat-BATTERY" class="pp-cat-chip px-3 py-1 rounded-lg text-[11px] font-bold border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 whitespace-nowrap cursor-pointer transition shadow-2xs">
-                        🔋 Pin Lưu Trữ Lithium
-                    </button>
-                    <button type="button" onclick="window.modSaleHybrid.selectPickerCategory('RAIL')" id="pp-cat-RAIL" class="pp-cat-chip px-3 py-1 rounded-lg text-[11px] font-bold border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 whitespace-nowrap cursor-pointer transition shadow-2xs">
-                        🧱 Khung & Rail Nhôm
-                    </button>
-                    <button type="button" onclick="window.modSaleHybrid.selectPickerCategory('ELECTRICAL')" id="pp-cat-ELECTRICAL" class="pp-cat-chip px-3 py-1 rounded-lg text-[11px] font-bold border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 whitespace-nowrap cursor-pointer transition shadow-2xs">
-                        🔌 Tủ Điện & Cáp DC/AC
-                    </button>
-                    <button type="button" onclick="window.modSaleHybrid.selectPickerCategory('OTHER')" id="pp-cat-OTHER" class="pp-cat-chip px-3 py-1 rounded-lg text-[11px] font-bold border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 whitespace-nowrap cursor-pointer transition shadow-2xs">
-                        🛠️ Phụ Kiện Khác
-                    </button>
+                    <!-- Rendered dynamically by window.modSaleHybrid.renderPickerCategoryTabs() -->
+                </div>
+
+                <!-- Subcategory Chips Bar (Danh Mục Con & Thương Hiệu - Hiển thị khi chọn Danh Mục Gốc) -->
+                <div class="hidden flex items-center gap-1 overflow-x-auto pos-scroll pb-0.5 pt-1 border-t border-slate-200/80" id="pos-picker-subcat-bar">
+                    <!-- Rendered dynamically by window.modSaleHybrid.renderPickerSubCategoryTabs() -->
                 </div>
             </div>
 
-            <!-- MODAL BODY: 2 COLUMNS (PRODUCT GRID 60% + CUSTOMIZATION PANEL 40%) -->
             <!-- MODAL BODY: 2 COLUMNS (PRODUCT GRID 60% + CUSTOMIZATION PANEL 40%) -->
             <div class="flex-1 flex flex-col md:flex-row overflow-hidden min-h-0">
                 
@@ -2850,14 +2834,25 @@ window.modSaleHybrid = {
 
     loadProducts: async () => {
         try {
-            const res = await fetch('/api/products');
-            const data = await res.json();
-            if(data.success && data.data.length > 0) {
-                window.modSaleHybrid.dbProducts = data.data;
+            const [resP, resC] = await Promise.all([
+                fetch('/api/products').then(r => r.json()).catch(() => ({ success: false })),
+                fetch('/api/categories?t=' + Date.now()).then(r => r.json()).catch(() => ({ success: false }))
+            ]);
+
+            if (resP && resP.success && Array.isArray(resP.data)) {
+                window.modSaleHybrid.dbProducts = resP.data;
                 window.modSaleHybrid.renderSelects();
                 window.modSaleHybrid.populateProductModalDropdown();
             }
-        } catch (e) { console.error('Lỗi tải sản phẩm:', e); }
+
+            if (resC && resC.success && Array.isArray(resC.data)) {
+                window.modSaleHybrid.dbCategories = resC.data;
+            } else if (!window.modSaleHybrid.dbCategories || window.modSaleHybrid.dbCategories.length === 0) {
+                window.modSaleHybrid.dbCategories = window.modSaleHybrid.defaultSeedCategories;
+            }
+
+            window.modSaleHybrid.renderPickerCategoryTabs();
+        } catch (e) { console.error('Lỗi tải sản phẩm/danh mục:', e); }
     },
 
     renderSelects: () => {
@@ -3020,28 +3015,67 @@ window.modSaleHybrid = {
     // ==============================================================
     // BỘ CHỌN SẢN PHẨM TRỰC QUAN KIỂU POS (POS PRODUCT PICKER)
     // ==============================================================
-    pickerActiveCategory: 'ALL',
+    pickerActiveRootId: 'ALL',
+    pickerActiveSubId: 'ALL',
     selectedPickerProduct: null,
 
-    openAddDeviceModal: () => {
-        window.modSaleHybrid.deviceModalMode = 'ADD';
-        window.modSaleHybrid.targetReplaceIndex = null;
-        window.modSaleHybrid.selectedPickerProduct = null;
-        
-        document.getElementById('md-device-title').innerHTML = '<i class="fas fa-plus-circle text-amber-400 mr-1.5"></i> Thêm Thiết Bị Mới Vào Báo Giá';
-        document.getElementById('md-picker-submit-text').innerText = 'Thêm Vào Báo Giá';
-        document.getElementById('pos-picker-search').value = '';
-        
-        // Reset preview
-        window.modSaleHybrid.resetPickerForm();
-        window.modSaleHybrid.selectPickerCategory('ALL');
-        document.getElementById('modal-device-manager').classList.remove('hidden');
-    },
+    defaultSeedCategories: [
+        {"id":4,"name":"Tấm Pin Năng Lượng Mặt Trời","parent_id":null,"icon":"fa-solar-panel","color":"amber","sort_order":2},
+        {"id":48,"name":"Jinko","parent_id":4,"icon":"fa-sun","color":"amber","sort_order":1},
+        {"id":42,"name":"RAPD","parent_id":4,"icon":"fa-layer-group","color":"amber","sort_order":2},
+        {"id":8,"name":"Biến Tần - Inverter","parent_id":null,"icon":"fa-bolt","color":"blue","sort_order":3},
+        {"id":11,"name":"Inverter Độc Lập (Off-Grid)","parent_id":8,"icon":"fa-house-signal","color":"blue","sort_order":3},
+        {"id":49,"name":"Zeno","parent_id":8,"icon":"fa-tag","color":"blue","sort_order":7},
+        {"id":50,"name":"Anern","parent_id":8,"icon":"fa-tag","color":"blue","sort_order":8},
+        {"id":51,"name":"Senergy","parent_id":8,"icon":"fa-tag","color":"blue","sort_order":9},
+        {"id":52,"name":"Deye","parent_id":8,"icon":"fa-tag","color":"blue","sort_order":10},
+        {"id":53,"name":"Luxpower","parent_id":8,"icon":"fa-tag","color":"blue","sort_order":11},
+        {"id":54,"name":"Solis","parent_id":8,"icon":"fa-tag","color":"blue","sort_order":12},
+        {"id":55,"name":"Sungrow","parent_id":8,"icon":"fa-tag","color":"blue","sort_order":13},
+        {"id":56,"name":"Cergy","parent_id":8,"icon":"fa-tag","color":"blue","sort_order":14},
+        {"id":57,"name":"Apess","parent_id":8,"icon":"fa-tag","color":"blue","sort_order":15},
+        {"id":58,"name":"Lumentree","parent_id":8,"icon":"fa-tag","color":"blue","sort_order":16},
+        {"id":59,"name":"Sunways","parent_id":8,"icon":"fa-tag","color":"blue","sort_order":17},
+        {"id":61,"name":"Vami","parent_id":8,"icon":"fa-tag","color":"blue","sort_order":18},
+        {"id":67,"name":"Chisage","parent_id":8,"icon":"fa-tag","color":"blue","sort_order":19},
+        {"id":15,"name":"Pin Lưu Trữ & Cell Pin","parent_id":null,"icon":"fa-car-battery","color":"emerald","sort_order":5},
+        {"id":16,"name":"Pin Lưu Trữ Lithium (LiFePO4)","parent_id":15,"icon":"fa-battery-full","color":"emerald","sort_order":1},
+        {"id":17,"name":"Pin Lưu Trữ Áp Cao (HV)","parent_id":15,"icon":"fa-tower-cell","color":"emerald","sort_order":2},
+        {"id":18,"name":"Cell Pin & Phụ Kiện","parent_id":15,"icon":"fa-cubes","color":"emerald","sort_order":3},
+        {"id":19,"name":"Mạch BMS & Cân Bằng","parent_id":15,"icon":"fa-shield-halved","color":"emerald","sort_order":4},
+        {"id":68,"name":"Pin Apess","parent_id":16,"icon":"fa-tag","color":"blue","sort_order":1},
+        {"id":69,"name":"EBOX","parent_id":16,"icon":"fa-tag","color":"blue","sort_order":2},
+        {"id":24,"name":"Tủ Điện & Đóng Cắt","parent_id":null,"icon":"fa-boxes-stacked","color":"purple","sort_order":6},
+        {"id":25,"name":"Tủ Điện Đấu Sẵn","parent_id":24,"icon":"fa-server","color":"purple","sort_order":1},
+        {"id":26,"name":"Vỏ Tủ Điện & Hộp Điện","parent_id":24,"icon":"fa-box","color":"purple","sort_order":2},
+        {"id":27,"name":"Aptomat & Cầu Dao (MCB/MCCB)","parent_id":24,"icon":"fa-toggle-on","color":"purple","sort_order":3},
+        {"id":28,"name":"Bộ Chuyển Nguồn ATS","parent_id":24,"icon":"fa-arrow-right-arrow-left","color":"purple","sort_order":4},
+        {"id":29,"name":"Thiết Bị Chống Sét SPD","parent_id":24,"icon":"fa-cloud-bolt","color":"purple","sort_order":5},
+        {"id":30,"name":"Đồng Hồ Đo Meter & CT","parent_id":24,"icon":"fa-gauge","color":"purple","sort_order":6},
+        {"id":31,"name":"Phụ Kiện Lắp Đặt & Dây Cáp","parent_id":null,"icon":"fa-tools","color":"indigo","sort_order":7},
+        {"id":32,"name":"Khung Ray & Mini Rail","parent_id":31,"icon":"fa-grip-lines","color":"indigo","sort_order":1},
+        {"id":33,"name":"Kẹp Giữa, Kẹp Biên & Kẹp Thoát Nước","parent_id":31,"icon":"fa-paperclip","color":"indigo","sort_order":2},
+        {"id":34,"name":"Bát Chữ Z & Chân L","parent_id":31,"icon":"fa-shapes","color":"indigo","sort_order":3},
+        {"id":35,"name":"Đầu Nối Jack MC4 & Cọc Pin","parent_id":31,"icon":"fa-link","color":"indigo","sort_order":4},
+        {"id":36,"name":"Cáp Nguồn DC Solar","parent_id":31,"icon":"fa-cable-car","color":"indigo","sort_order":5},
+        {"id":37,"name":"Dây Điện AC & Tiếp Địa","parent_id":31,"icon":"fa-lines-leaning","color":"indigo","sort_order":6},
+        {"id":20,"name":"Hệ Thống Bơm Năng Lượng","parent_id":null,"icon":"fa-water","color":"cyan","sort_order":4},
+        {"id":13,"name":"Biến Tần Bơm Năng Lượng","parent_id":20,"icon":"fa-water","color":"blue","sort_order":1},
+        {"id":14,"name":"Biến Tần Khác & VFD","parent_id":20,"icon":"fa-microchip","color":"blue","sort_order":2},
+        {"id":21,"name":"Bơm Năng Lượng DC","parent_id":20,"icon":"fa-faucet-drip","color":"cyan","sort_order":3},
+        {"id":22,"name":"Bơm Hỏa Tiễn Năng Lượng","parent_id":20,"icon":"fa-arrows-down-to-line","color":"cyan","sort_order":4},
+        {"id":23,"name":"Động Cơ & Thiết Bị Bơm","parent_id":20,"icon":"fa-gears","color":"cyan","sort_order":5},
+        {"id":38,"name":"Vật Tư & Phụ Kiện Khác","parent_id":null,"icon":"fa-box-open","color":"slate","sort_order":8},
+        {"id":39,"name":"Linh Kiện & Phụ Kiện Khác","parent_id":38,"icon":"fa-ellipsis","color":"slate","sort_order":1},
+        {"id":60,"name":"Combo","parent_id":null,"icon":"fa-folder","color":"amber","sort_order":9}
+    ],
 
     openAddDeviceModal: () => {
         window.modSaleHybrid.deviceModalMode = 'ADD';
         window.modSaleHybrid.targetReplaceIndex = null;
         window.modSaleHybrid.selectedPickerProduct = null;
+        window.modSaleHybrid.pickerActiveRootId = 'ALL';
+        window.modSaleHybrid.pickerActiveSubId = 'ALL';
         
         document.getElementById('md-device-title').innerHTML = '<i class="fas fa-plus-circle text-amber-400 mr-1.5"></i> Thêm Thiết Bị Mới Vào Báo Giá';
         document.getElementById('md-picker-submit-text').innerText = 'Thêm Vào Báo Giá';
@@ -3053,13 +3087,16 @@ window.modSaleHybrid = {
         window.modSaleHybrid.resetPickerForm();
         window.modSaleHybrid.updateMobilePickerBar(null);
         window.modSaleHybrid.toggleMobileDetailEdit(false);
-        window.modSaleHybrid.selectPickerCategory('ALL');
+        window.modSaleHybrid.renderPickerCategoryTabs();
+        window.modSaleHybrid.filterPickerProducts();
         document.getElementById('modal-device-manager').classList.remove('hidden');
     },
 
     openReplaceDeviceModal: (index) => {
         window.modSaleHybrid.deviceModalMode = 'REPLACE';
         window.modSaleHybrid.targetReplaceIndex = index;
+        window.modSaleHybrid.pickerActiveRootId = 'ALL';
+        window.modSaleHybrid.pickerActiveSubId = 'ALL';
         const item = window.modSaleHybrid.currentCalculatedItems[index];
 
         document.getElementById('md-device-title').innerHTML = `<i class="fas fa-exchange-alt text-amber-400 mr-1.5"></i> Thay Thế: ${item.product_name}`;
@@ -3090,7 +3127,8 @@ window.modSaleHybrid = {
         });
         window.modSaleHybrid.toggleMobileDetailEdit(false);
         window.modSaleHybrid.updatePickerSubtotal();
-        window.modSaleHybrid.selectPickerCategory('ALL');
+        window.modSaleHybrid.renderPickerCategoryTabs();
+        window.modSaleHybrid.filterPickerProducts();
         document.getElementById('modal-device-manager').classList.remove('hidden');
     },
 
@@ -3098,22 +3136,150 @@ window.modSaleHybrid = {
         document.getElementById('modal-device-manager').classList.add('hidden');
     },
 
-    selectPickerCategory: (catKey) => {
-        window.modSaleHybrid.pickerActiveCategory = catKey;
-        const chips = document.querySelectorAll('.pp-cat-chip');
-        chips.forEach(c => {
-            c.className = "pp-cat-chip px-2.5 py-1 rounded-lg text-[11px] font-bold border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 whitespace-nowrap cursor-pointer transition shadow-2xs";
+    renderPickerCategoryTabs: () => {
+        const catBar = document.getElementById('pos-picker-cat-bar');
+        if (!catBar) return;
+
+        const allCats = window.modSaleHybrid.dbCategories || window.modSaleHybrid.defaultSeedCategories || [];
+        const products = window.modSaleHybrid.dbProducts || [];
+
+        // Roots are categories without parent_id
+        const roots = allCats.filter(c => !c.parent_id);
+        roots.sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0));
+
+        const isAllActive = window.modSaleHybrid.pickerActiveRootId === 'ALL';
+
+        let html = `
+            <button type="button" onclick="window.modSaleHybrid.selectPickerRootCategory('ALL')" 
+                    id="pp-cat-ALL" 
+                    class="pp-cat-chip ${isAllActive ? 'active border-amber-500 bg-amber-500 text-slate-950 font-black' : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100 font-bold'} px-2.5 py-1 rounded-lg text-[11px] border whitespace-nowrap cursor-pointer transition shadow-2xs flex items-center gap-1.5 shrink-0">
+                <i class="fas fa-sparkles text-[10px]"></i>
+                <span>Tất Cả SP</span>
+                <span class="px-1.5 py-0.2 rounded-full ${isAllActive ? 'bg-slate-950 text-amber-400' : 'bg-slate-100 text-slate-600'} text-[9px] font-black">${products.length}</span>
+            </button>
+        `;
+
+        roots.forEach(root => {
+            const branch = window.modSaleHybrid.getBranchCategoryNames(root.id);
+            const pCount = products.filter(p => window.modSaleHybrid.isProductInBranch(p, branch)).length;
+            const isActive = String(window.modSaleHybrid.pickerActiveRootId) === String(root.id);
+            const icon = root.icon || 'fa-folder';
+
+            html += `
+                <button type="button" onclick="window.modSaleHybrid.selectPickerRootCategory(${root.id})" 
+                        id="pp-cat-${root.id}" 
+                        class="pp-cat-chip ${isActive ? 'active border-amber-500 bg-amber-500 text-slate-950 font-black' : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100 font-bold'} px-2.5 py-1 rounded-lg text-[11px] border whitespace-nowrap cursor-pointer transition shadow-2xs flex items-center gap-1.5 shrink-0">
+                    <i class="fas ${icon} text-[10px]"></i>
+                    <span>${root.name}</span>
+                    <span class="px-1.5 py-0.2 rounded-full ${isActive ? 'bg-slate-950 text-amber-400' : 'bg-slate-100 text-slate-600'} text-[9px] font-black">${pCount}</span>
+                </button>
+            `;
         });
-        const activeBtn = document.getElementById('pp-cat-' + catKey);
-        if (activeBtn) {
-            activeBtn.className = "pp-cat-chip active px-2.5 py-1 rounded-lg text-[11px] font-bold border border-amber-500 bg-amber-500 text-slate-950 whitespace-nowrap cursor-pointer transition shadow-2xs font-black";
+
+        catBar.innerHTML = html;
+        window.modSaleHybrid.renderPickerSubCategoryTabs();
+    },
+
+    renderPickerSubCategoryTabs: () => {
+        const subBar = document.getElementById('pos-picker-subcat-bar');
+        if (!subBar) return;
+
+        const rootId = window.modSaleHybrid.pickerActiveRootId;
+        if (rootId === 'ALL') {
+            subBar.classList.add('hidden');
+            return;
         }
+
+        const allCats = window.modSaleHybrid.dbCategories || window.modSaleHybrid.defaultSeedCategories || [];
+        const rootCat = allCats.find(c => String(c.id) === String(rootId));
+        const subCats = allCats.filter(c => String(c.parent_id) === String(rootId));
+        subCats.sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0));
+
+        if (subCats.length === 0) {
+            subBar.classList.add('hidden');
+            return;
+        }
+
+        subBar.classList.remove('hidden');
+        const products = window.modSaleHybrid.dbProducts || [];
+        const rootBranch = window.modSaleHybrid.getBranchCategoryNames(rootId);
+        const rootTotalCount = products.filter(p => window.modSaleHybrid.isProductInBranch(p, rootBranch)).length;
+
+        const isAllSubActive = window.modSaleHybrid.pickerActiveSubId === 'ALL';
+
+        let html = `
+            <button type="button" onclick="window.modSaleHybrid.selectPickerSubCategory('ALL')" 
+                    class="px-2 py-0.5 rounded-md text-[10px] font-bold border whitespace-nowrap cursor-pointer transition shadow-2xs flex items-center gap-1 shrink-0 ${isAllSubActive ? 'bg-amber-100 text-amber-900 border-amber-300 font-black' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'}">
+                <span>Tất cả ${rootCat ? rootCat.name : ''}</span>
+                <span class="px-1 text-[8px] rounded-full bg-white font-black border border-slate-200">${rootTotalCount}</span>
+            </button>
+        `;
+
+        subCats.forEach(sub => {
+            const subBranch = window.modSaleHybrid.getBranchCategoryNames(sub.id);
+            const subCount = products.filter(p => window.modSaleHybrid.isProductInBranch(p, subBranch)).length;
+            const isSubActive = String(window.modSaleHybrid.pickerActiveSubId) === String(sub.id);
+
+            html += `
+                <button type="button" onclick="window.modSaleHybrid.selectPickerSubCategory(${sub.id})" 
+                        class="px-2 py-0.5 rounded-md text-[10px] font-bold border whitespace-nowrap cursor-pointer transition shadow-2xs flex items-center gap-1 shrink-0 ${isSubActive ? 'bg-amber-500 text-slate-950 border-amber-500 font-black' : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'}">
+                    <i class="fas ${sub.icon || 'fa-tag'} text-[9px] text-slate-400"></i>
+                    <span>${sub.name}</span>
+                    <span class="px-1 text-[8px] rounded-full bg-slate-100 font-black">${subCount}</span>
+                </button>
+            `;
+        });
+
+        subBar.innerHTML = html;
+    },
+
+    selectPickerRootCategory: (rootId) => {
+        window.modSaleHybrid.pickerActiveRootId = rootId;
+        window.modSaleHybrid.pickerActiveSubId = 'ALL';
+        window.modSaleHybrid.renderPickerCategoryTabs();
         window.modSaleHybrid.filterPickerProducts();
+    },
+
+    selectPickerSubCategory: (subId) => {
+        window.modSaleHybrid.pickerActiveSubId = subId;
+        window.modSaleHybrid.renderPickerSubCategoryTabs();
+        window.modSaleHybrid.filterPickerProducts();
+    },
+
+    getBranchCategoryNames: (catId) => {
+        const allCats = window.modSaleHybrid.dbCategories || window.modSaleHybrid.defaultSeedCategories || [];
+        const names = [];
+        const ids = [];
+        const collect = (id) => {
+            ids.push(Number(id));
+            const item = allCats.find(c => String(c.id) === String(id));
+            if (item && item.name) names.push(item.name.toLowerCase().trim());
+            const children = allCats.filter(c => String(c.parent_id) === String(id));
+            children.forEach(ch => collect(ch.id));
+        };
+        collect(catId);
+        return { names, ids };
+    },
+
+    isProductInBranch: (p, branch) => {
+        if (!p || !branch) return false;
+        // 1. Check category_id
+        if (p.category_id && branch.ids.includes(Number(p.category_id))) return true;
+        // 2. Check category name exact match
+        const pCat = (p.category || '').toLowerCase().trim();
+        if (pCat && branch.names.includes(pCat)) return true;
+        // 3. Check partial match
+        if (pCat && branch.names.some(n => pCat.includes(n) || n.includes(pCat))) return true;
+        // 4. Check brand match if brand exists in category names
+        const pBrand = (p.brand || '').toLowerCase().trim();
+        if (pBrand && branch.names.includes(pBrand)) return true;
+        return false;
     },
 
     filterPickerProducts: () => {
         const term = (document.getElementById('pos-picker-search').value || '').trim().toLowerCase();
-        const catKey = window.modSaleHybrid.pickerActiveCategory || 'ALL';
+        const rootId = window.modSaleHybrid.pickerActiveRootId || 'ALL';
+        const subId = window.modSaleHybrid.pickerActiveSubId || 'ALL';
         const products = window.modSaleHybrid.dbProducts || [];
 
         let filtered = products.filter(p => {
@@ -3125,13 +3291,14 @@ window.modSaleHybrid = {
             const matchTerm = !term || (window.smartSearchMatch ? window.smartSearchMatch([p.product_name, p.sku, p.category, p.brand], term) : (name.includes(term) || sku.includes(term) || cat.includes(term) || brand.includes(term)));
             if (!matchTerm) return false;
 
-            // Match category tab
-            if (catKey === 'PANEL') return cat.includes('pin') || sku.startsWith('pan-') || name.startsWith('tấm pin');
-            if (catKey === 'INVERTER') return cat.includes('inverter') || cat.includes('biến tần') || sku.startsWith('inv-') || name.includes('inverter');
-            if (catKey === 'BATTERY') return cat.includes('lưu trữ') || cat.includes('lithium') || sku.startsWith('bat-') || name.includes('apess') || name.includes('battery');
-            if (catKey === 'RAIL') return cat.includes('rail') || cat.includes('khung') || cat.includes('nhôm') || name.includes('rail') || name.includes('kẹp');
-            if (catKey === 'ELECTRICAL') return cat.includes('điện') || cat.includes('cáp') || cat.includes('tủ') || name.includes('cáp') || name.includes('tủ') || name.includes('ats');
-            if (catKey === 'OTHER') return true;
+            // Category filter
+            if (rootId !== 'ALL') {
+                const targetCatId = (subId !== 'ALL') ? subId : rootId;
+                const branch = window.modSaleHybrid.getBranchCategoryNames(targetCatId);
+                if (!window.modSaleHybrid.isProductInBranch(p, branch)) {
+                    return false;
+                }
+            }
 
             return true;
         });
