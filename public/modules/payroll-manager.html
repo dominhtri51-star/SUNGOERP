@@ -353,19 +353,35 @@
                 <!-- Quick Days Presets -->
                 <div class="flex items-center gap-1.5 flex-wrap">
                     <span class="text-[10px] font-bold text-slate-400">Chọn nhanh ngày công:</span>
-                    <button type="button" onclick="document.getElementById('edit-actual-days').value=26; document.getElementById('edit-paid-leave').value=0;" class="px-2 py-0.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold text-[10px] border border-blue-200">26 chuẩn</button>
-                    <button type="button" onclick="document.getElementById('edit-actual-days').value=24;" class="px-2 py-0.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-[10px]">24 công</button>
-                    <button type="button" onclick="document.getElementById('edit-actual-days').value=22;" class="px-2 py-0.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-[10px]">22 công</button>
+                    <button type="button" onclick="document.getElementById('edit-actual-days').value=26; document.getElementById('edit-paid-leave').value=0; window.modPayroll.calculateEditPreview();" class="px-2 py-0.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold text-[10px] border border-blue-200">26 chuẩn</button>
+                    <button type="button" onclick="document.getElementById('edit-actual-days').value=24; window.modPayroll.calculateEditPreview();" class="px-2 py-0.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-[10px]">24 công</button>
+                    <button type="button" onclick="document.getElementById('edit-actual-days').value=22; window.modPayroll.calculateEditPreview();" class="px-2 py-0.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-[10px]">22 công</button>
                 </div>
 
                 <div class="grid grid-cols-2 gap-3">
                     <div>
                         <label class="block text-[11px] font-bold text-slate-500 uppercase mb-1">Ngày công thực tế</label>
-                        <input type="number" step="0.5" id="edit-actual-days" class="w-full border border-slate-200 rounded-xl p-2.5 text-xs font-black text-blue-600 focus:border-blue-500 outline-none">
+                        <input type="number" step="0.5" id="edit-actual-days" oninput="window.modPayroll.calculateEditPreview()" class="w-full border border-slate-200 rounded-xl p-2.5 text-xs font-black text-blue-600 focus:border-blue-500 outline-none">
                     </div>
                     <div>
                         <label class="block text-[11px] font-bold text-slate-500 uppercase mb-1">Nghỉ phép có lương</label>
-                        <input type="number" step="0.5" id="edit-paid-leave" class="w-full border border-slate-200 rounded-xl p-2.5 text-xs font-medium focus:border-blue-500 outline-none">
+                        <input type="number" step="0.5" id="edit-paid-leave" oninput="window.modPayroll.calculateEditPreview()" class="w-full border border-slate-200 rounded-xl p-2.5 text-xs font-black text-emerald-700 focus:border-emerald-500 outline-none">
+                    </div>
+                </div>
+
+                <!-- Bảng Tính Trước Lương Theo Công & Phép -->
+                <div class="p-3 rounded-2xl bg-gradient-to-r from-emerald-50/80 to-blue-50/80 border border-emerald-200 text-xs space-y-1.5 shadow-2xs">
+                    <div class="flex items-center justify-between text-slate-600 text-[11px]">
+                        <span>Lương cơ bản:</span>
+                        <b id="edit-prev-basesal" class="text-slate-900 font-bold">0 đ</b>
+                    </div>
+                    <div class="flex items-center justify-between text-slate-600 text-[11px]">
+                        <span>Tổng ngày tính lương (Công + Phép):</span>
+                        <b id="edit-prev-days" class="text-blue-700 font-black">26 / 26 ngày</b>
+                    </div>
+                    <div class="flex items-center justify-between text-emerald-800 font-black pt-1 border-t border-emerald-200/80">
+                        <span>Lương theo công & phép:</span>
+                        <span id="edit-prev-salbydays" class="text-sm font-black text-emerald-700">0 đ</span>
                     </div>
                 </div>
 
@@ -787,6 +803,7 @@ window.modPayroll = {
                 const actualDays = parseFloat(item.actual_working_days) || 0;
                 const paidLeave = parseFloat(item.paid_leave_days) || 0;
                 const payableDays = Math.min(26, actualDays + paidLeave);
+                const salByDays = Math.round(((parseFloat(item.base_salary) || 0) / 26) * payableDays);
 
                 return `
                     <tr class="hover:bg-emerald-50/30 transition border-b border-slate-100 ${isEdited ? 'bg-emerald-50/20' : ''}">
@@ -809,7 +826,7 @@ window.modPayroll = {
                             </span>
                         </td>
                         <td class="p-3 text-right font-medium text-slate-600">${(parseFloat(item.base_salary) || 0).toLocaleString('vi-VN')} đ</td>
-                        <td class="p-3 text-right font-bold text-slate-800">${(parseFloat(item.salary_by_days) || 0).toLocaleString('vi-VN')} đ</td>
+                        <td class="p-3 text-right font-bold text-slate-800">${salByDays.toLocaleString('vi-VN')} đ</td>
                         <td class="p-3 text-right text-slate-600">${allowances.toLocaleString('vi-VN')} đ</td>
                         <td class="p-3 text-right">
                             <div class="font-black text-amber-600">${commPaid.toLocaleString('vi-VN')} đ <span class="text-[9.5px] text-slate-400 font-normal">(70%)</span></div>
@@ -1004,9 +1021,31 @@ window.modPayroll = {
             btnReset.style.display = item.is_manually_edited ? 'inline-flex' : 'none';
         }
 
+        window.modPayroll.calculateEditPreview();
+
         const m = document.getElementById('payslip-edit-modal');
         m.classList.remove('hidden');
         m.classList.add('flex');
+    },
+
+    calculateEditPreview: () => {
+        const item = window.modPayroll.editingItem;
+        if (!item) return;
+        const baseSal = parseFloat(item.base_salary) || 0;
+        const actual = parseFloat(document.getElementById('edit-actual-days')?.value) || 0;
+        const paid = parseFloat(document.getElementById('edit-paid-leave')?.value) || 0;
+        const payable = Math.min(26, actual + paid);
+        const salByDays = Math.round((baseSal / 26) * payable);
+
+        if (document.getElementById('edit-prev-basesal')) {
+            document.getElementById('edit-prev-basesal').innerText = baseSal.toLocaleString('vi-VN') + ' đ';
+        }
+        if (document.getElementById('edit-prev-days')) {
+            document.getElementById('edit-prev-days').innerText = `${payable} / 26 ngày (${actual} công + ${paid} phép)`;
+        }
+        if (document.getElementById('edit-prev-salbydays')) {
+            document.getElementById('edit-prev-salbydays').innerText = salByDays.toLocaleString('vi-VN') + ' đ';
+        }
     },
 
     closeEditModal: () => {
@@ -1084,6 +1123,7 @@ window.modPayroll = {
         const actualDays = parseFloat(item.actual_working_days) || 0;
         const paidLeave = parseFloat(item.paid_leave_days) || 0;
         const payableDays = Math.min(26, actualDays + paidLeave);
+        const salByDays = Math.round(((parseFloat(item.base_salary) || 0) / 26) * payableDays);
 
         document.getElementById('ps-body').innerHTML = `
             <div class="border-b border-slate-100 pb-3">
@@ -1100,7 +1140,7 @@ window.modPayroll = {
                     <span>+${paidLeave} ngày</span>
                 </div>
                 <div class="flex justify-between text-blue-700 font-bold"><span>2c. Tổng ngày tính lương tháng:</span><span>${payableDays} / 26 ngày</span></div>
-                <div class="flex justify-between font-bold text-slate-700"><span>3. Lương theo ngày công & phép:</span><span>${(parseFloat(item.salary_by_days) || 0).toLocaleString('vi-VN')} đ</span></div>
+                <div class="flex justify-between font-bold text-slate-700"><span>3. Lương theo ngày công & phép:</span><span>${salByDays.toLocaleString('vi-VN')} đ</span></div>
                 <div class="flex justify-between text-slate-600"><span>4. Phụ cấp (Ăn trưa, Xăng xe, Trách nhiệm):</span><span>${totalAllowance.toLocaleString('vi-VN')} đ</span></div>
                 
                 <!-- HOA HỒNG & QUỸ TẾT 30% -->

@@ -389,7 +389,19 @@ router.post('/generate', async (req, res) => {
                 const itemRow = itemFull.rows[0];
 
                 if (itemRow && itemRow.is_manually_edited) {
-                    // Kế toán đã chỉnh sửa dòng này: Giữ nguyên các khoản trợ cấp, tạm ứng, thưởng phạt riêng!
+                    // Kế toán đã chỉnh sửa dòng này: Giữ nguyên các khoản ngày công, ngày phép, trợ cấp, tạm ứng, thưởng phạt đã lưu tay!
+                    const days = itemRow.actual_working_days !== null && itemRow.actual_working_days !== undefined
+                        ? parseFloat(itemRow.actual_working_days)
+                        : actualDays;
+                    const paidLeave = itemRow.paid_leave_days !== null && itemRow.paid_leave_days !== undefined
+                        ? parseFloat(itemRow.paid_leave_days)
+                        : paidLeaveDays;
+                    const unpaidLeave = itemRow.unpaid_leave_days !== null && itemRow.unpaid_leave_days !== undefined
+                        ? parseFloat(itemRow.unpaid_leave_days)
+                        : unpaidLeaveDays;
+                    const payableDays = Math.min(standard_working_days, days + paidLeave);
+                    const itemSalaryByDays = Math.round((baseSalary / standard_working_days) * payableDays);
+
                     const meal = parseFloat(itemRow.allowance_meal) || 0;
                     const phone = parseFloat(itemRow.allowance_phone_gas) || 0;
                     const resp = parseFloat(itemRow.allowance_responsibility) || 0;
@@ -398,7 +410,7 @@ router.post('/generate', async (req, res) => {
                     const adv = parseFloat(itemRow.advance_amount) || 0;
                     const pen = parseFloat(itemRow.deduction_penalty) || 0;
                     const tax = parseFloat(itemRow.personal_tax) || 0;
-                    const gross = salaryByDays + totalAllow + commissionPaid + bonus;
+                    const gross = itemSalaryByDays + totalAllow + commissionPaid + bonus;
                     const net = Math.max(0, gross - totalInsEmp - adv - pen - tax);
 
                     await client.query(`
@@ -413,8 +425,8 @@ router.post('/generate', async (req, res) => {
                             net_salary = $22
                         WHERE id = $23
                     `, [
-                        actualDays, paidLeaveDays, unpaidLeaveDays,
-                        baseSalary, salaryByDays,
+                        days, paidLeave, unpaidLeave,
+                        baseSalary, itemSalaryByDays,
                         combinedCommission, warehouseCommission,
                         retentionRate, commissionRetained, commissionPaid, cumulativeRetainedBonus,
                         gross,
@@ -496,8 +508,11 @@ router.put('/item/:id', async (req, res) => {
         const item = currentItemRes.rows[0];
 
         const days = parseFloat(actual_working_days) || 0;
+        const paidLeave = parseFloat(paid_leave_days) || 0;
+        const unpaidLeave = parseFloat(unpaid_leave_days) || 0;
         const baseSal = parseFloat(item.base_salary) || 0;
-        const salaryByDays = Math.round((baseSal / 26) * days);
+        const payableDays = Math.min(26, days + paidLeave);
+        const salaryByDays = Math.round((baseSal / 26) * payableDays);
 
         const meal = parseFloat(allowance_meal) !== undefined ? parseFloat(allowance_meal) : parseFloat(item.allowance_meal);
         const phoneGas = parseFloat(allowance_phone_gas) !== undefined ? parseFloat(allowance_phone_gas) : parseFloat(item.allowance_phone_gas);
@@ -525,7 +540,7 @@ router.put('/item/:id', async (req, res) => {
                 is_manually_edited = true, last_edited_at = NOW()
             WHERE id = $14
         `, [
-            days, parseFloat(paid_leave_days) || 0, parseFloat(unpaid_leave_days) || 0,
+            days, paidLeave, unpaidLeave,
             salaryByDays, meal, phoneGas, resp,
             bonus, grossIncome, advance, penalty,
             tax, netSalary, id
