@@ -230,11 +230,11 @@
         <!-- ============================================================== -->
         <div id="sale-control-panel" class="lg:col-span-4 space-y-4 no-print">
             
-            <!-- THÔNG TIN KHÁCH HÀNG & TIỀN ĐIỆN (ĐÃ BỎ DÒNG SẢN PHẨM) -->
+            <!-- THÔNG TIN KHÁCH HÀNG & TIỀN ĐIỆN -->
             <div class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm space-y-3.5">
                 <div class="flex items-center justify-between border-b border-slate-100 pb-2.5">
                     <h2 class="font-black text-slate-900 text-xs uppercase tracking-wider flex items-center gap-1.5">
-                        <i class="fas fa-sliders-h text-amber-500"></i> Cấu Hình Báo Giá
+                        <i class="fas fa-user-edit text-amber-500"></i> Thông Tin Khách Hàng
                     </h2>
                     <span class="text-[10px] bg-amber-50 text-amber-700 border border-amber-200 px-2 py-0.5 rounded-md font-bold" id="editing-mode-badge">Tạo mới</span>
                 </div>
@@ -255,73 +255,95 @@
                         <span class="text-[10px] text-amber-600 font-bold">VNĐ</span>
                     </div>
                     <input type="text" id="monthly-bill" value="5.500.000" class="w-full bg-white border border-amber-300 rounded-lg p-2 text-sm font-black text-amber-700 outline-none text-right focus:border-amber-500" oninput="window.modSaleHybrid.formatAndCalcBill(this)">
-                    <p class="text-[10px] text-amber-700 italic">👉 Tự động đề xuất công suất tối ưu theo tiền điện</p>
-                </div>
-            </div>
-
-            <!-- THIẾT BỊ KỸ THUẬT & KẾT CẤU MÁI (MÀU SẮC HÀI HÒA, ĐỒNG BỘ) -->
-            <div class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm space-y-3.5">
-                <div class="flex items-center justify-between border-b border-slate-100 pb-2.5">
-                    <h2 class="font-black text-slate-900 text-xs uppercase tracking-wider flex items-center gap-1.5">
-                        <i class="fas fa-solar-panel text-amber-500"></i> Thiết Bị & Khung Mái
-                    </h2>
-                    <span class="text-[10px] bg-blue-50 text-blue-700 border border-blue-200 px-2 py-0.5 rounded-md font-bold">2. Kỹ Thuật</span>
+                    <p class="text-[10px] text-amber-700 italic">👉 Tự động đề xuất cấu hình tối ưu theo tiền điện</p>
                 </div>
 
-                <div>
-                    <label class="block text-[11px] font-bold text-slate-600 mb-1">🏗️ Kết Cấu Khung Giá Đỡ Mái</label>
-                    <select id="roof-type-select" class="w-full bg-slate-50 text-slate-800 border border-slate-200 rounded-xl p-2.5 text-xs font-bold outline-none focus:border-amber-500" onchange="window.modSaleHybrid.updateHybridLabor()">
-                        <option value="ROOF_TIN_LOW">1. Áp Mái Tôn Thấp (Mái bằng / Tôn chuẩn)</option>
-                        <option value="ROOF_STEEL_LOW">2. Khung Sắt Thấp (Chân nghiêng ≤ 1.5m)</option>
-                        <option value="ROOF_STEEL_HIGH">3. Khung Cao Sân Thượng (> 1.5m)</option>
-                        <option value="ROOF_TILE">4. Mái Ngói / Mái Thái (Móc Inox + Keo)</option>
-                    </select>
-                </div>
-
-                <div>
-                    <div class="flex justify-between items-center mb-1">
-                        <label class="block text-[11px] font-bold text-slate-600">Công suất giàn PV</label>
-                        <span class="text-[11px] font-black text-blue-600" id="display-kwp">16.5 kWp</span>
-                    </div>
-                    <div class="flex items-center gap-2">
-                        <input type="number" id="kwp" value="16.5" min="1" step="0.5" class="w-full bg-slate-50 border border-slate-200 rounded-xl p-2.5 text-xs font-black text-slate-900 outline-none focus:border-blue-500" oninput="window.modSaleHybrid.calcBOQ()">
-                        <span class="text-xs font-bold text-slate-500">kWp</span>
-                    </div>
-                </div>
-
-                <!-- TẤM PIN MẶT TRỜI (CHỈ HIỂN THỊ TẤM PIN) -->
-                <div>
-                    <label class="block text-[11px] font-bold text-slate-600 mb-1">☀️ Tấm Pin Mặt Trời (PV Panels)</label>
-                    <select id="select-panel" class="w-full bg-slate-50 border border-slate-200 rounded-xl p-2.5 text-xs outline-none focus:border-amber-500" onchange="window.modSaleHybrid.calcBOQ()"></select>
-                </div>
-
-                <!-- BIẾN TẦN INVERTER HYBRID -->
-                <div>
-                    <label class="block text-[11px] font-bold text-slate-600 mb-1">⚡ Biến Tần Inverter Hybrid (Mặc định: Cergy 6kW)</label>
-                    <select id="select-inverter" class="w-full bg-slate-50 border border-slate-200 rounded-xl p-2.5 text-xs font-bold text-slate-900 outline-none focus:border-amber-500" onchange="window.modSaleHybrid.calcBOQ()"></select>
-                </div>
-
-                <!-- PIN LƯU TRỮ LITHIUM (MÀU SÁNG HÀI HÒA GIỐNG INVERTER, BỎ KHUNG ĐEN) -->
-                <div class="bg-amber-50/40 p-3.5 rounded-xl border border-amber-200/80 space-y-2">
-                    <label class="block text-[11px] font-bold text-amber-900 flex items-center gap-1.5">
-                        <i class="fas fa-battery-three-quarters text-amber-600"></i> Pin Lưu Trữ Lithium (Mặc định: Apess 16kWh)
-                    </label>
-                    <select id="select-battery" class="w-full bg-white border border-amber-300 text-slate-800 rounded-xl p-2 text-xs font-bold outline-none focus:border-amber-500" onchange="window.modSaleHybrid.calcBOQ()"></select>
-                    <div class="flex justify-between items-center text-[11px] text-slate-600 pt-1 border-t border-amber-200/60">
-                        <span>Số bộ lắp đặt:</span>
-                        <div class="flex items-center gap-1.5">
-                            <input type="number" id="bat-qty" value="1" min="0" max="10" class="w-14 bg-white border border-amber-300 text-amber-900 font-black text-center rounded-lg p-1 text-xs outline-none focus:border-amber-500" oninput="window.modSaleHybrid.calcBOQ()">
-                            <span class="text-xs text-amber-800 font-bold">Bộ</span>
-                        </div>
-                    </div>
-                </div>
-
-                <div class="pt-1">
+                <div class="pt-1 border-t border-slate-100">
                     <label class="flex items-center gap-2 text-xs font-bold text-slate-700 cursor-pointer select-none">
                         <input type="checkbox" id="chk-vat" checked onchange="window.modSaleHybrid.recalculateTotals()" class="w-4 h-4 rounded text-amber-500 focus:ring-amber-400 border-slate-300 cursor-pointer">
                         <span>Đã bao gồm thuế VAT (8%)</span>
                     </label>
                 </div>
+            </div>
+
+            <!-- THÔNG TIN ĐƠN VỊ BÁN HÀNG (SHOP / ĐẠI LÝ) - CHO PHÉP SALE LÀM BÁO GIÁ GIÚP ĐẠI LÝ -->
+            <div class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm space-y-3.5">
+                <div class="flex items-center justify-between border-b border-slate-100 pb-2.5">
+                    <h2 class="font-black text-slate-900 text-xs uppercase tracking-wider flex items-center gap-1.5">
+                        <i class="fas fa-store text-amber-500"></i> Đơn Vị Bán Hàng (Shop / Đại Lý)
+                    </h2>
+                    <span class="text-[10px] bg-blue-50 text-blue-700 border border-blue-200 px-2 py-0.5 rounded-md font-bold">Thương hiệu</span>
+                </div>
+
+                <!-- 2 Nút chuyển đổi nhanh: Chuẩn SUNGO vs Báo giá hộ đại lý -->
+                <div class="grid grid-cols-2 gap-2">
+                    <button type="button" onclick="window.modSaleHybrid.applyShopPreset('SUNGO')" class="py-2 px-2 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-slate-950 font-black rounded-xl text-[11px] shadow-sm transition cursor-pointer flex items-center justify-center gap-1.5">
+                        <i class="fas fa-sun text-xs"></i> Chuẩn SUNGO
+                    </button>
+                    <button type="button" onclick="window.modSaleHybrid.applyShopPreset('DEALER')" class="py-2 px-2 bg-slate-100 hover:bg-blue-50 text-slate-700 hover:text-blue-700 border border-slate-200 rounded-xl text-[11px] font-bold shadow-xs transition cursor-pointer flex items-center justify-center gap-1.5">
+                        <i class="fas fa-handshake text-xs"></i> Báo Giá Hộ Đại Lý
+                    </button>
+                </div>
+
+                <div class="space-y-2.5 text-xs">
+                    <div>
+                        <label class="block text-[11px] font-bold text-slate-600 mb-1">Tên Thương Hiệu (Logo Text)</label>
+                        <input type="text" id="shop-brand-name" value="SUNGO SOLAR" placeholder="VD: SUNGO SOLAR hoặc ĐẠI LÝ ABC..." class="w-full bg-slate-50 border border-slate-200 rounded-xl p-2.5 text-xs font-black text-slate-900 outline-none focus:border-amber-500 transition" oninput="window.modSaleHybrid.updateShopInfoFromInputs()">
+                    </div>
+
+                    <div>
+                        <label class="block text-[11px] font-bold text-slate-600 mb-1">Slogan / Định Vị (Dưới Logo)</label>
+                        <input type="text" id="shop-brand-tag" value="RMS HYBRID TECHNOLOGY" placeholder="VD: RMS HYBRID TECHNOLOGY / TỔNG KHO ĐẠI LÝ..." class="w-full bg-slate-50 border border-slate-200 rounded-xl p-2.5 text-xs font-semibold text-slate-800 outline-none focus:border-amber-500 transition" oninput="window.modSaleHybrid.updateShopInfoFromInputs()">
+                    </div>
+
+                    <div>
+                        <label class="block text-[11px] font-bold text-slate-600 mb-1">Tên Doanh Nghiệp / Cửa Hàng</label>
+                        <input type="text" id="shop-comp-name" value="CÔNG TY TNHH ĐIỆN MẶT TRỜI SUNGO" placeholder="VD: CÔNG TY TNHH NĂNG LƯỢNG ĐẠI LÝ..." class="w-full bg-slate-50 border border-slate-200 rounded-xl p-2.5 text-xs font-bold text-slate-800 outline-none focus:border-amber-500 transition" oninput="window.modSaleHybrid.updateShopInfoFromInputs()">
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-2">
+                        <div>
+                            <label class="block text-[11px] font-bold text-slate-600 mb-1">Hotline / Zalo</label>
+                            <input type="text" id="shop-phone" value="0855.959.656" placeholder="09xx..." class="w-full bg-slate-50 border border-slate-200 rounded-xl p-2 text-xs font-bold text-slate-800 outline-none focus:border-amber-500 transition" oninput="window.modSaleHybrid.updateShopInfoFromInputs()">
+                        </div>
+                        <div>
+                            <label class="block text-[11px] font-bold text-slate-600 mb-1">Website / Fanpage</label>
+                            <input type="text" id="shop-web" value="www.sungo.vn" placeholder="www..." class="w-full bg-slate-50 border border-slate-200 rounded-xl p-2 text-xs text-slate-800 outline-none focus:border-amber-500 transition" oninput="window.modSaleHybrid.updateShopInfoFromInputs()">
+                        </div>
+                    </div>
+
+                    <div>
+                        <label class="block text-[11px] font-bold text-slate-600 mb-1">Địa Chỉ Đơn Vị Bán Hàng</label>
+                        <input type="text" id="shop-addr" value="419/13 Song Hành Hà Nội, P. Trường Thọ, TP. Thủ Đức, TP.HCM" placeholder="Địa chỉ showroom, cửa hàng hoặc đại lý..." class="w-full bg-slate-50 border border-slate-200 rounded-xl p-2.5 text-xs text-slate-800 outline-none focus:border-amber-500 transition" oninput="window.modSaleHybrid.updateShopInfoFromInputs()">
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-2 pt-1 border-t border-slate-100">
+                        <div>
+                            <label class="block text-[11px] font-bold text-slate-600 mb-1">Chức Danh Ký</label>
+                            <input type="text" id="shop-sign-title" value="ĐẠI DIỆN SUNGO SOLAR" placeholder="ĐẠI DIỆN BÁN HÀNG..." class="w-full bg-slate-50 border border-slate-200 rounded-xl p-2 text-xs font-bold text-slate-800 outline-none focus:border-amber-500 transition" oninput="window.modSaleHybrid.updateShopInfoFromInputs()">
+                        </div>
+                        <div>
+                            <label class="block text-[11px] font-bold text-slate-600 mb-1">Người Ký / Phụ Trách</label>
+                            <input type="text" id="shop-signer-name" value="Đỗ Minh Trí" placeholder="Họ và tên..." class="w-full bg-slate-50 border border-slate-200 rounded-xl p-2 text-xs font-bold text-slate-800 outline-none focus:border-amber-500 transition" oninput="window.modSaleHybrid.updateShopInfoFromInputs()">
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- CÁC THÔNG SỐ KỸ THUẬT CŨ ĐƯỢC ẨN AN TOÀN ĐỂ KHÔNG PHÁ VỠ HÀM JS -->
+            <div class="hidden" aria-hidden="true" style="display:none !important;">
+                <select id="roof-type-select">
+                    <option value="ROOF_TIN_LOW" selected>1. Áp Mái Tôn Thấp</option>
+                    <option value="ROOF_STEEL_LOW">2. Khung Sắt Thấp</option>
+                    <option value="ROOF_STEEL_HIGH">3. Khung Cao Sân Thượng</option>
+                    <option value="ROOF_TILE">4. Mái Ngói</option>
+                </select>
+                <input type="number" id="kwp" value="16.5" min="1" step="0.5">
+                <span id="display-kwp">16.5 kWp</span>
+                <select id="select-panel"></select>
+                <select id="select-inverter"></select>
+                <select id="select-battery"></select>
+                <input type="number" id="bat-qty" value="1">
             </div>
 
             <!-- BÁO CÁO LỢI NHUẬN & HOA HỒNG DÀNH CHO SALE -->
@@ -399,7 +421,7 @@
                     <!-- ==================================================== -->
                     <!-- TRANG 1 / 2: THÔNG TIN DỰ ÁN & VẬT TƯ CHÍNH (PHẦN 1) -->
                     <!-- ==================================================== -->
-                    <div class="boq-page boq-page-1 bg-white p-6 sm:p-8 rounded-3xl border-2 border-slate-800 shadow-2xl space-y-3.5 relative overflow-hidden">
+                    <div class="boq-page boq-page-1 bg-white p-6 sm:p-8 rounded-3xl border-2 border-slate-800 shadow-2xl space-y-3.5 relative overflow-hidden flex flex-col justify-between" style="min-height: 960px;">
                         
                         <!-- DẢI MÀU NHẬN DIỆN THƯƠNG HIỆU CAO CẤP -->
                         <div class="h-1.5 w-full bg-gradient-to-r from-amber-500 via-amber-400 to-amber-600 rounded-full mb-1"></div>
@@ -411,8 +433,8 @@
                                     <div class="w-8 h-8 rounded-lg bg-amber-500 flex items-center justify-center text-slate-950 font-black shadow-sm">
                                         <i class="fas fa-solar-panel text-sm"></i>
                                     </div>
-                                    <span class="text-2xl font-black text-amber-500 tracking-wider">SUNGO SOLAR</span>
-                                    <span class="text-[9px] bg-slate-950 text-amber-400 font-black px-2.5 py-0.5 rounded-full uppercase tracking-wider border border-amber-500/40">RMS HYBRID TECHNOLOGY</span>
+                                    <span id="header-logo-text" class="text-2xl font-black text-amber-500 tracking-wider">SUNGO SOLAR</span>
+                                    <span id="header-logo-tag" class="text-[9px] bg-slate-950 text-amber-400 font-black px-2.5 py-0.5 rounded-full uppercase tracking-wider border border-amber-500/40">RMS HYBRID TECHNOLOGY</span>
                                 </div>
                                 <p id="header-company-name" class="text-xs text-slate-800 font-black uppercase tracking-wide">CÔNG TY TNHH ĐIỆN MẶT TRỜI SUNGO</p>
                                 <p id="header-company-addr" class="text-[10px] text-slate-500"><i class="fas fa-map-marker-alt text-amber-600 mr-1"></i> Trụ sở: 419/13 Song Hành Hà Nội, P. Trường Thọ, TP. Thủ Đức, TP.HCM</p>
@@ -478,11 +500,11 @@
                             </div>
                         </div>
 
-                        <!-- BẢNG I: DANH MỤC THIẾT BỊ & VẬT TƯ CHÍNH HÃNG (PHẦN 1 - 6 MỤC ĐẦU) -->
+                        <!-- BẢNG I: DANH MỤC THIẾT BỊ & VẬT TƯ CHÍNH HÃNG -->
                         <div class="space-y-1.5 pt-1">
                             <div class="flex items-center justify-between">
                                 <h3 class="text-xs font-black text-slate-900 uppercase flex items-center gap-1.5 tracking-wide">
-                                    1. DANH MỤC THIẾT BỊ & VẬT TƯ CHÍNH HÃNG (PHẦN 1)
+                                    I. DANH MỤC THIẾT BỊ & VẬT TƯ CHÍNH HÃNG
                                 </h3>
                                 <div class="flex items-center gap-2">
                                     <span class="text-[9.5px] text-slate-500 font-bold uppercase tracking-wider">
@@ -514,7 +536,7 @@
                         </div>
 
                         <!-- CHÂN TRANG 1/2 -->
-                        <div class="border-t border-slate-200 pt-2 flex justify-between items-center text-[10px] text-slate-500">
+                        <div class="border-t border-slate-200 pt-2 flex justify-between items-center text-[10px] text-slate-500 mt-auto">
                             <span id="pdf-footer-comp-p1">CÔNG TY TNHH ĐIỆN MẶT TRỜI SUNGO • WWW.SUNGO.VN</span>
                             <span>Mã hồ sơ: <strong id="pdf-footer-code-p1">HYB-000000</strong> • Trang 1/2</span>
                         </div>
@@ -523,16 +545,16 @@
                     <!-- ==================================================== -->
                     <!-- TRANG 2 / 2: VẬT TƯ TIẾP THEO, NHÂN CÔNG, ROI & CHỮ KÝ -->
                     <!-- ==================================================== -->
-                    <div class="boq-page boq-page-2 bg-white p-6 sm:p-8 rounded-3xl border-2 border-slate-800 shadow-2xl space-y-3.5 relative overflow-hidden">
+                    <div class="boq-page boq-page-2 bg-white p-6 sm:p-8 rounded-3xl border-2 border-slate-800 shadow-2xl space-y-3.5 relative overflow-hidden flex flex-col justify-between" style="min-height: 960px;">
                         
                         <!-- DẢI MÀU NHẬN DIỆN THƯƠNG HIỆU CAO CẤP TRANG 2 -->
                         <div class="h-1.5 w-full bg-gradient-to-r from-amber-500 via-amber-400 to-amber-600 rounded-full mb-1"></div>
 
-                        <!-- BẢNG I: DANH MỤC THIẾT BỊ & VẬT TƯ CHÍNH HÃNG (TIẾP THEO - PHỤ KIỆN) -->
-                        <div id="boq-table-p2-wrapper" class="space-y-1.5">
+                        <!-- BẢNG I: DANH MỤC THIẾT BỊ & VẬT TƯ CHÍNH HÃNG (TIẾP THEO - NẾU CÓ TRÊN 10 MỤC) -->
+                        <div id="boq-table-p2-wrapper" class="space-y-1.5 hidden">
                             <div class="flex items-center justify-between">
                                 <h3 class="text-xs font-black text-slate-900 uppercase flex items-center gap-1.5 tracking-wide">
-                                    1. DANH MỤC THIẾT BỊ & VẬT TƯ CHÍNH HÃNG (TIẾP THEO)
+                                    I. DANH MỤC THIẾT BỊ & VẬT TƯ CHÍNH HÃNG (TIẾP THEO)
                                 </h3>
                                 <span class="text-[9.5px] text-slate-500 font-bold uppercase tracking-wider">
                                     PHỤ KIỆN KẾT NỐI & GIÁ ĐỠ
@@ -684,7 +706,7 @@
                         </div>
 
                         <!-- CHÂN TRANG 2/2 -->
-                        <div class="border-t border-slate-200 pt-2 flex justify-between items-center text-[10px] text-slate-500">
+                        <div class="border-t border-slate-200 pt-2 flex justify-between items-center text-[10px] text-slate-500 mt-auto">
                             <span id="pdf-footer-comp-p2">CÔNG TY TNHH ĐIỆN MẶT TRỜI SUNGO • WWW.SUNGO.VN</span>
                             <span>Mã hồ sơ: <strong id="pdf-footer-code-p2">HYB-000000</strong> • Trang 2/2</span>
                         </div>
@@ -1268,9 +1290,13 @@ window.modSaleHybrid = {
                     document.getElementById('history-user-caption').innerText = `Đang hiển thị danh sách báo giá của: ${uName} (${uRole})`;
                     document.getElementById('history-filter-badge').innerHTML = `<i class="fas fa-user-check mr-1"></i> ${uName}`;
                 }
+                if (document.getElementById('shop-signer-name') && (user.full_name || user.name)) {
+                    document.getElementById('shop-signer-name').value = user.full_name || user.name;
+                }
             } catch(e) {}
         }
 
+        window.modSaleHybrid.updateShopInfoFromInputs();
         window.modSaleHybrid.renderSignatureBlocks();
         window.modSaleHybrid.loadCompanySettings();
         window.modSaleHybrid.loadProducts().then(() => {
@@ -1346,7 +1372,7 @@ window.modSaleHybrid = {
         }
         .boq-page {
             margin: 0 auto !important;
-            padding: 20px 24px !important;
+            padding: 18px 22px !important;
             border: 1.5px solid #0f172a !important;
             border-radius: 12px !important;
             box-shadow: none !important;
@@ -1354,6 +1380,10 @@ window.modSaleHybrid = {
             width: 100% !important;
             max-width: 800px !important;
             box-sizing: border-box !important;
+            display: flex !important;
+            flex-direction: column !important;
+            justify-content: space-between !important;
+            min-height: 275mm !important;
         }
         .boq-page-1 {
             page-break-after: always !important;
@@ -1366,6 +1396,11 @@ window.modSaleHybrid = {
         }
         @media print {
             .boq-page-1 { margin-bottom: 0 !important; }
+            .boq-page {
+                border: none !important;
+                padding: 10mm 12mm !important;
+                min-height: 282mm !important;
+            }
         }
         table { width: 100% !important; border-collapse: collapse !important; }
         th, td { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
@@ -1798,6 +1833,111 @@ window.modSaleHybrid = {
         return parseFloat(rawVal) || 0;
     },
 
+    // ==============================================================
+    // THÔNG TIN SHOP / ĐẠI LÝ - TÙY BIẾN THƯƠNG HIỆU BÁO GIÁ HỘ
+    // ==============================================================
+    getCurrentShopInfo: () => {
+        return {
+            brand_name: document.getElementById('shop-brand-name')?.value?.trim() || 'SUNGO SOLAR',
+            brand_tag: document.getElementById('shop-brand-tag')?.value?.trim() || 'RMS HYBRID TECHNOLOGY',
+            company_name: document.getElementById('shop-comp-name')?.value?.trim() || 'CÔNG TY TNHH ĐIỆN MẶT TRỜI SUNGO',
+            phone: document.getElementById('shop-phone')?.value?.trim() || '0855.959.656',
+            web: document.getElementById('shop-web')?.value?.trim() || 'www.sungo.vn',
+            address: document.getElementById('shop-addr')?.value?.trim() || '419/13 Song Hành Hà Nội, P. Trường Thọ, TP. Thủ Đức, TP.HCM',
+            sign_title: document.getElementById('shop-sign-title')?.value?.trim() || 'ĐẠI DIỆN SUNGO SOLAR',
+            signer_name: document.getElementById('shop-signer-name')?.value?.trim() || 'Đỗ Minh Trí'
+        };
+    },
+
+    setShopInfo: (info) => {
+        if (!info) return;
+        if (document.getElementById('shop-brand-name')) document.getElementById('shop-brand-name').value = info.brand_name || 'SUNGO SOLAR';
+        if (document.getElementById('shop-brand-tag')) document.getElementById('shop-brand-tag').value = info.brand_tag || 'RMS HYBRID TECHNOLOGY';
+        if (document.getElementById('shop-comp-name')) document.getElementById('shop-comp-name').value = info.company_name || 'CÔNG TY TNHH ĐIỆN MẶT TRỜI SUNGO';
+        if (document.getElementById('shop-phone')) document.getElementById('shop-phone').value = info.phone || '0855.959.656';
+        if (document.getElementById('shop-web')) document.getElementById('shop-web').value = info.web || 'www.sungo.vn';
+        if (document.getElementById('shop-addr')) document.getElementById('shop-addr').value = info.address || '';
+        if (document.getElementById('shop-sign-title')) document.getElementById('shop-sign-title').value = info.sign_title || 'ĐẠI DIỆN BÁN HÀNG';
+        if (document.getElementById('shop-signer-name')) document.getElementById('shop-signer-name').value = info.signer_name || '';
+        window.modSaleHybrid.updateShopInfoFromInputs();
+    },
+
+    applyShopPreset: (preset) => {
+        if (preset === 'SUNGO') {
+            let defaultSigner = 'Đỗ Minh Trí';
+            try {
+                const u = JSON.parse(localStorage.getItem('sungo_user') || '{}');
+                if (u.full_name || u.name) defaultSigner = u.full_name || u.name;
+            } catch(e) {}
+            window.modSaleHybrid.setShopInfo({
+                brand_name: 'SUNGO SOLAR',
+                brand_tag: 'RMS HYBRID TECHNOLOGY',
+                company_name: 'CÔNG TY TNHH ĐIỆN MẶT TRỜI SUNGO',
+                phone: '0855.959.656',
+                web: 'www.sungo.vn',
+                address: '419/13 Song Hành Hà Nội, P. Trường Thọ, TP. Thủ Đức, TP.HCM',
+                sign_title: 'ĐẠI DIỆN SUNGO SOLAR',
+                signer_name: defaultSigner
+            });
+        } else if (preset === 'DEALER') {
+            window.modSaleHybrid.setShopInfo({
+                brand_name: 'ĐẠI LÝ ĐIỆN MẶT TRỜI',
+                brand_tag: 'ĐỐI TÁC ỦY QUYỀN SUNGO',
+                company_name: 'TRUNG TÂM NĂNG LƯỢNG MẶT TRỜI (ĐẠI LÝ)',
+                phone: '09xx.xxx.xxx',
+                web: 'daily-solar.vn',
+                address: 'Địa chỉ Showroom / Cửa hàng Đại lý',
+                sign_title: 'ĐẠI DIỆN ĐẠI LÝ / CỬA HÀNG',
+                signer_name: 'Chủ Cửa Hàng / Kỹ Thuật'
+            });
+        }
+    },
+
+    updateShopInfoFromInputs: () => {
+        const info = window.modSaleHybrid.getCurrentShopInfo();
+
+        const elLogoText = document.getElementById('header-logo-text');
+        if (elLogoText) elLogoText.textContent = info.brand_name;
+
+        const elLogoTag = document.getElementById('header-logo-tag');
+        if (elLogoTag) {
+            if (info.brand_tag) {
+                elLogoTag.textContent = info.brand_tag;
+                elLogoTag.classList.remove('hidden');
+            } else {
+                elLogoTag.classList.add('hidden');
+            }
+        }
+
+        const elCompName = document.getElementById('header-company-name');
+        if (elCompName) elCompName.textContent = info.company_name;
+
+        const elCompAddr = document.getElementById('header-company-addr');
+        if (elCompAddr) {
+            elCompAddr.innerHTML = `<i class="fas fa-map-marker-alt text-amber-600 mr-1"></i> Trụ sở: ${info.address}`;
+        }
+
+        const elCompContact = document.getElementById('header-company-contact');
+        if (elCompContact) {
+            let contactHtml = `<i class="fas fa-phone-alt text-amber-600 mr-1"></i> Hotline: <strong>${info.phone}</strong>`;
+            if (info.web) contactHtml += ` • Web: ${info.web}`;
+            elCompContact.innerHTML = contactHtml;
+        }
+
+        const footerText = `${info.company_name.toUpperCase()} • ${info.web ? info.web.toUpperCase() : info.phone}`;
+        const elFoot1 = document.getElementById('pdf-footer-comp-p1');
+        if (elFoot1) elFoot1.textContent = footerText;
+
+        const elFoot2 = document.getElementById('pdf-footer-comp-p2');
+        if (elFoot2) elFoot2.textContent = footerText;
+
+        const elRightTitle = document.getElementById('pdf-right-sign-title');
+        if (elRightTitle) elRightTitle.textContent = info.sign_title;
+
+        const elSignSaleName = document.getElementById('pdf-sign-sale-name');
+        if (elSignSaleName && info.signer_name) elSignSaleName.textContent = info.signer_name;
+    },
+
     formatAndCalcBill: (inputElem) => {
         let num = inputElem.value.replace(/\D/g, '');
         if (num) {
@@ -2007,31 +2147,20 @@ window.modSaleHybrid = {
                 const compWeb = d.company_website || 'www.sungo.vn';
                 const compAddr = d.store_address || d.quote_store_address || '419/13 Song Hành Hà Nội, P. Trường Thọ, TP. Thủ Đức, TP.HCM';
 
-                if (document.getElementById('header-company-name')) document.getElementById('header-company-name').innerText = compName;
-                if (document.getElementById('header-company-addr')) document.getElementById('header-company-addr').innerHTML = `<i class="fas fa-map-marker-alt text-amber-600 mr-1"></i> Trụ sở: ${compAddr}`;
-                if (document.getElementById('header-company-contact')) document.getElementById('header-company-contact').innerHTML = `<i class="fas fa-phone-alt text-amber-600 mr-1"></i> Hotline: <strong>${compPhone}</strong> | <i class="fas fa-envelope text-amber-600 ml-1 mr-1"></i> ${compEmail} | <i class="fas fa-globe text-amber-600 ml-1 mr-1"></i> ${compWeb}`;
-
-                if (d.quote_templates && d.quote_templates.hybrid) {
-                    const tpl = d.quote_templates.hybrid;
-                    if (tpl.title && document.getElementById('pdf-quote-main-title')) {
-                        document.getElementById('pdf-quote-main-title').innerText = tpl.title;
-                    }
-                    if (tpl.tech_solution && document.getElementById('pdf-tech-solution')) {
-                        document.getElementById('pdf-tech-solution').innerText = tpl.tech_solution;
-                    }
-                    if (tpl.tech_desc && document.getElementById('pdf-tech-desc')) {
-                        document.getElementById('pdf-tech-desc').innerText = tpl.tech_desc;
-                    }
-                    if (tpl.notes && document.getElementById('pdf-quote-notes')) {
-                        document.getElementById('pdf-quote-notes').innerHTML = tpl.notes.split('\n').map(l => `<p>${l}</p>`).join('');
-                    }
-                    if (tpl.left_sign && document.getElementById('pdf-left-sign-title')) {
-                        document.getElementById('pdf-left-sign-title').innerText = tpl.left_sign;
-                    }
-                    if (tpl.right_sign && document.getElementById('pdf-right-sign-title')) {
-                        document.getElementById('pdf-right-sign-title').innerText = tpl.right_sign;
-                    }
+                if (compName && document.getElementById('shop-comp-name') && (!document.getElementById('shop-comp-name').value || document.getElementById('shop-comp-name').value === 'CÔNG TY TNHH ĐIỆN MẶT TRỜI SUNGO')) {
+                    document.getElementById('shop-comp-name').value = compName;
                 }
+                if (compPhone && document.getElementById('shop-phone') && (!document.getElementById('shop-phone').value || document.getElementById('shop-phone').value === '0855.959.656')) {
+                    document.getElementById('shop-phone').value = compPhone;
+                }
+                if (compWeb && document.getElementById('shop-web') && (!document.getElementById('shop-web').value || document.getElementById('shop-web').value === 'www.sungo.vn')) {
+                    document.getElementById('shop-web').value = compWeb;
+                }
+                if (compAddr && document.getElementById('shop-addr') && (!document.getElementById('shop-addr').value || document.getElementById('shop-addr').value.includes('Song Hành Hà Nội'))) {
+                    document.getElementById('shop-addr').value = compAddr;
+                }
+
+                window.modSaleHybrid.updateShopInfoFromInputs();
             }
         } catch(e) {
             console.warn('Lỗi loadCompanySettings hybrid:', e);
@@ -2815,8 +2944,15 @@ window.modSaleHybrid = {
         const mobileContainer = document.getElementById('detail-items-mobile-cards');
 
         const allItems = window.modSaleHybrid.currentCalculatedItems || [];
-        const page1Items = allItems.slice(0, 6);
-        const page2Items = allItems.slice(6);
+        let page1Items = [];
+        let page2Items = [];
+        if (allItems.length <= 10) {
+            page1Items = allItems;
+            page2Items = [];
+        } else {
+            page1Items = allItems.slice(0, 10);
+            page2Items = allItems.slice(10);
+        }
 
         const renderRowHtml = (item, realIdx, displaySTT) => {
             const minPrice = Math.ceil(item.wholesale_price * margin);
@@ -2873,7 +3009,7 @@ window.modSaleHybrid = {
         if (tbodyP2) {
             if (page2Items.length > 0) {
                 if (p2Wrapper) p2Wrapper.classList.remove('hidden');
-                tbodyP2.innerHTML = page2Items.map((item, idx) => renderRowHtml(item, idx + 6, idx + 7)).join('');
+                tbodyP2.innerHTML = page2Items.map((item, idx) => renderRowHtml(item, idx + 10, idx + 11)).join('');
             } else {
                 if (p2Wrapper) p2Wrapper.classList.add('hidden');
                 tbodyP2.innerHTML = '';
@@ -3142,6 +3278,9 @@ window.modSaleHybrid = {
         // Render Chữ Ký Số Khách Hàng & NVKD
         window.modSaleHybrid.renderSignatureBlocks();
 
+        // Cập nhật thông tin shop / đại lý lên tờ báo giá
+        window.modSaleHybrid.updateShopInfoFromInputs();
+
         // Sản lượng sinh ra = công suất PV * 30 ngày * 3.5 giờ nắng đến 5 giờ nắng
         const estMin = Math.round(systemKwp * 30 * 3.5);
         const estMax = Math.round(systemKwp * 30 * 5.0);
@@ -3201,7 +3340,7 @@ window.modSaleHybrid = {
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ 
                     store_id: 1, 
-                    brand_name: 'SUNGO HYBRID', 
+                    brand_name: document.getElementById('shop-brand-name')?.value || 'SUNGO HYBRID', 
                     project_name: `Dự Án Điện Mặt Trời Hybrid ${kwp}kWp - ${name}`,
                     customer_name: name, 
                     phone: phone,
@@ -3216,6 +3355,7 @@ window.modSaleHybrid = {
                     npv_amount: 280000000, 
                     roe_percent: 28.5, 
                     status: statusReq || 'QUOTING',
+                    shop_info: window.modSaleHybrid.getCurrentShopInfo(),
                     items: payloadItems,
                     labor_items: (window.modSaleHybrid.laborItems || []).map(l => ({
                         name: l.name || l.item_name || 'Hạng mục thi công',
@@ -3514,6 +3654,17 @@ window.modSaleHybrid = {
                     sales_signed_name: q.sales_signed_name || q.sale_name || null,
                     sales_signed_at: q.sales_signed_at || null
                 };
+
+                // Khôi phục thông tin shop / đại lý
+                if (q.shop_info) {
+                    window.modSaleHybrid.setShopInfo(q.shop_info);
+                } else if (q.brand_name) {
+                    if (document.getElementById('shop-brand-name')) {
+                        document.getElementById('shop-brand-name').value = q.brand_name;
+                    }
+                    window.modSaleHybrid.updateShopInfoFromInputs();
+                }
+
                 window.modSaleHybrid.recalculateTotals();
 
                 const ctrl = document.getElementById('sale-control-panel');
@@ -3548,6 +3699,9 @@ window.modSaleHybrid = {
             sales_signed_at: null
         };
         window.modSaleHybrid.renderSignatureBlocks();
+
+        // Khôi phục thông tin shop về chuẩn SUNGO
+        window.modSaleHybrid.applyShopPreset('SUNGO');
 
         window.modSaleHybrid.calcBOQ();
     },
@@ -3647,6 +3801,17 @@ window.modSaleHybrid = {
                     sales_signed_name: q.sales_signed_name || q.sale_name || null,
                     sales_signed_at: q.sales_signed_at || null
                 };
+
+                // Khôi phục thông tin shop / đại lý
+                if (q.shop_info) {
+                    window.modSaleHybrid.setShopInfo(q.shop_info);
+                } else if (q.brand_name) {
+                    if (document.getElementById('shop-brand-name')) {
+                        document.getElementById('shop-brand-name').value = q.brand_name;
+                    }
+                    window.modSaleHybrid.updateShopInfoFromInputs();
+                }
+
                 window.modSaleHybrid.recalculateTotals();
                 window.modSaleHybrid.renderSignatureBlocks();
 
