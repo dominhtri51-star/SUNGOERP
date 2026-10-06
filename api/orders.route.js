@@ -38,6 +38,11 @@ const { buildSqlUnaccentSearch } = require('../services/smartSearch.service');
                 EXCEPTION WHEN OTHERS THEN
                     NULL;
                 END $$;
+
+                -- Tuân thủ Nguyên Tắc Vàng: Thêm cột an toàn cho order_items không ảnh hưởng dữ liệu cũ
+                ALTER TABLE order_items ADD COLUMN IF NOT EXISTS note TEXT;
+                ALTER TABLE order_items ADD COLUMN IF NOT EXISTS sku TEXT;
+                ALTER TABLE order_items ADD COLUMN IF NOT EXISTS product_name TEXT;
             `);
         }
     } catch (e) {
@@ -186,7 +191,9 @@ router.get('/', async (req, res) => {
                        p.accounting_code,
                        p.accounting_name,
                        oi.price, COALESCE(oi.quantity, 1) as quantity, oi.product_id,
-                       COALESCE(p.import_price, 0)::numeric as import_price
+                       COALESCE(p.import_price, 0)::numeric as import_price,
+                       oi.serial_number,
+                       oi.note
                 FROM order_items oi 
                 LEFT JOIN products p ON oi.product_id = p.id 
                 WHERE oi.order_id = ANY($1)
@@ -255,6 +262,7 @@ router.get('/:id', async (req, res) => {
                    oi.price, 
                    oi.total, 
                    oi.serial_number,
+                   oi.note,
                    COALESCE(oi.product_name, p.product_name, 'Thiết bị') as product_name, 
                    COALESCE(oi.sku, p.sku, 'N/A') as sku,
                    COALESCE(p.unit, 'Bộ') as unit,
@@ -531,12 +539,16 @@ router.post('/', async (req, res) => {
                 const qty = parseFloat(item.quantity) || 1;
                 const price = parseFloat(item.price) || 0;
                 const itemTotal = qty * price;
-                itemValues.push(`($${pIdx}, $${pIdx+1}, $${pIdx+2}, $${pIdx+3}, $${pIdx+4})`);
-                itemParams.push(orderId, item.product_id, qty, price, itemTotal);
-                pIdx += 5;
+                const serial = (item.serial_number || '').trim();
+                const note = (item.note || '').trim();
+                const sku = item.sku || null;
+                const prodName = item.product_name || null;
+                itemValues.push(`($${pIdx}, $${pIdx+1}, $${pIdx+2}, $${pIdx+3}, $${pIdx+4}, $${pIdx+5}, $${pIdx+6}, $${pIdx+7}, $${pIdx+8})`);
+                itemParams.push(orderId, item.product_id, qty, price, itemTotal, serial, note, sku, prodName);
+                pIdx += 9;
             }
             await client.query(
-                `INSERT INTO order_items (order_id, product_id, quantity, price, total) VALUES ${itemValues.join(', ')}`,
+                `INSERT INTO order_items (order_id, product_id, quantity, price, total, serial_number, note, sku, product_name) VALUES ${itemValues.join(', ')}`,
                 itemParams
             );
 
@@ -755,8 +767,8 @@ router.put('/:id', async (req, res) => {
                 newCogs += qty * impPrice;
 
                 await client.query(
-                    "INSERT INTO order_items (order_id, product_id, quantity, price, total, serial_number) VALUES ($1, $2, $3, $4, $5, $6)", 
-                    [orderIdInt, i.product_id, qty, price, itemTotal, i.serial_number || '']
+                    "INSERT INTO order_items (order_id, product_id, quantity, price, total, serial_number, note, sku, product_name) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)", 
+                    [orderIdInt, i.product_id, qty, price, itemTotal, i.serial_number || '', (i.note || '').trim(), i.sku || null, i.product_name || null]
                 );
 
                 // Trừ kho thực tế nếu trạng thái đơn không phải CANCELLED hoặc RETURNED
@@ -2239,7 +2251,8 @@ router.get('/public-quote/:idOrToken', async (req, res) => {
                    oi.price, 
                    COALESCE(oi.quantity, 1) as quantity, 
                    oi.product_id, 
-                   oi.serial_number 
+                   oi.serial_number,
+                   oi.note 
             FROM order_items oi 
             LEFT JOIN products p ON oi.product_id = p.id 
             WHERE oi.order_id = $1

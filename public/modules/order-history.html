@@ -1820,7 +1820,7 @@ window.modOrders = {
         if (term) {
             filtered = filtered.filter(o => {
                 if (window.smartSearchMatch) {
-                    const itemTexts = (o.items || []).map(i => `${i.product_name || ''} ${i.sku || ''}`);
+                    const itemTexts = (o.items || []).map(i => `${i.product_name || ''} ${i.sku || ''} ${i.note || ''}`);
                     return window.smartSearchMatch([
                         o.order_code,
                         o.customer_name,
@@ -1839,7 +1839,8 @@ window.modOrders = {
                 const notes = String(o.notes || '').toLowerCase();
                 const itemsMatch = (o.items || []).some(i => 
                     String(i.product_name || '').toLowerCase().includes(term) || 
-                    String(i.sku || '').toLowerCase().includes(term)
+                    String(i.sku || '').toLowerCase().includes(term) ||
+                    String(i.note || '').toLowerCase().includes(term)
                 );
                 return code.includes(term) || name.includes(term) || phone.includes(term) || sp.includes(term) || notes.includes(term) || itemsMatch;
             });
@@ -2704,7 +2705,8 @@ window.modOrders = {
                 vat_rate: p.vat_rate !== undefined && p.vat_rate !== null ? parseFloat(p.vat_rate) : 8,
                 accounting_code: p.accounting_code || '',
                 accounting_name: p.accounting_name || '',
-                serial_number: ''
+                serial_number: '',
+                note: ''
             });
         }
 
@@ -2741,11 +2743,25 @@ window.modOrders = {
                 const priceNum = parseFloat(i.price) || 0;
                 const qtyNum = parseFloat(i.quantity) || 1;
                 const itemTot = qtyNum * priceNum;
+                const safeNote = (i.note || '').replace(/"/g, '&quot;');
                 return `
                 <tr class="border-b border-slate-100 hover:bg-slate-50/60 transition" id="row-item-${i.id}">
                     <td class="p-2.5 font-bold text-slate-800 leading-tight">
-                        ${i.product_name || 'Sản phẩm #' + (i.product_id || '')} <br>
-                        <span class="text-[9px] text-slate-400 font-mono">SKU: ${i.sku || 'N/A'}</span>
+                        <div class="text-xs text-slate-900">${i.product_name || 'Sản phẩm #' + (i.product_id || '')}</div>
+                        <div class="flex items-center gap-2 mt-0.5">
+                            <span class="text-[9px] text-slate-400 font-mono">SKU: ${i.sku || 'N/A'}</span>
+                        </div>
+                        <div class="mt-1.5 flex items-center gap-1.5">
+                            <span class="text-amber-500 text-[10px] shrink-0" title="Thêm ghi chú cho sản phẩm này">
+                                <i class="fas fa-edit"></i>
+                            </span>
+                            <input type="text" 
+                                   id="note-input-${i.id}" 
+                                   value="${safeNote}" 
+                                   oninput="window.modOrders.syncItemNote('${i.id}', this.value)" 
+                                   placeholder="Thêm ghi chú cho sản phẩm này (VD: phụ kiện kèm, bảo hành riêng, lưu ý kho...)..." 
+                                   class="w-full text-[11px] font-normal text-slate-700 bg-slate-50 hover:bg-white focus:bg-white border border-slate-200 focus:border-amber-400 rounded-md px-2 py-0.5 outline-none transition placeholder:text-slate-400 placeholder:italic shadow-2xs">
+                        </div>
                     </td>
                     <td class="p-2.5 text-center">
                         <input type="number" min="1" id="qty-input-${i.id}" value="${qtyNum}" oninput="window.modOrders.syncItemQty('${i.id}', this.value)" class="w-16 border border-slate-200 rounded-lg px-2 py-1 text-xs text-center font-black outline-none focus:border-blue-500 bg-white shadow-2xs">
@@ -2774,6 +2790,7 @@ window.modOrders = {
                 const priceNum = parseFloat(i.price) || 0;
                 const qtyNum = parseFloat(i.quantity) || 1;
                 const itemTot = qtyNum * priceNum;
+                const safeNote = (i.note || '').replace(/"/g, '&quot;');
                 return `
                 <div class="bg-slate-50 border border-slate-200 rounded-xl p-2.5 space-y-2 relative" id="m-card-item-${i.id}">
                     <div class="flex justify-between items-start gap-1">
@@ -2784,6 +2801,17 @@ window.modOrders = {
                         <button type="button" onclick="window.modOrders.removeItemFromOrder('${i.id}')" class="w-6 h-6 rounded-md bg-rose-50 text-rose-500 hover:bg-rose-500 hover:text-white transition flex items-center justify-center shrink-0 cursor-pointer" title="Xóa">
                             <i class="fas fa-times text-xs"></i>
                         </button>
+                    </div>
+
+                    <!-- Ghi chú cho từng sản phẩm trên mobile -->
+                    <div class="flex items-center gap-1.5 bg-white border border-slate-200 rounded-lg px-2 py-1 shadow-2xs">
+                        <i class="fas fa-edit text-[10px] text-amber-500 shrink-0"></i>
+                        <input type="text" 
+                               id="m-note-input-${i.id}" 
+                               value="${safeNote}" 
+                               oninput="window.modOrders.syncItemNote('${i.id}', this.value)" 
+                               placeholder="Ghi chú cho sản phẩm (phụ kiện, dặn dò kho...)" 
+                               class="w-full text-[11px] font-normal text-slate-700 bg-transparent outline-none placeholder:text-slate-400 placeholder:italic">
                     </div>
 
                     <div class="flex items-center justify-between gap-2 pt-1 border-t border-slate-200/60">
@@ -2828,11 +2856,13 @@ window.modOrders = {
             const qEl = document.getElementById('qty-input-' + i.id) || document.getElementById('m-qty-input-' + i.id);
             const pEl = document.getElementById('price-input-' + i.id) || document.getElementById('m-price-input-' + i.id);
             const sEl = document.getElementById('serial-input-' + i.id) || document.getElementById('m-serial-input-' + i.id);
+            const nEl = document.getElementById('note-input-' + i.id) || document.getElementById('m-note-input-' + i.id);
             return {
                 ...i,
                 quantity: qEl ? (parseFloat(qEl.value) || 0) : i.quantity,
                 price: pEl ? parseMoney(pEl.value) : i.price,
-                serial_number: sEl ? sEl.value : (i.serial_number || '')
+                serial_number: sEl ? sEl.value : (i.serial_number || ''),
+                note: nEl ? nEl.value.trim() : (i.note || '')
             };
         });
 
@@ -2872,6 +2902,15 @@ window.modOrders = {
         const mSEl = document.getElementById('m-serial-input-' + itemId);
         if (sEl && sEl.value !== val) sEl.value = val;
         if (mSEl && mSEl.value !== val) mSEl.value = val;
+    },
+
+    syncItemNote: (itemId, val) => {
+        const nEl = document.getElementById('note-input-' + itemId);
+        const mNEl = document.getElementById('m-note-input-' + itemId);
+        if (nEl && nEl.value !== val) nEl.value = val;
+        if (mNEl && mNEl.value !== val) mNEl.value = val;
+        const itm = (window.modOrders.currentItems || []).find(x => String(x.id) === String(itemId));
+        if (itm) itm.note = val;
     },
 
     parseMoney: (val) => {
@@ -3086,13 +3125,17 @@ window.modOrders = {
             const qEl = document.getElementById('qty-input-' + i.id) || document.getElementById('m-qty-input-' + i.id);
             const pEl = document.getElementById('price-input-' + i.id) || document.getElementById('m-price-input-' + i.id);
             const sEl = document.getElementById('serial-input-' + i.id) || document.getElementById('m-serial-input-' + i.id);
+            const nEl = document.getElementById('note-input-' + i.id) || document.getElementById('m-note-input-' + i.id);
             return {
                 id: i.id,
                 product_id: i.product_id,
+                product_name: i.product_name,
+                sku: i.sku,
                 import_price: i.import_price || 0,
                 quantity: qEl ? (parseFloat(qEl.value) || 0) : i.quantity,
                 price: pEl ? parseMoney(pEl.value) : i.price,
-                serial_number: sEl ? sEl.value : (i.serial_number || '')
+                serial_number: sEl ? sEl.value.trim() : (i.serial_number || ''),
+                note: nEl ? nEl.value.trim() : (i.note || '')
             };
         });
 
@@ -3738,11 +3781,14 @@ window.modOrders = {
 
             const unitStr = getCleanUnit(i.unit, i.product_name);
             const serialText = (i.serial_number && i.serial_number.trim()) ? `<br><small style="color:#64748b; font-family:monospace; font-size:11px;">Mã Serial: ${i.serial_number.trim()}</small>` : '';
+            const nEl = document.getElementById('note-input-' + i.id) || document.getElementById('m-note-input-' + i.id);
+            const noteVal = (nEl && nEl.value.trim() !== '') ? nEl.value.trim() : (i.note ? String(i.note).trim() : '');
+            const noteText = noteVal ? `<br><small style="color:#d97706; font-style:italic; font-size:11px;">Ghi chú: ${noteVal}</small>` : '';
             const vatBadgeText = vatRate > 0 ? `${vatRate}%` : '0%';
 
             return `<tr>
                 <td style="text-align:center; padding:8px 6px;">${idx+1}</td>
-                <td style="padding:8px 8px;"><strong>${i.product_name || 'Sản phẩm'}</strong><br><small style="color:#64748b;">SKU: ${i.sku || 'N/A'}</small>${serialText}</td>
+                <td style="padding:8px 8px;"><strong>${i.product_name || 'Sản phẩm'}</strong><br><small style="color:#64748b;">SKU: ${i.sku || 'N/A'}</small>${serialText}${noteText}</td>
                 <td style="text-align:center; padding:8px 6px;">${unitStr}</td>
                 <td style="text-align:center; font-weight:bold; font-size:14px; padding:8px 6px;">${q}</td>
                 <td style="text-align:right; padding:8px 8px;">${fmt(netUnitPrice)} đ</td>
@@ -4169,13 +4215,17 @@ window.modOrders = {
             const sEl = document.getElementById('serial-input-' + i.id) || document.getElementById('m-serial-input-' + i.id);
             const serial = (sEl && sEl.value.trim() !== '') ? sEl.value : (i.serial_number || '');
             
+            const nEl = document.getElementById('note-input-' + i.id) || document.getElementById('m-note-input-' + i.id);
+            const noteVal = (nEl && nEl.value.trim() !== '') ? nEl.value.trim() : (i.note ? String(i.note).trim() : '');
+            const notePrintHtml = noteVal ? ('<br><small style="color:#d97706; font-style:italic;">Ghi chú: ' + noteVal + '</small>') : '';
+
             return '<tr>' +
                    '<td style="padding: 8px; border-bottom: 1px solid #ccc; text-align: center;">' + (index + 1) + '</td>' +
-                   '<td style="padding: 8px; border-bottom: 1px solid #ccc;"><strong style="font-size: 13px;">' + i.product_name + '</strong><br><small style="color:#555">SKU: ' + (i.sku || '') + '</small></td>' +
+                   '<td style="padding: 8px; border-bottom: 1px solid #ccc;"><strong style="font-size: 13px;">' + i.product_name + '</strong><br><small style="color:#555">SKU: ' + (i.sku || '') + '</small>' + notePrintHtml + '</td>' +
                    (showSerial ? '<td style="padding: 8px; border-bottom: 1px solid #ccc; text-align: center; font-size: 12px; text-transform: uppercase;">' + serial + '</td>' : '') +
                    '<td style="padding: 8px; border-bottom: 1px solid #ccc; text-align: center; font-size: 14px; font-weight: bold;">' + qty + '</td>' +
                    (showUnit ? '<td style="padding: 8px; border-bottom: 1px solid #ccc; text-align: center;">' + (i.unit && isNaN(i.unit) ? i.unit : (i.product_name && /tấm|pin/i.test(i.product_name) ? 'Tấm' : 'Bộ')) + '</td>' : '') +
-                   (showNoteCol ? '<td style="padding: 8px; border-bottom: 1px solid #ccc; font-size: 11px; color: #555;">Mới 100%</td>' : '') +
+                   (showNoteCol ? '<td style="padding: 8px; border-bottom: 1px solid #ccc; font-size: 11px; color: #555;">' + (noteVal || 'Mới 100%') + '</td>' : '') +
                    '</tr>';
         }).join('');
 

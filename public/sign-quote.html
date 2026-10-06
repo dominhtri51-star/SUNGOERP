@@ -353,6 +353,7 @@
 
                 const unitStr = getCleanUnit(i.unit, i.product_name);
                 const serialText = (i.serial_number && i.serial_number.trim()) ? `<div class="text-[10px] text-slate-400 font-mono mt-0.5">Serial: ${i.serial_number.trim()}</div>` : '';
+                const noteText = (i.note && i.note.trim()) ? `<div class="text-[11px] text-amber-600 font-medium italic mt-0.5"><i class="fas fa-info-circle text-[9px] mr-1"></i>Ghi chú: ${i.note.trim()}</div>` : '';
                 const vatBadgeText = vatRate > 0 ? `${vatRate}%` : '0%';
 
                 return `
@@ -362,6 +363,7 @@
                         <strong class="text-slate-900 font-bold">${i.product_name || 'Sản phẩm'}</strong>
                         <div class="text-[11px] text-slate-400 font-mono">SKU: ${i.sku || 'N/A'}</div>
                         ${serialText}
+                        ${noteText}
                     </td>
                     <td class="text-center py-2.5 px-2 text-slate-600">${unitStr}</td>
                     <td class="text-center py-2.5 px-2 font-black text-slate-900">${q}</td>
