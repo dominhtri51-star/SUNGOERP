@@ -719,12 +719,37 @@ router.post('/:period/approve', async (req, res) => {
 // QUỸ THƯỞNG CUỐI NĂM & THƯỞNG TẾT (YEAR-END RETENTION & PROFIT SHARING)
 // ====================================================================
 
-// 1. Lấy báo cáo Quỹ Thưởng Tết Cuối Năm
+// 1. Lấy báo cáo Quỹ Thưởng Tết & Quyết Toán Nghỉ Phép Năm (12 Ngày)
 router.get('/year-end/:year', async (req, res) => {
     try {
         const year = parseInt(req.params.year, 10) || new Date().getFullYear();
         const startDate = `${year}-01-01 00:00:00`;
         const endDate = `${year}-12-31 23:59:59`;
+
+        // Đảm bảo bảng year_end_settlements tồn tại
+        await pool.query(`
+            CREATE TABLE IF NOT EXISTS year_end_settlements (
+                id SERIAL PRIMARY KEY,
+                year INT NOT NULL,
+                employee_id INT NOT NULL,
+                base_salary NUMERIC DEFAULT 0,
+                months_worked NUMERIC DEFAULT 12,
+                annual_leave_entitlement NUMERIC DEFAULT 12,
+                annual_leave_taken NUMERIC DEFAULT 0,
+                annual_leave_remaining NUMERIC DEFAULT 12,
+                annual_leave_payout NUMERIC DEFAULT 0,
+                tet_bonus_amount NUMERIC DEFAULT 0,
+                retained_commission_pool NUMERIC DEFAULT 0,
+                profit_sharing_tier2 NUMERIC DEFAULT 0,
+                grand_total_tet_payout NUMERIC DEFAULT 0,
+                payment_status VARCHAR(20) DEFAULT 'UNPAID',
+                is_manually_edited BOOLEAN DEFAULT FALSE,
+                notes TEXT,
+                created_at TIMESTAMP DEFAULT NOW(),
+                updated_at TIMESTAMP DEFAULT NOW(),
+                CONSTRAINT uq_year_end_settlements UNIQUE (year, employee_id)
+            );
+        `);
 
         // Lấy hoặc khởi tạo chính sách năm
         let polRes = await pool.query("SELECT * FROM year_end_bonus_policies WHERE year = $1", [year]);
@@ -751,8 +776,8 @@ router.get('/year-end/:year', async (req, res) => {
               AND COALESCE(dispatched_at, created_at) <= $2
         `, [startDate, endDate]);
 
-        const actualRevenue = parseFloat(compActualRes.rows[0]?.actual_revenue) || 0;
-        const actualGrossProfit = parseFloat(compActualRes.rows[0]?.actual_gross_profit) || 0;
+        const actualRevenue = Math.max(0, parseFloat(compActualRes.rows[0]?.actual_revenue) || 0);
+        const actualGrossProfit = Math.max(0, parseFloat(compActualRes.rows[0]?.actual_gross_profit) || 0);
 
         const excessGp = Math.max(0, actualGrossProfit - targetGp);
         const profitSharingPool = Math.round(excessGp * (sharingPct / 100));
@@ -764,11 +789,14 @@ router.get('/year-end/:year', async (req, res) => {
                 e.emp_code,
                 e.full_name,
                 e.position,
+                e.base_salary,
+                e.start_date,
                 d.dept_name,
                 COALESCE(e.commission_retention_rate, 30) AS retention_rate,
                 COALESCE(SUM(pi.total_commission), 0) AS total_commission_earned,
                 COALESCE(SUM(pi.commission_paid), 0) AS total_commission_paid,
                 COALESCE(SUM(pi.commission_retained), 0) AS total_retained_pool,
+                COALESCE(SUM(pi.paid_leave_days), 0) AS leave_days_taken_payroll,
                 COALESCE((
                     SELECT SUM(sc.gross_profit)
                     FROM sales_commissions sc
@@ -781,15 +809,30 @@ router.get('/year-end/:year', async (req, res) => {
             LEFT JOIN payroll_items pi ON e.id = pi.employee_id
             LEFT JOIN payrolls p ON pi.payroll_id = p.id AND p.period_key LIKE $3
             WHERE e.status = 'ACTIVE'
-            GROUP BY e.id, e.emp_code, e.full_name, e.position, d.dept_name, e.commission_retention_rate
+            GROUP BY e.id, e.emp_code, e.full_name, e.position, e.base_salary, e.start_date, d.dept_name, e.commission_retention_rate
             ORDER BY total_retained_pool DESC, e.id ASC
         `, [startDate, endDate, `${year}-%`]);
 
         const totalEmpGp = empRes.rows.reduce((sum, r) => sum + (parseFloat(r.employee_gross_profit) || 0), 0);
+
+        // Lấy danh sách đã lưu trong bảng year_end_settlements
+        const savedRes = await pool.query("SELECT * FROM year_end_settlements WHERE year = $1", [year]);
+        const savedMap = {};
+        for (const s of savedRes.rows) {
+            savedMap[s.employee_id] = s;
+        }
+
+        let totalTetBonusPool = 0;
+        let totalAnnualLeavePayoutPool = 0;
         let totalRetainedAll = 0;
+        let totalProfitSharingAll = 0;
         let totalGrandBonusAll = 0;
 
-        const employees = empRes.rows.map(r => {
+        const settlements = [];
+
+        for (const r of empRes.rows) {
+            const empId = r.employee_id;
+            const baseSal = parseFloat(r.base_salary) || 0;
             const empGp = parseFloat(r.employee_gross_profit) || 0;
             const earned = parseFloat(r.total_commission_earned) || 0;
             const paid = parseFloat(r.total_commission_paid) || 0;
@@ -800,25 +843,120 @@ router.get('/year-end/:year', async (req, res) => {
                 targetBonusTier2 = Math.round(profitSharingPool * (empGp / totalEmpGp));
             }
 
-            const grandBonus = retainedTier1 + targetBonusTier2;
-            totalRetainedAll += retainedTier1;
-            totalGrandBonusAll += grandBonus;
+            // Tính số tháng làm việc trong năm
+            let monthsWorked = 12;
+            if (r.start_date) {
+                const sDate = new Date(r.start_date);
+                if (sDate.getFullYear() === year) {
+                    monthsWorked = Math.max(1, 12 - sDate.getMonth());
+                } else if (sDate.getFullYear() > year) {
+                    monthsWorked = 0;
+                }
+            }
 
-            return {
-                employee_id: r.employee_id,
+            const existing = savedMap[empId];
+            let entitlement = 12; // Tiêu chuẩn 12 ngày phép có lương / năm
+            let leaveTaken = parseFloat(r.leave_days_taken_payroll) || 0;
+            let leaveRemaining = Math.max(0, entitlement - leaveTaken);
+            let leavePayout = Math.round(leaveRemaining * (baseSal / 26));
+            let tetBonus = Math.round(baseSal * (monthsWorked / 12));
+            let isEdited = false;
+            let notes = '';
+            let paymentStatus = policy.status === 'PAID' ? 'PAID' : 'UNPAID';
+            let settlementId = existing ? existing.id : null;
+
+            if (existing && existing.is_manually_edited) {
+                isEdited = true;
+                entitlement = parseFloat(existing.annual_leave_entitlement) || 12;
+                leaveTaken = parseFloat(existing.annual_leave_taken) || 0;
+                leaveRemaining = Math.max(0, entitlement - leaveTaken);
+                leavePayout = Math.round(leaveRemaining * (baseSal / 26));
+                tetBonus = parseFloat(existing.tet_bonus_amount) || 0;
+                notes = existing.notes || '';
+                paymentStatus = existing.payment_status || paymentStatus;
+            }
+
+            const grandTetPayout = tetBonus + leavePayout + retainedTier1 + targetBonusTier2;
+
+            // Đồng bộ / Lưu lại vào year_end_settlements
+            if (!existing) {
+                const insRes = await pool.query(`
+                    INSERT INTO year_end_settlements (
+                        year, employee_id, base_salary, months_worked,
+                        annual_leave_entitlement, annual_leave_taken, annual_leave_remaining, annual_leave_payout,
+                        tet_bonus_amount, retained_commission_pool, profit_sharing_tier2, grand_total_tet_payout,
+                        payment_status, is_manually_edited, notes
+                    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+                    ON CONFLICT (year, employee_id) DO UPDATE SET
+                        base_salary = EXCLUDED.base_salary,
+                        retained_commission_pool = EXCLUDED.retained_commission_pool,
+                        profit_sharing_tier2 = EXCLUDED.profit_sharing_tier2,
+                        grand_total_tet_payout = EXCLUDED.grand_total_tet_payout,
+                        updated_at = NOW()
+                    RETURNING id
+                `, [
+                    year, empId, baseSal, monthsWorked,
+                    entitlement, leaveTaken, leaveRemaining, leavePayout,
+                    tetBonus, retainedTier1, targetBonusTier2, grandTetPayout,
+                    paymentStatus, false, notes
+                ]);
+                settlementId = insRes.rows[0]?.id;
+            } else if (!isEdited) {
+                await pool.query(`
+                    UPDATE year_end_settlements SET
+                        base_salary = $1,
+                        months_worked = $2,
+                        annual_leave_entitlement = $3,
+                        annual_leave_taken = $4,
+                        annual_leave_remaining = $5,
+                        annual_leave_payout = $6,
+                        tet_bonus_amount = $7,
+                        retained_commission_pool = $8,
+                        profit_sharing_tier2 = $9,
+                        grand_total_tet_payout = $10,
+                        payment_status = $11,
+                        updated_at = NOW()
+                    WHERE id = $12
+                `, [
+                    baseSal, monthsWorked, entitlement, leaveTaken, leaveRemaining, leavePayout,
+                    tetBonus, retainedTier1, targetBonusTier2, grandTetPayout, paymentStatus, settlementId
+                ]);
+            }
+
+            totalTetBonusPool += tetBonus;
+            totalAnnualLeavePayoutPool += leavePayout;
+            totalRetainedAll += retainedTier1;
+            totalProfitSharingAll += targetBonusTier2;
+            totalGrandBonusAll += grandTetPayout;
+
+            settlements.push({
+                id: settlementId,
+                employee_id: empId,
                 emp_code: r.emp_code,
                 full_name: r.full_name,
                 position: r.position,
                 dept_name: r.dept_name,
+                base_salary: baseSal,
+                start_date: r.start_date,
+                months_worked: monthsWorked,
+                annual_leave_entitlement: entitlement,
+                annual_leave_taken: leaveTaken,
+                annual_leave_remaining: leaveRemaining,
+                annual_leave_payout: leavePayout,
+                tet_bonus_amount: tetBonus,
                 retention_rate: parseFloat(r.retention_rate),
                 employee_gross_profit: empGp,
                 total_commission_earned: earned,
                 total_commission_paid: paid,
                 retained_pool_tier1: retainedTier1,
                 target_bonus_tier2: targetBonusTier2,
-                grand_year_end_bonus: grandBonus
-            };
-        });
+                grand_total_tet_payout: grandTetPayout,
+                grand_year_end_bonus: grandTetPayout, // tương thích giao diện cũ
+                payment_status: paymentStatus,
+                is_manually_edited: isEdited,
+                notes: notes
+            });
+        }
 
         res.json({
             success: true,
@@ -831,19 +969,99 @@ router.get('/year-end/:year', async (req, res) => {
                 is_target_achieved: actualGrossProfit >= targetGp && targetGp > 0,
                 excess_gross_profit: excessGp,
                 profit_sharing_percent: sharingPct,
-                profit_sharing_pool: profitSharingPool,
+                total_tet_bonus_pool: totalTetBonusPool,
+                total_annual_leave_payout_pool: totalAnnualLeavePayoutPool,
                 total_retained_pool: totalRetainedAll,
+                profit_sharing_pool: profitSharingPool,
                 grand_total_bonus_pool: totalGrandBonusAll
             },
-            employees
+            employees: settlements,
+            settlements
         });
     } catch (err) {
-        console.error('Lỗi lấy báo cáo thưởng cuối năm:', err.message);
+        console.error('Lỗi lấy báo cáo thưởng Tết & phép năm:', err.message);
         res.status(500).json({ success: false, error: err.message });
     }
 });
 
-// 2. Cập nhật Chỉ Tiêu Lợi Nhuận Gộp Năm & % Thưởng Vượt Target (Dành cho Giám Đốc)
+// 2. Chỉnh sửa Thưởng Tết & Quyết toán Phép Năm của từng nhân viên
+router.put('/year-end/:year/settlement/:id', async (req, res) => {
+    try {
+        const year = parseInt(req.params.year, 10);
+        const id = parseInt(req.params.id, 10);
+        const {
+            tet_bonus_amount,
+            annual_leave_entitlement,
+            annual_leave_taken,
+            notes
+        } = req.body;
+
+        const curRes = await pool.query("SELECT * FROM year_end_settlements WHERE id = $1 AND year = $2", [id, year]);
+        if (curRes.rows.length === 0) {
+            return res.status(404).json({ success: false, error: "Không tìm thấy hồ sơ thưởng năm này!" });
+        }
+        const cur = curRes.rows[0];
+        const baseSal = parseFloat(cur.base_salary) || 0;
+
+        const entitlement = parseFloat(annual_leave_entitlement) !== undefined && parseFloat(annual_leave_entitlement) >= 0
+            ? parseFloat(annual_leave_entitlement)
+            : 12;
+        const taken = parseFloat(annual_leave_taken) || 0;
+        const remaining = Math.max(0, entitlement - taken);
+        const leavePayout = Math.round(remaining * (baseSal / 26));
+        const tetBonus = parseFloat(tet_bonus_amount) >= 0 ? parseFloat(tet_bonus_amount) : (parseFloat(cur.tet_bonus_amount) || 0);
+
+        const retained = parseFloat(cur.retained_commission_pool) || 0;
+        const tier2 = parseFloat(cur.profit_sharing_tier2) || 0;
+        const grandTotal = tetBonus + leavePayout + retained + tier2;
+
+        const updateRes = await pool.query(`
+            UPDATE year_end_settlements SET
+                annual_leave_entitlement = $1,
+                annual_leave_taken = $2,
+                annual_leave_remaining = $3,
+                annual_leave_payout = $4,
+                tet_bonus_amount = $5,
+                grand_total_tet_payout = $6,
+                is_manually_edited = TRUE,
+                notes = $7,
+                updated_at = NOW()
+            WHERE id = $8
+            RETURNING *
+        `, [entitlement, taken, remaining, leavePayout, tetBonus, grandTotal, notes || '', id]);
+
+        res.json({
+            success: true,
+            message: "✅ Đã lưu chỉnh sửa Thưởng Tết & Quyết toán Phép Năm!",
+            data: updateRes.rows[0]
+        });
+    } catch (err) {
+        console.error("Lỗi cập nhật settlement:", err.message);
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+
+// 2b. Khôi phục chuẩn tính toán tự động
+router.post('/year-end/:year/settlement/:id/reset', async (req, res) => {
+    try {
+        const year = parseInt(req.params.year, 10);
+        const id = parseInt(req.params.id, 10);
+
+        await pool.query(`
+            UPDATE year_end_settlements SET
+                is_manually_edited = FALSE,
+                notes = NULL,
+                updated_at = NOW()
+            WHERE id = $1 AND year = $2
+        `, [id, year]);
+
+        res.json({ success: true, message: "✅ Đã khôi phục tính toán tự động theo thâm niên và chấm công!" });
+    } catch (err) {
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+
+// 3. Cập nhật Chỉ Tiêu Lợi Nhuận Gộp Năm & % Thưởng Vượt Target (Dành cho Giám Đốc)
 router.put('/year-end/:year/target', async (req, res) => {
     try {
         const year = parseInt(req.params.year, 10);
@@ -871,7 +1089,7 @@ router.put('/year-end/:year/target', async (req, res) => {
     }
 });
 
-// 3. Duyệt Chi Quỹ Thưởng Tết Năm (Hạch toán Sổ Quỹ & Chi phí Doanh nghiệp)
+// 4. Duyệt Chi Quỹ Thưởng Tết & Quyết Toán Phép Năm (Hạch toán Sổ Quỹ & Chi phí Doanh nghiệp)
 router.post('/year-end/:year/payout', async (req, res) => {
     const client = await pool.connect();
     try {
@@ -884,31 +1102,26 @@ router.post('/year-end/:year/payout', async (req, res) => {
         const pol = polRes.rows[0];
 
         if (pol.status === 'PAID') {
-            return res.json({ success: true, message: `Quỹ thưởng Tết năm ${year} đã được duyệt chi từ trước!` });
+            return res.json({ success: true, message: `Quỹ thưởng Tết & phép năm ${year} đã được duyệt chi từ trước!` });
         }
 
-        // Lấy tổng số tiền thưởng năm từ các kỳ lương
-        const retainedRes = await client.query(`
-            SELECT COALESCE(SUM(pi.commission_retained), 0) AS total_retained
-            FROM payroll_items pi
-            JOIN payrolls p ON pi.payroll_id = p.id
-            WHERE p.period_key LIKE $1
-        `, [`${year}-%`]);
-        const totalRetained = parseFloat(retainedRes.rows[0]?.total_retained) || 0;
-
-        // Tính thưởng vượt target
-        const compActualRes = await client.query(`
-            SELECT COALESCE(SUM(COALESCE(NULLIF(regexp_replace(gross_profit::text, '[^0-9.-]', '', 'g'), '')::numeric, 0)), 0) AS actual_gp
-            FROM orders
-            WHERE status IN ('SHIPPED', 'COMPLETED')
-              AND EXTRACT(YEAR FROM COALESCE(dispatched_at, created_at)) = $1
+        // Lấy tổng số tiền chi trả thực tế từ year_end_settlements
+        const sumRes = await client.query(`
+            SELECT 
+                COALESCE(SUM(grand_total_tet_payout), 0) AS grand_payout,
+                COALESCE(SUM(tet_bonus_amount), 0) AS total_tet,
+                COALESCE(SUM(annual_leave_payout), 0) AS total_leave,
+                COALESCE(SUM(retained_commission_pool), 0) AS total_retained,
+                COALESCE(SUM(profit_sharing_tier2), 0) AS total_sharing
+            FROM year_end_settlements
+            WHERE year = $1
         `, [year]);
-        const actualGp = parseFloat(compActualRes.rows[0]?.actual_gp) || 0;
-        const targetGp = parseFloat(pol.target_gross_profit) || 0;
-        const excessGp = Math.max(0, actualGp - targetGp);
-        const profitSharingPool = Math.round(excessGp * (parseFloat(pol.profit_sharing_percent || 10) / 100));
 
-        const grandPayout = totalRetained + profitSharingPool;
+        const grandPayout = parseFloat(sumRes.rows[0]?.grand_payout) || 0;
+        const totalTet = parseFloat(sumRes.rows[0]?.total_tet) || 0;
+        const totalLeave = parseFloat(sumRes.rows[0]?.total_leave) || 0;
+        const totalRetained = parseFloat(sumRes.rows[0]?.total_retained) || 0;
+        const totalSharing = parseFloat(sumRes.rows[0]?.total_sharing) || 0;
 
         await client.query(`
             UPDATE year_end_bonus_policies SET
@@ -917,29 +1130,37 @@ router.post('/year-end/:year/payout', async (req, res) => {
             WHERE year = $1
         `, [year]);
 
+        await client.query(`
+            UPDATE year_end_settlements SET
+                payment_status = 'PAID',
+                updated_at = NOW()
+            WHERE year = $1
+        `, [year]);
+
         const cashCode = 'PC-THUONG-TET-' + year;
         await client.query(`
             INSERT INTO cash_transactions (code, type, target_name, amount, notes, category, cost_type)
-            VALUES ($1, 'CHI', $2, $3, $4, 'Chi thưởng Tết theo Bảng Lương', 'PAYROLL')
+            VALUES ($1, 'CHI', $2, $3, $4, 'Chi thưởng Tết & Lương Phép Năm', 'PAYROLL')
         `, [
             cashCode, 'Toàn thể Cán bộ Nhân viên', grandPayout,
-            `Chi trả Quỹ Thưởng Tết & Thưởng Vượt Target năm ${year} (Cục 1 Tích lũy: ${totalRetained.toLocaleString('vi-VN')}đ + Cục 2 Thưởng Vượt: ${profitSharingPool.toLocaleString('vi-VN')}đ)`
+            `Chi trả Quỹ Thưởng Tết & Quyết toán Phép Năm ${year} (Thưởng Tết: ${totalTet.toLocaleString('vi-VN')}đ + Lương 12 ngày phép: ${totalLeave.toLocaleString('vi-VN')}đ + Quỹ 30% Hoa hồng: ${totalRetained.toLocaleString('vi-VN')}đ + Vượt Target: ${totalSharing.toLocaleString('vi-VN')}đ)`
         ]);
 
         await client.query(`
             INSERT INTO expenses (
                 expense_date, category, description, vendor_name, amount_before_tax, total_amount
             ) VALUES 
-            (CURRENT_DATE, 'LƯƠNG & NHÂN SỰ', $1, 'SUNGO ERP Bonus Hub', $2, $2)
+            (CURRENT_DATE, 'LƯƠNG & NHÂN SỰ', $1, 'SUNGO ERP Payroll Hub', $2, $2)
         `, [
-            `Chi phí Quỹ Thưởng Tết & Thưởng Vượt Target năm ${year}`, grandPayout
+            `Chi phí Quỹ Thưởng Tết & Quyết toán Lương Phép Năm ${year}`, grandPayout
         ]);
 
         await client.query('COMMIT');
         res.json({
             success: true,
-            message: `✅ Đã duyệt chi Quỹ Thưởng Tết năm ${year} thành công! Đã hạch toán ${grandPayout.toLocaleString('vi-VN')} đ vào Sổ Quỹ.`,
-            cashCode
+            message: `✅ Đã duyệt chi Quỹ Thưởng Tết & Phép Năm ${year} thành công! Đã hạch toán ${grandPayout.toLocaleString('vi-VN')} đ vào Sổ Quỹ.`,
+            cashCode,
+            grandPayout
         });
     } catch (err) {
         await client.query('ROLLBACK');

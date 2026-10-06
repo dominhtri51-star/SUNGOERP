@@ -8,15 +8,15 @@
                 </span>
                 <div>
                     <h2 class="text-base sm:text-xl font-black text-slate-900 flex items-center gap-2">
-                        BẢNG LƯƠNG & QUỸ THƯỞNG TẾT
-                        <span class="text-[9.5px] bg-emerald-100 text-emerald-800 font-black px-2 py-0.5 rounded-full border border-emerald-200 uppercase tracking-wide">Chi Phí Biến Đổi</span>
+                        BẢNG LƯƠNG & QUỸ THƯỞNG TẾT, PHÉP NĂM
+                        <span class="text-[9.5px] bg-emerald-100 text-emerald-800 font-black px-2 py-0.5 rounded-full border border-emerald-200 uppercase tracking-wide">Chi Phí Nhân Sự & Biến Đổi</span>
                     </h2>
-                    <p class="text-xs text-slate-500 font-medium mt-0.5">Cơ chế hoa hồng 70/30 tích lũy quỹ Tết, gắn chặt với Lợi Nhuận Gộp (LNG) và thưởng chia sẻ lợi nhuận vượt chỉ tiêu.</p>
+                    <p class="text-xs text-slate-500 font-medium mt-0.5">Bảng lương tháng thể hiện đầy đủ ngày công & ngày nghỉ phép có lương. Nhánh thưởng Tết & quyết toán 12 ngày phép năm (hưởng nguyên lương) chi trả dịp Tết Nguyên Đán.</p>
                 </div>
             </div>
         </div>
 
-        <!-- TAB NAVIGATION (HÀNG THÁNG vs THƯỞNG CUỐI NĂM) -->
+        <!-- TAB NAVIGATION (HÀNG THÁNG vs THƯỞNG TẾT & PHÉP NĂM) -->
         <div class="flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200">
             <button onclick="window.modPayroll.switchTab('monthly')" id="tab-btn-monthly" class="px-3 py-1.5 rounded-lg text-xs font-black transition-all flex items-center gap-1.5 bg-white text-emerald-700 shadow-xs cursor-pointer">
                 <i class="fas fa-calendar-check text-emerald-600"></i>
@@ -24,7 +24,7 @@
             </button>
             <button onclick="window.modPayroll.switchTab('yearend')" id="tab-btn-yearend" class="px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 text-slate-600 hover:text-slate-900 cursor-pointer">
                 <i class="fas fa-gifts text-amber-500"></i>
-                <span>Quỹ Thưởng Cuối Năm & Tết</span>
+                <span>Thưởng Tết & Lương Phép Năm (12 Ngày)</span>
             </button>
         </div>
     </div>
@@ -150,8 +150,9 @@
                             <th class="p-3 pl-4">Mã NV</th>
                             <th class="p-3">Họ Tên & Chức Vụ</th>
                             <th class="p-3 text-center">Ngày Công</th>
+                            <th class="p-3 text-center text-emerald-700 bg-emerald-50/50">Phép Có Lương</th>
                             <th class="p-3 text-right">Lương Cơ Bản</th>
-                            <th class="p-3 text-right">Lương Theo Công</th>
+                            <th class="p-3 text-right">Lương Theo Công & Phép</th>
                             <th class="p-3 text-right">Phụ Cấp</th>
                             <th class="p-3 text-right">Hoa Hồng (70% & 30% Tết)</th>
                             <th class="p-3 text-right">Thưởng / Phạt</th>
@@ -165,7 +166,7 @@
                     </thead>
                     <tbody id="payroll-tbody" class="divide-y divide-slate-100 text-xs">
                         <tr>
-                            <td colspan="14" class="p-8 text-center text-slate-400 font-bold">
+                            <td colspan="15" class="p-8 text-center text-slate-400 font-bold">
                                 <i class="fas fa-spinner fa-spin text-2xl mb-2"></i>
                                 <p>Đang nạp dữ liệu bảng lương...</p>
                             </td>
@@ -214,75 +215,84 @@
             </div>
         </div>
 
-        <!-- THẺ TỔNG HỢP 4 CHỈ SỐ QUỸ THƯỞNG TẾT (2 CỤC) -->
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 shrink-0">
-            <!-- Card 1: Cục 1 (30% Tích lũy) -->
-            <div class="bg-white rounded-2xl p-4 border border-amber-200 shadow-2xs flex items-start gap-3.5 bg-gradient-to-br from-amber-50/40 to-white">
-                <div class="w-11 h-11 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center text-xl font-black shrink-0 shadow-2xs">
+        <!-- THẺ TỔNG HỢP 5 CHỈ SỐ QUỸ THƯỞNG TẾT & QUYẾT TOÁN PHÉP NĂM -->
+        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5 sm:gap-3 shrink-0">
+            <!-- Card 1: Thưởng Tết (Lương Tháng 13) -->
+            <div class="bg-white rounded-2xl p-3 sm:p-4 border border-blue-200 shadow-2xs flex items-start gap-3 bg-gradient-to-br from-blue-50/40 to-white">
+                <div class="w-10 h-10 rounded-xl bg-blue-100 text-blue-700 flex items-center justify-center text-lg font-black shrink-0 shadow-2xs">
+                    <i class="fas fa-calendar-star"></i>
+                </div>
+                <div class="min-w-0 flex-1">
+                    <p class="text-[9.5px] font-black text-blue-700 uppercase tracking-wider">THƯỞNG TẾT (LƯƠNG T13)</p>
+                    <h3 class="text-sm sm:text-base font-black text-blue-800 truncate mt-0.5" id="yearend-stat-tet">0 đ</h3>
+                    <p class="text-[9.5px] text-slate-500 mt-0.5 font-medium leading-tight">Theo số tháng làm việc trong năm.</p>
+                </div>
+            </div>
+
+            <!-- Card 2: Lương Nghỉ Phép Năm (12 Ngày) -->
+            <div class="bg-white rounded-2xl p-3 sm:p-4 border border-emerald-200 shadow-2xs flex items-start gap-3 bg-gradient-to-br from-emerald-50/40 to-white">
+                <div class="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center text-lg font-black shrink-0 shadow-2xs">
+                    <i class="fas fa-umbrella-beach"></i>
+                </div>
+                <div class="min-w-0 flex-1">
+                    <p class="text-[9.5px] font-black text-emerald-700 uppercase tracking-wider">LƯƠNG PHÉP NĂM (12 NGÀY)</p>
+                    <h3 class="text-sm sm:text-base font-black text-emerald-700 truncate mt-0.5" id="yearend-stat-leave">0 đ</h3>
+                    <p class="text-[9.5px] text-slate-500 mt-0.5 font-medium leading-tight">Thanh toán ngày phép chưa nghỉ.</p>
+                </div>
+            </div>
+
+            <!-- Card 3: Cục 1 (30% Tích lũy) -->
+            <div class="bg-white rounded-2xl p-3 sm:p-4 border border-amber-200 shadow-2xs flex items-start gap-3 bg-gradient-to-br from-amber-50/40 to-white">
+                <div class="w-10 h-10 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center text-lg font-black shrink-0 shadow-2xs">
                     <i class="fas fa-piggy-bank"></i>
                 </div>
                 <div class="min-w-0 flex-1">
-                    <p class="text-[10px] font-black text-amber-700 uppercase tracking-wider">CỤC 1: QUỸ TÍCH LŨY 30%</p>
-                    <h3 class="text-base sm:text-xl font-black text-amber-600 truncate mt-0.5" id="yearend-stat-retained">0 đ</h3>
-                    <p class="text-[10px] text-slate-500 mt-1 font-medium leading-tight">Hoàn 100% cho NV dịp Tết (Pre-funded, DN an toàn thanh khoản 0đ phát sinh).</p>
+                    <p class="text-[9.5px] font-black text-amber-700 uppercase tracking-wider">CỤC 1: HOA HỒNG GIỮ LẠI (30%)</p>
+                    <h3 class="text-sm sm:text-base font-black text-amber-600 truncate mt-0.5" id="yearend-stat-retained">0 đ</h3>
+                    <p class="text-[9.5px] text-slate-500 mt-0.5 font-medium leading-tight">Hoàn trả 100% cho NV dịp Tết.</p>
                 </div>
             </div>
 
-            <!-- Card 2: Lợi Nhuận Gộp vs Chỉ Tiêu -->
-            <div class="bg-white rounded-2xl p-4 border border-blue-200 shadow-2xs flex items-start gap-3.5 bg-gradient-to-br from-blue-50/40 to-white">
-                <div class="w-11 h-11 rounded-xl bg-blue-100 text-blue-700 flex items-center justify-center text-xl font-black shrink-0 shadow-2xs">
-                    <i class="fas fa-chart-line"></i>
-                </div>
-                <div class="min-w-0 flex-1">
-                    <p class="text-[10px] font-black text-blue-700 uppercase tracking-wider">LNG YTD / MỤC TIÊU</p>
-                    <h3 class="text-base sm:text-lg font-black text-blue-800 truncate mt-0.5" id="yearend-stat-gp">0 đ / 0 đ</h3>
-                    <div class="w-full bg-slate-200 h-2 rounded-full overflow-hidden mt-1.5">
-                        <div id="yearend-gp-progress-bar" class="bg-blue-600 h-full rounded-full transition-all" style="width: 0%"></div>
-                    </div>
-                    <span class="text-[10px] text-blue-600 font-bold block mt-0.5" id="yearend-gp-progress-text">Đạt 0% chỉ tiêu</span>
-                </div>
-            </div>
-
-            <!-- Card 3: Cục 2 (Thưởng Vượt Target) -->
-            <div class="bg-white rounded-2xl p-4 border border-purple-200 shadow-2xs flex items-start gap-3.5 bg-gradient-to-br from-purple-50/40 to-white">
-                <div class="w-11 h-11 rounded-xl bg-purple-100 text-purple-700 flex items-center justify-center text-xl font-black shrink-0 shadow-2xs">
+            <!-- Card 4: Cục 2 (Thưởng Vượt Target) -->
+            <div class="bg-white rounded-2xl p-3 sm:p-4 border border-purple-200 shadow-2xs flex items-start gap-3 bg-gradient-to-br from-purple-50/40 to-white">
+                <div class="w-10 h-10 rounded-xl bg-purple-100 text-purple-700 flex items-center justify-center text-lg font-black shrink-0 shadow-2xs">
                     <i class="fas fa-trophy"></i>
                 </div>
                 <div class="min-w-0 flex-1">
-                    <p class="text-[10px] font-black text-purple-700 uppercase tracking-wider">CỤC 2: QUỸ VƯỢT TARGET</p>
-                    <h3 class="text-base sm:text-xl font-black text-purple-700 truncate mt-0.5" id="yearend-stat-sharing">0 đ</h3>
-                    <p class="text-[10px] text-purple-600 mt-1 font-bold leading-tight" id="yearend-stat-sharing-desc">Trích 10% khi LNG vượt chỉ tiêu.</p>
+                    <p class="text-[9.5px] font-black text-purple-700 uppercase tracking-wider">CỤC 2: VƯỢT TARGET LNG</p>
+                    <h3 class="text-sm sm:text-base font-black text-purple-700 truncate mt-0.5" id="yearend-stat-sharing">0 đ</h3>
+                    <p class="text-[9.5px] text-purple-600 mt-0.5 font-bold leading-tight" id="yearend-stat-sharing-desc">Trích 10% khi LNG vượt chỉ tiêu.</p>
                 </div>
             </div>
 
-            <!-- Card 4: Tổng Thưởng Tết Toàn Cty -->
-            <div class="bg-white rounded-2xl p-4 border border-emerald-200 shadow-2xs flex items-start gap-3.5 bg-gradient-to-br from-emerald-50/40 to-white">
-                <div class="w-11 h-11 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center text-xl font-black shrink-0 shadow-2xs">
+            <!-- Card 5: Tổng Quỹ Thưởng Tết & Phép Năm Toàn Cty -->
+            <div class="bg-white rounded-2xl p-3 sm:p-4 border border-emerald-300 shadow-md flex items-start gap-3 bg-gradient-to-br from-emerald-500 to-teal-700 text-white col-span-2 sm:col-span-1">
+                <div class="w-10 h-10 rounded-xl bg-white/20 text-white flex items-center justify-center text-lg font-black shrink-0 shadow-2xs">
                     <i class="fas fa-gifts"></i>
                 </div>
                 <div class="min-w-0 flex-1">
-                    <p class="text-[10px] font-black text-emerald-700 uppercase tracking-wider">TỔNG QUỸ THƯỞNG TẾT</p>
-                    <h3 class="text-base sm:text-xl font-black text-emerald-700 truncate mt-0.5" id="yearend-stat-total">0 đ</h3>
-                    <p class="text-[10px] text-emerald-800 font-bold mt-1 leading-tight">Cục 1 + Cục 2 trao tay nhân viên dịp Tết!</p>
+                    <p class="text-[9.5px] font-black text-emerald-100 uppercase tracking-wider">TỔNG CHI TRẢ DỊP TẾT</p>
+                    <h3 class="text-sm sm:text-lg font-black text-white truncate mt-0.5" id="yearend-stat-total">0 đ</h3>
+                    <p class="text-[9.5px] text-emerald-100 mt-0.5 font-bold leading-tight">Thưởng Tết + Phép + Hoa hồng!</p>
                 </div>
             </div>
         </div>
 
-        <!-- BANNER THÔNG BÁO & ĐỘNG LỰC TẾT -->
+        <!-- BANNER TIẾN ĐỘ LNG & THÔNG BÁO TẾT -->
         <div id="yearend-banner-info" class="p-3.5 rounded-2xl border text-xs font-bold flex items-center gap-3">
             <!-- Rendered by JS -->
         </div>
 
-        <!-- BẢNG BÁO CÁO THƯỞNG CUỐI NĂM TỪNG NHÂN SỰ -->
+        <!-- BẢNG BÁO CÁO THƯỞNG TẾT & QUYẾT TOÁN PHÉP NĂM TỪNG NHÂN SỰ -->
         <div class="bg-white rounded-2xl shadow-2xs border border-slate-200 flex-1 flex flex-col overflow-hidden">
             <div class="p-3 sm:p-4 border-b border-slate-100 bg-slate-50/60 flex items-center justify-between">
                 <div class="flex items-center gap-2">
-                    <span class="text-xs font-black uppercase tracking-wider text-slate-800">Bảng Phân Bổ Thưởng Tết & Cuối Năm</span>
+                    <span class="text-xs font-black uppercase tracking-wider text-slate-800">Bảng Quyết Toán Thưởng Tết & Nghỉ Phép Năm (12 Ngày)</span>
                     <span class="text-[10px] bg-emerald-100 text-emerald-800 font-black px-2 py-0.5 rounded border border-emerald-200">
-                        100% Chi Phí Biến Đổi Theo Lợi Nhuận
+                        12 Ngày Phép Hưởng Nguyên Lương & Thưởng Tết
                     </span>
                 </div>
-                <p class="text-[11px] text-slate-400 font-medium hidden sm:block">Chi trả trước Tết Nguyên Đán</p>
+                <p class="text-[11px] text-slate-400 font-medium hidden sm:block">Chi trả trọn gói trước Tết Nguyên Đán</p>
             </div>
 
             <!-- Desktop View -->
@@ -291,21 +301,25 @@
                     <thead class="bg-slate-100/80 text-slate-600 text-[10px] uppercase font-black tracking-wider border-b border-slate-200 sticky top-0 z-10">
                         <tr>
                             <th class="p-3 pl-4">Mã NV</th>
-                            <th class="p-3">Họ Tên & Phòng Ban</th>
-                            <th class="p-3 text-right text-blue-700">LNG Đem Về Cả Năm</th>
-                            <th class="p-3 text-right">Tổng Hoa Hồng (100%)</th>
-                            <th class="p-3 text-right text-slate-500">Đã Nhận (70%)</th>
-                            <th class="p-3 text-right text-amber-700 font-bold bg-amber-50/50">Cục 1: Quỹ Tích Lũy 30%</th>
-                            <th class="p-3 text-right text-purple-700 font-bold bg-purple-50/50">Cục 2: Thưởng Vượt Target</th>
-                            <th class="p-3 text-right text-emerald-700 font-black bg-emerald-50/70 text-sm">TỔNG THƯỞNG TẾT</th>
-                            <th class="p-3 text-center pr-4">Chi Tiết</th>
+                            <th class="p-3">Họ Tên & Chức Vụ</th>
+                            <th class="p-3 text-right">Lương Cơ Bản</th>
+                            <th class="p-3 text-center">Tháng Làm</th>
+                            <th class="p-3 text-right text-blue-700 font-bold bg-blue-50/50">Thưởng Tết (Lương T13)</th>
+                            <th class="p-3 text-center">Tiêu Chuẩn</th>
+                            <th class="p-3 text-center">Đã Nghỉ</th>
+                            <th class="p-3 text-center text-emerald-800 font-bold">Phép Tồn</th>
+                            <th class="p-3 text-right text-emerald-700 font-bold bg-emerald-50/40">Tiền Lương Phép Năm</th>
+                            <th class="p-3 text-right text-amber-700 font-medium">Quỹ 30% (Cục 1)</th>
+                            <th class="p-3 text-right text-purple-700 font-medium">Vượt Target (Cục 2)</th>
+                            <th class="p-3 text-right text-emerald-800 font-black bg-emerald-100/70 text-sm">TỔNG TIỀN TẾT THỰC LĨNH</th>
+                            <th class="p-3 text-center pr-4">Thao Tác</th>
                         </tr>
                     </thead>
                     <tbody id="yearend-tbody" class="divide-y divide-slate-100 text-xs">
                         <tr>
-                            <td colspan="9" class="p-8 text-center text-slate-400 font-bold">
+                            <td colspan="13" class="p-8 text-center text-slate-400 font-bold">
                                 <i class="fas fa-spinner fa-spin text-2xl mb-2"></i>
-                                <p>Đang tải dữ liệu quỹ thưởng cuối năm...</p>
+                                <p>Đang tải dữ liệu quỹ thưởng Tết & quyết toán phép năm...</p>
                             </td>
                         </tr>
                     </tbody>
@@ -474,13 +488,91 @@
         </div>
     </div>
 
-    <!-- MODAL 4: CHI TIẾT THƯỞNG TẾT TỪNG NHÂN SỰ -->
+    <!-- MODAL 4: CHỈNH SỬA THƯỞNG TẾT & QUYẾT TOÁN PHÉP NĂM -->
+    <div id="yearend-edit-modal" class="fixed inset-0 bg-slate-900/60 z-50 hidden items-center justify-center backdrop-blur-xs p-3 sm:p-4">
+        <div class="bg-white rounded-3xl shadow-2xl w-full max-w-lg overflow-hidden transform transition-all border border-slate-200">
+            <div class="bg-gradient-to-r from-slate-900 to-indigo-950 p-4 text-white flex items-center justify-between">
+                <div class="flex items-center gap-2">
+                    <i class="fas fa-edit text-amber-400"></i>
+                    <h3 class="font-black text-sm uppercase tracking-wide" id="yearend-edit-modal-title">Sửa Thưởng Tết & Phép Năm</h3>
+                </div>
+                <button onclick="window.modPayroll.closeYearEditModal()" class="text-slate-400 hover:text-white cursor-pointer"><i class="fas fa-times"></i></button>
+            </div>
+            <div class="p-5 space-y-4 max-h-[75vh] overflow-y-auto text-xs">
+                <input type="hidden" id="yearend-edit-id">
+                <input type="hidden" id="yearend-edit-basesal">
+                <input type="hidden" id="yearend-edit-retained">
+                <input type="hidden" id="yearend-edit-tier2">
+
+                <div class="bg-amber-50 p-3 rounded-2xl border border-amber-200 text-slate-700 space-y-1">
+                    <p class="font-black text-amber-900" id="yearend-edit-emp-name">Nhân sự: ...</p>
+                    <div class="flex justify-between text-[11px]">
+                        <span>Lương cơ bản: <b id="yearend-edit-basesal-text" class="text-slate-900">0 đ</b></span>
+                        <span>Tháng làm trong năm: <b id="yearend-edit-months-text" class="text-blue-700">12 tháng</b></span>
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-[11px] font-black text-slate-700 uppercase mb-1">Thưởng Tết (Lương Tháng 13 - VNĐ)</label>
+                    <input type="number" id="yearend-edit-tet-bonus" oninput="window.modPayroll.calculateYearEditPreview()" class="w-full border border-slate-200 rounded-xl p-2.5 font-black text-blue-700 text-sm focus:border-blue-500 outline-none" placeholder="0">
+                    <p class="text-[10px] text-slate-400 mt-1">Mặc định gợi ý theo số tháng làm việc trong năm. Giám đốc có thể tùy chỉnh tăng/giảm.</p>
+                </div>
+
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-[11px] font-black text-slate-700 uppercase mb-1">Tiêu chuẩn phép (Ngày)</label>
+                        <input type="number" step="0.5" id="yearend-edit-entitlement" oninput="window.modPayroll.calculateYearEditPreview()" class="w-full border border-slate-200 rounded-xl p-2.5 font-bold text-slate-700 text-sm focus:border-emerald-500 outline-none" value="12">
+                        <span class="text-[10px] text-slate-400">Quy định: 12 ngày/năm</span>
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-black text-slate-700 uppercase mb-1">Phép đã nghỉ (Ngày)</label>
+                        <input type="number" step="0.5" id="yearend-edit-taken" oninput="window.modPayroll.calculateYearEditPreview()" class="w-full border border-slate-200 rounded-xl p-2.5 font-bold text-slate-700 text-sm focus:border-rose-500 outline-none" value="0">
+                        <span class="text-[10px] text-slate-400">Tổng hợp từ chấm công</span>
+                    </div>
+                </div>
+
+                <!-- Live Preview Calculation Box -->
+                <div class="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 space-y-1.5">
+                    <div class="flex justify-between items-center text-slate-700">
+                        <span>Số ngày phép còn lại (chưa nghỉ):</span>
+                        <b id="yearend-edit-prev-remaining" class="text-emerald-800 text-sm">12 ngày</b>
+                    </div>
+                    <div class="flex justify-between items-center text-slate-700">
+                        <span>Tiền lương phép năm thanh toán:</span>
+                        <b id="yearend-edit-prev-leave-pay" class="text-emerald-700 font-black">0 đ</b>
+                    </div>
+                    <div class="flex justify-between items-center text-slate-700 border-t border-emerald-200/60 pt-1.5">
+                        <span class="font-bold text-slate-800">TỔNG THỰC LĨNH TẾT DỰ TÍNH:</span>
+                        <strong id="yearend-edit-prev-grand" class="text-base font-black text-emerald-800">0 đ</strong>
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-[11px] font-bold text-slate-500 uppercase mb-1">Ghi chú quyết toán</label>
+                    <input type="text" id="yearend-edit-notes" class="w-full border border-slate-200 rounded-xl p-2.5 text-xs font-medium text-slate-700 outline-none" placeholder="VD: Thưởng thành tích xuất sắc quý 4...">
+                </div>
+            </div>
+            <div class="bg-slate-50 p-4 border-t border-slate-200 flex items-center justify-between gap-2">
+                <button type="button" onclick="window.modPayroll.resetCurrentYearSettlement()" id="btn-modal-reset-yearend" class="px-3 py-2 rounded-xl bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100 text-xs font-bold cursor-pointer flex items-center gap-1.5" style="display: none;">
+                    <i class="fas fa-undo"></i> Khôi Phục Tự Động
+                </button>
+                <div class="flex items-center gap-2 ml-auto">
+                    <button onclick="window.modPayroll.closeYearEditModal()" class="px-4 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-600 cursor-pointer hover:bg-slate-100">Hủy</button>
+                    <button onclick="window.modPayroll.saveYearSettlement()" class="px-5 py-2 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white text-xs font-black uppercase cursor-pointer shadow-xs flex items-center gap-1.5">
+                        <i class="fas fa-save"></i> Lưu Quyết Toán
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL 5: XEM & IN PHIẾU THƯỞNG TẾT & QUYẾT TOÁN PHÉP NĂM TỪNG NHÂN SỰ -->
     <div id="yearend-detail-modal" class="fixed inset-0 bg-slate-900/60 z-50 hidden items-center justify-center backdrop-blur-xs p-3 sm:p-4">
         <div class="bg-white rounded-3xl shadow-2xl w-full max-w-lg overflow-hidden border border-slate-200">
             <div class="bg-gradient-to-r from-amber-600 to-emerald-700 p-5 text-white flex justify-between items-start">
                 <div>
                     <h3 class="font-black text-base uppercase tracking-wider flex items-center gap-2">
-                        <i class="fas fa-gift text-amber-200"></i> PHIẾU THƯỞNG TẾT & CUỐI NĂM
+                        <i class="fas fa-gift text-amber-200"></i> PHIẾU THƯỞNG TẾT & QUYẾT TOÁN PHÉP NĂM
                     </h3>
                     <p class="text-xs text-amber-100 mt-0.5" id="yearend-detail-subtitle">Năm 2026</p>
                 </div>
@@ -489,7 +581,10 @@
             <div class="p-6 space-y-4 text-xs" id="yearend-detail-body">
                 <!-- Injected by JS -->
             </div>
-            <div class="bg-slate-50 p-4 border-t border-slate-200 flex justify-end items-center">
+            <div class="bg-slate-50 p-4 border-t border-slate-200 flex justify-between items-center">
+                <button onclick="window.modPayroll.printYearPayslip()" class="px-4 py-2 rounded-xl bg-slate-800 text-white font-bold text-xs cursor-pointer flex items-center gap-1.5">
+                    <i class="fas fa-print"></i> <span>In Phiếu Thưởng Tết</span>
+                </button>
                 <button onclick="window.modPayroll.closeYearDetailModal()" class="px-4 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-600 cursor-pointer">Đóng</button>
             </div>
         </div>
@@ -689,6 +784,10 @@ window.modPayroll = {
                     ? `<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9.5px] font-black bg-emerald-100 text-emerald-800 border border-emerald-300 ml-1 shadow-2xs" title="Đã lưu chỉnh sửa riêng bởi Kế toán (Bảo vệ 100%, không bị tính đè)"><i class="fas fa-check-circle text-emerald-600"></i> ĐÃ LƯU</span>`
                     : `<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] font-medium bg-slate-100 text-slate-400 ml-1">Chuẩn máy</span>`;
 
+                const actualDays = parseFloat(item.actual_working_days) || 0;
+                const paidLeave = parseFloat(item.paid_leave_days) || 0;
+                const payableDays = Math.min(26, actualDays + paidLeave);
+
                 return `
                     <tr class="hover:bg-emerald-50/30 transition border-b border-slate-100 ${isEdited ? 'bg-emerald-50/20' : ''}">
                         <td class="p-3 pl-4 font-black text-amber-600 font-mono">${item.emp_code}</td>
@@ -700,7 +799,15 @@ window.modPayroll = {
                             <div class="text-[10px] text-slate-400">${item.position || 'Nhân viên'}</div>
                             ${isEdited && item.last_edited_at ? `<span class="text-[9px] text-emerald-700 font-medium block mt-0.5"><i class="fas fa-save mr-0.5"></i>Lưu: ${new Date(item.last_edited_at).toLocaleTimeString('vi-VN', {hour:'2-digit', minute:'2-digit'})} ${new Date(item.last_edited_at).toLocaleDateString('vi-VN')}</span>` : ''}
                         </td>
-                        <td class="p-3 text-center font-black text-blue-700">${item.actual_working_days}/26</td>
+                        <td class="p-3 text-center font-black text-blue-700">
+                            ${actualDays}/26
+                            ${paidLeave > 0 ? `<div class="text-[9.5px] text-emerald-600 font-bold">(+${paidLeave} phép)</div>` : ''}
+                        </td>
+                        <td class="p-3 text-center bg-emerald-50/20">
+                            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-black ${paidLeave > 0 ? 'bg-emerald-100 text-emerald-800 border border-emerald-300' : 'bg-slate-100 text-slate-400'}">
+                                ${paidLeave} ngày
+                            </span>
+                        </td>
                         <td class="p-3 text-right font-medium text-slate-600">${(parseFloat(item.base_salary) || 0).toLocaleString('vi-VN')} đ</td>
                         <td class="p-3 text-right font-bold text-slate-800">${(parseFloat(item.salary_by_days) || 0).toLocaleString('vi-VN')} đ</td>
                         <td class="p-3 text-right text-slate-600">${allowances.toLocaleString('vi-VN')} đ</td>
@@ -753,6 +860,10 @@ window.modPayroll = {
                 const cumRetained = parseFloat(item.cumulative_retained_bonus) || 0;
                 const isEdited = !!item.is_manually_edited;
 
+                const actualDays = parseFloat(item.actual_working_days) || 0;
+                const paidLeave = parseFloat(item.paid_leave_days) || 0;
+                const payableDays = Math.min(26, actualDays + paidLeave);
+
                 return `
                 <div class="bg-white p-3.5 rounded-2xl border ${isEdited ? 'border-emerald-200 ring-1 ring-emerald-200/50' : 'border-slate-200'} shadow-2xs space-y-2.5">
                     <div class="flex items-center justify-between gap-2">
@@ -763,8 +874,9 @@ window.modPayroll = {
                             <h4 class="font-black text-slate-900 text-xs sm:text-sm truncate">${item.full_name}</h4>
                             ${isEdited ? '<span class="px-1.5 py-0.5 rounded text-[9px] font-black bg-emerald-100 text-emerald-800">ĐÃ LƯU</span>' : ''}
                         </div>
-                        <span class="text-blue-600 font-bold text-xs shrink-0">
-                            ${item.actual_working_days}/26 công
+                        <span class="text-blue-600 font-bold text-xs shrink-0 flex items-center gap-1">
+                            <span>${actualDays}/26 công</span>
+                            ${paidLeave > 0 ? `<b class="text-emerald-700 font-black px-1.5 py-0.2 bg-emerald-100 rounded text-[10px]">+${paidLeave} phép</b>` : ''}
                         </span>
                     </div>
 
@@ -774,12 +886,12 @@ window.modPayroll = {
                             <b class="text-slate-700">${(parseFloat(item.base_salary) || 0).toLocaleString('vi-VN')} đ</b>
                         </div>
                         <div class="text-right">
-                            <span class="text-slate-400 block text-[10px]">Hoa hồng thực nhận (70%):</span>
-                            <b class="text-amber-600">${commPaid.toLocaleString('vi-VN')} đ</b>
+                            <span class="text-slate-400 block text-[10px]">Nghỉ phép có lương:</span>
+                            <b class="${paidLeave > 0 ? 'text-emerald-700' : 'text-slate-500'} font-bold">${paidLeave} ngày (100% lương)</b>
                         </div>
                         <div>
-                            <span class="text-slate-400 block text-[10px]">Quỹ Tết giữ lại (30%):</span>
-                            <span class="text-emerald-700 font-bold">+${commRetained.toLocaleString('vi-VN')} đ</span>
+                            <span class="text-slate-400 block text-[10px]">Hoa hồng nhận (70%):</span>
+                            <b class="text-amber-600">${commPaid.toLocaleString('vi-VN')} đ</b>
                         </div>
                         <div class="text-right">
                             <span class="text-slate-400 block text-[10px]">Lũy kế Quỹ Tết:</span>
@@ -969,6 +1081,10 @@ window.modPayroll = {
         const commRetained = parseFloat(item.commission_retained) || 0;
         const cumRetained = parseFloat(item.cumulative_retained_bonus) || 0;
 
+        const actualDays = parseFloat(item.actual_working_days) || 0;
+        const paidLeave = parseFloat(item.paid_leave_days) || 0;
+        const payableDays = Math.min(26, actualDays + paidLeave);
+
         document.getElementById('ps-body').innerHTML = `
             <div class="border-b border-slate-100 pb-3">
                 <p class="text-sm font-black text-slate-800">${item.full_name} <span class="text-amber-600 font-mono text-xs">(${item.emp_code})</span></p>
@@ -978,8 +1094,13 @@ window.modPayroll = {
 
             <div class="space-y-1.5">
                 <div class="flex justify-between font-bold text-slate-600"><span>1. Lương cơ bản:</span><span>${(parseFloat(item.base_salary) || 0).toLocaleString('vi-VN')} đ</span></div>
-                <div class="flex justify-between text-slate-600"><span>2. Ngày công làm việc:</span><span>${item.actual_working_days} / 26 ngày</span></div>
-                <div class="flex justify-between font-bold text-slate-700"><span>3. Lương theo ngày công:</span><span>${(parseFloat(item.salary_by_days) || 0).toLocaleString('vi-VN')} đ</span></div>
+                <div class="flex justify-between text-slate-600"><span>2a. Ngày công làm việc thực tế:</span><span>${actualDays} / 26 ngày</span></div>
+                <div class="flex justify-between ${paidLeave > 0 ? 'text-emerald-700 font-bold bg-emerald-50 px-2 py-0.5 rounded' : 'text-slate-600'}">
+                    <span>2b. Nghỉ phép có lương (hưởng 100% lương):</span>
+                    <span>+${paidLeave} ngày</span>
+                </div>
+                <div class="flex justify-between text-blue-700 font-bold"><span>2c. Tổng ngày tính lương tháng:</span><span>${payableDays} / 26 ngày</span></div>
+                <div class="flex justify-between font-bold text-slate-700"><span>3. Lương theo ngày công & phép:</span><span>${(parseFloat(item.salary_by_days) || 0).toLocaleString('vi-VN')} đ</span></div>
                 <div class="flex justify-between text-slate-600"><span>4. Phụ cấp (Ăn trưa, Xăng xe, Trách nhiệm):</span><span>${totalAllowance.toLocaleString('vi-VN')} đ</span></div>
                 
                 <!-- HOA HỒNG & QUỸ TẾT 30% -->
@@ -1059,14 +1180,14 @@ window.modPayroll = {
     },
 
     // =========================================================================
-    // TAB 2: QUỸ THƯỞNG CUỐI NĂM & THƯỞNG TẾT (YEAR-END BONUS HUB)
+    // TAB 2: QUỸ THƯỞNG TẾT & QUYẾT TOÁN PHÉP NĂM 12 NGÀY (YEAR-END HUB)
     // =========================================================================
     loadYearEnd: async () => {
         const year = document.getElementById('yearend-picker').value || window.modPayroll.currentYear;
         window.modPayroll.currentYear = year;
 
         const tbody = document.getElementById('yearend-tbody');
-        tbody.innerHTML = '<tr><td colspan="9" class="p-8 text-center text-slate-400 font-bold"><i class="fas fa-spinner fa-spin text-2xl mb-2"></i><p>Đang tổng hợp dữ liệu quỹ thưởng cuối năm ' + year + '...</p></td></tr>';
+        tbody.innerHTML = '<tr><td colspan="13" class="p-8 text-center text-slate-400 font-bold"><i class="fas fa-spinner fa-spin text-2xl mb-2"></i><p>Đang tổng hợp dữ liệu thưởng Tết & quyết toán phép năm ' + year + '...</p></td></tr>';
 
         try {
             const res = await fetch(`/api/payroll/year-end/${year}`);
@@ -1078,20 +1199,27 @@ window.modPayroll = {
             const m = data.company_metrics;
             const pol = data.policy;
 
-            // Update KPI Cards
-            document.getElementById('yearend-stat-retained').innerText = (m.total_retained_pool || 0).toLocaleString('vi-VN') + ' đ';
-            document.getElementById('yearend-stat-gp').innerText = `${(m.actual_gross_profit || 0).toLocaleString('vi-VN')} đ / ${(m.target_gross_profit || 0).toLocaleString('vi-VN')} đ`;
-            
-            const gpPct = m.target_gross_profit > 0 ? Math.min(100, Math.round((m.actual_gross_profit / m.target_gross_profit) * 100)) : 0;
-            document.getElementById('yearend-gp-progress-bar').style.width = `${gpPct}%`;
-            document.getElementById('yearend-gp-progress-text').innerText = `Đạt ${gpPct}% so với Target (${(m.actual_gross_profit || 0).toLocaleString('vi-VN')} đ)`;
+            // 1. Cập nhật 5 thẻ KPI
+            if (document.getElementById('yearend-stat-tet')) {
+                document.getElementById('yearend-stat-tet').innerText = (m.total_tet_bonus_pool || 0).toLocaleString('vi-VN') + ' đ';
+            }
+            if (document.getElementById('yearend-stat-leave')) {
+                document.getElementById('yearend-stat-leave').innerText = (m.total_annual_leave_payout_pool || 0).toLocaleString('vi-VN') + ' đ';
+            }
+            if (document.getElementById('yearend-stat-retained')) {
+                document.getElementById('yearend-stat-retained').innerText = (m.total_retained_pool || 0).toLocaleString('vi-VN') + ' đ';
+            }
+            if (document.getElementById('yearend-stat-sharing')) {
+                document.getElementById('yearend-stat-sharing').innerText = (m.profit_sharing_pool || 0).toLocaleString('vi-VN') + ' đ';
+            }
+            if (document.getElementById('yearend-stat-sharing-desc')) {
+                document.getElementById('yearend-stat-sharing-desc').innerText = `Trích ${m.profit_sharing_percent}% phần vượt LNG để thưởng đại thắng.`;
+            }
+            if (document.getElementById('yearend-stat-total')) {
+                document.getElementById('yearend-stat-total').innerText = (m.grand_total_bonus_pool || 0).toLocaleString('vi-VN') + ' đ';
+            }
 
-            document.getElementById('yearend-stat-sharing').innerText = (m.profit_sharing_pool || 0).toLocaleString('vi-VN') + ' đ';
-            document.getElementById('yearend-stat-sharing-desc').innerText = `Trích ${m.profit_sharing_percent}% phần vượt LNG để thưởng đại thắng.`;
-
-            document.getElementById('yearend-stat-total').innerText = (m.grand_total_bonus_pool || 0).toLocaleString('vi-VN') + ' đ';
-
-            // Status badge & banner
+            // 2. Status badge & nút duyệt chi
             const badge = document.getElementById('yearend-status-badge');
             const btnPayout = document.getElementById('btn-approve-yearend');
             if (pol.status === 'PAID') {
@@ -1104,7 +1232,9 @@ window.modPayroll = {
                 btnPayout.classList.remove('opacity-50', 'pointer-events-none');
             }
 
+            // 3. Banner thông tin
             const banner = document.getElementById('yearend-banner-info');
+            const gpPct = m.target_gross_profit > 0 ? Math.min(100, Math.round((m.actual_gross_profit / m.target_gross_profit) * 100)) : 0;
             if (m.is_target_achieved) {
                 banner.className = 'p-3.5 rounded-2xl border border-emerald-300 bg-gradient-to-r from-emerald-500 to-teal-600 text-white text-xs font-bold flex items-center gap-3 shadow-md';
                 banner.innerHTML = `
@@ -1112,29 +1242,29 @@ window.modPayroll = {
                     <div class="flex-1">
                         <div class="text-sm font-black uppercase tracking-wide">🎉 ĐẠI THẮNG! CÔNG TY ĐÃ VƯỢT CHỈ TIÊU LỢI NHUẬN GỘP NĂM ${year}!</div>
                         <div class="text-emerald-100 text-[11px] font-medium mt-0.5">
-                            Phần vượt chỉ tiêu: <b>${(m.excess_gross_profit || 0).toLocaleString('vi-VN')} đ</b>. Quỹ Thưởng Vượt Target Cục 2 (<b>${(m.profit_sharing_pool || 0).toLocaleString('vi-VN')} đ</b>) sẽ được chia thưởng theo tỷ lệ đóng góp của từng anh em!
+                            Phần vượt chỉ tiêu: <b>${(m.excess_gross_profit || 0).toLocaleString('vi-VN')} đ</b>. Toàn bộ quỹ thưởng Tết, thanh toán lương phép năm (12 ngày) và quỹ hoa hồng tích lũy đã sẵn sàng chi trả cho anh em!
                         </div>
                     </div>
                 `;
             } else {
                 banner.className = 'p-3.5 rounded-2xl border border-amber-200 bg-amber-50/70 text-amber-900 text-xs font-bold flex items-center gap-3 shadow-2xs';
                 banner.innerHTML = `
-                    <div class="w-10 h-10 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center text-xl shrink-0"><i class="fas fa-bullseye"></i></div>
+                    <div class="w-10 h-10 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center text-xl shrink-0"><i class="fas fa-gifts"></i></div>
                     <div class="flex-1">
-                        <div class="text-xs font-black uppercase tracking-wide">🎯 TIẾN ĐỘ CHỈ TIÊU LNG NĂM ${year}: ĐẠT ${gpPct}%</div>
+                        <div class="text-xs font-black uppercase tracking-wide">🧧 CHÍNH SÁCH TẾT NĂM ${year}: THƯỞNG TẾT & THANH TOÁN 12 NGÀY NGHỈ PHÉP NĂM</div>
                         <div class="text-slate-600 text-[11px] font-medium mt-0.5">
-                            Quỹ Tích Lũy 30% Cục 1 (<b>${(m.total_retained_pool || 0).toLocaleString('vi-VN')} đ</b>) được công ty bảo toàn 100% chi trả dịp Tết. Khi LNG vượt mốc <b>${(m.target_gross_profit || 0).toLocaleString('vi-VN')} đ</b>, Quỹ Cục 2 sẽ lập tức được kích hoạt thêm!
+                            Mỗi nhân viên được hưởng <b>12 ngày phép có lương/năm</b>. Những ngày phép chưa nghỉ được công ty <b>thanh toán 100% bằng tiền</b> dịp Tết. Thưởng Tết (Lương T13) và Quỹ tích lũy hoa hồng 30% được bảo toàn chi trả đầy đủ.
                         </div>
                     </div>
                 `;
             }
 
-            // Render Table
-            window.modPayroll.renderYearEndItems(data.employees);
+            // 4. Render Table & Mobile
+            window.modPayroll.renderYearEndItems(data.settlements || data.employees);
 
         } catch (err) {
             console.error('Lỗi tải quỹ thưởng Tết:', err);
-            tbody.innerHTML = `<tr><td colspan="9" class="p-8 text-center text-rose-500 font-bold"><i class="fas fa-exclamation-circle mr-1.5"></i>Không thể tải dữ liệu (${err.message || 'Lỗi kết nối'})<br><button onclick="window.modPayroll.loadYearEnd()" class="mt-3 px-3 py-1.5 rounded-lg bg-slate-800 text-white text-xs font-bold hover:bg-slate-700 cursor-pointer"><i class="fas fa-redo mr-1"></i> Thử Lại</button></td></tr>`;
+            tbody.innerHTML = `<tr><td colspan="13" class="p-8 text-center text-rose-500 font-bold"><i class="fas fa-exclamation-circle mr-1.5"></i>Không thể tải dữ liệu (${err.message || 'Lỗi kết nối'})<br><button onclick="window.modPayroll.loadYearEnd()" class="mt-3 px-3 py-1.5 rounded-lg bg-slate-800 text-white text-xs font-bold hover:bg-slate-700 cursor-pointer"><i class="fas fa-redo mr-1"></i> Thử Lại</button></td></tr>`;
         }
     },
 
@@ -1143,36 +1273,81 @@ window.modPayroll = {
         const mobContainer = document.getElementById('yearend-mobile-cards');
 
         if (!employees || employees.length === 0) {
-            if (tbody) tbody.innerHTML = '<tr><td colspan="9" class="p-8 text-center text-slate-400 font-bold">Chưa có dữ liệu nhân sự cho năm này</td></tr>';
+            if (tbody) tbody.innerHTML = '<tr><td colspan="13" class="p-8 text-center text-slate-400 font-bold">Chưa có dữ liệu nhân sự cho năm này</td></tr>';
             if (mobContainer) mobContainer.innerHTML = '<div class="p-8 text-center text-slate-400 font-bold text-xs">Chưa có dữ liệu</div>';
             return;
         }
 
         if (tbody) {
             tbody.innerHTML = employees.map(emp => {
+                const isEdited = !!emp.is_manually_edited;
+                const entitlement = parseFloat(emp.annual_leave_entitlement) || 12;
+                const taken = parseFloat(emp.annual_leave_taken) || 0;
+                const remaining = parseFloat(emp.annual_leave_remaining) || Math.max(0, entitlement - taken);
+                const leavePay = parseFloat(emp.annual_leave_payout) || 0;
+                const tetBonus = parseFloat(emp.tet_bonus_amount) || 0;
+                const retained = parseFloat(emp.retained_pool_tier1) || 0;
+                const tier2 = parseFloat(emp.target_bonus_tier2) || 0;
+                const grandTotal = parseFloat(emp.grand_total_tet_payout) || (tetBonus + leavePay + retained + tier2);
+
+                const editBadge = isEdited
+                    ? `<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] font-black bg-emerald-100 text-emerald-800 border border-emerald-300 ml-1 shadow-2xs" title="Đã lưu chỉnh sửa riêng"><i class="fas fa-check-circle text-emerald-600"></i> ĐÃ SỬA</span>`
+                    : '';
+
                 return `
-                    <tr class="hover:bg-amber-50/30 transition border-b border-slate-100">
+                    <tr class="hover:bg-amber-50/30 transition border-b border-slate-100 ${isEdited ? 'bg-emerald-50/20' : ''}">
                         <td class="p-3 pl-4 font-black text-amber-600 font-mono">${emp.emp_code}</td>
                         <td class="p-3">
-                            <div class="font-bold text-slate-800">${emp.full_name}</div>
+                            <div class="font-bold text-slate-800 flex items-center flex-wrap gap-1">
+                                <span>${emp.full_name}</span>
+                                ${editBadge}
+                            </div>
                             <div class="text-[10px] text-slate-400">${emp.position || 'Nhân viên'} - ${emp.dept_name || 'Phòng ban'}</div>
+                            ${isEdited && emp.notes ? `<div class="text-[9.5px] text-slate-500 italic mt-0.5"><i class="fas fa-sticky-note mr-0.5 text-amber-500"></i>${emp.notes}</div>` : ''}
                         </td>
-                        <td class="p-3 text-right font-bold text-blue-700 font-mono">${(emp.employee_gross_profit || 0).toLocaleString('vi-VN')} đ</td>
-                        <td class="p-3 text-right font-medium text-slate-600">${(emp.total_commission_earned || 0).toLocaleString('vi-VN')} đ</td>
-                        <td class="p-3 text-right font-medium text-slate-400">${(emp.total_commission_paid || 0).toLocaleString('vi-VN')} đ</td>
-                        <td class="p-3 text-right font-black text-amber-700 bg-amber-50/50">
-                            +${(emp.retained_pool_tier1 || 0).toLocaleString('vi-VN')} đ
+                        <td class="p-3 text-right font-medium text-slate-600">${(parseFloat(emp.base_salary) || 0).toLocaleString('vi-VN')} đ</td>
+                        <td class="p-3 text-center font-bold text-blue-700">${emp.months_worked || 12}/12 thg</td>
+                        <td class="p-3 text-right font-bold text-blue-700 bg-blue-50/40">
+                            +${tetBonus.toLocaleString('vi-VN')} đ
                         </td>
-                        <td class="p-3 text-right font-bold text-purple-700 bg-purple-50/50">
-                            ${emp.target_bonus_tier2 > 0 ? `+${(emp.target_bonus_tier2 || 0).toLocaleString('vi-VN')} đ` : '<span class="text-slate-400 font-normal">0 đ</span>'}
+                        <td class="p-3 text-center">
+                            <span class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 font-bold text-xs">${entitlement} ngày</span>
                         </td>
-                        <td class="p-3 text-right font-black text-emerald-700 bg-emerald-50/70 text-sm">
-                            +${(emp.grand_year_end_bonus || 0).toLocaleString('vi-VN')} đ
+                        <td class="p-3 text-center font-medium text-slate-600">${taken} ngày</td>
+                        <td class="p-3 text-center bg-emerald-50/20">
+                            <span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-black text-xs border border-emerald-200">
+                                ${remaining} ngày
+                            </span>
+                        </td>
+                        <td class="p-3 text-right font-black text-emerald-700 bg-emerald-50/40">
+                            +${leavePay.toLocaleString('vi-VN')} đ
+                        </td>
+                        <td class="p-3 text-right font-bold text-amber-700">
+                            +${retained.toLocaleString('vi-VN')} đ
+                        </td>
+                        <td class="p-3 text-right font-medium text-purple-700">
+                            ${tier2 > 0 ? `+${tier2.toLocaleString('vi-VN')} đ` : '<span class="text-slate-400 font-normal">0 đ</span>'}
+                        </td>
+                        <td class="p-3 text-right font-black text-emerald-800 bg-emerald-100/70 text-sm">
+                            +${grandTotal.toLocaleString('vi-VN')} đ
                         </td>
                         <td class="p-3 text-center pr-4">
-                            <button onclick="window.modPayroll.openYearDetailModal('${emp.emp_code}')" class="text-amber-600 hover:text-amber-800 font-bold text-xs p-1.5 rounded-lg hover:bg-amber-50 cursor-pointer" title="Xem chi tiết thưởng">
-                                <i class="fas fa-eye"></i>
-                            </button>
+                            <div class="flex items-center justify-center gap-1">
+                                <button onclick="window.modPayroll.openYearEditModal(${emp.id})" class="px-2 py-1 bg-amber-50 hover:bg-amber-100 text-amber-800 font-bold text-xs rounded-lg border border-amber-200 transition cursor-pointer" title="Chỉnh sửa thưởng Tết và phép năm">
+                                    <i class="fas fa-edit"></i> Sửa
+                                </button>
+                                <button onclick="window.modPayroll.openYearDetailModal('${emp.emp_code}')" class="px-2 py-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-bold text-xs rounded-lg border border-emerald-200 transition cursor-pointer" title="Xem phiếu thưởng Tết">
+                                    <i class="fas fa-eye"></i>
+                                </button>
+                                <button onclick="window.modPayroll.printYearPayslip('${emp.emp_code}')" class="px-2 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-lg border border-slate-300 transition cursor-pointer" title="In phiếu thưởng Tết">
+                                    <i class="fas fa-print"></i>
+                                </button>
+                                ${isEdited ? `
+                                    <button onclick="window.modPayroll.resetYearSettlement(${emp.id}, '${emp.full_name}')" class="p-1 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg text-xs transition cursor-pointer" title="Khôi phục tính toán tự động">
+                                        <i class="fas fa-undo"></i>
+                                    </button>
+                                ` : ''}
+                            </div>
                         </td>
                     </tr>
                 `;
@@ -1181,42 +1356,174 @@ window.modPayroll = {
 
         if (mobContainer) {
             mobContainer.innerHTML = employees.map(emp => {
+                const entitlement = parseFloat(emp.annual_leave_entitlement) || 12;
+                const taken = parseFloat(emp.annual_leave_taken) || 0;
+                const remaining = parseFloat(emp.annual_leave_remaining) || Math.max(0, entitlement - taken);
+                const leavePay = parseFloat(emp.annual_leave_payout) || 0;
+                const tetBonus = parseFloat(emp.tet_bonus_amount) || 0;
+                const retained = parseFloat(emp.retained_pool_tier1) || 0;
+                const grandTotal = parseFloat(emp.grand_total_tet_payout) || (tetBonus + leavePay + retained);
+                const isEdited = !!emp.is_manually_edited;
+
                 return `
-                <div class="bg-white p-3.5 rounded-2xl border border-slate-200 shadow-2xs space-y-2.5">
+                <div class="bg-white p-3.5 rounded-2xl border ${isEdited ? 'border-emerald-200 ring-1 ring-emerald-200/50' : 'border-slate-200'} shadow-2xs space-y-2.5">
                     <div class="flex items-center justify-between gap-2">
                         <div class="flex items-center gap-1.5 min-w-0">
                             <span class="px-2 py-0.5 rounded bg-amber-50 text-amber-700 font-black font-mono text-[10px] border border-amber-200">
                                 ${emp.emp_code}
                             </span>
                             <h4 class="font-black text-slate-900 text-xs truncate">${emp.full_name}</h4>
+                            ${isEdited ? '<span class="px-1.5 py-0.5 rounded text-[9px] font-black bg-emerald-100 text-emerald-800">ĐÃ SỬA</span>' : ''}
                         </div>
-                        <span class="text-[11px] text-blue-600 font-bold">
-                            LNG: ${(emp.employee_gross_profit || 0).toLocaleString('vi-VN')} đ
+                        <span class="text-blue-600 font-bold text-xs shrink-0">
+                            ${emp.months_worked || 12}/12 tháng
                         </span>
                     </div>
 
                     <div class="grid grid-cols-2 gap-2 text-[11px] bg-slate-50 p-2.5 rounded-xl border border-slate-100">
                         <div>
-                            <span class="text-slate-400 block text-[10px]">Cục 1 (Tích lũy 30%):</span>
-                            <b class="text-amber-600">+${(emp.retained_pool_tier1 || 0).toLocaleString('vi-VN')} đ</b>
+                            <span class="text-slate-400 block text-[10px]">Thưởng Tết (Lương T13):</span>
+                            <b class="text-blue-700 font-black">+${tetBonus.toLocaleString('vi-VN')} đ</b>
                         </div>
                         <div class="text-right">
-                            <span class="text-slate-400 block text-[10px]">Cục 2 (Vượt Target):</span>
-                            <b class="text-purple-700">+${(emp.target_bonus_tier2 || 0).toLocaleString('vi-VN')} đ</b>
+                            <span class="text-slate-400 block text-[10px]">Phép tồn (${remaining}/${entitlement} ngày):</span>
+                            <b class="text-emerald-700 font-black">+${leavePay.toLocaleString('vi-VN')} đ</b>
+                        </div>
+                        <div>
+                            <span class="text-slate-400 block text-[10px]">Quỹ 30% hoa hồng:</span>
+                            <b class="text-amber-600">+${retained.toLocaleString('vi-VN')} đ</b>
+                        </div>
+                        <div class="text-right">
+                            <span class="text-slate-400 block text-[10px]">Lương cơ bản:</span>
+                            <span class="text-slate-600 font-medium">${(parseFloat(emp.base_salary) || 0).toLocaleString('vi-VN')} đ</span>
                         </div>
                     </div>
 
                     <div class="flex items-center justify-between pt-1 border-t border-slate-100">
                         <div>
-                            <span class="text-[10px] text-slate-400 uppercase font-bold block">Tổng Thưởng Tết</span>
-                            <strong class="text-sm font-black text-emerald-600">+${(emp.grand_year_end_bonus || 0).toLocaleString('vi-VN')} đ</strong>
+                            <span class="text-[10px] text-slate-400 uppercase font-bold block">Tổng Thực Lĩnh Tết</span>
+                            <strong class="text-sm font-black text-emerald-700">+${grandTotal.toLocaleString('vi-VN')} đ</strong>
                         </div>
-                        <button type="button" onclick="window.modPayroll.openYearDetailModal('${emp.emp_code}')" class="px-3 py-1 bg-amber-50 text-amber-800 rounded-lg text-xs font-bold transition border border-amber-200 cursor-pointer">
-                            <i class="fas fa-eye mr-1"></i> Chi Tiết
-                        </button>
+                        <div class="flex items-center gap-1.5">
+                            <button type="button" onclick="window.modPayroll.openYearEditModal(${emp.id})" class="px-2.5 py-1 bg-amber-50 text-amber-800 rounded-lg text-xs font-bold transition border border-amber-200 cursor-pointer">
+                                <i class="fas fa-edit"></i> Sửa
+                            </button>
+                            <button type="button" onclick="window.modPayroll.openYearDetailModal('${emp.emp_code}')" class="px-2.5 py-1 bg-emerald-50 text-emerald-700 rounded-lg text-xs font-bold transition border border-emerald-200 cursor-pointer">
+                                <i class="fas fa-eye"></i> Phiếu
+                            </button>
+                            <button type="button" onclick="window.modPayroll.printYearPayslip('${emp.emp_code}')" class="px-2.5 py-1 bg-slate-800 text-white rounded-lg text-xs font-bold transition cursor-pointer">
+                                <i class="fas fa-print"></i>
+                            </button>
+                        </div>
                     </div>
                 </div>`;
             }).join('');
+        }
+    },
+
+    openYearEditModal: (settlementId) => {
+        if (!window.modPayroll.yearEndData) return;
+        const emp = (window.modPayroll.yearEndData.settlements || window.modPayroll.yearEndData.employees).find(e => e.id === settlementId);
+        if (!emp) return;
+
+        document.getElementById('yearend-edit-id').value = emp.id;
+        document.getElementById('yearend-edit-basesal').value = emp.base_salary || 0;
+        document.getElementById('yearend-edit-retained').value = emp.retained_pool_tier1 || 0;
+        document.getElementById('yearend-edit-tier2').value = emp.target_bonus_tier2 || 0;
+
+        document.getElementById('yearend-edit-emp-name').innerText = `Nhân sự: ${emp.full_name} (${emp.emp_code}) - ${emp.position || ''}`;
+        document.getElementById('yearend-edit-basesal-text').innerText = (parseFloat(emp.base_salary) || 0).toLocaleString('vi-VN') + ' đ';
+        document.getElementById('yearend-edit-months-text').innerText = (emp.months_worked || 12) + ' tháng';
+
+        document.getElementById('yearend-edit-tet-bonus').value = emp.tet_bonus_amount || 0;
+        document.getElementById('yearend-edit-entitlement').value = emp.annual_leave_entitlement !== undefined ? emp.annual_leave_entitlement : 12;
+        document.getElementById('yearend-edit-taken').value = emp.annual_leave_taken || 0;
+        document.getElementById('yearend-edit-notes').value = emp.notes || '';
+
+        const btnReset = document.getElementById('btn-modal-reset-yearend');
+        if (btnReset) {
+            btnReset.style.display = emp.is_manually_edited ? 'inline-flex' : 'none';
+        }
+
+        window.modPayroll.calculateYearEditPreview();
+
+        const m = document.getElementById('yearend-edit-modal');
+        m.classList.remove('hidden');
+        m.classList.add('flex');
+    },
+
+    closeYearEditModal: () => {
+        const m = document.getElementById('yearend-edit-modal');
+        m.classList.add('hidden');
+        m.classList.remove('flex');
+    },
+
+    calculateYearEditPreview: () => {
+        const baseSal = parseFloat(document.getElementById('yearend-edit-basesal').value) || 0;
+        const tetBonus = parseFloat(document.getElementById('yearend-edit-tet-bonus').value) || 0;
+        const entitlement = parseFloat(document.getElementById('yearend-edit-entitlement').value) || 12;
+        const taken = parseFloat(document.getElementById('yearend-edit-taken').value) || 0;
+        const retained = parseFloat(document.getElementById('yearend-edit-retained').value) || 0;
+        const tier2 = parseFloat(document.getElementById('yearend-edit-tier2').value) || 0;
+
+        const remaining = Math.max(0, entitlement - taken);
+        const leavePay = Math.round(remaining * (baseSal / 26));
+        const grandTotal = tetBonus + leavePay + retained + tier2;
+
+        document.getElementById('yearend-edit-prev-remaining').innerText = `${remaining} ngày (từ ${entitlement} ngày tiêu chuẩn)`;
+        document.getElementById('yearend-edit-prev-leave-pay').innerText = `${leavePay.toLocaleString('vi-VN')} đ`;
+        document.getElementById('yearend-edit-prev-grand').innerText = `${grandTotal.toLocaleString('vi-VN')} đ`;
+    },
+
+    saveYearSettlement: async () => {
+        const id = document.getElementById('yearend-edit-id').value;
+        const year = window.modPayroll.currentYear;
+        const payload = {
+            tet_bonus_amount: parseFloat(document.getElementById('yearend-edit-tet-bonus').value) || 0,
+            annual_leave_entitlement: parseFloat(document.getElementById('yearend-edit-entitlement').value) || 12,
+            annual_leave_taken: parseFloat(document.getElementById('yearend-edit-taken').value) || 0,
+            notes: document.getElementById('yearend-edit-notes').value
+        };
+
+        try {
+            const res = await fetch(`/api/payroll/year-end/${year}/settlement/${id}`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+            const data = await res.json();
+            if (data.success) {
+                window.modPayroll.closeYearEditModal();
+                await window.modPayroll.loadYearEnd();
+            } else {
+                alert('Lỗi: ' + data.error);
+            }
+        } catch (err) {
+            alert('Lỗi kết nối: ' + err.message);
+        }
+    },
+
+    resetCurrentYearSettlement: async () => {
+        const id = document.getElementById('yearend-edit-id').value;
+        if (!id) return;
+        window.modPayroll.closeYearEditModal();
+        await window.modPayroll.resetYearSettlement(id);
+    },
+
+    resetYearSettlement: async (id, name = 'nhân sự này') => {
+        if (!confirm(`Bạn có chắc muốn KHÔI PHỤC thưởng Tết và phép năm của ${name} về chuẩn tính toán tự động không?`)) return;
+        const year = window.modPayroll.currentYear;
+        try {
+            const res = await fetch(`/api/payroll/year-end/${year}/settlement/${id}/reset`, { method: 'POST' });
+            const data = await res.json();
+            if (data.success) {
+                alert(data.message);
+                await window.modPayroll.loadYearEnd();
+            } else {
+                alert('Lỗi: ' + data.error);
+            }
+        } catch (e) {
+            alert('Lỗi kết nối: ' + e.message);
         }
     },
 
@@ -1269,7 +1576,7 @@ window.modPayroll = {
 
     approveYearEndPayout: async () => {
         const year = window.modPayroll.currentYear;
-        if (!confirm(`XÁC NHẬN DUYỆT CHI TOÀN BỘ QUỸ THƯỞNG TẾT NĂM ${year}?\n\nHệ thống sẽ tự động hạch toán Phiếu Chi vào Sổ Quỹ và Báo cáo Chi phí Doanh nghiệp!`)) return;
+        if (!confirm(`XÁC NHẬN DUYỆT CHI TOÀN BỘ QUỸ THƯỞNG TẾT & QUYẾT TOÁN PHÉP NĂM ${year}?\n\nHệ thống sẽ tự động hạch toán Phiếu Chi vào Sổ Quỹ và Báo cáo Chi phí Doanh nghiệp!`)) return;
 
         try {
             const res = await fetch(`/api/payroll/year-end/${year}/payout`, {
@@ -1291,59 +1598,94 @@ window.modPayroll = {
 
     openYearDetailModal: (empCode) => {
         if (!window.modPayroll.yearEndData) return;
-        const emp = window.modPayroll.yearEndData.employees.find(e => e.emp_code === empCode);
+        const emp = (window.modPayroll.yearEndData.settlements || window.modPayroll.yearEndData.employees).find(e => e.emp_code === empCode);
         if (!emp) return;
 
         const m = window.modPayroll.yearEndData.company_metrics;
         document.getElementById('yearend-detail-subtitle').innerText = `Nhân sự: ${emp.full_name} (${emp.emp_code}) - Năm ${window.modPayroll.currentYear}`;
 
+        const entitlement = parseFloat(emp.annual_leave_entitlement) || 12;
+        const taken = parseFloat(emp.annual_leave_taken) || 0;
+        const remaining = parseFloat(emp.annual_leave_remaining) || Math.max(0, entitlement - taken);
+        const leavePay = parseFloat(emp.annual_leave_payout) || 0;
+        const tetBonus = parseFloat(emp.tet_bonus_amount) || 0;
+        const retained = parseFloat(emp.retained_pool_tier1) || 0;
+        const tier2 = parseFloat(emp.target_bonus_tier2) || 0;
+        const grandTotal = parseFloat(emp.grand_total_tet_payout) || (tetBonus + leavePay + retained + tier2);
+
         document.getElementById('yearend-detail-body').innerHTML = `
             <div class="border-b border-slate-100 pb-3">
                 <p class="text-sm font-black text-slate-800">${emp.full_name} <span class="text-amber-600 font-mono text-xs">(${emp.emp_code})</span></p>
                 <p class="text-slate-500 font-medium">${emp.position || 'Nhân viên'} - ${emp.dept_name || 'Phòng ban'}</p>
-                <p class="text-[11px] text-blue-600 font-bold mt-1">Lợi Nhuận Gộp (LNG) mang lại trong năm: <b>${(emp.employee_gross_profit || 0).toLocaleString('vi-VN')} đ</b></p>
+                <div class="flex justify-between items-center text-[11px] text-slate-500 mt-1">
+                    <span>Lương cơ bản: <b>${(parseFloat(emp.base_salary) || 0).toLocaleString('vi-VN')} đ</b></span>
+                    <span>Số tháng làm việc: <b class="text-blue-700">${emp.months_worked || 12} / 12 tháng</b></span>
+                </div>
             </div>
 
             <div class="space-y-2">
-                <div class="flex justify-between font-medium text-slate-600">
-                    <span>1. Tổng hoa hồng kiếm được trong năm (100%):</span>
-                    <span class="font-bold text-slate-800">${(emp.total_commission_earned || 0).toLocaleString('vi-VN')} đ</span>
-                </div>
-                <div class="flex justify-between text-slate-500 pl-3">
-                    <span>• Đã lĩnh hàng tháng (70%):</span>
-                    <span>${(emp.total_commission_paid || 0).toLocaleString('vi-VN')} đ</span>
-                </div>
-
-                <!-- CỤC 1 -->
-                <div class="p-3 rounded-2xl bg-amber-50 border border-amber-200 space-y-1 mt-2">
-                    <div class="flex justify-between items-center text-amber-900 font-black">
-                        <span><i class="fas fa-piggy-bank text-amber-600 mr-1.5"></i> CỤC 1: QUỸ TÍCH LŨY 30%:</span>
-                        <span class="text-sm font-black text-amber-700">+${(emp.retained_pool_tier1 || 0).toLocaleString('vi-VN')} đ</span>
+                <!-- 1. THƯỞNG TẾT (LƯƠNG THÁNG 13) -->
+                <div class="p-3 rounded-2xl bg-blue-50 border border-blue-200 space-y-1">
+                    <div class="flex justify-between items-center text-blue-900 font-black">
+                        <span><i class="fas fa-calendar-star text-blue-600 mr-1.5"></i> 1. THƯỞNG TẾT (LƯƠNG THÁNG 13):</span>
+                        <span class="text-sm font-black text-blue-700">+${tetBonus.toLocaleString('vi-VN')} đ</span>
                     </div>
-                    <p class="text-[10px] text-slate-500">Được trích đều đặn 30% từ hoa hồng mỗi tháng, tích lũy bảo toàn và hoàn trả 100% dịp Tết.</p>
+                    <p class="text-[10px] text-slate-500">Mức thưởng tính theo tỷ lệ thời gian cống hiến trong năm và kết quả hoàn thành nhiệm vụ.</p>
                 </div>
 
-                <!-- CỤC 2 -->
+                <!-- 2. QUYẾT TOÁN LƯƠNG PHÉP NĂM (12 NGÀY) -->
+                <div class="p-3 rounded-2xl bg-emerald-50 border border-emerald-200 space-y-1.5">
+                    <div class="flex justify-between items-center text-emerald-950 font-black">
+                        <span><i class="fas fa-umbrella-beach text-emerald-600 mr-1.5"></i> 2. QUYẾT TOÁN NGHỈ PHÉP NĂM (12 NGÀY):</span>
+                        <span class="text-sm font-black text-emerald-700">+${leavePay.toLocaleString('vi-VN')} đ</span>
+                    </div>
+                    <div class="grid grid-cols-3 gap-1 bg-white/70 p-2 rounded-xl text-[10px] text-center border border-emerald-200/50">
+                        <div>
+                            <span class="text-slate-400 block">Tiêu chuẩn:</span>
+                            <b class="text-slate-800">${entitlement} ngày</b>
+                        </div>
+                        <div>
+                            <span class="text-slate-400 block">Đã nghỉ:</span>
+                            <b class="text-rose-600">${taken} ngày</b>
+                        </div>
+                        <div>
+                            <span class="text-slate-400 block">Còn lại (tồn):</span>
+                            <b class="text-emerald-700">${remaining} ngày</b>
+                        </div>
+                    </div>
+                    <p class="text-[10px] text-slate-500">Thanh toán bằng tiền: <b>${remaining} ngày tồn × (${(parseFloat(emp.base_salary) || 0).toLocaleString('vi-VN')} đ / 26)</b></p>
+                </div>
+
+                <!-- 3. CỤC 1: QUỸ TÍCH LŨY 30% HOA HỒNG -->
+                <div class="p-3 rounded-2xl bg-amber-50 border border-amber-200 space-y-1">
+                    <div class="flex justify-between items-center text-amber-900 font-black">
+                        <span><i class="fas fa-piggy-bank text-amber-600 mr-1.5"></i> 3. CỤC 1: HOA HỒNG TÍCH LŨY TẾT (30%):</span>
+                        <span class="text-sm font-black text-amber-700">+${retained.toLocaleString('vi-VN')} đ</span>
+                    </div>
+                    <p class="text-[10px] text-slate-500">Trích đều đặn 30% từ hoa hồng các tháng trong năm, hoàn trả trọn vẹn 100% vào dịp Tết.</p>
+                </div>
+
+                <!-- 4. CỤC 2: THƯỞNG VƯỢT TARGET LNG -->
                 <div class="p-3 rounded-2xl bg-purple-50 border border-purple-200 space-y-1">
                     <div class="flex justify-between items-center text-purple-900 font-black">
-                        <span><i class="fas fa-trophy text-purple-600 mr-1.5"></i> CỤC 2: THƯỞNG VƯỢT TARGET:</span>
-                        <span class="text-sm font-black text-purple-700">+${(emp.target_bonus_tier2 || 0).toLocaleString('vi-VN')} đ</span>
+                        <span><i class="fas fa-trophy text-purple-600 mr-1.5"></i> 4. CỤC 2: THƯỞNG VƯỢT TARGET LNG:</span>
+                        <span class="text-sm font-black text-purple-700">+${tier2.toLocaleString('vi-VN')} đ</span>
                     </div>
                     <p class="text-[10px] text-slate-500">
-                        ${emp.target_bonus_tier2 > 0 ? 
-                            `Công ty vượt chỉ tiêu LNG, thưởng trích ${m.profit_sharing_percent}% phân bổ theo tỷ lệ đóng góp LNG của bạn.` : 
+                        ${tier2 > 0 ? 
+                            `Công ty vượt chỉ tiêu LNG, thưởng trích ${m.profit_sharing_percent}% phân bổ theo tỷ lệ đóng góp của bạn.` : 
                             `Chỉ tiêu năm chưa vượt mốc hoặc chưa phát sinh thưởng vượt target.`
                         }
                     </p>
                 </div>
 
                 <!-- TỔNG THƯỞNG TẾT THỰC LĨNH -->
-                <div class="pt-3 border-t-2 border-emerald-500 flex justify-between items-center text-emerald-800 font-black text-base bg-emerald-50/70 p-3.5 rounded-2xl mt-3">
+                <div class="pt-3 border-t-2 border-emerald-500 flex justify-between items-center text-emerald-800 font-black text-base bg-emerald-50/80 p-3.5 rounded-2xl mt-2">
                     <div class="flex items-center gap-2">
                         <i class="fas fa-gifts text-emerald-600 text-lg"></i>
-                        <span>TỔNG THƯỞNG TẾT THỰC LĨNH:</span>
+                        <span>TỔNG THỰC LĨNH DỊP TẾT:</span>
                     </div>
-                    <span class="text-lg text-emerald-700 font-black">+${(emp.grand_year_end_bonus || 0).toLocaleString('vi-VN')} đ</span>
+                    <span class="text-lg text-emerald-700 font-black">+${grandTotal.toLocaleString('vi-VN')} đ</span>
                 </div>
             </div>
         `;
@@ -1359,14 +1701,34 @@ window.modPayroll = {
         modal.classList.remove('flex');
     },
 
+    printYearPayslip: (empCode) => {
+        if (!window.modPayroll.yearEndData) return;
+        const currentCode = empCode || (document.getElementById('yearend-detail-body')?.innerText ? window.modPayroll.yearEndData.employees[0]?.emp_code : null);
+        const emp = (window.modPayroll.yearEndData.settlements || window.modPayroll.yearEndData.employees).find(e => e.emp_code === currentCode);
+        if (!emp) return;
+
+        // Đảm bảo mở view modal trước
+        window.modPayroll.openYearDetailModal(emp.emp_code);
+        const bodyContent = document.getElementById('yearend-detail-body')?.innerHTML;
+        if (!bodyContent) return;
+
+        const win = window.open('', '', 'width=850,height=800');
+        const actionBar = '<div id="erp-action-bar" style="background:#0f172a;padding:12px 16px;padding-top:max(12px,env(safe-area-inset-top,12px));text-align:center;border-bottom:4px solid #f59e0b;position:sticky;top:0;z-index:999999;font-family:-apple-system,BlinkMacSystemFont,\'Segoe UI\',Roboto,sans-serif;display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;">' +
+            '<button onclick="try{window.close();}catch(e){} if(history.length>1){history.back();} setTimeout(function(){location.href=\'/dashboard.html#payroll-manager\';},200);" style="background:#ef4444;color:#fff;border:none;padding:10px 18px;font-size:13px;font-weight:800;border-radius:8px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;box-shadow:0 2px 6px rgba(239,68,68,0.4);text-transform:uppercase;"><span style="font-size:15px;line-height:1;">✕</span> THOÁT / QUAY LẠI</button>' +
+            '<button onclick="window.print()" style="background:#f59e0b;color:#fff;border:none;padding:10px 18px;font-size:13px;font-weight:800;border-radius:8px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;box-shadow:0 2px 6px rgba(245,158,11,0.4);text-transform:uppercase;">🖨️ In Phiếu Thưởng Tết</button>' +
+            '</div><style>@media print { #erp-action-bar { display: none !important; } body { padding: 0 !important; margin: 0 !important; } .desktop-document-sheet { width: 100% !important; min-width: 100% !important; max-width: 100% !important; margin: 0 !important; padding: 0 !important; box-shadow: none !important; border: none !important; } } body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; padding: 25px; color:#000; margin: 0; background: #f8fafc; } .desktop-document-sheet { width: 700px !important; min-width: 700px !important; max-width: 700px !important; margin: 0 auto; box-sizing: border-box; background: #fff; padding: 30px; border-radius: 16px; border: 1px solid #e2e8f0; }</style>';
+        win.document.write('<html><head><meta charset="utf-8"><meta name="viewport" content="width=750, initial-scale=0.5, minimum-scale=0.2, maximum-scale=3.0, user-scalable=yes"><title>PHIẾU THƯỞNG TẾT & QUYẾT TOÁN PHÉP NĂM</title><script src="https://cdn.tailwindcss.com"><\/script><link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css"></head><body>' + actionBar + '<div class="desktop-document-sheet"><div style="text-align:center;margin-bottom:20px;border-bottom:2px solid #f59e0b;padding-bottom:12px;"><h2 style="font-size:20px;font-weight:900;color:#b45309;margin:0;">CÔNG TY TNHH NĂNG LƯỢNG MẶT TRỜI SUNGO</h2><h3 style="font-size:16px;font-weight:800;color:#1e293b;margin:6px 0 2px 0;">PHIẾU THƯỞNG TẾT & QUYẾT TOÁN PHÉP NĂM</h3><p style="font-size:12px;color:#64748b;margin:0;">Năm ' + window.modPayroll.currentYear + '</p></div>' + bodyContent + '</div><script>setTimeout(function(){ window.print(); }, 400);<\/script></body></html>');
+        win.document.close();
+    },
+
     exportYearEndExcel: () => {
         if (typeof XLSX === 'undefined') {
             alert('Thư viện Excel đang được tải, vui lòng thử lại!');
             return;
         }
         const table = document.getElementById('yearend-table');
-        const wb = XLSX.utils.table_to_book(table, { sheet: "ThuongTet" });
-        XLSX.writeFile(wb, `ThuongTet_SUNGO_${window.modPayroll.currentYear}.xlsx`);
+        const wb = XLSX.utils.table_to_book(table, { sheet: "ThuongTet_PhepNam" });
+        XLSX.writeFile(wb, `ThuongTet_PhepNam_SUNGO_${window.modPayroll.currentYear}.xlsx`);
     }
 };
 
