@@ -11,7 +11,7 @@
                         TÍNH HOA HỒNG KINH DOANH & DỰ ÁN
                         <span class="text-[10px] bg-amber-100 text-amber-900 font-black px-2.5 py-0.5 rounded-full border border-amber-200 uppercase tracking-wide">Tùy Chỉnh Theo Nhân Viên</span>
                     </h2>
-                    <p class="text-xs sm:text-sm text-slate-500 font-medium mt-0.5">Tự động tính hoa hồng theo % Lợi nhuận gộp riêng và kiểm soát <b>Ngưỡng LN Gộp Tối Thiểu</b> (bù lương cứng).</p>
+                    <p class="text-xs sm:text-sm text-slate-500 font-medium mt-0.5">Tự động tính hoa hồng theo % Lợi nhuận gộp riêng và kiểm soát <b>Ngưỡng Doanh Số KPI Tối Thiểu</b> (hòa vốn & nhận thưởng).</p>
                 </div>
             </div>
         </div>
@@ -62,12 +62,12 @@
             </div>
         </div>
 
-        <div class="bg-white rounded-2xl p-3.5 border border-teal-200 bg-teal-50/20 shadow-xs flex items-center gap-3">
+        <div id="comm-card-gp" class="bg-white rounded-2xl p-3.5 border border-teal-200 bg-teal-50/20 shadow-xs flex items-center gap-3">
             <div class="w-10 h-10 rounded-xl bg-teal-50 text-teal-700 flex items-center justify-center text-base font-black shrink-0">
-                <i class="fas fa-chart-pie"></i>
+                <i class="fas fa-chart-pie" id="comm-card-gp-icon"></i>
             </div>
             <div class="min-w-0">
-                <p class="text-[10px] font-bold text-teal-700 uppercase tracking-wider truncate">Tổng LN Gộp Thực</p>
+                <p class="text-[10px] font-bold text-teal-700 uppercase tracking-wider truncate" id="comm-card-gp-title">Tổng LN Gộp Thực</p>
                 <h3 class="text-sm sm:text-base font-black text-teal-800 truncate" id="comm-stat-gp">0 đ</h3>
                 <span class="text-[9px] font-bold text-teal-700 block" id="comm-stat-margin">Biên LN: ~0%</span>
             </div>
@@ -80,7 +80,7 @@
             <div class="min-w-0">
                 <p class="text-[10px] font-bold text-slate-400 uppercase tracking-wider truncate">Tổng Hoa Hồng (5%)</p>
                 <h3 class="text-sm sm:text-base font-black text-slate-800 truncate" id="comm-stat-total">0 đ</h3>
-                <span class="text-[9px] text-blue-600 font-bold block">5% Lợi nhuận gộp</span>
+                <span class="text-[9px] text-blue-600 font-bold block">Tạm tính theo đơn</span>
             </div>
         </div>
 
@@ -118,7 +118,7 @@
         </div>
     </div>
 
-    <!-- KHU VỰC TIẾN ĐỘ KPI & NGƯỠNG LỢI NHUẬN GỘP TỐI THIỂU TỪNG NHÂN VIÊN -->
+    <!-- KHU VỰC TIẾN ĐỘ KPI & NGƯỠNG DOANH SỐ TỐI THIỂU TỪNG NHÂN VIÊN -->
     <div class="bg-white rounded-2xl shadow-xs border border-slate-200 p-4 sm:p-5">
         <div class="flex items-center justify-between mb-3 border-b border-slate-100 pb-2.5">
             <div class="flex items-center gap-2">
@@ -126,8 +126,8 @@
                     <i class="fas fa-chart-line"></i>
                 </div>
                 <div>
-                    <h3 class="font-black text-sm text-slate-800 uppercase tracking-wide">Tiến Độ Lợi Nhuận Gộp & Ngưỡng Kích Hoạt Hoa Hồng</h3>
-                    <p class="text-[11px] text-slate-500">Chỉ khi tổng Lợi Nhuận Gộp đạt Ngưỡng Tối Thiểu thì nhân viên mới đủ điều kiện nhận hoa hồng (bù chi phí lương cứng cho công ty).</p>
+                    <h3 class="font-black text-sm text-slate-800 uppercase tracking-wide">Tiến Độ Doanh Số KPI & Ngưỡng Kích Hoạt Hoa Hồng</h3>
+                    <p class="text-[11px] text-slate-500">Chỉ khi tổng Doanh số bán hàng đạt Ngưỡng KPI Tối Thiểu thì nhân viên mới đủ điều kiện nhận hoa hồng (hòa vốn & nhận thưởng).</p>
                 </div>
             </div>
         </div>
@@ -177,9 +177,9 @@
                     <tr>
                         <th class="p-3.5 pl-4">Mã Giao Dịch</th>
                         <th class="p-3.5">Phân Loại & Khách Hàng</th>
-                        <th class="p-3.5 text-right">Doanh Thu</th>
-                        <th class="p-3.5 text-right">Giá Vốn COGS</th>
-                        <th class="p-3.5 text-right">Lợi Nhuận Gộp</th>
+                        <th class="p-3.5 text-right font-black text-blue-700">Doanh Số (Doanh Thu)</th>
+                        <th class="p-3.5 text-right comm-col-mgmt">Giá Vốn COGS</th>
+                        <th class="p-3.5 text-right comm-col-mgmt">Lợi Nhuận Gộp</th>
                         <th class="p-3.5 text-center">Tỷ Lệ %</th>
                         <th class="p-3.5 text-right">Tiền Hoa Hồng</th>
                         <th class="p-3.5">Người Thụ Hưởng & Cấp Dưới</th>
@@ -232,7 +232,7 @@ window.modComm = {
 
             if (role === 'SALE') {
                 roleTitle.innerText = 'Chế Độ: Nhân Viên Kinh Doanh';
-                roleDesc.innerText = 'Bạn đang xem bảng hoa hồng cá nhân của chính mình. Hoa hồng sẽ được cộng vào lương tháng khi đạt Ngưỡng LN Gộp tối thiểu.';
+                roleDesc.innerText = 'Bạn đang xem bảng hoa hồng cá nhân của chính mình. Hoa hồng sẽ được cộng vào lương tháng khi đạt Ngưỡng Doanh Số KPI tối thiểu.';
                 roleBadge.className = 'text-[9px] px-2 py-0.5 rounded-full font-mono font-black uppercase bg-blue-400 text-slate-950';
             } else if (['TRUONG_PHONG_KD', 'SALE_LEAD', 'SALE_ADMIN'].includes(role)) {
                 roleTitle.innerText = 'Chế Độ: Trưởng Phòng Kinh Doanh';
@@ -243,6 +243,12 @@ window.modComm = {
                 roleDesc.innerText = 'Bạn có toàn quyền theo dõi, cấu hình và duyệt chi hoa hồng cho tất cả nhân sự và Trưởng phòng.';
                 roleBadge.className = 'text-[9px] px-2 py-0.5 rounded-full font-mono font-black uppercase bg-emerald-400 text-slate-950';
             }
+
+            const isManagement = ['ADMIN', 'SUPER_ADMIN', 'KE_TOAN', 'GIAM_DOC', 'TRUONG_PHONG_KD', 'SALE_ADMIN', 'SALE_LEAD'].includes(role);
+            // Ẩn / hiện cột COGS và Lợi nhuận gộp theo quyền
+            document.querySelectorAll('.comm-col-mgmt').forEach(el => {
+                el.style.display = isManagement ? '' : 'none';
+            });
 
             const queryParams = `user_role=${encodeURIComponent(role)}&user_empid=${encodeURIComponent(user.empId || user.username)}`;
 
@@ -283,12 +289,27 @@ window.modComm = {
                 if (document.getElementById('comm-stat-orders-count')) {
                     document.getElementById('comm-stat-orders-count').innerText = `${s.total_records || 0} đơn có lệnh xuất`;
                 }
-                if (document.getElementById('comm-stat-gp')) {
-                    document.getElementById('comm-stat-gp').innerText = gp.toLocaleString('vi-VN') + ' đ';
+
+                // Cấu hình thẻ thống kê thứ 2 (bảo mật thông tin lợi nhuận đối với nhân viên Sale)
+                const cardGpTitle = document.getElementById('comm-card-gp-title');
+                const cardGpValue = document.getElementById('comm-stat-gp');
+                const cardMargin = document.getElementById('comm-stat-margin');
+                const cardGpIcon = document.getElementById('comm-card-gp-icon');
+
+                if (!isManagement) {
+                    if (cardGpTitle) cardGpTitle.innerText = 'Doanh Số Cá Nhân';
+                    if (cardGpIcon) cardGpIcon.className = 'fas fa-trophy';
+                    const myEmp = sumData.byEmployee && sumData.byEmployee.find(e => e.emp_code === user.empId || String(e.employee_id) === String(user.empId));
+                    const myRev = myEmp ? myEmp.direct_revenue : rev;
+                    if (cardGpValue) cardGpValue.innerText = (myRev || 0).toLocaleString('vi-VN') + ' đ';
+                    if (cardMargin) cardMargin.innerText = 'Chỉ tiêu Doanh số';
+                } else {
+                    if (cardGpTitle) cardGpTitle.innerText = 'Tổng LN Gộp Thực';
+                    if (cardGpIcon) cardGpIcon.className = 'fas fa-chart-pie';
+                    if (cardGpValue) cardGpValue.innerText = gp.toLocaleString('vi-VN') + ' đ';
+                    if (cardMargin) cardMargin.innerText = `Biên LN: ~${margin}%`;
                 }
-                if (document.getElementById('comm-stat-margin')) {
-                    document.getElementById('comm-stat-margin').innerText = `Biên LN: ~${margin}%`;
-                }
+
                 if (document.getElementById('comm-stat-total')) {
                     document.getElementById('comm-stat-total').innerText = (parseFloat(s.total_commission) || 0).toLocaleString('vi-VN') + ' đ';
                 }
@@ -320,9 +341,9 @@ window.modComm = {
         }
 
         container.innerHTML = empList.map(e => {
-            const minThreshold = parseFloat(e.min_gross_profit_threshold) || 0;
-            const directGp = parseFloat(e.direct_gross_profit) || 0;
-            const excessGp = parseFloat(e.excess_gross_profit) || 0;
+            const minThreshold = parseFloat(e.min_revenue_threshold) || 0;
+            const directRev = parseFloat(e.direct_revenue) || 0;
+            const excessRev = parseFloat(e.excess_revenue) || 0;
             const progress = e.threshold_progress_percent || 0;
             const isReached = e.is_threshold_reached;
             const comm = parseFloat(e.total_commission) || 0;
@@ -333,14 +354,14 @@ window.modComm = {
             let cardBorder = isReached ? 'border-emerald-300 bg-emerald-50/20' : 'border-rose-200 bg-rose-50/20';
             let barColor = isReached ? 'bg-gradient-to-r from-emerald-500 to-teal-500' : 'bg-gradient-to-r from-rose-500 to-amber-500';
             let badgeHtml = isReached
-                ? '<span class="text-[10px] font-black px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300"><i class="fas fa-check-circle"></i> ĐÃ HÒA VỐN & ĐƯỢC THƯỞNG</span>'
-                : '<span class="text-[10px] font-black px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 border border-rose-300"><i class="fas fa-exclamation-triangle"></i> CHƯA ĐẠT HÒA VỐN (THƯỞNG = 0 Đ)</span>';
+                ? '<span class="text-[10px] font-black px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300"><i class="fas fa-check-circle"></i> ĐÃ ĐẠT KPI DOANH SỐ</span>'
+                : '<span class="text-[10px] font-black px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 border border-rose-300"><i class="fas fa-exclamation-triangle"></i> CHƯA ĐẠT KPI (THƯỞNG = 0 Đ)</span>';
 
             let roleTag = e.department_role === 'MANAGER'
                 ? `<span class="text-[9px] font-black bg-amber-200 text-amber-900 px-1.5 py-0.2 rounded border border-amber-300">TRƯỞNG PHÒNG (${e.subordinate_count || 0} NV)</span>`
                 : '<span class="text-[9px] font-bold bg-slate-100 text-slate-600 px-1.5 py-0.2 rounded">SALE</span>';
 
-            let policyDesc = `Bán hàng: <b class="text-blue-600">${e.rate_wholesale}% Sỉ</b> | <b class="text-purple-600">${e.rate_boq}% BOQ</b>`;
+            let policyDesc = `Chính sách HH: <b class="text-blue-600">${e.rate_wholesale}% Sỉ</b> | <b class="text-purple-600">${e.rate_boq}% BOQ</b>`;
             if (e.department_role === 'MANAGER') {
                 policyDesc += ` | <b class="text-indigo-700">QL Cấp dưới: +${e.rate_manager_wholesale || 2}% Sỉ, +${e.rate_manager_boq || 3}% BOQ</b>`;
             }
@@ -360,8 +381,8 @@ window.modComm = {
                                     <div>
                                         <b class="text-slate-800">${sub.subordinate_name}</b> <span class="text-slate-400">(${sub.subordinate_code})</span>:
                                         ${sub.sub_is_reached 
-                                            ? `<span class="text-emerald-700 font-bold ml-1">Vượt HV: +${sub.sub_excess_gp.toLocaleString('vi-VN')} đ</span>` 
-                                            : `<span class="text-rose-600 font-semibold ml-1">Chưa HV (${sub.sub_direct_gp.toLocaleString('vi-VN')}/${sub.sub_threshold.toLocaleString('vi-VN')} đ)</span>`
+                                            ? `<span class="text-emerald-700 font-bold ml-1">Đạt KPI: +${(sub.sub_excess_revenue || 0).toLocaleString('vi-VN')} đ</span>` 
+                                            : `<span class="text-rose-600 font-semibold ml-1">Chưa KPI (${(sub.sub_direct_revenue || 0).toLocaleString('vi-VN')}/${(sub.sub_threshold || 0).toLocaleString('vi-VN')} đ)</span>`
                                         }
                                     </div>
                                     <div class="font-mono font-black ${sub.effective_mgr_comm > 0 ? 'text-indigo-700' : 'text-slate-400'}">
@@ -376,7 +397,7 @@ window.modComm = {
                 breakdownHtml = `
                     <div class="text-[11px] font-bold text-slate-500 mt-2 pt-1 border-t border-slate-100">
                         <div class="flex items-center justify-between">
-                            <span>Cá nhân (Vượt HV): <b class="text-blue-600">${directComm.toLocaleString('vi-VN')} đ</b></span>
+                            <span>Cá nhân (Vượt KPI): <b class="text-blue-600">${directComm.toLocaleString('vi-VN')} đ</b></span>
                             <span>👑 Quản lý đội: <b class="text-indigo-700">${mgrComm.toLocaleString('vi-VN')} đ</b></span>
                         </div>
                         ${subDetailsHtml}
@@ -401,24 +422,24 @@ window.modComm = {
                             <div>${badgeHtml}</div>
                         </div>
 
-                        <!-- Thanh Tiến Độ & Phần Vượt Điểm Hòa Vốn -->
+                        <!-- Thanh Tiến Độ & Phần Vượt Ngưỡng Doanh Số KPI -->
                         <div class="my-3 bg-white/70 p-2.5 rounded-xl border border-slate-100">
                             <div class="flex justify-between text-xs font-bold mb-1">
-                                <span class="text-slate-600">LN Gộp Bán Hàng: <b class="text-slate-900">${directGp.toLocaleString('vi-VN')} đ</b></span>
-                                <span class="text-slate-500">Điểm Hòa Vốn: <b class="text-rose-700">${minThreshold > 0 ? minThreshold.toLocaleString('vi-VN') + ' đ' : '0 đ (Không áp dụng)'}</b></span>
+                                <span class="text-slate-600">Doanh Số Đạt Được: <b class="text-slate-900 font-black text-blue-700">${directRev.toLocaleString('vi-VN')} đ</b></span>
+                                <span class="text-slate-500">Ngưỡng KPI Tối Thiểu: <b class="text-rose-700">${minThreshold > 0 ? minThreshold.toLocaleString('vi-VN') + ' đ' : '0 đ (Không áp dụng)'}</b></span>
                             </div>
                             <div class="w-full bg-slate-200 h-2 rounded-full overflow-hidden my-1.5">
                                 <div class="${barColor} h-full transition-all duration-500" style="width: ${progress}%"></div>
                             </div>
                             <div class="flex justify-between items-center text-[10px] font-bold mt-1">
-                                <span class="text-slate-500">Tiến độ hòa vốn: <b class="${isReached ? 'text-emerald-700' : 'text-rose-600'}">${progress}%</b></span>
+                                <span class="text-slate-500">Tiến độ KPI: <b class="${isReached ? 'text-emerald-700' : 'text-rose-600'}">${progress}%</b></span>
                                 <span>
                                     ${minThreshold > 0 ? `
                                         ${isReached 
-                                            ? `<span class="text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">⚡ Phần vượt hòa vốn tính thưởng: <b class="font-mono text-xs">${excessGp.toLocaleString('vi-VN')} đ</b></span>` 
-                                            : `<span class="text-rose-600 bg-rose-50 px-2 py-0.5 rounded-full border border-rose-200">⚠️ Còn thiếu ${(minThreshold - directGp).toLocaleString('vi-VN')} đ để bắt đầu nhận thưởng</span>`
+                                            ? `<span class="text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">⚡ Phần vượt KPI tính thưởng: <b class="font-mono text-xs">+${excessRev.toLocaleString('vi-VN')} đ</b></span>` 
+                                            : `<span class="text-rose-600 bg-rose-50 px-2 py-0.5 rounded-full border border-rose-200">⚠️ Còn thiếu ${(minThreshold - directRev).toLocaleString('vi-VN')} đ doanh số để nhận thưởng</span>`
                                         }
-                                    ` : '<span class="text-slate-400">Hưởng 100% hoa hồng trên toàn bộ LN Gộp</span>'}
+                                    ` : '<span class="text-slate-400">Hưởng 100% hoa hồng trên toàn bộ đơn hàng</span>'}
                                 </span>
                             </div>
                         </div>
@@ -513,9 +534,9 @@ window.modComm = {
                         </div>
                         <div class="text-[10px] text-slate-400">${c.notes || ''}</div>
                     </td>
-                    <td class="p-3.5 text-right font-bold text-slate-700">${(parseFloat(c.revenue_amount) || 0).toLocaleString('vi-VN')} đ</td>
-                    <td class="p-3.5 text-right font-medium text-slate-500">${(parseFloat(c.cogs_amount) || 0).toLocaleString('vi-VN')} đ</td>
-                    <td class="p-3.5 text-right font-bold text-emerald-700">${(parseFloat(c.gross_profit) || 0).toLocaleString('vi-VN')} đ</td>
+                    <td class="p-3.5 text-right font-black text-slate-800">${(parseFloat(c.revenue_amount) || 0).toLocaleString('vi-VN')} đ</td>
+                    <td class="p-3.5 text-right font-medium text-slate-500 comm-col-mgmt">${(parseFloat(c.cogs_amount) || 0).toLocaleString('vi-VN')} đ</td>
+                    <td class="p-3.5 text-right font-bold text-emerald-700 comm-col-mgmt">${(parseFloat(c.gross_profit) || 0).toLocaleString('vi-VN')} đ</td>
                     <td class="p-3.5 text-center font-black text-amber-600 font-mono">${c.commission_rate}%</td>
                     <td class="p-3.5 text-right font-black text-orange-600 font-mono text-sm">${(parseFloat(c.commission_amount) || 0).toLocaleString('vi-VN')} đ</td>
                     <td class="p-3.5">${beneficiaryHtml}</td>
@@ -535,6 +556,11 @@ window.modComm = {
                 </tr>
             `;
         }).join('');
+
+        const isManagement = ['ADMIN', 'SUPER_ADMIN', 'KE_TOAN', 'GIAM_DOC', 'TRUONG_PHONG_KD', 'SALE_ADMIN', 'SALE_LEAD'].includes(((window.modComm.currentUser?.role) || 'ADMIN').toUpperCase());
+        document.querySelectorAll('.comm-col-mgmt').forEach(el => {
+            el.style.display = isManagement ? '' : 'none';
+        });
     },
 
     syncOrders: async () => {

@@ -114,6 +114,7 @@ router.get('/', async (req, res) => {
                    e.commission_rate_boq AS emp_rate_boq,
                    e.commission_rate_manager_wholesale,
                    e.commission_rate_manager_boq,
+                   COALESCE(e.min_revenue_threshold, e.min_gross_profit_threshold * 10, 0) AS min_revenue_threshold,
                    e.min_gross_profit_threshold,
                    e.department_role,
                    d.dept_name,
@@ -160,7 +161,21 @@ router.get('/', async (req, res) => {
 
         query += " ORDER BY sc.id DESC";
         const result = await pool.query(query, params);
-        res.json({ success: true, data: result.rows });
+
+        // Bảo mật thông tin lợi nhuận: Không cho nhân viên SALE xem giá vốn COGS và LN gộp
+        const isManagement = ['ADMIN', 'SUPER_ADMIN', 'KE_TOAN', 'GIAM_DOC', 'TRUONG_PHONG_KD', 'SALE_ADMIN', 'SALE_LEAD'].includes((user_role || '').toUpperCase());
+        const rows = result.rows.map(row => {
+            if (!isManagement) {
+                return {
+                    ...row,
+                    cogs_amount: null,
+                    gross_profit: null
+                };
+            }
+            return row;
+        });
+
+        res.json({ success: true, data: rows });
     } catch (err) {
         console.error('Lỗi lấy danh sách hoa hồng:', err.message);
         res.status(500).json({ success: false, error: err.message });
@@ -222,10 +237,12 @@ router.get('/summary', async (req, res) => {
                 COALESCE(e.commission_rate_boq, 10) AS rate_boq,
                 COALESCE(e.commission_rate_manager_wholesale, 2) AS rate_manager_wholesale,
                 COALESCE(e.commission_rate_manager_boq, 3) AS rate_manager_boq,
+                COALESCE(e.min_revenue_threshold, e.min_gross_profit_threshold * 10, 0) AS min_revenue_threshold,
                 COALESCE(e.min_gross_profit_threshold, 0) AS min_gross_profit_threshold,
                 (SELECT COUNT(*) FROM employees sub WHERE sub.manager_id = e.id AND sub.status = 'ACTIVE') AS subordinate_count,
                 COUNT(sc.id) AS total_orders,
                 COALESCE(SUM(sc.revenue_amount), 0) AS total_revenue,
+                COALESCE(SUM(CASE WHEN sc.commission_type = 'DIRECT' THEN sc.revenue_amount ELSE 0 END), 0) AS direct_revenue,
                 COALESCE(SUM(sc.gross_profit), 0) AS total_gross_profit,
                 COALESCE(SUM(CASE WHEN sc.commission_type = 'DIRECT' THEN sc.gross_profit ELSE 0 END), 0) AS direct_gross_profit,
                 COALESCE(SUM(sc.commission_amount), 0) AS raw_commission,
@@ -237,7 +254,7 @@ router.get('/summary', async (req, res) => {
             FROM employees e
             LEFT JOIN sales_commissions sc ON e.id = sc.employee_id
             WHERE ${empWhere}
-            GROUP BY e.id, e.emp_code, e.full_name, e.position, e.department_role, e.commission_rate_wholesale, e.commission_rate_boq, e.commission_rate_manager_wholesale, e.commission_rate_manager_boq, e.min_gross_profit_threshold
+            GROUP BY e.id, e.emp_code, e.full_name, e.position, e.department_role, e.commission_rate_wholesale, e.commission_rate_boq, e.commission_rate_manager_wholesale, e.commission_rate_manager_boq, e.min_gross_profit_threshold, e.min_revenue_threshold
             ORDER BY e.id ASC
         `, empParams);
 
@@ -248,29 +265,29 @@ router.get('/summary', async (req, res) => {
                 sc.subordinate_id,
                 sub.emp_code AS sub_code,
                 sub.full_name AS sub_name,
-                COALESCE(sub.min_gross_profit_threshold, 0) AS sub_threshold,
-                COALESCE(SUM(sc.gross_profit), 0) AS sub_order_gp,
+                COALESCE(sub.min_revenue_threshold, sub.min_gross_profit_threshold * 10, 0) AS sub_threshold,
+                COALESCE(SUM(sc.revenue_amount), 0) AS sub_order_rev,
                 COALESCE(SUM(sc.commission_amount), 0) AS raw_mgr_comm,
                 COALESCE(SUM(CASE WHEN sc.paid_status = 'ELIGIBLE' THEN sc.commission_amount ELSE 0 END), 0) AS raw_eligible_mgr_comm
             FROM sales_commissions sc
             JOIN employees sub ON sc.subordinate_id = sub.id
             WHERE sc.commission_type = 'MANAGER_OVERRIDE' AND sc.subordinate_id IS NOT NULL
-            GROUP BY sc.employee_id, sc.subordinate_id, sub.emp_code, sub.full_name, sub.min_gross_profit_threshold
+            GROUP BY sc.employee_id, sc.subordinate_id, sub.emp_code, sub.full_name, sub.min_revenue_threshold, sub.min_gross_profit_threshold
         `);
 
-        // Bản đồ tỷ lệ vượt ngưỡng hòa vốn của từng nhân viên cấp dưới (subordinate excess ratio map)
+        // Bản đồ tỷ lệ vượt ngưỡng hòa vốn của từng nhân viên cấp dưới (subordinate excess ratio map) dựa trên DOANH SỐ
         const subExcessMap = {};
         empSummaryRes.rows.forEach(emp => {
-            const minThreshold = parseFloat(emp.min_gross_profit_threshold) || 0;
-            const directGp = parseFloat(emp.direct_gross_profit) || 0;
-            const excessGp = Math.max(0, directGp - minThreshold);
-            const excessRatio = directGp > 0 ? (excessGp / directGp) : (minThreshold === 0 ? 1 : 0);
+            const minThreshold = parseFloat(emp.min_revenue_threshold) || 0;
+            const directRev = parseFloat(emp.direct_revenue) || 0;
+            const excessRev = Math.max(0, directRev - minThreshold);
+            const excessRatio = directRev > 0 ? (excessRev / directRev) : (minThreshold === 0 ? 1 : 0);
             subExcessMap[emp.employee_id] = {
                 threshold: minThreshold,
-                direct_gp: directGp,
-                excess_gp: excessGp,
+                direct_revenue: directRev,
+                excess_revenue: excessRev,
                 excess_ratio: excessRatio,
-                is_reached: minThreshold === 0 || directGp >= minThreshold
+                is_reached: minThreshold === 0 || directRev >= minThreshold
             };
         });
 
@@ -280,7 +297,7 @@ router.get('/summary', async (req, res) => {
             if (!mgrCommsByManager[row.manager_id]) {
                 mgrCommsByManager[row.manager_id] = [];
             }
-            const subStat = subExcessMap[row.subordinate_id] || { excess_ratio: 0, excess_gp: 0, threshold: 0, direct_gp: 0, is_reached: false };
+            const subStat = subExcessMap[row.subordinate_id] || { excess_ratio: 0, excess_revenue: 0, threshold: 0, direct_revenue: 0, is_reached: false };
             const effectiveSubMgrComm = Math.round(parseFloat(row.raw_mgr_comm) * subStat.excess_ratio);
             const effectiveEligibleSubMgrComm = Math.round(parseFloat(row.raw_eligible_mgr_comm) * subStat.excess_ratio);
 
@@ -289,8 +306,8 @@ router.get('/summary', async (req, res) => {
                 subordinate_code: row.sub_code,
                 subordinate_name: row.sub_name,
                 sub_threshold: subStat.threshold,
-                sub_direct_gp: subStat.direct_gp,
-                sub_excess_gp: subStat.excess_gp,
+                sub_direct_revenue: subStat.direct_revenue,
+                sub_excess_revenue: subStat.excess_revenue,
                 sub_excess_ratio: subStat.excess_ratio,
                 sub_is_reached: subStat.is_reached,
                 raw_mgr_comm: parseFloat(row.raw_mgr_comm) || 0,
@@ -300,26 +317,26 @@ router.get('/summary', async (req, res) => {
             });
         });
 
-        // Tính toán lại hoa hồng theo cơ chế PHẦN VƯỢT ĐIỂM HÒA VỐN (Marginal Break-Even Threshold)
+        // Tính toán lại hoa hồng theo cơ chế PHẦN VƯỢT NGƯỠNG DOANH SỐ KPI (Break-Even Revenue Threshold)
         let grandTotalEffectiveCommission = 0;
         let grandEligibleEffectiveCommission = 0;
 
         const processedByEmployee = empSummaryRes.rows.map(emp => {
-            const minThreshold = parseFloat(emp.min_gross_profit_threshold) || 0;
-            const directGp = parseFloat(emp.direct_gross_profit) || 0;
+            const minThreshold = parseFloat(emp.min_revenue_threshold) || 0;
+            const directRev = parseFloat(emp.direct_revenue) || 0;
             const rawDirectComm = parseFloat(emp.raw_direct_commission) || 0;
             const rawEligibleDirectComm = parseFloat(emp.raw_eligible_direct_comm) || 0;
 
-            const isThresholdReached = minThreshold === 0 || directGp >= minThreshold;
-            const excessGp = Math.max(0, directGp - minThreshold);
-            const excessRatio = directGp > 0 ? (excessGp / directGp) : (minThreshold === 0 ? 1 : 0);
-            const progressPercent = minThreshold > 0 ? Math.min(100, Math.round((directGp / minThreshold) * 100)) : 100;
+            const isThresholdReached = minThreshold === 0 || directRev >= minThreshold;
+            const excessRev = Math.max(0, directRev - minThreshold);
+            const excessRatio = directRev > 0 ? (excessRev / directRev) : (minThreshold === 0 ? 1 : 0);
+            const progressPercent = minThreshold > 0 ? Math.min(100, Math.round((directRev / minThreshold) * 100)) : 100;
 
-            // 1. Hoa hồng bán hàng trực tiếp của nhân viên (chỉ tính trên phần vượt điểm hòa vốn)
+            // 1. Hoa hồng bán hàng trực tiếp của nhân viên (tính trên phần vượt ngưỡng doanh số)
             const effectiveDirectComm = Math.round(rawDirectComm * excessRatio);
             const effectiveEligibleDirectComm = Math.round(rawEligibleDirectComm * excessRatio);
 
-            // 2. Hoa hồng quản lý đội nhóm của Trưởng phòng (hưởng theo phần vượt hòa vốn của từng cấp dưới)
+            // 2. Hoa hồng quản lý đội nhóm của Trưởng phòng (hưởng theo phần vượt ngưỡng doanh số của từng cấp dưới)
             const subMgrList = mgrCommsByManager[emp.employee_id] || [];
             const effectiveMgrComm = subMgrList.reduce((sum, item) => sum + item.effective_mgr_comm, 0);
             const effectiveEligibleMgrComm = subMgrList.reduce((sum, item) => sum + item.effective_eligible_mgr_comm, 0);
@@ -333,20 +350,23 @@ router.get('/summary', async (req, res) => {
 
             let thresholdNote = '';
             if (minThreshold === 0) {
-                thresholdNote = 'Không áp dụng điểm hòa vốn (Hưởng 100% hoa hồng)';
+                thresholdNote = 'Không áp dụng ngưỡng doanh số KPI (Hưởng 100% hoa hồng)';
             } else if (isThresholdReached) {
-                thresholdNote = `Đã vượt điểm hòa vốn (+${excessGp.toLocaleString('vi-VN')} đ). Tính thưởng trên phần ${excessGp.toLocaleString('vi-VN')} đ vượt ngưỡng.`;
+                thresholdNote = `Đã đạt ngưỡng KPI Doanh số (+${excessRev.toLocaleString('vi-VN')} đ). Tính thưởng trên phần ${excessRev.toLocaleString('vi-VN')} đ vượt ngưỡng.`;
             } else {
-                const missing = minThreshold - directGp;
-                thresholdNote = `Chưa đạt điểm hòa vốn: ${directGp.toLocaleString('vi-VN')} / ${minThreshold.toLocaleString('vi-VN')} đ (còn thiếu ${missing.toLocaleString('vi-VN')} đ) -> Thưởng = 0 đ`;
+                const missing = minThreshold - directRev;
+                thresholdNote = `Chưa đạt KPI Doanh số: ${directRev.toLocaleString('vi-VN')} / ${minThreshold.toLocaleString('vi-VN')} đ (còn thiếu ${missing.toLocaleString('vi-VN')} đ) -> Thưởng = 0 đ`;
             }
 
             return {
                 ...emp,
-                min_gross_profit_threshold: minThreshold,
+                min_revenue_threshold: minThreshold,
+                min_gross_profit_threshold: parseFloat(emp.min_gross_profit_threshold) || 0,
+                total_revenue: parseFloat(emp.total_revenue) || 0,
+                direct_revenue: directRev,
+                excess_revenue: excessRev,
                 total_gross_profit: parseFloat(emp.total_gross_profit) || 0,
-                direct_gross_profit: directGp,
-                excess_gross_profit: excessGp,
+                direct_gross_profit: parseFloat(emp.direct_gross_profit) || 0,
                 excess_ratio: excessRatio,
                 is_threshold_reached: isThresholdReached,
                 threshold_progress_percent: progressPercent,
@@ -362,15 +382,43 @@ router.get('/summary', async (req, res) => {
         });
 
         const rawSummary = summaryRes.rows[0] || {};
+        const isManagement = ['ADMIN', 'SUPER_ADMIN', 'KE_TOAN', 'GIAM_DOC', 'TRUONG_PHONG_KD', 'SALE_ADMIN', 'SALE_LEAD'].includes((user_role || '').toUpperCase());
+
+        let finalSummary = {
+            ...rawSummary,
+            total_commission: grandTotalEffectiveCommission,
+            eligible_commission: grandEligibleEffectiveCommission
+        };
+
+        let finalByEmployee = processedByEmployee;
+
+        if (!isManagement) {
+            // Không cho SALE thấy COGS và Lợi Nhuận Gộp
+            finalSummary.total_cogs = null;
+            finalSummary.total_gross_profit = null;
+
+            finalByEmployee = processedByEmployee.map(emp => {
+                const {
+                    total_gross_profit,
+                    direct_gross_profit,
+                    excess_gross_profit,
+                    min_gross_profit_threshold,
+                    ...cleanEmp
+                } = emp;
+                return {
+                    ...cleanEmp,
+                    total_cogs: null,
+                    total_gross_profit: null,
+                    direct_gross_profit: null,
+                    excess_gross_profit: null
+                };
+            });
+        }
 
         res.json({
             success: true,
-            summary: {
-                ...rawSummary,
-                total_commission: grandTotalEffectiveCommission,
-                eligible_commission: grandEligibleEffectiveCommission
-            },
-            byEmployee: processedByEmployee
+            summary: finalSummary,
+            byEmployee: finalByEmployee
         });
     } catch (err) {
         console.error('Lỗi summary hoa hồng:', err.message);

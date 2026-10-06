@@ -319,7 +319,7 @@ router.post('/employees', async (req, res) => {
             status, base_salary, insurance_salary, bank_account_no, bank_name, bank_branch,
             commission_rate_wholesale, commission_rate_boq,
             commission_rate_manager_wholesale, commission_rate_manager_boq,
-            min_gross_profit_threshold,
+            min_gross_profit_threshold, min_revenue_threshold,
             department_role, manager_id,
             bhxh_code, bhyt_code, hospital_name, has_bhxh, has_bhyt, has_bhtn, has_kpcd
         } = req.body;
@@ -358,6 +358,13 @@ router.post('/employees', async (req, res) => {
         const parsedDeptId = department_id ? (parseInt(department_id, 10) || null) : null;
         const parsedMgrId = manager_id ? (parseInt(manager_id, 10) || null) : null;
 
+        const parsedMinRev = min_revenue_threshold !== undefined && !isNaN(parseFloat(min_revenue_threshold))
+            ? parseFloat(min_revenue_threshold)
+            : (parseFloat(min_gross_profit_threshold) ? parseFloat(min_gross_profit_threshold) * 10 : 0);
+        const parsedMinGp = min_gross_profit_threshold !== undefined && !isNaN(parseFloat(min_gross_profit_threshold))
+            ? parseFloat(min_gross_profit_threshold)
+            : Math.round(parsedMinRev / 10);
+
         const empRes = await client.query(`
             INSERT INTO employees (
                 emp_code, user_id, department_id, full_name, gender, dob, id_card_number,
@@ -365,9 +372,9 @@ router.post('/employees', async (req, res) => {
                 status, base_salary, insurance_salary, bank_account_no, bank_name, bank_branch,
                 commission_rate_wholesale, commission_rate_boq,
                 commission_rate_manager_wholesale, commission_rate_manager_boq,
-                min_gross_profit_threshold,
+                min_gross_profit_threshold, min_revenue_threshold,
                 department_role, manager_id
-            ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27)
+            ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28)
             RETURNING *
         `, [
             finalEmpCode, finalUserId, parsedDeptId, full_name, gender || 'Nam',
@@ -379,7 +386,7 @@ router.post('/employees', async (req, res) => {
             parseFloat(commission_rate_boq) !== undefined && !isNaN(parseFloat(commission_rate_boq)) ? parseFloat(commission_rate_boq) : 10,
             parseFloat(commission_rate_manager_wholesale) !== undefined && !isNaN(parseFloat(commission_rate_manager_wholesale)) ? parseFloat(commission_rate_manager_wholesale) : 2,
             parseFloat(commission_rate_manager_boq) !== undefined && !isNaN(parseFloat(commission_rate_manager_boq)) ? parseFloat(commission_rate_manager_boq) : 3,
-            parseFloat(min_gross_profit_threshold) || 0,
+            parsedMinGp, parsedMinRev,
             department_role || 'STAFF', parsedMgrId
         ]);
         const employee = empRes.rows[0];
@@ -427,7 +434,7 @@ router.put('/employees/:id', async (req, res) => {
             status, base_salary, insurance_salary, bank_account_no, bank_name, bank_branch,
             commission_rate_wholesale, commission_rate_boq,
             commission_rate_manager_wholesale, commission_rate_manager_boq,
-            min_gross_profit_threshold,
+            min_gross_profit_threshold, min_revenue_threshold,
             department_role, manager_id,
             bhxh_code, bhyt_code, hospital_name, has_bhxh, has_bhyt, has_bhtn, has_kpcd, insurance_status
         } = req.body;
@@ -457,6 +464,13 @@ router.put('/employees/:id', async (req, res) => {
         const parsedDeptId = department_id ? (parseInt(department_id, 10) || null) : null;
         const parsedMgrId = manager_id ? (parseInt(manager_id, 10) || null) : null;
 
+        const parsedMinRev = min_revenue_threshold !== undefined && !isNaN(parseFloat(min_revenue_threshold))
+            ? parseFloat(min_revenue_threshold)
+            : (parseFloat(min_gross_profit_threshold) ? parseFloat(min_gross_profit_threshold) * 10 : 0);
+        const parsedMinGp = min_gross_profit_threshold !== undefined && !isNaN(parseFloat(min_gross_profit_threshold))
+            ? parseFloat(min_gross_profit_threshold)
+            : Math.round(parsedMinRev / 10);
+
         const empRes = await client.query(`
             UPDATE employees SET
                 emp_code = $1, user_id = $2, department_id = $3, full_name = $4,
@@ -466,9 +480,9 @@ router.put('/employees/:id', async (req, res) => {
                 insurance_salary = $17, bank_account_no = $18, bank_name = $19, bank_branch = $20,
                 commission_rate_wholesale = $21, commission_rate_boq = $22,
                 commission_rate_manager_wholesale = $23, commission_rate_manager_boq = $24,
-                min_gross_profit_threshold = $25,
-                department_role = $26, manager_id = $27
-            WHERE id = $28 RETURNING *
+                min_gross_profit_threshold = $25, min_revenue_threshold = $26,
+                department_role = $27, manager_id = $28
+            WHERE id = $29 RETURNING *
         `, [
             finalEmpCode, finalUserId, parsedDeptId, full_name, gender || 'Nam',
             dob || null, id_card_number || '', phone || '', email || '', address || '',
@@ -479,7 +493,7 @@ router.put('/employees/:id', async (req, res) => {
             parseFloat(commission_rate_boq) !== undefined && !isNaN(parseFloat(commission_rate_boq)) ? parseFloat(commission_rate_boq) : 10,
             parseFloat(commission_rate_manager_wholesale) !== undefined && !isNaN(parseFloat(commission_rate_manager_wholesale)) ? parseFloat(commission_rate_manager_wholesale) : 2,
             parseFloat(commission_rate_manager_boq) !== undefined && !isNaN(parseFloat(commission_rate_manager_boq)) ? parseFloat(commission_rate_manager_boq) : 3,
-            parseFloat(min_gross_profit_threshold) || 0,
+            parsedMinGp, parsedMinRev,
             department_role || 'STAFF', parsedMgrId,
             empId
         ]);

@@ -156,38 +156,38 @@ router.post('/generate', async (req, res) => {
             const respAllowance = emp.position.includes('Trưởng') || emp.position.includes('Giám Đốc') ? 1500000 : 0;
             const totalAllowance = mealAllowance + phoneGasAllowance + respAllowance;
 
-            // 1. Kéo hoa hồng ĐỦ ĐIỀU KIỆN (ELIGIBLE) chỉ tính trên PHẦN VƯỢT ĐIỂM HÒA VỐN (Marginal Break-Even Threshold)
+            // 1. Kéo hoa hồng ĐỦ ĐIỀU KIỆN (ELIGIBLE) chỉ tính trên PHẦN VƯỢT NGƯỠNG DOANH SỐ KPI (Break-Even Revenue Threshold)
             // 1.1. Hoa hồng bán hàng trực tiếp của cá nhân:
-            const directGpRes = await client.query(
-                "SELECT COALESCE(SUM(gross_profit), 0) AS direct_gp, COALESCE(SUM(commission_amount), 0) AS raw_direct_comm FROM sales_commissions WHERE employee_id = $1 AND commission_type = 'DIRECT' AND paid_status = 'ELIGIBLE'",
+            const directRevRes = await client.query(
+                "SELECT COALESCE(SUM(revenue_amount), 0) AS direct_rev, COALESCE(SUM(gross_profit), 0) AS direct_gp, COALESCE(SUM(commission_amount), 0) AS raw_direct_comm FROM sales_commissions WHERE employee_id = $1 AND commission_type = 'DIRECT' AND paid_status = 'ELIGIBLE'",
                 [emp.id]
             );
-            const directGp = parseFloat(directGpRes.rows[0].direct_gp) || 0;
-            const rawDirectComm = parseFloat(directGpRes.rows[0].raw_direct_comm) || 0;
-            const minThreshold = parseFloat(emp.min_gross_profit_threshold) || 0;
+            const directRev = parseFloat(directRevRes.rows[0].direct_rev) || 0;
+            const rawDirectComm = parseFloat(directRevRes.rows[0].raw_direct_comm) || 0;
+            const minThreshold = parseFloat(emp.min_revenue_threshold) || (parseFloat(emp.min_gross_profit_threshold) ? parseFloat(emp.min_gross_profit_threshold) * 10 : 0);
 
             let effectiveDirectComm = 0;
-            if (directGp > 0) {
+            if (directRev > 0) {
                 if (minThreshold === 0) {
                     effectiveDirectComm = rawDirectComm;
-                } else if (directGp > minThreshold) {
-                    const excessRatio = (directGp - minThreshold) / directGp;
+                } else if (directRev > minThreshold) {
+                    const excessRatio = (directRev - minThreshold) / directRev;
                     effectiveDirectComm = Math.round(rawDirectComm * excessRatio);
                 }
             }
 
-            // 1.2. Hoa hồng quản lý đội nhóm (hưởng trên phần vượt điểm hòa vốn của từng cấp dưới):
+            // 1.2. Hoa hồng quản lý đội nhóm (hưởng trên phần vượt ngưỡng doanh số của từng cấp dưới):
             let effectiveMgrComm = 0;
             const mgrCommsRes = await client.query(
-                `SELECT sc.id, sc.subordinate_id, sc.commission_amount, sc.gross_profit,
-                        sub.min_gross_profit_threshold AS sub_threshold,
+                `SELECT sc.id, sc.subordinate_id, sc.commission_amount, sc.gross_profit, sc.revenue_amount,
+                        COALESCE(sub.min_revenue_threshold, sub.min_gross_profit_threshold * 10, 0) AS sub_threshold,
                         COALESCE((
-                            SELECT SUM(sub_sc.gross_profit)
+                            SELECT SUM(sub_sc.revenue_amount)
                             FROM sales_commissions sub_sc
                             WHERE sub_sc.employee_id = sc.subordinate_id
                               AND sub_sc.commission_type = 'DIRECT'
                               AND sub_sc.paid_status = 'ELIGIBLE'
-                        ), 0) AS sub_total_direct_gp
+                        ), 0) AS sub_total_direct_rev
                  FROM sales_commissions sc
                  JOIN employees sub ON sc.subordinate_id = sub.id
                  WHERE sc.employee_id = $1
@@ -197,15 +197,15 @@ router.post('/generate', async (req, res) => {
             );
 
             for (const mc of mgrCommsRes.rows) {
-                const subTotalGp = parseFloat(mc.sub_total_direct_gp) || 0;
+                const subTotalRev = parseFloat(mc.sub_total_direct_rev) || 0;
                 const subThreshold = parseFloat(mc.sub_threshold) || 0;
                 const rawSubMgrComm = parseFloat(mc.commission_amount) || 0;
 
-                if (subTotalGp > 0) {
+                if (subTotalRev > 0) {
                     if (subThreshold === 0) {
                         effectiveMgrComm += rawSubMgrComm;
-                    } else if (subTotalGp > subThreshold) {
-                        const subExcessRatio = (subTotalGp - subThreshold) / subTotalGp;
+                    } else if (subTotalRev > subThreshold) {
+                        const subExcessRatio = (subTotalRev - subThreshold) / subTotalRev;
                         effectiveMgrComm += Math.round(rawSubMgrComm * subExcessRatio);
                     }
                 }
