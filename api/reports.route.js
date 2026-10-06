@@ -3,28 +3,40 @@ const router = express.Router();
 const pool = require('../config/database');
 
 // Helper định dạng timeline theo chu kỳ
-function formatTimelineData(period, rows, startDate = null, endDate = null) {
+function formatTimelineData(period, rows, startDate = null, endDate = null, expenseRows = []) {
     const now = new Date();
     const yyyy = now.getFullYear();
     const mm = now.getMonth(); // 0-indexed
 
+    const map = {};
+    (rows || []).forEach(r => {
+        const k = String(r.time_key);
+        if (!map[k]) map[k] = { rev: 0, prof: 0, exp: 0 };
+        map[k].rev = parseFloat(r.revenue) || 0;
+        map[k].prof = parseFloat(r.profit) || 0;
+    });
+
+    (expenseRows || []).forEach(r => {
+        const k = String(r.time_key);
+        if (!map[k]) map[k] = { rev: 0, prof: 0, exp: 0 };
+        map[k].exp = (map[k].exp || 0) + (parseFloat(r.expenses) || 0);
+    });
+
     if (period === 'year') {
-        const map = {};
-        rows.forEach(r => {
-            map[parseInt(r.time_key)] = {
-                rev: parseFloat(r.revenue) || 0,
-                prof: parseFloat(r.profit) || 0
-            };
-        });
         const labels = [];
         const revenue = [];
         const profit = [];
+        const expenses = [];
+        const netProfit = [];
         for (let m = 1; m <= 12; m++) {
             labels.push(`Tháng ${m}`);
-            revenue.push(map[m] ? map[m].rev : 0);
-            profit.push(map[m] ? map[m].prof : 0);
+            const item = map[String(m)] || { rev: 0, prof: 0, exp: 0 };
+            revenue.push(item.rev);
+            profit.push(item.prof);
+            expenses.push(item.exp);
+            netProfit.push(item.prof - item.exp);
         }
-        return { labels, revenue, profit };
+        return { labels, revenue, profit, expenses, netProfit };
     }
 
     if (period === 'week') {
@@ -34,18 +46,12 @@ function formatTimelineData(period, rows, startDate = null, endDate = null) {
         const monday = new Date(now);
         monday.setDate(now.getDate() - distanceToMonday);
 
-        const map = {};
-        rows.forEach(r => {
-            map[r.time_key] = {
-                rev: parseFloat(r.revenue) || 0,
-                prof: parseFloat(r.profit) || 0
-            };
-        });
-
         const dayNames = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
         const labels = [];
         const revenue = [];
         const profit = [];
+        const expenses = [];
+        const netProfit = [];
 
         for (let i = 0; i < 7; i++) {
             const d = new Date(monday);
@@ -55,38 +61,66 @@ function formatTimelineData(period, rows, startDate = null, endDate = null) {
             const dD = String(d.getDate()).padStart(2, '0');
             const key = `${dY}-${dM}-${dD}`;
             labels.push(`${dayNames[i]} (${dD}/${dM})`);
-            const item = map[key] || { rev: 0, prof: 0 };
+            const item = map[key] || { rev: 0, prof: 0, exp: 0 };
             revenue.push(item.rev);
             profit.push(item.prof);
+            expenses.push(item.exp);
+            netProfit.push(item.prof - item.exp);
         }
-        return { labels, revenue, profit };
+        return { labels, revenue, profit, expenses, netProfit };
     }
 
     if (period === 'month') {
         // Tất cả các ngày trong tháng hiện tại
         const daysInMonth = new Date(yyyy, mm + 1, 0).getDate();
-        const map = {};
-        rows.forEach(r => {
-            map[r.time_key] = {
-                rev: parseFloat(r.revenue) || 0,
-                prof: parseFloat(r.profit) || 0
-            };
-        });
-
         const labels = [];
         const revenue = [];
         const profit = [];
+        const expenses = [];
+        const netProfit = [];
         const monthStr = String(mm + 1).padStart(2, '0');
 
         for (let d = 1; d <= daysInMonth; d++) {
             const dateStr = String(d).padStart(2, '0');
             const key = `${yyyy}-${monthStr}-${dateStr}`;
             labels.push(`${dateStr}/${monthStr}`);
-            const item = map[key] || { rev: 0, prof: 0 };
+            const item = map[key] || { rev: 0, prof: 0, exp: 0 };
             revenue.push(item.rev);
             profit.push(item.prof);
+            expenses.push(item.exp);
+            netProfit.push(item.prof - item.exp);
         }
-        return { labels, revenue, profit };
+        return { labels, revenue, profit, expenses, netProfit };
+    }
+
+    if (period === 'last_month') {
+        // Tất cả các ngày trong tháng trước
+        let lastMonthYear = yyyy;
+        let lastMonthIndex = mm - 1; // 0-indexed
+        if (lastMonthIndex < 0) {
+            lastMonthIndex = 11;
+            lastMonthYear--;
+        }
+        const daysInLastMonth = new Date(lastMonthYear, lastMonthIndex + 1, 0).getDate();
+        const monthStr = String(lastMonthIndex + 1).padStart(2, '0');
+
+        const labels = [];
+        const revenue = [];
+        const profit = [];
+        const expenses = [];
+        const netProfit = [];
+
+        for (let d = 1; d <= daysInLastMonth; d++) {
+            const dateStr = String(d).padStart(2, '0');
+            const key = `${lastMonthYear}-${monthStr}-${dateStr}`;
+            labels.push(`${dateStr}/${monthStr}`);
+            const item = map[key] || { rev: 0, prof: 0, exp: 0 };
+            revenue.push(item.rev);
+            profit.push(item.prof);
+            expenses.push(item.exp);
+            netProfit.push(item.prof - item.exp);
+        }
+        return { labels, revenue, profit, expenses, netProfit };
     }
 
     if (period === 'custom' && startDate && endDate) {
@@ -95,93 +129,90 @@ function formatTimelineData(period, rows, startDate = null, endDate = null) {
         const diffMs = end - start;
         const diffDays = Math.ceil(diffMs / (1000 * 60 * 60 * 24)) + 1;
 
-        const map = {};
-        rows.forEach(r => {
-            map[r.time_key] = {
-                rev: parseFloat(r.revenue) || 0,
-                prof: parseFloat(r.profit) || 0
-            };
-        });
-
         const labels = [];
         const revenue = [];
         const profit = [];
+        const expenses = [];
+        const netProfit = [];
 
         if (diffDays <= 1) {
             for (let h = 6; h <= 22; h += 2) {
                 const hourStr = String(h).padStart(2, '0') + ':00';
                 labels.push(hourStr);
-                let revSum = 0, profSum = 0;
+                let revSum = 0, profSum = 0, expSum = 0;
                 for (let sub = h; sub < h + 2 && sub <= 23; sub++) {
                     const subStr = String(sub).padStart(2, '0') + ':00';
                     if (map[subStr]) {
                         revSum += map[subStr].rev;
                         profSum += map[subStr].prof;
+                        expSum += map[subStr].exp;
                     }
                 }
                 revenue.push(revSum);
                 profit.push(profSum);
+                expenses.push(expSum);
+                netProfit.push(profSum - expSum);
             }
         } else if (diffDays <= 31) {
             let curr = new Date(start);
             while (curr <= end) {
-                const yyyy = curr.getFullYear();
-                const mm = String(curr.getMonth() + 1).padStart(2, '0');
-                const dd = String(curr.getDate()).padStart(2, '0');
-                const key = `${yyyy}-${mm}-${dd}`;
-                labels.push(`${dd}/${mm}`);
-                const item = map[key] || { rev: 0, prof: 0 };
+                const dY = curr.getFullYear();
+                const dM = String(curr.getMonth() + 1).padStart(2, '0');
+                const dD = String(curr.getDate()).padStart(2, '0');
+                const key = `${dY}-${dM}-${dD}`;
+                labels.push(`${dD}/${dM}`);
+                const item = map[key] || { rev: 0, prof: 0, exp: 0 };
                 revenue.push(item.rev);
                 profit.push(item.prof);
+                expenses.push(item.exp);
+                netProfit.push(item.prof - item.exp);
                 curr.setDate(curr.getDate() + 1);
             }
         } else {
             let curr = new Date(start.getFullYear(), start.getMonth(), 1);
             const endMonth = new Date(end.getFullYear(), end.getMonth(), 1);
             while (curr <= endMonth) {
-                const yyyy = curr.getFullYear();
-                const mm = String(curr.getMonth() + 1).padStart(2, '0');
-                const key = `${yyyy}-${mm}`;
-                labels.push(`T${mm}/${yyyy}`);
-                const item = map[key] || { rev: 0, prof: 0 };
+                const dY = curr.getFullYear();
+                const dM = String(curr.getMonth() + 1).padStart(2, '0');
+                const key = `${dY}-${dM}`;
+                labels.push(`T${dM}/${dY}`);
+                const item = map[key] || { rev: 0, prof: 0, exp: 0 };
                 revenue.push(item.rev);
                 profit.push(item.prof);
+                expenses.push(item.exp);
+                netProfit.push(item.prof - item.exp);
                 curr.setMonth(curr.getMonth() + 1);
             }
         }
 
-        return { labels, revenue, profit };
+        return { labels, revenue, profit, expenses, netProfit };
     }
 
     // Mặc định: 'day' - Chia theo các khung giờ (06:00 đến 22:00)
-    const map = {};
-    rows.forEach(r => {
-        map[r.time_key] = {
-            rev: parseFloat(r.revenue) || 0,
-            prof: parseFloat(r.profit) || 0
-        };
-    });
-
     const labels = [];
     const revenue = [];
     const profit = [];
+    const expenses = [];
+    const netProfit = [];
 
     for (let h = 6; h <= 22; h += 2) {
         const hourStr = String(h).padStart(2, '0') + ':00';
         labels.push(hourStr);
-        let revSum = 0;
-        let profSum = 0;
+        let revSum = 0, profSum = 0, expSum = 0;
         for (let sub = h; sub < h + 2 && sub <= 23; sub++) {
             const subStr = String(sub).padStart(2, '0') + ':00';
             if (map[subStr]) {
                 revSum += map[subStr].rev;
                 profSum += map[subStr].prof;
+                expSum += map[subStr].exp;
             }
         }
         revenue.push(revSum);
         profit.push(profSum);
+        expenses.push(expSum);
+        netProfit.push(profSum - expSum);
     }
-    return { labels, revenue, profit };
+    return { labels, revenue, profit, expenses, netProfit };
 }
 
 router.get('/quick', async (req, res) => {
@@ -189,6 +220,8 @@ router.get('/quick', async (req, res) => {
         const { period = 'day', startDate, endDate } = req.query; 
         let dateFilter = "1=1"; 
         let orderDateFilter = "1=1";
+        let cashDateFilter = "1=1";
+        let expDateFilter = "1=1";
         const isValidDate = (d) => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d);
         
         let customStart = null;
@@ -198,15 +231,28 @@ router.get('/quick', async (req, res) => {
         if (period === 'day') {
             dateFilter = "DATE(o.created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Ho_Chi_Minh') = (NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date";
             orderDateFilter = "DATE(created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Ho_Chi_Minh') = (NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date";
+            cashDateFilter = "DATE(created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Ho_Chi_Minh') = (NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date";
+            expDateFilter = "expense_date = (NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date";
         } else if (period === 'week') {
             dateFilter = "o.created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Ho_Chi_Minh' >= date_trunc('week', NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')";
             orderDateFilter = "created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Ho_Chi_Minh' >= date_trunc('week', NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')";
+            cashDateFilter = "created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Ho_Chi_Minh' >= date_trunc('week', NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')";
+            expDateFilter = "expense_date >= date_trunc('week', NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date";
         } else if (period === 'month') {
             dateFilter = "o.created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Ho_Chi_Minh' >= date_trunc('month', NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')";
             orderDateFilter = "created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Ho_Chi_Minh' >= date_trunc('month', NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')";
+            cashDateFilter = "created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Ho_Chi_Minh' >= date_trunc('month', NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')";
+            expDateFilter = "expense_date >= date_trunc('month', NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date";
+        } else if (period === 'last_month') {
+            dateFilter = "o.created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Ho_Chi_Minh' >= date_trunc('month', NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh' - INTERVAL '1 month') AND o.created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Ho_Chi_Minh' < date_trunc('month', NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')";
+            orderDateFilter = "created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Ho_Chi_Minh' >= date_trunc('month', NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh' - INTERVAL '1 month') AND created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Ho_Chi_Minh' < date_trunc('month', NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')";
+            cashDateFilter = "created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Ho_Chi_Minh' >= date_trunc('month', NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh' - INTERVAL '1 month') AND created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Ho_Chi_Minh' < date_trunc('month', NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')";
+            expDateFilter = "expense_date >= date_trunc('month', NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh' - INTERVAL '1 month')::date AND expense_date < date_trunc('month', NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date";
         } else if (period === 'year') {
             dateFilter = "o.created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Ho_Chi_Minh' >= date_trunc('year', NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')";
             orderDateFilter = "created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Ho_Chi_Minh' >= date_trunc('year', NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')";
+            cashDateFilter = "created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Ho_Chi_Minh' >= date_trunc('year', NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')";
+            expDateFilter = "expense_date >= date_trunc('year', NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date";
         } else if (period === 'custom') {
             if (isValidDate(startDate) && isValidDate(endDate)) {
                 customStart = startDate;
@@ -221,10 +267,12 @@ router.get('/quick', async (req, res) => {
             }
             dateFilter = `DATE(o.created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Ho_Chi_Minh') >= '${customStart}' AND DATE(o.created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Ho_Chi_Minh') <= '${customEnd}'`;
             orderDateFilter = `DATE(created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Ho_Chi_Minh') >= '${customStart}' AND DATE(created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Ho_Chi_Minh') <= '${customEnd}'`;
+            cashDateFilter = `DATE(created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Ho_Chi_Minh') >= '${customStart}' AND DATE(created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Ho_Chi_Minh') <= '${customEnd}'`;
+            expDateFilter = `expense_date >= '${customStart}' AND expense_date <= '${customEnd}'`;
             diffDays = Math.ceil((new Date(customEnd) - new Date(customStart)) / (1000 * 60 * 60 * 24)) + 1;
         }
 
-        // 1. TỔNG QUAN DOANH THU & GIÁ VỐN
+        // 1. TỔNG QUAN DOANH THU & GIÁ VỐN (COGS)
         const salesQuery = `
             SELECT 
                 COALESCE(SUM(oi.quantity * oi.price), 0) AS revenue,
@@ -260,12 +308,67 @@ router.get('/quick', async (req, res) => {
             }
         } catch(e) { console.log("Lỗi truy vấn kho:", e.message); }
 
-        const profit = revenue - cogs;
-        const thu = revenue;
-        const chi = cogs;
+        // 3. TỔNG HỢP CHI PHÍ HOẠT ĐỘNG (OPEX: SỔ QUỸ CHI + EXPENSES HÓA ĐƠN)
+        let operatingExpenses = 0;
+        let operatingExpensesCount = 0;
+        let expenseCategories = [];
 
-        // 3. TRUY VẤN TIMELINE CHO BIỂU ĐỒ (Line/Bar Chart)
+        try {
+            const cashChiRes = await pool.query(`
+                SELECT 
+                    COALESCE(SUM(amount), 0) AS total_chi,
+                    COUNT(*) AS chi_count
+                FROM cash_transactions
+                WHERE type = 'CHI' AND ${cashDateFilter}
+            `);
+            const expRes = await pool.query(`
+                SELECT 
+                    COALESCE(SUM(total_amount), 0) AS total_exp,
+                    COUNT(*) AS exp_count
+                FROM expenses
+                WHERE ${expDateFilter}
+            `);
+
+            const cashChiTotal = parseFloat(cashChiRes.rows[0]?.total_chi) || 0;
+            const cashChiCount = parseInt(cashChiRes.rows[0]?.chi_count) || 0;
+            const expTotal = parseFloat(expRes.rows[0]?.total_exp) || 0;
+            const expCount = parseInt(expRes.rows[0]?.exp_count) || 0;
+
+            operatingExpenses = cashChiTotal + expTotal;
+            operatingExpensesCount = cashChiCount + expCount;
+
+            const catRes = await pool.query(`
+                SELECT 
+                    category,
+                    COALESCE(SUM(amount), 0) AS total,
+                    COUNT(*) AS count
+                FROM cash_transactions
+                WHERE type = 'CHI' AND ${cashDateFilter}
+                GROUP BY category
+                ORDER BY total DESC
+            `);
+            expenseCategories = catRes.rows.map(r => ({
+                category: r.category || 'Chi phí khác',
+                total: parseFloat(r.total) || 0,
+                count: parseInt(r.count) || 0
+            }));
+        } catch(e) {
+            console.error("Lỗi operatingExpenses:", e.message);
+        }
+
+        // LỢI NHUẬN GỘP & LỢI NHUẬN RÒNG
+        const profit = revenue - cogs; // Lợi nhuận gộp (Gross Profit)
+        const netProfit = profit - operatingExpenses; // Lợi nhuận ròng (Net Profit)
+        const grossMarginPct = revenue > 0 ? parseFloat(((profit / revenue) * 100).toFixed(1)) : 0;
+        const netMarginPct = revenue > 0 ? parseFloat(((netProfit / revenue) * 100).toFixed(1)) : 0;
+        const expenseRatioPct = revenue > 0 ? parseFloat(((operatingExpenses / revenue) * 100).toFixed(1)) : 0;
+        const thu = revenue;
+        const chi = cogs + operatingExpenses; // Tổng chi ra (Giá vốn hàng bán + Chi phí hoạt động)
+
+        // 4. TRUY VẤN TIMELINE CHO BIỂU ĐỒ (Line/Bar Chart)
         let timelineQuery = '';
+        let timelineExpenseQuery = '';
+
         if (period === 'year') {
             timelineQuery = `
                 SELECT 
@@ -279,7 +382,24 @@ router.get('/quick', async (req, res) => {
                 GROUP BY EXTRACT(MONTH FROM o.created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Ho_Chi_Minh')
                 ORDER BY EXTRACT(MONTH FROM o.created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Ho_Chi_Minh') ASC
             `;
-        } else if (period === 'month' || period === 'week') {
+            timelineExpenseQuery = `
+                SELECT time_key, COALESCE(SUM(expenses), 0) AS expenses FROM (
+                    SELECT 
+                        EXTRACT(MONTH FROM created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Ho_Chi_Minh')::text as time_key,
+                        amount as expenses
+                    FROM cash_transactions
+                    WHERE type = 'CHI' AND ${cashDateFilter}
+                    UNION ALL
+                    SELECT 
+                        EXTRACT(MONTH FROM expense_date)::text as time_key,
+                        total_amount as expenses
+                    FROM expenses
+                    WHERE ${expDateFilter}
+                ) t
+                GROUP BY time_key
+                ORDER BY time_key::int ASC
+            `;
+        } else if (period === 'month' || period === 'last_month' || period === 'week') {
             timelineQuery = `
                 SELECT 
                     TO_CHAR(o.created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Ho_Chi_Minh', 'YYYY-MM-DD') as time_key,
@@ -290,6 +410,23 @@ router.get('/quick', async (req, res) => {
                 LEFT JOIN products p ON oi.product_id = p.id
                 WHERE o.status = 'COMPLETED' AND ${dateFilter}
                 GROUP BY TO_CHAR(o.created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Ho_Chi_Minh', 'YYYY-MM-DD')
+                ORDER BY time_key ASC
+            `;
+            timelineExpenseQuery = `
+                SELECT time_key, COALESCE(SUM(expenses), 0) AS expenses FROM (
+                    SELECT 
+                        TO_CHAR(created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Ho_Chi_Minh', 'YYYY-MM-DD') as time_key,
+                        amount as expenses
+                    FROM cash_transactions
+                    WHERE type = 'CHI' AND ${cashDateFilter}
+                    UNION ALL
+                    SELECT 
+                        TO_CHAR(expense_date, 'YYYY-MM-DD') as time_key,
+                        total_amount as expenses
+                    FROM expenses
+                    WHERE ${expDateFilter}
+                ) t
+                GROUP BY time_key
                 ORDER BY time_key ASC
             `;
         } else if (period === 'custom') {
@@ -306,6 +443,17 @@ router.get('/quick', async (req, res) => {
                     GROUP BY TO_CHAR(o.created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Ho_Chi_Minh', 'HH24:00')
                     ORDER BY time_key ASC
                 `;
+                timelineExpenseQuery = `
+                    SELECT time_key, COALESCE(SUM(expenses), 0) AS expenses FROM (
+                        SELECT 
+                            TO_CHAR(created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Ho_Chi_Minh', 'HH24:00') as time_key,
+                            amount as expenses
+                        FROM cash_transactions
+                        WHERE type = 'CHI' AND ${cashDateFilter}
+                    ) t
+                    GROUP BY time_key
+                    ORDER BY time_key ASC
+                `;
             } else if (diffDays <= 31) {
                 timelineQuery = `
                     SELECT 
@@ -319,17 +467,51 @@ router.get('/quick', async (req, res) => {
                     GROUP BY TO_CHAR(o.created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Ho_Chi_Minh', 'YYYY-MM-DD')
                     ORDER BY time_key ASC
                 `;
+                timelineExpenseQuery = `
+                    SELECT time_key, COALESCE(SUM(expenses), 0) AS expenses FROM (
+                        SELECT 
+                            TO_CHAR(created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Ho_Chi_Minh', 'YYYY-MM-DD') as time_key,
+                            amount as expenses
+                        FROM cash_transactions
+                        WHERE type = 'CHI' AND ${cashDateFilter}
+                        UNION ALL
+                        SELECT 
+                            TO_CHAR(expense_date, 'YYYY-MM-DD') as time_key,
+                            total_amount as expenses
+                        FROM expenses
+                        WHERE ${expDateFilter}
+                    ) t
+                    GROUP BY time_key
+                    ORDER BY time_key ASC
+                `;
             } else {
                 timelineQuery = `
                     SELECT 
-                        TO_CHAR(o.created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Ho_Chi_Minh', 'YYYY-MM-DD') as time_key,
+                        TO_CHAR(o.created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Ho_Chi_Minh', 'YYYY-MM') as time_key,
                         COALESCE(SUM(oi.quantity * oi.price), 0) AS revenue,
                         COALESCE(SUM(oi.quantity * (oi.price - COALESCE(p.import_price, 0))), 0) AS profit
                     FROM order_items oi
                     JOIN orders o ON oi.order_id = o.id
                     LEFT JOIN products p ON oi.product_id = p.id
                     WHERE o.status = 'COMPLETED' AND ${dateFilter}
-                    GROUP BY TO_CHAR(o.created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Ho_Chi_Minh', 'YYYY-MM-DD')
+                    GROUP BY TO_CHAR(o.created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Ho_Chi_Minh', 'YYYY-MM')
+                    ORDER BY time_key ASC
+                `;
+                timelineExpenseQuery = `
+                    SELECT time_key, COALESCE(SUM(expenses), 0) AS expenses FROM (
+                        SELECT 
+                            TO_CHAR(created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Ho_Chi_Minh', 'YYYY-MM') as time_key,
+                            amount as expenses
+                        FROM cash_transactions
+                        WHERE type = 'CHI' AND ${cashDateFilter}
+                        UNION ALL
+                        SELECT 
+                            TO_CHAR(expense_date, 'YYYY-MM') as time_key,
+                            total_amount as expenses
+                        FROM expenses
+                        WHERE ${expDateFilter}
+                    ) t
+                    GROUP BY time_key
                     ORDER BY time_key ASC
                 `;
             }
@@ -346,17 +528,37 @@ router.get('/quick', async (req, res) => {
                 GROUP BY TO_CHAR(o.created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Ho_Chi_Minh', 'HH24:00')
                 ORDER BY time_key ASC
             `;
+            timelineExpenseQuery = `
+                SELECT time_key, COALESCE(SUM(expenses), 0) AS expenses FROM (
+                    SELECT 
+                        TO_CHAR(created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Ho_Chi_Minh', 'HH24:00') as time_key,
+                        amount as expenses
+                    FROM cash_transactions
+                    WHERE type = 'CHI' AND ${cashDateFilter}
+                ) t
+                GROUP BY time_key
+                ORDER BY time_key ASC
+            `;
         }
 
-        let timeline = { labels: [], revenue: [], profit: [] };
+        let timeline = { labels: [], revenue: [], profit: [], expenses: [], netProfit: [] };
         try {
             const timelineRes = await pool.query(timelineQuery);
-            timeline = formatTimelineData(period, timelineRes.rows, customStart, customEnd);
+            let expenseTimelineRows = [];
+            if (timelineExpenseQuery) {
+                try {
+                    const expTimeRes = await pool.query(timelineExpenseQuery);
+                    expenseTimelineRows = expTimeRes.rows;
+                } catch(eExp) {
+                    console.log("Lỗi timelineExpenseQuery:", eExp.message);
+                }
+            }
+            timeline = formatTimelineData(period, timelineRes.rows, customStart, customEnd, expenseTimelineRows);
         } catch(e) {
             console.error("Lỗi timelineQuery:", e.message);
         }
 
-        // 4. TRUY VẤN TOÀN BỘ SẢN PHẨM BÁN RA TRONG KỲ (KÈM GIÁ VỐN & LỢI NHUẬN TỪNG SẢN PHẨM)
+        // 5. TRUY VẤN TOÀN BỘ SẢN PHẨM BÁN RA TRONG KỲ (KÈM GIÁ VỐN & LỢI NHUẬN TỪNG SẢN PHẨM)
         let topProducts = [];
         try {
             const topProdRes = await pool.query(`
@@ -415,7 +617,7 @@ router.get('/quick', async (req, res) => {
 
         const realProfit = profit - zeroCostProfit;
 
-        // 5. TRUY VẤN TRẠNG THÁI ĐƠN HÀNG TRONG KỲ
+        // 6. TRUY VẤN TRẠNG THÁI ĐƠN HÀNG TRONG KỲ
         let orderStatuses = [];
         try {
             const statusRes = await pool.query(`
@@ -437,7 +639,15 @@ router.get('/quick', async (req, res) => {
             data: { 
                 revenue, 
                 profit, 
+                grossProfit: profit,
                 cogs,
+                operatingExpenses,
+                operatingExpensesCount,
+                expenseCategories,
+                netProfit,
+                grossMarginPct,
+                netMarginPct,
+                expenseRatioPct,
                 zeroCostProductsCount,
                 zeroCostRevenue,
                 zeroCostProfit,

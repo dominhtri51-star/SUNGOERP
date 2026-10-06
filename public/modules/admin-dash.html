@@ -14,6 +14,7 @@
                 <button onclick="window.modDash.load('day')" id="btn-filter-day" class="dash-filter flex-1 sm:flex-initial px-3 sm:px-4 py-2 rounded-lg font-bold text-xs sm:text-sm bg-white shadow-xs text-blue-600 border border-blue-100 transition text-center whitespace-nowrap">Hôm nay</button>
                 <button onclick="window.modDash.load('week')" id="btn-filter-week" class="dash-filter flex-1 sm:flex-initial px-3 sm:px-4 py-2 rounded-lg font-bold text-xs sm:text-sm text-slate-500 hover:text-slate-800 transition text-center whitespace-nowrap">Tuần này</button>
                 <button onclick="window.modDash.load('month')" id="btn-filter-month" class="dash-filter flex-1 sm:flex-initial px-3 sm:px-4 py-2 rounded-lg font-bold text-xs sm:text-sm text-slate-500 hover:text-slate-800 transition text-center whitespace-nowrap">Tháng này</button>
+                <button onclick="window.modDash.load('last_month')" id="btn-filter-last_month" class="dash-filter flex-1 sm:flex-initial px-3 sm:px-4 py-2 rounded-lg font-bold text-xs sm:text-sm text-slate-500 hover:text-slate-800 transition text-center whitespace-nowrap">Tháng trước</button>
                 <button onclick="window.modDash.load('year')" id="btn-filter-year" class="dash-filter flex-1 sm:flex-initial px-3 sm:px-4 py-2 rounded-lg font-bold text-xs sm:text-sm text-slate-500 hover:text-slate-800 transition text-center whitespace-nowrap">Năm nay</button>
                 <button onclick="window.modDash.toggleCustomDate()" id="btn-filter-custom" class="dash-filter flex-1 sm:flex-initial px-3 sm:px-4 py-2 rounded-lg font-bold text-xs sm:text-sm text-slate-500 hover:text-slate-800 transition text-center whitespace-nowrap flex items-center justify-center gap-1.5 cursor-pointer">
                     <i class="fas fa-calendar-alt"></i> Khoảng thời gian
@@ -61,59 +62,99 @@
         </div>
     </div>
 
-    <!-- 4 THẺ CHỈ SỐ QUAN TRỌNG -->
-    <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-6 shrink-0">
-        <!-- Doanh Thu -->
-        <div class="bg-gradient-to-br from-blue-500 to-blue-700 rounded-2xl shadow-md p-4 sm:p-6 text-white relative overflow-hidden">
-            <i class="fas fa-wallet absolute -right-3 -bottom-3 text-7xl sm:text-8xl opacity-20"></i>
-            <p class="text-blue-100 font-bold text-xs sm:text-sm uppercase tracking-wider mb-1 sm:mb-2">Tổng Doanh Thu</p>
-            <h2 id="d-revenue" class="text-2xl sm:text-3xl font-black mb-1">0 đ</h2>
-            <p class="text-[11px] sm:text-xs text-blue-200 flex items-center gap-1">
-                <i class="fas fa-check-circle"></i> <span id="d-orders-count">0</span> đơn hoàn tất
+    <!-- 6 THẺ CHỈ SỐ TÀI CHÍNH & VẬN HÀNH QUAN TRỌNG -->
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-3 2xl:grid-cols-6 gap-3 sm:gap-4 shrink-0">
+        <!-- 1. Doanh Thu -->
+        <div class="bg-gradient-to-br from-blue-600 to-indigo-700 rounded-2xl shadow-md p-4 sm:p-5 text-white relative overflow-hidden flex flex-col justify-between">
+            <i class="fas fa-wallet absolute -right-3 -bottom-3 text-7xl sm:text-8xl opacity-15 pointer-events-none"></i>
+            <div>
+                <p class="text-blue-200 font-bold text-xs uppercase tracking-wider mb-1">Tổng Doanh Thu</p>
+                <h2 id="d-revenue" class="text-2xl sm:text-3xl font-black mb-1">0 đ</h2>
+            </div>
+            <p class="text-[11px] sm:text-xs text-blue-100 flex items-center gap-1.5 font-medium mt-2">
+                <i class="fas fa-check-circle text-blue-300"></i> <span id="d-orders-count" class="font-bold">0</span> đơn hoàn tất
             </p>
         </div>
 
-        <!-- Lãi Lỗ -->
-        <div class="bg-gradient-to-br from-emerald-500 to-emerald-700 rounded-2xl shadow-md p-4 sm:p-6 text-white relative overflow-hidden">
-            <i class="fas fa-chart-pie absolute -right-3 -bottom-3 text-7xl sm:text-8xl opacity-20"></i>
-            <p class="text-emerald-100 font-bold text-xs sm:text-sm uppercase tracking-wider mb-1 sm:mb-2">Lợi Nhuận Gộp</p>
-            <h2 id="d-profit" class="text-2xl sm:text-3xl font-black mb-1">0 đ</h2>
-            <div class="flex flex-col gap-0.5">
-                <p class="text-[11px] sm:text-xs text-emerald-200 flex items-center gap-1">
-                    <i class="fas fa-percentage"></i> Tỷ suất: <span id="d-margin" class="font-bold">0%</span>
+        <!-- 2. Lợi Nhuận Gộp -->
+        <div class="bg-gradient-to-br from-emerald-500 to-emerald-700 rounded-2xl shadow-md p-4 sm:p-5 text-white relative overflow-hidden flex flex-col justify-between">
+            <i class="fas fa-chart-pie absolute -right-3 -bottom-3 text-7xl sm:text-8xl opacity-15 pointer-events-none"></i>
+            <div>
+                <p class="text-emerald-100 font-bold text-xs uppercase tracking-wider mb-1">Lợi Nhuận Gộp (Gross)</p>
+                <h2 id="d-profit" class="text-2xl sm:text-3xl font-black mb-1">0 đ</h2>
+            </div>
+            <div class="flex flex-col gap-0.5 mt-2">
+                <p class="text-[11px] sm:text-xs text-emerald-100 flex items-center gap-1 font-semibold">
+                    <i class="fas fa-percentage"></i> Tỷ suất: <span id="d-margin" class="font-bold text-white">0%</span> (Doanh thu - Vốn)
                 </p>
                 <p id="d-zero-cost-alert" class="text-[10px] text-amber-200 font-bold hidden flex items-center gap-1">
-                    <i class="fas fa-exclamation-circle"></i> <span id="d-zero-cost-alert-text">Cảnh báo: Có sản phẩm vốn 0đ!</span>
+                    <i class="fas fa-exclamation-circle"></i> <span id="d-zero-cost-alert-text">Cảnh báo: Có SP vốn 0đ!</span>
                 </p>
             </div>
         </div>
 
-        <!-- Thu Chi -->
-        <div class="bg-gradient-to-br from-amber-500 to-orange-600 rounded-2xl shadow-md p-4 sm:p-6 text-white relative overflow-hidden">
-            <i class="fas fa-exchange-alt absolute -right-3 -bottom-3 text-7xl sm:text-8xl opacity-20"></i>
-            <p class="text-amber-100 font-bold text-xs sm:text-sm uppercase tracking-wider mb-1 sm:mb-2">Cán Cân Thu / Chi</p>
-            <div class="flex justify-between items-end">
-                <div>
-                    <p class="text-[10px] text-amber-200 uppercase font-bold">Tổng Thu</p>
-                    <h3 id="d-thu" class="text-lg sm:text-xl font-black text-white">0 đ</h3>
-                </div>
-                <div class="text-right">
-                    <p class="text-[10px] text-amber-200 uppercase font-bold">Tổng Giá Vốn</p>
-                    <h3 id="d-chi" class="text-lg sm:text-xl font-black text-red-200">0 đ</h3>
-                </div>
+        <!-- 3. Chi Phí Hoạt Động (OPEX) -->
+        <div class="bg-gradient-to-br from-rose-500 to-rose-700 rounded-2xl shadow-md p-4 sm:p-5 text-white relative overflow-hidden flex flex-col justify-between">
+            <i class="fas fa-file-invoice-dollar absolute -right-3 -bottom-3 text-7xl sm:text-8xl opacity-15 pointer-events-none"></i>
+            <div>
+                <p class="text-rose-100 font-bold text-xs uppercase tracking-wider mb-1">Chi Phí Hoạt Động (OPEX)</p>
+                <h2 id="d-expenses" class="text-2xl sm:text-3xl font-black mb-1">0 đ</h2>
+            </div>
+            <div class="flex flex-col gap-0.5 mt-2">
+                <p class="text-[11px] sm:text-xs text-rose-100 flex items-center gap-1 font-semibold">
+                    <i class="fas fa-receipt"></i> <span id="d-expenses-count" class="font-bold">0</span> phiếu chi & hóa đơn
+                </p>
+                <p class="text-[10px] sm:text-[11px] text-rose-200 font-medium">Tỷ lệ chi phí: <b id="d-expenses-ratio" class="text-white font-bold">0%</b> DT</p>
             </div>
         </div>
 
-        <!-- Tồn Kho -->
-        <div class="bg-white rounded-2xl shadow-xs border border-slate-200 p-4 sm:p-6 relative overflow-hidden">
-            <div class="flex justify-between items-start mb-1 sm:mb-2">
-                <p class="text-slate-500 font-bold text-xs sm:text-sm uppercase tracking-wider">Giá Trị Tồn Kho</p>
-                <span class="bg-slate-100 text-slate-500 text-[9px] font-black px-2 py-0.5 rounded uppercase">Real-time</span>
+        <!-- 4. Lợi Nhuận Ròng (Net Profit) -->
+        <div class="bg-gradient-to-br from-cyan-600 to-teal-700 rounded-2xl shadow-md p-4 sm:p-5 text-white relative overflow-hidden flex flex-col justify-between">
+            <i class="fas fa-sack-dollar absolute -right-3 -bottom-3 text-7xl sm:text-8xl opacity-15 pointer-events-none"></i>
+            <div>
+                <p class="text-cyan-100 font-bold text-xs uppercase tracking-wider mb-1">Lợi Nhuận Ròng (Net)</p>
+                <h2 id="d-net-profit" class="text-2xl sm:text-3xl font-black mb-1">0 đ</h2>
             </div>
-            <h2 id="d-inventory" class="text-2xl sm:text-3xl font-black text-slate-800 mb-1">0 đ</h2>
-            <p id="d-inv-qty" class="text-xs sm:text-sm font-black text-emerald-600 mb-1 bg-emerald-50 inline-block px-2 py-0.5 rounded border border-emerald-200">0 thiết bị có sẵn</p>
-            <p class="text-[11px] sm:text-xs text-slate-400 font-medium">Tài sản chôn trong kho thực tế</p>
-            <div class="w-full bg-slate-100 h-1.5 mt-3 sm:mt-4 rounded-full overflow-hidden"><div class="bg-slate-700 w-2/3 h-full"></div></div>
+            <div class="flex flex-col gap-0.5 mt-2">
+                <p class="text-[11px] sm:text-xs text-cyan-100 flex items-center gap-1 font-semibold">
+                    <i class="fas fa-chart-line"></i> Tỷ suất ròng: <span id="d-net-margin" class="font-bold text-white">0%</span>
+                </p>
+                <p id="d-net-profit-sub" class="text-[10px] sm:text-[11px] text-cyan-200 font-medium">(LN Gộp - Chi Phí)</p>
+            </div>
+        </div>
+
+        <!-- 5. Cán Cân Thu / Chi -->
+        <div class="bg-gradient-to-br from-amber-500 to-orange-600 rounded-2xl shadow-md p-4 sm:p-5 text-white relative overflow-hidden flex flex-col justify-between">
+            <i class="fas fa-exchange-alt absolute -right-3 -bottom-3 text-7xl sm:text-8xl opacity-15 pointer-events-none"></i>
+            <div>
+                <p class="text-amber-100 font-bold text-xs uppercase tracking-wider mb-1">Cán Cân Thu / Chi</p>
+                <div class="flex justify-between items-end gap-2 mt-1">
+                    <div>
+                        <p class="text-[10px] text-amber-200 uppercase font-bold">Tổng Thu</p>
+                        <h3 id="d-thu" class="text-base sm:text-lg font-black text-white">0 đ</h3>
+                    </div>
+                    <div class="text-right">
+                        <p class="text-[10px] text-amber-200 uppercase font-bold">Tổng Vốn & Chi</p>
+                        <h3 id="d-chi" class="text-base sm:text-lg font-black text-red-200">0 đ</h3>
+                    </div>
+                </div>
+            </div>
+            <p class="text-[10px] text-amber-100 font-medium mt-2">Dòng tiền thực thu vs tổng chi xuất</p>
+        </div>
+
+        <!-- 6. Tồn Kho -->
+        <div class="bg-white rounded-2xl shadow-xs border border-slate-200 p-4 sm:p-5 relative overflow-hidden flex flex-col justify-between">
+            <div>
+                <div class="flex justify-between items-start mb-1">
+                    <p class="text-slate-500 font-bold text-xs uppercase tracking-wider">Giá Trị Tồn Kho</p>
+                    <span class="bg-slate-100 text-slate-500 text-[9px] font-black px-2 py-0.5 rounded uppercase">Real-time</span>
+                </div>
+                <h2 id="d-inventory" class="text-2xl sm:text-3xl font-black text-slate-800 mb-1">0 đ</h2>
+            </div>
+            <div>
+                <p id="d-inv-qty" class="text-xs font-black text-emerald-600 mb-1 bg-emerald-50 inline-block px-2 py-0.5 rounded border border-emerald-200">0 thiết bị có sẵn</p>
+                <div class="w-full bg-slate-100 h-1.5 mt-2 rounded-full overflow-hidden"><div class="bg-slate-700 w-2/3 h-full"></div></div>
+            </div>
         </div>
     </div>
 
@@ -209,13 +250,32 @@
         </div>
     </div>
 
-    <!-- PHÂN BỔ TRẠNG THÁI ĐƠN HÀNG TRONG KỲ -->
-    <div class="bg-white rounded-2xl shadow-xs border border-slate-200 p-4 sm:p-6 shrink-0">
-        <h4 class="font-black text-slate-800 text-sm sm:text-base mb-3 flex items-center gap-2">
-            <i class="fas fa-clipboard-list text-indigo-600"></i> Tình Trạng Đơn Hàng Trong Kỳ
-        </h4>
-        <div id="order-status-list" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-            <div class="text-center py-6 text-slate-400 text-xs col-span-full">Đang tải trạng thái đơn hàng...</div>
+    <!-- 2 KHỐI CHI TIẾT: TRẠNG THÁI ĐƠN HÀNG & BÓC TÁCH CHI PHÍ HOẠT ĐỘNG -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6 shrink-0">
+        <!-- CỘT 1: TÌNH TRẠNG ĐƠN HÀNG TRONG KỲ -->
+        <div class="lg:col-span-7 bg-white rounded-2xl shadow-xs border border-slate-200 p-4 sm:p-6 flex flex-col justify-between">
+            <div class="flex items-center justify-between mb-3">
+                <h4 class="font-black text-slate-800 text-sm sm:text-base flex items-center gap-2">
+                    <i class="fas fa-clipboard-list text-indigo-600"></i> Tình Trạng Đơn Hàng Trong Kỳ
+                </h4>
+                <span id="order-status-total-count" class="text-xs font-bold text-slate-500 bg-slate-100 px-2.5 py-0.5 rounded-lg">0 đơn</span>
+            </div>
+            <div id="order-status-list" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div class="text-center py-6 text-slate-400 text-xs col-span-full">Đang tải trạng thái đơn hàng...</div>
+            </div>
+        </div>
+
+        <!-- CỘT 2: BÓC TÁCH CƠ CẤU CHI PHÍ HOẠT ĐỘNG -->
+        <div class="lg:col-span-5 bg-white rounded-2xl shadow-xs border border-slate-200 p-4 sm:p-6 flex flex-col justify-between">
+            <div class="flex items-center justify-between mb-3">
+                <h4 class="font-black text-slate-800 text-sm sm:text-base flex items-center gap-2">
+                    <i class="fas fa-receipt text-rose-600"></i> Cơ Cấu Chi Phí Hoạt Động (OPEX)
+                </h4>
+                <span id="expense-total-display" class="text-xs font-black text-rose-600 bg-rose-50 border border-rose-100 px-2.5 py-0.5 rounded-lg">0 đ</span>
+            </div>
+            <div id="expense-category-list" class="space-y-2">
+                <div class="text-center py-6 text-slate-400 text-xs font-medium">Đang tải chi phí hoạt động...</div>
+            </div>
         </div>
     </div>
 
@@ -347,7 +407,7 @@
                     const to = window.modDash.customEndDate || '';
                     badgeEl.innerText = `Từ ${from} đến ${to}`;
                 } else {
-                    const periodNames = { day: 'Hôm nay', week: 'Tuần này', month: 'Tháng này', year: 'Năm nay' };
+                    const periodNames = { day: 'Hôm nay', week: 'Tuần này', month: 'Tháng này', last_month: 'Tháng trước', year: 'Năm nay' };
                     badgeEl.innerText = periodNames[period] || 'Hôm nay';
                 }
             }
@@ -366,26 +426,76 @@
                 if (data.success) {
                     const fmt = (num) => new Intl.NumberFormat('vi-VN').format(num || 0);
                     const rev = data.data.revenue || 0;
-                    const prof = data.data.profit || 0;
+                    const prof = data.data.profit || 0; // Gross Profit
+                    const opEx = data.data.operatingExpenses || 0;
+                    const netProf = data.data.netProfit || 0;
                     const zeroCount = data.data.zeroCostProductsCount || 0;
                     const zeroProfit = data.data.zeroCostProfit || 0;
                     const realProf = data.data.realProfit || 0;
                     
+                    // 1. TỔNG DOANH THU
                     document.getElementById('d-revenue').innerText = fmt(rev) + ' đ';
                     if (document.getElementById('d-orders-count')) {
                         document.getElementById('d-orders-count').innerText = data.data.completedOrdersCount || 0;
                     }
                     
+                    // 2. LỢI NHUẬN GỘP (GROSS PROFIT)
                     const profitEl = document.getElementById('d-profit');
                     profitEl.innerText = fmt(prof) + ' đ';
                     if (prof < 0) profitEl.classList.replace('text-white', 'text-red-300');
                     else profitEl.classList.replace('text-red-300', 'text-white');
 
-                    // Tỷ suất lợi nhuận
                     const marginEl = document.getElementById('d-margin');
                     if (marginEl) {
-                        const margin = rev > 0 ? ((prof / rev) * 100).toFixed(1) : 0;
+                        const margin = data.data.grossMarginPct !== undefined ? data.data.grossMarginPct : (rev > 0 ? ((prof / rev) * 100).toFixed(1) : 0);
                         marginEl.innerText = margin + '%';
+                    }
+
+                    // 3. CHI PHÍ HOẠT ĐỘNG (OPEX)
+                    const expEl = document.getElementById('d-expenses');
+                    if (expEl) expEl.innerText = fmt(opEx) + ' đ';
+                    if (document.getElementById('d-expenses-count')) {
+                        document.getElementById('d-expenses-count').innerText = data.data.operatingExpensesCount || 0;
+                    }
+                    if (document.getElementById('d-expenses-ratio')) {
+                        const ratio = data.data.expenseRatioPct !== undefined ? data.data.expenseRatioPct : (rev > 0 ? ((opEx / rev) * 100).toFixed(1) : 0);
+                        document.getElementById('d-expenses-ratio').innerText = ratio + '%';
+                    }
+
+                    // 4. LỢI NHUẬN RÒNG (NET PROFIT)
+                    const netProfitEl = document.getElementById('d-net-profit');
+                    if (netProfitEl) {
+                        netProfitEl.innerText = fmt(netProf) + ' đ';
+                        if (netProf < 0) {
+                            netProfitEl.classList.replace('text-white', 'text-amber-200');
+                        } else {
+                            netProfitEl.classList.replace('text-amber-200', 'text-white');
+                        }
+                    }
+                    const netMarginEl = document.getElementById('d-net-margin');
+                    if (netMarginEl) {
+                        const netMargin = data.data.netMarginPct !== undefined ? data.data.netMarginPct : (rev > 0 ? ((netProf / rev) * 100).toFixed(1) : 0);
+                        netMarginEl.innerText = netMargin + '%';
+                    }
+                    const netProfitSub = document.getElementById('d-net-profit-sub');
+                    if (netProfitSub) {
+                        if (netProf < 0) {
+                            netProfitSub.innerText = '(Âm dòng tiền / Lỗ ròng trong kỳ)';
+                            netProfitSub.className = 'text-[10px] sm:text-[11px] text-amber-200 font-bold';
+                        } else {
+                            netProfitSub.innerText = '(LN Gộp - Chi Phí)';
+                            netProfitSub.className = 'text-[10px] sm:text-[11px] text-cyan-200 font-medium';
+                        }
+                    }
+
+                    // 5. CÁN CÂN THU / CHI
+                    document.getElementById('d-thu').innerText = fmt(data.data.thu) + ' đ';
+                    document.getElementById('d-chi').innerText = fmt(data.data.chi) + ' đ';
+
+                    // 6. GIÁ TRỊ TỒN KHO
+                    document.getElementById('d-inventory').innerText = fmt(data.data.inventoryValue) + ' đ';
+                    if (document.getElementById('d-inv-qty')) {
+                        document.getElementById('d-inv-qty').innerText = fmt(data.data.inventoryQty) + ' thiết bị có sẵn';
                     }
 
                     // Cảnh báo vốn = 0 trong thẻ Lợi nhuận
@@ -413,13 +523,6 @@
                         }
                     }
 
-                    document.getElementById('d-inventory').innerText = fmt(data.data.inventoryValue) + ' đ';
-                    if (document.getElementById('d-inv-qty')) {
-                        document.getElementById('d-inv-qty').innerText = fmt(data.data.inventoryQty) + ' thiết bị có sẵn';
-                    }
-                    document.getElementById('d-thu').innerText = fmt(data.data.thu) + ' đ';
-                    document.getElementById('d-chi').innerText = fmt(data.data.chi) + ' đ';
-
                     // Lưu cache danh sách sản phẩm để lọc nhanh tại frontend
                     window.modDash.cachedProducts = data.data.topProducts || [];
                     window.modDash.cachedRevenue = rev;
@@ -435,6 +538,7 @@
                     window.modDash.renderTopProductsChart(data.data.topProducts.slice(0, 6), rev);
                     window.modDash.renderTopProductsTable();
                     window.modDash.renderOrderStatusList(data.data.orderStatuses);
+                    window.modDash.renderExpenseCategoryList(data.data.expenseCategories, opEx);
                 }
             } catch (e) {
                 console.error("Lỗi lấy báo cáo:", e);
@@ -656,11 +760,15 @@
             const labels = timeline?.labels || [];
             const revenueData = timeline?.revenue || [];
             const profitData = timeline?.profit || [];
+            const expensesData = timeline?.expenses || [];
+            const netProfitData = timeline?.netProfit || [];
 
             const fmtVND = (v) => {
-                if (v >= 1e9) return (v / 1e9).toFixed(1) + ' Tỷ';
-                if (v >= 1e6) return (v / 1e6).toFixed(0) + ' Tr';
-                if (v >= 1e3) return (v / 1e3).toFixed(0) + ' k';
+                const sign = v < 0 ? '-' : '';
+                const abs = Math.abs(v);
+                if (abs >= 1e9) return sign + (abs / 1e9).toFixed(1) + ' Tỷ';
+                if (abs >= 1e6) return sign + (abs / 1e6).toFixed(0) + ' Tr';
+                if (abs >= 1e3) return sign + (abs / 1e3).toFixed(0) + ' k';
                 return v + ' đ';
             };
 
@@ -676,20 +784,49 @@
                             hoverBackgroundColor: '#1d4ed8',
                             borderRadius: 6,
                             barPercentage: labels.length > 15 ? 0.8 : 0.5,
-                            order: 2
+                            order: 4
                         },
                         {
                             type: 'line',
                             label: 'Lợi Nhuận Gộp',
                             data: profitData,
                             borderColor: '#10b981',
-                            backgroundColor: 'rgba(16, 185, 129, 0.12)',
+                            backgroundColor: 'rgba(16, 185, 129, 0.08)',
+                            borderWidth: 2.5,
+                            fill: false,
+                            tension: 0.35,
+                            pointRadius: labels.length > 20 ? 2 : 4,
+                            pointHoverRadius: 6,
+                            pointBackgroundColor: '#10b981',
+                            order: 3
+                        },
+                        {
+                            type: 'line',
+                            label: 'Chi Phí Hoạt Động',
+                            data: expensesData,
+                            borderColor: '#f43f5e',
+                            backgroundColor: 'rgba(244, 63, 94, 0.08)',
+                            borderWidth: 2,
+                            borderDash: [4, 4],
+                            fill: false,
+                            tension: 0.35,
+                            pointRadius: labels.length > 20 ? 2 : 3,
+                            pointHoverRadius: 5,
+                            pointBackgroundColor: '#f43f5e',
+                            order: 2
+                        },
+                        {
+                            type: 'line',
+                            label: 'Lợi Nhuận Ròng',
+                            data: netProfitData,
+                            borderColor: '#06b6d4',
+                            backgroundColor: 'rgba(6, 182, 212, 0.12)',
                             borderWidth: 3,
                             fill: true,
                             tension: 0.35,
                             pointRadius: labels.length > 20 ? 2 : 4,
                             pointHoverRadius: 6,
-                            pointBackgroundColor: '#10b981',
+                            pointBackgroundColor: '#06b6d4',
                             order: 1
                         }
                     ]
@@ -708,11 +845,11 @@
                             labels: {
                                 boxWidth: 12,
                                 usePointStyle: true,
-                                font: { size: 12, weight: 'bold' }
+                                font: { size: 11, weight: 'bold' }
                             }
                         },
                         tooltip: {
-                            backgroundColor: 'rgba(15, 23, 42, 0.9)',
+                            backgroundColor: 'rgba(15, 23, 42, 0.92)',
                             titleFont: { size: 12, weight: 'bold' },
                             bodyFont: { size: 12 },
                             padding: 10,
@@ -823,6 +960,7 @@
 
         renderOrderStatusList: (statuses) => {
             const listEl = document.getElementById('order-status-list');
+            const totalCountEl = document.getElementById('order-status-total-count');
             if (!listEl) return;
 
             const fmt = (num) => new Intl.NumberFormat('vi-VN').format(num || 0);
@@ -837,6 +975,9 @@
                 'RETURNED': { label: 'Đơn hàng trả về / Hoàn', color: 'rose', icon: 'fa-undo' },
                 'CANCELLED': { label: 'Đã hủy đơn', color: 'red', icon: 'fa-times-circle' }
             };
+
+            const totalOrders = (statuses || []).reduce((acc, s) => acc + (parseInt(s.count) || 0), 0);
+            if (totalCountEl) totalCountEl.innerText = `${totalOrders} đơn`;
 
             if (!statuses || statuses.length === 0) {
                 listEl.innerHTML = `<div class="text-center py-6 text-slate-400 text-xs font-medium col-span-full">Không có đơn hàng nào trong khoảng thời gian này.</div>`;
@@ -858,6 +999,46 @@
                         </div>
                         <div class="text-right">
                             <span class="font-black text-xs text-slate-900">${fmt(s.total_amount)} đ</span>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        },
+
+        renderExpenseCategoryList: (categories, totalExpenses) => {
+            const listEl = document.getElementById('expense-category-list');
+            const totalEl = document.getElementById('expense-total-display');
+            if (!listEl) return;
+
+            const fmt = (num) => new Intl.NumberFormat('vi-VN').format(num || 0);
+            if (totalEl) totalEl.innerText = fmt(totalExpenses) + ' đ';
+
+            if (!categories || categories.length === 0 || totalExpenses === 0) {
+                listEl.innerHTML = `
+                    <div class="text-center py-8 text-slate-400 text-xs font-medium">
+                        <i class="fas fa-check-circle text-2xl text-emerald-400 mb-1 opacity-50 block"></i>
+                        Không phát sinh khoản chi phí nào trong kỳ này.
+                    </div>
+                `;
+                return;
+            }
+
+            listEl.innerHTML = categories.map(c => {
+                const pct = totalExpenses > 0 ? ((c.total / totalExpenses) * 100).toFixed(1) : 0;
+                return `
+                    <div class="p-2.5 rounded-xl border border-slate-100 bg-slate-50/60 hover:bg-slate-50 transition">
+                        <div class="flex items-center justify-between text-xs mb-1">
+                            <span class="font-bold text-slate-800 truncate pr-2 flex items-center gap-1.5">
+                                <i class="fas fa-circle-dot text-[8px] text-rose-500"></i> ${c.category}
+                            </span>
+                            <span class="font-black text-rose-600 shrink-0">${fmt(c.total)} đ</span>
+                        </div>
+                        <div class="flex items-center justify-between text-[10px] text-slate-400">
+                            <span>${c.count} phiếu / giao dịch</span>
+                            <span class="font-bold text-slate-600">${pct}%</span>
+                        </div>
+                        <div class="w-full bg-slate-200/60 h-1 mt-1 rounded-full overflow-hidden">
+                            <div class="bg-rose-500 h-full rounded-full" style="width: ${Math.min(100, Math.max(3, pct))}%"></div>
                         </div>
                     </div>
                 `;
