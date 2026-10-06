@@ -28,9 +28,97 @@
             <button onclick="window.modAtt.openPolicyModal()" class="px-3.5 py-2 rounded-xl bg-indigo-50 border border-indigo-200 text-indigo-700 hover:bg-indigo-100 font-black text-xs transition flex items-center gap-1.5">
                 <i class="fas fa-sliders-h"></i> Cấu Hình Ca, Thứ 7 & Thưởng Phạt
             </button>
-            <button onclick="window.modAtt.syncToPayroll()" class="px-4 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-white font-black text-xs transition shadow-md flex items-center gap-1.5">
-                <i class="fas fa-sync-alt"></i> Đồng Bộ Sang Bảng Lương
+            <button onclick="window.modAtt.pushToPayroll()" class="px-4 py-2 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white font-black text-xs transition shadow-md flex items-center gap-1.5">
+                <i class="fas fa-paper-plane"></i> Đẩy Sang Bảng Lương
             </button>
+        </div>
+    </div>
+
+    <!-- QUY TRÌNH 3 BƯỚC: MÁY CHẤM CÔNG ➔ HIỆU CHỈNH THỰC TẾ ➔ ĐẨY SANG BẢNG LƯƠNG -->
+    <div class="bg-white rounded-2xl shadow-xs border border-slate-200 p-4 mb-5">
+        <div class="flex items-center justify-between mb-3 border-b border-slate-100 pb-2.5">
+            <div class="flex items-center gap-2">
+                <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse"></span>
+                <h3 class="text-xs font-black uppercase tracking-wider text-slate-800">Quy Trình 3 Bước Chuẩn: Từ Máy Chấm Công Sang Bảng Lương</h3>
+            </div>
+            <div class="flex items-center gap-2">
+                <span id="wf-period-label" class="text-xs font-black text-indigo-700 font-mono bg-indigo-50 border border-indigo-200 px-2.5 py-0.5 rounded-lg">Kỳ: 2026-09</span>
+                <span id="wf-overall-status" class="text-xs font-black px-2.5 py-0.5 rounded-lg bg-amber-100 text-amber-800 border border-amber-200">Đang Hiệu Chỉnh</span>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+            <!-- Bước 1 -->
+            <div class="p-3.5 rounded-2xl bg-blue-50/60 border border-blue-200 flex flex-col justify-between gap-3">
+                <div>
+                    <div class="flex items-center justify-between gap-2 mb-1.5">
+                        <div class="flex items-center gap-2">
+                            <span class="w-6 h-6 rounded-lg bg-blue-600 text-white flex items-center justify-center font-black text-xs shadow-2xs">1</span>
+                            <b class="text-xs font-black text-blue-900 uppercase">1. Kéo Dữ Liệu Máy CC</b>
+                        </div>
+                        <span id="wf-step1-badge" class="px-2 py-0.5 rounded-full text-[10px] font-black bg-blue-100 text-blue-800 border border-blue-200">ĐÃ KẾT NỐI</span>
+                    </div>
+                    <p class="text-[11px] text-slate-600 leading-relaxed">
+                        Đồng bộ nhật ký quét vân tay từ YunAtt Cloud & máy chấm công. Các ngày đã kế toán sửa sẽ được bảo vệ tuyệt đối.
+                    </p>
+                </div>
+                <div class="flex items-center gap-2 pt-1 border-t border-blue-100/80">
+                    <button onclick="window.modAtt.triggerCloudSync()" class="flex-1 px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-black text-xs flex items-center justify-center gap-1.5 shadow-2xs transition">
+                        <i class="fas fa-bolt text-amber-300"></i> Kéo Máy Chấm Công
+                    </button>
+                    <button onclick="window.modAtt.openImportModal()" class="px-2.5 py-1.5 rounded-xl bg-white border border-blue-300 text-blue-700 hover:bg-blue-100 font-bold text-xs" title="Import file Excel / CSV vân tay">
+                        <i class="fas fa-file-import"></i>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Bước 2 -->
+            <div class="p-3.5 rounded-2xl bg-purple-50/60 border border-purple-200 flex flex-col justify-between gap-3">
+                <div>
+                    <div class="flex items-center justify-between gap-2 mb-1.5">
+                        <div class="flex items-center gap-2">
+                            <span class="w-6 h-6 rounded-lg bg-purple-600 text-white flex items-center justify-center font-black text-xs shadow-2xs">2</span>
+                            <b class="text-xs font-black text-purple-900 uppercase">2. Hiệu Chỉnh & Chốt Công</b>
+                        </div>
+                        <span id="wf-step2-badge" class="px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-100 text-amber-800 border border-amber-200">ĐANG HIỆU CHỈNH</span>
+                    </div>
+                    <p class="text-[11px] text-slate-600 leading-relaxed">
+                        Sửa ngày công thực tế, phép, OT, trễ và lý do giải trình. Sau khi kiểm tra xong thì Chốt Khóa để bảo vệ.
+                    </p>
+                </div>
+                <div class="flex items-center gap-2 pt-1 border-t border-purple-100/80">
+                    <button onclick="window.modAtt.switchTab('matrix')" class="px-3 py-1.5 rounded-xl bg-white border border-purple-300 text-purple-700 hover:bg-purple-100 font-bold text-xs flex items-center gap-1">
+                        <i class="fas fa-th"></i> Ma Trận
+                    </button>
+                    <button onclick="window.modAtt.toggleLockMonth()" id="btn-wf-lock" class="flex-1 px-3 py-1.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-black text-xs flex items-center justify-center gap-1.5 shadow-2xs transition">
+                        <i class="fas fa-lock"></i> Chốt Khóa Bảng Công
+                    </button>
+                </div>
+            </div>
+
+            <!-- Bước 3 -->
+            <div class="p-3.5 rounded-2xl bg-emerald-50/60 border border-emerald-200 flex flex-col justify-between gap-3">
+                <div>
+                    <div class="flex items-center justify-between gap-2 mb-1.5">
+                        <div class="flex items-center gap-2">
+                            <span class="w-6 h-6 rounded-lg bg-emerald-600 text-white flex items-center justify-center font-black text-xs shadow-2xs">3</span>
+                            <b class="text-xs font-black text-emerald-900 uppercase">3. Đẩy Sang Bảng Lương</b>
+                        </div>
+                        <span id="wf-step3-badge" class="px-2 py-0.5 rounded-full text-[10px] font-black bg-slate-100 text-slate-600 border border-slate-200">CHỜ ĐẨY</span>
+                    </div>
+                    <p class="text-[11px] text-slate-600 leading-relaxed">
+                        Chuyển công chuẩn vào Bảng Lương. Không làm mất phụ cấp, tạm ứng, thưởng riêng mà Kế toán đang chỉnh sửa.
+                    </p>
+                </div>
+                <div class="flex items-center gap-2 pt-1 border-t border-emerald-100/80">
+                    <button onclick="window.modAtt.pushToPayroll()" id="btn-wf-push" class="flex-1 px-3 py-1.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white font-black text-xs flex items-center justify-center gap-1.5 shadow-xs transition">
+                        <i class="fas fa-paper-plane"></i> Đẩy Sang Bảng Lương
+                    </button>
+                    <a href="#payroll-manager" class="px-3 py-1.5 rounded-xl bg-white border border-emerald-300 text-emerald-700 hover:bg-emerald-100 font-bold text-xs flex items-center gap-1" title="Mở module Bảng Lương & Chi Trả">
+                        <i class="fas fa-external-link-alt"></i> Xem Lương
+                    </a>
+                </div>
+            </div>
         </div>
     </div>
 
@@ -172,27 +260,30 @@
 
     <!-- TAB 1: TỔNG HỢP CÔNG THÁNG & THƯỞNG PHẠT -->
     <div id="tab-content-monthly" class="flex-1 flex flex-col bg-white rounded-2xl shadow-xs border border-slate-200">
-        <!-- Bộ lọc tháng -->
-        <div class="p-3 sm:p-4 border-b border-slate-100 bg-slate-50/60 flex flex-wrap items-center justify-between gap-2.5">
+        <!-- Bộ lọc tháng & Thao tác quy trình -->
+        <div class="p-3 sm:p-4 border-b border-slate-100 bg-slate-50/60 flex flex-wrap items-center justify-between gap-3">
             <div class="flex flex-wrap items-center gap-2">
                 <span class="text-xs font-bold text-slate-500">Kỳ Chấm Công:</span>
                 <input type="month" id="att-filter-period" onchange="window.modAtt.onPeriodFilterChange()" class="bg-white border border-slate-200 rounded-xl px-3 py-1.5 text-xs font-black text-slate-800 outline-none focus:border-blue-500">
-                <button onclick="window.modAtt.loadMonthly()" class="px-3 py-1.5 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-700 font-bold text-xs">
-                    <i class="fas fa-filter"></i> Lọc
+                <button onclick="window.modAtt.loadMonthly(false)" class="px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs transition flex items-center gap-1.5 shadow-xs">
+                    <i class="fas fa-sync-alt"></i> Tải lại
+                </button>
+                <button onclick="window.modAtt.recalculateMonth()" class="px-3 py-1.5 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-700 font-bold text-xs transition flex items-center gap-1.5" title="Quét lại nhật ký các ngày để tính toán lại công tháng">
+                    <i class="fas fa-calculator"></i> Tính Lại Công
+                </button>
+                <button onclick="window.modAtt.toggleLockMonth()" id="btn-tab1-lock" class="px-3 py-1.5 rounded-xl bg-purple-100 hover:bg-purple-200 text-purple-800 border border-purple-300 font-bold text-xs transition flex items-center gap-1.5">
+                    <i class="fas fa-lock"></i> Chốt Khóa
+                </button>
+                <button onclick="window.modAtt.pushToPayroll()" class="px-3 py-1.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white font-black text-xs transition shadow-xs flex items-center gap-1.5">
+                    <i class="fas fa-paper-plane"></i> Đẩy Sang Lương
                 </button>
             </div>
             <div class="flex flex-wrap items-center gap-2">
-                <span class="text-xs text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-xl font-bold">
-                    <i class="fas fa-check-circle"></i> Đúng giờ: 0 lần trễ/sớm
+                <span id="tab1-status-badge" class="text-[11px] font-black px-2.5 py-1 rounded-xl bg-amber-50 text-amber-800 border border-amber-200 flex items-center gap-1">
+                    <i class="fas fa-edit text-amber-500"></i> Đang hiệu chỉnh
                 </span>
-                <span class="text-xs text-indigo-700 bg-indigo-50 border border-indigo-200 px-2.5 py-1 rounded-xl font-bold">
-                    <i class="fas fa-award"></i> Chuyên cần: $\ge 26$ công, 0 trễ
-                </span>
-                <span class="text-xs text-purple-700 bg-purple-50 border border-purple-200 px-2.5 py-1 rounded-xl font-bold">
-                    <i class="fas fa-business-time"></i> OT: Sau giờ ca $\times 1.5$
-                </span>
-                <span class="text-xs text-amber-700 bg-amber-50 border border-amber-200 px-2.5 py-1 rounded-xl font-bold">
-                    <i class="fas fa-calendar-day"></i> Thứ 7: Sáng 08:30 - 12:00 (Nghỉ chiều)
+                <span id="tab1-pushed-badge" class="hidden text-[11px] font-black px-2.5 py-1 rounded-xl bg-emerald-50 text-emerald-800 border border-emerald-200 flex items-center gap-1">
+                    <i class="fas fa-check-circle text-emerald-500"></i> Đã đẩy sang bảng lương
                 </span>
             </div>
         </div>
@@ -213,12 +304,13 @@
                         <th class="p-3.5 text-right">Tiền Thêm Giờ (OT)</th>
                         <th class="p-3.5 text-right">Tổng Thưởng</th>
                         <th class="p-3.5 text-right">Phạt Kỷ Luật</th>
-                        <th class="p-3.5 text-center pr-4">Đánh Giá</th>
+                        <th class="p-3.5 text-center">Đánh Giá</th>
+                        <th class="p-3.5 text-center pr-4">Thao Tác</th>
                     </tr>
                 </thead>
                 <tbody id="att-monthly-tbody" class="divide-y divide-slate-100 text-xs">
                     <tr>
-                        <td colspan="12" class="p-8 text-center text-slate-400">
+                        <td colspan="13" class="p-8 text-center text-slate-400">
                             <i class="fas fa-spinner fa-spin text-2xl mb-2"></i>
                             <p>Đang nạp bảng tổng hợp công tháng...</p>
                         </td>
@@ -238,6 +330,12 @@
                 <input type="text" id="att-matrix-search" oninput="window.modAtt.applyMatrixFilter()" placeholder="Tìm tên, mã nhân viên..." class="bg-white border border-slate-200 rounded-xl px-3 py-1.5 text-xs font-medium outline-none w-52 focus:border-blue-500">
                 <button onclick="window.modAtt.loadMatrix()" class="px-3.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-black text-xs transition flex items-center gap-1.5 shadow-xs">
                     <i class="fas fa-sync-alt"></i> Tải lại
+                </button>
+                <button onclick="window.modAtt.toggleLockMonth()" id="btn-matrix-lock" class="px-3 py-1.5 rounded-xl bg-purple-100 hover:bg-purple-200 text-purple-800 border border-purple-300 font-bold text-xs transition flex items-center gap-1">
+                    <i class="fas fa-lock"></i> Chốt Khóa
+                </button>
+                <button onclick="window.modAtt.pushToPayroll()" class="px-3 py-1.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white font-black text-xs transition shadow-xs flex items-center gap-1">
+                    <i class="fas fa-paper-plane"></i> Đẩy Sang Lương
                 </button>
             </div>
             <!-- Chú giải màu sắc -->
@@ -552,6 +650,79 @@
                     Phân Tích & Tính Công
                 </button>
             </div>
+        </div>
+    </div>
+<!-- MODAL: HIỆU CHỈNH CÔNG THÁNG NHÂN VIÊN (BƯỚC 2) -->
+<div id="modal-att-monthly-adjust" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 hidden items-center justify-center p-4">
+    <div class="bg-white rounded-3xl shadow-2xl max-w-lg w-full overflow-hidden border border-slate-100 animate-in fade-in zoom-in-95 duration-150">
+        <div class="bg-gradient-to-r from-purple-700 to-indigo-800 p-5 text-white flex items-center justify-between">
+            <div class="flex items-center gap-2.5">
+                <div class="w-9 h-9 rounded-xl bg-white/20 flex items-center justify-center text-sm font-bold">
+                    <i class="fas fa-user-edit"></i>
+                </div>
+                <div>
+                    <h3 class="font-black text-sm uppercase tracking-wide" id="adj-m-title">Hiệu Chỉnh Công Tháng</h3>
+                    <p class="text-[11px] text-purple-200" id="adj-m-subtitle">Kỳ: 2026-09</p>
+                </div>
+            </div>
+            <button onclick="window.modAtt.closeModal('modal-att-monthly-adjust')" class="w-8 h-8 rounded-full bg-white/20 hover:bg-white/30 flex items-center justify-center transition">
+                <i class="fas fa-times text-xs"></i>
+            </button>
+        </div>
+        <div class="p-5 space-y-3.5 text-xs">
+            <input type="hidden" id="adj-m-emp-id">
+            <input type="hidden" id="adj-m-period">
+
+            <div class="grid grid-cols-2 gap-3">
+                <div>
+                    <label class="block text-[11px] font-bold text-slate-500 uppercase mb-1">Số Ngày Công Thực Tế <span class="text-rose-500">*</span></label>
+                    <input type="number" step="0.5" id="adj-m-actual-days" class="w-full border border-slate-200 rounded-xl p-2.5 text-xs font-black text-blue-700 outline-none focus:border-blue-500">
+                </div>
+                <div>
+                    <label class="block text-[11px] font-bold text-slate-500 uppercase mb-1">Giờ Làm Thêm OT (h)</label>
+                    <input type="number" step="0.5" id="adj-m-ot-hours" class="w-full border border-slate-200 rounded-xl p-2.5 text-xs font-bold text-purple-700 outline-none focus:border-purple-500">
+                </div>
+            </div>
+
+            <div class="grid grid-cols-2 gap-3">
+                <div>
+                    <label class="block text-[11px] font-bold text-slate-500 uppercase mb-1">Nghỉ Phép Có Lương (Ngày)</label>
+                    <input type="number" step="0.5" id="adj-m-paid-leave" class="w-full border border-slate-200 rounded-xl p-2.5 text-xs font-bold text-emerald-700 outline-none focus:border-emerald-500">
+                </div>
+                <div>
+                    <label class="block text-[11px] font-bold text-slate-500 uppercase mb-1">Nghỉ Không Phép (Ngày)</label>
+                    <input type="number" step="0.5" id="adj-m-unpaid-leave" class="w-full border border-slate-200 rounded-xl p-2.5 text-xs font-bold text-slate-700 outline-none focus:border-slate-500">
+                </div>
+            </div>
+
+            <div class="grid grid-cols-2 gap-3">
+                <div>
+                    <label class="block text-[11px] font-bold text-slate-500 uppercase mb-1">Số Lần Trễ / Về Sớm</label>
+                    <input type="number" id="adj-m-late-count" class="w-full border border-slate-200 rounded-xl p-2.5 text-xs font-bold text-rose-600 outline-none focus:border-rose-500">
+                </div>
+                <div>
+                    <label class="block text-[11px] font-bold text-slate-500 uppercase mb-1">Tiền Phạt Kỷ Luật (VNĐ)</label>
+                    <input type="number" id="adj-m-penalty" class="w-full border border-slate-200 rounded-xl p-2.5 text-xs font-black text-rose-600 outline-none focus:border-rose-500">
+                </div>
+            </div>
+
+            <div>
+                <label class="block text-[11px] font-bold text-slate-500 uppercase mb-1">Tổng Tiền Thưởng (Đúng giờ + Chuyên cần + OT)</label>
+                <input type="number" id="adj-m-bonus" class="w-full border border-slate-200 rounded-xl p-2.5 text-xs font-black text-emerald-600 outline-none focus:border-emerald-500">
+            </div>
+
+            <div>
+                <label class="block text-[11px] font-bold text-slate-500 uppercase mb-1">Lý Do / Giải Trình Hiệu Chỉnh <span class="text-rose-500">*</span></label>
+                <textarea id="adj-m-notes" rows="2" placeholder="Ví dụ: Bổ sung 2 ngày công tác hiện trường theo giấy điều động..." class="w-full border border-slate-200 rounded-xl p-2.5 text-xs font-medium text-slate-800 outline-none focus:border-purple-500"></textarea>
+            </div>
+        </div>
+        <div class="bg-slate-50 p-4 border-t border-slate-100 flex items-center justify-between">
+            <button onclick="window.modAtt.closeModal('modal-att-monthly-adjust')" class="px-4 py-2 rounded-xl border border-slate-200 text-slate-600 font-bold text-xs hover:bg-slate-100 transition">
+                Hủy Bỏ
+            </button>
+            <button onclick="window.modAtt.saveMonthlyAdjust()" class="px-5 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-black text-xs transition shadow-md flex items-center gap-1.5">
+                <i class="fas fa-save"></i> Lưu Hiệu Chỉnh
+            </button>
         </div>
     </div>
 </div>
@@ -1611,13 +1782,86 @@ window.modAtt = {
         }).join('');
     },
 
-    loadMonthly: async () => {
+    loadMonthly: async (recalc = false) => {
         const period = document.getElementById('att-filter-period').value || '2026-08';
         try {
-            const res = await fetch(`/api/attendance/monthly-summary?period_key=${period}`);
+            const res = await fetch(`/api/attendance/monthly-summary?period_key=${period}&recalculate=${recalc}`);
             const data = await res.json();
             if (data.success) {
                 window.modAtt.monthlyRecords = data.data;
+                window.modAtt.isLocked = !!data.is_locked;
+                window.modAtt.pushedAt = data.pushed_to_payroll_at;
+
+                // Cập nhật trạng thái Stepper 3 Bước & Huy hiệu
+                const periodLabel = document.getElementById('wf-period-label');
+                if (periodLabel) periodLabel.innerText = `Kỳ: ${period}`;
+
+                const overallStatus = document.getElementById('wf-overall-status');
+                const step2Badge = document.getElementById('wf-step2-badge');
+                const tab1Badge = document.getElementById('tab1-status-badge');
+                const lockBtn1 = document.getElementById('btn-wf-lock');
+                const lockBtn2 = document.getElementById('btn-tab1-lock');
+                const lockBtn3 = document.getElementById('btn-matrix-lock');
+
+                if (data.is_locked) {
+                    if (overallStatus) {
+                        overallStatus.className = 'text-xs font-black px-2.5 py-0.5 rounded-lg bg-emerald-100 text-emerald-800 border border-emerald-300';
+                        overallStatus.innerHTML = '<i class="fas fa-lock mr-1"></i>ĐÃ CHỐT KHÓA';
+                    }
+                    if (step2Badge) {
+                        step2Badge.className = 'px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-100 text-emerald-800 border border-emerald-300';
+                        step2Badge.innerText = 'ĐÃ CHỐT KHÓA';
+                    }
+                    if (tab1Badge) {
+                        tab1Badge.className = 'text-[11px] font-black px-2.5 py-1 rounded-xl bg-emerald-50 text-emerald-800 border border-emerald-200 flex items-center gap-1';
+                        tab1Badge.innerHTML = '<i class="fas fa-lock text-emerald-600"></i> Đã chốt khóa bảng công';
+                    }
+                    [lockBtn1, lockBtn2, lockBtn3].forEach(btn => {
+                        if (btn) {
+                            btn.innerHTML = '<i class="fas fa-unlock"></i> Mở Khóa Sửa';
+                            btn.className = 'px-3 py-1.5 rounded-xl bg-slate-700 hover:bg-slate-800 text-amber-300 font-bold text-xs flex items-center justify-center gap-1 shadow-2xs transition';
+                        }
+                    });
+                } else {
+                    if (overallStatus) {
+                        overallStatus.className = 'text-xs font-black px-2.5 py-0.5 rounded-lg bg-amber-100 text-amber-800 border border-amber-200';
+                        overallStatus.innerHTML = '<i class="fas fa-edit mr-1"></i>Đang Hiệu Chỉnh';
+                    }
+                    if (step2Badge) {
+                        step2Badge.className = 'px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-100 text-amber-800 border border-amber-200';
+                        step2Badge.innerText = 'ĐANG HIỆU CHỈNH';
+                    }
+                    if (tab1Badge) {
+                        tab1Badge.className = 'text-[11px] font-black px-2.5 py-1 rounded-xl bg-amber-50 text-amber-800 border border-amber-200 flex items-center gap-1';
+                        tab1Badge.innerHTML = '<i class="fas fa-edit text-amber-500"></i> Đang hiệu chỉnh';
+                    }
+                    [lockBtn1, lockBtn2, lockBtn3].forEach(btn => {
+                        if (btn) {
+                            btn.innerHTML = '<i class="fas fa-lock"></i> Chốt Khóa Bảng Công';
+                            btn.className = 'px-3 py-1.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-bold text-xs flex items-center justify-center gap-1 shadow-2xs transition';
+                        }
+                    });
+                }
+
+                const step3Badge = document.getElementById('wf-step3-badge');
+                const tab1Pushed = document.getElementById('tab1-pushed-badge');
+                if (data.pushed_to_payroll_at) {
+                    const timeStr = new Date(data.pushed_to_payroll_at).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
+                    if (step3Badge) {
+                        step3Badge.className = 'px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-100 text-emerald-800 border border-emerald-300';
+                        step3Badge.innerHTML = `<i class="fas fa-check-circle mr-1"></i>ĐÃ ĐẨY (${timeStr})`;
+                    }
+                    if (tab1Pushed) {
+                        tab1Pushed.classList.remove('hidden');
+                        tab1Pushed.innerHTML = `<i class="fas fa-check-double text-emerald-600"></i> Đã đẩy sang lương lúc ${timeStr}`;
+                    }
+                } else {
+                    if (step3Badge) {
+                        step3Badge.className = 'px-2 py-0.5 rounded-full text-[10px] font-black bg-slate-100 text-slate-600 border border-slate-200';
+                        step3Badge.innerText = 'CHỜ ĐẨY';
+                    }
+                    if (tab1Pushed) tab1Pushed.classList.add('hidden');
+                }
 
                 // Cập nhật thẻ chỉ số KPI
                 let totalActualDays = 0;
@@ -1660,7 +1904,7 @@ window.modAtt = {
                 // Render bảng Monthly Summary
                 const tbody = document.getElementById('att-monthly-tbody');
                 if (data.data.length === 0) {
-                    tbody.innerHTML = `<tr><td colspan="12" class="p-8 text-center text-slate-400 font-bold">Chưa có dữ liệu tổng hợp công tháng ${period}. Hãy bấm nút "Đồng bộ từ Máy Chấm Công".</td></tr>`;
+                    tbody.innerHTML = `<tr><td colspan="13" class="p-8 text-center text-slate-400 font-bold">Chưa có dữ liệu tổng hợp công tháng ${period}. Hãy bấm "Bước 1: Kéo Dữ Liệu Máy Chấm Công" hoặc "Tính Lại Công".</td></tr>`;
                     return;
                 }
 
@@ -1695,10 +1939,17 @@ window.modAtt = {
                             ? '<span class="text-emerald-600 font-black text-[10px]"><i class="fas fa-award text-emerald-500"></i> Đúng Giờ Tuyệt Đối</span>'
                             : (lateCount >= 3 ? `<span class="text-rose-600 font-bold text-[10px]"><i class="fas fa-exclamation-triangle"></i> Vi phạm (${lateCount} lần trễ)</span>` : (m.total_actual_days > 0 ? '<span class="text-blue-700 text-[10px] font-bold">Bình thường</span>' : '<span class="text-slate-400 text-[10px]">Chưa có công</span>')));
 
+                    const adjustedBadge = m.is_manually_adjusted
+                        ? '<span class="block text-[9px] text-purple-600 font-bold mt-0.5"><i class="fas fa-user-edit"></i> Đã hiệu chỉnh</span>'
+                        : '';
+
                     return `
-                        <tr class="hover:bg-slate-50 transition border-b border-slate-100">
+                        <tr class="hover:bg-slate-50 transition border-b border-slate-100 ${m.is_manually_adjusted ? 'bg-purple-50/20' : ''}">
                             <td class="p-3.5 pl-4 font-black text-amber-600 font-mono">${m.emp_code}</td>
-                            <td class="p-3.5 font-bold text-slate-800">${m.full_name}</td>
+                            <td class="p-3.5 font-bold text-slate-800">
+                                ${m.full_name}
+                                ${adjustedBadge}
+                            </td>
                             <td class="p-3.5 text-slate-600">${m.dept_name || 'Phòng Ban'} - ${m.position || 'NV'}</td>
                             <td class="p-3.5 text-center font-black text-blue-700">${m.total_actual_days} / ${m.standard_working_days}</td>
                             <td class="p-3.5 text-center font-bold ${otH > 0 ? 'text-purple-700 font-black' : 'text-slate-400'}">${otH > 0 ? `${otH}h` : '--'}</td>
@@ -1712,28 +1963,155 @@ window.modAtt = {
                             <td class="p-3.5 text-right font-mono font-black ${penAmt > 0 ? 'text-rose-600' : 'text-slate-400'}">
                                 ${penAmt > 0 ? `-${penAmt.toLocaleString('vi-VN')} đ` : '0 đ'}
                             </td>
-                            <td class="p-3.5 text-center pr-4">${evalTag}</td>
+                            <td class="p-3.5 text-center">${evalTag}</td>
+                            <td class="p-3.5 text-center pr-4">
+                                <button onclick="window.modAtt.openMonthlyAdjustModal(${m.employee_id})" class="px-2.5 py-1 rounded-lg bg-purple-50 hover:bg-purple-100 text-purple-700 border border-purple-200 font-bold text-[11px] transition shadow-2xs flex items-center gap-1 mx-auto">
+                                    <i class="fas fa-edit"></i> Sửa Công
+                                </button>
+                            </td>
                         </tr>
                     `;
                 }).join('');
+            } else {
+                alert('Lỗi: ' + data.error);
             }
-        } catch(e){}
+        } catch(e){
+            console.error('Lỗi nạp monthly summary:', e);
+        }
     },
 
-    syncToPayroll: async () => {
+    recalculateMonth: async () => {
         const period = document.getElementById('att-filter-period').value || '2026-08';
-        if (!confirm(`Bạn có chắc chắn muốn đồng bộ toàn bộ ngày công, thưởng đúng giờ, thưởng chuyên cần, tiền làm thêm OT và phạt đi trễ tháng ${period} sang Bảng Lương không?`)) return;
+        if (window.modAtt.isLocked) {
+            alert(`⚠️ Kỳ chấm công ${period} đang được CHỐT KHÓA.\nVui lòng bấm nút "Mở Khóa" trước nếu bạn muốn quét lại toàn bộ dữ liệu từ bảng công ngày!`);
+            return;
+        }
+
+        if (!confirm(`Bạn có chắc muốn tính toán lại toàn bộ ngày công, tiền OT, thưởng chuyên cần & phạt kỷ luật tháng ${period} từ bảng chấm công ngày không?`)) {
+            return;
+        }
+
+        await window.modAtt.loadMonthly(true);
+    },
+
+    toggleLockMonth: async () => {
+        const period = document.getElementById('att-filter-period').value || '2026-08';
+        const targetLock = !window.modAtt.isLocked;
+        const confirmMsg = targetLock
+            ? `Bạn có chắc muốn CHỐT KHÓA bảng công tháng ${period}?\n\nSau khi khóa, dữ liệu sẽ được bảo vệ tuyệt đối, không bị máy chấm công hoặc tính toán tự động đè lên. Bạn có thể sẵn sàng Đẩy Sang Bảng Lương.`
+            : `Bạn có chắc muốn MỞ KHÓA bảng công tháng ${period} để tiếp tục hiệu chỉnh hoặc tính lại?`;
+
+        if (!confirm(confirmMsg)) return;
 
         try {
-            const res = await fetch('/api/attendance/sync-monthly', {
+            const res = await fetch('/api/attendance/lock-month', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ period_key: period })
+                body: JSON.stringify({ period_key: period, is_locked: targetLock, locked_by: 'Kế toán / Quản trị' })
             });
             const data = await res.json();
             if (data.success) {
-                alert(`✅ ${data.message}\n\nHãy vào phân hệ "Bảng Lương & Chi Trả" để kiểm tra phiếu lương tự động cập nhật.`);
-                window.modAtt.loadMonthly();
+                alert(data.message);
+                await window.modAtt.loadMonthly(false);
+            } else {
+                alert('Lỗi: ' + data.error);
+            }
+        } catch(err) {
+            alert('Lỗi kết nối: ' + err.message);
+        }
+    },
+
+    openMonthlyAdjustModal: (empId) => {
+        const rec = (window.modAtt.monthlyRecords || []).find(r => r.employee_id === empId);
+        if (!rec) return;
+
+        const period = document.getElementById('att-filter-period').value || '2026-08';
+        document.getElementById('adj-m-emp-id').value = empId;
+        document.getElementById('adj-m-period').value = period;
+        document.getElementById('adj-m-title').innerText = `Hiệu Chỉnh Công Tháng: ${rec.full_name} (${rec.emp_code})`;
+        document.getElementById('adj-m-subtitle').innerText = `Kỳ công: ${period} • ${rec.dept_name || 'Phòng Ban'}`;
+
+        document.getElementById('adj-m-actual-days').value = rec.total_actual_days || 0;
+        document.getElementById('adj-m-paid-leave').value = rec.total_paid_leave_days || 0;
+        document.getElementById('adj-m-unpaid-leave').value = rec.total_unpaid_leave_days || 0;
+        document.getElementById('adj-m-ot-hours').value = rec.total_ot_hours || 0;
+        document.getElementById('adj-m-late-count').value = rec.total_late_count || 0;
+        document.getElementById('adj-m-penalty').value = rec.total_attendance_penalty || 0;
+        document.getElementById('adj-m-bonus').value = rec.total_bonus_amount || 0;
+        document.getElementById('adj-m-notes').value = rec.notes || '';
+
+        const m = document.getElementById('modal-att-monthly-adjust');
+        if (m) {
+            m.classList.remove('hidden');
+            m.classList.add('flex');
+        }
+    },
+
+    saveMonthlyAdjust: async () => {
+        const empId = document.getElementById('adj-m-emp-id').value;
+        const period = document.getElementById('adj-m-period').value;
+        const actualDays = document.getElementById('adj-m-actual-days').value;
+        const paidLeave = document.getElementById('adj-m-paid-leave').value;
+        const unpaidLeave = document.getElementById('adj-m-unpaid-leave').value;
+        const otHours = document.getElementById('adj-m-ot-hours').value;
+        const lateCount = document.getElementById('adj-m-late-count').value;
+        const penalty = document.getElementById('adj-m-penalty').value;
+        const bonus = document.getElementById('adj-m-bonus').value;
+        const notes = document.getElementById('adj-m-notes').value.trim();
+
+        if (!notes) {
+            alert('Vui lòng nhập lý do / giải trình hiệu chỉnh công!');
+            return;
+        }
+
+        try {
+            const res = await fetch('/api/attendance/monthly-summary/adjust-item', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    period_key: period,
+                    employee_id: empId,
+                    total_actual_days: actualDays,
+                    total_paid_leave_days: paidLeave,
+                    total_unpaid_leave_days: unpaidLeave,
+                    total_ot_hours: otHours,
+                    total_late_count: lateCount,
+                    total_attendance_penalty: penalty,
+                    total_bonus_amount: bonus,
+                    notes: notes,
+                    adjusted_by: 'Kế toán'
+                })
+            });
+            const data = await res.json();
+            if (data.success) {
+                alert('✅ ' + data.message);
+                window.modAtt.closeModal('modal-att-monthly-adjust');
+                await window.modAtt.loadMonthly(false);
+            } else {
+                alert('Lỗi: ' + data.error);
+            }
+        } catch(err) {
+            alert('Lỗi kết nối: ' + err.message);
+        }
+    },
+
+    pushToPayroll: async () => {
+        const period = document.getElementById('att-filter-period').value || '2026-08';
+        if (!confirm(`XÁC NHẬN BƯỚC 3: ĐẨY SANG BẢNG LƯƠNG\n\nBạn có chắc chắn muốn đẩy dữ liệu chấm công tháng ${period} sang Bảng Lương không?\n\n• Ngày công, giờ làm, tiền OT, thưởng chuyên cần & phạt kỷ luật sẽ được cập nhật chuẩn xác.\n• Toàn bộ các khoản phụ cấp, tạm ứng, hoa hồng riêng mà Kế toán đang chỉnh sửa trên Bảng Lương sẽ được BẢO TỒN NGUYÊN VẸN.`)) return;
+
+        try {
+            const res = await fetch('/api/attendance/push-to-payroll', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ period_key: period, pushed_by: 'Kế toán / Admin' })
+            });
+            const data = await res.json();
+            if (data.success) {
+                if (confirm(`✅ ${data.message}\n\nBạn có muốn chuyển sang màn hình "Bảng Lương & Chi Trả" để kiểm tra phiếu lương ngay bây giờ không?`)) {
+                    window.location.hash = '#payroll-manager';
+                } else {
+                    await window.modAtt.loadMonthly(false);
+                }
             } else {
                 alert('Lỗi: ' + data.error);
             }

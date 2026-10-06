@@ -186,7 +186,7 @@ router.put('/policies', async (req, res) => {
                         status = $8,
                         penalty_amount = $9,
                         notes = $10
-                    WHERE employee_id = $11 AND work_date = $12
+                    WHERE employee_id = $11 AND work_date = $12 AND status != 'ADJUSTED' AND COALESCE(is_manually_adjusted, false) = false
                 `, [
                     dayStat.first_check_in, dayStat.last_check_out,
                     dayStat.working_hours, dayStat.late_minutes, dayStat.early_minutes, dayStat.ot_hours,
@@ -397,6 +397,7 @@ async function calculateAndSaveMonthlySummary(client, periodKey, policy = null, 
                 total_attendance_penalty = EXCLUDED.total_attendance_penalty,
                 status = 'CALCULATED',
                 notes = EXCLUDED.notes
+            WHERE attendance_monthly_summary.is_locked IS NOT TRUE AND COALESCE(attendance_monthly_summary.is_manually_adjusted, false) = false
         `, [
             periodKey, emp.id, standardDays, actualDays,
             paidLeave, unpaidLeave, lateCount, lateMinutes,
@@ -782,6 +783,7 @@ router.post('/checkin-log', async (req, res) => {
                 status = EXCLUDED.status,
                 penalty_amount = EXCLUDED.penalty_amount,
                 notes = EXCLUDED.notes
+            WHERE attendance_daily.status != 'ADJUSTED' AND COALESCE(attendance_daily.is_manually_adjusted, false) = false
         `, [
             targetEmpId, workDateStr, dayStat.first_check_in, dayStat.last_check_out,
             dayStat.working_hours, dayStat.late_minutes, dayStat.early_minutes, dayStat.ot_hours,
@@ -871,6 +873,7 @@ router.post('/import-logs', async (req, res) => {
                         status = EXCLUDED.status,
                         penalty_amount = EXCLUDED.penalty_amount,
                         notes = EXCLUDED.notes
+                    WHERE attendance_daily.status != 'ADJUSTED' AND COALESCE(attendance_daily.is_manually_adjusted, false) = false
                 `, [
                     empId, dateStr, dayStat.first_check_in, dayStat.last_check_out,
                     dayStat.working_hours, dayStat.late_minutes, dayStat.early_minutes, dayStat.ot_hours,
@@ -1052,23 +1055,84 @@ router.get('/matrix', async (req, res) => {
     }
 });
 
-// 6. Tổng hợp công tháng & Kịch bản Thưởng Chuyên Cần / Đúng Giờ / Phạt Kỷ Luật / Tiền OT (Monthly Summary)
+// 6. Lấy Bảng Tổng Hợp Công Tháng (Monthly Summary) - Đọc an toàn từ CSDL, không ghi đè khi tải lại
 router.get('/monthly-summary', async (req, res) => {
     try {
-        const periodKey = req.query.period_key || new Date().toISOString().slice(0, 7); // '2026-08'
+        const periodKey = req.query.period_key || new Date().toISOString().slice(0, 7);
+        const recalculate = req.query.recalculate === 'true';
 
-        // 1. Lấy chính sách
+        // 1. Lấy dữ liệu đã lưu trong bảng attendance_monthly_summary
+        const savedRes = await pool.query(`
+            SELECT 
+                ams.*,
+                e.emp_code,
+                e.full_name,
+                e.position,
+                e.base_salary,
+                d.dept_name
+            FROM attendance_monthly_summary ams
+            JOIN employees e ON ams.employee_id = e.id
+            LEFT JOIN departments d ON e.department_id = d.id
+            WHERE ams.period_key = $1
+            ORDER BY e.emp_code ASC
+        `, [periodKey]);
+
         const polRes = await pool.query("SELECT * FROM attendance_policies LIMIT 1");
         const policy = polRes.rows[0] || {};
 
-        // 2. Tự động tính toán & cập nhật bảng attendance_monthly_summary
-        const summaryList = await calculateAndSaveMonthlySummary(pool, periodKey, policy);
+        const isLocked = savedRes.rows.some(r => r.is_locked);
+        const pushedRecord = savedRes.rows.find(r => r.pushed_to_payroll_at);
+        const pushedToPayrollAt = pushedRecord ? pushedRecord.pushed_to_payroll_at : null;
+        const pushedToPayrollBy = pushedRecord ? pushedRecord.pushed_to_payroll_by : null;
+
+        // Nếu đã có dữ liệu trong CSDL và không yêu cầu tính lại: Trả về ngay (SIÊU NHANH, KHÔNG BAO GIỜ GHI ĐÈ)
+        if (savedRes.rows.length > 0 && !recalculate) {
+            return res.json({
+                success: true,
+                period_key: periodKey,
+                policy,
+                is_locked: isLocked,
+                pushed_to_payroll_at: pushedToPayrollAt,
+                pushed_to_payroll_by: pushedToPayrollBy,
+                data: savedRes.rows
+            });
+        }
+
+        // Nếu bảng công đã bị khóa, ngăn chặn tính toán lại để bảo vệ dữ liệu
+        if (isLocked && recalculate) {
+            return res.status(400).json({
+                success: false,
+                error: `Kỳ công tháng ${periodKey} đã được CHỐT KHÓA. Vui lòng bấm 'Mở Khóa' ở Bước 2 nếu thực sự cần tính lại!`
+            });
+        }
+
+        // Tự động tính toán & cập nhật bảng attendance_monthly_summary
+        await calculateAndSaveMonthlySummary(pool, periodKey, policy);
+
+        // Đọc lại để trả về đầy đủ join nhân viên và phòng ban
+        const refreshedRes = await pool.query(`
+            SELECT 
+                ams.*,
+                e.emp_code,
+                e.full_name,
+                e.position,
+                e.base_salary,
+                d.dept_name
+            FROM attendance_monthly_summary ams
+            JOIN employees e ON ams.employee_id = e.id
+            LEFT JOIN departments d ON e.department_id = d.id
+            WHERE ams.period_key = $1
+            ORDER BY e.emp_code ASC
+        `, [periodKey]);
 
         res.json({
             success: true,
             period_key: periodKey,
             policy,
-            data: summaryList
+            is_locked: refreshedRes.rows.some(r => r.is_locked),
+            pushed_to_payroll_at: refreshedRes.rows.find(r => r.pushed_to_payroll_at)?.pushed_to_payroll_at || null,
+            pushed_to_payroll_by: refreshedRes.rows.find(r => r.pushed_to_payroll_by)?.pushed_to_payroll_by || null,
+            data: refreshedRes.rows
         });
     } catch (err) {
         console.error('Lỗi monthly summary chấm công:', err.message);
@@ -1076,7 +1140,289 @@ router.get('/monthly-summary', async (req, res) => {
     }
 });
 
-// 7. Đồng bộ Bảng Tổng Hợp Công Tháng vào CSDL (attendance_monthly_summary)
+// 6.1. Hiệu chỉnh trực tiếp 1 dòng tổng hợp công tháng (Bước 2: Hiệu chỉnh thực tế)
+router.post('/monthly-summary/adjust-item', async (req, res) => {
+    try {
+        const {
+            period_key,
+            employee_id,
+            total_actual_days,
+            total_paid_leave_days,
+            total_unpaid_leave_days,
+            total_ot_hours,
+            total_late_count,
+            total_attendance_penalty,
+            total_bonus_amount,
+            notes,
+            adjusted_by
+        } = req.body;
+
+        if (!period_key || !employee_id) {
+            return res.status(400).json({ success: false, error: 'Thiếu kỳ công hoặc mã nhân viên!' });
+        }
+
+        // Kiểm tra xem kỳ công có đang bị khóa không
+        const lockCheck = await pool.query(
+            "SELECT is_locked FROM attendance_monthly_summary WHERE period_key = $1 AND is_locked = true LIMIT 1",
+            [period_key]
+        );
+        if (lockCheck.rows.length > 0) {
+            return res.status(400).json({ success: false, error: 'Bảng công tháng này đã được CHỐT KHÓA. Vui lòng bấm Mở Khóa trước khi sửa!' });
+        }
+
+        const noteText = notes ? `${notes} (Sửa bởi ${adjusted_by || 'Kế toán'})` : `Hiệu chỉnh bởi ${adjusted_by || 'Kế toán'}`;
+
+        const result = await pool.query(`
+            UPDATE attendance_monthly_summary SET
+                total_actual_days = $1,
+                total_paid_leave_days = $2,
+                total_unpaid_leave_days = $3,
+                total_ot_hours = $4,
+                total_late_count = $5,
+                total_attendance_penalty = $6,
+                total_bonus_amount = $7,
+                notes = $8,
+                status = 'ADJUSTED',
+                is_manually_adjusted = true
+            WHERE period_key = $9 AND employee_id = $10
+            RETURNING *
+        `, [
+            parseFloat(total_actual_days) || 0,
+            parseFloat(total_paid_leave_days) || 0,
+            parseFloat(total_unpaid_leave_days) || 0,
+            parseFloat(total_ot_hours) || 0,
+            parseInt(total_late_count, 10) || 0,
+            parseFloat(total_attendance_penalty) || 0,
+            parseFloat(total_bonus_amount) || 0,
+            noteText,
+            period_key,
+            employee_id
+        ]);
+
+        if (result.rows.length === 0) {
+            return res.status(404).json({ success: false, error: 'Không tìm thấy dòng bảng công nhân viên này!' });
+        }
+
+        res.json({
+            success: true,
+            message: 'Đã lưu hiệu chỉnh công tháng thành công!',
+            data: result.rows[0]
+        });
+    } catch (err) {
+        console.error('Lỗi adjust monthly summary item:', err.message);
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+
+// 6.2. Chốt Khóa / Mở Khóa Bảng Công Tháng (Bước 2)
+router.post('/lock-month', async (req, res) => {
+    try {
+        const { period_key, is_locked = true, locked_by = 'Kế toán / Admin' } = req.body;
+        if (!period_key) {
+            return res.status(400).json({ success: false, error: 'Thiếu kỳ công (period_key YYYY-MM)!' });
+        }
+
+        const newStatus = is_locked ? 'LOCKED' : 'CALCULATED';
+        await pool.query(`
+            UPDATE attendance_monthly_summary SET
+                is_locked = $1,
+                locked_at = CASE WHEN $1 THEN NOW() ELSE NULL END,
+                locked_by = CASE WHEN $1 THEN $2 ELSE NULL END,
+                status = CASE WHEN status = 'ADJUSTED' THEN 'ADJUSTED' ELSE $3 END
+            WHERE period_key = $4
+        `, [is_locked, locked_by, newStatus, period_key]);
+
+        res.json({
+            success: true,
+            message: is_locked 
+                ? `🔒 Đã chốt khóa bảng công tháng ${period_key} thành công! Dữ liệu đã an toàn và sẵn sàng đẩy sang Bảng Lương.`
+                : `🔓 Đã mở khóa bảng công tháng ${period_key}. Bây giờ bạn có thể tiếp tục hiệu chỉnh hoặc tính toán lại.`,
+            is_locked,
+            period_key
+        });
+    } catch (err) {
+        console.error('Lỗi lock month:', err.message);
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+
+// 6.3. BƯỚC 3: ĐẨY BẢNG CÔNG SANG BẢNG LƯƠNG (Bảo tồn toàn bộ chỉnh sửa phụ cấp của Kế toán)
+router.post('/push-to-payroll', async (req, res) => {
+    const client = await pool.connect();
+    try {
+        await client.query('BEGIN');
+        const { period_key, pushed_by = 'Kế toán / Admin' } = req.body;
+        if (!period_key) {
+            await client.query('ROLLBACK');
+            return res.status(400).json({ success: false, error: 'Thiếu kỳ chấm công (period_key YYYY-MM)!' });
+        }
+
+        // 1. Lấy dữ liệu attendance_monthly_summary của kỳ
+        const summaryRes = await client.query(`
+            SELECT ams.*, e.base_salary, e.full_name, e.emp_code
+            FROM attendance_monthly_summary ams
+            JOIN employees e ON ams.employee_id = e.id
+            WHERE ams.period_key = $1
+        `, [period_key]);
+
+        if (summaryRes.rows.length === 0) {
+            await client.query('ROLLBACK');
+            return res.status(400).json({ success: false, error: `Chưa có dữ liệu bảng công tháng ${period_key} để đẩy sang Bảng Lương!` });
+        }
+
+        // 2. Kiểm tra hoặc tạo header payrolls
+        let payrollId;
+        const payrollCheck = await client.query("SELECT id, status FROM payrolls WHERE period_key = $1", [period_key]);
+        if (payrollCheck.rows.length > 0) {
+            if (payrollCheck.rows[0].status === 'PAID') {
+                await client.query('ROLLBACK');
+                return res.status(400).json({ success: false, error: `Bảng lương tháng ${period_key} đã được DUYỆT CHI & HẠCH TOÁN, không thể đẩy lại!` });
+            }
+            payrollId = payrollCheck.rows[0].id;
+        } else {
+            const newPayroll = await client.query(
+                "INSERT INTO payrolls (period_key, standard_working_days, status) VALUES ($1, 26, 'DRAFT') RETURNING id",
+                [period_key]
+            );
+            payrollId = newPayroll.rows[0].id;
+        }
+
+        let updatedCount = 0;
+        let insertedCount = 0;
+
+        for (const ams of summaryRes.rows) {
+            const empId = ams.employee_id;
+            const actualDays = parseFloat(ams.total_actual_days) || 0;
+            const paidLeave = parseFloat(ams.total_paid_leave_days) || 0;
+            const unpaidLeave = parseFloat(ams.total_unpaid_leave_days) || 0;
+            const attBonus = parseFloat(ams.total_bonus_amount) || 0;
+            const attPenalty = parseFloat(ams.total_attendance_penalty) || 0;
+            const baseSalary = parseFloat(ams.base_salary) || 0;
+            const payableDays = Math.min(26, actualDays + paidLeave);
+            const salaryByDays = Math.round((baseSalary / 26) * payableDays);
+
+            const itemCheck = await client.query(
+                "SELECT * FROM payroll_items WHERE payroll_id = $1 AND employee_id = $2",
+                [payrollId, empId]
+            );
+
+            if (itemCheck.rows.length > 0) {
+                const item = itemCheck.rows[0];
+                if (item.is_manually_edited) {
+                    // KẾ TOÁN ĐANG / ĐÃ SỬA DÒNG NÀY: BẢO VỆ PHỤ CẤP, TẠM ỨNG, THƯỞNG RIÊNG!
+                    const meal = parseFloat(item.allowance_meal) || 0;
+                    const phone = parseFloat(item.allowance_phone_gas) || 0;
+                    const resp = parseFloat(item.allowance_responsibility) || 0;
+                    const totalAllow = meal + phone + resp;
+                    const commPaid = parseFloat(item.commission_paid) || 0;
+                    const customBonus = parseFloat(item.bonus_amount) || 0;
+                    const gross = salaryByDays + totalAllow + commPaid + customBonus;
+                    const totalIns = parseFloat(item.total_ins_emp) || 0;
+                    const adv = parseFloat(item.advance_amount) || 0;
+                    const pen = parseFloat(item.deduction_penalty) || 0;
+                    const tax = parseFloat(item.personal_tax) || 0;
+                    const net = Math.max(0, gross - totalIns - adv - pen - tax);
+
+                    await client.query(`
+                        UPDATE payroll_items SET
+                            actual_working_days = $1,
+                            paid_leave_days = $2,
+                            unpaid_leave_days = $3,
+                            salary_by_days = $4,
+                            gross_income = $5,
+                            net_salary = $6
+                        WHERE id = $7
+                    `, [actualDays, paidLeave, unpaidLeave, salaryByDays, gross, net, item.id]);
+                } else {
+                    // Cập nhật ngày công và thưởng/phạt chấm công
+                    const meal = parseFloat(item.allowance_meal) || 730000;
+                    const phone = parseFloat(item.allowance_phone_gas) || 300000;
+                    const resp = parseFloat(item.allowance_responsibility) || 0;
+                    const totalAllow = meal + phone + resp;
+                    const commPaid = parseFloat(item.commission_paid) || 0;
+                    const gross = salaryByDays + totalAllow + commPaid + attBonus;
+                    const totalIns = parseFloat(item.total_ins_emp) || 0;
+                    const adv = parseFloat(item.advance_amount) || 0;
+                    const tax = parseFloat(item.personal_tax) || 0;
+                    const net = Math.max(0, gross - totalIns - adv - attPenalty - tax);
+
+                    await client.query(`
+                        UPDATE payroll_items SET
+                            actual_working_days = $1,
+                            paid_leave_days = $2,
+                            unpaid_leave_days = $3,
+                            salary_by_days = $4,
+                            bonus_amount = $5,
+                            deduction_penalty = $6,
+                            gross_income = $7,
+                            net_salary = $8
+                        WHERE id = $9
+                    `, [actualDays, paidLeave, unpaidLeave, salaryByDays, attBonus, attPenalty, gross, net, item.id]);
+                }
+                updatedCount++;
+            } else {
+                // Tạo mới dòng trong payroll_items
+                const meal = 730000;
+                const phone = 300000;
+                const resp = 0;
+                const totalAllow = meal + phone + resp;
+                const gross = salaryByDays + totalAllow + attBonus;
+                const net = Math.max(0, gross - attPenalty);
+
+                await client.query(`
+                    INSERT INTO payroll_items (
+                        payroll_id, employee_id, actual_working_days, paid_leave_days, unpaid_leave_days,
+                        base_salary, salary_by_days, allowance_meal, allowance_phone_gas, allowance_responsibility,
+                        bonus_amount, deduction_penalty, gross_income, net_salary, payment_status
+                    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, 'UNPAID')
+                `, [
+                    payrollId, empId, actualDays, paidLeave, unpaidLeave,
+                    baseSalary, salaryByDays, meal, phone, resp,
+                    attBonus, attPenalty, gross, net
+                ]);
+                insertedCount++;
+            }
+        }
+
+        // 3. Cập nhật lại tổng header payrolls
+        await client.query(`
+            UPDATE payrolls SET
+                total_gross_salary = (SELECT COALESCE(SUM(gross_income), 0) FROM payroll_items WHERE payroll_id = $1),
+                total_commission = (SELECT COALESCE(SUM(total_commission), 0) FROM payroll_items WHERE payroll_id = $1),
+                total_allowance = (SELECT COALESCE(SUM(allowance_meal + allowance_phone_gas + allowance_responsibility), 0) FROM payroll_items WHERE payroll_id = $1),
+                total_bonus = (SELECT COALESCE(SUM(bonus_amount), 0) FROM payroll_items WHERE payroll_id = $1),
+                total_advance = (SELECT COALESCE(SUM(advance_amount), 0) FROM payroll_items WHERE payroll_id = $1),
+                total_net_salary = (SELECT COALESCE(SUM(net_salary), 0) FROM payroll_items WHERE payroll_id = $1)
+            WHERE id = $1
+        `, [payrollId]);
+
+        // 4. Đánh dấu đã đẩy sang bảng lương trên attendance_monthly_summary
+        await client.query(`
+            UPDATE attendance_monthly_summary SET
+                pushed_to_payroll_at = NOW(),
+                pushed_to_payroll_by = $1
+            WHERE period_key = $2
+        `, [pushed_by, period_key]);
+
+        await client.query('COMMIT');
+        res.json({
+            success: true,
+            message: `✅ Đã chốt và đẩy dữ liệu công tháng ${period_key} sang Bảng Lương thành công (${updatedCount} cập nhật, ${insertedCount} thêm mới)!`,
+            period_key,
+            payroll_id: payrollId,
+            updatedCount,
+            insertedCount
+        });
+    } catch (err) {
+        await client.query('ROLLBACK');
+        console.error('Lỗi push to payroll:', err.message);
+        res.status(500).json({ success: false, error: err.message });
+    } finally {
+        client.release();
+    }
+});
+
+// 7. Đồng bộ / Tính toán lại Bảng Tổng Hợp Công Tháng (tính lại chủ động khi cần)
 router.post('/sync-monthly', async (req, res) => {
     const client = await pool.connect();
     try {
@@ -1090,7 +1436,7 @@ router.post('/sync-monthly', async (req, res) => {
 
         res.json({
             success: true,
-            message: `Đã tổng hợp và đồng bộ công tháng ${periodKey} cho ${results.length} nhân sự (Thưởng Chuyên cần, Đúng giờ & Tiền OT)!`,
+            message: `Đã tổng hợp và tính lại công tháng ${periodKey} cho ${results.length} nhân sự!`,
             syncedCount: results.length,
             data: results
         });
@@ -1222,8 +1568,8 @@ router.post('/adjust', async (req, res) => {
                 employee_id, work_date, first_check_in, last_check_out,
                 working_hours, late_minutes, early_minutes, ot_hours,
                 working_day_value, leave_type, status, penalty_amount,
-                notes, adjustment_reason, adjusted_by, adjusted_at
-            ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, NOW())
+                notes, adjustment_reason, adjusted_by, is_manually_adjusted, adjusted_at
+            ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, true, NOW())
             ON CONFLICT (employee_id, work_date) DO UPDATE SET
                 first_check_in = EXCLUDED.first_check_in,
                 last_check_out = EXCLUDED.last_check_out,
@@ -1238,6 +1584,7 @@ router.post('/adjust', async (req, res) => {
                 notes = EXCLUDED.notes,
                 adjustment_reason = EXCLUDED.adjustment_reason,
                 adjusted_by = EXCLUDED.adjusted_by,
+                is_manually_adjusted = true,
                 adjusted_at = NOW()
             RETURNING *
         `, [

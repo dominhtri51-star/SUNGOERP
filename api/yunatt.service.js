@@ -181,6 +181,15 @@ class YunAttService {
                 throw new Error(`Không tìm thấy kỳ chấm công ${periodKey} trên YunAtt Cloud!`);
             }
 
+            // Kiểm tra xem kỳ chấm công đã được chốt khóa bởi kế toán chưa
+            const lockCheck = await client.query(
+                "SELECT is_locked FROM attendance_monthly_summary WHERE period_key = $1 AND is_locked = true LIMIT 1",
+                [periodKey]
+            );
+            if (lockCheck.rows.length > 0) {
+                throw new Error(`Kỳ chấm công ${periodKey} đã được KẾ TOÁN CHỐT KHÓA. Nếu cần đồng bộ lại máy chấm công, vui lòng bấm 'Mở Khóa' ở Bước 2 trước!`);
+            }
+
             // 2. Lấy danh sách chấm công từ YunAtt
             const yunRows = await this.fetchMonthRecords(targetMonth.id);
 
@@ -457,9 +466,10 @@ class YunAttService {
                             early_minutes = EXCLUDED.early_minutes,
                             ot_hours = EXCLUDED.ot_hours,
                             working_day_value = EXCLUDED.working_day_value,
-                            status = CASE WHEN attendance_daily.status = 'ADJUSTED' THEN attendance_daily.status ELSE EXCLUDED.status END,
+                            status = EXCLUDED.status,
                             penalty_amount = EXCLUDED.penalty_amount,
                             notes = EXCLUDED.notes
+                        WHERE attendance_daily.status != 'ADJUSTED' AND COALESCE(attendance_daily.is_manually_adjusted, false) = false
                     `, [
                         empId, dateStr, firstCheckIn, lastCheckOut,
                         workingHours, lateMinutes, earlyMinutes, otHours,

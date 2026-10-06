@@ -384,29 +384,69 @@ router.post('/generate', async (req, res) => {
                     advanceAmount, totalPenalty, taxAmount, netSalary
                 ]);
             } else {
-                await client.query(`
-                    UPDATE payroll_items SET
-                        actual_working_days = $1, paid_leave_days = $2, unpaid_leave_days = $3,
-                        base_salary = $4, salary_by_days = $5,
-                        allowance_meal = $6, allowance_phone_gas = $7, allowance_responsibility = $8,
-                        total_commission = $9, warehouse_commission = $10,
-                        commission_rate_retained = $11, commission_retained = $12, commission_paid = $13, cumulative_retained_bonus = $14,
-                        bonus_amount = $15, deduction_penalty = $16, gross_income = $17,
-                        ins_bhxh_emp = $18, ins_bhyt_emp = $19, ins_bhtn_emp = $20, total_ins_emp = $21,
-                        ins_bhxh_comp = $22, ins_bhyt_comp = $23, ins_bhtn_comp = $24, ins_kpcd_comp = $25, total_ins_comp = $26,
-                        net_salary = $27
-                    WHERE id = $28
-                `, [
-                    actualDays, paidLeaveDays, unpaidLeaveDays,
-                    baseSalary, salaryByDays,
-                    mealAllowance, phoneGasAllowance, respAllowance,
-                    combinedCommission, warehouseCommission,
-                    retentionRate, commissionRetained, commissionPaid, cumulativeRetainedBonus,
-                    totalBonus, totalPenalty, grossIncome,
-                    insBhxhEmp, insBhytEmp, insBhtnEmp, totalInsEmp,
-                    insBhxhComp, insBhytComp, insBhtnComp, insKpcdComp, totalInsComp,
-                    netSalary, checkItem.rows[0].id
-                ]);
+                const existingItem = checkItem.rows[0];
+                const itemFull = await client.query("SELECT * FROM payroll_items WHERE id = $1", [existingItem.id]);
+                const itemRow = itemFull.rows[0];
+
+                if (itemRow && itemRow.is_manually_edited) {
+                    // Kế toán đã chỉnh sửa dòng này: Giữ nguyên các khoản trợ cấp, tạm ứng, thưởng phạt riêng!
+                    const meal = parseFloat(itemRow.allowance_meal) || 0;
+                    const phone = parseFloat(itemRow.allowance_phone_gas) || 0;
+                    const resp = parseFloat(itemRow.allowance_responsibility) || 0;
+                    const totalAllow = meal + phone + resp;
+                    const bonus = parseFloat(itemRow.bonus_amount) || 0;
+                    const adv = parseFloat(itemRow.advance_amount) || 0;
+                    const pen = parseFloat(itemRow.deduction_penalty) || 0;
+                    const tax = parseFloat(itemRow.personal_tax) || 0;
+                    const gross = salaryByDays + totalAllow + commissionPaid + bonus;
+                    const net = Math.max(0, gross - totalInsEmp - adv - pen - tax);
+
+                    await client.query(`
+                        UPDATE payroll_items SET
+                            actual_working_days = $1, paid_leave_days = $2, unpaid_leave_days = $3,
+                            base_salary = $4, salary_by_days = $5,
+                            total_commission = $6, warehouse_commission = $7,
+                            commission_rate_retained = $8, commission_retained = $9, commission_paid = $10, cumulative_retained_bonus = $11,
+                            gross_income = $12,
+                            ins_bhxh_emp = $13, ins_bhyt_emp = $14, ins_bhtn_emp = $15, total_ins_emp = $16,
+                            ins_bhxh_comp = $17, ins_bhyt_comp = $18, ins_bhtn_comp = $19, ins_kpcd_comp = $20, total_ins_comp = $21,
+                            net_salary = $22
+                        WHERE id = $23
+                    `, [
+                        actualDays, paidLeaveDays, unpaidLeaveDays,
+                        baseSalary, salaryByDays,
+                        combinedCommission, warehouseCommission,
+                        retentionRate, commissionRetained, commissionPaid, cumulativeRetainedBonus,
+                        gross,
+                        insBhxhEmp, insBhytEmp, insBhtnEmp, totalInsEmp,
+                        insBhxhComp, insBhytComp, insBhtnComp, insKpcdComp, totalInsComp,
+                        net, itemRow.id
+                    ]);
+                } else {
+                    await client.query(`
+                        UPDATE payroll_items SET
+                            actual_working_days = $1, paid_leave_days = $2, unpaid_leave_days = $3,
+                            base_salary = $4, salary_by_days = $5,
+                            allowance_meal = $6, allowance_phone_gas = $7, allowance_responsibility = $8,
+                            total_commission = $9, warehouse_commission = $10,
+                            commission_rate_retained = $11, commission_retained = $12, commission_paid = $13, cumulative_retained_bonus = $14,
+                            bonus_amount = $15, deduction_penalty = $16, gross_income = $17,
+                            ins_bhxh_emp = $18, ins_bhyt_emp = $19, ins_bhtn_emp = $20, total_ins_emp = $21,
+                            ins_bhxh_comp = $22, ins_bhyt_comp = $23, ins_bhtn_comp = $24, ins_kpcd_comp = $25, total_ins_comp = $26,
+                            net_salary = $27
+                        WHERE id = $28
+                    `, [
+                        actualDays, paidLeaveDays, unpaidLeaveDays,
+                        baseSalary, salaryByDays,
+                        mealAllowance, phoneGasAllowance, respAllowance,
+                        combinedCommission, warehouseCommission,
+                        retentionRate, commissionRetained, commissionPaid, cumulativeRetainedBonus,
+                        totalBonus, totalPenalty, grossIncome,
+                        insBhxhEmp, insBhytEmp, insBhtnEmp, totalInsEmp,
+                        insBhxhComp, insBhytComp, insBhtnComp, insKpcdComp, totalInsComp,
+                        netSalary, existingItem.id
+                    ]);
+                }
             }
         }
 
@@ -481,7 +521,8 @@ router.put('/item/:id', async (req, res) => {
                 actual_working_days = $1, paid_leave_days = $2, unpaid_leave_days = $3,
                 salary_by_days = $4, allowance_meal = $5, allowance_phone_gas = $6, allowance_responsibility = $7,
                 bonus_amount = $8, gross_income = $9, advance_amount = $10, deduction_penalty = $11,
-                personal_tax = $12, net_salary = $13
+                personal_tax = $12, net_salary = $13,
+                is_manually_edited = true, last_edited_at = NOW()
             WHERE id = $14
         `, [
             days, parseFloat(paid_leave_days) || 0, parseFloat(unpaid_leave_days) || 0,
