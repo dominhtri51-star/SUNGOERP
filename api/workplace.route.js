@@ -275,29 +275,36 @@ router.get('/channels', async (req, res) => {
         const isAdmin = req.user && isLeaderOrAdmin(req.user.role);
 
         // 1. Lấy danh sách kênh công khai + nhóm được phân công
+        // Tối ưu: tin nhắn cuối lấy 1 lần bằng LATERAL (bản cũ chạy 4 truy vấn con riêng cho mỗi kênh),
+        // số thành viên tính 1 lần, mốc "đã đọc" JOIN thẳng. Kết quả trả về giữ nguyên như cũ.
         let channelQuery = `
             SELECT c.*, 
                    (SELECT COUNT(*) FROM workplace_messages m WHERE m.channel_id = c.id) as total_messages,
-                   (SELECT m.content FROM workplace_messages m WHERE m.channel_id = c.id ORDER BY m.id DESC LIMIT 1) as last_message,
-                   (SELECT m.sender_name FROM workplace_messages m WHERE m.channel_id = c.id ORDER BY m.id DESC LIMIT 1) as last_sender_name,
-                   (SELECT m.message_type FROM workplace_messages m WHERE m.channel_id = c.id ORDER BY m.id DESC LIMIT 1) as last_message_type,
-                   (SELECT m.created_at FROM workplace_messages m WHERE m.channel_id = c.id ORDER BY m.id DESC LIMIT 1) as last_activity,
-                   (SELECT COUNT(*) FROM workplace_channel_members cm WHERE cm.channel_id = c.id) as member_count,
+                   lm.content as last_message,
+                   lm.sender_name as last_sender_name,
+                   lm.message_type as last_message_type,
+                   lm.created_at as last_activity,
+                   mc.cnt as member_count,
                    EXISTS(SELECT 1 FROM workplace_channel_members cm WHERE cm.channel_id = c.id AND cm.user_id = $1) as is_member,
                    (
                        SELECT COUNT(*) 
                        FROM workplace_messages m 
                        WHERE m.channel_id = c.id 
                          AND m.sender_id != $1
-                         AND m.id > COALESCE(
-                             (SELECT last_read_message_id FROM workplace_read_receipts r 
-                              WHERE r.user_id = $1 AND r.conversation_type = 'CHANNEL' AND r.target_id = c.id), 
-                             0
-                         )
+                         AND m.id > COALESCE(rr.last_read_message_id, 0)
                    ) as unread_count
             FROM workplace_channels c
+            LEFT JOIN LATERAL (
+                SELECT m.content, m.sender_name, m.message_type, m.created_at
+                FROM workplace_messages m WHERE m.channel_id = c.id ORDER BY m.id DESC LIMIT 1
+            ) lm ON TRUE
+            LEFT JOIN LATERAL (
+                SELECT COUNT(*) as cnt FROM workplace_channel_members cm WHERE cm.channel_id = c.id
+            ) mc ON TRUE
+            LEFT JOIN workplace_read_receipts rr
+                   ON rr.user_id = $1 AND rr.conversation_type = 'CHANNEL' AND rr.target_id = c.id
             WHERE $2 = TRUE -- Admin luôn xem được tất cả các kênh để quản lý
-               OR (SELECT COUNT(*) FROM workplace_channel_members cm WHERE cm.channel_id = c.id) = 0 -- Mở cho toàn công ty nếu chưa giới hạn thành viên
+               OR mc.cnt = 0 -- Mở cho toàn công ty nếu chưa giới hạn thành viên
                OR EXISTS(SELECT 1 FROM workplace_channel_members cm WHERE cm.channel_id = c.id AND cm.user_id = $1) -- Hoặc user là thành viên được chỉ định
             ORDER BY 
                CASE WHEN c.type = 'ANNOUNCEMENT' THEN 1 WHEN c.type = 'PUBLIC' THEN 2 ELSE 3 END,
@@ -308,63 +315,40 @@ router.get('/channels', async (req, res) => {
 
         // 2. Lấy danh bạ người dùng để chat 1-1 (loại bỏ chính mình)
         // Kèm theo tin nhắn gần nhất, người gửi, loại tin nhắn và số tin chưa đọc phong cách Zalo
+        // Tối ưu: bản cũ chạy ~7 truy vấn con cho MỖI đồng nghiệp (4 lần tìm tin cuối, 2 lần đếm chưa đọc,
+        // thêm 2 lần nữa trong ORDER BY). Nay mỗi đồng nghiệp chỉ tìm tin cuối 1 lần + đếm chưa đọc 1 lần.
         const usersRes = await pool.query(`
             SELECT u.id, u.username, u.full_name, u.role, u.emp_id, u.avatar_url,
                    COALESCE(e.position, u.role) as position,
                    COALESCE(e.department_role, '') as department,
                    COALESCE(e.phone, '') as phone,
-                   (
-                       SELECT m.content FROM workplace_messages m
-                       WHERE m.channel_id IS NULL 
-                         AND ((m.sender_id = $1 AND m.recipient_id = u.id) OR (m.sender_id = u.id AND m.recipient_id = $1))
-                       ORDER BY m.id DESC LIMIT 1
-                   ) as last_message,
-                   (
-                       SELECT m.sender_name FROM workplace_messages m
-                       WHERE m.channel_id IS NULL 
-                         AND ((m.sender_id = $1 AND m.recipient_id = u.id) OR (m.sender_id = u.id AND m.recipient_id = $1))
-                       ORDER BY m.id DESC LIMIT 1
-                   ) as last_sender_name,
-                   (
-                       SELECT m.message_type FROM workplace_messages m
-                       WHERE m.channel_id IS NULL 
-                         AND ((m.sender_id = $1 AND m.recipient_id = u.id) OR (m.sender_id = u.id AND m.recipient_id = $1))
-                       ORDER BY m.id DESC LIMIT 1
-                   ) as last_message_type,
-                   (
-                       SELECT m.created_at FROM workplace_messages m
-                       WHERE m.channel_id IS NULL 
-                         AND ((m.sender_id = $1 AND m.recipient_id = u.id) OR (m.sender_id = u.id AND m.recipient_id = $1))
-                       ORDER BY m.id DESC LIMIT 1
-                   ) as last_activity,
-                   (
-                       SELECT COUNT(*) FROM workplace_messages m
-                       WHERE m.channel_id IS NULL 
-                         AND m.sender_id = u.id 
-                         AND m.recipient_id = $1
-                         AND m.id > COALESCE(
-                             (SELECT last_read_message_id FROM workplace_read_receipts r 
-                              WHERE r.user_id = $1 AND r.conversation_type = 'DIRECT' AND r.target_id = u.id),
-                             0
-                         )
-                   ) as unread_count
+                   lm.content as last_message,
+                   lm.sender_name as last_sender_name,
+                   lm.message_type as last_message_type,
+                   lm.created_at as last_activity,
+                   uc.cnt as unread_count
             FROM users u
             LEFT JOIN employees e ON UPPER(e.emp_code) = UPPER(u.emp_id)
+            LEFT JOIN LATERAL (
+                SELECT m.content, m.sender_name, m.message_type, m.created_at
+                FROM workplace_messages m
+                WHERE m.channel_id IS NULL 
+                  AND ((m.sender_id = $1 AND m.recipient_id = u.id) OR (m.sender_id = u.id AND m.recipient_id = $1))
+                ORDER BY m.id DESC LIMIT 1
+            ) lm ON TRUE
+            LEFT JOIN workplace_read_receipts rr
+                   ON rr.user_id = $1 AND rr.conversation_type = 'DIRECT' AND rr.target_id = u.id
+            LEFT JOIN LATERAL (
+                SELECT COUNT(*) as cnt FROM workplace_messages m
+                WHERE m.channel_id IS NULL 
+                  AND m.sender_id = u.id 
+                  AND m.recipient_id = $1
+                  AND m.id > COALESCE(rr.last_read_message_id, 0)
+            ) uc ON TRUE
             WHERE u.id != $1
             ORDER BY 
-               COALESCE((
-                   SELECT COUNT(*) FROM workplace_messages m
-                   WHERE m.channel_id IS NULL 
-                     AND m.sender_id = u.id 
-                     AND m.recipient_id = $1
-                     AND m.id > COALESCE((SELECT last_read_message_id FROM workplace_read_receipts r WHERE r.user_id = $1 AND r.conversation_type = 'DIRECT' AND r.target_id = u.id), 0)
-               ), 0) DESC,
-               COALESCE((
-                   SELECT m.created_at FROM workplace_messages m
-                   WHERE m.channel_id IS NULL 
-                     AND ((m.sender_id = $1 AND m.recipient_id = u.id) OR (m.sender_id = u.id AND m.recipient_id = $1))
-                   ORDER BY m.id DESC LIMIT 1
-               ), '1970-01-01'::timestamp) DESC,
+               COALESCE(uc.cnt, 0) DESC,
+               COALESCE(lm.created_at, '1970-01-01'::timestamp) DESC,
                u.full_name ASC
         `, [currentUserId]);
 
