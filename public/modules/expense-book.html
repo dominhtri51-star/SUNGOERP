@@ -225,7 +225,7 @@
         <div class="p-4 flex items-center justify-between bg-rose-600 text-white font-black">
             <div class="flex items-center gap-2">
                 <i class="fas fa-receipt text-lg"></i>
-                <h3 class="text-sm uppercase tracking-wider text-white">LẬP PHIẾU CHI MỚI - GHI NHẬN CHI PHÍ CÔNG TY</h3>
+                <h3 class="text-sm uppercase tracking-wider text-white" id="exp-modal-title">LẬP PHIẾU CHI MỚI - GHI NHẬN CHI PHÍ CÔNG TY</h3>
             </div>
             <button onclick="window.modExpenses.closeModal()" class="text-white/80 hover:text-white transition"><i class="fas fa-times text-lg"></i></button>
         </div>
@@ -321,11 +321,18 @@
             </div>
         </div>
 
-        <div class="p-4 border-t border-slate-200 bg-slate-50 flex justify-end gap-2">
-            <button onclick="window.modExpenses.closeModal()" class="px-4 py-2 bg-slate-200 hover:bg-slate-300 text-slate-700 font-bold rounded-lg transition text-xs">Hủy</button>
-            <button onclick="window.modExpenses.submitExpense()" id="btn-submit-exp" class="px-5 py-2 bg-rose-600 hover:bg-rose-700 text-white font-black rounded-lg transition shadow text-xs flex items-center gap-1.5 cursor-pointer">
-                <i class="fas fa-check"></i> Xác Nhận Lưu Vào Sổ Chi
-            </button>
+        <div class="p-4 border-t border-slate-200 bg-slate-50 flex items-center justify-between gap-2">
+            <div>
+                <button type="button" id="btn-delete-exp-modal" onclick="window.modExpenses.deleteFromModal()" class="px-3.5 py-2 bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold border border-rose-300 rounded-lg transition text-xs flex items-center gap-1.5 cursor-pointer hidden" title="Xóa vĩnh viễn phiếu chi này">
+                    <i class="fas fa-trash-alt"></i> <span>Xóa Phiếu Chi</span>
+                </button>
+            </div>
+            <div class="flex items-center gap-2">
+                <button type="button" onclick="window.modExpenses.closeModal()" class="px-4 py-2 bg-slate-200 hover:bg-slate-300 text-slate-700 font-bold rounded-lg transition text-xs cursor-pointer">Hủy</button>
+                <button type="button" onclick="window.modExpenses.submitExpense()" id="btn-submit-exp" class="px-5 py-2 bg-rose-600 hover:bg-rose-700 text-white font-black rounded-lg transition shadow text-xs flex items-center gap-1.5 cursor-pointer">
+                    <i class="fas fa-check"></i> <span id="btn-submit-exp-text">Xác Nhận Lưu Vào Sổ Chi</span>
+                </button>
+            </div>
         </div>
     </div>
 </div>
@@ -369,6 +376,7 @@ window.modExpenses = {
     displayedCount: 10,
     currentDatePreset: 'TODAY',
     viewingVoucher: null,
+    editingId: null,
 
     init: async () => {
         window.modExpenses.pageSize = 10;
@@ -755,11 +763,11 @@ window.modExpenses = {
                     </td>
                     <td class="p-3 text-center">
                         <div class="flex items-center justify-center gap-1">
+                            <button onclick="window.modExpenses.openEditModal(${t.id})" class="p-1.5 text-amber-600 hover:text-amber-800 hover:bg-amber-50 rounded-lg transition cursor-pointer" title="Chỉnh sửa phiếu chi">
+                                <i class="fas fa-pen-to-square"></i>
+                            </button>
                             <button onclick="window.modExpenses.viewVoucherDetail(${t.id})" class="p-1.5 text-blue-600 hover:text-blue-800 hover:bg-blue-50 rounded-lg transition cursor-pointer" title="Xem chi tiết & in phiếu chi">
                                 <i class="fas fa-print"></i>
-                            </button>
-                            <button onclick="window.modExpenses.deleteExpense(${t.id}, '${t.code}')" class="p-1.5 text-rose-500 hover:text-rose-700 hover:bg-rose-50 rounded-lg transition cursor-pointer" title="Xóa phiếu này khỏi Sổ Chi">
-                                <i class="fas fa-trash-alt"></i>
                             </button>
                         </div>
                     </td>
@@ -769,12 +777,24 @@ window.modExpenses = {
     },
 
     openModal: () => {
+        window.modExpenses.editingId = null;
+        const titleEl = document.getElementById('exp-modal-title');
+        if (titleEl) titleEl.innerText = 'LẬP PHIẾU CHI MỚI - GHI NHẬN CHI PHÍ CÔNG TY';
+        const submitText = document.getElementById('btn-submit-exp-text');
+        if (submitText) submitText.innerText = 'Xác Nhận Lưu Vào Sổ Chi';
+        const delBtn = document.getElementById('btn-delete-exp-modal');
+        if (delBtn) delBtn.classList.add('hidden');
+
         document.getElementById('exp-form-target').value = '';
         document.getElementById('exp-form-amount').value = '';
         document.getElementById('exp-form-words').innerText = 'Bằng chữ: Không đồng';
         document.getElementById('exp-form-attachment').value = '';
         document.getElementById('exp-form-notes').value = '';
         document.getElementById('exp-form-invoice-no').value = '';
+        document.getElementById('exp-form-category').value = 'Vận hành chung';
+        document.getElementById('exp-form-cost-type').value = 'OPEX';
+        document.getElementById('exp-form-tax-status').value = 'KHONG_HOA_DON';
+        document.getElementById('exp-form-source-fund').value = 'TK_CONG_TY';
 
         const now = new Date();
         const y = now.getFullYear();
@@ -785,6 +805,57 @@ window.modExpenses = {
         const mEl = document.getElementById('exp-modal');
         mEl.classList.remove('hidden'); mEl.classList.add('flex');
         setTimeout(() => document.getElementById('exp-form-target')?.focus(), 100);
+    },
+
+    openEditModal: (id) => {
+        const item = (window.modExpenses.expenses || []).find(x => x.id === id);
+        if (!item) return;
+
+        window.modExpenses.editingId = id;
+        const titleEl = document.getElementById('exp-modal-title');
+        if (titleEl) titleEl.innerText = `CHỈNH SỬA PHIẾU CHI #${item.code}`;
+        const submitText = document.getElementById('btn-submit-exp-text');
+        if (submitText) submitText.innerText = 'Cập Nhật Phiếu Chi';
+        const delBtn = document.getElementById('btn-delete-exp-modal');
+        if (delBtn) delBtn.classList.remove('hidden');
+
+        document.getElementById('exp-form-target').value = item.target_name || '';
+        const amtInput = document.getElementById('exp-form-amount');
+        if (amtInput) {
+            amtInput.value = new Intl.NumberFormat('vi-VN').format(item.amount || 0);
+        }
+        document.getElementById('exp-form-words').innerText = 'Bằng chữ: ' + window.modExpenses.readMoneyVietnamese(item.amount || 0);
+        
+        document.getElementById('exp-form-category').value = item.category || 'Vận hành chung';
+        document.getElementById('exp-form-cost-type').value = item.cost_type || 'OPEX';
+        document.getElementById('exp-form-tax-status').value = item.tax_status || 'KHONG_HOA_DON';
+        document.getElementById('exp-form-invoice-no').value = item.invoice_no || '';
+        document.getElementById('exp-form-source-fund').value = item.source_fund || 'TK_CONG_TY';
+        
+        if (item.created_at) {
+            const d = new Date(item.created_at);
+            const y = d.getFullYear();
+            const m = String(d.getMonth() + 1).padStart(2, '0');
+            const day = String(d.getDate()).padStart(2, '0');
+            document.getElementById('exp-form-date').value = `${y}-${m}-${day}`;
+        }
+
+        document.getElementById('exp-form-attachment').value = item.attachment_url || '';
+        document.getElementById('exp-form-notes').value = item.notes || '';
+
+        const mEl = document.getElementById('exp-modal');
+        mEl.classList.remove('hidden'); mEl.classList.add('flex');
+        setTimeout(() => document.getElementById('exp-form-target')?.focus(), 100);
+    },
+
+    deleteFromModal: async () => {
+        if (!window.modExpenses.editingId) return;
+        const item = (window.modExpenses.expenses || []).find(x => x.id === window.modExpenses.editingId);
+        const code = item ? item.code : '';
+        const ok = await window.modExpenses.deleteExpense(window.modExpenses.editingId, code);
+        if (ok) {
+            window.modExpenses.closeModal();
+        }
     },
 
     closeModal: () => {
@@ -889,9 +960,11 @@ window.modExpenses = {
             return alert("⚠️ Vui lòng điền đủ Tên Đối Tượng và Số Tiền hợp lệ!");
         }
 
+        const isEditing = !!window.modExpenses.editingId;
         const btn = document.getElementById('btn-submit-exp');
-        btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Đang lưu...';
+        const submitText = document.getElementById('btn-submit-exp-text');
         btn.classList.add('opacity-50', 'pointer-events-none');
+        if (submitText) submitText.innerText = isEditing ? 'Đang cập nhật...' : 'Đang lưu...';
 
         const sourceFund = document.getElementById('exp-form-source-fund')?.value || 'TK_CONG_TY';
         const payload = {
@@ -909,14 +982,19 @@ window.modExpenses = {
         };
 
         try {
-            const res = await fetch('/api/accounting/expenses-book', {
-                method: 'POST',
+            const url = isEditing 
+                ? `/api/accounting/expenses-book/${window.modExpenses.editingId}` 
+                : '/api/accounting/expenses-book';
+            const method = isEditing ? 'PUT' : 'POST';
+
+            const res = await fetch(url, {
+                method,
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(payload)
             });
             const data = await res.json();
             if (data.success) {
-                alert(data.message || "✅ Đã ghi nhận phiếu chi vào Sổ Chi thành công!");
+                alert(data.message || (isEditing ? "✅ Đã cập nhật phiếu chi thành công!" : "✅ Đã ghi nhận phiếu chi vào Sổ Chi thành công!"));
                 window.modExpenses.closeModal();
                 await window.modExpenses.loadData();
             } else {
@@ -925,7 +1003,7 @@ window.modExpenses = {
         } catch (e) {
             alert("Lỗi kết nối máy chủ khi lưu phiếu chi!");
         } finally {
-            btn.innerHTML = '<i class="fas fa-check"></i> Xác Nhận Lưu Vào Sổ Chi';
+            if (submitText) submitText.innerText = isEditing ? 'Cập Nhật Phiếu Chi' : 'Xác Nhận Lưu Vào Sổ Chi';
             btn.classList.remove('opacity-50', 'pointer-events-none');
         }
     },
@@ -1063,11 +1141,12 @@ window.modExpenses = {
 
     deleteExpense: async (id, code) => {
         if (!window.modExpenses.isAdmin()) {
-            return alert('Chỉ Quản trị viên (Admin / Giám Đốc / Kế Toán) mới có quyền xóa phiếu Sổ Chi!');
+            alert('Chỉ Quản trị viên (Admin / Giám Đốc / Kế Toán) mới có quyền xóa phiếu Sổ Chi!');
+            return false;
         }
 
         if (!confirm(`⚠️ CẢNH BÁO: Bạn có chắc chắn muốn XÓA VĨNH VIỄN phiếu chi [${code}] khỏi Sổ Chi?\n\nThao tác này không thể hoàn tác.`)) {
-            return;
+            return false;
         }
 
         try {
@@ -1076,11 +1155,14 @@ window.modExpenses = {
             if (data.success) {
                 alert('Đã xóa phiếu chi thành công!');
                 await window.modExpenses.loadData();
+                return true;
             } else {
                 alert('Lỗi: ' + (data.error || 'Không thể xóa'));
+                return false;
             }
         } catch (e) {
             alert('Lỗi kết nối máy chủ: ' + e.message);
+            return false;
         }
     }
 };

@@ -524,6 +524,65 @@ router.post('/expenses-book', async (req, res) => {
     }
 });
 
+router.put('/expenses-book/:id', async (req, res) => {
+    try {
+        const { id } = req.params;
+        const { 
+            target_name, amount, payment_method, 
+            category, tax_status, source_fund, attachment_url, 
+            notes, cost_type, expense_date, invoice_no
+        } = req.body;
+
+        const amt = parseFloat(amount) || 0;
+        if (!target_name || amt <= 0) {
+            return res.status(400).json({ success: false, error: 'Tên người nhận tiền và số tiền chi không hợp lệ' });
+        }
+
+        const txRes = await pool.query("SELECT * FROM cash_transactions WHERE id = $1 AND type = 'CHI'", [id]);
+        if (txRes.rows.length === 0) {
+            return res.status(404).json({ success: false, error: 'Phiếu chi không tồn tại hoặc đã bị xóa' });
+        }
+        const oldTx = txRes.rows[0];
+
+        const method = payment_method || (source_fund === 'TIEN_MAT_QUY' ? 'Tiền Mặt' : 'Chuyển Khoản (UNC)');
+        const cat = category || 'Vận hành chung';
+        const costType = cost_type || 'OPEX';
+        const taxStat = tax_status || 'KHONG_HOA_DON';
+        const fund = source_fund || 'TK_CONG_TY';
+        const createdAt = expense_date ? new Date(expense_date) : oldTx.created_at;
+
+        const updateRes = await pool.query(
+            `UPDATE cash_transactions 
+             SET target_name = $1, amount = $2, payment_method = $3, category = $4,
+                 tax_status = $5, source_fund = $6, attachment_url = $7, notes = $8,
+                 cost_type = $9, created_at = $10
+             WHERE id = $11 RETURNING *`,
+            [target_name, amt, method, cat, taxStat, fund, attachment_url || '', notes || '', costType, createdAt, id]
+        );
+
+        // Đồng bộ cập nhật bảng expenses nếu có liên kết
+        try {
+            await pool.query(`
+                UPDATE expenses 
+                SET expense_date = $1, category = $2, description = $3, vendor_name = $4,
+                    has_invoice = $5, invoice_no = $6, total_amount = $7, amount_before_tax = $8,
+                    tax_status = $9, source_fund = $10
+                WHERE description LIKE $11
+            `, [createdAt, cat, notes || `${oldTx.code} - ${target_name}`, target_name, taxStat === 'CO_HOA_DON', invoice_no || '', amt, amt, taxStat, fund, `%${oldTx.code}%`]);
+        } catch(e) {
+            console.error("Lỗi cập nhật đồng bộ expenses:", e.message);
+        }
+
+        res.json({
+            success: true,
+            message: `Đã cập nhật Phiếu Chi [${oldTx.code}] thành công!`,
+            transaction: updateRes.rows[0]
+        });
+    } catch(e) {
+        res.status(500).json({ success: false, error: e.message });
+    }
+});
+
 router.delete('/expenses-book/:id', async (req, res) => {
     try {
         const { id } = req.params;
