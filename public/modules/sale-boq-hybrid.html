@@ -168,14 +168,14 @@
         }
     }
 
-    /* ĐIỀU KHIỂN HIỂN THỊ WEB SCREEN */
-    @media screen and (max-width: 767px) {
-        .boq-table-container { display: none !important; }
-        .mobile-only-cards { display: block !important; }
+    /* ĐIỀU KHIỂN HIỂN THỊ WEB SCREEN & MOBILE */
+    .boq-page .boq-table-container {
+        display: block !important;
+        overflow-x: auto !important;
     }
-    @media screen and (min-width: 768px) {
-        .boq-table-container { display: block !important; }
-        .mobile-only-cards { display: none !important; }
+    .touch-stepper-btn {
+        touch-action: manipulation;
+        -webkit-tap-highlight-color: transparent;
     }
 
     /* Tinh chỉnh giao diện Web */
@@ -280,37 +280,43 @@
 
 <div class="max-w-7xl mx-auto space-y-6 pb-24 text-slate-800">
     
-    <!-- HEADER ĐIỀU HƯỚNG PHÂN HỆ BOQ -->
-    <div class="bg-gradient-to-r from-slate-950 via-slate-900 to-slate-950 text-white p-5 rounded-2xl flex flex-col md:flex-row justify-between items-start md:items-center gap-4 shadow-xl border border-slate-800 no-print">
-        <div class="flex items-center gap-3.5">
-            <div class="w-12 h-12 rounded-xl bg-gradient-to-br from-amber-400 to-amber-600 flex items-center justify-center text-slate-950 text-2xl shadow-lg shadow-amber-500/20 font-black">
-                <i class="fas fa-bolt"></i>
-            </div>
-            <div>
-                <div class="flex items-center gap-2">
-                    <h1 class="font-black text-white text-lg tracking-wide">BÁO GIÁ HYBRID SOLAR RMS</h1>
-                    <span class="bg-amber-500 text-slate-950 text-[10px] font-black px-2.5 py-0.5 rounded-full uppercase tracking-wider">German Technology</span>
+    <!-- HEADER ĐIỀU HƯỚNG PHÂN HỆ BOQ (TỐI ƯU MOBILE & DESKTOP) -->
+    <div class="bg-gradient-to-r from-slate-950 via-slate-900 to-slate-950 text-white p-3.5 sm:p-5 rounded-2xl flex flex-col md:flex-row justify-between items-start md:items-center gap-3 shadow-xl border border-slate-800 no-print">
+        <div class="flex items-center justify-between w-full md:w-auto gap-3">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 sm:w-12 sm:h-12 rounded-xl bg-gradient-to-br from-amber-400 to-amber-600 flex items-center justify-center text-slate-950 text-lg sm:text-2xl shadow-lg shadow-amber-500/20 font-black shrink-0">
+                    <i class="fas fa-bolt"></i>
                 </div>
-                <p class="text-xs text-slate-400 mt-0.5">Bóc tách vật tư tự động, tính toán tài chính 20 năm & xuất PDF báo giá chuyên nghiệp</p>
+                <div>
+                    <div class="flex items-center gap-2">
+                        <h1 class="font-black text-white text-sm sm:text-lg tracking-wide">BÁO GIÁ HYBRID VIP</h1>
+                        <span class="bg-amber-500 text-slate-950 text-[9px] sm:text-[10px] font-black px-2 py-0.5 rounded-full uppercase tracking-wider">2026</span>
+                    </div>
+                    <p class="text-xs text-slate-400 mt-0.5 hidden sm:block">Bóc tách vật tư tự động, tính toán tài chính 20 năm & xuất PDF báo giá chuyên nghiệp</p>
+                </div>
             </div>
+            <!-- Mobile Toggle System Switcher Button -->
+            <button type="button" onclick="window.modSaleHybrid.toggleMobileNav()" class="md:hidden px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 text-xs font-bold flex items-center gap-1.5 transition shrink-0 cursor-pointer">
+                <i class="fas fa-th text-amber-400 text-xs"></i> <span>Hệ thống</span> <i id="mobile-nav-chevron" class="fas fa-chevron-down text-[10px] ml-0.5"></i>
+            </button>
         </div>
         
-        <!-- NÚT CHUYỂN HỆ THỐNG -->
-        <div class="flex flex-wrap items-center gap-2">
+        <!-- NÚT CHUYỂN HỆ THỐNG (TỰ ĐỘNG THU GỌN TRÊN MOBILE ĐỂ TĂNG MẶT TIỀN) -->
+        <div id="mobile-nav-buttons" class="hidden md:flex flex-wrap items-center gap-2 w-full md:w-auto pt-2 md:pt-0 border-t md:border-t-0 border-slate-800/80">
             <button class="bg-amber-500 text-slate-950 font-black text-xs px-3.5 py-2 rounded-xl shadow-md border border-amber-400 cursor-default flex items-center gap-1.5">
                 <i class="fas fa-bolt"></i> Hybrid VIP
             </button>
-            <button onclick="loadModule('sale-boq-ongrid', 'Báo Giá Bám Tải')" class="bg-slate-800/80 hover:bg-slate-800 hover:text-amber-400 text-slate-300 font-bold text-xs px-3.5 py-2 rounded-xl transition border border-slate-700/60 flex items-center gap-1.5">
+            <button onclick="loadModule('sale-boq-ongrid', 'Báo Giá Bám Tải')" class="bg-slate-800/80 hover:bg-slate-800 hover:text-amber-400 text-slate-300 font-bold text-xs px-3.5 py-2 rounded-xl transition border border-slate-700/60 flex items-center gap-1.5 cursor-pointer">
                 <i class="fas fa-sun"></i> Bám Tải
             </button>
-            <button onclick="loadModule('sale-boq-pump', 'Báo Giá Bơm Nước')" class="bg-slate-800/80 hover:bg-slate-800 hover:text-blue-400 text-slate-300 font-bold text-xs px-3.5 py-2 rounded-xl transition border border-slate-700/60 flex items-center gap-1.5">
+            <button onclick="loadModule('sale-boq-pump', 'Báo Giá Bơm Nước')" class="bg-slate-800/80 hover:bg-slate-800 hover:text-blue-400 text-slate-300 font-bold text-xs px-3.5 py-2 rounded-xl transition border border-slate-700/60 flex items-center gap-1.5 cursor-pointer">
                 <i class="fas fa-water"></i> Bơm Nước
             </button>
-            <button onclick="loadModule('sale-boq-offgrid', 'Báo Giá Độc Lập')" class="bg-slate-800/80 hover:bg-slate-800 hover:text-purple-400 text-slate-300 font-bold text-xs px-3.5 py-2 rounded-xl transition border border-slate-700/60 flex items-center gap-1.5">
+            <button onclick="loadModule('sale-boq-offgrid', 'Báo Giá Độc Lập')" class="bg-slate-800/80 hover:bg-slate-800 hover:text-purple-400 text-slate-300 font-bold text-xs px-3.5 py-2 rounded-xl transition border border-slate-700/60 flex items-center gap-1.5 cursor-pointer">
                 <i class="fas fa-battery-full"></i> Độc Lập
             </button>
-            <button onclick="loadModule('boq-list', 'Danh Sách BOQ')" class="bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs px-3.5 py-2 rounded-xl transition shadow-md flex items-center gap-1.5 ml-2">
-                <i class="fas fa-list"></i> Danh Sách BOQ
+            <button onclick="loadModule('boq-list', 'Danh Sách BOQ')" class="bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs px-3.5 py-2 rounded-xl transition shadow-md flex items-center gap-1.5 cursor-pointer">
+                <i class="fas fa-list"></i> DS BOQ
             </button>
         </div>
     </div>
@@ -321,192 +327,263 @@
         <!-- ============================================================== -->
         <!-- CỘT TRÁI: THIẾT LẬP CẤU HÌNH & THÔNG SỐ (4 CỘT TRÊN 12)        -->
         <!-- ============================================================== -->
-        <div id="sale-control-panel" class="lg:col-span-4 space-y-4 no-print">
+        <div id="sale-control-panel" class="lg:col-span-4 space-y-3.5 no-print">
             
-            <!-- THÔNG TIN KHÁCH HÀNG & TIỀN ĐIỆN -->
-            <div class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm space-y-3.5">
-                <div class="flex items-center justify-between border-b border-slate-100 pb-2.5">
-                    <h2 class="font-black text-slate-900 text-xs uppercase tracking-wider flex items-center gap-1.5">
-                        <i class="fas fa-user-edit text-amber-500"></i> Thông Tin Khách Hàng
-                    </h2>
-                    <span class="text-[10px] bg-amber-50 text-amber-700 border border-amber-200 px-2 py-0.5 rounded-md font-bold" id="editing-mode-badge">Tạo mới</span>
-                </div>
-
-                <div>
-                    <label class="block text-[11px] font-bold text-slate-600 mb-1">Tên Khách Hàng / Công Trình</label>
-                    <input type="text" id="cust-name" value="Anh Toàn (Tân Phú, TP.HCM)" class="w-full bg-slate-50 border border-slate-200 rounded-xl p-2.5 text-xs font-bold text-slate-900 outline-none focus:border-amber-500 transition" oninput="window.modSaleHybrid.calcBOQ()">
-                </div>
-
-                <div>
-                    <label class="block text-[11px] font-bold text-slate-600 mb-1">Số Điện Thoại Khách Hàng</label>
-                    <input type="text" id="cust-phone" value="0908.776.889" placeholder="Nhập SĐT khách..." class="w-full bg-slate-50 border border-slate-200 rounded-xl p-2.5 text-xs font-bold text-slate-800 outline-none focus:border-amber-500 transition" oninput="window.modSaleHybrid.calcBOQ()">
-                </div>
-
-                <div class="bg-amber-50/60 p-3 rounded-xl border border-amber-200/80 space-y-1">
-                    <div class="flex justify-between items-center">
-                        <label class="block text-[11px] font-bold text-amber-900">💵 Tiền Điện Bình Quân / Tháng</label>
-                        <span class="text-[10px] text-amber-600 font-bold">VNĐ</span>
+            <!-- THÔNG TIN KHÁCH HÀNG & TIỀN ĐIỆN (CÓ THỂ ẨN/HIỆN ĐỂ MẶT TIỀN RỘNG RÃI TRÊN MOBILE) -->
+            <div id="cust-card" class="bg-white rounded-2xl border border-slate-200/90 shadow-sm overflow-hidden transition">
+                <div onclick="window.modSaleHybrid.toggleCustCard()" class="p-4 flex items-center justify-between cursor-pointer hover:bg-slate-50 transition border-b border-slate-100 select-none">
+                    <div class="flex items-center gap-2.5">
+                        <div class="w-7 h-7 rounded-lg bg-amber-100 text-amber-700 flex items-center justify-center text-xs font-black shrink-0">
+                            <i class="fas fa-user-edit"></i>
+                        </div>
+                        <div>
+                            <h2 class="font-black text-slate-900 text-xs uppercase tracking-wider flex items-center gap-1.5">
+                                Thông Tin Khách Hàng
+                            </h2>
+                            <p class="text-[10px] text-slate-400 font-normal sm:hidden">Chạm để ẩn / hiện thông tin</p>
+                        </div>
                     </div>
-                    <input type="text" id="monthly-bill" value="5.500.000" class="w-full bg-white border border-amber-300 rounded-lg p-2 text-sm font-black text-amber-700 outline-none text-right focus:border-amber-500" oninput="window.modSaleHybrid.formatAndCalcBill(this)">
-                    <p class="text-[10px] text-amber-700 italic">👉 Tự động đề xuất cấu hình tối ưu theo tiền điện</p>
+                    <div class="flex items-center gap-2">
+                        <span class="text-[10px] bg-amber-50 text-amber-700 border border-amber-200 px-2 py-0.5 rounded-md font-bold" id="editing-mode-badge">Tạo mới</span>
+                        <button type="button" class="w-7 h-7 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center transition cursor-pointer">
+                            <i id="cust-card-chevron" class="fas fa-chevron-up text-xs transition-transform duration-200"></i>
+                        </button>
+                    </div>
                 </div>
 
-                <div class="pt-1 border-t border-slate-100">
-                    <label class="flex items-center gap-2 text-xs font-bold text-slate-700 cursor-pointer select-none">
-                        <input type="checkbox" id="chk-vat" checked onchange="window.modSaleHybrid.recalculateTotals()" class="w-4 h-4 rounded text-amber-500 focus:ring-amber-400 border-slate-300 cursor-pointer">
-                        <span>Đã bao gồm thuế VAT (8%)</span>
-                    </label>
+                <!-- Dòng tóm tắt nhanh khi thẻ bị thu gọn (giải phóng mặt tiền) -->
+                <div id="cust-card-collapsed-summary" onclick="window.modSaleHybrid.toggleCustCard()" class="hidden px-4 py-2.5 bg-amber-50/50 hover:bg-amber-100/60 border-b border-amber-200/60 cursor-pointer items-center justify-between gap-2 text-xs">
+                    <div class="flex items-center gap-1.5 truncate text-slate-700">
+                        <i class="fas fa-map-marker-alt text-amber-600 text-xs shrink-0"></i>
+                        <span id="cust-summary-name" class="font-bold text-slate-900 truncate">Anh Toàn</span>
+                        <span>•</span>
+                        <span id="cust-summary-phone" class="font-mono text-slate-600 shrink-0">0908.776.889</span>
+                        <span>•</span>
+                        <span id="cust-summary-bill" class="font-black text-amber-700 shrink-0">5.500.000 đ</span>
+                    </div>
+                    <span class="text-[10px] text-blue-600 font-bold shrink-0 flex items-center gap-1">
+                        <i class="fas fa-pen text-[9px]"></i> Sửa
+                    </span>
+                </div>
+
+                <!-- Nội dung chi tiết Form Khách hàng -->
+                <div id="cust-card-body" class="p-4 space-y-3">
+                    <div>
+                        <label class="block text-[11px] font-bold text-slate-600 mb-1">Tên Khách Hàng / Công Trình</label>
+                        <input type="text" id="cust-name" value="Anh Toàn (Tân Phú, TP.HCM)" class="w-full bg-slate-50 border border-slate-200 rounded-xl p-2.5 text-xs font-bold text-slate-900 outline-none focus:border-amber-500 transition" oninput="window.modSaleHybrid.calcBOQ()">
+                    </div>
+
+                    <div>
+                        <label class="block text-[11px] font-bold text-slate-600 mb-1">Số Điện Thoại Khách Hàng</label>
+                        <input type="text" id="cust-phone" value="0908.776.889" placeholder="Nhập SĐT khách..." class="w-full bg-slate-50 border border-slate-200 rounded-xl p-2.5 text-xs font-bold text-slate-800 outline-none focus:border-amber-500 transition" oninput="window.modSaleHybrid.calcBOQ()">
+                    </div>
+
+                    <div class="bg-amber-50/60 p-3 rounded-xl border border-amber-200/80 space-y-1">
+                        <div class="flex justify-between items-center">
+                            <label class="block text-[11px] font-bold text-amber-900">💵 Tiền Điện Bình Quân / Tháng</label>
+                            <span class="text-[10px] text-amber-600 font-bold">VNĐ</span>
+                        </div>
+                        <input type="text" id="monthly-bill" value="5.500.000" class="w-full bg-white border border-amber-300 rounded-lg p-2 text-sm font-black text-amber-700 outline-none text-right focus:border-amber-500" oninput="window.modSaleHybrid.formatAndCalcBill(this)">
+                        <p class="text-[10px] text-amber-700 italic">👉 Tự động đề xuất cấu hình tối ưu theo tiền điện</p>
+                    </div>
+
+                    <div class="pt-1 border-t border-slate-100 flex items-center justify-between">
+                        <label class="flex items-center gap-2 text-xs font-bold text-slate-700 cursor-pointer select-none">
+                            <input type="checkbox" id="chk-vat" checked onchange="window.modSaleHybrid.recalculateTotals()" class="w-4 h-4 rounded text-amber-500 focus:ring-amber-400 border-slate-300 cursor-pointer">
+                            <span>Đã bao gồm thuế VAT (8%)</span>
+                        </label>
+                        <button type="button" onclick="window.modSaleHybrid.toggleCustCard()" class="sm:hidden text-[10px] text-amber-700 hover:text-amber-900 font-bold flex items-center gap-1 cursor-pointer">
+                            <i class="fas fa-compress-alt"></i> Thu gọn
+                        </button>
+                    </div>
                 </div>
             </div>
 
-            <!-- THÔNG TIN ĐƠN VỊ BÁN HÀNG (SHOP / ĐẠI LÝ) - CHO PHÉP SALE LÀM BÁO GIÁ GIÚP ĐẠI LÝ -->
-            <div class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm space-y-3.5">
-                <div class="flex items-center justify-between border-b border-slate-100 pb-2.5">
-                    <h2 class="font-black text-slate-900 text-xs uppercase tracking-wider flex items-center gap-1.5">
-                        <i class="fas fa-store text-amber-500"></i> Đơn Vị Bán Hàng (Shop / Đại Lý)
-                    </h2>
-                    <span class="text-[10px] bg-blue-50 text-blue-700 border border-blue-200 px-2 py-0.5 rounded-md font-bold">Thương hiệu</span>
+            <!-- THÔNG TIN ĐƠN VỊ BÁN HÀNG & 5 THEMES (CÓ THỂ ẨN/HIỆN ĐỂ MẶT TIỀN RỘNG RÃI TRÊN MOBILE) -->
+            <div id="shop-card" class="bg-white rounded-2xl border border-slate-200/90 shadow-sm overflow-hidden transition">
+                <div onclick="window.modSaleHybrid.toggleShopCard()" class="p-4 flex items-center justify-between cursor-pointer hover:bg-slate-50 transition border-b border-slate-100 select-none">
+                    <div class="flex items-center gap-2.5">
+                        <div class="w-7 h-7 rounded-lg bg-blue-100 text-blue-700 flex items-center justify-center text-xs font-black shrink-0">
+                            <i class="fas fa-store"></i>
+                        </div>
+                        <div>
+                            <h2 class="font-black text-slate-900 text-xs uppercase tracking-wider flex items-center gap-1.5">
+                                Đơn Vị Bán Hàng & 5 Themes
+                            </h2>
+                            <p class="text-[10px] text-slate-400 font-normal sm:hidden">Chạm để ẩn / hiện thương hiệu & mẫu</p>
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <span class="text-[10px] bg-blue-50 text-blue-700 border border-blue-200 px-2 py-0.5 rounded-md font-bold">Thương hiệu</span>
+                        <button type="button" class="w-7 h-7 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center transition cursor-pointer">
+                            <i id="shop-card-chevron" class="fas fa-chevron-up text-xs transition-transform duration-200"></i>
+                        </button>
+                    </div>
                 </div>
 
-                <!-- 2 Nút chuyển đổi nhanh: Chuẩn SUNGO vs Báo giá hộ đại lý -->
-                <div class="grid grid-cols-2 gap-2">
-                    <button type="button" onclick="window.modSaleHybrid.applyShopPreset('SUNGO')" class="py-2 px-2 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-slate-950 font-black rounded-xl text-[11px] shadow-sm transition cursor-pointer flex items-center justify-center gap-1.5">
-                        <i class="fas fa-sun text-xs"></i> Chuẩn SUNGO
-                    </button>
-                    <button type="button" onclick="window.modSaleHybrid.applyShopPreset('DEALER')" class="py-2 px-2 bg-slate-100 hover:bg-blue-50 text-slate-700 hover:text-blue-700 border border-slate-200 rounded-xl text-[11px] font-bold shadow-xs transition cursor-pointer flex items-center justify-center gap-1.5">
-                        <i class="fas fa-handshake text-xs"></i> Báo Giá Hộ Đại Lý
-                    </button>
+                <!-- Dòng tóm tắt nhanh khi thẻ bị thu gọn (giải phóng mặt tiền) -->
+                <div id="shop-card-collapsed-summary" onclick="window.modSaleHybrid.toggleShopCard()" class="hidden px-4 py-2.5 bg-blue-50/50 hover:bg-blue-100/60 border-b border-blue-200/60 cursor-pointer items-center justify-between gap-2 text-xs">
+                    <div class="flex items-center gap-1.5 truncate text-slate-700">
+                        <i class="fas fa-store text-blue-600 text-xs shrink-0"></i>
+                        <span id="shop-summary-brand" class="font-black text-slate-900 truncate">SUNGO SOLAR</span>
+                        <span>•</span>
+                        <span id="shop-summary-theme" class="text-amber-800 bg-amber-100 px-1.5 py-0.2 rounded text-[10px] font-bold shrink-0">Vàng Gold</span>
+                        <span>•</span>
+                        <span id="shop-summary-code" class="font-mono text-cyan-800 font-bold shrink-0">HYB-000000</span>
+                    </div>
+                    <span class="text-[10px] text-blue-600 font-bold shrink-0 flex items-center gap-1">
+                        <i class="fas fa-pen text-[9px]"></i> Đổi
+                    </span>
                 </div>
 
-                <div class="space-y-2.5 text-xs">
-                    <div>
-                        <label class="block text-[11px] font-bold text-slate-600 mb-1">Tên Thương Hiệu (Logo Text)</label>
-                        <input type="text" id="shop-brand-name" value="SUNGO SOLAR" placeholder="VD: SUNGO SOLAR hoặc ĐẠI LÝ ABC..." class="w-full bg-slate-50 border border-slate-200 rounded-xl p-2.5 text-xs font-black text-slate-900 outline-none focus:border-amber-500 transition" oninput="window.modSaleHybrid.updateShopInfoFromInputs()">
-                    </div>
-
-                    <div>
-                        <label class="block text-[11px] font-bold text-slate-600 mb-1">Slogan / Định Vị (Dưới Logo)</label>
-                        <input type="text" id="shop-brand-tag" value="RMS HYBRID TECHNOLOGY" placeholder="VD: RMS HYBRID TECHNOLOGY / TỔNG KHO ĐẠI LÝ..." class="w-full bg-slate-50 border border-slate-200 rounded-xl p-2.5 text-xs font-semibold text-slate-800 outline-none focus:border-amber-500 transition" oninput="window.modSaleHybrid.updateShopInfoFromInputs()">
-                    </div>
-
-                    <div>
-                        <label class="block text-[11px] font-bold text-slate-600 mb-1">Tên Doanh Nghiệp / Cửa Hàng</label>
-                        <input type="text" id="shop-comp-name" value="CÔNG TY TNHH ĐIỆN MẶT TRỜI SUNGO" placeholder="VD: CÔNG TY TNHH NĂNG LƯỢNG ĐẠI LÝ..." class="w-full bg-slate-50 border border-slate-200 rounded-xl p-2.5 text-xs font-bold text-slate-800 outline-none focus:border-amber-500 transition" oninput="window.modSaleHybrid.updateShopInfoFromInputs()">
-                    </div>
-
+                <!-- Nội dung chi tiết Form Shop & Themes -->
+                <div id="shop-card-body" class="p-4 space-y-3">
+                    <!-- 2 Nút chuyển đổi nhanh: Chuẩn SUNGO vs Báo giá hộ đại lý -->
                     <div class="grid grid-cols-2 gap-2">
-                        <div>
-                            <label class="block text-[11px] font-bold text-slate-600 mb-1">Hotline / Zalo</label>
-                            <input type="text" id="shop-phone" value="0855.959.656" placeholder="09xx..." class="w-full bg-slate-50 border border-slate-200 rounded-xl p-2 text-xs font-bold text-slate-800 outline-none focus:border-amber-500 transition" oninput="window.modSaleHybrid.updateShopInfoFromInputs()">
-                        </div>
-                        <div>
-                            <label class="block text-[11px] font-bold text-slate-600 mb-1">Website / Fanpage</label>
-                            <input type="text" id="shop-web" value="www.sungo.vn" placeholder="www..." class="w-full bg-slate-50 border border-slate-200 rounded-xl p-2 text-xs text-slate-800 outline-none focus:border-amber-500 transition" oninput="window.modSaleHybrid.updateShopInfoFromInputs()">
-                        </div>
+                        <button type="button" onclick="window.modSaleHybrid.applyShopPreset('SUNGO')" class="py-2 px-2 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-slate-950 font-black rounded-xl text-[11px] shadow-sm transition cursor-pointer flex items-center justify-center gap-1.5">
+                            <i class="fas fa-sun text-xs"></i> Chuẩn SUNGO
+                        </button>
+                        <button type="button" onclick="window.modSaleHybrid.applyShopPreset('DEALER')" class="py-2 px-2 bg-slate-100 hover:bg-blue-50 text-slate-700 hover:text-blue-700 border border-slate-200 rounded-xl text-[11px] font-bold shadow-xs transition cursor-pointer flex items-center justify-center gap-1.5">
+                            <i class="fas fa-handshake text-xs"></i> Báo Giá Hộ Đại Lý
+                        </button>
                     </div>
 
-                    <div>
-                        <label class="block text-[11px] font-bold text-slate-600 mb-1">Địa Chỉ Đơn Vị Bán Hàng</label>
-                        <input type="text" id="shop-addr" value="419/13 Song Hành Hà Nội, P. Trường Thọ, TP. Thủ Đức, TP.HCM" placeholder="Địa chỉ showroom, cửa hàng hoặc đại lý..." class="w-full bg-slate-50 border border-slate-200 rounded-xl p-2.5 text-xs text-slate-800 outline-none focus:border-amber-500 transition" oninput="window.modSaleHybrid.updateShopInfoFromInputs()">
-                    </div>
-
-                    <div class="grid grid-cols-2 gap-2 pt-1 border-t border-slate-100">
+                    <div class="space-y-2.5 text-xs">
                         <div>
-                            <label class="block text-[11px] font-bold text-slate-600 mb-1">Chức Danh Ký</label>
-                            <input type="text" id="shop-sign-title" value="ĐẠI DIỆN SUNGO SOLAR" placeholder="ĐẠI DIỆN BÁN HÀNG..." class="w-full bg-slate-50 border border-slate-200 rounded-xl p-2 text-xs font-bold text-slate-800 outline-none focus:border-amber-500 transition" oninput="window.modSaleHybrid.updateShopInfoFromInputs()">
+                            <label class="block text-[11px] font-bold text-slate-600 mb-1">Tên Thương Hiệu (Logo Text)</label>
+                            <input type="text" id="shop-brand-name" value="SUNGO SOLAR" placeholder="VD: SUNGO SOLAR hoặc ĐẠI LÝ ABC..." class="w-full bg-slate-50 border border-slate-200 rounded-xl p-2.5 text-xs font-black text-slate-900 outline-none focus:border-amber-500 transition" oninput="window.modSaleHybrid.updateShopInfoFromInputs()">
                         </div>
+
                         <div>
-                            <label class="block text-[11px] font-bold text-slate-600 mb-1">Người Ký / Phụ Trách</label>
-                            <input type="text" id="shop-signer-name" value="Đỗ Minh Trí" placeholder="Họ và tên..." class="w-full bg-slate-50 border border-slate-200 rounded-xl p-2 text-xs font-bold text-slate-800 outline-none focus:border-amber-500 transition" oninput="window.modSaleHybrid.updateShopInfoFromInputs()">
+                            <label class="block text-[11px] font-bold text-slate-600 mb-1">Slogan / Định Vị (Dưới Logo)</label>
+                            <input type="text" id="shop-brand-tag" value="RMS HYBRID TECHNOLOGY" placeholder="VD: RMS HYBRID TECHNOLOGY / TỔNG KHO ĐẠI LÝ..." class="w-full bg-slate-50 border border-slate-200 rounded-xl p-2.5 text-xs font-semibold text-slate-800 outline-none focus:border-amber-500 transition" oninput="window.modSaleHybrid.updateShopInfoFromInputs()">
                         </div>
-                    </div>
 
-                    <!-- 5 BẢNG BÁO GIÁ ĐỘC QUYỀN (CHỐNG TRÙNG KHÁCH ĐẠI LÝ) -->
-                    <div class="space-y-1.5 pt-2.5 border-t border-slate-200">
-                        <label class="block text-[11px] font-black text-slate-800 uppercase tracking-wider flex items-center justify-between">
-                            <span class="flex items-center gap-1.5"><i class="fas fa-palette text-amber-500"></i> 5 Mẫu Báo Giá Độc Quyền</span>
-                            <span id="theme-active-label" class="text-[10px] text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded font-bold">Mẫu 1: Vàng Gold</span>
-                        </label>
-                        <p class="text-[10px] text-slate-500">Cùng nội dung nhưng khác giao diện màu sắc, giúp nhiều đại lý chào cùng 1 khách không bị nhận diện trùng nguồn:</p>
-                        <div class="grid grid-cols-5 gap-1.5 pt-0.5">
-                            <button type="button" onclick="window.modSaleHybrid.setQuotationTheme('gold')" id="btn-theme-gold" class="py-1.5 px-1 rounded-xl text-[10px] font-black border transition flex flex-col items-center justify-center gap-1 cursor-pointer shadow-xs bg-amber-500 text-slate-950 border-amber-600 ring-2 ring-amber-400">
-                                <span class="w-4 h-4 rounded-full bg-amber-400 border border-amber-600 shadow-inner"></span>
-                                <span>Vàng</span>
-                            </button>
-                            <button type="button" onclick="window.modSaleHybrid.setQuotationTheme('blue')" id="btn-theme-blue" class="py-1.5 px-1 rounded-xl text-[10px] font-bold border transition flex flex-col items-center justify-center gap-1 cursor-pointer shadow-xs bg-slate-50 text-slate-700 border-slate-200 hover:bg-blue-50 hover:text-blue-700">
-                                <span class="w-4 h-4 rounded-full bg-blue-500 border border-blue-700 shadow-inner"></span>
-                                <span>Xanh</span>
-                            </button>
-                            <button type="button" onclick="window.modSaleHybrid.setQuotationTheme('green')" id="btn-theme-green" class="py-1.5 px-1 rounded-xl text-[10px] font-bold border transition flex flex-col items-center justify-center gap-1 cursor-pointer shadow-xs bg-slate-50 text-slate-700 border-slate-200 hover:bg-emerald-50 hover:text-emerald-700">
-                                <span class="w-4 h-4 rounded-full bg-emerald-500 border border-emerald-700 shadow-inner"></span>
-                                <span>Sinh Thái</span>
-                            </button>
-                            <button type="button" onclick="window.modSaleHybrid.setQuotationTheme('ruby')" id="btn-theme-ruby" class="py-1.5 px-1 rounded-xl text-[10px] font-bold border transition flex flex-col items-center justify-center gap-1 cursor-pointer shadow-xs bg-slate-50 text-slate-700 border-slate-200 hover:bg-rose-50 hover:text-rose-700">
-                                <span class="w-4 h-4 rounded-full bg-rose-600 border border-rose-800 shadow-inner"></span>
-                                <span>Đỏ Ruby</span>
-                            </button>
-                            <button type="button" onclick="window.modSaleHybrid.setQuotationTheme('purple')" id="btn-theme-purple" class="py-1.5 px-1 rounded-xl text-[10px] font-bold border transition flex flex-col items-center justify-center gap-1 cursor-pointer shadow-xs bg-slate-50 text-slate-700 border-slate-200 hover:bg-purple-50 hover:text-purple-700">
-                                <span class="w-4 h-4 rounded-full bg-purple-600 border border-purple-800 shadow-inner"></span>
-                                <span>Tím</span>
-                            </button>
+                        <div>
+                            <label class="block text-[11px] font-bold text-slate-600 mb-1">Tên Doanh Nghiệp / Cửa Hàng</label>
+                            <input type="text" id="shop-comp-name" value="CÔNG TY TNHH ĐIỆN MẶT TRỜI SUNGO" placeholder="VD: CÔNG TY TNHH NĂNG LƯỢNG ĐẠI LÝ..." class="w-full bg-slate-50 border border-slate-200 rounded-xl p-2.5 text-xs font-bold text-slate-800 outline-none focus:border-amber-500 transition" oninput="window.modSaleHybrid.updateShopInfoFromInputs()">
                         </div>
-                    </div>
 
-                    <!-- CẤU TRÚC CHỈNH SỬA NGÀY LẬP & HIỆU LỰC BÁO GIÁ -->
-                    <div class="space-y-1.5 pt-2.5 border-t border-slate-200">
-                        <div class="flex items-center justify-between">
-                            <label class="block text-[11px] font-bold text-slate-700">
-                                <i class="fas fa-calendar-alt text-amber-500 mr-1"></i> Ngày Lập Báo Giá
-                            </label>
-                            <div class="flex items-center gap-1">
-                                <button type="button" onclick="window.modSaleHybrid.setQuickQuoteDate(0)" class="px-1.5 py-0.5 bg-slate-100 hover:bg-amber-100 text-slate-700 hover:text-amber-800 text-[10px] font-bold rounded cursor-pointer transition">Hôm nay</button>
-                                <button type="button" onclick="window.modSaleHybrid.setQuickQuoteDate(-1)" class="px-1.5 py-0.5 bg-slate-100 hover:bg-slate-200 text-slate-600 text-[10px] font-semibold rounded cursor-pointer transition">-1N</button>
-                                <button type="button" onclick="window.modSaleHybrid.setQuickQuoteDate(-2)" class="px-1.5 py-0.5 bg-slate-100 hover:bg-slate-200 text-slate-600 text-[10px] font-semibold rounded cursor-pointer transition">-2N</button>
-                                <button type="button" onclick="window.modSaleHybrid.setQuickQuoteDate(-5)" class="px-1.5 py-0.5 bg-slate-100 hover:bg-slate-200 text-slate-600 text-[10px] font-semibold rounded cursor-pointer transition">-5N</button>
-                            </div>
-                        </div>
                         <div class="grid grid-cols-2 gap-2">
                             <div>
-                                <input type="date" id="quote-date-input" class="w-full bg-slate-50 border border-slate-200 rounded-xl p-2 text-xs font-bold text-slate-800 outline-none focus:border-amber-500 transition cursor-pointer" onchange="window.modSaleHybrid.onQuoteDateChange(this.value)">
+                                <label class="block text-[11px] font-bold text-slate-600 mb-1">Hotline / Zalo</label>
+                                <input type="text" id="shop-phone" value="0855.959.656" placeholder="09xx..." class="w-full bg-slate-50 border border-slate-200 rounded-xl p-2 text-xs font-bold text-slate-800 outline-none focus:border-amber-500 transition" oninput="window.modSaleHybrid.updateShopInfoFromInputs()">
                             </div>
                             <div>
-                                <select id="quote-validity-select" class="w-full bg-slate-50 border border-slate-200 rounded-xl p-2 text-xs font-bold text-slate-800 outline-none focus:border-amber-500 transition cursor-pointer" onchange="window.modSaleHybrid.onValidityChange(this.value)">
-                                    <option value="15 ngày" selected>Hiệu lực: 15 ngày</option>
-                                    <option value="7 ngày">Hiệu lực: 7 ngày</option>
-                                    <option value="10 ngày">Hiệu lực: 10 ngày</option>
-                                    <option value="20 ngày">Hiệu lực: 20 ngày</option>
-                                    <option value="30 ngày">Hiệu lực: 30 ngày</option>
-                                    <option value="45 ngày">Hiệu lực: 45 ngày</option>
-                                </select>
+                                <label class="block text-[11px] font-bold text-slate-600 mb-1">Website / Fanpage</label>
+                                <input type="text" id="shop-web" value="www.sungo.vn" placeholder="www..." class="w-full bg-slate-50 border border-slate-200 rounded-xl p-2 text-xs text-slate-800 outline-none focus:border-amber-500 transition" oninput="window.modSaleHybrid.updateShopInfoFromInputs()">
+                            </div>
+                        </div>
+
+                        <div>
+                            <label class="block text-[11px] font-bold text-slate-600 mb-1">Địa Chỉ Đơn Vị Bán Hàng</label>
+                            <input type="text" id="shop-addr" value="419/13 Song Hành Hà Nội, P. Trường Thọ, TP. Thủ Đức, TP.HCM" placeholder="Địa chỉ showroom, cửa hàng hoặc đại lý..." class="w-full bg-slate-50 border border-slate-200 rounded-xl p-2.5 text-xs text-slate-800 outline-none focus:border-amber-500 transition" oninput="window.modSaleHybrid.updateShopInfoFromInputs()">
+                        </div>
+
+                        <div class="grid grid-cols-2 gap-2 pt-1 border-t border-slate-100">
+                            <div>
+                                <label class="block text-[11px] font-bold text-slate-600 mb-1">Chức Danh Ký</label>
+                                <input type="text" id="shop-sign-title" value="ĐẠI DIỆN SUNGO SOLAR" placeholder="ĐẠI DIỆN BÁN HÀNG..." class="w-full bg-slate-50 border border-slate-200 rounded-xl p-2 text-xs font-bold text-slate-800 outline-none focus:border-amber-500 transition" oninput="window.modSaleHybrid.updateShopInfoFromInputs()">
+                            </div>
+                            <div>
+                                <label class="block text-[11px] font-bold text-slate-600 mb-1">Người Ký / Phụ Trách</label>
+                                <input type="text" id="shop-signer-name" value="Đỗ Minh Trí" placeholder="Họ và tên..." class="w-full bg-slate-50 border border-slate-200 rounded-xl p-2 text-xs font-bold text-slate-800 outline-none focus:border-amber-500 transition" oninput="window.modSaleHybrid.updateShopInfoFromInputs()">
+                            </div>
+                        </div>
+
+                        <!-- 5 BẢNG BÁO GIÁ ĐỘC QUYỀN (CHỐNG TRÙNG KHÁCH ĐẠI LÝ) -->
+                        <div class="space-y-1.5 pt-2.5 border-t border-slate-200">
+                            <label class="block text-[11px] font-black text-slate-800 uppercase tracking-wider flex items-center justify-between">
+                                <span class="flex items-center gap-1.5"><i class="fas fa-palette text-amber-500"></i> 5 Mẫu Báo Giá Độc Quyền</span>
+                                <span id="theme-active-label" class="text-[10px] text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded font-bold">Mẫu 1: Vàng Gold</span>
+                            </label>
+                            <p class="text-[10px] text-slate-500">Cùng nội dung nhưng khác giao diện màu sắc, giúp nhiều đại lý chào cùng 1 khách không bị nhận diện trùng nguồn:</p>
+                            <div class="grid grid-cols-5 gap-1.5 pt-0.5">
+                                <button type="button" onclick="window.modSaleHybrid.setQuotationTheme('gold')" id="btn-theme-gold" class="py-1.5 px-1 rounded-xl text-[10px] font-black border transition flex flex-col items-center justify-center gap-1 cursor-pointer shadow-xs bg-amber-500 text-slate-950 border-amber-600 ring-2 ring-amber-400">
+                                    <span class="w-4 h-4 rounded-full bg-amber-400 border border-amber-600 shadow-inner"></span>
+                                    <span>Vàng</span>
+                                </button>
+                                <button type="button" onclick="window.modSaleHybrid.setQuotationTheme('blue')" id="btn-theme-blue" class="py-1.5 px-1 rounded-xl text-[10px] font-bold border transition flex flex-col items-center justify-center gap-1 cursor-pointer shadow-xs bg-slate-50 text-slate-700 border-slate-200 hover:bg-blue-50 hover:text-blue-700">
+                                    <span class="w-4 h-4 rounded-full bg-blue-500 border border-blue-700 shadow-inner"></span>
+                                    <span>Xanh</span>
+                                </button>
+                                <button type="button" onclick="window.modSaleHybrid.setQuotationTheme('green')" id="btn-theme-green" class="py-1.5 px-1 rounded-xl text-[10px] font-bold border transition flex flex-col items-center justify-center gap-1 cursor-pointer shadow-xs bg-slate-50 text-slate-700 border-slate-200 hover:bg-emerald-50 hover:text-emerald-700">
+                                    <span class="w-4 h-4 rounded-full bg-emerald-500 border border-emerald-700 shadow-inner"></span>
+                                    <span>Sinh Thái</span>
+                                </button>
+                                <button type="button" onclick="window.modSaleHybrid.setQuotationTheme('ruby')" id="btn-theme-ruby" class="py-1.5 px-1 rounded-xl text-[10px] font-bold border transition flex flex-col items-center justify-center gap-1 cursor-pointer shadow-xs bg-slate-50 text-slate-700 border-slate-200 hover:bg-rose-50 hover:text-rose-700">
+                                    <span class="w-4 h-4 rounded-full bg-rose-600 border border-rose-800 shadow-inner"></span>
+                                    <span>Đỏ Ruby</span>
+                                </button>
+                                <button type="button" onclick="window.modSaleHybrid.setQuotationTheme('purple')" id="btn-theme-purple" class="py-1.5 px-1 rounded-xl text-[10px] font-bold border transition flex flex-col items-center justify-center gap-1 cursor-pointer shadow-xs bg-slate-50 text-slate-700 border-slate-200 hover:bg-purple-50 hover:text-purple-700">
+                                    <span class="w-4 h-4 rounded-full bg-purple-600 border border-purple-800 shadow-inner"></span>
+                                    <span>Tím</span>
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- CẤU TRÚC CHỈNH SỬA NGÀY LẬP & HIỆU LỰC BÁO GIÁ -->
+                        <div class="space-y-1.5 pt-2.5 border-t border-slate-200">
+                            <div class="flex items-center justify-between">
+                                <label class="block text-[11px] font-bold text-slate-700">
+                                    <i class="fas fa-calendar-alt text-amber-500 mr-1"></i> Ngày Lập Báo Giá
+                                </label>
+                                <div class="flex items-center gap-1">
+                                    <button type="button" onclick="window.modSaleHybrid.setQuickQuoteDate(0)" class="px-1.5 py-0.5 bg-slate-100 hover:bg-amber-100 text-slate-700 hover:text-amber-800 text-[10px] font-bold rounded cursor-pointer transition">Hôm nay</button>
+                                    <button type="button" onclick="window.modSaleHybrid.setQuickQuoteDate(-1)" class="px-1.5 py-0.5 bg-slate-100 hover:bg-slate-200 text-slate-600 text-[10px] font-semibold rounded cursor-pointer transition">-1N</button>
+                                    <button type="button" onclick="window.modSaleHybrid.setQuickQuoteDate(-2)" class="px-1.5 py-0.5 bg-slate-100 hover:bg-slate-200 text-slate-600 text-[10px] font-semibold rounded cursor-pointer transition">-2N</button>
+                                    <button type="button" onclick="window.modSaleHybrid.setQuickQuoteDate(-5)" class="px-1.5 py-0.5 bg-slate-100 hover:bg-slate-200 text-slate-600 text-[10px] font-semibold rounded cursor-pointer transition">-5N</button>
+                                </div>
+                            </div>
+                            <div class="grid grid-cols-2 gap-2">
+                                <div>
+                                    <input type="date" id="quote-date-input" class="w-full bg-slate-50 border border-slate-200 rounded-xl p-2 text-xs font-bold text-slate-800 outline-none focus:border-amber-500 transition cursor-pointer" onchange="window.modSaleHybrid.onQuoteDateChange(this.value)">
+                                </div>
+                                <div>
+                                    <select id="quote-validity-select" class="w-full bg-slate-50 border border-slate-200 rounded-xl p-2 text-xs font-bold text-slate-800 outline-none focus:border-amber-500 transition cursor-pointer" onchange="window.modSaleHybrid.onValidityChange(this.value)">
+                                        <option value="15 ngày" selected>Hiệu lực: 15 ngày</option>
+                                        <option value="7 ngày">Hiệu lực: 7 ngày</option>
+                                        <option value="10 ngày">Hiệu lực: 10 ngày</option>
+                                        <option value="20 ngày">Hiệu lực: 20 ngày</option>
+                                        <option value="30 ngày">Hiệu lực: 30 ngày</option>
+                                        <option value="45 ngày">Hiệu lực: 45 ngày</option>
+                                    </select>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- MÃ BÁO GIÁ & TIỀN TỐ (TẠO MÃ KHÁC NHAU CHO TỪNG ĐẠI LÝ) -->
+                        <div class="space-y-1.5 pt-2.5 border-t border-slate-200">
+                            <div class="flex items-center justify-between">
+                                <label class="block text-[11px] font-bold text-slate-700">
+                                    <i class="fas fa-barcode text-amber-500 mr-1"></i> Mã Báo Giá Đại Lý
+                                </label>
+                                <button type="button" onclick="window.modSaleHybrid.generateNewQuoteCode()" class="text-[10px] text-blue-600 hover:text-blue-800 font-bold flex items-center gap-1 cursor-pointer transition">
+                                    <i class="fas fa-random"></i> Đổi Mã Ngẫu Nhiên
+                                </button>
+                            </div>
+                            <div class="grid grid-cols-3 gap-2">
+                                <div class="col-span-1">
+                                    <select id="quote-prefix-select" class="w-full bg-slate-50 border border-slate-200 rounded-xl p-2 text-xs font-black text-slate-800 outline-none focus:border-amber-500 transition cursor-pointer" onchange="window.modSaleHybrid.onPrefixChange(this.value)">
+                                        <option value="HYB-" selected>HYB-</option>
+                                        <option value="SOLAR-">SOLAR-</option>
+                                        <option value="DL-">DL-</option>
+                                        <option value="ECO-">ECO-</option>
+                                        <option value="RMS-">RMS-</option>
+                                        <option value="BG-">BG-</option>
+                                    </select>
+                                </div>
+                                <div class="col-span-2">
+                                    <input type="text" id="quote-code-display" value="HYB-000000" class="w-full bg-slate-100 border border-slate-200 rounded-xl p-2 text-xs font-mono font-black text-slate-800 outline-none text-center focus:bg-white focus:border-amber-500 transition" oninput="window.modSaleHybrid.onCustomCodeInput(this.value)">
+                                </div>
                             </div>
                         </div>
                     </div>
 
-                    <!-- MÃ BÁO GIÁ & TIỀN TỐ (TẠO MÃ KHÁC NHAU CHO TỪNG ĐẠI LÝ) -->
-                    <div class="space-y-1.5 pt-2.5 border-t border-slate-200">
-                        <div class="flex items-center justify-between">
-                            <label class="block text-[11px] font-bold text-slate-700">
-                                <i class="fas fa-barcode text-amber-500 mr-1"></i> Mã Báo Giá Đại Lý
-                            </label>
-                            <button type="button" onclick="window.modSaleHybrid.generateNewQuoteCode()" class="text-[10px] text-blue-600 hover:text-blue-800 font-bold flex items-center gap-1 cursor-pointer transition">
-                                <i class="fas fa-random"></i> Đổi Mã Ngẫu Nhiên
-                            </button>
-                        </div>
-                        <div class="grid grid-cols-3 gap-2">
-                            <div class="col-span-1">
-                                <select id="quote-prefix-select" class="w-full bg-slate-50 border border-slate-200 rounded-xl p-2 text-xs font-black text-slate-800 outline-none focus:border-amber-500 transition cursor-pointer" onchange="window.modSaleHybrid.onPrefixChange(this.value)">
-                                    <option value="HYB-" selected>HYB-</option>
-                                    <option value="SOLAR-">SOLAR-</option>
-                                    <option value="DL-">DL-</option>
-                                    <option value="ECO-">ECO-</option>
-                                    <option value="RMS-">RMS-</option>
-                                    <option value="BG-">BG-</option>
-                                </select>
-                            </div>
-                            <div class="col-span-2">
-                                <input type="text" id="quote-code-display" value="HYB-000000" class="w-full bg-slate-100 border border-slate-200 rounded-xl p-2 text-xs font-mono font-black text-slate-800 outline-none text-center focus:bg-white focus:border-amber-500 transition" oninput="window.modSaleHybrid.onCustomCodeInput(this.value)">
-                            </div>
-                        </div>
+                    <div class="pt-1 border-t border-slate-100 text-right sm:hidden">
+                        <button type="button" onclick="window.modSaleHybrid.toggleShopCard()" class="text-[10px] text-blue-700 hover:text-blue-900 font-bold inline-flex items-center gap-1 cursor-pointer">
+                            <i class="fas fa-compress-alt"></i> Thu gọn đơn vị bán hàng
+                        </button>
                     </div>
                 </div>
             </div>
@@ -574,17 +651,17 @@
         <!-- ============================================================== -->
         <div class="lg:col-span-8 space-y-4">
             
-            <!-- TABS CHUYỂN ĐỔI CHẾ ĐỘ XEM -->
-            <div class="flex items-center justify-between bg-white p-2 rounded-2xl border border-slate-200/80 shadow-sm no-print">
+            <!-- TABS CHUYỂN ĐỔI CHẾ ĐỘ XEM TRÊN DESKTOP & CÁC NÚT KÝ/IN -->
+            <div class="flex flex-wrap items-center justify-between bg-white p-2.5 rounded-2xl border border-slate-200/80 shadow-sm no-print gap-2">
                 <div class="flex items-center gap-2">
-                    <button id="tab-btn-boq" onclick="window.modSaleHybrid.switchTab('boq')" class="bg-amber-500 text-slate-950 font-black text-xs px-4 py-2 rounded-xl shadow-sm transition flex items-center gap-1.5">
+                    <button id="tab-btn-boq" onclick="window.modSaleHybrid.switchTab('boq')" class="bg-amber-500 text-slate-950 font-black text-xs px-3.5 py-2 rounded-xl shadow-sm transition flex items-center gap-1.5 cursor-pointer">
                         <i class="fas fa-file-invoice-dollar"></i> 1. Tờ Báo Giá Chi Tiết (PDF)
                     </button>
-                    <button id="tab-btn-labor" onclick="window.modSaleHybrid.switchTab('labor')" class="bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs px-4 py-2 rounded-xl transition flex items-center gap-1.5">
+                    <button id="tab-btn-labor" onclick="window.modSaleHybrid.switchTab('labor')" class="bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs px-3.5 py-2 rounded-xl transition flex items-center gap-1.5 cursor-pointer">
                         <i class="fas fa-tools"></i> 2. Bóc Tách Chi Phí Thi Công (<span id="tab-labor-total" class="text-amber-600 font-bold">0 đ</span>)
                     </button>
                 </div>
-                <div class="flex items-center gap-2 pr-2">
+                <div class="flex items-center gap-2 pr-1">
                     <button id="btn-boq-sign-online" onclick="window.modSaleHybrid.openSignQuoteModal()" class="bg-gradient-to-r from-orange-600 to-amber-600 hover:from-orange-500 hover:to-amber-500 active:scale-95 text-white font-black px-3.5 py-2 rounded-xl text-xs shadow-md transition flex items-center gap-1.5 cursor-pointer">
                         <i class="fas fa-signature text-amber-200"></i> Ký Online
                     </button>
@@ -594,9 +671,91 @@
                 </div>
             </div>
 
+            <!-- THANH CHUYỂN ĐỔI CHẾ ĐỘ MOBILE: SỬA NHANH (DẠNG THẺ) vs XEM TỜ IN A4 -->
+            <div class="sm:hidden bg-slate-900 text-white p-1.5 rounded-2xl shadow-md border border-slate-800 flex items-center gap-1.5 no-print">
+                <button type="button" id="btn-mobile-mode-edit" onclick="window.modSaleHybrid.setMobileViewMode('edit')" class="flex-1 py-2 px-2.5 rounded-xl text-xs font-black transition flex items-center justify-center gap-1.5 bg-gradient-to-r from-amber-500 to-amber-600 text-slate-950 shadow-sm cursor-pointer">
+                    <i class="fas fa-edit"></i> <span>✏️ Sửa Bảng Giá</span>
+                </button>
+                <button type="button" id="btn-mobile-mode-preview" onclick="window.modSaleHybrid.setMobileViewMode('preview')" class="flex-1 py-2 px-2.5 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5 bg-slate-800 text-slate-300 hover:text-white cursor-pointer">
+                    <i class="fas fa-file-invoice text-amber-400"></i> <span>📄 Xem Tờ In A4</span>
+                </button>
+            </div>
+
             <!-- VIEW 1: TỜ BÁO GIÁ HYBRID SOLAR RMS CHUẨN A4 ĐẲNG CẤP & SANG TRỌNG -->
             <div id="view-boq" class="space-y-4">
                 
+                <!-- MOBILE BOQ TOUCH EDITOR (DÀNH RIÊNG CHO MOBILE: THAO TÁC SỬA GIÁ NHANH, RỘNG RÃI & DỄ CHẠM) -->
+                <div id="mobile-boq-editor" class="space-y-3.5 sm:hidden no-print">
+                    <!-- KHỐI 1: DANH MỤC THIẾT BỊ & PHỤ KIỆN -->
+                    <div class="bg-white p-3.5 rounded-2xl border border-slate-200/90 shadow-sm space-y-3">
+                        <div class="flex items-center justify-between border-b border-slate-100 pb-2.5">
+                            <div>
+                                <h3 class="font-black text-slate-900 text-xs uppercase flex items-center gap-1.5 tracking-wide">
+                                    <i class="fas fa-solar-panel text-amber-500"></i> I. Thiết Bị & Phụ Kiện
+                                </h3>
+                                <p class="text-[10px] text-slate-400">Chạm [-] [+] để tăng giảm số lượng tức thì</p>
+                            </div>
+                            <button type="button" onclick="window.modSaleHybrid.openAddDeviceModal()" class="bg-gradient-to-r from-amber-500 to-amber-600 active:scale-95 text-slate-950 font-black text-[11px] px-3 py-1.5 rounded-xl shadow-xs transition flex items-center gap-1 cursor-pointer">
+                                <i class="fas fa-plus-circle"></i> + Thêm SP
+                            </button>
+                        </div>
+                        
+                        <!-- Danh sách thiết bị dạng thẻ mobile -->
+                        <div id="detail-items-mobile-cards" class="space-y-2.5"></div>
+                        
+                        <div class="pt-1">
+                            <button type="button" onclick="window.modSaleHybrid.openAddDeviceModal()" class="w-full py-2.5 border-2 border-dashed border-amber-300 hover:border-amber-400 rounded-xl text-xs font-bold text-amber-800 bg-amber-50/40 hover:bg-amber-100/50 transition flex items-center justify-center gap-1.5 cursor-pointer">
+                                <i class="fas fa-plus"></i> Thêm Thiết Bị Hoặc Phụ Kiện Khác
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- KHỐI 2: CHI PHÍ THI CÔNG & BÀN GIAO TRỌN GÓI -->
+                    <div class="bg-white p-3.5 rounded-2xl border border-slate-200/90 shadow-sm space-y-3">
+                        <div class="flex items-center justify-between border-b border-slate-100 pb-2.5">
+                            <div>
+                                <h3 class="font-black text-slate-900 text-xs uppercase flex items-center gap-1.5 tracking-wide">
+                                    <i class="fas fa-tools text-amber-500"></i> II. Chi Phí Thi Công Trọn Gói
+                                </h3>
+                                <p class="text-[10px] text-slate-400">Kéo cáp, dàn khung, đấu nối tủ ATS & hoàn thiện</p>
+                            </div>
+                            <button type="button" onclick="window.modSaleHybrid.openAddLaborModal()" class="bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 active:scale-95 font-bold text-[11px] px-2.5 py-1.5 rounded-xl transition flex items-center gap-1 cursor-pointer">
+                                <i class="fas fa-plus"></i> + Thêm
+                            </button>
+                        </div>
+                        
+                        <!-- Danh sách nhân công dạng thẻ mobile -->
+                        <div id="labor-items-mobile-cards" class="space-y-2"></div>
+                    </div>
+
+                    <!-- KHỐI 3: TỔNG KẾT ĐẦU TƯ TRÊN MOBILE -->
+                    <div class="bg-gradient-to-br from-slate-900 to-slate-950 text-white p-4 rounded-2xl border border-slate-800 shadow-lg space-y-3">
+                        <div class="flex justify-between items-center border-b border-slate-800 pb-2.5">
+                            <span class="text-xs font-bold uppercase text-slate-300">Tổng Giá Bán Trọn Gói:</span>
+                            <span id="mobile-summary-capex" class="text-base font-black text-amber-400 font-mono">0 VNĐ</span>
+                        </div>
+                        <div class="grid grid-cols-2 gap-2 text-[11px]">
+                            <div class="bg-slate-800/60 p-2.5 rounded-xl border border-slate-700/60">
+                                <span class="text-slate-400 block text-[10px]">Lợi Nhuận Gộp (Vật tư):</span>
+                                <strong id="mobile-summary-profit" class="text-emerald-400 font-bold font-mono">0 đ</strong>
+                            </div>
+                            <div class="bg-slate-800/60 p-2.5 rounded-xl border border-slate-700/60">
+                                <span class="text-slate-400 block text-[10px]">Thời Gian Hoàn Vốn:</span>
+                                <strong id="mobile-summary-payback" class="text-cyan-400 font-bold font-mono">-- năm</strong>
+                            </div>
+                        </div>
+                        <div class="pt-1 flex gap-2">
+                            <button type="button" onclick="window.modSaleHybrid.setMobileViewMode('preview')" class="flex-1 py-2.5 bg-slate-800 hover:bg-slate-700 active:scale-95 text-white text-xs font-bold rounded-xl border border-slate-700 flex items-center justify-center gap-1.5 transition cursor-pointer">
+                                <i class="fas fa-file-invoice text-amber-400"></i> Xem Tờ In A4
+                            </button>
+                            <button type="button" onclick="window.modSaleHybrid.saveQuotation('QUOTING')" class="flex-1 py-2.5 bg-gradient-to-r from-amber-500 to-amber-600 active:scale-95 text-slate-950 text-xs font-black rounded-xl shadow-md flex items-center justify-center gap-1.5 transition cursor-pointer">
+                                <i class="fas fa-save"></i> Lưu Báo Giá
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- TỜ IN A4 PREVIEW (MẶC ĐỊNH HIỂN THỊ TRÊN DESKTOP, TRÊN MOBILE CÓ THỂ CHUYỂN ĐỔI) -->
                 <div id="printable-quotation" class="space-y-6 boq-theme-gold">
                     
                     <!-- ==================================================== -->
@@ -890,12 +1049,7 @@
                         <div class="border-t border-slate-200 pt-2 flex justify-between items-center text-[10px] text-slate-500 mt-auto">
                             <span id="pdf-footer-comp-p2">CÔNG TY TNHH ĐIỆN MẶT TRỜI SUNGO • WWW.SUNGO.VN</span>
                             <span>Mã hồ sơ: <strong id="pdf-footer-code-p2">HYB-000000</strong> • Trang 2/2</span>
-                        </div>
                     </div>
-
-                    <!-- MOBILE CARDS (CHO THIẾT BỊ DI ĐỘNG - NO PRINT) -->
-                    <div id="detail-items-mobile-cards" class="mobile-only-cards space-y-2.5 no-print hidden sm:hidden"></div>
-                    <div id="labor-items-mobile-cards" class="mobile-only-cards space-y-2 no-print hidden sm:hidden"></div>
                 </div>
             </div>
 
@@ -1374,8 +1528,22 @@
         </div>
     </div>
 
-    <!-- Hidden Iframe In Ấn Báo Giá Cách Ly Chống Tràn CSS -->
-    <iframe id="boq-print-hidden-iframe" style="position:fixed;right:0;bottom:0;width:0;height:0;border:0;opacity:0;pointer-events:none;"></iframe>
+    <!-- STICKY ACTION BAR TRÊN MOBILE (LUÔN GHIM Ở ĐÁY MÀN HÌNH ĐỂ THAO TÁC NHANH & MẶT TIỀN RỘNG) -->
+    <div id="mobile-sticky-action-bar" class="sm:hidden fixed bottom-0 left-0 right-0 z-40 bg-slate-950/95 backdrop-blur-md text-white border-t border-slate-800 p-2.5 px-3 flex items-center justify-between shadow-2xl no-print">
+        <div class="flex flex-col min-w-0 pr-2">
+            <span class="text-[9px] uppercase font-bold text-slate-400 tracking-wider">Tổng Báo Giá:</span>
+            <strong id="mobile-sticky-total" class="text-sm font-black text-amber-400 font-mono leading-tight truncate">0 VNĐ</strong>
+            <span id="mobile-sticky-sub" class="text-[9px] text-slate-400 truncate">10 Thiết Bị • Đã gồm VAT</span>
+        </div>
+        <div class="flex items-center gap-1.5 shrink-0">
+            <button type="button" id="btn-sticky-toggle-view" onclick="window.modSaleHybrid.toggleMobileViewMode()" class="px-2.5 py-2 bg-slate-800 hover:bg-slate-700 text-white rounded-xl text-xs font-bold border border-slate-700 flex items-center gap-1 cursor-pointer transition">
+                <i id="sticky-view-mode-icon" class="fas fa-file-invoice text-amber-400"></i> <span id="sticky-view-mode-label">Tờ In A4</span>
+            </button>
+            <button type="button" id="btn-sticky-save" onclick="window.modSaleHybrid.saveQuotation('QUOTING')" class="px-3.5 py-2 bg-gradient-to-r from-amber-500 to-amber-600 active:scale-95 text-slate-950 font-black rounded-xl text-xs shadow-lg shadow-amber-500/20 flex items-center gap-1.5 cursor-pointer transition">
+                <i class="fas fa-save text-xs"></i> <span>Lưu</span>
+            </button>
+        </div>
+    </div>
 
 </div>
 
@@ -1449,7 +1617,178 @@ window.modSaleHybrid = {
             if (saleBox) saleBox.innerHTML = `<span class="text-[10px] text-slate-300 italic">(Ký điện tử hoặc trực tiếp)</span>`;
             if (saleTime) saleTime.innerHTML = '';
             if (saleNameEl) saleNameEl.innerText = sigs.sales_signed_name || saleName;
+    isCustCardOpen: true,
+    isShopCardOpen: true,
+    mobileViewMode: 'edit',
+
+    toggleCustCard: (forceOpen) => {
+        const body = document.getElementById('cust-card-body');
+        const summary = document.getElementById('cust-card-collapsed-summary');
+        const chevron = document.getElementById('cust-card-chevron');
+        if (!body) return;
+        
+        const willOpen = (typeof forceOpen === 'boolean') ? forceOpen : body.classList.contains('hidden');
+        window.modSaleHybrid.isCustCardOpen = willOpen;
+        
+        if (willOpen) {
+            body.classList.remove('hidden');
+            if (summary) {
+                summary.classList.add('hidden');
+                summary.classList.remove('flex');
+            }
+            if (chevron) chevron.classList.remove('rotate-180');
+        } else {
+            body.classList.add('hidden');
+            if (summary) {
+                summary.classList.remove('hidden');
+                summary.classList.add('flex');
+            }
+            if (chevron) chevron.classList.add('rotate-180');
+            window.modSaleHybrid.updateCollapsedSummaries();
         }
+    },
+
+    toggleShopCard: (forceOpen) => {
+        const body = document.getElementById('shop-card-body');
+        const summary = document.getElementById('shop-card-collapsed-summary');
+        const chevron = document.getElementById('shop-card-chevron');
+        if (!body) return;
+        
+        const willOpen = (typeof forceOpen === 'boolean') ? forceOpen : body.classList.contains('hidden');
+        window.modSaleHybrid.isShopCardOpen = willOpen;
+        
+        if (willOpen) {
+            body.classList.remove('hidden');
+            if (summary) {
+                summary.classList.add('hidden');
+                summary.classList.remove('flex');
+            }
+            if (chevron) chevron.classList.remove('rotate-180');
+        } else {
+            body.classList.add('hidden');
+            if (summary) {
+                summary.classList.remove('hidden');
+                summary.classList.add('flex');
+            }
+            if (chevron) chevron.classList.add('rotate-180');
+            window.modSaleHybrid.updateCollapsedSummaries();
+        }
+    },
+
+    toggleMobileNav: () => {
+        const nav = document.getElementById('mobile-nav-buttons');
+        const chevron = document.getElementById('mobile-nav-chevron');
+        if (!nav) return;
+        const isHidden = nav.classList.contains('hidden');
+        if (isHidden) {
+            nav.classList.remove('hidden');
+            if (chevron) chevron.className = "fas fa-chevron-up text-[10px] ml-0.5";
+        } else {
+            nav.classList.add('hidden');
+            if (chevron) chevron.className = "fas fa-chevron-down text-[10px] ml-0.5";
+        }
+    },
+
+    updateCollapsedSummaries: () => {
+        // 1. Tóm tắt Khách Hàng
+        const custRaw = document.getElementById('cust-name')?.value?.trim() || '';
+        const phone = document.getElementById('cust-phone')?.value?.trim() || '';
+        const bill = document.getElementById('monthly-bill')?.value?.trim() || '0';
+        let custName = custRaw || 'Chưa nhập tên';
+        if (custName.includes('(')) custName = custName.split('(')[0].trim();
+        
+        const sumNameEl = document.getElementById('cust-summary-name');
+        if (sumNameEl) sumNameEl.innerText = custName;
+        const sumPhoneEl = document.getElementById('cust-summary-phone');
+        if (sumPhoneEl) sumPhoneEl.innerText = phone || '---';
+        const sumBillEl = document.getElementById('cust-summary-bill');
+        if (sumBillEl) sumBillEl.innerText = bill ? `${bill} đ` : '0 đ';
+
+        // 2. Tóm tắt Đơn vị bán hàng & Theme
+        const brand = document.getElementById('shop-brand-name')?.value?.trim() || 'SUNGO SOLAR';
+        const activeTheme = window.modSaleHybrid.currentTheme || 'gold';
+        const themeMap = {
+            gold: '🟡 Vàng Gold',
+            blue: '🔵 Xanh Sapphire',
+            green: '🟢 Sinh Thái',
+            ruby: '🔴 Đỏ Ruby',
+            purple: '🟣 Tím Quartz'
+        };
+        const code = document.getElementById('quote-code-display')?.value || 'HYB-000000';
+        const sumBrandEl = document.getElementById('shop-summary-brand');
+        if (sumBrandEl) sumBrandEl.innerText = brand;
+        const sumThemeEl = document.getElementById('shop-summary-theme');
+        if (sumThemeEl) sumThemeEl.innerText = themeMap[activeTheme] || activeTheme;
+        const sumCodeEl = document.getElementById('shop-summary-code');
+        if (sumCodeEl) sumCodeEl.innerText = code;
+    },
+
+    setMobileViewMode: (mode) => {
+        window.modSaleHybrid.mobileViewMode = mode;
+        const editBox = document.getElementById('mobile-boq-editor');
+        const printBox = document.getElementById('printable-quotation');
+        const btnEdit = document.getElementById('btn-mobile-mode-edit');
+        const btnPrev = document.getElementById('btn-mobile-mode-preview');
+        const stickyIcon = document.getElementById('sticky-view-mode-icon');
+        const stickyLabel = document.getElementById('sticky-view-mode-label');
+
+        if (mode === 'preview') {
+            if (editBox) editBox.classList.add('hidden');
+            if (printBox) {
+                printBox.classList.remove('hidden');
+                printBox.classList.add('block');
+            }
+            if (btnPrev) {
+                btnPrev.className = "flex-1 py-2 px-2.5 rounded-xl text-xs font-black transition flex items-center justify-center gap-1.5 bg-gradient-to-r from-amber-500 to-amber-600 text-slate-950 shadow-sm cursor-pointer";
+            }
+            if (btnEdit) {
+                btnEdit.className = "flex-1 py-2 px-2.5 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5 bg-slate-800 text-slate-300 hover:text-white cursor-pointer";
+            }
+            if (stickyIcon) stickyIcon.className = "fas fa-edit text-amber-400";
+            if (stickyLabel) stickyLabel.innerText = "Sửa Giá";
+        } else {
+            // mode === 'edit'
+            if (editBox) editBox.classList.remove('hidden');
+            if (printBox) {
+                printBox.classList.add('hidden');
+                printBox.classList.remove('block');
+                printBox.classList.add('sm:block');
+            }
+            if (btnEdit) {
+                btnEdit.className = "flex-1 py-2 px-2.5 rounded-xl text-xs font-black transition flex items-center justify-center gap-1.5 bg-gradient-to-r from-amber-500 to-amber-600 text-slate-950 shadow-sm cursor-pointer";
+            }
+            if (btnPrev) {
+                btnPrev.className = "flex-1 py-2 px-2.5 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5 bg-slate-800 text-slate-300 hover:text-white cursor-pointer";
+            }
+            if (stickyIcon) stickyIcon.className = "fas fa-file-invoice text-amber-400";
+            if (stickyLabel) stickyLabel.innerText = "Tờ In A4";
+        }
+    },
+
+    toggleMobileViewMode: () => {
+        if (window.modSaleHybrid.mobileViewMode === 'preview') {
+            window.modSaleHybrid.setMobileViewMode('edit');
+        } else {
+            window.modSaleHybrid.setMobileViewMode('preview');
+        }
+    },
+
+    stepItemQty: (index, delta) => {
+        const item = window.modSaleHybrid.currentCalculatedItems[index];
+        if (!item) return;
+        const cur = parseFloat(item.quantity) || 0;
+        const next = Math.max(1, cur + delta);
+        window.modSaleHybrid.updateItemQty(index, next);
+        window.modSaleHybrid.renderBOQTable();
+    },
+
+    stepLaborQty: (index, delta) => {
+        const item = window.modSaleHybrid.laborItems[index];
+        if (!item) return;
+        const cur = parseFloat(item.qty) || 0;
+        const next = Math.max(1, cur + delta);
+        window.modSaleHybrid.updateLaborQty(index, next);
+        window.modSaleHybrid.renderLaborTable();
     },
 
     init: () => {
@@ -1483,6 +1822,18 @@ window.modSaleHybrid = {
         window.modSaleHybrid.updateShopInfoFromInputs();
         window.modSaleHybrid.renderSignatureBlocks();
         window.modSaleHybrid.loadCompanySettings();
+
+        // Tối ưu mặt tiền trên Mobile: tự động thu gọn Card 1 & Card 2 và hiển thị chế độ Sửa Nhanh
+        if (window.innerWidth < 768) {
+            window.modSaleHybrid.toggleCustCard(false);
+            window.modSaleHybrid.toggleShopCard(false);
+            window.modSaleHybrid.setMobileViewMode('edit');
+        } else {
+            window.modSaleHybrid.toggleCustCard(true);
+            window.modSaleHybrid.toggleShopCard(true);
+        }
+        window.modSaleHybrid.updateCollapsedSummaries();
+
         window.modSaleHybrid.loadProducts().then(() => {
             const pendingEditId = sessionStorage.getItem('pending_edit_quotation_id');
             if (pendingEditId) {
@@ -2156,6 +2507,7 @@ window.modSaleHybrid = {
         if (labelEl) {
             labelEl.textContent = themeLabels[chosen] || chosen;
         }
+        window.modSaleHybrid.updateCollapsedSummaries();
     },
 
     setQuickQuoteDate: (offsetDays) => {
@@ -2210,6 +2562,7 @@ window.modSaleHybrid = {
         if (f1) f1.textContent = cleanCode;
         const f2 = document.getElementById('pdf-footer-code-p2');
         if (f2) f2.textContent = cleanCode;
+        window.modSaleHybrid.updateCollapsedSummaries();
     },
 
     getCurrentShopInfo: () => {
@@ -2347,6 +2700,8 @@ window.modSaleHybrid = {
 
         const elSignSaleName = document.getElementById('pdf-sign-sale-name');
         if (elSignSaleName && info.signer_name) elSignSaleName.textContent = info.signer_name;
+
+        window.modSaleHybrid.updateCollapsedSummaries();
     },
 
     formatAndCalcBill: (inputElem) => {
@@ -2977,16 +3332,18 @@ window.modSaleHybrid = {
                             <span class="text-[10px] font-black text-amber-700 bg-amber-100 px-1.5 py-0.5 rounded shrink-0">#${idx + 1}</span>
                         </div>
 
-                        <!-- Khối nhập liệu: Khối lượng, Đơn giá & Thành tiền -->
+                        <!-- Khối nhập liệu: Khối lượng với Stepper [-] [+], Đơn giá & Thành tiền -->
                         <div class="bg-amber-50/50 p-2 rounded-xl border border-amber-200/60 flex flex-wrap items-center justify-between gap-2">
-                            <!-- Khối lượng -->
-                            <div class="flex items-center gap-1.5 text-xs">
-                                <span class="text-[10px] text-amber-800 font-bold uppercase">KL:</span>
+                            <!-- Khối lượng với Stepper [-] [+] -->
+                            <div class="flex items-center gap-1 text-xs">
+                                <span class="text-[10px] text-amber-800 font-bold uppercase mr-0.5">KL:</span>
+                                <button type="button" onclick="window.modSaleHybrid.stepLaborQty(${idx}, -1)" class="touch-stepper-btn w-6 h-6 rounded-md bg-white border border-amber-300 hover:bg-amber-100 text-slate-800 font-black text-xs flex items-center justify-center active:scale-90 transition shadow-2xs cursor-pointer">-</button>
                                 <input type="number" min="1" step="1" value="${item.qty}" 
-                                    class="w-16 text-center border border-amber-300 rounded-lg p-1 text-xs font-black text-slate-900 outline-none focus:border-amber-500 bg-white shadow-2xs" 
+                                    class="w-12 text-center p-1 border border-amber-300 rounded-md text-xs font-black outline-none focus:border-amber-500 bg-white shadow-2xs" 
                                     oninput="window.modSaleHybrid.updateLaborQty(${idx}, this.value)" 
                                     onchange="window.modSaleHybrid.renderLaborTable()" />
-                                <span class="text-slate-600 font-bold text-[11px]">${item.unit}</span>
+                                <button type="button" onclick="window.modSaleHybrid.stepLaborQty(${idx}, 1)" class="touch-stepper-btn w-6 h-6 rounded-md bg-white border border-amber-300 hover:bg-amber-100 text-slate-800 font-black text-xs flex items-center justify-center active:scale-90 transition shadow-2xs cursor-pointer">+</button>
+                                <span class="text-slate-600 font-bold text-[10px] ml-1">${item.unit}</span>
                             </div>
 
                             <!-- Đơn giá -->
@@ -3427,7 +3784,7 @@ window.modSaleHybrid = {
             }
         }
 
-        // 2. RENDER MOBILE SMART CARDS
+        // 2. RENDER MOBILE SMART CARDS (GIAO DIỆN CHẠM TỐI ƯU CHO MOBILE)
         if (mobileContainer) {
             mobileContainer.innerHTML = window.modSaleHybrid.currentCalculatedItems.map((item, idx) => {
                 const minPrice = Math.ceil(item.wholesale_price * margin);
@@ -3437,56 +3794,67 @@ window.modSaleHybrid = {
                 const shortDesc = item.description || '';
 
                 return `
-                    <div class="bg-white p-3 rounded-2xl border border-slate-200 shadow-2xs space-y-2">
-                        <!-- Top: Ảnh + Tên + STT -->
-                        <div class="flex items-start gap-2.5">
-                            <div class="w-12 h-12 rounded-xl bg-slate-100 border border-slate-200 overflow-hidden shrink-0 flex items-center justify-center p-0.5">
-                                <img src="${imgUrl}" alt="${item.product_name}" class="w-full h-full object-cover rounded-lg" onerror="this.src='https://images.unsplash.com/photo-1509391365360-2e959784a276?w=100&auto=format&fit=crop&q=60'">
-                            </div>
-                            <div class="flex-1 min-w-0">
-                                <div class="flex items-start justify-between gap-1.5">
-                                    <h4 class="font-black text-slate-900 text-xs leading-snug line-clamp-2">${item.product_name}</h4>
-                                    <span class="text-[10px] font-black text-slate-400 bg-slate-100 px-1.5 py-0.5 rounded shrink-0">#${idx + 1}</span>
+                    <div class="bg-white p-3.5 rounded-2xl border border-slate-200/90 shadow-2xs space-y-2.5 transition hover:border-amber-300">
+                        <!-- Top: Ảnh + Tên + STT + Nút Đổi/Xóa -->
+                        <div class="flex items-start justify-between gap-2">
+                            <div class="flex items-start gap-2.5 flex-1 min-w-0">
+                                <div class="w-11 h-11 rounded-xl bg-slate-100 border border-slate-200 overflow-hidden shrink-0 flex items-center justify-center p-0.5">
+                                    <img src="${imgUrl}" alt="${item.product_name}" class="w-full h-full object-cover rounded-lg" onerror="this.src='https://images.unsplash.com/photo-1509391365360-2e959784a276?w=100&auto=format&fit=crop&q=60'">
                                 </div>
-                                ${shortDesc ? `<p class="text-[10px] text-slate-500 font-normal line-clamp-2 mt-0.5">${shortDesc}</p>` : ''}
+                                <div class="flex-1 min-w-0">
+                                    <div class="flex items-center gap-1.5 flex-wrap">
+                                        <span class="text-[9.5px] font-black text-amber-800 bg-amber-100 px-1.5 py-0.2 rounded font-mono shrink-0">#${idx + 1}</span>
+                                        ${item.sku ? `<span class="px-1.5 py-0.2 rounded bg-blue-50 text-blue-700 text-[9px] font-mono font-bold border border-blue-200">${item.sku}</span>` : ''}
+                                    </div>
+                                    <h4 class="font-black text-slate-900 text-xs leading-snug line-clamp-2 mt-0.5">${item.product_name}</h4>
+                                </div>
+                            </div>
+                            <div class="flex items-center gap-1 shrink-0">
+                                <button type="button" onclick="window.modSaleHybrid.openReplaceDeviceModal(${idx})" class="p-1.5 text-blue-600 hover:text-blue-800 bg-blue-50 hover:bg-blue-100 rounded-lg text-xs transition cursor-pointer" title="Đổi SP">
+                                    <i class="fas fa-exchange-alt"></i>
+                                </button>
+                                <button type="button" onclick="window.modSaleHybrid.deleteDeviceItem(${idx})" class="p-1.5 text-red-500 hover:text-red-700 bg-red-50 hover:bg-red-100 rounded-lg text-xs transition cursor-pointer" title="Xóa">
+                                    <i class="fas fa-trash-alt"></i>
+                                </button>
                             </div>
                         </div>
 
-                        <!-- Khối nhập liệu: Số lượng, Đơn giá & Thành tiền -->
-                        <div class="bg-slate-50 p-2 rounded-xl border border-slate-200/80 flex flex-wrap items-center justify-between gap-2">
-                            <!-- Số lượng -->
-                            <div class="flex items-center gap-1.5 text-xs">
-                                <span class="text-[10px] text-slate-400 font-bold uppercase">SL:</span>
-                                <input type="number" min="1" step="1" value="${item.quantity}" 
-                                    class="w-14 text-center p-1 border border-slate-300 rounded-lg text-xs font-black outline-none focus:border-amber-500 bg-white shadow-2xs" 
-                                    oninput="window.modSaleHybrid.updateItemQty(${idx}, this.value)" 
-                                    onchange="window.modSaleHybrid.renderBOQTable()" />
-                                <span class="text-slate-600 font-bold text-[11px]">${item.unit}</span>
-                            </div>
-
-                            <!-- Đơn giá -->
-                            <div class="flex items-center gap-1 text-xs">
-                                <span class="text-[10px] text-slate-400 font-bold uppercase">Giá:</span>
-                                <input type="number" value="${item.unit_price}" 
-                                    class="w-24 text-right p-1 border rounded-lg text-xs font-bold outline-none ${borderClass} bg-white shadow-2xs" 
-                                    oninput="window.modSaleHybrid.updateItemPrice(${idx}, this.value)" 
-                                    onchange="window.modSaleHybrid.renderBOQTable()" />
-                                <span class="text-slate-400 text-[10px] font-bold">đ</span>
-                            </div>
-
-                            <!-- Thành tiền & Thao tác -->
-                            <div class="flex items-center justify-between w-full pt-1.5 border-t border-slate-200/60">
-                                <div class="flex items-center gap-1.5 no-print">
-                                    <button type="button" onclick="window.modSaleHybrid.openReplaceDeviceModal(${idx})" class="text-[10px] font-bold text-blue-600 hover:text-blue-800 flex items-center gap-1 cursor-pointer bg-blue-50 px-2 py-1 rounded-lg border border-blue-200">
-                                        <i class="fas fa-exchange-alt text-[9px]"></i> Đổi SP
+                        <!-- Stepper & Price Box -->
+                        <div class="bg-slate-50 p-2.5 rounded-xl border border-slate-200/80 space-y-2">
+                            <div class="flex items-center justify-between gap-2">
+                                <!-- Stepper Số lượng với nút [-] [+] lớn dễ bấm -->
+                                <div class="flex items-center gap-1">
+                                    <span class="text-[10px] text-slate-500 font-bold uppercase mr-0.5">SL:</span>
+                                    <button type="button" onclick="window.modSaleHybrid.stepItemQty(${idx}, -1)" class="touch-stepper-btn w-7 h-7 rounded-lg bg-white border border-slate-300 hover:bg-slate-100 text-slate-800 font-black text-sm flex items-center justify-center active:scale-90 transition shadow-2xs cursor-pointer">
+                                        -
                                     </button>
-                                    <button type="button" onclick="window.modSaleHybrid.deleteDeviceItem(${idx})" class="text-[10px] font-bold text-red-500 hover:text-red-700 flex items-center gap-1 cursor-pointer bg-red-50 px-2 py-1 rounded-lg border border-red-200">
-                                        <i class="fas fa-trash-alt text-[9px]"></i> Xóa
+                                    <input type="number" min="1" step="1" value="${item.quantity}" 
+                                        class="w-12 text-center p-1 border border-slate-300 rounded-lg text-xs font-black outline-none focus:border-amber-500 bg-white" 
+                                        oninput="window.modSaleHybrid.updateItemQty(${idx}, this.value)" 
+                                        onchange="window.modSaleHybrid.renderBOQTable()" />
+                                    <button type="button" onclick="window.modSaleHybrid.stepItemQty(${idx}, 1)" class="touch-stepper-btn w-7 h-7 rounded-lg bg-white border border-slate-300 hover:bg-slate-100 text-slate-800 font-black text-sm flex items-center justify-center active:scale-90 transition shadow-2xs cursor-pointer">
+                                        +
                                     </button>
+                                    <span class="text-slate-600 font-bold text-[11px] ml-1">${item.unit || 'Bộ'}</span>
                                 </div>
+
+                                <!-- Thành tiền -->
                                 <div class="text-right">
-                                    <span class="text-[10px] text-slate-400 font-medium mr-1">Thành tiền:</span>
-                                    <strong class="text-xs font-black text-amber-700 row-boq-total-${idx}">${fmt(item.quantity * item.unit_price)}</strong>
+                                    <span class="text-[9.5px] text-slate-400 font-medium block">Thành tiền:</span>
+                                    <strong class="text-xs font-black text-amber-700 font-mono row-boq-total-${idx}">${fmt(item.quantity * item.unit_price)}</strong>
+                                </div>
+                            </div>
+
+                            <!-- Đơn giá input + cảnh báo sàn -->
+                            <div class="flex items-center justify-between gap-2 pt-1.5 border-t border-slate-200/60 text-xs">
+                                <span class="text-[10px] text-slate-500 font-bold">Đơn giá bán:</span>
+                                <div class="flex items-center gap-1">
+                                    ${isInvalid ? `<span class="text-[9px] bg-red-100 text-red-700 px-1.5 py-0.5 rounded font-bold">⚠️ Dưới sàn</span>` : ''}
+                                    <input type="number" value="${item.unit_price}" 
+                                        class="w-28 text-right p-1.5 border rounded-lg text-xs font-black outline-none ${borderClass} bg-white shadow-2xs" 
+                                        oninput="window.modSaleHybrid.updateItemPrice(${idx}, this.value)" 
+                                        onchange="window.modSaleHybrid.renderBOQTable()" />
+                                    <span class="text-slate-500 font-bold text-[11px]">đ</span>
                                 </div>
                             </div>
                         </div>
@@ -3611,6 +3979,36 @@ window.modSaleHybrid = {
             }
         }
 
+        // Cập nhật lên Mobile Sticky Action Bar
+        const mobileStickyTotal = document.getElementById('mobile-sticky-total');
+        if (mobileStickyTotal) mobileStickyTotal.innerText = fmt(finalTotal);
+
+        const mobileStickySub = document.getElementById('mobile-sticky-sub');
+        if (mobileStickySub) {
+            const count = (window.modSaleHybrid.currentCalculatedItems || []).length;
+            mobileStickySub.innerText = `${count} Thiết Bị • ${isVatChecked ? 'Đã gồm VAT (8%)' : 'Chưa gồm VAT'}`;
+        }
+
+        const stickySaveBtn = document.getElementById('btn-sticky-save');
+        if (stickySaveBtn) {
+            if (hasViolation) {
+                stickySaveBtn.className = "px-3.5 py-2 bg-red-600 active:scale-95 text-white font-black rounded-xl text-xs shadow-lg shadow-red-600/30 flex items-center gap-1.5 cursor-pointer transition";
+                stickySaveBtn.innerHTML = `<i class="fas fa-paper-plane text-xs"></i> <span>Duyệt</span>`;
+                stickySaveBtn.onclick = () => window.modSaleHybrid.saveQuotation('PENDING_APPROVAL');
+            } else {
+                stickySaveBtn.className = "px-3.5 py-2 bg-gradient-to-r from-amber-500 to-amber-600 active:scale-95 text-slate-950 font-black rounded-xl text-xs shadow-lg shadow-amber-500/20 flex items-center gap-1.5 cursor-pointer transition";
+                stickySaveBtn.innerHTML = `<i class="fas fa-save text-xs"></i> <span>Lưu</span>`;
+                stickySaveBtn.onclick = () => window.modSaleHybrid.saveQuotation('QUOTING');
+            }
+        }
+
+        // Cập nhật lên Mobile Summary Card
+        const mobCapex = document.getElementById('mobile-summary-capex');
+        if (mobCapex) mobCapex.innerText = fmt(finalTotal);
+
+        const mobProfit = document.getElementById('mobile-summary-profit');
+        if (mobProfit) mobProfit.innerText = fmt(profit);
+
         // Tìm tấm pin trong bảng vật tư để tính chính xác công suất PV
         const panelItem = window.modSaleHybrid.currentCalculatedItems.find(i => 
             i.categoryKey === 'PANEL' || 
@@ -3643,6 +4041,9 @@ window.modSaleHybrid = {
         document.getElementById('calc-payback').innerText = `${fin.paybackYears} năm`;
         document.getElementById('calc-roe').innerText = `${fin.roePercent}%/năm`;
         document.getElementById('calc-npv').innerText = `${(fin.npvAmount / 1000000).toFixed(1)} Tr VNĐ`;
+
+        const mobPayback = document.getElementById('mobile-summary-payback');
+        if (mobPayback) mobPayback.innerText = `${fin.paybackYears} năm`;
 
         const rawCust = document.getElementById('cust-name')?.value || '';
         let cust = rawCust;
@@ -3700,6 +4101,9 @@ window.modSaleHybrid = {
 
         const d = new Date();
         document.getElementById('pdf-date-now').innerText = `${d.getDate()}/${d.getMonth()+1}/${d.getFullYear()}`;
+
+        // Cập nhật tóm tắt thẻ khi ở trạng thái thu gọn
+        window.modSaleHybrid.updateCollapsedSummaries();
 
         return finalTotal;
     },
