@@ -43,6 +43,10 @@ const { buildSqlUnaccentSearch } = require('../services/smartSearch.service');
                 ALTER TABLE order_items ADD COLUMN IF NOT EXISTS note TEXT;
                 ALTER TABLE order_items ADD COLUMN IF NOT EXISTS sku TEXT;
                 ALTER TABLE order_items ADD COLUMN IF NOT EXISTS product_name TEXT;
+                ALTER TABLE order_items ADD COLUMN IF NOT EXISTS warehouse_id VARCHAR(50);
+                ALTER TABLE order_items ADD COLUMN IF NOT EXISTS warehouse_name VARCHAR(100);
+                ALTER TABLE orders ADD COLUMN IF NOT EXISTS warehouse_id VARCHAR(50);
+                ALTER TABLE orders ADD COLUMN IF NOT EXISTS warehouse_name VARCHAR(100);
             `);
         }
     } catch (e) {
@@ -193,7 +197,9 @@ router.get('/', async (req, res) => {
                        oi.price, COALESCE(oi.quantity, 1) as quantity, oi.product_id,
                        COALESCE(p.import_price, 0)::numeric as import_price,
                        oi.serial_number,
-                       oi.note
+                       oi.note,
+                       oi.warehouse_id,
+                       oi.warehouse_name
                 FROM order_items oi 
                 LEFT JOIN products p ON oi.product_id = p.id 
                 WHERE oi.order_id = ANY($1)
@@ -263,13 +269,17 @@ router.get('/:id', async (req, res) => {
                    oi.total, 
                    oi.serial_number,
                    oi.note,
+                   oi.warehouse_id,
+                   oi.warehouse_name,
                    COALESCE(oi.product_name, p.product_name, 'Thiết bị') as product_name, 
                    COALESCE(oi.sku, p.sku, 'N/A') as sku,
                    COALESCE(p.unit, 'Bộ') as unit,
                    COALESCE(p.vat_rate, 8)::numeric as vat_rate,
                    p.accounting_code,
                    p.accounting_name,
-                   COALESCE(p.import_price, 0) as import_price 
+                   COALESCE(p.import_price, 0) as import_price,
+                   p.stocks,
+                   COALESCE(p.stock_qty, 0) as stock_qty 
             FROM order_items oi 
             LEFT JOIN products p ON oi.product_id = p.id 
             WHERE oi.order_id = $1
@@ -543,12 +553,14 @@ router.post('/', async (req, res) => {
                 const note = (item.note || '').trim();
                 const sku = item.sku || null;
                 const prodName = item.product_name || null;
-                itemValues.push(`($${pIdx}, $${pIdx+1}, $${pIdx+2}, $${pIdx+3}, $${pIdx+4}, $${pIdx+5}, $${pIdx+6}, $${pIdx+7}, $${pIdx+8})`);
-                itemParams.push(orderId, item.product_id, qty, price, itemTotal, serial, note, sku, prodName);
-                pIdx += 9;
+                const whId = item.warehouse_id || 'W_1787251248452';
+                const whName = item.warehouse_name || (whId === 'W_1787251173853' ? 'Kho Biên Hoà' : (whId === 'W_1787299591212' ? 'Kho Bình Dương' : 'Kho Thủ Đức'));
+                itemValues.push(`($${pIdx}, $${pIdx+1}, $${pIdx+2}, $${pIdx+3}, $${pIdx+4}, $${pIdx+5}, $${pIdx+6}, $${pIdx+7}, $${pIdx+8}, $${pIdx+9}, $${pIdx+10})`);
+                itemParams.push(orderId, item.product_id, qty, price, itemTotal, serial, note, sku, prodName, whId, whName);
+                pIdx += 11;
             }
             await client.query(
-                `INSERT INTO order_items (order_id, product_id, quantity, price, total, serial_number, note, sku, product_name) VALUES ${itemValues.join(', ')}`,
+                `INSERT INTO order_items (order_id, product_id, quantity, price, total, serial_number, note, sku, product_name, warehouse_id, warehouse_name) VALUES ${itemValues.join(', ')}`,
                 itemParams
             );
 
@@ -556,7 +568,7 @@ router.post('/', async (req, res) => {
             for (let item of items.filter(i => i.product_id)) {
                 const qty = parseFloat(item.quantity) || 1;
                 try {
-                    await fifoInventory.adjustProductStock(client, item.product_id, -qty);
+                    await fifoInventory.adjustProductStock(client, item.product_id, -qty, item.warehouse_id || 'W_1787251248452');
                 } catch (stkErr) {
                     console.error(`[Stock] Lỗi trừ kho sản phẩm ${item.product_id}:`, stkErr.message);
                 }
@@ -1739,11 +1751,36 @@ router.put('/:id/wms-out', async (req, res) => {
         const custNameRes = await client.query('SELECT customer_name FROM orders WHERE id=$1', [id]);
         const warrantyCustomer = custNameRes.rows[0]?.customer_name || 'Khách Lẻ';
 
-        // Update Serial
+        // Update Serial & Warehouse Xuất Hàng
         if (items && items.length > 0) {
             for (let i of items) {
-                await client.query("UPDATE order_items SET serial_number = $1 WHERE product_id = $2 AND order_id = $3", 
-                [i.serial_number || '', i.product_id, id]);
+                // Lấy thông tin order_item hiện tại để kiểm tra kho xuất cũ vs kho mới
+                const curOiRes = await client.query(
+                    "SELECT id, warehouse_id, quantity FROM order_items WHERE product_id = $1 AND order_id = $2 LIMIT 1",
+                    [i.product_id, id]
+                );
+                const curOi = curOiRes.rows[0];
+                const oldWhId = curOi?.warehouse_id || 'W_1787251248452'; // Mặc định trước đây khi tạo đơn luôn trừ Kho Thủ Đức
+                const newWhId = i.warehouse_id || oldWhId;
+                const newWhName = i.warehouse_name || (newWhId === 'W_1787251173853' ? 'Kho Biên Hoà' : (newWhId === 'W_1787299591212' ? 'Kho Bình Dương' : 'Kho Thủ Đức'));
+                const itemQty = parseFloat(curOi?.quantity) || 1;
+
+                await client.query(`
+                    UPDATE order_items 
+                    SET serial_number = $1,
+                        warehouse_id = $2,
+                        warehouse_name = $3
+                    WHERE product_id = $4 AND order_id = $5
+                `, [i.serial_number || '', newWhId, newWhName, i.product_id, id]);
+
+                // Nếu kho xuất thực tế thay đổi so với kho ban đầu -> Điều chuyển trừ tồn kho đúng kho!
+                if (curOi && oldWhId !== newWhId && itemQty > 0) {
+                    try {
+                        await fifoInventory.transferProductStockBetweenWarehouses(client, i.product_id, oldWhId, newWhId, itemQty);
+                    } catch (whErr) {
+                        console.error(`[WMS] Lỗi điều chuyển tồn kho sp ${i.product_id} từ ${oldWhId} sang ${newWhId}:`, whErr.message);
+                    }
+                }
 
                 // [THÊM MỚI] Tự động kích hoạt bảo hành
                 if (i.serial_number && String(i.serial_number).trim() !== '') {

@@ -382,6 +382,44 @@ async function adjustProductStock(clientOrPool, productId, deltaQty, warehouseId
     }
 }
 
+/**
+ * 8. Chuyển đổi trừ kho giữa 2 kho (Ví dụ: Soạn hàng đổi từ Kho Thủ Đức sang Kho Biên Hoà)
+ * Hoàn lại tồn kho cho fromWarehouseId và trừ tồn kho vào toWarehouseId
+ */
+async function transferProductStockBetweenWarehouses(clientOrPool, productId, fromWarehouseId, toWarehouseId, quantity) {
+    const db = clientOrPool || pool;
+    const prodId = parseInt(productId, 10);
+    const qty = parseFloat(quantity) || 0;
+    if (!prodId || qty <= 0 || !fromWarehouseId || !toWarehouseId || fromWarehouseId === toWarehouseId) return;
+
+    const pRes = await db.query(
+        "SELECT id, stock_qty, stocks FROM products WHERE id = $1 FOR UPDATE",
+        [prodId]
+    );
+    if (pRes.rows.length === 0) return;
+
+    const prod = pRes.rows[0];
+    let stocks = (prod.stocks && typeof prod.stocks === 'object') ? { ...prod.stocks } : {};
+    if (stocks['W_1787251173853'] === undefined) stocks['W_1787251173853'] = 0; // KBH
+    if (stocks['W_1787251248452'] === undefined) stocks['W_1787251248452'] = 0; // KTD
+    if (stocks['W_1787299591212'] === undefined) stocks['W_1787299591212'] = 0; // KBD
+
+    // Hoàn lại số lượng đã trừ cho kho cũ (fromWarehouseId)
+    const curFrom = parseFloat(stocks[fromWarehouseId]) || 0;
+    stocks[fromWarehouseId] = curFrom + qty;
+
+    // Trừ số lượng xuất thực tế từ kho mới (toWarehouseId)
+    const curTo = parseFloat(stocks[toWarehouseId]) || 0;
+    stocks[toWarehouseId] = Math.max(0, curTo - qty);
+
+    const newTotalStock = Math.max(0, Object.values(stocks).reduce((sum, v) => sum + (parseFloat(v) || 0), 0));
+
+    await db.query(
+        "UPDATE products SET stock_qty = $1, stocks = $2 WHERE id = $3",
+        [newTotalStock, JSON.stringify(stocks), prodId]
+    );
+}
+
 module.exports = {
     allotFeesToItems,
     recordPurchaseBatches,
@@ -389,6 +427,7 @@ module.exports = {
     restoreInventoryFifo,
     recalculateProductFifoCost,
     getProductBatches,
-    adjustProductStock
+    adjustProductStock,
+    transferProductStockBetweenWarehouses
 };
 
