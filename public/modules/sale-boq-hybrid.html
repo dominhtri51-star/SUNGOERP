@@ -1231,25 +1231,26 @@
             </div>
 
             <!-- MODAL BODY: 2 COLUMNS (PRODUCT GRID 60% + CUSTOMIZATION PANEL 40%) -->
+            <!-- MODAL BODY: 2 COLUMNS (PRODUCT GRID 60% + CUSTOMIZATION PANEL 40%) -->
             <div class="flex-1 flex flex-col md:flex-row overflow-hidden min-h-0">
                 
-                <!-- CỘT TRÁI: LƯỚI SẢN PHẨM TRỰC QUAN (60% DESKTOP) -->
-                <div class="w-full md:w-[58%] lg:w-[60%] flex flex-col bg-slate-100/60 overflow-y-auto pos-scroll p-3 sm:p-4 border-r border-slate-200">
+                <!-- CỘT TRÁI: DANH SÁCH SẢN PHẨM TRỰC QUAN (HÀNG NHỎ CÓ ICON PHÍA TRƯỚC) -->
+                <div class="flex-1 md:w-[58%] lg:w-[60%] flex flex-col bg-slate-100/60 overflow-y-auto pos-scroll p-2.5 sm:p-4 border-r border-slate-200">
                     <div class="flex justify-between items-center mb-2 px-1 text-xs">
-                        <span class="font-bold text-slate-500" id="pp-products-count">Đang tải sản phẩm...</span>
-                        <button type="button" onclick="window.modSaleHybrid.switchToManualCustomDevice()" class="text-blue-600 hover:text-blue-800 font-bold flex items-center gap-1 cursor-pointer">
-                            <i class="fas fa-edit"></i> + Nhập Tự Do Ngoài Danh Mục
+                        <span class="font-bold text-slate-500 text-[11px]" id="pp-products-count">Đang tải sản phẩm...</span>
+                        <button type="button" onclick="window.modSaleHybrid.switchToManualCustomDevice()" class="text-blue-600 hover:text-blue-800 font-bold text-[11px] flex items-center gap-1 cursor-pointer">
+                            <i class="fas fa-edit"></i> + Nhập Tự Do
                         </button>
                     </div>
 
-                    <!-- Grid Sản Phẩm -->
-                    <div id="pos-picker-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-2 xl:grid-cols-3 gap-2.5">
+                    <!-- List Hàng Nhỏ Sản Phẩm -->
+                    <div id="pos-picker-grid" class="flex flex-col gap-1.5 w-full pb-4">
                         <!-- Render danh sách sản phẩm trực quan -->
                     </div>
                 </div>
 
-                <!-- CỘT PHẢI: BẢNG TINH CHỈNH SỐ LƯỢNG, ĐƠN GIÁ & XÁC NHẬN (40% DESKTOP) -->
-                <div class="w-full md:w-[42%] lg:w-[40%] flex flex-col bg-white overflow-y-auto pos-scroll p-4 sm:p-5 space-y-3.5">
+                <!-- CỘT PHẢI (DESKTOP): BẢNG TINH CHỈNH SỐ LƯỢNG, ĐƠN GIÁ & XÁC NHẬN (40% DESKTOP) -->
+                <div class="hidden md:flex md:w-[42%] lg:w-[40%] flex-col bg-white overflow-y-auto pos-scroll p-4 sm:p-5 space-y-3.5">
                     
                     <!-- THẺ SẢN PHẨM ĐANG CHỌN -->
                     <div class="bg-amber-50/70 p-3 rounded-2xl border border-amber-200 flex items-center gap-3">
@@ -1327,6 +1328,86 @@
                     </div>
                 </div>
 
+            </div>
+
+            <!-- THANH TÁC VỤ DÍNH CỐ ĐỊNH DƯỚI ĐÁY TRÊN MOBILE (STICKY ACTION BAR MOBILE) -->
+            <div id="md-mob-sticky-bar" class="md:hidden bg-white border-t-2 border-amber-400 p-2.5 px-3 shadow-[0_-10px_25px_rgba(0,0,0,0.15)] shrink-0 z-30">
+                <!-- Khi chưa chọn SP -->
+                <div id="md-mob-no-selection" class="flex items-center justify-between py-1">
+                    <span class="text-slate-500 font-bold text-xs flex items-center gap-1.5">
+                        <i class="fas fa-hand-pointer text-amber-500 animate-bounce"></i> Chạm <b>[+ Chọn]</b> thiết bị để thêm
+                    </span>
+                    <button type="button" onclick="window.modSaleHybrid.switchToManualCustomDevice()" class="px-2.5 py-1 bg-blue-50 text-blue-700 font-bold rounded-lg border border-blue-200 text-[11px] flex items-center gap-1">
+                        <i class="fas fa-plus"></i> Nhập tự do
+                    </button>
+                </div>
+
+                <!-- Khi đã chọn SP -->
+                <div id="md-mob-has-selection" class="hidden flex-col gap-2">
+                    <!-- Hàng 1: Info SP đã chọn -->
+                    <div class="flex items-center justify-between gap-2">
+                        <div class="flex items-center gap-2 min-w-0 flex-1">
+                            <img id="md-mob-preview-img" src="" class="w-9 h-9 rounded-lg object-contain bg-slate-50 border border-slate-200 p-0.5 shrink-0" alt="">
+                            <div class="min-w-0 flex-1">
+                                <h4 id="md-mob-preview-title" class="font-bold text-slate-900 text-xs truncate">Tên Thiết Bị</h4>
+                                <div class="flex items-center gap-1.5 text-[10px]">
+                                    <span id="md-mob-preview-sku" class="px-1.5 py-0.2 bg-amber-100 text-amber-900 rounded font-mono font-bold text-[9px]">SKU</span>
+                                    <span id="md-mob-preview-price" class="font-black text-amber-700 font-mono">0 đ</span>
+                                </div>
+                            </div>
+                        </div>
+                        <button type="button" onclick="window.modSaleHybrid.toggleMobileDetailEdit()" id="btn-toggle-mob-detail" class="px-2 py-1 rounded-lg border border-slate-300 text-slate-700 font-bold text-[10px] bg-slate-50 hover:bg-slate-100 shrink-0 flex items-center gap-1">
+                            <i class="fas fa-cog text-[10px]"></i> Sửa giá/tên
+                        </button>
+                    </div>
+
+                    <!-- Panel Mở Rộng Sửa Chi Tiết (Tùy chọn trên Mobile) -->
+                    <div id="md-mob-detail-inputs" class="hidden bg-slate-50 p-2.5 rounded-xl border border-slate-200 space-y-2 text-xs">
+                        <div>
+                            <label class="block text-slate-700 font-bold text-[11px] mb-0.5">Tên Thiết Bị / Vật Tư:</label>
+                            <input type="text" id="md-mob-input-name" oninput="document.getElementById('md-device-name').value = this.value;" class="w-full border border-slate-300 rounded-lg p-1.5 text-xs font-bold bg-white">
+                        </div>
+                        <div class="grid grid-cols-2 gap-2">
+                            <div>
+                                <label class="block text-slate-700 font-bold text-[11px] mb-0.5">Đơn Giá Bán (đ):</label>
+                                <input type="number" id="md-mob-input-price" oninput="document.getElementById('md-device-price').value = this.value; window.modSaleHybrid.updatePickerSubtotal();" class="w-full border border-slate-300 rounded-lg p-1.5 text-xs font-bold bg-white text-amber-700 text-right">
+                            </div>
+                            <div>
+                                <label class="block text-slate-700 font-bold text-[11px] mb-0.5">ĐVT:</label>
+                                <input type="text" id="md-mob-input-unit" oninput="document.getElementById('md-device-unit').value = this.value;" class="w-full border border-slate-300 rounded-lg p-1.5 text-xs font-bold bg-white text-center">
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Hàng 2: Stepper Số Lượng & Tổng Thành Tiền -->
+                    <div class="flex items-center justify-between gap-2 pt-0.5">
+                        <div class="flex items-center gap-1.5">
+                            <span class="text-[11px] text-slate-600 font-bold">Số lượng:</span>
+                            <div class="flex items-center border border-slate-300 rounded-lg overflow-hidden bg-white shadow-2xs h-7">
+                                <button type="button" onclick="window.modSaleHybrid.stepPickerQty(-1)" class="w-7 h-full bg-slate-100 active:bg-slate-200 text-slate-800 font-black flex items-center justify-center text-xs">-</button>
+                                <input type="number" id="md-mob-device-qty" value="1" min="1" step="1" 
+                                       oninput="document.getElementById('md-device-qty').value = this.value; window.modSaleHybrid.updatePickerSubtotal();" 
+                                       class="w-10 text-center font-black text-xs outline-none bg-transparent">
+                                <button type="button" onclick="window.modSaleHybrid.stepPickerQty(1)" class="w-7 h-full bg-slate-100 active:bg-slate-200 text-slate-800 font-black flex items-center justify-center text-xs">+</button>
+                            </div>
+                            <span id="md-mob-unit-badge" class="text-[10px] text-slate-500 font-bold">Bộ</span>
+                        </div>
+                        <div class="text-right">
+                            <span class="text-[9px] text-slate-400 block leading-none font-bold">Tổng tiền:</span>
+                            <strong id="md-mob-picker-subtotal-display" class="text-xs sm:text-sm font-black text-amber-700 font-mono">0 đ</strong>
+                        </div>
+                    </div>
+
+                    <!-- Hàng 3: Nút Thêm Vào Báo Giá To Rõ, Nổi Bật -->
+                    <div class="flex items-center gap-2 pt-1">
+                        <button type="button" onclick="window.modSaleHybrid.closeDeviceModal()" class="py-2.5 px-3 rounded-xl border border-slate-200 text-slate-600 font-bold text-xs bg-slate-50 hover:bg-slate-100 shrink-0">
+                            Đóng
+                        </button>
+                        <button type="button" onclick="window.modSaleHybrid.saveDeviceItem()" class="flex-1 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 active:scale-98 text-slate-950 font-black text-xs uppercase tracking-wide shadow-md flex items-center justify-center gap-1.5 cursor-pointer">
+                            <i class="fas fa-plus-circle"></i> <span id="md-mobile-submit-text">Xác Nhận Thêm Vào Báo Giá</span>
+                        </button>
+                    </div>
+                </div>
             </div>
         </div>
     </div>
@@ -2957,6 +3038,25 @@ window.modSaleHybrid = {
         document.getElementById('modal-device-manager').classList.remove('hidden');
     },
 
+    openAddDeviceModal: () => {
+        window.modSaleHybrid.deviceModalMode = 'ADD';
+        window.modSaleHybrid.targetReplaceIndex = null;
+        window.modSaleHybrid.selectedPickerProduct = null;
+        
+        document.getElementById('md-device-title').innerHTML = '<i class="fas fa-plus-circle text-amber-400 mr-1.5"></i> Thêm Thiết Bị Mới Vào Báo Giá';
+        document.getElementById('md-picker-submit-text').innerText = 'Thêm Vào Báo Giá';
+        const mobSubmit = document.getElementById('md-mobile-submit-text');
+        if (mobSubmit) mobSubmit.innerText = 'Xác Nhận Thêm Vào Báo Giá';
+        document.getElementById('pos-picker-search').value = '';
+        
+        // Reset preview
+        window.modSaleHybrid.resetPickerForm();
+        window.modSaleHybrid.updateMobilePickerBar(null);
+        window.modSaleHybrid.toggleMobileDetailEdit(false);
+        window.modSaleHybrid.selectPickerCategory('ALL');
+        document.getElementById('modal-device-manager').classList.remove('hidden');
+    },
+
     openReplaceDeviceModal: (index) => {
         window.modSaleHybrid.deviceModalMode = 'REPLACE';
         window.modSaleHybrid.targetReplaceIndex = index;
@@ -2964,6 +3064,8 @@ window.modSaleHybrid = {
 
         document.getElementById('md-device-title').innerHTML = `<i class="fas fa-exchange-alt text-amber-400 mr-1.5"></i> Thay Thế: ${item.product_name}`;
         document.getElementById('md-picker-submit-text').innerText = 'Xác Nhận Thay Thế';
+        const mobSubmit = document.getElementById('md-mobile-submit-text');
+        if (mobSubmit) mobSubmit.innerText = 'Xác Nhận Thay Thế';
         document.getElementById('pos-picker-search').value = '';
 
         // Pre-fill existing item info
@@ -2980,6 +3082,13 @@ window.modSaleHybrid = {
         document.getElementById('md-preview-price-tag').innerText = window.modSaleHybrid.formatVND(item.unit_price || 0);
         document.getElementById('md-preview-img').src = item.image_url || window.modSaleHybrid.getProductImage(item, 'ACCESSORY');
 
+        window.modSaleHybrid.updateMobilePickerBar({
+            sku: item.sku,
+            product_name: item.product_name,
+            retail_price: item.unit_price,
+            unit: item.unit
+        });
+        window.modSaleHybrid.toggleMobileDetailEdit(false);
         window.modSaleHybrid.updatePickerSubtotal();
         window.modSaleHybrid.selectPickerCategory('ALL');
         document.getElementById('modal-device-manager').classList.remove('hidden');
@@ -2993,11 +3102,11 @@ window.modSaleHybrid = {
         window.modSaleHybrid.pickerActiveCategory = catKey;
         const chips = document.querySelectorAll('.pp-cat-chip');
         chips.forEach(c => {
-            c.className = "pp-cat-chip px-3 py-1 rounded-lg text-[11px] font-bold border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 whitespace-nowrap cursor-pointer transition shadow-2xs";
+            c.className = "pp-cat-chip px-2.5 py-1 rounded-lg text-[11px] font-bold border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 whitespace-nowrap cursor-pointer transition shadow-2xs";
         });
         const activeBtn = document.getElementById('pp-cat-' + catKey);
         if (activeBtn) {
-            activeBtn.className = "pp-cat-chip active px-3 py-1 rounded-lg text-[11px] font-bold border border-amber-500 bg-amber-500 text-slate-950 whitespace-nowrap cursor-pointer transition shadow-2xs font-black";
+            activeBtn.className = "pp-cat-chip active px-2.5 py-1 rounded-lg text-[11px] font-bold border border-amber-500 bg-amber-500 text-slate-950 whitespace-nowrap cursor-pointer transition shadow-2xs font-black";
         }
         window.modSaleHybrid.filterPickerProducts();
     },
@@ -3039,7 +3148,7 @@ window.modSaleHybrid = {
         if (countEl) countEl.innerText = `Tìm thấy ${list.length} thiết bị phù hợp`;
 
         if (!list || list.length === 0) {
-            grid.innerHTML = '<div class="col-span-full p-8 text-center bg-white rounded-2xl border border-slate-200 text-slate-400 font-bold text-xs"><i class="fas fa-box-open text-2xl mb-2 text-slate-300 block"></i>Không tìm thấy sản phẩm nào phù hợp từ khóa.</div>';
+            grid.innerHTML = '<div class="p-8 text-center bg-white rounded-2xl border border-slate-200 text-slate-400 font-bold text-xs"><i class="fas fa-box-open text-2xl mb-2 text-slate-300 block"></i>Không tìm thấy sản phẩm nào phù hợp từ khóa.</div>';
             return;
         }
 
@@ -3049,30 +3158,38 @@ window.modSaleHybrid = {
             const price = parseFloat(p.retail_price || 0);
             const wsPrice = parseFloat(p.wholesale_price || (price * 0.85));
             const isSelected = window.modSaleHybrid.selectedPickerProduct && window.modSaleHybrid.selectedPickerProduct.sku === p.sku;
-            const borderClass = isSelected ? 'border-2 border-amber-500 bg-amber-50/50 shadow-md ring-2 ring-amber-400/50' : 'border border-slate-200 bg-white hover:border-amber-400 hover:shadow-sm';
+            const borderClass = isSelected ? 'border-2 border-amber-500 bg-amber-50/80 shadow-md ring-2 ring-amber-400/40' : 'border border-slate-200/90 bg-white hover:border-amber-400 hover:shadow-2xs';
 
             return `
                 <div onclick="window.modSaleHybrid.selectProductCard('${p.sku}')" 
-                     class="${borderClass} p-2.5 rounded-2xl transition-all duration-200 cursor-pointer flex flex-col justify-between group relative">
-                    <div>
-                        <div class="w-full h-24 rounded-xl bg-slate-50 border border-slate-100 overflow-hidden flex items-center justify-center p-1 mb-2 group-hover:scale-102 transition">
-                            <img src="${img}" alt="${p.product_name}" class="w-full h-full object-contain rounded-lg" onerror="this.src='https://images.unsplash.com/photo-1509391365360-2e959784a276?w=100&auto=format&fit=crop&q=60'">
+                     class="${borderClass} p-2 rounded-xl transition-all duration-150 cursor-pointer flex items-center gap-2.5 group relative">
+                    <!-- Icon / Thumbnail nhỏ phía trước (44x44) -->
+                    <div class="w-11 h-11 sm:w-12 sm:h-12 rounded-lg bg-slate-50 border border-slate-200/80 overflow-hidden shrink-0 flex items-center justify-center p-1 group-hover:scale-105 transition">
+                        <img src="${img}" alt="${p.product_name}" class="w-full h-full object-contain" onerror="this.src='https://images.unsplash.com/photo-1509391365360-2e959784a276?w=100&auto=format&fit=crop&q=60'">
+                    </div>
+                    
+                    <!-- Nội dung theo sản phẩm ở giữa (hàng nhỏ gọn) -->
+                    <div class="flex-1 min-w-0 pr-1">
+                        <div class="flex items-center gap-1.5 mb-0.5">
+                            <span class="px-1.5 py-0.2 rounded bg-slate-100 text-slate-700 font-mono font-black text-[9px] truncate max-w-[85px]">${p.sku || 'N/A'}</span>
+                            <span class="text-[9px] text-slate-500 font-bold truncate">${p.unit || 'Bộ'}</span>
+                            ${p.brand ? `<span class="text-[9px] text-slate-400 font-semibold truncate hidden sm:inline">• ${p.brand}</span>` : ''}
                         </div>
-                        <div class="flex items-center justify-between gap-1 mb-1">
-                            <span class="px-1.5 py-0.2 rounded bg-slate-100 text-slate-600 font-mono font-black text-[9px] truncate max-w-[90px]">${p.sku || 'N/A'}</span>
-                            <span class="text-[9px] text-slate-400 font-bold truncate">${p.unit || 'Bộ'}</span>
+                        <h4 class="font-bold text-slate-900 text-xs leading-tight line-clamp-1 group-hover:text-amber-600 transition" title="${p.product_name}">
+                            ${p.product_name}
+                        </h4>
+                        <div class="flex items-center gap-2 mt-0.5">
+                            <span class="text-[11px] font-black text-amber-700 font-mono">${fmt(price)}</span>
+                            <span class="text-[9px] text-slate-400 truncate line-clamp-1">${p.description || p.category || ''}</span>
                         </div>
-                        <h4 class="font-black text-slate-900 text-xs leading-snug line-clamp-2 group-hover:text-amber-600 transition" title="${p.product_name}">${p.product_name}</h4>
-                        <p class="text-[10px] text-slate-400 line-clamp-1 mt-0.5">${p.description || p.category || ''}</p>
                     </div>
 
-                    <div class="pt-2 mt-2 border-t border-slate-100 flex items-center justify-between">
-                        <div>
-                            <span class="text-[9px] text-slate-400 font-medium block">Giá niêm yết:</span>
-                            <strong class="text-xs font-black text-amber-700">${fmt(price)}</strong>
-                        </div>
-                        <button type="button" class="px-2 py-1 bg-amber-50 hover:bg-amber-500 text-amber-800 hover:text-slate-950 font-black text-[10px] rounded-lg border border-amber-300 transition flex items-center gap-1">
-                            <i class="fas fa-check text-[9px]"></i> Chọn
+                    <!-- Nút Chọn / Thêm ở bên phải -->
+                    <div class="shrink-0 flex items-center">
+                        <button type="button" 
+                                onclick="event.stopPropagation(); window.modSaleHybrid.selectProductCard('${p.sku}', true)" 
+                                class="px-2.5 py-1.5 rounded-lg text-[10px] font-black transition flex items-center gap-1 shadow-2xs ${isSelected ? 'bg-amber-500 text-slate-950 font-black ring-1 ring-amber-400' : 'bg-amber-50 hover:bg-amber-500 text-amber-900 hover:text-slate-950 border border-amber-300'}">
+                            <i class="fas fa-${isSelected ? 'check' : 'plus'} text-[9px]"></i> ${isSelected ? 'Đã Chọn' : 'Chọn'}
                         </button>
                     </div>
                 </div>
@@ -3080,7 +3197,7 @@ window.modSaleHybrid = {
         }).join('');
     },
 
-    selectProductCard: (sku) => {
+    selectProductCard: (sku, autoFocusMobile) => {
         if (!sku) return;
         const p = (window.modSaleHybrid.dbProducts || []).find(x => x.sku === sku);
         if (!p) return;
@@ -3105,13 +3222,86 @@ window.modSaleHybrid = {
         document.getElementById('md-preview-price-tag').innerText = window.modSaleHybrid.formatVND(retPrice);
         document.getElementById('md-preview-img').src = window.modSaleHybrid.getProductImage(p, 'PANEL');
 
+        // Update mobile sticky bottom bar
+        window.modSaleHybrid.updateMobilePickerBar(p);
+
         window.modSaleHybrid.updatePickerSubtotal();
         window.modSaleHybrid.filterPickerProducts();
     },
 
+    updateMobilePickerBar: (p) => {
+        const noSel = document.getElementById('md-mob-no-selection');
+        const hasSel = document.getElementById('md-mob-has-selection');
+        if (!noSel || !hasSel) return;
+
+        if (!p) {
+            noSel.classList.remove('hidden');
+            hasSel.classList.add('hidden');
+            hasSel.classList.remove('flex');
+            return;
+        }
+
+        noSel.classList.add('hidden');
+        hasSel.classList.remove('hidden');
+        hasSel.classList.add('flex');
+
+        const imgEl = document.getElementById('md-mob-preview-img');
+        const titleEl = document.getElementById('md-mob-preview-title');
+        const skuEl = document.getElementById('md-mob-preview-sku');
+        const priceEl = document.getElementById('md-mob-preview-price');
+        const unitBadge = document.getElementById('md-mob-unit-badge');
+        const qtyEl = document.getElementById('md-mob-device-qty');
+
+        if (imgEl) imgEl.src = window.modSaleHybrid.getProductImage(p, 'PANEL');
+        if (titleEl) titleEl.innerText = p.product_name || 'Thiết bị';
+        if (skuEl) skuEl.innerText = p.sku || 'SKU';
+        const price = parseFloat(p.retail_price || document.getElementById('md-device-price').value || 0);
+        if (priceEl) priceEl.innerText = window.modSaleHybrid.formatVND(price);
+        if (unitBadge) unitBadge.innerText = p.unit || document.getElementById('md-device-unit').value || 'Bộ';
+        if (qtyEl) qtyEl.value = document.getElementById('md-device-qty').value || 1;
+
+        // Also sync mobile detail inputs if open
+        const mobName = document.getElementById('md-mob-input-name');
+        const mobPrice = document.getElementById('md-mob-input-price');
+        const mobUnit = document.getElementById('md-mob-input-unit');
+        if (mobName) mobName.value = p.product_name || '';
+        if (mobPrice) mobPrice.value = price;
+        if (mobUnit) mobUnit.value = p.unit || 'Bộ';
+    },
+
+    toggleMobileDetailEdit: (forceOpen) => {
+        const panel = document.getElementById('md-mob-detail-inputs');
+        const btn = document.getElementById('btn-toggle-mob-detail');
+        if (!panel) return;
+        const willOpen = typeof forceOpen === 'boolean' ? forceOpen : panel.classList.contains('hidden');
+        if (willOpen) {
+            panel.classList.remove('hidden');
+            if (btn) btn.innerHTML = '<i class="fas fa-times text-[10px]"></i> Đóng sửa';
+            // Pre-fill mobile inputs
+            const nameEl = document.getElementById('md-mob-input-name');
+            const priceEl = document.getElementById('md-mob-input-price');
+            const unitEl = document.getElementById('md-mob-input-unit');
+            if (nameEl) nameEl.value = document.getElementById('md-device-name').value;
+            if (priceEl) priceEl.value = document.getElementById('md-device-price').value;
+            if (unitEl) unitEl.value = document.getElementById('md-device-unit').value;
+        } else {
+            panel.classList.add('hidden');
+            if (btn) btn.innerHTML = '<i class="fas fa-cog text-[10px]"></i> Sửa giá/tên';
+        }
+    },
+
     switchToManualCustomDevice: () => {
-        window.modSaleHybrid.selectedPickerProduct = null;
-        document.getElementById('md-device-select').value = 'CUSTOM-' + Date.now();
+        const customSku = 'CUSTOM-' + Date.now();
+        window.modSaleHybrid.selectedPickerProduct = {
+            sku: customSku,
+            product_name: 'Thiết Bị Tự Nhập (Ngoài Danh Mục)',
+            description: '',
+            unit: 'Bộ',
+            retail_price: 0,
+            wholesale_price: 0
+        };
+        const p = window.modSaleHybrid.selectedPickerProduct;
+        document.getElementById('md-device-select').value = customSku;
         document.getElementById('md-device-name').value = '';
         document.getElementById('md-device-desc').value = '';
         document.getElementById('md-device-unit').value = 'Bộ';
@@ -3124,8 +3314,19 @@ window.modSaleHybrid = {
         document.getElementById('md-preview-price-tag').innerText = '0 VNĐ';
         document.getElementById('md-preview-img').src = 'https://images.unsplash.com/photo-1581092160607-ee22621dd758?w=100&auto=format&fit=crop&q=60';
 
-        document.getElementById('md-device-name').focus();
+        window.modSaleHybrid.updateMobilePickerBar(p);
+        window.modSaleHybrid.toggleMobileDetailEdit(true);
         window.modSaleHybrid.updatePickerSubtotal();
+        window.modSaleHybrid.filterPickerProducts();
+
+        setTimeout(() => {
+            const mobName = document.getElementById('md-mob-input-name');
+            if (mobName && window.innerWidth < 768) {
+                mobName.focus();
+            } else {
+                document.getElementById('md-device-name').focus();
+            }
+        }, 150);
     },
 
     resetPickerForm: () => {
@@ -3142,6 +3343,10 @@ window.modSaleHybrid = {
         document.getElementById('md-preview-price-tag').innerText = '0 VNĐ';
         document.getElementById('md-preview-img').src = 'https://images.unsplash.com/photo-1509391365360-2e959784a276?w=100&auto=format&fit=crop&q=60';
         document.getElementById('md-picker-subtotal-display').innerText = '0 VNĐ';
+        const mobDisp = document.getElementById('md-mob-picker-subtotal-display');
+        if (mobDisp) mobDisp.innerText = '0 đ';
+
+        window.modSaleHybrid.updateMobilePickerBar(null);
     },
 
     stepPickerQty: (delta) => {
@@ -3149,6 +3354,8 @@ window.modSaleHybrid = {
         let current = parseFloat(qtyEl.value) || 1;
         current = Math.max(1, current + delta);
         qtyEl.value = current;
+        const mobQtyEl = document.getElementById('md-mob-device-qty');
+        if (mobQtyEl) mobQtyEl.value = current;
         window.modSaleHybrid.updatePickerSubtotal();
     },
 
@@ -3158,6 +3365,8 @@ window.modSaleHybrid = {
         const subtotal = qty * price;
         const disp = document.getElementById('md-picker-subtotal-display');
         if (disp) disp.innerText = window.modSaleHybrid.formatVND(subtotal);
+        const mobDisp = document.getElementById('md-mob-picker-subtotal-display');
+        if (mobDisp) mobDisp.innerText = window.modSaleHybrid.formatVND(subtotal);
     },
 
     saveDeviceItem: () => {
