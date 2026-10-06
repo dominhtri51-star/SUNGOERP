@@ -676,7 +676,14 @@
             <div class="bg-slate-50 p-3.5 rounded-xl border border-slate-200">
                 <h4 class="font-black text-[11px] text-slate-800 uppercase mb-2.5 flex items-center gap-1.5"><i class="fas fa-tags text-emerald-600"></i> Cấu Trúc Giá 6 Cấp & Giá Vốn</h4>
                 <div class="mb-3 pb-3 border-b border-dashed border-slate-200 grid grid-cols-2 gap-3">
-                    <div><label class="block font-bold text-red-600 mb-1">Giá Vốn Nhập (VNĐ)</label><input type="number" id="p-import" class="w-full border-2 border-red-200 p-2 rounded-lg outline-none font-black text-red-600 bg-white"></div>
+                    <div id="p-import-container">
+                        <div class="flex items-center justify-between mb-1">
+                            <label class="block font-bold text-red-600">Giá Vốn Nhập (VNĐ)</label>
+                            <span id="p-import-badge" class="text-[9px] px-1.5 py-0.5 rounded font-bold"></span>
+                        </div>
+                        <input type="number" id="p-import" class="w-full border-2 border-red-200 p-2 rounded-lg outline-none font-black text-red-600 bg-white">
+                        <p id="p-import-hint" class="text-[10px] text-slate-500 mt-1"></p>
+                    </div>
                     <div><label class="block font-bold text-emerald-600 mb-1">(1) Giá Lẻ Mặc Định (VNĐ)</label><input type="number" id="p-retail" class="w-full border-2 border-emerald-200 p-2 rounded-lg outline-none font-black text-emerald-600 bg-white"></div>
                 </div>
                 <div class="grid grid-cols-3 gap-2.5">
@@ -1765,6 +1772,9 @@
             window.modProducts.renderPagination(startIdx + 1, endIdx, totalItems, page, totalPages);
 
             const fmt = (num) => new Intl.NumberFormat('vi-VN').format(parseFloat(num) || 0);
+            const canViewCost = typeof window.canViewCostPrice === 'function' ? window.canViewCostPrice() : true;
+            const canEditCost = typeof window.canEditCostPrice === 'function' ? window.canEditCostPrice() : false;
+            const canEditProd = (typeof window.canEditModule === 'function' ? window.canEditModule('admin-products') : window.modCats.isAdmin) || canEditCost;
 
             // 1. RENDER BẢNG DESKTOP (lg:table)
             if (tbody) {
@@ -1893,8 +1903,12 @@
                                     <span class="font-black text-purple-600">${fmt(p.price_6)} đ</span>
                                 </div>
                                 <div class="flex justify-between col-span-2 pt-1 border-t border-dashed border-slate-200 mt-0.5">
-                                    <span class="text-red-500 font-bold uppercase text-[10px]"><i class="fas fa-lock text-[9px] mr-1"></i>Giá Vốn:</span>
+                                    <span class="${canViewCost ? 'text-red-500' : 'text-slate-400'} font-bold uppercase text-[10px]"><i class="fas ${canViewCost ? 'fa-lock-open text-emerald-500' : 'fa-lock text-slate-400'} text-[9px] mr-1"></i>Giá Vốn:</span>
+                                    ${canViewCost && p.import_price !== undefined && p.import_price !== null ? `
                                     <span class="font-black text-red-600 text-xs">${fmt(p.import_price)} đ</span>
+                                    ` : `
+                                    <span class="font-bold text-slate-400 text-xs tracking-wider italic">•••••• đ</span>
+                                    `}
                                 </div>
                             </div>
                         </td>
@@ -1902,13 +1916,15 @@
                         <!-- 4. Thao Tác -->
                         <td class="p-2.5 text-center">
                             <div class="flex flex-col gap-1.5 w-full max-w-[80px] mx-auto">
-                                ${(typeof window.canEditModule === 'function' ? window.canEditModule('admin-products') : window.modCats.isAdmin) ? `
+                                ${canEditProd ? `
                                 <button onclick="window.modProducts.openModal(${p.id})" class="text-blue-600 bg-blue-50 hover:bg-blue-600 hover:text-white px-2 py-1 rounded-lg transition font-bold border border-blue-200 shadow-sm text-xs flex items-center justify-center gap-1 cursor-pointer">
                                     <i class="fas fa-edit"></i> Sửa
                                 </button>
+                                ${(typeof window.canEditModule === 'function' ? window.canEditModule('admin-products') : window.modCats.isAdmin) ? `
                                 <button onclick="window.modProducts.deleteProduct(${p.id})" class="text-red-500 bg-red-50 hover:bg-red-600 hover:text-white px-2 py-0.5 rounded-lg transition font-bold border border-red-200 text-[10px] flex items-center justify-center gap-1 cursor-pointer">
                                     <i class="fas fa-trash-alt"></i> Xóa
                                 </button>
+                                ` : ''}
                                 ` : `
                                 <button onclick="window.modProducts.openModal(${p.id}, true)" class="text-blue-600 bg-blue-50 hover:bg-blue-600 hover:text-white px-2 py-1 rounded-lg transition font-bold border border-blue-200 shadow-sm text-xs flex items-center justify-center gap-1 cursor-pointer" title="Xem chi tiết thiết bị (Chỉ Xem)">
                                     <i class="fas fa-eye"></i> Xem
@@ -2057,22 +2073,28 @@
                             </div>
 
                             <!-- Giá Vốn (Nếu có quyền hoặc tồn tại) -->
-                            ${(p.import_price !== undefined && p.import_price !== null) ? `
+                            ${canViewCost && p.import_price !== undefined && p.import_price !== null ? `
                             <div class="bg-red-50/70 px-2.5 py-1 rounded-lg border border-red-200 flex items-center justify-between text-[11px]">
-                                <span class="font-bold text-red-700 flex items-center gap-1"><i class="fas fa-lock text-[9px]"></i> Giá Vốn</span>
+                                <span class="font-bold text-red-700 flex items-center gap-1"><i class="fas fa-lock-open text-[9px] text-emerald-600"></i> Giá Vốn</span>
                                 <span class="font-black text-red-700 text-xs">${fmt(p.import_price)} đ</span>
-                            </div>` : ''}
+                            </div>` : `
+                            <div class="bg-slate-50 px-2.5 py-1 rounded-lg border border-slate-200 flex items-center justify-between text-[11px]">
+                                <span class="font-bold text-slate-400 flex items-center gap-1"><i class="fas fa-lock text-[9px]"></i> Giá Vốn</span>
+                                <span class="font-bold text-slate-400 text-xs italic">•••••• đ</span>
+                            </div>`}
                         </div>
 
                         <!-- Phần 4: Nút Thao Tác (Touch-friendly) -->
                         <div class="flex items-center gap-2 pt-1 border-t border-slate-100">
-                            ${canEdit ? `
+                            ${canEditProd ? `
                             <button onclick="window.modProducts.openModal(${p.id})" class="flex-1 py-2 px-3 bg-blue-600 hover:bg-blue-700 active:scale-[0.98] text-white rounded-xl text-xs font-bold shadow-2xs transition flex items-center justify-center gap-1.5 cursor-pointer">
                                 <i class="fas fa-edit"></i> Sửa Thiết Bị
                             </button>
+                            ${(typeof window.canEditModule === 'function' ? window.canEditModule('admin-products') : window.modCats.isAdmin) ? `
                             <button onclick="window.modProducts.deleteProduct(${p.id})" class="py-2 px-3.5 bg-red-50 hover:bg-red-100 active:scale-[0.98] text-red-600 rounded-xl text-xs font-bold border border-red-200 transition flex items-center justify-center gap-1 cursor-pointer">
                                 <i class="fas fa-trash-alt"></i> Xóa
                             </button>
+                            ` : ''}
                             ` : `
                             <button onclick="window.modProducts.openModal(${p.id}, true)" class="flex-1 py-2 px-3 bg-blue-50 hover:bg-blue-100 active:scale-[0.98] text-blue-700 rounded-xl text-xs font-bold border border-blue-200 shadow-2xs transition flex items-center justify-center gap-1.5 cursor-pointer">
                                 <i class="fas fa-eye"></i> Xem Chi Tiết
@@ -2517,7 +2539,10 @@
             window.modProducts.editId = id;
 
             const canEdit = typeof window.canEditModule === 'function' ? window.canEditModule('admin-products') : window.modCats.isAdmin;
-            const isReadonly = !canEdit || viewOnly;
+            const canViewCost = typeof window.canViewCostPrice === 'function' ? window.canViewCostPrice() : true;
+            const canEditCost = typeof window.canEditCostPrice === 'function' ? window.canEditCostPrice() : false;
+            const canUserEdit = canEdit || canEditCost;
+            const isReadonly = !canUserEdit || viewOnly;
 
             // Đảm bảo modal luôn là con trực tiếp của document.body để nổi trên cùng
             const pModal = document.getElementById('product-modal');
@@ -2534,11 +2559,12 @@
                 else saveBtn.classList.remove('hidden');
             }
 
-            // Bật/tắt trạng thái readonly/disabled cho các input
+            // Bật/tắt trạng thái readonly/disabled cho các input (ngoại trừ tồn kho tự tính và giá vốn có logic riêng)
             const inputs = document.querySelectorAll('#product-modal input, #product-modal select, #product-modal textarea');
             inputs.forEach(inp => {
-                if (inp.id === 'p-total-stock') return;
-                if (isReadonly) {
+                if (inp.id === 'p-total-stock' || inp.id === 'p-import') return;
+                const fieldReadonly = isReadonly || (!canEdit && canEditCost); // Nếu chỉ có quyền sửa giá vốn, các field khác là readonly
+                if (fieldReadonly) {
                     inp.setAttribute('disabled', 'disabled');
                     inp.classList.add('bg-slate-100', 'cursor-not-allowed');
                 } else {
@@ -2574,8 +2600,8 @@
             window.modCats.populateParentDropdown();
             window.modProducts.selectedCategoryIds = new Set();
 
-            if (id) {
-                const p = window.modProducts.list.find(x => x.id === id);
+            const p = id ? window.modProducts.list.find(x => x.id === id) : null;
+            if (p) {
                 document.getElementById('p-sku').value = p.sku || '';
                 document.getElementById('p-name').value = p.product_name || '';
                 document.getElementById('p-acc-code').value = p.accounting_code || p.sku || '';
@@ -2617,7 +2643,6 @@
                 document.getElementById('p-doc-cat').value = p.doc_catalog || '';
                 document.getElementById('p-doc-man').value = p.doc_manual || '';
                 document.getElementById('p-virtual-stock').value = p.virtual_stock || 0;
-                document.getElementById('p-import').value = p.import_price || 0;
                 document.getElementById('p-retail').value = p.retail_price || 0;
                 document.getElementById('p-price2').value = p.price_2 || 0;
                 document.getElementById('p-price3').value = p.price_3 || 0;
@@ -2664,7 +2689,7 @@
 
                 document.getElementById('p-total-stock').value = realStockQty;
             } else {
-                ['p-sku', 'p-name', 'p-acc-code', 'p-acc-name', 'p-desc', 'p-bin-location', 'p-image', 'p-doc-cocq', 'p-doc-ds', 'p-doc-cat', 'p-doc-man', 'p-virtual-stock', 'p-import', 'p-retail', 'p-price2', 'p-price3', 'p-price4', 'p-price5', 'p-price6'].forEach(fid => {
+                ['p-sku', 'p-name', 'p-acc-code', 'p-acc-name', 'p-desc', 'p-bin-location', 'p-image', 'p-doc-cocq', 'p-doc-ds', 'p-doc-cat', 'p-doc-man', 'p-virtual-stock', 'p-retail', 'p-price2', 'p-price3', 'p-price4', 'p-price5', 'p-price6'].forEach(fid => {
                     const el = document.getElementById(fid);
                     if (el) el.value = '';
                 });
@@ -2684,6 +2709,72 @@
                 ['cocq', 'ds', 'cat', 'man'].forEach(type => {
                     window.modProducts.onDocInput(type, '');
                 });
+            }
+
+            // Quản lý trạng thái và quyền Xem & Sửa Giá Vốn (#p-import)
+            const pImportInput = document.getElementById('p-import');
+            const pImportBadge = document.getElementById('p-import-badge');
+            const pImportHint = document.getElementById('p-import-hint');
+
+            if (p) {
+                if (canViewCost) {
+                    pImportInput.value = (p.import_price !== undefined && p.import_price !== null) ? p.import_price : 0;
+                    if (canEditCost && !viewOnly) {
+                        pImportInput.removeAttribute('disabled');
+                        pImportInput.disabled = false;
+                        pImportInput.className = "w-full border-2 border-red-300 p-2 rounded-lg outline-none font-black text-red-600 bg-white focus:border-red-500 shadow-xs";
+                        if (pImportBadge) {
+                            pImportBadge.className = "text-[9px] px-1.5 py-0.5 rounded font-bold bg-emerald-100 text-emerald-700 border border-emerald-200";
+                            pImportBadge.innerHTML = '<i class="fas fa-check-circle mr-1"></i>Được quyền sửa';
+                        }
+                        if (pImportHint) pImportHint.textContent = 'Bạn đã được cấp quyền xem & sửa giá vốn nhập hàng.';
+                    } else {
+                        pImportInput.setAttribute('disabled', 'disabled');
+                        pImportInput.disabled = true;
+                        pImportInput.className = "w-full border border-slate-200 p-2 rounded-lg outline-none font-bold text-slate-700 bg-slate-100 cursor-not-allowed";
+                        if (pImportBadge) {
+                            pImportBadge.className = "text-[9px] px-1.5 py-0.5 rounded font-bold bg-blue-100 text-blue-700 border border-blue-200";
+                            pImportBadge.innerHTML = '<i class="fas fa-eye mr-1"></i>Chỉ xem';
+                        }
+                        if (pImportHint) pImportHint.textContent = 'Bạn có quyền xem giá vốn, không có quyền chỉnh sửa.';
+                    }
+                } else {
+                    pImportInput.value = '';
+                    pImportInput.placeholder = '•••••• (Bảo mật)';
+                    pImportInput.setAttribute('disabled', 'disabled');
+                    pImportInput.disabled = true;
+                    pImportInput.className = "w-full border border-slate-200 p-2 rounded-lg outline-none font-bold text-slate-400 bg-slate-100 cursor-not-allowed";
+                    if (pImportBadge) {
+                        pImportBadge.className = "text-[9px] px-1.5 py-0.5 rounded font-bold bg-slate-200 text-slate-600";
+                        pImportBadge.innerHTML = '<i class="fas fa-lock mr-1"></i>Bảo mật';
+                    }
+                    if (pImportHint) pImportHint.textContent = 'Giá vốn được bảo mật theo chính sách công ty.';
+                }
+            } else {
+                // Thêm mới thiết bị
+                if (canEditCost) {
+                    pImportInput.value = '';
+                    pImportInput.placeholder = '0';
+                    pImportInput.removeAttribute('disabled');
+                    pImportInput.disabled = false;
+                    pImportInput.className = "w-full border-2 border-red-300 p-2 rounded-lg outline-none font-black text-red-600 bg-white focus:border-red-500 shadow-xs";
+                    if (pImportBadge) {
+                        pImportBadge.className = "text-[9px] px-1.5 py-0.5 rounded font-bold bg-emerald-100 text-emerald-700 border border-emerald-200";
+                        pImportBadge.innerHTML = '<i class="fas fa-check-circle mr-1"></i>Được quyền sửa';
+                    }
+                    if (pImportHint) pImportHint.textContent = 'Nhập giá vốn cho thiết bị mới.';
+                } else {
+                    pImportInput.value = '';
+                    pImportInput.placeholder = '•••••• (Chưa cấp quyền)';
+                    pImportInput.setAttribute('disabled', 'disabled');
+                    pImportInput.disabled = true;
+                    pImportInput.className = "w-full border border-slate-200 p-2 rounded-lg outline-none font-bold text-slate-400 bg-slate-100 cursor-not-allowed";
+                    if (pImportBadge) {
+                        pImportBadge.className = "text-[9px] px-1.5 py-0.5 rounded font-bold bg-slate-200 text-slate-600";
+                        pImportBadge.innerHTML = '<i class="fas fa-lock mr-1"></i>Khóa';
+                    }
+                    if (pImportHint) pImportHint.textContent = 'Bạn không có quyền nhập giá vốn cho thiết bị mới.';
+                }
             }
 
             window.modProducts.renderMultiCatChips();
@@ -2734,6 +2825,10 @@
             const matchedCatObj = (window.modCats.data || []).find(c => c.id === primaryCatId);
             const selectedCatName = matchedCatObj ? matchedCatObj.name : (primaryVal === 'OTHER' ? 'Khác' : (matchedCatObj?.name || 'Khác'));
 
+            const canEditCost = typeof window.canEditCostPrice === 'function' ? window.canEditCostPrice() : false;
+            const pImportInput = document.getElementById('p-import');
+            const importPriceVal = pImportInput ? pImportInput.value.trim() : '';
+
             const payload = {
                 sku: document.getElementById('p-sku').value.trim().toUpperCase(),
                 product_name: document.getElementById('p-name').value.trim(),
@@ -2754,7 +2849,6 @@
                 stock_qty: totalStockQty,
                 stocks: stocksObject,
                 virtual_stock: parseInt(document.getElementById('p-virtual-stock').value) || 0,
-                import_price: document.getElementById('p-import').value || 0,
                 retail_price: document.getElementById('p-retail').value || 0,
                 price_2: document.getElementById('p-price2').value || 0,
                 price_3: document.getElementById('p-price3').value || 0,
@@ -2762,6 +2856,11 @@
                 price_5: document.getElementById('p-price5').value || 0,
                 price_6: document.getElementById('p-price6').value || 0
             };
+
+            // CHỈ gửi import_price khi nhân viên có quyền chỉnh sửa giá vốn
+            if (canEditCost && importPriceVal !== '') {
+                payload.import_price = parseFloat(importPriceVal) || 0;
+            }
 
             if (!payload.sku || !payload.product_name) return alert("SKU và Tên Thiết Bị không được để trống!");
 
@@ -3300,31 +3399,37 @@
                 const list = window.modProducts.list || [];
                 if (list.length === 0) return alert('Chưa có sản phẩm nào trong hệ thống để xuất!');
 
-                const exportRows = list.map(p => ({
-                    "Mã SKU": p.sku || '',
-                    "Tên Thiết Bị": p.product_name || '',
-                    "Danh Mục": p.category || 'Khác',
-                    "Mô Tả Kỹ Thuật": p.description || '',
-                    "Vị Trí Kệ": p.bin_location || '',
-                    "ĐVT": p.unit || 'Bộ',
-                    "Tồn Thực Tế": p.stock_qty || 0,
-                    "Kho NCC (Ảo)": p.virtual_stock || 0,
-                    "Giá Vốn": parseFloat(p.import_price) || 0,
-                    "Lẻ Mặc Định (1)": parseFloat(p.retail_price) || 0,
-                    "Chốt Sale (2)": parseFloat(p.price_2) || 0,
-                    "Giá Thợ (3)": parseFloat(p.price_3) || 0,
-                    "Sỉ Cấp 1 (4)": parseFloat(p.price_4) || 0,
-                    "Sỉ VIP (5)": parseFloat(p.price_5) || 0,
-                    "NPP/Cắt Lô (6)": parseFloat(p.price_6) || 0,
-                    "Mã Hàng Kế Toán": p.accounting_code || p.sku || '',
-                    "Tên Hàng Hóa Xuất Hóa Đơn Kế Toán": p.accounting_name || p.product_name || '',
-                    "Thuế Suất VAT": p.vat_rate !== undefined ? p.vat_rate : 8,
-                    "Link Ảnh": p.image_url || '',
-                    "Link CO/CQ": p.doc_cocq || '',
-                    "Link Datasheet": p.doc_datasheet || '',
-                    "Link Catalog": p.doc_catalog || '',
-                    "Link Manual": p.doc_manual || ''
-                }));
+                const canViewCost = typeof window.canViewCostPrice === 'function' ? window.canViewCostPrice() : true;
+                const exportRows = list.map(p => {
+                    const row = {
+                        "Mã SKU": p.sku || '',
+                        "Tên Thiết Bị": p.product_name || '',
+                        "Danh Mục": p.category || 'Khác',
+                        "Mô Tả Kỹ Thuật": p.description || '',
+                        "Vị Trí Kệ": p.bin_location || '',
+                        "ĐVT": p.unit || 'Bộ',
+                        "Tồn Thực Tế": p.stock_qty || 0,
+                        "Kho NCC (Ảo)": p.virtual_stock || 0
+                    };
+                    if (canViewCost) {
+                        row["Giá Vốn"] = parseFloat(p.import_price) || 0;
+                    }
+                    row["Lẻ Mặc Định (1)"] = parseFloat(p.retail_price) || 0;
+                    row["Chốt Sale (2)"] = parseFloat(p.price_2) || 0;
+                    row["Giá Thợ (3)"] = parseFloat(p.price_3) || 0;
+                    row["Sỉ Cấp 1 (4)"] = parseFloat(p.price_4) || 0;
+                    row["Sỉ VIP (5)"] = parseFloat(p.price_5) || 0;
+                    row["NPP/Cắt Lô (6)"] = parseFloat(p.price_6) || 0;
+                    row["Mã Hàng Kế Toán"] = p.accounting_code || p.sku || '';
+                    row["Tên Hàng Hóa Xuất Hóa Đơn Kế Toán"] = p.accounting_name || p.product_name || '';
+                    row["Thuế Suất VAT"] = p.vat_rate !== undefined ? p.vat_rate : 8;
+                    row["Link Ảnh"] = p.image_url || '';
+                    row["Link CO/CQ"] = p.doc_cocq || '';
+                    row["Link Datasheet"] = p.doc_datasheet || '';
+                    row["Link Catalog"] = p.doc_catalog || '';
+                    row["Link Manual"] = p.doc_manual || '';
+                    return row;
+                });
 
                 const ws = XLSX.utils.json_to_sheet(exportRows);
                 const wb = XLSX.utils.book_new();

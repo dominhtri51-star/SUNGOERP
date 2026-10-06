@@ -33,10 +33,64 @@ function invalidateProductCache() {
     cachedProductsTimestamp = 0;
 }
 
+// Các vai trò mặc định có toàn quyền xem và sửa giá vốn nhập hàng
+const FULL_COST_ROLES = [
+    'ADMIN', 'SUPER_ADMIN', 'GIAM_DOC', 'GIÁM ĐỐC', 'QUẢN TRỊ VIÊN',
+    'KE_TOAN', 'KE_TOAN_TRUONG',
+    'THU_MUA',
+    'SALE_ADMIN', 'TRUONG_PHONG_KD', 'SALE_LEAD',
+    'KHO', 'THU_KHO', 'NHAN_VIEN_KHO', 'WAREHOUSE'
+];
+
+async function checkUserCostPermission(req) {
+    if (!req.user) return { canViewCost: false, canEditCost: false };
+    const role = String(req.user.role || '').toUpperCase().trim();
+    if (FULL_COST_ROLES.includes(role)) {
+        return { canViewCost: true, canEditCost: true };
+    }
+
+    let customMods = req.user.custom_modules;
+    if (!customMods && req.user.id && pool && typeof pool.query === 'function') {
+        try {
+            const uRes = await pool.query("SELECT custom_modules FROM users WHERE id = $1", [req.user.id]);
+            if (uRes.rows.length > 0) {
+                const raw = uRes.rows[0].custom_modules;
+                customMods = Array.isArray(raw) ? raw : (typeof raw === 'string' ? JSON.parse(raw) : []);
+            }
+        } catch (e) {
+            customMods = [];
+        }
+    }
+    if (!Array.isArray(customMods)) customMods = [];
+
+    // Khóa cấm tường minh
+    if (customMods.includes('cost-price:NONE') || customMods.includes('admin-products:NONE')) {
+        return { canViewCost: false, canEditCost: false };
+    }
+
+    // Phân quyền sửa giá vốn
+    const hasEditPerm = customMods.some(m => 
+        ['admin-products:EDIT', 'admin-products', 'cost-price:EDIT', 'cost-price', 'product-cost:EDIT', 'product-cost', 'admin-products:COST', 'admin-products:COST_EDIT', 'sua-gia-von'].includes(m)
+    );
+    if (hasEditPerm) {
+        return { canViewCost: true, canEditCost: true };
+    }
+
+    // Phân quyền chỉ xem giá vốn
+    const hasViewPerm = customMods.some(m => 
+        ['cost-price:VIEW', 'product-cost:VIEW', 'admin-products:COST_VIEW', 'xem-gia-von'].includes(m)
+    );
+    if (hasViewPerm) {
+        return { canViewCost: true, canEditCost: false };
+    }
+
+    return { canViewCost: false, canEditCost: false };
+}
+
 router.get('/', async (req, res) => {
     try {
         const isPos = req.query.pos === '1' || req.query.compact === '1';
-        const canViewCost = req.user && ['ADMIN', 'SUPER_ADMIN', 'GIAM_DOC', 'KE_TOAN', 'THU_MUA'].includes(String(req.user.role || '').toUpperCase());
+        const { canViewCost } = await checkUserCostPermission(req);
 
         const now = Date.now();
         let allRows = cachedAllProducts;
@@ -98,6 +152,8 @@ router.post('/bulk', async (req, res) => {
         let insertedCount = 0;
         let updatedCount = 0;
 
+        const { canEditCost } = await checkUserCostPermission(req);
+
         for (const item of items) {
             const sku = String(item.sku || '').trim().toUpperCase();
             const productName = String(item.product_name || '').trim();
@@ -113,7 +169,7 @@ router.post('/bulk', async (req, res) => {
             const docDatasheet = item.doc_datasheet || '';
             const docCatalog = item.doc_catalog || '';
             const docManual = item.doc_manual || '';
-            const importPrice = parseFloat(item.import_price) || 0;
+            const importPrice = canEditCost ? (parseFloat(item.import_price) || 0) : 0;
             const retailPrice = parseFloat(item.retail_price) || 0;
             const price2 = parseFloat(item.price_2) || 0;
             const price3 = parseFloat(item.price_3) || 0;
@@ -218,6 +274,9 @@ router.post('/', async (req, res) => {
             primaryCatId = category_ids[0];
         }
 
+        const { canEditCost } = await checkUserCostPermission(req);
+        const finalImportPrice = canEditCost && import_price !== undefined ? (parseFloat(import_price) || 0) : 0;
+
         const result = await pool.query(
             `INSERT INTO products (
                 sku, product_name, category, category_id, category_ids, description, bin_location, 
@@ -240,7 +299,7 @@ router.post('/', async (req, res) => {
                 doc_datasheet = CASE WHEN EXCLUDED.doc_datasheet <> '' THEN EXCLUDED.doc_datasheet ELSE products.doc_datasheet END,
                 doc_catalog = CASE WHEN EXCLUDED.doc_catalog <> '' THEN EXCLUDED.doc_catalog ELSE products.doc_catalog END,
                 doc_manual = CASE WHEN EXCLUDED.doc_manual <> '' THEN EXCLUDED.doc_manual ELSE products.doc_manual END,
-                import_price = EXCLUDED.import_price,
+                import_price = (CASE WHEN ${canEditCost ? 'TRUE' : 'FALSE'} THEN EXCLUDED.import_price ELSE products.import_price END),
                 retail_price = EXCLUDED.retail_price,
                 price_2 = EXCLUDED.price_2,
                 price_3 = EXCLUDED.price_3,
@@ -268,7 +327,7 @@ router.post('/', async (req, res) => {
                 doc_datasheet || '', 
                 doc_catalog || '', 
                 doc_manual || '', 
-                parseFloat(import_price) || 0, 
+                finalImportPrice, 
                 parseFloat(retail_price) || 0, 
                 parseFloat(price_2) || 0, 
                 parseFloat(price_3) || 0, 
@@ -324,11 +383,18 @@ router.put('/:id', async (req, res) => {
             });
         }
 
+        const { canEditCost } = await checkUserCostPermission(req);
+        let finalImportPrice = null;
+        if (canEditCost && import_price !== undefined && import_price !== null && String(import_price).trim() !== '') {
+            finalImportPrice = parseFloat(import_price) || 0;
+        }
+
         await pool.query(
             `UPDATE products SET 
                 sku=$1, product_name=$2, category=$3, category_id=$4, category_ids=$5, description=$6, bin_location=$7, stocks=$8, 
                 image_url=$9, doc_cocq=$10, doc_datasheet=$11, doc_catalog=$12, doc_manual=$13, 
-                import_price=$14, retail_price=$15, price_2=$16, price_3=$17, price_4=$18, price_5=$19, price_6=$20, 
+                import_price = (CASE WHEN $14::numeric IS NOT NULL THEN $14::numeric ELSE products.import_price END), 
+                retail_price=$15, price_2=$16, price_3=$17, price_4=$18, price_5=$19, price_6=$20, 
                 stock_qty=$21, virtual_stock=$22, unit=$23, accounting_code=$24, accounting_name=$25, vat_rate=$26 
              WHERE id=$27`, 
             [
@@ -345,7 +411,7 @@ router.put('/:id', async (req, res) => {
                 doc_datasheet || '', 
                 doc_catalog || '', 
                 doc_manual || '', 
-                parseFloat(import_price) || 0, 
+                finalImportPrice !== null ? finalImportPrice : null, 
                 parseFloat(retail_price) || 0, 
                 parseFloat(price_2) || 0, 
                 parseFloat(price_3) || 0, 
@@ -362,11 +428,13 @@ router.put('/:id', async (req, res) => {
             ]
         );
 
-        // Tự động cập nhật lại lợi nhuận của toàn bộ đơn hàng có chứa sản phẩm này
-        try {
-            await recalculateOrdersByProduct(req.params.id);
-        } catch (recalcErr) {
-            console.warn('Cảnh báo tự động tính lại lợi nhuận đơn hàng:', recalcErr.message);
+        // Tự động cập nhật lại lợi nhuận của toàn bộ đơn hàng có chứa sản phẩm này (chỉ khi có sửa giá vốn)
+        if (finalImportPrice !== null) {
+            try {
+                await recalculateOrdersByProduct(req.params.id);
+            } catch (recalcErr) {
+                console.warn('Cảnh báo tự động tính lại lợi nhuận đơn hàng:', recalcErr.message);
+            }
         }
 
         invalidateProductCache();

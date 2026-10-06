@@ -109,13 +109,22 @@ function requireRole(allowedRoles = []) {
  * Tạo token JWT khi đăng nhập thành công
  */
 function generateToken(userPayload) {
+    let customMods = [];
+    if (userPayload.custom_modules) {
+        if (Array.isArray(userPayload.custom_modules)) {
+            customMods = userPayload.custom_modules;
+        } else if (typeof userPayload.custom_modules === 'string') {
+            try { customMods = JSON.parse(userPayload.custom_modules); } catch(e) { customMods = []; }
+        }
+    }
     return jwt.sign(
         {
             id: userPayload.id,
             emp_id: userPayload.emp_id,
             username: userPayload.username,
             full_name: userPayload.full_name,
-            role: userPayload.role
+            role: userPayload.role,
+            custom_modules: customMods
         },
         JWT_SECRET,
         { expiresIn: "7d" } // Có hiệu lực trong 7 ngày

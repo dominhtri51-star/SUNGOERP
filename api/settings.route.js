@@ -22,6 +22,7 @@ const DEFAULT_ROLE_PERMISSIONS = {
     'GIAM_DOC': { '*': 'EDIT' },
     'SALE_ADMIN': {
         'admin-products': 'EDIT',
+        'cost-price': 'EDIT',
         'sale-crm': 'EDIT',
         'sale-orders': 'EDIT',
         'order-history': 'EDIT',
@@ -41,6 +42,7 @@ const DEFAULT_ROLE_PERMISSIONS = {
     },
     'SALE': {
         'admin-products': 'VIEW', // Nhân viên kinh doanh: Chỉ Xem sản phẩm (không sửa/xóa được)
+        'cost-price': 'NONE',     // Mặc định không xem giá vốn, trừ khi được Admin phân quyền riêng
         'sale-crm': 'EDIT',
         'sale-orders': 'EDIT',
         'order-history': 'EDIT',
@@ -56,6 +58,7 @@ const DEFAULT_ROLE_PERMISSIONS = {
     },
     'THU_MUA': {
         'admin-products': 'EDIT',
+        'cost-price': 'EDIT',
         'suppliers': 'EDIT',
         'import-orders': 'EDIT',
         'purchases': 'EDIT',
@@ -64,6 +67,7 @@ const DEFAULT_ROLE_PERMISSIONS = {
     },
     'NHAN_VIEN_KHO': {
         'admin-products': 'VIEW',
+        'cost-price': 'VIEW',
         'inventory-dash': 'EDIT',
         'warehouse-in': 'EDIT',
         'warehouse-out': 'EDIT',
@@ -71,6 +75,7 @@ const DEFAULT_ROLE_PERMISSIONS = {
     },
     'KE_TOAN': {
         'admin-products': 'VIEW',
+        'cost-price': 'EDIT',
         'accounting-vault': 'EDIT',
         'accounting-cashbook': 'EDIT',
         'accounting-cash': 'EDIT',

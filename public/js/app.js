@@ -181,6 +181,7 @@ const ALL_SYSTEM_GROUPS = [
             { id: 'admin-dash', icon: 'fa-chart-pie', title: 'Báo Cáo Doanh Thu', desc: 'KPI doanh thu, tăng trưởng & thống kê' }, 
             { id: 'business-health', icon: 'fa-heartbeat', title: 'Sức Khoẻ Doanh Nghiệp', desc: 'Báo cáo CFO, dòng tiền & tài chính' }, 
             { id: 'admin-products', icon: 'fa-solar-panel', title: 'Danh Mục Sản Phẩm', desc: 'Bảng giá, tấm pin & inverter' }, 
+            { id: 'cost-price', icon: 'fa-lock-open text-red-500', title: 'Giá Vốn Sản Phẩm', desc: 'Quyền xem và chỉnh sửa giá vốn nhập hàng thiết bị (#admin-products)', noMenu: true }, 
             { id: 'admin-approve', icon: 'fa-check-double', title: 'Duyệt Báo Giá', desc: 'Phê duyệt giá bán & chiết khấu sale' }, 
             { id: 'settings', icon: 'fa-cogs', title: 'Cài Đặt Hệ Thống', desc: 'Cấu hình công ty, kho & phân quyền' }, 
             { id: 'admin-users', icon: 'fa-user-shield', title: 'Quản Lý Tài Khoản (RBAC)', desc: 'Tài khoản nhân viên, mật khẩu & quyền' } 
@@ -287,6 +288,7 @@ const DEFAULT_ROLE_PERMISSIONS = {
     'GIAM_DOC': { '*': 'EDIT' },
     'SALE_ADMIN': {
         'admin-products': 'EDIT',
+        'cost-price': 'EDIT',
         'sale-crm': 'EDIT',
         'portal-accounts': 'EDIT',
         'portal-settings': 'EDIT',
@@ -309,6 +311,7 @@ const DEFAULT_ROLE_PERMISSIONS = {
     },
     'SALE': {
         'admin-products': 'VIEW', // Nhân viên kinh doanh: Chỉ Xem sản phẩm (không sửa/xóa được)
+        'cost-price': 'NONE',     // Mặc định không xem giá vốn, trừ khi được Admin phân quyền riêng
         'sale-crm': 'EDIT',
         'sale-orders': 'EDIT',
         'order-history': 'EDIT',
@@ -326,6 +329,7 @@ const DEFAULT_ROLE_PERMISSIONS = {
     },
     'SALES': {
         'admin-products': 'VIEW',
+        'cost-price': 'NONE',
         'sale-crm': 'EDIT',
         'sale-orders': 'EDIT',
         'order-history': 'EDIT',
@@ -343,6 +347,7 @@ const DEFAULT_ROLE_PERMISSIONS = {
     },
     'THU_MUA': {
         'admin-products': 'EDIT',
+        'cost-price': 'EDIT',
         'suppliers': 'EDIT',
         'import-orders': 'EDIT',
         'purchases': 'EDIT',
@@ -351,6 +356,7 @@ const DEFAULT_ROLE_PERMISSIONS = {
     },
     'NHAN_VIEN_KHO': {
         'admin-products': 'VIEW',
+        'cost-price': 'VIEW',
         'inventory-dash': 'EDIT',
         'warehouse-in': 'EDIT',
         'warehouse-out': 'EDIT',
@@ -358,6 +364,7 @@ const DEFAULT_ROLE_PERMISSIONS = {
     },
     'WAREHOUSE': {
         'admin-products': 'VIEW',
+        'cost-price': 'VIEW',
         'inventory-dash': 'EDIT',
         'warehouse-in': 'EDIT',
         'warehouse-out': 'EDIT',
@@ -365,6 +372,7 @@ const DEFAULT_ROLE_PERMISSIONS = {
     },
     'KE_TOAN_TRUONG': {
         'admin-products': 'VIEW',
+        'cost-price': 'EDIT',
         'accounting-vault': 'EDIT',
         'accounting-cashbook': 'EDIT',
         'debt-book': 'EDIT',
@@ -759,14 +767,19 @@ window.isModuleAllowed = isModuleAllowed;
 
 function getMenuForRole(role, customModules = [], dynamicRolePerms = null) { 
     const isAdmin = role === 'SUPER_ADMIN' || role === 'ADMIN' || role === 'GIAM_DOC';
-    if (isAdmin) return ALL_SYSTEM_GROUPS; 
+    if (isAdmin) {
+        return ALL_SYSTEM_GROUPS.map(group => ({
+            ...group,
+            items: group.items.filter(item => !item.noMenu)
+        })).filter(g => g.items.length > 0);
+    }
     
     const dummyUser = { role: role, custom_modules: customModules };
 
     // Lọc các nhóm menu theo danh sách được phép
     const visibleGroups = [];
     ALL_SYSTEM_GROUPS.forEach(group => {
-        const allowedItems = group.items.filter(item => isModuleAllowed(item.id, dummyUser));
+        const allowedItems = group.items.filter(item => !item.noMenu && isModuleAllowed(item.id, dummyUser));
         if (allowedItems.length > 0) {
             visibleGroups.push({
                 group: group.group,
@@ -779,6 +792,64 @@ function getMenuForRole(role, customModules = [], dynamicRolePerms = null) {
     return visibleGroups;
 }
 window.getMenuForRole = getMenuForRole;
+
+// --- PHÂN QUYỀN XEM & SỬA GIÁ VỐN THIẾT BỊ (#admin-products) ---
+window.canViewCostPrice = function(user = null) {
+    if (!user) {
+        try {
+            const uStr = localStorage.getItem('sungo_user');
+            user = uStr ? JSON.parse(uStr) : null;
+        } catch(e) {}
+    }
+    if (!user) return false;
+    const role = String(user.role || '').toUpperCase().trim();
+    const FULL_ROLES = [
+        'ADMIN', 'SUPER_ADMIN', 'GIAM_DOC', 'GIÁM ĐỐC', 'QUẢN TRỊ VIÊN',
+        'KE_TOAN', 'KE_TOAN_TRUONG',
+        'THU_MUA',
+        'SALE_ADMIN', 'TRUONG_PHONG_KD', 'SALE_LEAD',
+        'KHO', 'THU_KHO', 'NHAN_VIEN_KHO', 'WAREHOUSE'
+    ];
+    if (FULL_ROLES.includes(role)) return true;
+
+    const customMods = user.custom_modules || user.custom_permissions || [];
+    if (customMods.includes('cost-price:NONE') || customMods.includes('admin-products:NONE')) return false;
+    if (typeof window.canEditModule === 'function' && window.canEditModule('admin-products', user)) return true;
+    if (typeof window.canEditModule === 'function' && window.canEditModule('cost-price', user)) return true;
+    if (typeof window.canViewModule === 'function' && window.canViewModule('cost-price', user)) return true;
+
+    return customMods.some(m => 
+        ['admin-products:EDIT', 'admin-products', 'cost-price:EDIT', 'cost-price', 'cost-price:VIEW', 'product-cost', 'product-cost:EDIT', 'product-cost:VIEW', 'xem-gia-von', 'sua-gia-von'].includes(m)
+    );
+};
+
+window.canEditCostPrice = function(user = null) {
+    if (!user) {
+        try {
+            const uStr = localStorage.getItem('sungo_user');
+            user = uStr ? JSON.parse(uStr) : null;
+        } catch(e) {}
+    }
+    if (!user) return false;
+    const role = String(user.role || '').toUpperCase().trim();
+    const FULL_ROLES = [
+        'ADMIN', 'SUPER_ADMIN', 'GIAM_DOC', 'GIÁM ĐỐC', 'QUẢN TRỊ VIÊN',
+        'KE_TOAN', 'KE_TOAN_TRUONG',
+        'THU_MUA',
+        'SALE_ADMIN', 'TRUONG_PHONG_KD', 'SALE_LEAD',
+        'KHO', 'THU_KHO', 'NHAN_VIEN_KHO', 'WAREHOUSE'
+    ];
+    if (FULL_ROLES.includes(role)) return true;
+
+    const customMods = user.custom_modules || user.custom_permissions || [];
+    if (customMods.includes('cost-price:NONE') || customMods.includes('admin-products:NONE') || customMods.includes('cost-price:VIEW')) return false;
+    if (typeof window.canEditModule === 'function' && window.canEditModule('admin-products', user)) return true;
+    if (typeof window.canEditModule === 'function' && window.canEditModule('cost-price', user)) return true;
+
+    return customMods.some(m => 
+        ['admin-products:EDIT', 'admin-products', 'cost-price:EDIT', 'cost-price', 'product-cost:EDIT', 'product-cost', 'sua-gia-von'].includes(m)
+    );
+};
 
 function logout() { 
     localStorage.removeItem('sungo_user'); 
