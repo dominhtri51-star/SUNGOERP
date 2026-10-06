@@ -147,9 +147,12 @@ router.post('/', async (req, res) => {
             status = isBelowFloor ? 'PENDING_APPROVAL' : 'QUOTING';
         }
 
+        const signToken = payload.quote_sign_token || `QST-BOQ-${quotation_code}-${Math.random().toString(36).substring(2, 8).toUpperCase()}`;
+
         const newQuotation = {
             quotation_id: newId,
             quotation_code: quotation_code,
+            quote_sign_token: signToken,
             ...payload,
             total_amount: totalAmount,
             total_cost: Math.round(totalCost),
@@ -168,15 +171,16 @@ router.post('/', async (req, res) => {
                         phone, sale_name, created_by, emp_id, system_type, monthly_bill,
                         system_kwp, total_amount, total_cost, profit_margin, is_below_floor,
                         payback_years, npv_amount, roe_percent, status, items, labor_items,
-                        created_at, updated_at
-                    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, NOW(), NOW())
+                        quote_sign_token, created_at, updated_at
+                    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, NOW(), NOW())
                     ON CONFLICT (quotation_code) DO NOTHING
                 `, [
                     newQuotation.quotation_code, newQuotation.store_id || 1, newQuotation.brand_name, newQuotation.project_name, newQuotation.customer_name,
                     newQuotation.phone, newQuotation.sale_name, newQuotation.created_by, newQuotation.emp_id, newQuotation.system_type, newQuotation.monthly_bill || 0,
                     newQuotation.system_kwp || 0, newQuotation.total_amount || 0, newQuotation.total_cost || 0, newQuotation.profit_margin || 0, newQuotation.is_below_floor || false,
                     newQuotation.payback_years || 0, newQuotation.npv_amount || 0, newQuotation.roe_percent || 0, newQuotation.status || 'QUOTING',
-                    JSON.stringify(newQuotation.items || []), JSON.stringify(newQuotation.labor_items || [])
+                    JSON.stringify(newQuotation.items || []), JSON.stringify(newQuotation.labor_items || []),
+                    signToken
                 ]);
             } catch (dbErr) {
                 console.error("Lỗi insert DB quotations:", dbErr.message);

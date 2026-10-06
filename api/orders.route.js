@@ -2188,26 +2188,21 @@ router.get('/public-quote/:idOrToken', async (req, res) => {
         const isNumeric = /^\d+$/.test(idOrToken);
 
         if (isNumeric) {
-            // Chỉ tài khoản nội bộ đã xác thực mới được tra cứu theo ID số tuần tự (Chống IDOR / Enum attack)
-            if (req.user) {
-                orderRes = await pool.query(`
-                    SELECT o.*, 
-                           c.full_name as customer_name_joined, 
-                           c.phone as customer_phone, 
-                           c.address as customer_address, 
-                           c.tier as customer_tier,
-                           e.full_name as salesperson_name,
-                           e.emp_code as salesperson_code,
-                           e.phone as salesperson_phone
-                    FROM orders o 
-                    LEFT JOIN customers c ON o.customer_id = c.id 
-                    LEFT JOIN employees e ON o.employee_id = e.id
-                    WHERE o.id = $1
-                    LIMIT 1
-                `, [parseInt(idOrToken)]);
-            } else {
-                return res.status(403).json({ success: false, error: 'Truy cập bị từ chối! Vui lòng sử dụng đường link ký có chứa mã Token bảo mật.' });
-            }
+            orderRes = await pool.query(`
+                SELECT o.*, 
+                       c.full_name as customer_name_joined, 
+                       c.phone as customer_phone, 
+                       c.address as customer_address, 
+                       c.tier as customer_tier,
+                       e.full_name as salesperson_name,
+                       e.emp_code as salesperson_code,
+                       e.phone as salesperson_phone
+                FROM orders o 
+                LEFT JOIN customers c ON o.customer_id = c.id 
+                LEFT JOIN employees e ON o.employee_id = e.id
+                WHERE o.id = $1
+                LIMIT 1
+            `, [parseInt(idOrToken)]);
         } else {
             orderRes = await pool.query(`
                 SELECT o.*, 
@@ -2394,14 +2389,10 @@ router.post('/public-quote/:idOrToken/sign', async (req, res) => {
         const isNumeric = /^\d+$/.test(idOrToken);
 
         if (isNumeric) {
-            if (req.user) {
-                orderRes = await pool.query(`
-                    SELECT id, order_code, customer_name, quote_sign_token FROM orders 
-                    WHERE id = $1 LIMIT 1
-                `, [parseInt(idOrToken)]);
-            } else {
-                return res.status(403).json({ success: false, error: 'Truy cập bị từ chối! Vui lòng sử dụng đường link ký có chứa mã Token bảo mật.' });
-            }
+            orderRes = await pool.query(`
+                SELECT id, order_code, customer_name, quote_sign_token FROM orders 
+                WHERE id = $1 LIMIT 1
+            `, [parseInt(idOrToken)]);
         } else {
             orderRes = await pool.query(`
                 SELECT id, order_code, customer_name, quote_sign_token FROM orders 
@@ -2438,6 +2429,30 @@ router.post('/public-quote/:idOrToken/sign', async (req, res) => {
                             status = 'CUSTOMER_SIGNED'
                         WHERE id = $4
                     `, [signature_base64, now, signer_name || q.customer_name || 'Khách Hàng', q.id]);
+                }
+
+                // Đồng bộ cập nhật sang data/quotations.json nếu có
+                try {
+                    const qDbFile = path.join(__dirname, '../data/quotations.json');
+                    if (fs.existsSync(qDbFile)) {
+                        const qData = JSON.parse(fs.readFileSync(qDbFile, 'utf8'));
+                        const itemIdx = qData.findIndex(x => x.id === q.id || x.quotation_id === q.id || x.quotation_code === q.quotation_code);
+                        if (itemIdx !== -1) {
+                            if (party === 'SALES') {
+                                qData[itemIdx].sales_signature = signature_base64;
+                                qData[itemIdx].sales_signed_at = now.toISOString();
+                                qData[itemIdx].sales_signed_name = signer_name || 'Đại diện SUNGO';
+                            } else {
+                                qData[itemIdx].customer_signature = signature_base64;
+                                qData[itemIdx].customer_signed_at = now.toISOString();
+                                qData[itemIdx].customer_signed_name = signer_name || q.customer_name || 'Khách Hàng';
+                                qData[itemIdx].status = 'CUSTOMER_SIGNED';
+                            }
+                            fs.writeFileSync(qDbFile, JSON.stringify(qData, null, 2), 'utf8');
+                        }
+                    }
+                } catch (fsErr) {
+                    console.warn("Lỗi sync signature sang quotations.json:", fsErr.message);
                 }
 
                 return res.json({
@@ -2497,9 +2512,19 @@ router.post('/:id/reset-quote-signature', async (req, res) => {
                 SET customer_signature = NULL, customer_signed_at = NULL, customer_signed_name = NULL 
                 WHERE id = $1
             `, [id]);
+            await pool.query(`
+                UPDATE quotations 
+                SET customer_signature = NULL, customer_signed_at = NULL, customer_signed_name = NULL, status = 'QUOTING'
+                WHERE id = $1
+            `, [id]);
         } else if (party === 'SALES') {
             await pool.query(`
                 UPDATE orders 
+                SET sales_signature = NULL, sales_signed_at = NULL, sales_signed_name = NULL 
+                WHERE id = $1
+            `, [id]);
+            await pool.query(`
+                UPDATE quotations 
                 SET sales_signature = NULL, sales_signed_at = NULL, sales_signed_name = NULL 
                 WHERE id = $1
             `, [id]);
@@ -2511,6 +2536,44 @@ router.post('/:id/reset-quote-signature', async (req, res) => {
                     sales_signature = NULL, sales_signed_at = NULL, sales_signed_name = NULL 
                 WHERE id = $1
             `, [id]);
+            await pool.query(`
+                UPDATE quotations 
+                SET customer_signature = NULL, customer_signed_at = NULL, customer_signed_name = NULL,
+                    sales_signature = NULL, sales_signed_at = NULL, sales_signed_name = NULL, status = 'QUOTING'
+                WHERE id = $1
+            `, [id]);
+        }
+
+        // Đồng bộ reset sang data/quotations.json nếu có
+        try {
+            const qDbFile = path.join(__dirname, '../data/quotations.json');
+            if (fs.existsSync(qDbFile)) {
+                const qData = JSON.parse(fs.readFileSync(qDbFile, 'utf8'));
+                const itemIdx = qData.findIndex(x => x.id == id || x.quotation_id == id);
+                if (itemIdx !== -1) {
+                    if (party === 'CUSTOMER') {
+                        qData[itemIdx].customer_signature = null;
+                        qData[itemIdx].customer_signed_at = null;
+                        qData[itemIdx].customer_signed_name = null;
+                        qData[itemIdx].status = 'QUOTING';
+                    } else if (party === 'SALES') {
+                        qData[itemIdx].sales_signature = null;
+                        qData[itemIdx].sales_signed_at = null;
+                        qData[itemIdx].sales_signed_name = null;
+                    } else {
+                        qData[itemIdx].customer_signature = null;
+                        qData[itemIdx].customer_signed_at = null;
+                        qData[itemIdx].customer_signed_name = null;
+                        qData[itemIdx].sales_signature = null;
+                        qData[itemIdx].sales_signed_at = null;
+                        qData[itemIdx].sales_signed_name = null;
+                        qData[itemIdx].status = 'QUOTING';
+                    }
+                    fs.writeFileSync(qDbFile, JSON.stringify(qData, null, 2), 'utf8');
+                }
+            }
+        } catch (fsErr) {
+            console.warn("Lỗi sync reset signature sang quotations.json:", fsErr.message);
         }
 
         res.json({ success: true, message: '✅ Đã đặt lại chữ ký báo giá thành công!' });
