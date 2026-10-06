@@ -47,32 +47,16 @@
         .translate-x-0 {
             transform: translateX(0) !important;
         }
-        /* Ẩn các nút nổi AI và Chuông thông báo khi ở module Workplace hoặc khi mở các modal để không bao giờ bị che khuất nút thao tác */
-        body[data-module="workplace"] #sungo-ai-fab,
-        body[data-module="workplace"] #btn-notif-mobile,
-        body.device-modal-open #sungo-ai-fab,
-        body.device-modal-open #btn-notif-mobile,
+        /* LOẠI BỎ TOÀN BỘ CÁC NÚT NỔI (AI FAB, CHUÔNG THÔNG BÁO) Ở TẤT CẢ CÁC HẠNG MỤC/MODULE ĐỂ KHÔNG CHE KHUẤT GIAO DIỆN MOBILE */
+        #sungo-ai-fab,
+        #btn-notif-mobile {
+            display: none !important;
+            pointer-events: none !important;
+        }
+
         body.device-modal-open #mobile-bottom-nav,
-        body:has(#modal-device-manager:not(.hidden)) #sungo-ai-fab,
-        body:has(#modal-device-manager:not(.hidden)) #btn-notif-mobile,
         body:has(#modal-device-manager:not(.hidden)) #mobile-bottom-nav,
-        body:has(#modal-labor-manager:not(.hidden)) #sungo-ai-fab,
-        body:has(#modal-labor-manager:not(.hidden)) #btn-notif-mobile,
-        body:has(#modal-labor-manager:not(.hidden)) #mobile-bottom-nav,
-        body:has(#purchase-form-modal.flex) #sungo-ai-fab,
-        body:has(#purchase-form-modal.flex) #btn-notif-mobile,
-        body:has(#modal-confirm-delete-po.flex) #sungo-ai-fab,
-        body:has(#modal-confirm-delete-po.flex) #btn-notif-mobile,
-        body:has(#contract-modal.flex) #sungo-ai-fab,
-        body:has(#contract-modal.flex) #btn-notif-mobile,
-        body:has(#quick-edit-items-modal.flex) #sungo-ai-fab,
-        body:has(#quick-edit-items-modal.flex) #btn-notif-mobile,
-        body:has(#contract-view-modal.flex) #sungo-ai-fab,
-        body:has(#contract-view-modal.flex) #btn-notif-mobile,
-        body:has(#quick-order-modal.flex) #sungo-ai-fab,
-        body:has(#quick-order-modal.flex) #btn-notif-mobile,
-        body:has(#cert-settings-modal.flex) #sungo-ai-fab,
-        body:has(#cert-settings-modal.flex) #btn-notif-mobile {
+        body:has(#modal-labor-manager:not(.hidden)) #mobile-bottom-nav {
             display: none !important;
         }
 
@@ -266,9 +250,9 @@
 
     </div>
 
-    <!-- NÚT CHUÔNG THÔNG BÁO NỔI TRÊN MOBILE (GÓC DƯỚI BÊN PHẢI, TRÊN NÚT AI FAB) -->
-    <button id="btn-notif-mobile" onclick="window.modNotifications && window.modNotifications.togglePanel()" class="fixed right-4 z-35 md:hidden w-12 h-12 rounded-2xl bg-slate-900/95 backdrop-blur-md text-amber-400 border border-slate-700/80 flex items-center justify-center shadow-2xl active:scale-95 transition cursor-pointer hover:border-amber-500/50 group" style="bottom: 9rem;" title="Thông báo hệ thống">
-        <i class="fas fa-bell text-sm group-hover:rotate-12 transition-transform"></i>
+    <!-- NÚT CHUÔNG THÔNG BÁO NỔI TRÊN MOBILE (ĐÃ LOẠI BỎ Ở CÁC HẠNG MỤC ĐỂ TRÁNH CHE KHUẤT - ĐÃ CÓ TRÊN LAUNCHER & HEADER) -->
+    <button id="btn-notif-mobile" onclick="window.modNotifications && window.modNotifications.togglePanel()" class="hidden" style="display: none !important;" title="Thông báo hệ thống">
+        <i class="fas fa-bell text-sm"></i>
         <span id="notif-badge-mobile" class="hidden absolute -top-1 -right-1 bg-red-500 text-white text-[9px] font-black w-4 h-4 rounded-full flex items-center justify-center animate-pulse shadow-xs border-2 border-slate-900">0</span>
     </button>
 

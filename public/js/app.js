@@ -1406,15 +1406,16 @@ async function loadModule(moduleId, title) {
     window.__currentModuleId = moduleId;
     document.body.setAttribute('data-module', moduleId);
 
-    // Tự động ẩn các nút nổi (AI Assistant, Chuông thông báo) khi ở Workplace để không che khuất nút gửi tin nhắn
+    // Loại bỏ toàn bộ nút nổi (AI Assistant, Chuông thông báo) ở tất cả các hạng mục để không che khuất thành phần khác (đã có ở Launcher & Header)
     const aiFabEl = document.getElementById('sungo-ai-fab');
     const notifFabEl = document.getElementById('btn-notif-mobile');
-    if (moduleId === 'workplace') {
-        if (aiFabEl) aiFabEl.classList.add('hidden');
-        if (notifFabEl) notifFabEl.classList.add('hidden');
-    } else {
-        if (aiFabEl) aiFabEl.classList.remove('hidden');
-        if (notifFabEl) notifFabEl.classList.remove('hidden');
+    if (aiFabEl) {
+        aiFabEl.classList.add('hidden');
+        aiFabEl.style.display = 'none';
+    }
+    if (notifFabEl) {
+        notifFabEl.classList.add('hidden');
+        notifFabEl.style.display = 'none';
     }
 
     if (!window.location.hash || !window.location.hash.replace('#', '').startsWith(moduleId)) {
