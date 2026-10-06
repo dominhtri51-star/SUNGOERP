@@ -358,6 +358,79 @@ router.post('/cash', async (req, res) => {
     }
 });
 
+// Cập nhật phiếu giao dịch Sổ Quỹ (cash_transactions)
+router.put('/cash/:id', async (req, res) => {
+    try {
+        const { id } = req.params;
+        const { 
+            type, target_name, amount, payment_method, 
+            category, tax_status, source_fund, attachment_url, 
+            notes, cost_type, transaction_date 
+        } = req.body;
+
+        const amt = parseFloat(amount) || 0;
+        if (!target_name || amt <= 0) {
+            return res.status(400).json({ success: false, error: 'Tên đối tượng và số tiền không hợp lệ' });
+        }
+
+        const txRes = await pool.query("SELECT * FROM cash_transactions WHERE id = $1", [id]);
+        if (txRes.rows.length === 0) {
+            return res.status(404).json({ success: false, error: 'Phiếu giao dịch không tồn tại hoặc đã bị xóa' });
+        }
+        const oldTx = txRes.rows[0];
+
+        const txType = type || oldTx.type;
+        const method = payment_method || (source_fund === 'TIEN_MAT_QUY' ? 'Tiền Mặt' : 'Chuyển Khoản');
+        const cat = category || oldTx.category || (txType === 'THU' ? 'Thu tiền hàng' : 'Vận hành chung');
+        const taxStat = tax_status || oldTx.tax_status || (txType === 'THU' ? 'KHONG_AP_DUNG' : 'KHONG_HOA_DON');
+        const fund = source_fund || oldTx.source_fund || 'TK_CONG_TY';
+        const costTypeVal = resolveCostType(cost_type || oldTx.cost_type, cat, txType);
+
+        let createdAt = oldTx.created_at;
+        if (transaction_date) {
+            const parsed = new Date(transaction_date);
+            if (!isNaN(parsed.getTime())) createdAt = parsed;
+        }
+
+        const updateRes = await pool.query(
+            `UPDATE cash_transactions 
+             SET type = $1, target_name = $2, amount = $3, payment_method = $4, category = $5,
+                 tax_status = $6, source_fund = $7, attachment_url = $8, notes = $9,
+                 cost_type = $10, created_at = $11
+             WHERE id = $12 RETURNING *`,
+            [txType, target_name, amt, method, cat, taxStat, fund, attachment_url || '', notes || '', costTypeVal, createdAt, id]
+        );
+
+        // Nếu phiếu thu/chi liên quan tới customer_id, đồng bộ lại công nợ khách hàng
+        if (oldTx.customer_id) {
+            try {
+                await syncCustomerBalance(oldTx.customer_id);
+            } catch(custErr) {
+                console.warn('Lỗi sync customer balance:', custErr.message);
+            }
+        }
+
+        // Nếu có bản ghi trong expenses liên kết mã phiếu (ví dụ chi có HĐ/Bảng kê), đồng bộ
+        try {
+            await pool.query(`
+                UPDATE expenses 
+                SET expense_date = $1, category = $2, description = $3, vendor_name = $4,
+                    has_invoice = $5, total_amount = $6, amount_before_tax = $7,
+                    tax_status = $8, source_fund = $9
+                WHERE description LIKE $10
+            `, [createdAt, cat, notes || `${oldTx.code} - ${target_name}`, target_name, taxStat === 'CO_HOA_DON', amt, amt, taxStat, fund, `%${oldTx.code}%`]);
+        } catch(e) {}
+
+        res.json({
+            success: true,
+            message: `Đã cập nhật ${txType === 'THU' ? 'Phiếu Thu' : 'Phiếu Chi'} [${oldTx.code}] thành công!`,
+            transaction: updateRes.rows[0]
+        });
+    } catch(e) {
+        res.status(500).json({ success: false, error: e.message });
+    }
+});
+
 // Xóa một phiếu giao dịch khỏi Sổ Quỹ (cash_transactions)
 router.delete('/cash/:id', async (req, res) => {
     try {
@@ -374,19 +447,14 @@ router.delete('/cash/:id', async (req, res) => {
         // 2. Nếu phiếu thu/chi liên quan tới customer_id, đồng bộ lại công nợ
         if (tx.customer_id) {
             try {
-                await pool.query(`
-                    UPDATE customers 
-                    SET current_debt = (
-                        SELECT COALESCE(SUM(total_amount - paid_amount), 0) 
-                        FROM orders 
-                        WHERE customer_id = $1 
-                          AND (status IN ('SHIPPING_CMD', 'PACKED', 'SHIPPED', 'COMPLETED') OR dispatched_at IS NOT NULL)
-                          AND status NOT IN ('CANCELLED', 'RETURNED')
-                    )
-                    WHERE id = $1
-                `, [tx.customer_id]);
+                await syncCustomerBalance(tx.customer_id);
             } catch(e) {}
         }
+
+        // 3. Nếu là phiếu chi liên quan tới expenses (chi phí thuế), xóa bản ghi đồng bộ
+        try {
+            await pool.query("DELETE FROM expenses WHERE description LIKE $1", [`%${tx.code}%`]);
+        } catch(e) {}
 
         res.json({ 
             success: true, 
