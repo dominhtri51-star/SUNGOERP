@@ -851,7 +851,17 @@ router.get('/debt-statement', async (req, res) => {
         let orderSql = `
             SELECT o.id, o.order_code, o.total_amount, o.paid_amount, 
                    (o.total_amount - COALESCE(o.paid_amount, 0)) as remaining,
-                   o.created_at, o.status, o.notes
+                   o.created_at, o.status, o.notes,
+                   COALESCE(NULLIF(o.shipping_fee::text, '')::numeric, 0) as shipping_fee,
+                   COALESCE(NULLIF(o.station_fee::text, '')::numeric, 0) as station_fee,
+                   COALESCE(NULLIF(o.packaging_fee::text, '')::numeric, 0) as packaging_fee,
+                   COALESCE(NULLIF(o.handling_fee::text, '')::numeric, 0) as handling_fee,
+                   COALESCE(NULLIF(o.other_fee::text, '')::numeric, 0) as other_fee,
+                   COALESCE(o.other_fee_note, '') as other_fee_note,
+                   COALESCE(o.fee_payer, 'CUSTOMER') as fee_payer,
+                   COALESCE(NULLIF(o.discount_amount::text, '')::numeric, 0) as discount_amount,
+                   COALESCE(NULLIF(o.points_discount::text, '')::numeric, 0) as points_discount,
+                   COALESCE(NULLIF(o.subtotal_amount::text, '')::numeric, 0) as subtotal_amount
             FROM orders o
             WHERE (o.status IN ('SHIPPING_CMD', 'PACKED', 'SHIPPED', 'COMPLETED') OR o.dispatched_at IS NOT NULL)
               AND o.status NOT IN ('CANCELLED', 'RETURNED')
@@ -929,6 +939,15 @@ router.get('/debt-statement', async (req, res) => {
                 remaining_debt: rem,
                 status: ord.status,
                 notes: ord.notes || '',
+                shipping_fee: parseFloat(ord.shipping_fee) || 0,
+                station_fee: parseFloat(ord.station_fee) || 0,
+                packaging_fee: parseFloat(ord.packaging_fee) || 0,
+                handling_fee: parseFloat(ord.handling_fee) || 0,
+                other_fee: parseFloat(ord.other_fee) || 0,
+                other_fee_note: ord.other_fee_note || '',
+                fee_payer: ord.fee_payer || 'CUSTOMER',
+                discount_amount: (parseFloat(ord.discount_amount) || 0) + (parseFloat(ord.points_discount) || 0),
+                subtotal_amount: parseFloat(ord.subtotal_amount) || 0,
                 items: items
             });
         }

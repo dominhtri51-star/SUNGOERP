@@ -1351,28 +1351,190 @@ window.modCash = {
                 if (item.type === 'ORDER') {
                     const ord = item.order;
                     const dateStr = item.dateStr;
-                    const items = (ord.items && ord.items.length > 0) ? ord.items : [
-                        { product_name: `Đơn hàng ${ord.order_code}`, unit: 'Đơn', quantity: 1, price: ord.total_amount, total: ord.total_amount }
+                    const productLines = (ord.items && ord.items.length > 0) ? ord.items.map(it => ({
+                        type: 'PRODUCT',
+                        name: it.product_name || 'Sản phẩm / Thiết bị',
+                        unit: it.unit || 'Bộ',
+                        quantity: parseFloat(it.quantity) || 1,
+                        price: parseFloat(it.price) || 0,
+                        total: parseFloat(it.total) || 0
+                    })) : [
+                        { type: 'PRODUCT', name: `Đơn hàng ${ord.order_code}`, unit: 'Đơn', quantity: 1, price: ord.total_amount, total: ord.total_amount }
                     ];
-                    const itemRowspan = items.length;
 
-                    items.forEach((it, idx) => {
+                    const feeLines = [];
+                    const isCustPayer = (ord.fee_payer !== 'SHOP');
+                    const shipFee = parseFloat(ord.shipping_fee) || 0;
+                    const stnFee = parseFloat(ord.station_fee) || 0;
+                    const packFee = parseFloat(ord.packaging_fee) || 0;
+                    const handFee = parseFloat(ord.handling_fee) || 0;
+                    const othFee = parseFloat(ord.other_fee) || 0;
+                    const discAmount = parseFloat(ord.discount_amount) || 0;
+
+                    if (isCustPayer) {
+                        if (shipFee > 0) {
+                            feeLines.push({
+                                type: 'FEE',
+                                icon: 'fa-truck-fast text-sky-600',
+                                label: 'CƯỚC XE',
+                                name: 'Phí vận chuyển / Cước xe',
+                                unit: 'Chuyến',
+                                quantity: 1,
+                                price: shipFee,
+                                total: shipFee
+                            });
+                        }
+                        if (stnFee > 0) {
+                            feeLines.push({
+                                type: 'FEE',
+                                icon: 'fa-warehouse text-amber-600',
+                                label: 'GỬI CHÀNH XE',
+                                name: 'Phí gửi ra chành xe',
+                                unit: 'Chuyến',
+                                quantity: 1,
+                                price: stnFee,
+                                total: stnFee
+                            });
+                        }
+                        if (packFee > 0) {
+                            feeLines.push({
+                                type: 'FEE',
+                                icon: 'fa-box-open text-orange-600',
+                                label: 'ĐÓNG GÓI',
+                                name: 'Phí đóng gói & bảo quản kiện hàng',
+                                unit: 'Kiện',
+                                quantity: 1,
+                                price: packFee,
+                                total: packFee
+                            });
+                        }
+                        if (handFee > 0) {
+                            feeLines.push({
+                                type: 'FEE',
+                                icon: 'fa-dolly text-purple-600',
+                                label: 'BỐC XẾP',
+                                name: 'Phí bốc xếp & nâng hạ hàng hóa',
+                                unit: 'Lần',
+                                quantity: 1,
+                                price: handFee,
+                                total: handFee
+                            });
+                        }
+                        if (othFee > 0) {
+                            const feeNote = ord.other_fee_note ? ` (${ord.other_fee_note})` : '';
+                            feeLines.push({
+                                type: 'FEE',
+                                icon: 'fa-receipt text-indigo-600',
+                                label: 'PHỤ PHÍ',
+                                name: `Phụ thu khác${feeNote}`,
+                                unit: 'Lần',
+                                quantity: 1,
+                                price: othFee,
+                                total: othFee
+                            });
+                        }
+                        if (discAmount > 0) {
+                            feeLines.push({
+                                type: 'DISCOUNT',
+                                icon: 'fa-tag text-emerald-600',
+                                label: 'GIẢM GIÁ',
+                                name: 'Chiết khấu / Giảm trừ đơn hàng',
+                                unit: 'Lần',
+                                quantity: 1,
+                                price: -discAmount,
+                                total: -discAmount
+                            });
+                        }
+                    } else if (shipFee > 0 || stnFee > 0 || packFee > 0 || handFee > 0 || othFee > 0) {
+                        const supportedParts = [];
+                        if (shipFee > 0) supportedParts.push(`Cước xe: ${fmt(shipFee)} đ`);
+                        if (stnFee > 0) supportedParts.push(`Chành xe: ${fmt(stnFee)} đ`);
+                        if (packFee > 0) supportedParts.push(`Đóng gói: ${fmt(packFee)} đ`);
+                        if (handFee > 0) supportedParts.push(`Bốc xếp: ${fmt(handFee)} đ`);
+                        if (othFee > 0) supportedParts.push(`Khác: ${fmt(othFee)} đ`);
+                        feeLines.push({
+                            type: 'FREE_SHIP',
+                            icon: 'fa-gift text-emerald-600',
+                            label: 'MIỄN PHÍ',
+                            name: `Phí giao nhận & bốc xếp (${supportedParts.join(', ')}) - [SUNGO hỗ trợ 100%]`,
+                            unit: 'Lần',
+                            quantity: 1,
+                            price: 0,
+                            total: 0
+                        });
+                    }
+
+                    const allLines = [...productLines, ...feeLines];
+                    const itemRowspan = allLines.length;
+
+                    allLines.forEach((it, idx) => {
                         const isFirst = (idx === 0);
                         const rowStt = stt++;
+                        const isFee = (it.type === 'FEE');
+                        const isDisc = (it.type === 'DISCOUNT');
+                        const isFree = (it.type === 'FREE_SHIP');
+
+                        let nameHtml = '';
+                        let priceClass = 'text-slate-900';
+                        let totalClass = 'text-slate-900';
+                        let rowBgClass = 'hover:bg-slate-50 border-b border-slate-200';
+
+                        if (isFee) {
+                            rowBgClass = 'bg-amber-50/50 hover:bg-amber-100/60 border-b border-amber-200';
+                            nameHtml = `
+                                <div class="flex items-center gap-1.5 flex-wrap">
+                                    <span class="inline-flex items-center px-1.5 py-0.5 rounded text-[8px] font-black uppercase tracking-wider bg-amber-200/80 text-amber-950 border border-amber-300">
+                                        <i class="fas ${it.icon} mr-1"></i>${it.label}
+                                    </span>
+                                    <strong class="text-amber-950 text-[9.5px]">${it.name}</strong>
+                                </div>
+                            `;
+                            priceClass = 'text-amber-800 font-bold';
+                            totalClass = 'text-amber-800 font-black';
+                        } else if (isDisc) {
+                            rowBgClass = 'bg-emerald-50/40 hover:bg-emerald-100/50 border-b border-emerald-200';
+                            nameHtml = `
+                                <div class="flex items-center gap-1.5 flex-wrap">
+                                    <span class="inline-flex items-center px-1.5 py-0.5 rounded text-[8px] font-black uppercase tracking-wider bg-emerald-200 text-emerald-950 border border-emerald-300">
+                                        <i class="fas ${it.icon} mr-1"></i>${it.label}
+                                    </span>
+                                    <strong class="text-emerald-950 text-[9.5px]">${it.name}</strong>
+                                </div>
+                            `;
+                            priceClass = 'text-emerald-800 font-bold';
+                            totalClass = 'text-emerald-800 font-black';
+                        } else if (isFree) {
+                            rowBgClass = 'bg-emerald-50/20 hover:bg-emerald-50/40 border-b border-emerald-100';
+                            nameHtml = `
+                                <div class="flex items-center gap-1.5 flex-wrap">
+                                    <span class="inline-flex items-center px-1.5 py-0.5 rounded text-[8px] font-black uppercase tracking-wider bg-emerald-100 text-emerald-800 border border-emerald-200">
+                                        <i class="fas ${it.icon} mr-1"></i>${it.label}
+                                    </span>
+                                    <span class="text-emerald-800 italic text-[9px]">${it.name}</span>
+                                </div>
+                            `;
+                            priceClass = 'text-emerald-700 italic';
+                            totalClass = 'text-emerald-700 italic font-bold';
+                        } else {
+                            nameHtml = `<span class="font-bold text-slate-900 leading-snug">${it.name}</span>`;
+                        }
+
+                        const priceFormatted = isFree ? '0 đ (Miễn phí)' : ((isFee ? '+' : '') + fmt(it.price) + ' đ');
+                        const totalFormatted = isFree ? '0 đ' : ((isFee ? '+' : '') + fmt(it.total) + ' đ');
 
                         rowsHtml += `
-                            <tr class="hover:bg-slate-50 transition border-b border-slate-200">
+                            <tr class="${rowBgClass} transition">
                                 <td class="border border-slate-800 py-1 px-0.5 text-center font-bold text-slate-600 whitespace-nowrap">${rowStt}</td>
                                 ${isFirst ? `
-                                <td rowspan="${itemRowspan}" class="border border-slate-800 py-1 px-0.5 text-center font-mono text-[9.5px] align-middle whitespace-nowrap">
+                                <td rowspan="${itemRowspan}" class="border border-slate-800 py-1 px-0.5 text-center font-mono text-[9.5px] align-middle whitespace-nowrap bg-white">
                                     <div class="font-bold text-slate-900">${dateStr}</div>
                                     <div class="text-[9px] text-blue-600 font-mono font-medium">${ord.order_code || ''}</div>
                                 </td>` : ''}
-                                <td class="border border-slate-800 py-1 px-1 font-bold text-slate-900 leading-snug">${it.product_name || '---'}</td>
+                                <td class="border border-slate-800 py-1 px-1">${nameHtml}</td>
                                 <td class="border border-slate-800 py-1 px-0.5 text-center text-slate-600 whitespace-nowrap">${it.unit || 'Bộ'}</td>
                                 <td class="border border-slate-800 py-1 px-0.5 text-center font-bold font-mono whitespace-nowrap">${it.quantity || 1}</td>
-                                <td class="border border-slate-800 py-1 px-1 text-right font-mono text-[9.5px] tracking-tight whitespace-nowrap">${fmt(it.price || 0)} đ</td>
-                                <td class="border border-slate-800 py-1 px-1 text-right font-mono font-bold text-[9.5px] tracking-tight whitespace-nowrap">${fmt(it.total || 0)} đ</td>
+                                <td class="border border-slate-800 py-1 px-1 text-right font-mono text-[9.5px] tracking-tight whitespace-nowrap ${priceClass}">${priceFormatted}</td>
+                                <td class="border border-slate-800 py-1 px-1 text-right font-mono text-[9.5px] tracking-tight whitespace-nowrap ${totalClass}">${totalFormatted}</td>
                                 ${isFirst ? `
                                 <td rowspan="${itemRowspan}" class="border border-slate-800 py-1 px-1 text-right font-mono font-black text-rose-700 bg-rose-50/10 align-middle text-[9.5px] tracking-tight whitespace-nowrap">
                                     ${fmt(item.debit || 0)} đ
@@ -1734,10 +1896,39 @@ window.modCash = {
             timeline.forEach(item => {
                 if (item.type === 'ORDER') {
                     const ord = item.order;
-                    const items = (ord.items && ord.items.length > 0) ? ord.items : [
-                        { product_name: `Đơn hàng ${ord.order_code}`, unit: 'Đơn', quantity: 1, price: ord.total_amount, total: ord.total_amount }
+                    const productLines = (ord.items && ord.items.length > 0) ? ord.items.map(it => ({
+                        name: it.product_name || 'Sản phẩm / Thiết bị',
+                        unit: it.unit || 'Bộ',
+                        quantity: parseFloat(it.quantity) || 1,
+                        price: parseFloat(it.price) || 0,
+                        total: parseFloat(it.total) || 0
+                    })) : [
+                        { name: `Đơn hàng ${ord.order_code}`, unit: 'Đơn', quantity: 1, price: ord.total_amount, total: ord.total_amount }
                     ];
-                    items.forEach((it, idx) => {
+
+                    const feeLines = [];
+                    const isCustPayer = (ord.fee_payer !== 'SHOP');
+                    const shipFee = parseFloat(ord.shipping_fee) || 0;
+                    const stnFee = parseFloat(ord.station_fee) || 0;
+                    const packFee = parseFloat(ord.packaging_fee) || 0;
+                    const handFee = parseFloat(ord.handling_fee) || 0;
+                    const othFee = parseFloat(ord.other_fee) || 0;
+                    const discAmount = parseFloat(ord.discount_amount) || 0;
+
+                    if (isCustPayer) {
+                        if (shipFee > 0) feeLines.push({ name: '[PHỤ THU] Phí vận chuyển / Cước xe', unit: 'Chuyến', quantity: 1, price: shipFee, total: shipFee });
+                        if (stnFee > 0) feeLines.push({ name: '[PHỤ THU] Phí gửi ra chành xe', unit: 'Chuyến', quantity: 1, price: stnFee, total: stnFee });
+                        if (packFee > 0) feeLines.push({ name: '[PHỤ THU] Phí đóng gói kiện hàng', unit: 'Kiện', quantity: 1, price: packFee, total: packFee });
+                        if (handFee > 0) feeLines.push({ name: '[PHỤ THU] Phí bốc xếp hàng hóa', unit: 'Lần', quantity: 1, price: handFee, total: handFee });
+                        if (othFee > 0) feeLines.push({ name: `[PHỤ THU] Phụ thu khác${ord.other_fee_note ? ' (' + ord.other_fee_note + ')' : ''}`, unit: 'Lần', quantity: 1, price: othFee, total: othFee });
+                        if (discAmount > 0) feeLines.push({ name: '[GIẢM GIÁ] Chiết khấu đơn hàng', unit: 'Lần', quantity: 1, price: -discAmount, total: -discAmount });
+                    } else if (shipFee > 0 || stnFee > 0 || packFee > 0 || handFee > 0 || othFee > 0) {
+                        feeLines.push({ name: '[MIỄN PHÍ] Phí giao nhận & bốc xếp (SUNGO hỗ trợ 100%)', unit: 'Lần', quantity: 1, price: 0, total: 0 });
+                    }
+
+                    const allLines = [...productLines, ...feeLines];
+
+                    allLines.forEach((it, idx) => {
                         const isFirst = idx === 0;
                         const totalOrd = isFirst ? item.debit : "";
                         const paidOrd = isFirst ? (item.credit > 0 ? item.credit : "") : "";
@@ -1747,7 +1938,7 @@ window.modCash = {
                             stt++,
                             item.dateStr,
                             ord.order_code || '',
-                            it.product_name || '',
+                            it.name || '',
                             it.unit || 'Bộ',
                             parseFloat(it.quantity) || 1,
                             parseFloat(it.price) || 0,
