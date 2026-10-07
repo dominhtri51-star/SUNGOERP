@@ -151,30 +151,27 @@
             #catalog-section { padding: 12px 12px 20px !important; }
             #active-filter-bar { padding: 8px 10px; border-radius: 14px; margin-bottom: 10px; }
 
-            /* Thanh lọc gọn */
-            .m-filter { background: transparent !important; border: 0 !important; box-shadow: none !important; padding: 0 2px !important; margin-bottom: 10px !important; flex-wrap: nowrap !important; gap: 8px !important; }
-            .m-filter > div:first-child { flex: 1; min-width: 0; flex-wrap: nowrap !important; gap: 8px !important; }
+            /* Thanh lọc gọn & Switcher chế độ xem */
+            .m-filter { background: transparent !important; border: 0 !important; box-shadow: none !important; padding: 0 2px !important; margin-bottom: 10px !important; flex-wrap: nowrap !important; gap: 6px !important; }
+            .m-filter > div:first-child { flex: 1; min-width: 0; flex-wrap: nowrap !important; gap: 6px !important; }
             #filter-total-label { font-size: 12px; font-weight: 700; color: #64748b; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-            .m-chip { flex-shrink: 0; height: 32px; padding: 0 12px !important; border-radius: 999px !important; background: #fff !important; border: 1px solid #e2e8f0; font-weight: 700; color: #475569; }
-            .m-chip input { width: 14px; height: 14px; accent-color: #059669; }
-            .m-chip:has(input:checked) { background: #ecfdf5 !important; border-color: #6ee7b7; color: #047857; }
-            .m-filter > div:last-child { flex-shrink: 0; }
-            #sort-select { height: 32px; max-width: 128px; border-radius: 999px; background: #fff; padding: 0 10px; font-size: 12px; }
+            .m-filter > div:last-child { flex-shrink: 0; display: flex; align-items: center; gap: 6px; }
+            #sort-select { height: 32px; max-width: 110px; border-radius: 999px; background: #fff; padding: 0 8px; font-size: 11.5px; border: 1px solid #e2e8f0; }
+            
+            #m-view-switcher { height: 32px; border-radius: 999px; background: #f1f5f9; padding: 2px; display: inline-flex; align-items: center; border: 1px solid #e2e8f0; }
+            #m-view-switcher button { width: 28px; height: 26px; border-radius: 999px; color: #64748b; display: flex; align-items: center; justify-content: center; font-size: 12px; transition: all 0.15s; }
+            #m-view-switcher button.active { background: #059669; color: #fff; font-weight: bold; box-shadow: 0 1px 3px rgba(5,150,105,0.3); }
 
             /* Banner hạng giá — bản gọn */
             #tier-privilege-banner.m-tier { margin-bottom: 12px; padding: 12px; border-radius: 16px; }
 
-            /* Lưới sản phẩm 2 cột */
-            #product-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 10px !important; }
+            /* CHẾ ĐỘ XEM 1: MẶC ĐỊNH SHOPEE (2 CỘT) */
+            #product-grid, #product-grid.view-shopee { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 10px !important; display: grid !important; }
             .mcard { background: #fff; border-radius: 16px; overflow: hidden; display: flex; flex-direction: column; box-shadow: 0 1px 2px rgba(15,23,42,.05), 0 0 0 1px rgba(15,23,42,.05); min-width: 0; }
             .mcard:active { transform: scale(.985); }
             .mcard-img { position: relative; aspect-ratio: 1 / 1; background: #f8fafc; }
             .mcard-img img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; padding: 10px; }
-            .mcard-stock { position: absolute; left: 8px; bottom: 8px; font-size: 10px; font-weight: 700; padding: 3px 8px; border-radius: 999px; background: rgba(255,255,255,.92); color: #047857; display: inline-flex; align-items: center; gap: 4px; box-shadow: 0 1px 2px rgba(0,0,0,.06); }
-            .mcard-stock::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: #10b981; }
-            .mcard-stock.off { color: #64748b; }
-            .mcard-stock.off::before { background: #94a3b8; }
-            .mcard-off { position: absolute; top: 8px; left: 8px; font-size: 10px; font-weight: 800; padding: 2px 7px; border-radius: 999px; background: #e11d48; color: #fff; }
+            .mcard-off { position: absolute; top: 8px; right: 8px; font-size: 10px; font-weight: 800; padding: 2px 7px; border-radius: 999px; background: #e11d48; color: #fff; }
             .mcard-body { padding: 10px 10px 12px; display: flex; flex-direction: column; flex: 1; min-width: 0; }
             .mcard-brand { font-size: 10px; font-weight: 700; color: #059669; text-transform: uppercase; letter-spacing: .03em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
             .mcard-name { margin-top: 3px; font-size: 13px; line-height: 1.35; font-weight: 700; color: #0f172a; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; min-height: 35px; overflow-wrap: anywhere; }
@@ -187,6 +184,33 @@
             .mcard-add { flex-shrink: 0; width: 34px; height: 34px; border-radius: 12px; background: #059669; color: #fff; display: flex; align-items: center; justify-content: center; font-size: 14px; box-shadow: 0 4px 10px -2px rgba(5,150,105,.45); }
             .mcard-add:active { transform: scale(.92); }
             .mcard-unlock { margin-top: 8px; width: 100%; height: 32px; border-radius: 10px; background: #ecfdf5; color: #047857; font-size: 11.5px; font-weight: 800; display: flex; align-items: center; justify-content: center; gap: 6px; border: 1px solid #a7f3d0; }
+
+            /* CHẾ ĐỘ XEM 2: THẺ NGANG 1 HÀNG (ICON/ẢNH + CHI TIẾT) */
+            #product-grid.view-row { grid-template-columns: 1fr !important; gap: 8px !important; display: grid !important; }
+            .mcard-row-item { background: #fff; border-radius: 16px; padding: 10px; display: flex; align-items: center; gap: 12px; box-shadow: 0 1px 2px rgba(15,23,42,.05), 0 0 0 1px rgba(15,23,42,.05); min-width: 0; }
+            .mcard-row-item:active { transform: scale(.99); }
+            .mcard-row-thumb { width: 78px; height: 78px; border-radius: 14px; background: #f8fafc; padding: 6px; position: relative; flex-shrink: 0; display: flex; align-items: center; justify-content: center; border: 1px solid #f1f5f9; overflow: hidden; }
+            .mcard-row-thumb img { width: 100%; height: 100%; object-fit: contain; }
+            .mcard-row-body { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; }
+            .mcard-row-brand { font-size: 10px; font-weight: 700; color: #059669; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+            .mcard-row-name { font-size: 13px; font-weight: 700; color: #0f172a; line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin-top: 2px; }
+            .mcard-row-price { margin-top: 5px; }
+            .mcard-row-act { flex-shrink: 0; }
+
+            /* CHẾ ĐỘ XEM 3: DANH SÁCH BẢNG GIÁ 1 DÒNG (TÊN + GIÁ SIÊU GỌN) */
+            #product-grid.view-list { grid-template-columns: 1fr !important; gap: 0 !important; display: block !important; }
+            .mcard-list-wrapper { background: #fff; border-radius: 16px; border: 1px solid #e2e8f0; overflow: hidden; box-shadow: 0 1px 2px rgba(15,23,42,.05); }
+            .mcard-list-item { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border-bottom: 1px solid #f1f5f9; background: #fff; transition: background 0.15s; }
+            .mcard-list-item:last-child { border-bottom: none; }
+            .mcard-list-item:active { background: #f8fafc; }
+            .mcard-list-info { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; }
+            .mcard-list-sku { font-size: 9px; font-weight: 800; font-family: ui-monospace, monospace; color: #475569; background: #f1f5f9; padding: 2px 6px; border-radius: 6px; flex-shrink: 0; }
+            .mcard-list-name { font-size: 12.5px; font-weight: 700; color: #0f172a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+            .mcard-list-price { flex-shrink: 0; text-align: right; display: flex; align-items: center; gap: 8px; }
+            .mcard-list-val { font-size: 13px; font-weight: 900; font-family: ui-monospace, monospace; color: #0f172a; white-space: nowrap; }
+            .mcard-list-val.ws { color: #059669; }
+            .mcard-list-btn { width: 30px; height: 30px; border-radius: 10px; background: #ecfdf5; color: #047857; display: flex; align-items: center; justify-content: center; font-size: 12px; border: 1px solid #a7f3d0; }
+            .mcard-list-btn:active { transform: scale(.92); }
 
             /* Phân trang gọn */
             #pagination-container { margin-top: 18px; gap: 10px; }
@@ -465,7 +489,7 @@
                         </label>
                     </div>
 
-                    <!-- Sort Select -->
+                    <!-- Sort Select & Mobile View Switcher -->
                     <div class="flex items-center gap-2 text-xs">
                         <span class="text-slate-500 hidden sm:inline">Sắp xếp:</span>
                         <select id="sort-select" onchange="changeSort(this.value)" class="bg-slate-100 border border-slate-200 rounded-xl px-3 py-1.5 font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-sungo-500">
@@ -475,6 +499,25 @@
                             <option value="price_desc">💎 Giá: Cao đến Thấp</option>
                             <option value="name_asc">🔤 Tên: A - Z</option>
                         </select>
+
+                        <!-- Mobile 3-Way View Switcher (Shopee / Row / List) -->
+                        <div id="m-view-switcher" class="flex items-center bg-slate-100 p-0.5 rounded-xl border border-slate-200/80 shrink-0">
+                            <button type="button" onclick="setMobileViewMode('shopee')" id="m-view-btn-shopee" 
+                                    class="w-7 h-7 rounded-lg flex items-center justify-center transition cursor-pointer text-xs active" 
+                                    title="Kiểu 1: Shopee (2 cột)">
+                                <i class="fas fa-table-cells"></i>
+                            </button>
+                            <button type="button" onclick="setMobileViewMode('row')" id="m-view-btn-row" 
+                                    class="w-7 h-7 rounded-lg flex items-center justify-center transition cursor-pointer text-xs" 
+                                    title="Kiểu 2: Thẻ ngang (Ảnh + Chi tiết)">
+                                <i class="fas fa-bars"></i>
+                            </button>
+                            <button type="button" onclick="setMobileViewMode('list')" id="m-view-btn-list" 
+                                    class="w-7 h-7 rounded-lg flex items-center justify-center transition cursor-pointer text-xs" 
+                                    title="Kiểu 3: Danh sách tên + giá">
+                                <i class="fas fa-list-ol"></i>
+                            </button>
+                        </div>
                     </div>
                 </div>
 
@@ -1196,7 +1239,8 @@
             userTierName: 'Khách vãng lai',
             canViewWholesale: false,
             myOrders: [],
-            activeOrderFilter: 'ALL'
+            activeOrderFilter: 'ALL',
+            mobileViewMode: localStorage.getItem('sungo_portal_mobile_view') || 'shopee'
         };
         window.STATE = STATE;
 
@@ -2564,7 +2608,15 @@
                 return;
             }
 
-            if (window.isMobileUI && window.isMobileUI()) { grid.innerHTML = renderProductsMobile(); return; }
+            if (window.isMobileUI && window.isMobileUI()) {
+                const mode = STATE.mobileViewMode || 'shopee';
+                grid.className = `view-${mode}`;
+                grid.innerHTML = renderProductsMobile();
+                updateMobileViewSwitcherButtons();
+                return;
+            } else {
+                grid.className = 'grid grid-cols-1 sm:grid-cols-2 md:grid-cols-2 lg:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-4 sm:gap-5';
+            }
 
             let html = '';
             STATE.products.forEach(p => {
@@ -2675,11 +2727,155 @@
         }
 
         // ===================== MOBILE UI helpers (<= 767px) =====================
+        function setMobileViewMode(mode) {
+            if (!['shopee', 'row', 'list'].includes(mode)) mode = 'shopee';
+            STATE.mobileViewMode = mode;
+            try {
+                localStorage.setItem('sungo_portal_mobile_view', mode);
+            } catch (e) {}
+            updateMobileViewSwitcherButtons();
+            const grid = document.getElementById('product-grid');
+            if (grid) {
+                grid.classList.remove('view-shopee', 'view-row', 'view-list');
+                grid.classList.add(`view-${mode}`);
+                grid.innerHTML = renderProductsMobile();
+            }
+        }
+
+        function updateMobileViewSwitcherButtons() {
+            const mode = STATE.mobileViewMode || 'shopee';
+            const btnShopee = document.getElementById('m-view-btn-shopee');
+            const btnRow = document.getElementById('m-view-btn-row');
+            const btnList = document.getElementById('m-view-btn-list');
+
+            [
+                { btn: btnShopee, key: 'shopee' },
+                { btn: btnRow, key: 'row' },
+                { btn: btnList, key: 'list' }
+            ].forEach(({ btn, key }) => {
+                if (!btn) return;
+                if (key === mode) {
+                    btn.classList.add('active');
+                } else {
+                    btn.classList.remove('active');
+                }
+            });
+        }
+
         function renderProductsMobile() {
             const canWs = STATE.canViewWholesale && STATE.userTier !== 0;
+            const mode = STATE.mobileViewMode || 'shopee';
+
+            // -------------------------------------------------------------
+            // KIỂU 3: Dạng list danh sách chỉ tên và giá 1 sp 1 hàng
+            // -------------------------------------------------------------
+            if (mode === 'list') {
+                return `
+                    <div class="mcard-list-wrapper">
+                        ${STATE.products.map(p => {
+                            const isContact = (p.retail_price <= 0 || p.contact_for_price);
+                            const ws = (p.price && p.price > 0) ? p.price : (p.promo_price || p.retail_price);
+                            let priceHtml = '';
+
+                            if (isContact) {
+                                priceHtml = `<div class="mcard-list-val text-sungo-600 text-[11px] font-bold">Liên hệ báo giá</div>`;
+                            } else if (!canWs) {
+                                priceHtml = `
+                                    <div class="text-right">
+                                        <div class="mcard-list-val">${formatVND(p.retail_price)}</div>
+                                        <div class="text-[9px] font-bold text-amber-700 flex items-center justify-end gap-0.5"><i class="fas fa-lock text-[7px]"></i> Sỉ: •••</div>
+                                    </div>`;
+                            } else {
+                                priceHtml = `
+                                    <div class="text-right">
+                                        <div class="mcard-list-val ws">${formatVND(ws)}</div>
+                                        ${p.retail_price > ws ? `<div class="text-[9px] font-mono text-slate-400 line-through">${formatVND(p.retail_price)}</div>` : ''}
+                                    </div>`;
+                            }
+
+                            return `
+                                <div class="mcard-list-item" onclick="openProductDetailModal(${p.id})">
+                                    <div class="mcard-list-info">
+                                        ${p.sku ? `<span class="mcard-list-sku">${escapeHtml(p.sku)}</span>` : ''}
+                                        <span class="mcard-list-name">${escapeHtml(p.product_name)}</span>
+                                    </div>
+                                    <div class="mcard-list-price" onclick="event.stopPropagation()">
+                                        ${priceHtml}
+                                        <button type="button" class="mcard-list-btn" onclick="${canWs && !isContact ? `addToCart(${p.id}, 1, false)` : `openProductDetailModal(${p.id})`}" aria-label="Đặt hàng">
+                                            <i class="fas ${canWs && !isContact ? 'fa-cart-plus' : 'fa-chevron-right'}"></i>
+                                        </button>
+                                    </div>
+                                </div>
+                            `;
+                        }).join('')}
+                    </div>
+                `;
+            }
+
+            // -------------------------------------------------------------
+            // KIỂU 2: Dạng icon/ảnh nhỏ và thông tin sản 1 hàng (Thẻ Ngang)
+            // -------------------------------------------------------------
+            if (mode === 'row') {
+                return STATE.products.map(p => {
+                    const img = p.image_url || '/assets/no-image.svg';
+                    const brand = [p.brand, p.category].filter(Boolean).join(' · ') || 'Chính hãng';
+                    const isContact = (p.retail_price <= 0 || p.contact_for_price);
+                    const ws = (p.price && p.price > 0) ? p.price : (p.promo_price || p.retail_price);
+                    const pct = p.discount_percent > 0 ? p.discount_percent : (p.retail_price > ws ? Math.round(((p.retail_price - ws) / p.retail_price) * 100) : 0);
+
+                    let priceHtml = '';
+                    if (isContact) {
+                        priceHtml = `
+                            <div class="text-[12px] font-bold text-sungo-600 flex items-center gap-1">
+                                <i class="fas fa-headset text-[10px]"></i> Liên hệ báo giá
+                            </div>`;
+                    } else if (!canWs) {
+                        priceHtml = `
+                            <div class="flex items-center gap-2 flex-wrap">
+                                <div class="text-xs font-black font-mono text-slate-900">${formatVND(p.retail_price)}</div>
+                                <button type="button" class="text-[10px] font-bold text-sungo-700 bg-emerald-50 hover:bg-emerald-100 px-2 py-0.5 rounded-md border border-emerald-200" onclick="openAuthModal('login')">
+                                    <i class="fas fa-lock text-[8px] text-amber-500"></i> Xem giá sỉ
+                                </button>
+                            </div>`;
+                    } else {
+                        priceHtml = `
+                            <div class="flex items-baseline gap-1.5 flex-wrap">
+                                <div class="text-sm font-black font-mono text-sungo-600">${formatVND(ws)}</div>
+                                ${p.retail_price > ws ? `<div class="text-[10px] text-slate-400 line-through font-mono">${formatVND(p.retail_price)}</div>` : ''}
+                                ${pct > 0 ? `<span class="text-[9px] font-black text-rose-600 bg-rose-50 px-1 py-0.2 rounded">-${pct}%</span>` : ''}
+                            </div>`;
+                    }
+
+                    return `
+                        <div class="mcard-row-item">
+                            <div class="mcard-row-thumb cursor-pointer" onclick="openProductDetailModal(${p.id})">
+                                <img src="${img}" alt="${escapeAttr(p.product_name)}" loading="lazy" onerror="if(this.src.indexOf('/assets/no-image.svg')<0){this.src='/assets/no-image.svg';}">
+                                ${p.sku ? `<span class="absolute bottom-1 left-1 px-1 py-0.2 rounded bg-slate-900/80 text-white text-[8px] font-mono font-bold">${escapeHtml(p.sku)}</span>` : ''}
+                            </div>
+                            <div class="mcard-row-body">
+                                <div class="mcard-row-brand">${escapeHtml(brand)}</div>
+                                <h3 class="mcard-row-name cursor-pointer" onclick="openProductDetailModal(${p.id})">${escapeHtml(p.product_name)}</h3>
+                                <div class="mcard-row-price">${priceHtml}</div>
+                            </div>
+                            <div class="mcard-row-act">
+                                <button type="button" class="w-8 h-8 rounded-xl bg-sungo-600 text-white flex items-center justify-center text-xs shadow-xs active:scale-90 transition cursor-pointer" 
+                                        onclick="${canWs && !isContact ? `addToCart(${p.id}, 1, false)` : `openProductDetailModal(${p.id})`}" 
+                                        aria-label="Thêm vào giỏ">
+                                    <i class="fas ${canWs && !isContact ? 'fa-cart-plus' : 'fa-arrow-right'}"></i>
+                                </button>
+                            </div>
+                        </div>
+                    `;
+                }).join('');
+            }
+
+            // -------------------------------------------------------------
+            // KIỂU 1 (MẶC ĐỊNH): Giống Shopee - Grid 2 cột
+            // -------------------------------------------------------------
             return STATE.products.map(p => {
                 const img = p.image_url || '/assets/no-image.svg';
                 const brand = [p.brand, p.category].filter(Boolean).join(' · ') || 'Chính hãng';
+                const isContact = (p.retail_price <= 0 || p.contact_for_price);
                 let price = '', off = '';
                 if (!canWs) {
                     price = `
@@ -2705,6 +2901,7 @@
                     <div class="mcard">
                         <div class="mcard-img" onclick="openProductDetailModal(${p.id})">
                             <img src="${img}" alt="${escapeAttr(p.product_name)}" loading="lazy" onerror="if(this.src.indexOf('/assets/no-image.svg')<0){this.src='/assets/no-image.svg';}">
+                            ${p.sku ? `<span class="absolute top-2 left-2 px-1.5 py-0.5 rounded bg-slate-900/70 backdrop-blur-xs text-white text-[9px] font-mono font-bold">${escapeHtml(p.sku)}</span>` : ''}
                             ${off}
                         </div>
                         <div class="mcard-body">
