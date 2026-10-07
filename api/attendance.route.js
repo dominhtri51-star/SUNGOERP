@@ -630,9 +630,10 @@ async function calculateSingleDayAttendance(client, employeeId, workDateStr, pol
     }
     const shiftHours = parseFloat((shiftWorkedMinutes / 60).toFixed(2));
 
-    // Tính giá trị ngày công (working_day_value)
+    // Tính giá trị ngày công (working_day_value):
+    // Tránh bất cập "phạt kép" khi nhân viên đã làm việc gần hết ca (>= 6.0h hoặc >= stdHours - 1.5h) và đã bị phạt tiền về sớm
     let workingDayValue = dayValueTarget;
-    if (shiftHours >= (stdHours - 0.5)) {
+    if (shiftHours >= (stdHours - 1.5) || shiftHours >= 6.0) {
         workingDayValue = dayValueTarget;
     } else if (shiftHours >= (stdHours / 2.0)) {
         workingDayValue = parseFloat((dayValueTarget / 2.0).toFixed(2));

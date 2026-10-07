@@ -177,15 +177,12 @@ async function generatePayroll(period_key, standard_working_days = 26, providedC
 
             let effectiveDirectComm = 0;
             if (directRev > 0) {
-                if (minThreshold === 0) {
+                if (minThreshold === 0 || directRev >= minThreshold) {
                     effectiveDirectComm = rawDirectComm;
-                } else if (directRev > minThreshold) {
-                    const excessRatio = (directRev - minThreshold) / directRev;
-                    effectiveDirectComm = Math.round(rawDirectComm * excessRatio);
                 }
             }
 
-            // 1.2. Hoa hồng quản lý đội nhóm (hưởng trên phần vượt ngưỡng doanh số của từng cấp dưới):
+            // 1.2. Hoa hồng quản lý đội nhóm (hưởng khi cấp dưới đạt ngưỡng doanh số):
             let effectiveMgrComm = 0;
             const mgrCommsRes = await client.query(
                 `SELECT sc.id, sc.subordinate_id, sc.commission_amount, sc.gross_profit, sc.revenue_amount,
@@ -217,11 +214,8 @@ async function generatePayroll(period_key, standard_working_days = 26, providedC
                 const rawSubMgrComm = parseFloat(mc.commission_amount) || 0;
 
                 if (subTotalRev > 0) {
-                    if (subThreshold === 0) {
+                    if (subThreshold === 0 || subTotalRev >= subThreshold) {
                         effectiveMgrComm += rawSubMgrComm;
-                    } else if (subTotalRev > subThreshold) {
-                        const subExcessRatio = (subTotalRev - subThreshold) / subTotalRev;
-                        effectiveMgrComm += Math.round(rawSubMgrComm * subExcessRatio);
                     }
                 }
             }

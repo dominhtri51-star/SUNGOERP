@@ -357,7 +357,7 @@ class YunAttService {
                         workingDayValue = 1.0;
                     } else if (dayOfWeek === 0) {
                         workingDayValue = 0;
-                    } else if (shiftHours >= (curStdHours - 0.5)) {
+                    } else if (shiftHours >= (curStdHours - 1.5) || shiftHours >= 6.0) {
                         workingDayValue = curDayValueTarget;
                     } else if (shiftHours >= (curStdHours / 2.0)) {
                         workingDayValue = parseFloat((curDayValueTarget / 2.0).toFixed(2));
