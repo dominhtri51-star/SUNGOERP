@@ -5,7 +5,7 @@
     @media print {
         @page { 
             size: A4 portrait; 
-            margin: 6mm 6mm 6mm 6mm !important; 
+            margin: 4mm 5mm 4mm 5mm !important; 
         }
         
         /* Reset toàn bộ layout trang để tràn đều 100% khổ A4 */
@@ -59,11 +59,39 @@
             max-width: 100% !important; 
             box-sizing: border-box !important;
             margin: 0 auto !important;
-            padding: 6px 10px !important; 
-            border: 1.5px solid #d97706 !important;
-            border-radius: 8px !important; 
+            padding: 0 !important; 
+            border: none !important;
+            border-radius: 0 !important; 
             box-shadow: none !important;
             background: white !important;
+        }
+
+        .boq-page {
+            width: 100% !important;
+            max-width: 800px !important;
+            margin: 0 auto !important;
+            padding: 4mm 6mm !important;
+            background: #ffffff !important;
+            box-sizing: border-box !important;
+            display: flex !important;
+            flex-direction: column !important;
+            justify-content: space-between !important;
+            border: none !important;
+            box-shadow: none !important;
+            min-height: 0 !important;
+            height: auto !important;
+        }
+
+        .boq-page-1 {
+            page-break-after: always !important;
+            break-after: page !important;
+            margin-bottom: 0 !important;
+        }
+
+        .boq-page-2 {
+            page-break-before: always !important;
+            break-before: page !important;
+            margin-top: 0 !important;
         }
 
         /* 4 Thẻ Thông Tin Dự Án Dàn Hàng Ngang Phẳng */
@@ -387,14 +415,22 @@
                         <p class="text-[10px] text-amber-700 italic">👉 Tự động đề xuất cấu hình tối ưu theo tiền điện</p>
                     </div>
 
-                    <div class="pt-1 border-t border-slate-100 flex items-center justify-between">
-                        <label class="flex items-center gap-2 text-xs font-bold text-slate-700 cursor-pointer select-none">
-                            <input type="checkbox" id="chk-vat" checked onchange="window.modSaleHybrid.recalculateTotals()" class="w-4 h-4 rounded text-amber-500 focus:ring-amber-400 border-slate-300 cursor-pointer">
-                            <span>Đã bao gồm thuế VAT (8%)</span>
-                        </label>
-                        <button type="button" onclick="window.modSaleHybrid.toggleCustCard()" class="sm:hidden text-[10px] text-amber-700 hover:text-amber-900 font-bold flex items-center gap-1 cursor-pointer">
-                            <i class="fas fa-compress-alt"></i> Thu gọn
-                        </button>
+                    <div class="pt-2 border-t border-slate-100 space-y-2">
+                        <div class="flex items-center justify-between">
+                            <label class="flex items-center gap-2 text-xs font-bold text-slate-700 cursor-pointer select-none">
+                                <input type="checkbox" id="chk-vat" checked onchange="window.modSaleHybrid.recalculateTotals()" class="w-4 h-4 rounded text-amber-500 focus:ring-amber-400 border-slate-300 cursor-pointer">
+                                <span>Đã bao gồm thuế VAT (8%)</span>
+                            </label>
+                            <button type="button" onclick="window.modSaleHybrid.toggleCustCard()" class="sm:hidden text-[10px] text-amber-700 hover:text-amber-900 font-bold flex items-center gap-1 cursor-pointer">
+                                <i class="fas fa-compress-alt"></i> Thu gọn
+                            </button>
+                        </div>
+                        <div class="flex items-center justify-between">
+                            <label class="flex items-center gap-2 text-xs font-bold text-slate-700 cursor-pointer select-none" title="Bật/Tắt tính chi phí nhân công, thi công lắp đặt vào báo giá">
+                                <input type="checkbox" id="side-chk-include-labor" checked onchange="window.modSaleHybrid.toggleIncludeLabor(this.checked)" class="w-4 h-4 rounded text-amber-500 focus:ring-amber-400 border-slate-300 cursor-pointer">
+                                <span>Tính chi phí thi công & lắp đặt</span>
+                            </label>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -861,13 +897,13 @@
                                 <table id="boq-items-table" class="w-full text-left text-xs border-collapse">
                                     <thead>
                                         <tr class="theme-table-header bg-[#0f172a] text-white uppercase font-black text-[10px] tracking-wider">
-                                            <th class="p-2 text-center w-8">STT</th>
-                                            <th class="p-2">THIẾT BỊ & THÔNG SỐ KỸ THUẬT</th>
-                                            <th class="p-2 text-center w-12">ĐVT</th>
-                                            <th class="p-2 text-center w-12">SL</th>
-                                            <th class="p-2 text-right w-24">ĐƠN GIÁ (VNĐ)</th>
-                                            <th class="p-2 text-right w-28 pr-3">THÀNH TIỀN (VNĐ)</th>
-                                            <th class="p-2 text-center w-14 action-column no-print">THAO TÁC</th>
+                                            <th class="py-1 px-1.5 text-center w-8">STT</th>
+                                            <th class="py-1 px-2">THIẾT BỊ & THÔNG SỐ KỸ THUẬT</th>
+                                            <th class="py-1 px-1.5 text-center w-12">ĐVT</th>
+                                            <th class="py-1 px-1.5 text-center w-12">SL</th>
+                                            <th class="py-1 px-1.5 text-right w-24">ĐƠN GIÁ (VNĐ)</th>
+                                            <th class="py-1 px-1.5 text-right w-28 pr-2">THÀNH TIỀN (VNĐ)</th>
+                                            <th class="py-1 px-1.5 text-center w-14 action-column no-print">THAO TÁC</th>
                                         </tr>
                                     </thead>
                                     <tbody id="detail-items-body" class="divide-y divide-slate-100 text-slate-700"></tbody>
@@ -885,10 +921,10 @@
                     <!-- ==================================================== -->
                     <!-- TRANG 2 / 2: VẬT TƯ TIẾP THEO, NHÂN CÔNG, ROI & CHỮ KÝ -->
                     <!-- ==================================================== -->
-                    <div class="boq-page boq-page-2 bg-white p-6 sm:p-8 rounded-3xl border-2 border-slate-800 shadow-2xl space-y-3.5 relative overflow-hidden flex flex-col justify-between" style="min-height: 960px;">
+                    <div class="boq-page boq-page-2 bg-white p-6 sm:p-8 rounded-3xl border-2 border-slate-800 shadow-2xl space-y-1.5 relative overflow-hidden flex flex-col justify-between" style="min-height: 960px;">
                         
                         <!-- DẢI MÀU NHẬN DIỆN THƯƠNG HIỆU CAO CẤP TRANG 2 -->
-                        <div class="theme-accent-bar h-1.5 w-full bg-gradient-to-r from-amber-500 via-amber-400 to-amber-600 rounded-full mb-1"></div>
+                        <div class="theme-accent-bar h-1.5 w-full bg-gradient-to-r from-amber-500 via-amber-400 to-amber-600 rounded-full mb-0.5"></div>
 
                         <!-- BẢNG I: DANH MỤC THIẾT BỊ & VẬT TƯ CHÍNH HÃNG (TIẾP THEO - NẾU CÓ TRÊN 10 MỤC) -->
                         <div id="boq-table-p2-wrapper" class="space-y-1.5 hidden">
@@ -905,13 +941,13 @@
                                 <table id="boq-items-table-p2" class="w-full text-left text-xs border-collapse">
                                     <thead>
                                         <tr class="theme-table-header bg-[#0f172a] text-white uppercase font-black text-[10px] tracking-wider">
-                                            <th class="p-2 text-center w-8">STT</th>
-                                            <th class="p-2">THIẾT BỊ & THÔNG SỐ KỸ THUẬT</th>
-                                            <th class="p-2 text-center w-12">ĐVT</th>
-                                            <th class="p-2 text-center w-12">SL</th>
-                                            <th class="p-2 text-right w-24">ĐƠN GIÁ (VNĐ)</th>
-                                            <th class="p-2 text-right w-28 pr-3">THÀNH TIỀN (VNĐ)</th>
-                                            <th class="p-2 text-center w-14 action-column no-print">THAO TÁC</th>
+                                            <th class="py-1 px-1.5 text-center w-8">STT</th>
+                                            <th class="py-1 px-2">THIẾT BỊ & THÔNG SỐ KỸ THUẬT</th>
+                                            <th class="py-1 px-1.5 text-center w-12">ĐVT</th>
+                                            <th class="py-1 px-1.5 text-center w-12">SL</th>
+                                            <th class="py-1 px-1.5 text-right w-24">ĐƠN GIÁ (VNĐ)</th>
+                                            <th class="py-1 px-1.5 text-right w-28 pr-2">THÀNH TIỀN (VNĐ)</th>
+                                            <th class="py-1 px-1.5 text-center w-14 action-column no-print">THAO TÁC</th>
                                         </tr>
                                     </thead>
                                     <tbody id="detail-items-body-p2" class="divide-y divide-slate-100 text-slate-700"></tbody>
@@ -920,12 +956,18 @@
                         </div>
 
                         <!-- BẢNG II: BÓC TÁCH CHI PHÍ THI CÔNG & NHÂN CÔNG -->
-                        <div class="space-y-1.5 pt-1">
-                            <div class="flex items-center justify-between">
-                                <h3 class="text-xs font-black text-slate-900 uppercase flex items-center gap-1.5 tracking-wide">
-                                    II. BÓC TÁCH CHI PHÍ THI CÔNG, LẮP ĐẶT & BÀN GIAO TRỌN GÓI
-                                </h3>
-                                <div class="flex items-center gap-2">
+                        <div id="labor-section-wrapper" class="space-y-1.5 pt-1">
+                            <div class="flex items-center justify-between flex-wrap gap-2">
+                                <div class="flex items-center gap-2.5">
+                                    <h3 class="text-xs font-black text-slate-900 uppercase flex items-center gap-1.5 tracking-wide">
+                                        II. BÓC TÁCH CHI PHÍ THI CÔNG, LẮP ĐẶT & BÀN GIAO TRỌN GÓI
+                                    </h3>
+                                    <label class="no-print inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg bg-amber-50 hover:bg-amber-100 border border-amber-300 text-amber-950 font-bold text-[10.5px] cursor-pointer transition select-none shadow-2xs">
+                                        <input type="checkbox" id="chk-include-labor" checked onchange="window.modSaleHybrid.toggleIncludeLabor(this.checked)" class="w-3.5 h-3.5 rounded text-amber-600 focus:ring-amber-500 border-slate-300 cursor-pointer">
+                                        <span>Đưa vào báo giá</span>
+                                    </label>
+                                </div>
+                                <div id="labor-header-actions" class="flex items-center gap-2">
                                     <span class="text-[9.5px] text-slate-500 font-bold uppercase tracking-wider">
                                         NHÂN CÔNG & KỸ THUẬT SUNGO
                                     </span>
@@ -935,79 +977,90 @@
                                 </div>
                             </div>
                             
-                            <div class="boq-table-container overflow-x-auto rounded-xl border border-slate-200 shadow-2xs">
+                            <div id="labor-table-wrapper" class="boq-table-container overflow-x-auto rounded-xl border border-slate-200 shadow-2xs">
                                 <table class="w-full text-left text-xs border-collapse">
                                     <thead>
                                         <tr class="theme-table-header bg-[#0f172a] text-white uppercase font-black text-[10px] tracking-wider">
-                                            <th class="p-2 text-center w-8">STT</th>
-                                            <th class="p-2">HẠNG MỤC THI CÔNG HOÀN THIỆN</th>
-                                            <th class="p-2 text-center w-12">ĐVT</th>
-                                            <th class="p-2 text-center w-14">KHỐI LƯỢNG</th>
-                                            <th class="p-2 text-right w-24">ĐƠN GIÁ (VNĐ)</th>
-                                            <th class="p-2 text-right w-28 pr-3">THÀNH TIỀN (VNĐ)</th>
-                                            <th class="p-2 text-center w-12 action-column no-print">XÓA</th>
+                                            <th class="py-1 px-1.5 text-center w-8">STT</th>
+                                            <th class="py-1 px-2">HẠNG MỤC THI CÔNG HOÀN THIỆN</th>
+                                            <th class="py-1 px-1.5 text-center w-12">ĐVT</th>
+                                            <th class="py-1 px-1.5 text-center w-14">KHỐI LƯỢNG</th>
+                                            <th class="py-1 px-1.5 text-right w-24">ĐƠN GIÁ (VNĐ)</th>
+                                            <th class="py-1 px-1.5 text-right w-28 pr-2">THÀNH TIỀN (VNĐ)</th>
+                                            <th class="py-1 px-1.5 text-center w-12 action-column no-print">XÓA</th>
                                         </tr>
                                     </thead>
                                     <tbody id="labor-items-body" class="divide-y divide-slate-100 text-slate-700 font-medium"></tbody>
                                 </table>
                             </div>
+
+                            <!-- Thông báo khi KHÔNG sử dụng chi phí thi công (hiển thị cả trên bản in lẫn xem trước) -->
+                            <div id="labor-excluded-notice" class="hidden p-2.5 rounded-xl bg-amber-50/70 border border-amber-200 text-amber-900 text-xs space-y-1">
+                                <div class="flex items-center gap-2 font-bold text-amber-800 text-[11px]">
+                                    <i class="fas fa-info-circle text-amber-600"></i>
+                                    <span>Ghi chú phương án thi công:</span>
+                                </div>
+                                <p class="text-[10px] leading-relaxed text-amber-900/90 pl-5">
+                                    Báo giá trên chỉ cung cấp trọn bộ vật tư & thiết bị chính hãng. Chi phí nhân công & thi công lắp đặt tính riêng theo khảo sát thực tế hoặc do khách hàng/đối tác tự tổ chức triển khai.
+                                </p>
+                            </div>
                         </div>
 
                         <!-- TỔNG CỘNG THANH TOÁN (GRAND TOTAL BANNER SANG TRỌNG) -->
-                        <div class="theme-grand-total bg-[#0b1727] text-white p-3.5 sm:p-4 rounded-xl border border-slate-700 flex flex-col sm:flex-row justify-between items-start sm:items-center shadow-md gap-3">
-                            <div class="space-y-1 max-w-full sm:max-w-[62%]">
-                                <div class="text-cyan-400 font-black text-xs uppercase tracking-wider">CAM KẾT CHẤT LƯỢNG TRỌN GÓI</div>
-                                <p id="pdf-vat-text" class="text-[10px] text-slate-300 leading-snug">
+                        <div class="theme-grand-total bg-[#0b1727] text-white p-2 sm:p-2.5 rounded-xl border border-slate-700 flex flex-col sm:flex-row justify-between items-start sm:items-center shadow-md gap-2">
+                            <div class="space-y-0.5 max-w-full sm:max-w-[62%]">
+                                <div id="pdf-grand-total-badge" class="text-cyan-400 font-black text-[11px] uppercase tracking-wider">CAM KẾT CHẤT LƯỢNG TRỌN GÓI</div>
+                                <p id="pdf-vat-text" class="text-[9.5px] text-slate-300 leading-snug">
                                     • Báo giá đã bao gồm thuế VAT (8%). Đã bao gồm toàn bộ vật tư phụ & nhân công hoàn thiện.
                                 </p>
-                                <p class="text-[10px] text-slate-300 leading-snug">
+                                <p class="text-[9.5px] text-slate-300 leading-snug">
                                     • Cam kết biến tần & pin lưu trữ chính hãng 100%, đầy đủ CO/CQ, bảo hành tiêu chuẩn 5-10 năm.
                                 </p>
                             </div>
                             <div class="text-left sm:text-right shrink-0">
-                                <span class="text-[10px] text-slate-400 font-bold uppercase tracking-wider block">TỔNG MỨC ĐẦU TƯ TRỌN GÓI</span>
-                                <p id="pdf-total-amount" class="theme-grand-total-val text-2xl sm:text-3xl font-black font-mono text-cyan-400 tracking-tight">0 VNĐ</p>
+                                <span id="pdf-grand-total-label" class="text-[9.5px] text-slate-400 font-bold uppercase tracking-wider block">TỔNG MỨC ĐẦU TƯ TRỌN GÓI</span>
+                                <p id="pdf-total-amount" class="theme-grand-total-val text-xl sm:text-2xl font-black font-mono text-cyan-400 tracking-tight">0 VNĐ</p>
                             </div>
                         </div>
 
                         <!-- BẢNG PHÂN TÍCH HIỆU QUẢ KINH TẾ (20 NĂM) -->
-                        <div class="bg-white rounded-xl border border-slate-200 p-3 space-y-2 shadow-2xs page-break-avoid">
-                            <div class="flex justify-between items-center border-b border-slate-100 pb-1.5">
-                                <h3 class="font-black text-slate-900 text-xs uppercase tracking-wide flex items-center gap-1.5">
+                        <div id="boq-roi-card" class="bg-white rounded-xl border border-slate-200 p-1.5 space-y-0.5 shadow-2xs page-break-avoid">
+                            <div class="flex justify-between items-center border-b border-slate-100 pb-0.5">
+                                <h3 class="font-black text-slate-900 text-[10.5px] uppercase tracking-wide flex items-center gap-1.5">
                                     <i class="fas fa-chart-line text-emerald-600"></i> HIỆU QUẢ KINH TẾ & DÒNG TIỀN ĐẦU TƯ (20 NĂM)
                                 </h3>
-                                <span class="text-[9px] bg-slate-100 text-slate-700 font-bold px-2.5 py-0.5 rounded uppercase">HIỆU SUẤT THỰC TẾ</span>
+                                <span class="text-[8px] bg-slate-100 text-slate-700 font-bold px-1.5 py-0.2 rounded uppercase">HIỆU SUẤT THỰC TẾ</span>
                             </div>
 
-                            <div class="print-2col-grid grid grid-cols-2 gap-2.5">
-                                <div class="print-2col-cell bg-slate-50 p-2.5 rounded-lg border border-slate-200 text-left space-y-0.5">
-                                    <span class="text-[9.5px] font-bold text-slate-500 uppercase block">GỬI NGÂN HÀNG LÃI SUẤT 7.0%/NĂM (20 NĂM)</span>
-                                    <p id="calc-bank-20y" class="text-sm font-black text-slate-800 mt-0.5">0 VNĐ</p>
-                                    <p class="text-[9px] text-slate-400">Lãi đơn định kỳ tích lũy thông thường</p>
+                            <div class="print-2col-grid grid grid-cols-2 gap-2">
+                                <div class="print-2col-cell bg-slate-50 p-1 rounded-lg border border-slate-200 text-left space-y-0.5">
+                                    <span class="text-[8.5px] font-bold text-slate-500 uppercase block">GỬI NGÂN HÀNG LÃI SUẤT 7.0%/NĂM (20 NĂM)</span>
+                                    <p id="calc-bank-20y" class="text-xs font-black text-slate-800 mt-0.5">0 VNĐ</p>
+                                    <p class="text-[8px] text-slate-400">Lãi đơn định kỳ tích lũy thông thường</p>
                                 </div>
 
-                                <div class="print-2col-cell bg-emerald-50/70 p-2.5 rounded-lg border border-emerald-200 text-left space-y-0.5">
-                                    <span class="text-[9.5px] font-bold text-emerald-800 uppercase block">ĐẦU TƯ ĐIỆN MẶT TRỜI RMS HYBRID SUNGO</span>
-                                    <p id="calc-solar-20y" class="text-sm font-black text-emerald-700 mt-0.5">0 VNĐ</p>
-                                    <p id="calc-diff-note" class="text-[9px] font-bold text-emerald-700">
+                                <div class="print-2col-cell bg-emerald-50/70 p-1 rounded-lg border border-emerald-200 text-left space-y-0.5">
+                                    <span class="text-[8.5px] font-bold text-emerald-800 uppercase block">ĐẦU TƯ ĐIỆN MẶT TRỜI RMS HYBRID SUNGO</span>
+                                    <p id="calc-solar-20y" class="text-xs font-black text-emerald-700 mt-0.5">0 VNĐ</p>
+                                    <p id="calc-diff-note" class="text-[8px] font-bold text-emerald-700">
                                         ✦ Lời hơn gửi ngân hàng: +0 VNĐ
                                     </p>
                                 </div>
                             </div>
 
-                            <div class="pt-1.5 border-t border-slate-100 flex flex-wrap justify-between items-center text-[10px] text-slate-600 gap-2">
-                                <span>⏱ Thời gian hoàn vốn: <strong id="calc-payback" class="text-slate-900 font-bold">3.5 năm</strong></span>
-                                <span>📈 Tỷ suất sinh lời (ROE): <strong id="calc-roe" class="text-slate-900 font-bold">28.5%/năm</strong></span>
-                                <span>💎 Giá trị hiện tại thuần (NPV 10%): <strong id="calc-npv" class="text-slate-900 font-bold">0 Tr VNĐ</strong></span>
+                            <div class="pt-0.5 border-t border-slate-100 flex flex-wrap justify-between items-center text-[9px] text-slate-600 gap-1">
+                                <span>⏱ Hoàn vốn: <strong id="calc-payback" class="text-slate-900 font-bold">3.5 năm</strong></span>
+                                <span>📈 ROE: <strong id="calc-roe" class="text-slate-900 font-bold">28.5%/năm</strong></span>
+                                <span>💎 NPV (10%): <strong id="calc-npv" class="text-slate-900 font-bold">0 Tr VNĐ</strong></span>
                             </div>
                         </div>
 
                         <!-- CHÍNH SÁCH BẢO HÀNH & HẬU MÃI HỆ THỐNG (CARD VÀNG AMBER CHUẨN PDF) -->
-                        <div class="theme-warranty-card bg-amber-50/50 border-l-4 border-amber-500 rounded-r-xl p-2.5 space-y-1 page-break-avoid">
-                            <div class="text-[10.5px] font-black text-amber-950 uppercase flex items-center gap-1">
+                        <div class="theme-warranty-card bg-amber-50/50 border-l-4 border-amber-500 rounded-r-xl p-1.5 space-y-0.5 page-break-avoid">
+                            <div class="text-[9.5px] font-black text-amber-950 uppercase flex items-center gap-1">
                                 🛡️ CHÍNH SÁCH BẢO HÀNH & HẬU MÃI HỆ THỐNG
                             </div>
-                            <div id="pdf-quote-notes" class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-0.5 text-[10px] text-slate-700 leading-snug">
+                            <div id="pdf-quote-notes" class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-0.5 text-[9px] text-slate-700 leading-tight">
                                 <p>1. Tấm pin mặt trời: 12 năm vật lý, 30 năm hiệu suất trên 80%.</p>
                                 <p>2. Biến tần Inverter Hybrid: 05 năm chính hãng.</p>
                                 <p>3. Pin lưu trữ Lithium: 05 năm (6000 chu kỳ nạp xả).</p>
@@ -1016,31 +1069,31 @@
                         </div>
 
                         <!-- CHỮ KÝ XÁC NHẬN BÁO GIÁ (HIỂN THỊ CHỮ KÝ SỐ KHI ĐÃ KÝ) -->
-                        <div class="print-signature-grid grid grid-cols-2 text-center pt-2 text-xs text-slate-700 border-t border-slate-200 page-break-avoid gap-4">
-                            <div class="print-signature-cell flex flex-col items-center justify-between min-h-[120px] border border-slate-200/60 rounded-xl p-2 bg-slate-50/40">
+                        <div class="print-signature-grid grid grid-cols-2 text-center pt-1 text-xs text-slate-700 border-t border-slate-200 page-break-avoid gap-3">
+                            <div class="print-signature-cell flex flex-col items-center justify-between min-h-[75px] border border-slate-200/60 rounded-xl p-1 bg-slate-50/40">
                                 <div>
-                                    <p id="pdf-left-sign-title" class="font-black uppercase text-slate-900 text-xs">ĐẠI DIỆN KHÁCH HÀNG</p>
-                                    <p class="text-[9.5px] text-slate-400 italic">(Ký & ghi rõ họ tên)</p>
+                                    <p id="pdf-left-sign-title" class="font-black uppercase text-slate-900 text-[10.5px]">ĐẠI DIỆN KHÁCH HÀNG</p>
+                                    <p class="text-[8.5px] text-slate-400 italic">(Ký & ghi rõ họ tên)</p>
                                 </div>
-                                <div id="pdf-cust-sign-box" class="h-16 flex items-center justify-center my-1 w-full">
-                                    <span class="text-[10px] text-slate-300 italic">(Ký điện tử hoặc trực tiếp)</span>
+                                <div id="pdf-cust-sign-box" class="h-8 flex items-center justify-center my-0.5 w-full">
+                                    <span class="text-[9px] text-slate-300 italic">(Ký điện tử hoặc trực tiếp)</span>
                                 </div>
                                 <div>
-                                    <p id="pdf-sign-cust-name" class="font-black text-slate-900 text-xs">Anh Toàn</p>
-                                    <p id="pdf-cust-sign-time" class="text-[9px] text-emerald-600 font-mono font-bold"></p>
+                                    <p id="pdf-sign-cust-name" class="font-black text-slate-900 text-[10.5px]">Anh Toàn</p>
+                                    <p id="pdf-cust-sign-time" class="text-[8px] text-emerald-600 font-mono font-bold"></p>
                                 </div>
                             </div>
-                            <div class="print-signature-cell flex flex-col items-center justify-between min-h-[120px] border border-slate-200/60 rounded-xl p-2 bg-slate-50/40">
+                            <div class="print-signature-cell flex flex-col items-center justify-between min-h-[75px] border border-slate-200/60 rounded-xl p-1 bg-slate-50/40">
                                 <div>
-                                    <p id="pdf-right-sign-title" class="theme-sign-title font-black uppercase text-amber-900 text-xs">ĐẠI DIỆN SUNGO SOLAR</p>
-                                    <p class="text-[9.5px] text-slate-400 italic">(Ký, đóng dấu & ghi rõ họ tên)</p>
+                                    <p id="pdf-right-sign-title" class="theme-sign-title font-black uppercase text-amber-900 text-[10.5px]">ĐẠI DIỆN SUNGO SOLAR</p>
+                                    <p class="text-[8.5px] text-slate-400 italic">(Ký, đóng dấu & ghi rõ họ tên)</p>
                                 </div>
-                                <div id="pdf-sale-sign-box" class="h-16 flex items-center justify-center my-1 w-full">
-                                    <span class="text-[10px] text-slate-300 italic">(Ký điện tử hoặc trực tiếp)</span>
+                                <div id="pdf-sale-sign-box" class="h-8 flex items-center justify-center my-0.5 w-full">
+                                    <span class="text-[9px] text-slate-300 italic">(Ký điện tử hoặc trực tiếp)</span>
                                 </div>
                                 <div>
-                                    <p id="pdf-sign-sale-name" class="font-black text-slate-900 text-xs">Đỗ Minh Trí</p>
-                                    <p id="pdf-sale-sign-time" class="text-[9px] text-amber-700 font-mono font-bold"></p>
+                                    <p id="pdf-sign-sale-name" class="font-black text-slate-900 text-[10.5px]">Đỗ Minh Trí</p>
+                                    <p id="pdf-sale-sign-time" class="text-[8px] text-amber-700 font-mono font-bold"></p>
                                 </div>
                             </div>
                         </div>
@@ -1621,6 +1674,33 @@ window.modSaleHybrid = {
     deviceModalMode: 'ADD', // 'ADD' | 'REPLACE'
     targetReplaceIndex: null,
     laborItems: [],
+    isLaborIncluded: true,
+    toggleIncludeLabor: (included) => {
+        window.modSaleHybrid.isLaborIncluded = !!included;
+        const chk1 = document.getElementById('chk-include-labor');
+        const chk2 = document.getElementById('side-chk-include-labor');
+        if (chk1) chk1.checked = window.modSaleHybrid.isLaborIncluded;
+        if (chk2) chk2.checked = window.modSaleHybrid.isLaborIncluded;
+
+        const tableWrapper = document.getElementById('labor-table-wrapper');
+        const noticeWrapper = document.getElementById('labor-excluded-notice');
+        const mobileCards = document.getElementById('labor-items-mobile-cards');
+        const laborActions = document.getElementById('labor-header-actions');
+
+        if (window.modSaleHybrid.isLaborIncluded) {
+            if (tableWrapper) tableWrapper.classList.remove('hidden');
+            if (noticeWrapper) noticeWrapper.classList.add('hidden');
+            if (mobileCards) mobileCards.classList.remove('hidden');
+            if (laborActions) laborActions.classList.remove('hidden');
+        } else {
+            if (tableWrapper) tableWrapper.classList.add('hidden');
+            if (noticeWrapper) noticeWrapper.classList.remove('hidden');
+            if (mobileCards) mobileCards.classList.add('hidden');
+            if (laborActions) laborActions.classList.add('hidden');
+        }
+
+        window.modSaleHybrid.recalculateTotals();
+    },
     allRawHybridQuotes: [],
     currentStatusFilter: 'ALL',
     ACCESSORY_WASTAGE_RATE: 1.10,
@@ -1933,6 +2013,10 @@ window.modSaleHybrid = {
 
         const clone = printNode.cloneNode(true);
         clone.querySelectorAll('.no-print').forEach(el => el.remove());
+        clone.querySelectorAll('.boq-page').forEach(el => {
+            el.style.minHeight = '0';
+            el.style.height = 'auto';
+        });
 
         const fullHtml = `<!DOCTYPE html>
 <html lang="vi">
@@ -1952,7 +2036,7 @@ window.modSaleHybrid = {
         }
         @page {
             size: A4 portrait;
-            margin: 6mm 6mm 6mm 6mm !important;
+            margin: 4mm 5mm 4mm 5mm !important;
         }
         html, body {
             margin: 0 !important;
@@ -1975,9 +2059,9 @@ window.modSaleHybrid = {
         }
         .boq-page {
             margin: 0 auto !important;
-            padding: 18px 22px !important;
-            border: 1.5px solid #0f172a !important;
-            border-radius: 12px !important;
+            padding: 4mm 6mm !important;
+            border: 1px solid #cbd5e1 !important;
+            border-radius: 8px !important;
             box-shadow: none !important;
             background: #ffffff !important;
             width: 100% !important;
@@ -1986,26 +2070,39 @@ window.modSaleHybrid = {
             display: flex !important;
             flex-direction: column !important;
             justify-content: space-between !important;
-            min-height: 275mm !important;
+            min-height: 0 !important;
+            height: auto !important;
         }
         .boq-page-1 {
             page-break-after: always !important;
             break-after: page !important;
-            margin-bottom: 20px !important;
+            margin-bottom: 0 !important;
         }
         .boq-page-2 {
             page-break-before: always !important;
             break-before: page !important;
+            margin-top: 0 !important;
+        }
+        tr {
+            page-break-inside: avoid !important;
+            break-inside: avoid !important;
         }
         @media print {
             .boq-page-1 { margin-bottom: 0 !important; }
             .boq-page {
                 border: none !important;
-                padding: 10mm 12mm !important;
-                min-height: 282mm !important;
+                padding: 4mm 6mm !important;
+                min-height: 0 !important;
+                height: auto !important;
             }
         }
         table { width: 100% !important; border-collapse: collapse !important; }
+        .print-info-grid { display: table !important; width: 100% !important; table-layout: fixed !important; }
+        .print-info-cell { display: table-cell !important; width: 25% !important; }
+        .print-2col-grid { display: table !important; width: 100% !important; table-layout: fixed !important; }
+        .print-2col-cell { display: table-cell !important; width: 50% !important; }
+        .print-signature-grid { display: table !important; width: 100% !important; table-layout: fixed !important; }
+        .print-signature-cell { display: table-cell !important; width: 50% !important; }
         th, td { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
 
         /* THEME 1: VÀNG HỔ PHÁCH & DARK NAVY */
@@ -2128,12 +2225,13 @@ window.modSaleHybrid = {
             iframe = document.createElement('iframe');
             iframe.id = 'boq-print-hidden-iframe';
             iframe.style.position = 'fixed';
-            iframe.style.right = '0';
-            iframe.style.bottom = '0';
-            iframe.style.width = '0';
-            iframe.style.height = '0';
+            iframe.style.left = '-9999px';
+            iframe.style.top = '0';
+            iframe.style.width = '800px';
+            iframe.style.height = '1200px';
             iframe.style.border = '0';
             iframe.style.opacity = '0';
+            iframe.style.pointerEvents = 'none';
             document.body.appendChild(iframe);
         }
 
@@ -3693,24 +3791,27 @@ window.modSaleHybrid = {
 
                 return `
                     <tr class="hover:bg-amber-50/50 border-b border-slate-100">
-                        <td class="p-2 text-center text-slate-400 font-bold text-xs">${idx + 1}</td>
-                        <td class="p-2 font-bold text-slate-800 text-xs">${item.name}</td>
-                        <td class="p-2 text-center text-slate-500 font-medium">${item.unit}</td>
-                        <td class="p-2 text-center">
+                        <td class="py-1 px-1.5 text-center text-slate-500 font-bold text-[11px]">${idx + 1}</td>
+                        <td class="py-1 px-2 font-bold text-slate-800 text-[11px] leading-tight">${item.name}</td>
+                        <td class="py-1 px-1.5 text-center text-slate-500 font-medium text-[11px]">${item.unit}</td>
+                        <td class="py-1 px-1.5 text-center">
                             <input type="number" min="1" step="1" value="${item.qty}" 
-                                class="w-16 text-center border border-amber-300 rounded-lg p-1 text-xs font-black text-slate-900 outline-none focus:border-amber-500 bg-white no-print" 
+                                class="w-16 text-center border border-amber-300 rounded-lg p-0.5 text-xs font-black text-slate-900 outline-none focus:border-amber-500 bg-white no-print" 
                                 oninput="window.modSaleHybrid.updateLaborQty(${idx}, this.value)" 
                                 onchange="window.modSaleHybrid.renderLaborTable()" />
-                            <span class="price-print-only font-bold text-slate-900 text-xs">${item.qty}</span>
+                            <span class="price-print-only font-bold text-slate-900 text-[11px]">${item.qty}</span>
                         </td>
-                        <td class="p-2 text-right">
-                            <input type="number" value="${item.price}" class="w-24 text-right border border-amber-300 rounded-lg p-1 text-xs font-bold text-slate-800 outline-none focus:border-amber-500" 
-                                oninput="window.modSaleHybrid.updateLaborPrice(${idx}, this.value)" 
-                                onchange="window.modSaleHybrid.renderLaborTable()" />
+                        <td class="py-1 px-1.5 text-right">
+                            <div class="flex items-center justify-end gap-1">
+                                <input type="number" value="${item.price}" class="w-24 text-right border border-amber-300 rounded-lg p-0.5 text-xs font-bold text-slate-800 outline-none focus:border-amber-500 no-print price-input-screen" 
+                                    oninput="window.modSaleHybrid.updateLaborPrice(${idx}, this.value)" 
+                                    onchange="window.modSaleHybrid.renderLaborTable()" />
+                                <span class="price-print-only font-normal text-slate-900 text-[11px]">${fmt(item.price)}</span>
+                            </div>
                         </td>
-                        <td class="p-2 text-right font-black text-amber-700 pr-3 text-xs row-labor-total-${idx}">${fmt(itemTotal)}</td>
-                        <td class="p-2 text-center">
-                            <button onclick="window.modSaleHybrid.deleteLaborItem(${idx})" class="text-red-500 hover:text-red-700 p-1 font-bold cursor-pointer" title="Xóa hạng mục này"><i class="fas fa-trash-alt"></i></button>
+                        <td class="py-1 px-2 text-right font-black text-amber-700 pr-2 text-[11px] row-labor-total-${idx} font-mono">${fmt(itemTotal)}</td>
+                        <td class="py-1 px-1.5 text-center action-column no-print">
+                            <button onclick="window.modSaleHybrid.deleteLaborItem(${idx})" class="text-red-400 hover:text-red-600 p-0.5 font-bold cursor-pointer hover:bg-red-50 rounded" title="Xóa hạng mục này"><i class="fas fa-trash-alt text-xs"></i></button>
                         </td>
                     </tr>
                 `;
@@ -4107,14 +4208,15 @@ window.modSaleHybrid = {
         const mobileContainer = document.getElementById('detail-items-mobile-cards');
 
         const allItems = window.modSaleHybrid.currentCalculatedItems || [];
+        const P1_LIMIT = 5;
         let page1Items = [];
         let page2Items = [];
-        if (allItems.length <= 10) {
+        if (allItems.length <= P1_LIMIT) {
             page1Items = allItems;
             page2Items = [];
         } else {
-            page1Items = allItems.slice(0, 10);
-            page2Items = allItems.slice(10);
+            page1Items = allItems.slice(0, P1_LIMIT);
+            page2Items = allItems.slice(P1_LIMIT);
         }
 
         const renderRowHtml = (item, realIdx, displaySTT) => {
@@ -4125,25 +4227,25 @@ window.modSaleHybrid = {
 
             return `
                 <tr class="even:bg-slate-50/40 hover:bg-amber-50/30 transition border-b border-slate-100">
-                    <td class="py-2 px-2 text-center font-bold text-slate-800 text-xs">
+                    <td class="py-1 px-1.5 text-center font-bold text-slate-800 text-xs">
                         ${displaySTT}
                     </td>
-                    <td class="py-2 px-2.5">
+                    <td class="py-1 px-2">
                         <div class="flex items-center gap-1.5 flex-wrap">
-                            ${item.sku ? `<span class="px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 text-[9.5px] font-mono font-bold border border-blue-200">${item.sku}</span>` : ''}
+                            ${item.sku ? `<span class="px-1.5 py-0.2 rounded-full bg-blue-50 text-blue-700 text-[9px] font-mono font-bold border border-blue-200">${item.sku}</span>` : ''}
                             <strong class="font-bold text-slate-900 text-xs leading-snug">${item.product_name}</strong>
                         </div>
-                        ${shortDesc ? `<p class="text-[9.5px] text-slate-500 font-normal leading-tight mt-0.5 max-w-xl">${shortDesc}</p>` : ''}
+                        ${shortDesc ? `<p class="text-[9px] text-slate-500 font-normal leading-tight mt-0.5 max-w-xl line-clamp-2">${shortDesc}</p>` : ''}
                     </td>
-                    <td class="py-2 px-2 text-center text-slate-600 font-medium text-xs">${item.unit || 'Bộ'}</td>
-                    <td class="py-2 px-2 text-center">
+                    <td class="py-1 px-1.5 text-center text-slate-600 font-medium text-xs">${item.unit || 'Bộ'}</td>
+                    <td class="py-1 px-1.5 text-center">
                         <input type="number" min="1" step="1" value="${item.quantity}" 
                             class="w-14 text-center p-1 border border-slate-300 rounded-lg text-xs font-black outline-none focus:border-amber-500 bg-white no-print shadow-2xs" 
                             oninput="window.modSaleHybrid.updateItemQty(${realIdx}, this.value)" 
                             onchange="window.modSaleHybrid.renderBOQTable()" />
                         <span class="price-print-only font-bold text-slate-900 text-xs">${item.quantity}</span>
                     </td>
-                    <td class="py-2 px-2 text-right">
+                    <td class="py-1 px-1.5 text-right">
                         <div class="flex items-center justify-end gap-1">
                             <input type="number" value="${item.unit_price}" 
                                 class="w-24 text-right p-1 border rounded-lg text-xs font-bold outline-none ${borderClass} no-print price-input-screen shadow-2xs" 
@@ -4152,8 +4254,8 @@ window.modSaleHybrid = {
                             <span class="price-print-only font-normal text-slate-900 text-xs">${fmt(item.unit_price)}</span>
                         </div>
                     </td>
-                    <td class="py-2 px-2 text-right font-bold text-slate-900 pr-3 text-xs row-boq-total-${realIdx} font-mono">${fmt(item.quantity * item.unit_price)}</td>
-                    <td class="py-2 px-2 text-center action-column no-print">
+                    <td class="py-1 px-1.5 text-right font-bold text-slate-900 pr-2 text-xs row-boq-total-${realIdx} font-mono">${fmt(item.quantity * item.unit_price)}</td>
+                    <td class="py-1 px-1.5 text-center action-column no-print">
                         <div class="flex items-center justify-center gap-1">
                             <button onclick="window.modSaleHybrid.openReplaceDeviceModal(${realIdx})" class="p-1 text-blue-600 hover:text-blue-800 transition cursor-pointer hover:bg-blue-50 rounded" title="Thay thế thiết bị này"><i class="fas fa-exchange-alt text-xs"></i></button>
                             <button onclick="window.modSaleHybrid.deleteDeviceItem(${realIdx})" class="p-1 text-red-400 hover:text-red-600 transition cursor-pointer hover:bg-red-50 rounded" title="Xóa thiết bị này"><i class="fas fa-trash-alt text-xs"></i></button>
@@ -4172,7 +4274,7 @@ window.modSaleHybrid = {
         if (tbodyP2) {
             if (page2Items.length > 0) {
                 if (p2Wrapper) p2Wrapper.classList.remove('hidden');
-                tbodyP2.innerHTML = page2Items.map((item, idx) => renderRowHtml(item, idx + 10, idx + 11)).join('');
+                tbodyP2.innerHTML = page2Items.map((item, idx) => renderRowHtml(item, idx + page1Items.length, idx + page1Items.length + 1)).join('');
             } else {
                 if (p2Wrapper) p2Wrapper.classList.add('hidden');
                 tbodyP2.innerHTML = '';
@@ -4317,11 +4419,14 @@ window.modSaleHybrid = {
             }
         });
 
-        window.modSaleHybrid.laborItems.forEach(item => {
-            const laborPrice = parseFloat(item.price) || 0;
-            const laborQty = parseFloat(item.qty) || 0;
-            laborRetail += laborQty * laborPrice;
-        });
+        const isLaborInc = window.modSaleHybrid.isLaborIncluded !== false;
+        if (isLaborInc) {
+            window.modSaleHybrid.laborItems.forEach(item => {
+                const laborPrice = parseFloat(item.price) || 0;
+                const laborQty = parseFloat(item.qty) || 0;
+                laborRetail += laborQty * laborPrice;
+            });
+        }
 
         const totalCapex = materialRetail + laborRetail;
         const isVatChecked = document.getElementById('chk-vat').checked;
@@ -4336,7 +4441,28 @@ window.modSaleHybrid = {
         document.getElementById('side-commission').innerText = fmt(commission);
 
         document.getElementById('pdf-total-amount').innerText = fmt(finalTotal);
-        document.getElementById('pdf-vat-text').innerText = isVatChecked ? '* Báo giá đã bao gồm VAT (8%). Đã bao gồm toàn bộ vật tư phụ & nhân công hoàn thiện.' : '* Báo giá chưa bao gồm VAT (8%). Đã bao gồm toàn bộ vật tư phụ & nhân công hoàn thiện.';
+
+        const totalLabel = document.getElementById('pdf-grand-total-label');
+        if (totalLabel) {
+            totalLabel.innerText = isLaborInc ? 'TỔNG MỨC ĐẦU TƯ TRỌN GÓI' : 'TỔNG GIÁ TRỊ VẬT TƯ (CHƯA GỒM THI CÔNG)';
+        }
+        const totalBadge = document.getElementById('pdf-grand-total-badge');
+        if (totalBadge) {
+            totalBadge.innerText = isLaborInc ? 'CAM KẾT CHẤT LƯỢNG TRỌN GÓI' : 'CUNG CẤP VẬT TƯ CHÍNH HÃNG';
+        }
+
+        const vatP = document.getElementById('pdf-vat-text');
+        if (vatP) {
+            if (isLaborInc) {
+                vatP.innerText = isVatChecked 
+                    ? '• Báo giá đã bao gồm thuế VAT (8%). Đã bao gồm toàn bộ vật tư phụ & nhân công hoàn thiện.' 
+                    : '• Báo giá chưa bao gồm thuế VAT (8%). Đã bao gồm toàn bộ vật tư phụ & nhân công hoàn thiện.';
+            } else {
+                vatP.innerText = isVatChecked 
+                    ? '• Báo giá đã bao gồm thuế VAT (8%). Chưa bao gồm chi phí nhân công & thi công lắp đặt.' 
+                    : '• Báo giá chưa bao gồm thuế VAT (8%). Chưa bao gồm chi phí nhân công & thi công lắp đặt.';
+            }
+        }
 
         const warnBox = document.getElementById('price-floor-warning');
         const actionArea = document.getElementById('save-action-area');
@@ -4381,7 +4507,7 @@ window.modSaleHybrid = {
         const mobileStickySub = document.getElementById('mobile-sticky-sub');
         if (mobileStickySub) {
             const count = (window.modSaleHybrid.currentCalculatedItems || []).length;
-            mobileStickySub.innerText = `${count} Thiết Bị • ${isVatChecked ? 'Đã gồm VAT (8%)' : 'Chưa gồm VAT'}`;
+            mobileStickySub.innerText = `${count} Thiết Bị • ${isLaborInc ? 'Có thi công' : 'Chưa thi công'} • ${isVatChecked ? 'Đã gồm VAT' : 'Chưa VAT'}`;
         }
 
         const stickySaveBtn = document.getElementById('btn-sticky-save');
@@ -4566,7 +4692,11 @@ window.modSaleHybrid = {
                     npv_amount: 280000000, 
                     roe_percent: 28.5, 
                     status: statusReq || 'QUOTING',
-                    shop_info: window.modSaleHybrid.getCurrentShopInfo(),
+                    include_labor: window.modSaleHybrid.isLaborIncluded !== false,
+                    shop_info: {
+                        ...(window.modSaleHybrid.getCurrentShopInfo() || {}),
+                        include_labor: window.modSaleHybrid.isLaborIncluded !== false
+                    },
                     items: payloadItems,
                     labor_items: (window.modSaleHybrid.laborItems || []).map(l => ({
                         name: l.name || l.item_name || 'Hạng mục thi công',
@@ -4876,6 +5006,8 @@ window.modSaleHybrid = {
                     window.modSaleHybrid.updateShopInfoFromInputs();
                 }
 
+                const incLabor = q.include_labor !== false && q.shop_info?.include_labor !== false;
+                window.modSaleHybrid.toggleIncludeLabor(incLabor);
                 window.modSaleHybrid.recalculateTotals();
 
                 const ctrl = document.getElementById('sale-control-panel');
@@ -5024,6 +5156,17 @@ window.modSaleHybrid = {
                     sales_signed_at: q.sales_signed_at || null
                 };
 
+                if (q.labor_items && q.labor_items.length > 0) {
+                    window.modSaleHybrid.laborItems = q.labor_items.map(l => ({
+                        name: l.name || l.item_name || 'Hạng mục thi công',
+                        unit: l.unit || 'Hệ',
+                        qty: parseFloat(l.qty || l.quantity || 1),
+                        price: parseFloat(l.price || l.unit_price || 0),
+                        wholesale: parseFloat(l.wholesale || l.wholesale_price || (l.price * 0.7) || 0)
+                    }));
+                    window.modSaleHybrid.renderLaborTable();
+                }
+
                 // Khôi phục thông tin shop / đại lý
                 if (q.shop_info) {
                     window.modSaleHybrid.setShopInfo(q.shop_info);
@@ -5034,6 +5177,8 @@ window.modSaleHybrid = {
                     window.modSaleHybrid.updateShopInfoFromInputs();
                 }
 
+                const incLabor = q.include_labor !== false && q.shop_info?.include_labor !== false;
+                window.modSaleHybrid.toggleIncludeLabor(incLabor);
                 window.modSaleHybrid.recalculateTotals();
                 window.modSaleHybrid.renderSignatureBlocks();
 
