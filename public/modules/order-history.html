@@ -3756,55 +3756,32 @@ window.modOrders = {
             return 'Bộ';
         };
 
-        const tableHeader = '<tr><th style="width:35px; text-align:center;">STT</th><th style="text-align:left;">Sản Phẩm / Thiết Bị</th><th style="width:45px; text-align:center;">ĐVT</th><th style="width:45px; text-align:center;">SL</th><th style="width:120px; text-align:right;">Đơn Giá (chưa VAT)</th><th style="width:55px; text-align:center;">% VAT</th><th style="width:130px; text-align:right;">Thành Tiền (chưa VAT)</th></tr>';
+        const tableHeader = '<tr><th style="width:35px; text-align:center;">STT</th><th style="text-align:left;">Sản Phẩm / Thiết Bị</th><th style="width:50px; text-align:center;">ĐVT</th><th style="width:45px; text-align:center;">SL</th><th style="width:130px; text-align:right;">Đơn Giá</th><th style="width:140px; text-align:right;">Thành Tiền</th></tr>';
         
-        let totalNet = 0;
-        const vatGroups = {};
+        let totalGross = 0;
 
         const itemsRows = window.modOrders.currentItems.map((i, idx) => {
             const q = parseFloat(document.getElementById('qty-input-' + i.id)?.value) || parseFloat(document.getElementById('m-qty-input-' + i.id)?.value) || parseFloat(i.quantity) || 1;
             const pGross = parseMoney(document.getElementById('price-input-' + i.id)?.value) || parseMoney(document.getElementById('m-price-input-' + i.id)?.value) || parseFloat(i.price) || 0;
             const lineGross = q * pGross;
             
-            // Thuế suất VAT (%) kế toán: lấy từ sản phẩm (mặc định 8% nếu chưa gán)
-            const vatRate = (i.vat_rate !== undefined && i.vat_rate !== null && !isNaN(parseFloat(i.vat_rate))) ? parseFloat(i.vat_rate) : 8;
-            
-            // Tính ngược giá trước VAT và thành tiền trước VAT chuẩn mực kế toán
-            const netTotal = vatRate > 0 ? Math.round(lineGross / (1 + vatRate / 100)) : lineGross;
-            const netUnitPrice = q > 0 ? (vatRate > 0 ? Math.round(pGross / (1 + vatRate / 100)) : pGross) : 0;
-            const lineVat = lineGross - netTotal;
-            
-            totalNet += netTotal;
-            if (vatRate > 0) {
-                vatGroups[vatRate] = (vatGroups[vatRate] || 0) + lineVat;
-            }
+            totalGross += lineGross;
 
             const unitStr = getCleanUnit(i.unit, i.product_name);
             const serialText = (i.serial_number && i.serial_number.trim()) ? `<br><small style="color:#64748b; font-family:monospace; font-size:11px;">Mã Serial: ${i.serial_number.trim()}</small>` : '';
             const nEl = document.getElementById('note-input-' + i.id) || document.getElementById('m-note-input-' + i.id);
             const noteVal = (nEl && nEl.value.trim() !== '') ? nEl.value.trim() : (i.note ? String(i.note).trim() : '');
             const noteText = noteVal ? `<br><small style="color:#d97706; font-style:italic; font-size:11px;">Ghi chú: ${noteVal}</small>` : '';
-            const vatBadgeText = vatRate > 0 ? `${vatRate}%` : '0%';
 
             return `<tr>
-                <td style="text-align:center; padding:8px 6px;">${idx+1}</td>
-                <td style="padding:8px 8px;"><strong>${i.product_name || 'Sản phẩm'}</strong><br><small style="color:#64748b;">SKU: ${i.sku || 'N/A'}</small>${serialText}${noteText}</td>
-                <td style="text-align:center; padding:8px 6px;">${unitStr}</td>
-                <td style="text-align:center; font-weight:bold; font-size:14px; padding:8px 6px;">${q}</td>
-                <td style="text-align:right; padding:8px 8px;">${fmt(netUnitPrice)} đ</td>
-                <td style="text-align:center; font-weight:bold; color:#1e40af; padding:8px 6px;">${vatBadgeText}</td>
-                <td style="text-align:right; font-weight:bold; padding:8px 8px;">${fmt(netTotal)} đ</td>
+                <td style="text-align:center; padding:6px 6px;">${idx+1}</td>
+                <td style="padding:6px 8px;"><strong>${i.product_name || 'Sản phẩm'}</strong><br><small style="color:#64748b;">SKU: ${i.sku || 'N/A'}</small>${serialText}${noteText}</td>
+                <td style="text-align:center; padding:6px 6px;">${unitStr}</td>
+                <td style="text-align:center; font-weight:bold; font-size:13px; padding:6px 6px;">${q}</td>
+                <td style="text-align:right; font-weight:600; padding:6px 8px;">${fmt(pGross)} đ</td>
+                <td style="text-align:right; font-weight:bold; padding:6px 8px;">${fmt(lineGross)} đ</td>
             </tr>`;
         }).join('');
-
-        let vatSummaryRowsHtml = '';
-        const sortedVatRates = Object.keys(vatGroups).map(Number).sort((a,b) => a - b);
-        sortedVatRates.forEach(rate => {
-            const vatAmt = vatGroups[rate];
-            if (vatAmt > 0) {
-                vatSummaryRowsHtml += `<tr><td style="padding:3.5px 0; color:#334155;">Tiền thuế GTGT (${rate}%):</td><td style="text-align:right; font-weight:bold; color:#0f172a;">+${fmt(vatAmt)} đ</td></tr>`;
-            }
-        });
 
         const printDocTitle = `${o.order_code} - ${finalCustomerName}`;
         const printHTML = `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=850, initial-scale=0.45, minimum-scale=0.2, maximum-scale=3.0, user-scalable=yes"><title>${printDocTitle}</title>
@@ -3845,24 +3822,30 @@ window.modOrders = {
                     background: #ffffff !important;
                 }
             }
-            .header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 20px; border-bottom: 2.5px solid ${primaryColor}; padding-bottom: 12px; }
-            .company-info { text-align: right; font-size: 12px; line-height: 1.45; max-width: 55%; color: #334155; }
-            .company-info strong { color: #0f172a; font-size: 14px; text-transform: uppercase; }
-            .title-box { text-align: center; margin: 18px 0; }
-            .title-box h2 { margin: 0; font-size: 21px; text-transform: uppercase; letter-spacing: 0.8px; font-weight: 900; color: #0f172a; }
-            .customer-box { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 10px 14px; margin-bottom: 16px; font-size: 13px; line-height: 1.5; }
-            table { width: 100%; border-collapse: collapse; margin-bottom: 16px; font-size: 13px; }
-            th { background: #f1f5f9; color: #0f172a; border-top: 1.5px solid #cbd5e1; border-bottom: 1.5px solid #cbd5e1; padding: 9px 8px; font-size: 12px; text-transform: uppercase; font-weight: 800; }
-            td { border-bottom: 1px solid #e2e8f0; }
-            .summary-container { display: flex; justify-content: space-between; align-items: stretch; margin-top: 16px; gap: 15px; }
-            .payment-info { flex: 1; padding: 12px 14px; border: 1px dashed #cbd5e1; background: #f8fafc; border-radius: 10px; font-size: 12.5px; line-height: 1.5; display: flex; justify-content: space-between; align-items: center; }
-            .totals-table { width: 310px; border-collapse: collapse; font-size: 13px; }
-            .totals-table td { border: none !important; padding: 5px 0; }
+            .header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 12px; border-bottom: 2px solid ${primaryColor}; padding-bottom: 8px; }
+            .company-info { text-align: right; font-size: 11.5px; line-height: 1.4; max-width: 58%; color: #334155; }
+            .company-info strong { color: #0f172a; font-size: 13.5px; text-transform: uppercase; }
+            .title-box { text-align: center; margin: 10px 0; }
+            .title-box h2 { margin: 0; font-size: 19px; text-transform: uppercase; letter-spacing: 0.8px; font-weight: 900; color: #0f172a; }
+            .customer-box { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 8px 12px; margin-bottom: 12px; font-size: 12.5px; line-height: 1.45; }
+            table { width: 100%; border-collapse: collapse; margin-bottom: 12px; font-size: 12px; }
+            th { background: #f1f5f9; color: #0f172a; border-top: 1.5px solid #cbd5e1; border-bottom: 1.5px solid #cbd5e1; padding: 6px 8px; font-size: 11.5px; text-transform: uppercase; font-weight: 800; }
+            td { border-bottom: 1px solid #e2e8f0; padding: 6px 8px; }
+            .summary-container { display: flex; justify-content: space-between; align-items: stretch; margin-top: 12px; gap: 12px; page-break-inside: avoid; break-inside: avoid; }
+            .payment-info { flex: 1; padding: 10px 12px; border: 1px dashed #cbd5e1; background: #f8fafc; border-radius: 8px; font-size: 12px; line-height: 1.45; display: flex; justify-content: space-between; align-items: center; }
+            .totals-table { width: 310px; border-collapse: collapse; font-size: 12.5px; }
+            .totals-table td { border: none !important; padding: 3.5px 0; }
             .totals-table td:last-child { text-align: right; font-weight: bold; }
-            .grand-total { font-size: 16px; color: #dc2626; border-top: 2px solid #0f172a !important; padding-top: 8px !important; font-weight: 900; }
-            .notes-block { font-size: 11.5px; color: #475569; border-top: 1px dashed #cbd5e1; padding-top: 10px; margin-top: 16px; font-style: italic; }
-            .signatures { display: flex; justify-content: space-around; text-align: center; margin-top: 35px; font-weight: bold; font-size: 13px; }
-            .signatures small { font-size: 11px; font-weight: normal; color: #64748b; }
+            .grand-total { font-size: 15px; color: #dc2626; border-top: 2px solid #0f172a !important; padding-top: 6px !important; font-weight: 900; }
+            .notes-block { font-size: 11px; color: #475569; border-top: 1px dashed #cbd5e1; padding-top: 8px; margin-top: 10px; font-style: italic; page-break-inside: avoid; break-inside: avoid; }
+            .signatures { display: flex; justify-content: space-around; text-align: center; margin-top: 20px; font-weight: bold; font-size: 12.5px; page-break-inside: avoid; break-inside: avoid; }
+            .signatures small { font-size: 10.5px; font-weight: normal; color: #64748b; }
+            @media print {
+                .summary-container, .notes-block, .signatures {
+                    page-break-inside: avoid !important;
+                    break-inside: avoid !important;
+                }
+            }
             </style></head><body>
             
             <div id="erp-action-bar" style="background: #0f172a; width: 100%; padding: 12px 16px; padding-top: max(12px, env(safe-area-inset-top, 12px)); text-align: center; border-bottom: 4px solid ${primaryColor}; position: sticky; top: 0; z-index: 999999; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; display: flex; align-items: center; justify-content: center; gap: 10px; flex-wrap: wrap;">
@@ -3912,11 +3895,10 @@ window.modOrders = {
                     </div>
 
                     <table class="totals-table">
-                        <tr><td style="padding:4px 0;">Tổng tiền hàng (chưa VAT):</td><td style="text-align:right;">${fmt(totalNet)} đ</td></tr>
-                        ${vatSummaryRowsHtml}
+                        <tr><td style="padding:4px 0;">Tổng tiền hàng:</td><td style="text-align:right;">${fmt(totalGross || currentTotal)} đ</td></tr>
                         ${discVal > 0 ? `<tr><td style="color:#dc2626; padding:4px 0;">Giảm giá / Chiết khấu:</td><td style="color:#dc2626; text-align:right;">-${fmt(discVal)} đ</td></tr>` : ''}
                         ${feeRowsHtml}
-                        <tr><td style="padding:6px 0; border-top:1.5px solid #cbd5e1 !important;"><strong>Tổng thanh toán (đã có VAT):</strong></td><td style="padding:6px 0; border-top:1.5px solid #cbd5e1 !important; text-align:right;"><strong>${fmt(currentTotal)} đ</strong></td></tr>
+                        <tr><td style="padding:6px 0; border-top:1.5px solid #cbd5e1 !important;"><strong>Tổng thanh toán:</strong></td><td style="padding:6px 0; border-top:1.5px solid #cbd5e1 !important; text-align:right;"><strong>${fmt(currentTotal)} đ</strong></td></tr>
                         <tr><td style="padding:4px 0;">Đã thanh toán:</td><td style="text-align:right;">${fmt(currentPaid)} đ</td></tr>
                         <tr><td class="grand-total">CÒN PHẢI THU:</td><td class="grand-total">${fmt(currentDebt)} đ</td></tr>
                     </table>
