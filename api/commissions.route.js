@@ -140,7 +140,7 @@ router.get('/', async (req, res) => {
 
         if (employee_id) {
             params.push(employee_id);
-            query += ` AND sc.employee_id = $${params.length}`;
+            query += ` AND (sc.employee_id = $${params.length} OR sc.subordinate_id = $${params.length})`;
         }
         if (paid_status) {
             params.push(paid_status);
@@ -330,13 +330,15 @@ router.get('/summary', async (req, res) => {
             const minThreshold = parseFloat(emp.min_revenue_threshold) || 0;
             const directRev = parseFloat(emp.direct_revenue) || 0;
             const excessRev = Math.max(0, directRev - minThreshold);
-            const excessRatio = directRev > 0 ? (excessRev / directRev) : (minThreshold === 0 ? 1 : 0);
+            const isReached = minThreshold === 0 || directRev >= minThreshold;
+            // Chuẩn hóa: Đạt KPI thì hưởng 100% hoa hồng, chưa đạt thì = 0 đ (khớp 100% với công thức bảng lương)
+            const excessRatio = isReached ? 1.0 : 0.0;
             subExcessMap[emp.employee_id] = {
                 threshold: minThreshold,
                 direct_revenue: directRev,
                 excess_revenue: excessRev,
                 excess_ratio: excessRatio,
-                is_reached: minThreshold === 0 || directRev >= minThreshold
+                is_reached: isReached
             };
         });
 
@@ -366,7 +368,7 @@ router.get('/summary', async (req, res) => {
             });
         });
 
-        // Tính toán lại hoa hồng theo cơ chế PHẦN VƯỢT NGƯỠNG DOANH SỐ KPI (Break-Even Revenue Threshold)
+        // Tính toán lại hoa hồng theo cơ chế ĐẠT NGƯỠNG DOANH SỐ KPI (Break-Even Revenue Threshold)
         let grandTotalEffectiveCommission = 0;
         let grandEligibleEffectiveCommission = 0;
 
@@ -378,14 +380,14 @@ router.get('/summary', async (req, res) => {
 
             const isThresholdReached = minThreshold === 0 || directRev >= minThreshold;
             const excessRev = Math.max(0, directRev - minThreshold);
-            const excessRatio = directRev > 0 ? (excessRev / directRev) : (minThreshold === 0 ? 1 : 0);
+            const excessRatio = isThresholdReached ? 1.0 : 0.0;
             const progressPercent = minThreshold > 0 ? Math.min(100, Math.round((directRev / minThreshold) * 100)) : 100;
 
-            // 1. Hoa hồng bán hàng trực tiếp của nhân viên (tính trên phần vượt ngưỡng doanh số)
-            const effectiveDirectComm = Math.round(rawDirectComm * excessRatio);
-            const effectiveEligibleDirectComm = Math.round(rawEligibleDirectComm * excessRatio);
+            // 1. Hoa hồng bán hàng trực tiếp của nhân viên (hưởng 100% khi đạt ngưỡng KPI doanh số)
+            const effectiveDirectComm = isThresholdReached ? rawDirectComm : 0;
+            const effectiveEligibleDirectComm = isThresholdReached ? rawEligibleDirectComm : 0;
 
-            // 2. Hoa hồng quản lý đội nhóm của Trưởng phòng (hưởng theo phần vượt ngưỡng doanh số của từng cấp dưới)
+            // 2. Hoa hồng quản lý đội nhóm của Trưởng phòng (hưởng theo cấp dưới đạt ngưỡng doanh số)
             const subMgrList = mgrCommsByManager[emp.employee_id] || [];
             const effectiveMgrComm = subMgrList.reduce((sum, item) => sum + item.effective_mgr_comm, 0);
             const effectiveEligibleMgrComm = subMgrList.reduce((sum, item) => sum + item.effective_eligible_mgr_comm, 0);
@@ -401,7 +403,7 @@ router.get('/summary', async (req, res) => {
             if (minThreshold === 0) {
                 thresholdNote = 'Không áp dụng ngưỡng doanh số KPI (Hưởng 100% hoa hồng)';
             } else if (isThresholdReached) {
-                thresholdNote = `Đã đạt ngưỡng KPI Doanh số (+${excessRev.toLocaleString('vi-VN')} đ). Tính thưởng trên phần ${excessRev.toLocaleString('vi-VN')} đ vượt ngưỡng.`;
+                thresholdNote = `Đã đạt ngưỡng KPI Doanh số (+${excessRev.toLocaleString('vi-VN')} đ). Hưởng 100% hoa hồng theo quy chế.`;
             } else {
                 const missing = minThreshold - directRev;
                 thresholdNote = `Chưa đạt KPI Doanh số: ${directRev.toLocaleString('vi-VN')} / ${minThreshold.toLocaleString('vi-VN')} đ (còn thiếu ${missing.toLocaleString('vi-VN')} đ) -> Thưởng = 0 đ`;
@@ -537,12 +539,13 @@ router.post('/sync-orders', async (req, res) => {
             let empDetails = null;
             if (assignedEmpId) {
                 const empRateRes = await client.query(`
-                    SELECT e.id, e.full_name, e.emp_code, e.manager_id,
+                    SELECT e.id, e.full_name, e.emp_code, e.manager_id, e.department_id,
                            COALESCE(e.commission_rate_wholesale, 5) AS rate_wholesale,
                            m.id AS mgr_id, m.full_name AS mgr_name, m.emp_code AS mgr_code, m.status AS mgr_status,
                            COALESCE(m.commission_rate_manager_wholesale, 2) AS mgr_rate_ws
                     FROM employees e
-                    LEFT JOIN employees m ON e.manager_id = m.id
+                    LEFT JOIN departments d ON e.department_id = d.id
+                    LEFT JOIN employees m ON COALESCE(e.manager_id, CASE WHEN d.manager_emp_id != e.id THEN d.manager_emp_id ELSE NULL END) = m.id
                     WHERE e.id = $1
                 `, [assignedEmpId]);
 
@@ -568,12 +571,13 @@ router.post('/sync-orders', async (req, res) => {
                     INSERT INTO sales_commissions (
                         employee_id, subordinate_id, commission_type, ref_type, ref_id, ref_code, customer_name,
                         revenue_amount, cogs_amount, gross_profit, commission_rate,
-                        commission_amount, paid_status, notes
-                    ) VALUES ($1, NULL, 'DIRECT', 'ORDER', $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+                        commission_amount, paid_status, notes, created_at
+                    ) VALUES ($1, NULL, 'DIRECT', 'ORDER', $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
                 `, [
                     assignedEmpId, String(ord.id), ord.order_code || ('DH-' + ord.id),
                     ord.customer_name || 'Khách hàng', rev, cogs, grossProfit, commissionRate,
-                    commissionAmount, paidStatus, `Tự động tính ${commissionRate}% Lợi nhuận gộp Đơn sỉ`
+                    commissionAmount, paidStatus, `Tự động tính ${commissionRate}% Lợi nhuận gộp Đơn sỉ`,
+                    ord.created_at || new Date()
                 ]);
                 syncedCount++;
             } else {
@@ -581,14 +585,15 @@ router.post('/sync-orders', async (req, res) => {
                     await client.query(`
                         UPDATE sales_commissions 
                         SET paid_status = $1, revenue_amount = $2, cogs_amount = $3, gross_profit = $4, 
-                            commission_amount = $5, employee_id = COALESCE($6, employee_id) 
+                            commission_amount = $5, employee_id = COALESCE($6, employee_id),
+                            created_at = COALESCE($8, created_at)
                         WHERE id = $7
-                    `, [paidStatus, rev, cogs, grossProfit, commissionAmount, assignedEmpId, checkExist.rows[0].id]);
+                    `, [paidStatus, rev, cogs, grossProfit, commissionAmount, assignedEmpId, checkExist.rows[0].id, ord.created_at]);
                 }
             }
 
             // 3.3. KỊCH BẢN HOA HỒNG QUẢN LÝ CHO TRƯỞNG PHÒNG (MANAGER OVERRIDE COMMISSION)
-            if (empDetails && empDetails.mgr_id && empDetails.mgr_status === 'ACTIVE') {
+            if (empDetails && empDetails.mgr_id && empDetails.mgr_id !== assignedEmpId && empDetails.mgr_status === 'ACTIVE') {
                 const mgrRate = parseFloat(empDetails.mgr_rate_ws) || 0;
                 if (mgrRate > 0) {
                     const mgrCommAmount = Math.round(grossProfit * (mgrRate / 100));
@@ -602,12 +607,13 @@ router.post('/sync-orders', async (req, res) => {
                             INSERT INTO sales_commissions (
                                 employee_id, subordinate_id, commission_type, ref_type, ref_id, ref_code, customer_name,
                                 revenue_amount, cogs_amount, gross_profit, commission_rate,
-                                commission_amount, paid_status, notes
-                            ) VALUES ($1, $2, 'MANAGER_OVERRIDE', 'ORDER_MANAGER', $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+                                commission_amount, paid_status, notes, created_at
+                            ) VALUES ($1, $2, 'MANAGER_OVERRIDE', 'ORDER_MANAGER', $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
                         `, [
                             empDetails.mgr_id, assignedEmpId, String(ord.id), 'QL-' + (ord.order_code || ('DH-' + ord.id)),
                             ord.customer_name || 'Khách hàng', rev, cogs, grossProfit, mgrRate,
-                            mgrCommAmount, paidStatus, `Hoa hồng Quản lý Trưởng phòng (${mgrRate}% LN gộp) - Đơn do NV ${empDetails.full_name} (${empDetails.emp_code}) chốt`
+                            mgrCommAmount, paidStatus, `Hoa hồng Quản lý Trưởng phòng (${mgrRate}% LN gộp) - Đơn do NV ${empDetails.full_name} (${empDetails.emp_code}) chốt`,
+                            ord.created_at || new Date()
                         ]);
                         syncedCount++;
                     } else {
@@ -615,9 +621,10 @@ router.post('/sync-orders', async (req, res) => {
                             await client.query(`
                                 UPDATE sales_commissions 
                                 SET paid_status = $1, revenue_amount = $2, cogs_amount = $3, gross_profit = $4, 
-                                    commission_amount = $5, subordinate_id = $6 
+                                    commission_amount = $5, subordinate_id = $6,
+                                    created_at = COALESCE($8, created_at)
                                 WHERE id = $7
-                            `, [paidStatus, rev, cogs, grossProfit, mgrCommAmount, assignedEmpId, checkMgrExist.rows[0].id]);
+                            `, [paidStatus, rev, cogs, grossProfit, mgrCommAmount, assignedEmpId, checkMgrExist.rows[0].id, ord.created_at]);
                         }
                     }
                 }
@@ -672,12 +679,13 @@ router.post('/sync-boq', async (req, res) => {
             let empDetails = null;
             if (assignedEmpId) {
                 const empRateRes = await client.query(`
-                    SELECT e.id, e.full_name, e.emp_code, e.manager_id,
+                    SELECT e.id, e.full_name, e.emp_code, e.manager_id, e.department_id,
                            COALESCE(e.commission_rate_boq, 10) AS rate_boq,
                            m.id AS mgr_id, m.full_name AS mgr_name, m.emp_code AS mgr_code, m.status AS mgr_status,
                            COALESCE(m.commission_rate_manager_boq, 3) AS mgr_rate_boq
                     FROM employees e
-                    LEFT JOIN employees m ON e.manager_id = m.id
+                    LEFT JOIN departments d ON e.department_id = d.id
+                    LEFT JOIN employees m ON COALESCE(e.manager_id, CASE WHEN d.manager_emp_id != e.id THEN d.manager_emp_id ELSE NULL END) = m.id
                     WHERE e.id = $1
                 `, [assignedEmpId]);
 
@@ -702,12 +710,13 @@ router.post('/sync-boq', async (req, res) => {
                     INSERT INTO sales_commissions (
                         employee_id, subordinate_id, commission_type, ref_type, ref_id, ref_code, customer_name,
                         revenue_amount, cogs_amount, gross_profit, commission_rate,
-                        commission_amount, paid_status, notes
-                    ) VALUES ($1, NULL, 'DIRECT', 'CONTRACT', $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+                        commission_amount, paid_status, notes, created_at
+                    ) VALUES ($1, NULL, 'DIRECT', 'CONTRACT', $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
                 `, [
                     assignedEmpId, String(c.id), c.contract_code || ('HD-' + c.id),
                     c.customer_name || 'Khách hàng dự án', rev, cogs, grossProfit, commissionRate,
-                    commissionAmount, paidStatus, `Tự động tính ${commissionRate}% Lợi nhuận gộp Báo giá BOQ / EPC`
+                    commissionAmount, paidStatus, `Tự động tính ${commissionRate}% Lợi nhuận gộp Báo giá BOQ / EPC`,
+                    c.created_at || new Date()
                 ]);
                 syncedCount++;
             } else {
@@ -715,14 +724,15 @@ router.post('/sync-boq', async (req, res) => {
                     await client.query(`
                         UPDATE sales_commissions 
                         SET paid_status = $1, revenue_amount = $2, cogs_amount = $3, gross_profit = $4, 
-                            commission_amount = $5, employee_id = COALESCE($6, employee_id) 
+                            commission_amount = $5, employee_id = COALESCE($6, employee_id),
+                            created_at = COALESCE($8, created_at)
                         WHERE id = $7
-                    `, [paidStatus, rev, cogs, grossProfit, commissionAmount, assignedEmpId, checkExist.rows[0].id]);
+                    `, [paidStatus, rev, cogs, grossProfit, commissionAmount, assignedEmpId, checkExist.rows[0].id, c.created_at]);
                 }
             }
 
             // 4.3. KỊCH BẢN HOA HỒNG QUẢN LÝ BOQ CHO TRƯỞNG PHÒNG
-            if (empDetails && empDetails.mgr_id && empDetails.mgr_status === 'ACTIVE') {
+            if (empDetails && empDetails.mgr_id && empDetails.mgr_id !== assignedEmpId && empDetails.mgr_status === 'ACTIVE') {
                 const mgrBoqRate = parseFloat(empDetails.mgr_rate_boq) || 0;
                 if (mgrBoqRate > 0) {
                     const mgrBoqCommAmount = Math.round(grossProfit * (mgrBoqRate / 100));
@@ -736,12 +746,13 @@ router.post('/sync-boq', async (req, res) => {
                             INSERT INTO sales_commissions (
                                 employee_id, subordinate_id, commission_type, ref_type, ref_id, ref_code, customer_name,
                                 revenue_amount, cogs_amount, gross_profit, commission_rate,
-                                commission_amount, paid_status, notes
-                            ) VALUES ($1, $2, 'MANAGER_OVERRIDE', 'CONTRACT_MANAGER', $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+                                commission_amount, paid_status, notes, created_at
+                            ) VALUES ($1, $2, 'MANAGER_OVERRIDE', 'CONTRACT_MANAGER', $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
                         `, [
                             empDetails.mgr_id, assignedEmpId, String(c.id), 'QL-' + (c.contract_code || ('HD-' + c.id)),
                             c.customer_name || 'Khách hàng dự án', rev, cogs, grossProfit, mgrBoqRate,
-                            mgrBoqCommAmount, paidStatus, `Hoa hồng Quản lý Trưởng phòng (${mgrBoqRate}% LN gộp) - Báo giá BOQ do NV ${empDetails.full_name} (${empDetails.emp_code}) chốt`
+                            mgrBoqCommAmount, paidStatus, `Hoa hồng Quản lý Trưởng phòng (${mgrBoqRate}% LN gộp) - Báo giá BOQ do NV ${empDetails.full_name} (${empDetails.emp_code}) chốt`,
+                            c.created_at || new Date()
                         ]);
                         syncedCount++;
                     } else {
@@ -749,9 +760,10 @@ router.post('/sync-boq', async (req, res) => {
                             await client.query(`
                                 UPDATE sales_commissions 
                                 SET paid_status = $1, revenue_amount = $2, cogs_amount = $3, gross_profit = $4, 
-                                    commission_amount = $5, subordinate_id = $6 
+                                    commission_amount = $5, subordinate_id = $6,
+                                    created_at = COALESCE($8, created_at)
                                 WHERE id = $7
-                            `, [paidStatus, rev, cogs, grossProfit, mgrBoqCommAmount, assignedEmpId, checkMgrExist.rows[0].id]);
+                            `, [paidStatus, rev, cogs, grossProfit, mgrBoqCommAmount, assignedEmpId, checkMgrExist.rows[0].id, c.created_at]);
                         }
                     }
                 }
@@ -1098,7 +1110,7 @@ router.post('/sync-to-payroll', async (req, res) => {
             UPDATE sales_commissions
             SET paid_status = 'INCLUDED_PAYROLL', payroll_period = $1
             WHERE paid_status = 'ELIGIBLE'
-              AND (payroll_period = $1 OR payroll_period IS NULL)
+              AND (payroll_period = $1 OR (payroll_period IS NULL AND to_char(created_at, 'YYYY-MM') = $1))
             RETURNING id, commission_amount, employee_id
         `, [period_key]);
 

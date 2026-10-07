@@ -877,7 +877,7 @@ window.modComm = {
                 if (commType === 'DIRECT' && (c.commission_type === 'MANAGER_OVERRIDE' || c.ref_type.includes('MANAGER'))) return false;
             }
             if (status && c.paid_status !== status) return false;
-            if (empId && String(c.employee_id) !== String(empId)) return false;
+            if (empId && String(c.employee_id) !== String(empId) && String(c.subordinate_id) !== String(empId)) return false;
             return true;
         });
 

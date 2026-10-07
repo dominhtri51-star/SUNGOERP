@@ -166,7 +166,7 @@ async function generatePayroll(period_key, standard_working_days = 26, providedC
                  WHERE employee_id = $1 
                    AND commission_type = 'DIRECT' 
                    AND (
-                       (paid_status = 'ELIGIBLE' AND (payroll_period IS NULL OR payroll_period = $2))
+                       (paid_status = 'ELIGIBLE' AND (payroll_period = $2 OR (payroll_period IS NULL AND to_char(created_at, 'YYYY-MM') = $2)))
                        OR (paid_status = 'INCLUDED_PAYROLL' AND payroll_period = $2)
                    )`,
                 [emp.id, period_key]
@@ -193,7 +193,7 @@ async function generatePayroll(period_key, standard_working_days = 26, providedC
                             WHERE sub_sc.employee_id = sc.subordinate_id
                               AND sub_sc.commission_type = 'DIRECT'
                               AND (
-                                  (sub_sc.paid_status = 'ELIGIBLE' AND (sub_sc.payroll_period IS NULL OR sub_sc.payroll_period = $2))
+                                  (sub_sc.paid_status = 'ELIGIBLE' AND (sub_sc.payroll_period = $2 OR (sub_sc.payroll_period IS NULL AND to_char(sub_sc.created_at, 'YYYY-MM') = $2)))
                                   OR (sub_sc.paid_status = 'INCLUDED_PAYROLL' AND sub_sc.payroll_period = $2)
                               )
                         ), 0) AS sub_total_direct_rev
@@ -202,7 +202,7 @@ async function generatePayroll(period_key, standard_working_days = 26, providedC
                  WHERE sc.employee_id = $1
                    AND sc.commission_type = 'MANAGER_OVERRIDE'
                    AND (
-                       (sc.paid_status = 'ELIGIBLE' AND (sc.payroll_period IS NULL OR sc.payroll_period = $2))
+                       (sc.paid_status = 'ELIGIBLE' AND (sc.payroll_period = $2 OR (sc.payroll_period IS NULL AND to_char(sc.created_at, 'YYYY-MM') = $2)))
                        OR (sc.paid_status = 'INCLUDED_PAYROLL' AND sc.payroll_period = $2)
                    )`,
                 [emp.id, period_key]
@@ -228,7 +228,7 @@ async function generatePayroll(period_key, standard_working_days = 26, providedC
                      SET paid_status = 'INCLUDED_PAYROLL', payroll_period = $1 
                      WHERE employee_id = $2 
                        AND paid_status = 'ELIGIBLE' 
-                       AND (payroll_period IS NULL OR payroll_period = $1)`,
+                       AND (payroll_period = $1 OR (payroll_period IS NULL AND to_char(created_at, 'YYYY-MM') = $1))`,
                     [period_key, emp.id]
                 );
             }
@@ -492,6 +492,9 @@ async function generatePayroll(period_key, standard_working_days = 26, providedC
             grandGross, grandCommission, grandCommissionRetained, grandAllowance, grandBonus,
             grandInsEmp, grandInsComp, grandAdvance, grandNet, payrollId
         ]);
+
+        // Trang Cá Nhân: cộng tạm ứng đã duyệt + thưởng sinh nhật/thâm niên (không bao giờ làm hỏng việc tính lương)
+        try { await require('../services/selfService.service').applyPayrollExtras(client, payrollId, period_key, { fresh: true }); } catch (e) { console.warn('[payroll] self-service extras:', e.message); }
 
         if (isOwnClient) await client.query('COMMIT');
         return {

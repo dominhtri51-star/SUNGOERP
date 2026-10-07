@@ -174,8 +174,13 @@
         <button type="button" class="mh-tab" data-tab="att"><i class="fas fa-fingerprint"></i> Chấm công</button>
         <button type="button" class="mh-tab" data-tab="sales"><i class="fas fa-chart-line"></i> Doanh số</button>
         <button type="button" class="mh-tab" data-tab="req"><i class="fas fa-file-signature"></i> Đơn từ</button>
+        <button type="button" class="mh-tab" data-tab="team"><i class="fas fa-people-group"></i> Lịch nhóm</button>
+        <button type="button" class="mh-tab" data-tab="honors"><i class="fas fa-trophy"></i> Vinh danh</button>
+        <button type="button" class="mh-tab" data-tab="docs"><i class="fas fa-folder-open"></i> Giấy tờ</button>
+        <button type="button" class="mh-tab" data-tab="feedback"><i class="fas fa-user-secret"></i> Góp ý</button>
         <button type="button" class="mh-tab hidden" data-tab="approve" id="mh-tab-approve"><i class="fas fa-user-check"></i> Duyệt đơn <span class="mh-dot" id="mh-approve-count">0</span></button>
         <button type="button" class="mh-tab" data-tab="profile"><i class="fas fa-id-card"></i> Hồ sơ</button>
+        <button type="button" class="mh-tab hidden" data-tab="admin" id="mh-tab-admin"><i class="fas fa-sliders"></i> Quản trị</button>
     </div>
 
     <div id="mh-body">
@@ -227,6 +232,7 @@ window.modMyHub = (function () {
         try {
             const d = await api('/api/me/overview?period=' + S.period + '&t=' + Date.now());
             S.data = d;
+            const at = $('mh-tab-admin'); if (at) at.classList.toggle('hidden', !isMgr());
             renderHeader(); renderHero(); render();
         } catch (e) {
             $('mh-body').innerHTML = `<div class="mh-card mh-empty"><i class="fas fa-circle-exclamation" style="font-size:22px;color:#e11d48"></i><p style="margin-top:8px">${esc(e.message)}</p><button class="mh-btn ghost" style="margin-top:10px" data-act="reload">Thử lại</button></div>`;
@@ -302,11 +308,12 @@ window.modMyHub = (function () {
         const d = S.data; if (!d) return;
         document.querySelectorAll('#mh-tabs .mh-tab').forEach(b => b.classList.toggle('on', b.dataset.tab === S.tab));
         const body = $('mh-body');
-        if (!d.linked && !['profile', 'approve'].includes(S.tab)) {
+        if (!d.linked && !['profile', 'approve', 'feedback', 'admin', 'honors'].includes(S.tab)) {
             body.innerHTML = `<div class="mh-card mh-empty"><i class="fas fa-user-slash" style="font-size:24px"></i><p style="margin-top:8px">${esc(d.message || 'Tài khoản chưa gắn hồ sơ nhân sự.')}</p></div>`;
             return;
         }
-        body.innerHTML = ({ home: viewHome, income: viewIncome, att: viewAtt, sales: viewSales, req: viewReq, approve: viewApprove, profile: viewProfile }[S.tab] || viewHome)();
+        body.innerHTML = ({ home: viewHome, income: viewIncome, att: viewAtt, sales: viewSales, req: viewReq, approve: viewApprove, profile: viewProfile,
+            team: viewTeam, honors: viewHonors, docs: viewDocs, feedback: viewFeedback, admin: viewAdmin }[S.tab] || viewHome)();
     }
 
     function viewHome() {
@@ -314,8 +321,10 @@ window.modMyHub = (function () {
         const tile = (tab, icon, c, bg, val, label, bar) => `<button type="button" class="mh-tile" data-go="${tab}"><div class="mh-ic" style="background:${bg};color:${c}"><i class="fas ${icon}"></i></div><b>${val}</b><small>${label}</small>${bar != null ? `<div class="mh-bar"><i style="width:${Math.min(100, bar)}%;background:${c}"></i></div>` : ''}</button>`;
         const tips = (d.tips || []).map(t => `<div class="mh-tip t-${esc(t.tone)}"><i class="fas ${esc(t.icon)}"></i><span>${esc(t.text)}</span></div>`).join('') || '<div class="mh-empty">Mọi thứ đều ổn. Cố lên nhé! 💪</div>';
         const pendingReq = (S.requests || []).filter(r => r.status === 'PENDING').length;
+        if (!X.checkin) setTimeout(loadCheckin, 0);
         return `
         <div class="mh-grid">
+            ${checkinCard()}
             <div class="mh-tiles">
                 ${tile('att', 'fa-calendar-check', '#059669', '#ecfdf5', `${fmt(a.worked + a.paidLeave)}<span style="font-size:12px;color:#94a3b8"> / ${i.std_days}</span>`, `Ngày công · ${a.lateCount} lần đi muộn`, (a.worked + a.paidLeave) / i.std_days * 100)}
                 ${tile('sales', 'fa-chart-line', '#2563eb', '#eff6ff', short(s.revenue), s.threshold > 0 ? `Doanh số · ${s.threshold_progress}% ngưỡng` : `Doanh số · ${s.order_count} đơn`, s.threshold > 0 ? s.threshold_progress : null)}
@@ -351,6 +360,7 @@ window.modMyHub = (function () {
                     <div class="mh-main"><div class="mh-t">Lương tháng ${s.period.slice(5, 7)}/${s.period.slice(0, 4)}</div><div class="mh-s">${fmt(s.actual_working_days)} công · ${s.payroll_status === 'DRAFT' ? 'Bản nháp' : s.payment_status === 'PAID' || s.payroll_status === 'PAID' ? 'Đã chi trả' : 'Đã chốt, chờ chi'}</div></div>
                     <div class="mh-r"><b class="mh-num">${money(s.net_salary)}</b></div>
                 </summary>
+                <div style="display:flex;justify-content:flex-end;padding:4px 0 0"><button type="button" class="mh-btn ghost" style="height:32px;font-size:12px" data-x="payslip-pdf" data-period="${s.period}"><i class="fas fa-file-pdf" style="color:#e11d48"></i> Tải PDF</button></div>
                 <div style="padding:6px 2px 4px 50px">
                     ${row('Lương theo công', money(s.salary_by_days))}
                     ${row('Phụ cấp (ăn trưa, xăng xe, trách nhiệm)', money(s.allowance_meal + s.allowance_phone_gas + s.allowance_responsibility))}
@@ -377,8 +387,10 @@ window.modMyHub = (function () {
                 ${i.bonus.attendance ? row('Thưởng chuyên cần', money(i.bonus.attendance), 'pos', 'Giữ được nếu đủ công & không đi muộn đến cuối tháng') : ''}
                 ${i.bonus.ot ? row('Tăng ca', money(i.bonus.ot), 'pos') : ''}
                 ${i.bonus.kpi ? row('Thưởng KPI', money(i.bonus.kpi), 'pos') : ''}
+                ${(i.bonus.reward_items || []).map(x => row(x.type === 'BIRTHDAY' ? '🎂 Quà sinh nhật' : '🏅 Thưởng thâm niên', money(x.amount), 'pos', esc(x.note || ''))).join('')}
                 ${row('Bảo hiểm (phần nhân viên)', '-' + money(i.insurance), 'neg')}
                 ${i.penalty ? row('Phạt chấm công / KPI', '-' + money(i.penalty), 'neg') : ''}
+                ${i.advance ? row('Tạm ứng đã duyệt', '-' + money(i.advance), 'neg', 'Trừ vào lương kỳ này') : ''}
                 <div class="mh-row total"><span style="color:#0f172a;font-weight:900">Thực nhận tạm tính</span><b>${money(i.net_to_date)}</b></div>
                 <p class="mh-sub" style="margin-top:10px;line-height:1.5"><i class="fas fa-circle-info"></i> Số tạm tính theo dữ liệu chấm công và đơn hàng đến hôm nay; con số chính thức là bảng lương kế toán chốt cuối tháng.</p>
             </div>
@@ -473,6 +485,7 @@ window.modMyHub = (function () {
         return `
         <div class="mh-grid mh-2col">
             <div class="mh-grid" style="align-content:start">
+                ${targetCard()}
                 <div class="mh-card">
                     <p class="mh-h"><i class="fas fa-bullseye"></i> Doanh số tháng ${d.period.slice(5, 7)}</p>
                     <div style="display:flex;align-items:flex-end;gap:10px;flex-wrap:wrap"><div class="mh-num" style="font-size:30px;color:#1d4ed8">${money(s.revenue)}</div><div class="mh-sub" style="padding-bottom:6px">${s.order_count} đơn đã giao</div></div>
@@ -515,6 +528,7 @@ window.modMyHub = (function () {
                 <div class="mh-s" style="color:#334155;font-weight:700">${detail}</div>
                 <div class="mh-s">${esc(r.reason)}</div>
                 ${r.review_note || r.reviewer_name ? `<div class="mh-s" style="margin-top:3px"><i class="fas fa-reply"></i> ${esc(r.reviewer_name)}${r.review_note ? ': ' + esc(r.review_note) : ''}</div>` : ''}
+                ${r.status === 'APPROVED' && r.applied_note ? `<div class="mh-s" style="margin-top:3px;color:${r.applied ? '#047857' : '#b45309'};font-weight:700"><i class="fas ${r.applied ? 'fa-circle-check' : 'fa-circle-exclamation'}"></i> ${esc(r.applied_note)}</div>` : ''}
                 ${forApprove && r.status === 'PENDING' ? `<div style="display:flex;gap:8px;margin-top:10px"><button type="button" class="mh-btn ok" data-approve="${r.id}" style="height:36px"><i class="fas fa-check"></i> Duyệt</button><button type="button" class="mh-btn no" data-reject="${r.id}" style="height:36px"><i class="fas fa-xmark"></i> Từ chối</button></div>` : ''}
             </div>
             <div class="mh-r"><span class="mh-chip c-${r.status}">${ST[r.status] || r.status}</span><div class="mh-s" style="margin-top:4px">${ddmm(String(r.created_at || '').slice(0, 10))}</div>
@@ -565,7 +579,10 @@ window.modMyHub = (function () {
         const d = S.data, p = d.profile || {}, a = d.account || {};
         const CT = { CHINH_THUC: 'Chính thức', THU_VIEC: 'Thử việc', CTV: 'Cộng tác viên' };
         const row = (icon, l, v) => `<div class="mh-item"><div class="mh-ic2" style="background:#f1f5f9;color:#475569"><i class="fas ${icon}"></i></div><div class="mh-main"><div class="mh-s">${l}</div><div class="mh-t" style="white-space:normal">${v || '<span style="color:#cbd5e1">Chưa cập nhật</span>'}</div></div></div>`;
+        const badges = (d.badges || []).length ? `<div class="mh-card" style="grid-column:1/-1"><p class="mh-h"><i class="fas fa-award" style="color:#f59e0b"></i> Huy hiệu của tôi</p>
+            <div style="display:flex;flex-wrap:wrap;gap:10px">${d.badges.map(b => `<div style="display:flex;align-items:center;gap:10px;background:linear-gradient(135deg,#fffbeb,#fff);border:1px solid #fde68a;border-radius:16px;padding:10px 14px"><span style="font-size:26px">${b.icon}</span><div><div style="font-weight:900;font-size:13px">${esc(b.title)}</div><div class="mh-sub" style="font-size:11.5px">${esc(b.desc)}</div></div></div>`).join('')}</div></div>` : '';
         return `<div class="mh-grid mh-2col">
+            ${badges}
             <div class="mh-card">
                 <p class="mh-h"><i class="fas fa-id-card"></i> Thông tin nhân viên</p>
                 ${row('fa-hashtag', 'Mã nhân viên', esc(p.emp_code))}
@@ -592,6 +609,383 @@ window.modMyHub = (function () {
                 <div class="mh-tip t-blue"><i class="fas fa-circle-info"></i><span>Thông tin sai hoặc cần đổi tài khoản nhận lương? Liên hệ bộ phận Nhân sự để được cập nhật.</span></div>
             </div>
         </div>`;
+    }
+
+
+    // ============================================================ TÍNH NĂNG MỞ RỘNG
+    const X = { checkin: null, honors: {}, team: {}, docs: null, admin: {}, fbInbox: null, teamScope: 'dept', adminDocsEmp: null };
+    const isMgr = () => S.data && S.data.roles && (S.data.roles.is_hr || S.data.roles.is_board);
+
+    // ---------- 5. chấm công online
+    async function loadCheckin() {
+        try { X.checkin = await api('/api/me/checkin/status?t=' + Date.now()); } catch (e) { X.checkin = { linked: false, error: e.message }; }
+        const el = $('mh-checkin'); if (el) el.outerHTML = checkinCard();
+    }
+    function checkinCard() {
+        const c = X.checkin;
+        if (!c) return '<div id="mh-checkin" class="mh-card"><div class="mh-skel" style="height:54px"></div></div>';
+        if (!c.linked || !c.enabled) return '<div id="mh-checkin"></div>';
+        const logs = c.logs || [];
+        const first = logs[0], last = logs.length > 1 ? logs[logs.length - 1] : null;
+        const next = !first ? 'vào' : 'ra';
+        return `<div id="mh-checkin" class="mh-card" style="display:flex;align-items:center;gap:14px;flex-wrap:wrap">
+            <div style="width:46px;height:46px;border-radius:16px;background:${first ? '#ecfdf5' : '#fff7ed'};color:${first ? '#059669' : '#ea580c'};display:flex;align-items:center;justify-content:center;font-size:20px"><i class="fas ${first ? 'fa-user-clock' : 'fa-location-dot'}"></i></div>
+            <div style="flex:1;min-width:150px">
+                <div style="font-weight:900;font-size:14px">Chấm công hôm nay · ${ddmm(c.today)}</div>
+                <div class="mh-sub" style="margin-top:2px">${first ? `Vào <b style="color:#0f172a">${esc(first.t)}</b>` : 'Chưa chấm công vào'}${last ? ` · Ra <b style="color:#0f172a">${esc(last.t)}</b>` : ''}${c.wifi_ok ? ' · <span style="color:#059669;font-weight:700">Đang dùng wifi công ty</span>' : ''}${c.field_allowed ? ' · Được chấm công thị trường' : ''}</div>
+            </div>
+            <button type="button" class="mh-btn primary" data-x="checkin" style="height:46px;padding:0 18px;border-radius:15px;background:linear-gradient(135deg,#14b8a6,#0f766e)"><i class="fas fa-fingerprint"></i> Chấm công ${next}</button>
+        </div>`;
+    }
+    function getPosition() {
+        return new Promise((resolve) => {
+            if (!navigator.geolocation) return resolve(null);
+            navigator.geolocation.getCurrentPosition(p => resolve({ lat: p.coords.latitude, lng: p.coords.longitude, accuracy: p.coords.accuracy }),
+                () => resolve(null), { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 });
+        });
+    }
+    async function doCheckin(btn) {
+        if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Đang lấy vị trí…'; }
+        const pos = await getPosition();
+        try {
+            const r = await api('/api/me/checkin', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(pos || {}) });
+            toast('✅ ' + r.message + (r.late_minutes ? ` Muộn ${r.late_minutes} phút.` : ''));
+            await loadCheckin(); load();
+        } catch (e) {
+            sheet(`<div class="mh-grab"></div><div style="text-align:center;padding:6px 4px 2px"><div style="width:56px;height:56px;border-radius:18px;background:#fff1f2;color:#e11d48;display:inline-flex;align-items:center;justify-content:center;font-size:24px"><i class="fas fa-location-crosshairs"></i></div>
+                <p style="font-weight:900;font-size:16px;margin:10px 0 6px">Chưa chấm công được</p><p style="font-size:13.5px;color:#475569;line-height:1.5">${esc(e.message)}</p></div>
+                <button type="button" class="mh-save" data-close="1">Đã hiểu</button>`);
+            if (btn) { btn.disabled = false; btn.innerHTML = '<i class="fas fa-fingerprint"></i> Thử lại'; }
+        }
+    }
+
+    // ---------- 3. mục tiêu doanh số
+    function targetCard() {
+        const d = S.data, t = d.target || {}, s = d.sales;
+        const canEdit = d.period >= curPeriod();
+        if (!t.amount) {
+            return `<div class="mh-card" style="background:linear-gradient(135deg,#eef2ff,#fff);border-color:#e0e7ff">
+                <p class="mh-h"><i class="fas fa-flag-checkered" style="color:#4f46e5"></i> Mục tiêu doanh số tháng ${d.period.slice(5, 7)}</p>
+                ${canEdit ? `<p class="mh-sub" style="margin-bottom:10px">Đặt mục tiêu để theo dõi tiến độ mỗi ngày. Bạn sẽ được báo khi đạt 80%, 100%, 120% và 150%.</p>
+                <div style="display:flex;gap:8px;flex-wrap:wrap"><input id="mh-target-in" inputmode="numeric" placeholder="VD: ${fmt(t.suggested)}" style="flex:1;min-width:150px;border:1px solid #c7d2fe;border-radius:13px;padding:10px 12px;font-size:15px;font-weight:800;outline:none">
+                <button type="button" class="mh-btn primary" data-x="target-save">Lưu mục tiêu</button></div>
+                <button type="button" data-x="target-suggest" style="margin-top:8px;border:0;background:none;color:#4f46e5;font-weight:800;font-size:12.5px;cursor:pointer;padding:0">Gợi ý: ${money(t.suggested)} (tháng trước ${short(t.last_month_revenue)} + 10%)</button>` : '<div class="mh-empty">Không đặt mục tiêu cho tháng này.</div>'}
+            </div>`;
+        }
+        const pct = t.progress || 0, w = Math.min(100, pct / 1.5);
+        const marks = [80, 100, 120, 150].map(l => `<span style="position:absolute;left:${l / 1.5}%;top:-3px;bottom:-3px;width:2px;background:${pct >= l ? '#4f46e5' : '#c7d2fe'}"></span><span style="position:absolute;left:${l / 1.5}%;top:16px;transform:translateX(-50%);font-size:10px;font-weight:800;color:${pct >= l ? '#4338ca' : '#94a3b8'}">${l}%</span>`).join('');
+        return `<div class="mh-card" style="background:linear-gradient(135deg,#eef2ff,#fff);border-color:#e0e7ff">
+            <p class="mh-h"><i class="fas fa-flag-checkered" style="color:#4f46e5"></i> Mục tiêu tháng ${d.period.slice(5, 7)} ${canEdit ? '<button type="button" data-x="target-edit" style="margin-left:auto;border:0;background:none;color:#4f46e5;font-weight:800;font-size:12px;cursor:pointer">Sửa</button>' : ''}</p>
+            <div style="display:flex;align-items:flex-end;gap:10px;flex-wrap:wrap"><div class="mh-num" style="font-size:30px;color:#4338ca">${pct}%</div><div class="mh-sub" style="padding-bottom:6px">${money(s.revenue)} / ${money(t.amount)}</div></div>
+            <div style="position:relative;height:12px;border-radius:99px;background:#e0e7ff;margin:12px 0 22px"><div style="height:100%;width:${w}%;border-radius:99px;background:linear-gradient(90deg,#818cf8,#4f46e5)"></div>${marks}</div>
+            ${pct >= 100 ? `<div class="mh-tip t-green" style="margin:0"><i class="fas fa-trophy"></i><span>Đã vượt mục tiêu! ${pct < 150 ? `Mốc tiếp theo: ${[120, 150].find(l => l > pct)}%.` : 'Quá xuất sắc!'}</span></div>`
+                : `<div class="mh-tip t-blue" style="margin:0"><i class="fas fa-person-running"></i><span>Còn ${money(t.remaining)}${t.per_day_needed ? ` · cần khoảng <b>${money(t.per_day_needed)}/ngày</b> đến cuối tháng` : ''}.</span></div>`}
+        </div>`;
+    }
+    async function saveTarget(v) {
+        const amount = Number(String(v || '').replace(/\D/g, ''));
+        try { const r = await api('/api/me/target', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ period: S.period, target_revenue: amount }) }); toast(r.message); closeSheet(); load(); }
+        catch (e) { toast(e.message); }
+    }
+
+    // ---------- 2. phiếu lương PDF
+    function payslipHtml(s) {
+        const d = S.data, p = d.profile || {}, a = d.account || {};
+        const r = (l, v, b) => `<tr><td style="padding:7px 0;border-bottom:1px solid #eef2f7;color:#334155">${l}</td><td style="padding:7px 0;border-bottom:1px solid #eef2f7;text-align:right;font-weight:${b ? 900 : 700}">${v}</td></tr>`;
+        return `<div style="width:720px;padding:36px 40px;background:#fff;color:#0f172a;font-family:Inter,Arial,sans-serif">
+            <div style="display:flex;justify-content:space-between;align-items:flex-start;border-bottom:3px solid #0f766e;padding-bottom:14px">
+                <div><div style="font-size:12px;font-weight:800;color:#0f766e;letter-spacing:.08em">CÔNG TY TNHH ĐIỆN MẶT TRỜI SUNGO</div><div style="font-size:26px;font-weight:900;margin-top:6px">PHIẾU LƯƠNG THÁNG ${s.period.slice(5, 7)}/${s.period.slice(0, 4)}</div></div>
+                <div style="text-align:right;font-size:12px;color:#64748b">Ngày in: ${dmy(vnToday())}<br>Trạng thái: <b style="color:#0f172a">${s.payment_status === 'PAID' || s.payroll_status === 'PAID' ? 'Đã chi trả' : s.payroll_status === 'DRAFT' ? 'Bản nháp' : 'Đã chốt'}</b></div>
+            </div>
+            <table style="width:100%;margin:16px 0;font-size:13px"><tr><td style="color:#64748b;width:120px">Nhân viên</td><td style="font-weight:800">${esc(p.full_name || a.full_name)}</td><td style="color:#64748b;width:110px">Mã NV</td><td style="font-weight:800">${esc(p.emp_code || '')}</td></tr>
+                <tr><td style="color:#64748b">Chức vụ</td><td style="font-weight:700">${esc(p.position || '')}</td><td style="color:#64748b">Phòng ban</td><td style="font-weight:700">${esc(p.dept_name || '')}</td></tr>
+                <tr><td style="color:#64748b">Ngày công</td><td style="font-weight:700">${fmt(s.actual_working_days)} công${s.paid_leave_days ? ' + ' + fmt(s.paid_leave_days) + ' phép' : ''}</td><td style="color:#64748b">Tài khoản</td><td style="font-weight:700">${p.bank ? esc(p.bank.name) + ' ' + esc(p.bank.masked) : ''}</td></tr></table>
+            <div style="display:flex;gap:28px">
+                <table style="flex:1;font-size:13px;border-collapse:collapse"><tr><td colspan="2" style="font-weight:900;color:#0f766e;padding-bottom:4px">THU NHẬP</td></tr>
+                    ${r('Lương cơ bản', money(s.base_salary))}${r('Lương theo ngày công', money(s.salary_by_days))}${r('Phụ cấp ăn trưa', money(s.allowance_meal))}${r('Phụ cấp điện thoại / xăng xe', money(s.allowance_phone_gas))}
+                    ${s.allowance_responsibility ? r('Phụ cấp trách nhiệm', money(s.allowance_responsibility)) : ''}${r('Hoa hồng nhận', money(s.commission_paid || s.total_commission))}${s.warehouse_commission ? r('Hoa hồng kho', money(s.warehouse_commission)) : ''}${r('Thưởng', money(s.bonus_amount))}${r('Tổng thu nhập', money(s.gross_income), true)}</table>
+                <table style="flex:1;font-size:13px;border-collapse:collapse;align-self:flex-start"><tr><td colspan="2" style="font-weight:900;color:#be123c;padding-bottom:4px">KHẤU TRỪ</td></tr>
+                    ${r('Bảo hiểm (phần nhân viên)', money(s.total_ins_emp))}${r('Phạt / khấu trừ', money(s.deduction_penalty))}${r('Tạm ứng', money(s.advance_amount))}${r('Thuế TNCN', money(s.personal_tax))}
+                    ${s.commission_retained ? r('Hoa hồng giữ lại (trả Tết)', money(s.commission_retained)) : ''}</table>
+            </div>
+            <div style="margin-top:22px;background:#f0fdfa;border:1px solid #99f6e4;border-radius:14px;padding:16px 20px;display:flex;justify-content:space-between;align-items:center">
+                <span style="font-weight:900;font-size:15px">THỰC NHẬN</span><span style="font-weight:900;font-size:26px;color:#0f766e">${money(s.net_salary)}</span></div>
+            <p style="font-size:11px;color:#94a3b8;margin-top:18px">Phiếu lương được tạo từ hệ thống SUNGO ERP. Mọi thắc mắc vui lòng liên hệ bộ phận Kế toán – Nhân sự trong vòng 3 ngày kể từ ngày nhận.</p>
+        </div>`;
+    }
+    function loadScript(src) {
+        return new Promise((res, rej) => { if (document.querySelector(`script[src="${src}"]`) && (src.includes('jspdf') ? window.jspdf : window.html2canvas)) return res(); const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = rej; document.head.appendChild(s); });
+    }
+    async function downloadPayslip(period, btn) {
+        const s = (S.payslips || []).find(x => x.period === period); if (!s) return;
+        const old = btn ? btn.innerHTML : ''; if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i>'; }
+        const box = document.createElement('div'); box.style.cssText = 'position:fixed;left:-10000px;top:0;z-index:-1'; box.innerHTML = payslipHtml(s); document.body.appendChild(box);
+        const name = `Phieu_luong_${period}_${(S.data.profile && S.data.profile.emp_code) || 'NV'}.pdf`;
+        try {
+            if (!window.html2canvas) await loadScript('/js/html2canvas.min.js');
+            if (!window.jspdf) await loadScript('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js');
+            const canvas = await window.html2canvas(box.firstElementChild, { scale: 2, backgroundColor: '#ffffff' });
+            const pdf = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4' });
+            const w = 210, h = canvas.height * w / canvas.width;
+            pdf.addImage(canvas.toDataURL('image/jpeg', 0.92), 'JPEG', 0, 0, w, Math.min(h, 297));
+            pdf.save(name);
+            toast('Đã tải phiếu lương PDF');
+        } catch (e) {
+            const wnd = window.open('', '_blank');
+            if (wnd) { wnd.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${name}</title></head><body style="margin:0">${payslipHtml(s)}<script>setTimeout(()=>print(),300)<\/script></body></html>`); wnd.document.close(); }
+            else toast('Không tạo được PDF: ' + e.message);
+        } finally { box.remove(); if (btn) { btn.disabled = false; btn.innerHTML = old; } }
+    }
+
+    // ---------- 4. vinh danh
+    function avatarMini(url, name, size) {
+        size = size || 40;
+        const ini = esc((String(name || '?').trim().split(/\s+/).pop() || '?').charAt(0).toUpperCase());
+        return `<span style="width:${size}px;height:${size}px;border-radius:${Math.round(size / 2.6)}px;flex-shrink:0;overflow:hidden;display:inline-flex;align-items:center;justify-content:center;background:linear-gradient(135deg,#5eead4,#0f766e);color:#fff;font-weight:900;font-size:${Math.round(size / 2.6)}px">${url && /^(https?:\/\/|\/)/i.test(url) ? `<img src="${esc(url)}" alt="" style="width:100%;height:100%;object-fit:cover">` : ini}</span>`;
+    }
+    function viewHonors() {
+        const h = X.honors[S.period];
+        if (!h) { api('/api/me/honors?period=' + S.period).then(d => { X.honors[S.period] = d; if (S.tab === 'honors') render(); }).catch(e => toast(e.message)); return '<div class="mh-skel" style="height:240px"></div>'; }
+        const top = h.top_sales, medal = ['🥇', '🥈', '🥉'];
+        const order = [top[1], top[0], top[2]].filter(Boolean);
+        const podium = top.length ? `<div style="display:flex;align-items:flex-end;justify-content:center;gap:10px;margin:8px 0 6px">${order.map(x => {
+            const hgt = x.rank === 1 ? 118 : x.rank === 2 ? 92 : 74;
+            return `<div style="flex:1;max-width:150px;text-align:center">${avatarMini(x.avatar_url, x.name, x.rank === 1 ? 58 : 48)}<div style="font-weight:900;font-size:13px;margin-top:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(x.name)}</div><div class="mh-sub" style="font-weight:800;color:#0f766e">${short(x.revenue)}</div>
+                <div style="height:${hgt}px;margin-top:6px;border-radius:14px 14px 4px 4px;background:${x.rank === 1 ? 'linear-gradient(#fde68a,#f59e0b)' : x.rank === 2 ? 'linear-gradient(#e2e8f0,#94a3b8)' : 'linear-gradient(#fed7aa,#ea580c)'};display:flex;align-items:flex-start;justify-content:center;padding-top:8px;font-size:26px">${medal[x.rank - 1]}</div></div>`;
+        }).join('')}</div>${top.slice(3).map(x => `<div class="mh-item">${avatarMini(x.avatar_url, x.name, 34)}<div class="mh-main"><div class="mh-t">#${x.rank} ${esc(x.name)}</div><div class="mh-s">${x.orders} đơn</div></div><div class="mh-r"><b>${short(x.revenue)}</b></div></div>`).join('')}` : '<div class="mh-empty">Chưa có doanh số trong tháng.</div>';
+        const chips = (arr, sub) => arr.length ? `<div style="display:flex;flex-wrap:wrap;gap:8px">${arr.map(x => `<div style="display:flex;align-items:center;gap:8px;background:#f8fafc;border:1px solid #eef2f7;border-radius:14px;padding:6px 10px 6px 6px">${avatarMini(x.avatar_url, x.full_name, 30)}<div><div style="font-weight:800;font-size:12.5px">${esc(x.full_name)}</div><div class="mh-sub" style="font-size:11px">${sub(x)}</div></div></div>`).join('')}</div>` : '<div class="mh-empty">Chưa có.</div>';
+        return `<div class="mh-grid mh-2col">
+            <div class="mh-card"><p class="mh-h"><i class="fas fa-trophy" style="color:#f59e0b"></i> Top doanh số tháng ${S.period.slice(5, 7)}/${S.period.slice(0, 4)}</p>${podium}</div>
+            <div class="mh-grid" style="align-content:start">
+                <div class="mh-card"><p class="mh-h"><i class="fas fa-clock" style="color:#059669"></i> Đi làm đúng giờ 100% <span class="mh-sub" style="margin-left:auto">${h.workdays_so_far} ngày làm việc</span></p>${chips(h.punctual, x => x.days + ' ngày không muộn')}</div>
+                <div class="mh-card"><p class="mh-h"><i class="fas fa-medal" style="color:#7c3aed"></i> Kỷ niệm gắn bó trong tháng</p>${chips(h.anniversaries, x => `🏅 ${x.years} năm · từ ${dmy(x.start_date)}`)}</div>
+                <div class="mh-card"><p class="mh-h"><i class="fas fa-gem" style="color:#0ea5e9"></i> Thành viên kỳ cựu</p>${chips(h.veterans, x => '💎 từ ' + dmy(x.start_date) + ' · ' + esc(seniority(x.start_date).replace('Gắn bó ', '')))}</div>
+            </div></div>`;
+    }
+
+    // ---------- 6. lịch nghỉ nhóm
+    async function getTeam(period, scope) {
+        const key = period + ':' + (scope || X.teamScope);
+        if (!X.team[key]) X.team[key] = await api('/api/me/team-calendar?period=' + period + (scope === 'all' || (!scope && X.teamScope === 'all') ? '&scope=all' : ''));
+        return X.team[key];
+    }
+    function viewTeam() {
+        const key = S.period + ':' + X.teamScope, t = X.team[key];
+        if (!t) { getTeam(S.period).then(() => { if (S.tab === 'team') render(); }).catch(e => toast(e.message)); return '<div class="mh-skel" style="height:300px"></div>'; }
+        const first = new Date(S.period + '-01T00:00:00Z'), lead = (first.getUTCDay() + 6) % 7, last = new Date(Date.UTC(+S.period.slice(0, 4), +S.period.slice(5, 7), 0)).getUTCDate();
+        const today = vnToday();
+        let cells = WD.map(w => `<div class="mh-wd">${w}</div>`).join('') + '<div class="mh-day empty"></div>'.repeat(lead);
+        for (let k = 1; k <= last; k++) {
+            const ds = S.period + '-' + String(k).padStart(2, '0'), items = t.days[ds] || [];
+            const lv = items.filter(x => x.kind === 'LEAVE'), bd = items.some(x => x.kind === 'BIRTHDAY'), hol = items.some(x => x.kind === 'HOLIDAY');
+            const dow = new Date(ds + 'T00:00:00Z').getUTCDay();
+            const cls = hol ? 's-leave' : lv.length >= 3 ? 's-abs' : lv.length ? 's-late' : dow === 0 ? 's-off' : 's-fut';
+            cells += `<button type="button" class="mh-day ${cls} ${ds === today ? 'today' : ''}" data-x="team-day" data-d="${ds}" style="color:${lv.length || hol ? '' : '#334155'}">${k}<small>${hol ? 'Lễ' : lv.length ? lv.length + ' nghỉ' : ''}${bd ? ' 🎂' : ''}</small></button>`;
+        }
+        const upcoming = Object.keys(t.days).filter(d => d >= today).sort().slice(0, 8).map(d => `<div class="mh-row"><span><b style="color:#0f172a">${ddmm(d)}</b> · ${t.days[d].map(x => x.kind === 'BIRTHDAY' ? '🎂 ' + esc(x.name) : x.kind === 'HOLIDAY' ? '🎌 ' + esc(x.name) : esc(x.name) + (x.status === 'PENDING' ? ' (chờ duyệt)' : '') + (x.half_day && x.half_day !== 'FULL' ? (x.half_day === 'AM' ? ' (sáng)' : ' (chiều)') : '')).join(', ')}</span></div>`).join('') || '<div class="mh-empty">Không có ai nghỉ sắp tới.</div>';
+        return `<div class="mh-grid mh-2col">
+            <div class="mh-card"><p class="mh-h"><i class="fas fa-people-group"></i> Lịch nghỉ ${t.scope === 'ALL' ? 'toàn công ty' : esc(t.dept_name || 'phòng')}
+                ${t.can_all ? `<button type="button" data-x="team-scope" style="margin-left:auto;border:1px solid #e2e8f0;background:#fff;border-radius:10px;padding:4px 10px;font-size:11.5px;font-weight:800;cursor:pointer">${X.teamScope === 'all' ? 'Chỉ phòng tôi' : 'Toàn công ty'}</button>` : ''}</p>
+                <div class="mh-cal">${cells}</div>
+                <div class="mh-legend"><span><i class="s-late"></i>1–2 người nghỉ</span><span><i class="s-abs"></i>Từ 3 người nghỉ</span><span><i class="s-leave"></i>Ngày lễ</span><span>🎂 Sinh nhật</span></div></div>
+            <div class="mh-card"><p class="mh-h"><i class="fas fa-calendar-week"></i> Sắp tới</p>${upcoming}
+                <button type="button" class="mh-btn primary" data-new="LEAVE" style="margin-top:12px;width:100%"><i class="fas fa-umbrella-beach"></i> Xin nghỉ phép</button></div>
+        </div>`;
+    }
+    function openTeamDay(ds) {
+        const t = X.team[S.period + ':' + X.teamScope]; const items = (t && t.days[ds]) || [];
+        const LT = { PAID_LEAVE: 'Phép năm', UNPAID_LEAVE: 'Không lương', SICK_LEAVE: 'Nghỉ ốm' };
+        sheet(`<div class="mh-grab"></div><div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:17px">Ngày ${dmy(ds)}</b><button type="button" data-close="1" class="mh-btn ghost" style="height:34px">Đóng</button></div>
+            ${items.length ? items.map(x => `<div style="display:flex;justify-content:space-between;gap:10px;padding:11px 0;border-bottom:1px dashed #e8edf4;font-size:14px"><span style="font-weight:700">${x.kind === 'BIRTHDAY' ? '🎂 ' : x.kind === 'HOLIDAY' ? '🎌 ' : '🌴 '}${esc(x.name)}</span><span style="color:#64748b;font-size:12.5px;font-weight:700">${x.kind === 'LEAVE' ? (LT[x.leave_type] || 'Nghỉ') + (x.half_day && x.half_day !== 'FULL' ? (x.half_day === 'AM' ? ' · sáng' : ' · chiều') : '') + (x.status === 'PENDING' ? ' · chờ duyệt' : '') : x.kind === 'BIRTHDAY' ? 'Sinh nhật' : 'Nghỉ lễ'}</span></div>`).join('') : '<p style="text-align:center;color:#94a3b8;padding:20px 0;font-weight:600">Không có ai nghỉ ngày này.</p>'}
+            ${ds >= vnToday() ? `<button type="button" class="mh-save" data-new="LEAVE" data-date="${ds}"><i class="fas fa-umbrella-beach"></i> Xin nghỉ ngày này</button>` : ''}`);
+    }
+
+    // ---------- 7. giấy tờ
+    function fileToBase64(file) { return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(file); }); }
+    const fileSize = b => b >= 1048576 ? (b / 1048576).toFixed(1).replace('.', ',') + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB';
+    function docLine(d) {
+        const ic = /pdf/.test(d.mime) ? ['fa-file-pdf', '#fff1f2', '#e11d48'] : /image/.test(d.mime) ? ['fa-file-image', '#eff6ff', '#2563eb'] : /sheet|excel/.test(d.mime) ? ['fa-file-excel', '#ecfdf5', '#059669'] : ['fa-file-word', '#eef2ff', '#4338ca'];
+        return `<div class="mh-item"><div class="mh-ic2" style="background:${ic[1]};color:${ic[2]}"><i class="fas ${ic[0]}"></i></div>
+            <div class="mh-main"><div class="mh-t">${esc(d.title)}</div><div class="mh-s">${esc(d.type_label)} · ${fileSize(d.size_bytes)} · ${ddmm(String(d.created_at).slice(0, 10))}/${String(d.created_at).slice(0, 4)}${d.uploader_kind === 'HR' ? ' · Nhân sự tải lên' : ''}</div></div>
+            <div class="mh-r" style="display:flex;gap:6px"><button type="button" class="mh-btn ghost" style="height:34px;padding:0 11px" data-x="doc-open" data-id="${d.id}" title="Xem / tải"><i class="fas fa-download"></i></button>${d.can_delete ? `<button type="button" class="mh-btn no" style="height:34px;padding:0 11px" data-x="doc-del" data-id="${d.id}" title="Xoá"><i class="fas fa-trash"></i></button>` : ''}</div></div>`;
+    }
+    function viewDocs() {
+        if (!X.docs) { api('/api/me/documents?t=' + Date.now()).then(d => { X.docs = d; if (S.tab === 'docs') render(); }).catch(e => toast(e.message)); return '<div class="mh-skel" style="height:200px"></div>'; }
+        const groups = {}; X.docs.data.forEach(d => (groups[d.type_label] = groups[d.type_label] || []).push(d));
+        const list = X.docs.data.length ? Object.keys(groups).map(g => `<p class="mh-sub" style="font-weight:800;margin:10px 0 2px">${esc(g)}</p>${groups[g].map(docLine).join('')}`).join('') : '<div class="mh-empty">Chưa có giấy tờ nào. Hợp đồng và quyết định sẽ do bộ phận Nhân sự tải lên.</div>';
+        return `<div class="mh-grid mh-2col">
+            <div class="mh-card"><p class="mh-h"><i class="fas fa-folder-open"></i> Giấy tờ của tôi</p>${list}</div>
+            <div class="mh-card" style="align-self:start"><p class="mh-h"><i class="fas fa-cloud-arrow-up"></i> Tải lên chứng chỉ / giấy tờ</p>
+                ${docForm('self', X.docs.types, X.docs.self_types)}
+                <p class="mh-sub" style="margin-top:10px"><i class="fas fa-lock"></i> Giấy tờ chỉ bạn và bộ phận Nhân sự xem được.</p></div>
+        </div>`;
+    }
+    function docForm(prefix, types, allowed) {
+        const opts = Object.keys(types || {}).filter(k => !allowed || allowed.includes(k)).map(k => `<option value="${k}">${esc(types[k])}</option>`).join('');
+        const inp = 'width:100%;border:1px solid #e2e8f0;border-radius:13px;padding:10px 12px;font-size:14px;font-weight:600;outline:none;margin-bottom:8px;background:#fff';
+        return `<select id="${prefix}-doc-type" style="${inp}">${opts}</select>
+            <input id="${prefix}-doc-title" placeholder="Tên giấy tờ (VD: Chứng chỉ an toàn điện)" style="${inp}">
+            <input id="${prefix}-doc-file" type="file" accept=".pdf,image/*,.doc,.docx,.xls,.xlsx" style="${inp}">
+            <button type="button" class="mh-btn primary" data-x="doc-upload" data-p="${prefix}" style="width:100%"><i class="fas fa-upload"></i> Tải lên</button>`;
+    }
+    async function uploadDoc(prefix, btn) {
+        const f = $(prefix + '-doc-file').files[0], title = ($(prefix + '-doc-title').value || '').trim(), type = $(prefix + '-doc-type').value;
+        if (!f) return toast('Chọn tệp cần tải lên.');
+        if (f.size > 10 * 1024 * 1024) return toast('Tệp tối đa 10MB.');
+        if (title.length < 2) return toast('Nhập tên giấy tờ.');
+        btn.disabled = true; const old = btn.innerHTML; btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Đang tải…';
+        try {
+            const data = await fileToBase64(f);
+            const body = { title, doc_type: type, file_name: f.name, mime: f.type || 'application/octet-stream', data };
+            let r;
+            if (prefix === 'self') { r = await api('/api/me/documents', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); X.docs = null; }
+            else { body.employee_id = X.adminDocsEmp; r = await api('/api/me/admin/documents', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); X.admin.docs = null; }
+            toast(r.message); render();
+        } catch (e) { toast(e.message); btn.disabled = false; btn.innerHTML = old; }
+    }
+    async function openDoc(id) {
+        try {
+            const res = await fetch('/api/me/documents/' + id + '/file');
+            if (!res.ok) { let m = 'Không mở được tài liệu'; try { m = (await res.json()).message || m; } catch (e) {} throw new Error(m); }
+            const blob = await res.blob(), url = URL.createObjectURL(blob);
+            const cd = res.headers.get('Content-Disposition') || '', m = cd.match(/filename\*=UTF-8''([^;]+)/);
+            const a = document.createElement('a'); a.href = url; a.target = '_blank'; a.rel = 'noopener';
+            if (!/pdf|image/.test(blob.type)) a.download = m ? decodeURIComponent(m[1]) : 'tai-lieu';
+            document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 60000);
+        } catch (e) { toast(e.message); }
+    }
+
+    // ---------- 9. góp ý ẩn danh
+    function viewFeedback() {
+        const cats = { WORK: 'Công việc & quy trình', POLICY: 'Chế độ & lương thưởng', PEOPLE: 'Con người & văn hoá', IDEA: 'Ý tưởng cải tiến', OTHER: 'Khác' };
+        const inp = 'width:100%;border:1px solid #e2e8f0;border-radius:13px;padding:11px 12px;font-size:14.5px;font-weight:600;outline:none;background:#fff';
+        return `<div class="mh-grid mh-2col">
+            <div class="mh-card"><p class="mh-h"><i class="fas fa-user-secret" style="color:#7c3aed"></i> Gửi góp ý ẩn danh tới Ban Giám Đốc</p>
+                <div class="mh-tip t-blue"><i class="fas fa-shield-halved"></i><span>Góp ý <b>không lưu tên, tài khoản hay giờ gửi</b> – chỉ lưu ngày. Bạn nhận một mã riêng để xem phản hồi; ngoài bạn không ai biết mã này.</span></div>
+                <select id="fb-cat" style="${inp};margin-bottom:8px">${Object.keys(cats).map(k => `<option value="${k}">${cats[k]}</option>`).join('')}</select>
+                <textarea id="fb-content" rows="6" maxlength="4000" placeholder="Viết góp ý thẳng thắn, cụ thể và mang tính xây dựng…" style="${inp};resize:vertical"></textarea>
+                <button type="button" class="mh-save" data-x="fb-send" style="margin-top:10px;width:100%;height:48px;border:0;border-radius:15px;color:#fff;font-weight:900;font-size:15px;background:linear-gradient(135deg,#a78bfa,#7c3aed);cursor:pointer"><i class="fas fa-paper-plane"></i> Gửi ẩn danh</button></div>
+            <div class="mh-card" style="align-self:start"><p class="mh-h"><i class="fas fa-magnifying-glass"></i> Xem phản hồi bằng mã</p>
+                <div style="display:flex;gap:8px"><input id="fb-code" placeholder="GY-XXXXXXXX" style="${inp};text-transform:uppercase;letter-spacing:.06em"><button type="button" class="mh-btn primary" data-x="fb-track">Xem</button></div>
+                <div id="fb-track-out" style="margin-top:10px"></div></div>
+        </div>`;
+    }
+    async function sendFeedback(btn) {
+        const content = ($('fb-content').value || '').trim();
+        if (content.length < 10) return toast('Góp ý tối thiểu 10 ký tự.');
+        btn.disabled = true;
+        try {
+            const r = await api('/api/me/feedback', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ category: $('fb-cat').value, content }) });
+            $('fb-content').value = '';
+            sheet(`<div class="mh-grab"></div><div style="text-align:center"><div style="font-size:40px">🔐</div><b style="font-size:17px">Đã gửi góp ý ẩn danh</b>
+                <p style="font-size:13px;color:#475569;margin:8px 0 12px">Lưu lại mã dưới đây để xem phản hồi của Ban Giám Đốc. Mã chỉ hiển thị <b>một lần</b>.</p>
+                <div style="font-size:24px;font-weight:900;letter-spacing:.08em;background:#f5f3ff;color:#6d28d9;border:2px dashed #c4b5fd;border-radius:16px;padding:14px">${esc(r.code)}</div></div>
+                <button type="button" class="mh-save" data-x="fb-copy" data-code="${esc(r.code)}" style="background:linear-gradient(135deg,#a78bfa,#7c3aed)"><i class="fas fa-copy"></i> Sao chép mã</button>`);
+        } catch (e) { toast(e.message); } finally { btn.disabled = false; }
+    }
+    async function trackFeedback() {
+        const out = $('fb-track-out');
+        try {
+            const r = await api('/api/me/feedback/track', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: $('fb-code').value }) });
+            const d = r.data, ST = { NEW: 'Chưa đọc', READ: 'Đã đọc', REPLIED: 'Đã phản hồi', CLOSED: 'Đã đóng' };
+            out.innerHTML = `<div style="background:#f8fafc;border-radius:14px;padding:12px"><div class="mh-sub">${esc(d.category_label)} · gửi ${dmy(d.created_on)} · <b>${ST[d.status] || d.status}</b></div><p style="font-size:13px;margin:6px 0 0;white-space:pre-wrap">${esc(d.content)}</p></div>
+                ${d.reply ? `<div style="background:#ecfdf5;border-radius:14px;padding:12px;margin-top:8px"><div class="mh-sub" style="color:#047857;font-weight:800"><i class="fas fa-reply"></i> Ban Giám Đốc phản hồi · ${dmy(d.replied_at)}</div><p style="font-size:13px;margin:6px 0 0;white-space:pre-wrap">${esc(d.reply)}</p></div>` : ''}`;
+        } catch (e) { out.innerHTML = `<div class="mh-tip t-rose"><i class="fas fa-circle-exclamation"></i><span>${esc(e.message)}</span></div>`; }
+    }
+
+    // ---------- QUẢN TRỊ
+    function viewAdmin() {
+        const A = X.admin, r = S.data.roles || {};
+        if (r.is_hr && !A.checkin) { Promise.all([api('/api/me/admin/settings/checkin'), api('/api/me/admin/settings/rewards'), api('/api/me/admin/employees'), api('/api/me/admin/rewards?period=' + S.period)])
+            .then(([c, w, e, rw]) => { A.checkin = c.data; A.myIp = c.my_ip; A.rewards = w.data; A.emps = e.data; A.rewardList = rw.data; if (S.tab === 'admin') render(); }).catch(err => toast(err.message)); return '<div class="mh-skel" style="height:300px"></div>'; }
+        if (r.is_board && !X.fbInbox) { api('/api/me/admin/feedback').then(d => { X.fbInbox = d.data; if (S.tab === 'admin') render(); }).catch(() => { X.fbInbox = []; }); }
+        const inp = 'border:1px solid #e2e8f0;border-radius:11px;padding:8px 10px;font-size:13px;font-weight:600;outline:none;background:#fff;min-width:0';
+        let html = '<div class="mh-grid mh-2col">';
+        if (r.is_hr) {
+            const c = A.checkin, fieldSet = new Set((c.field_employee_ids || []).map(Number));
+            html += `<div class="mh-card"><p class="mh-h"><i class="fas fa-location-dot" style="color:#0f766e"></i> Chấm công online (GPS / wifi)</p>
+                <p class="mh-sub" style="font-weight:800;margin-bottom:6px">Vị trí văn phòng / kho</p>
+                <div id="adm-offices">${(c.offices || []).map((o, i) => officeRow(o, i, inp)).join('')}</div>
+                <div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 12px"><button type="button" class="mh-btn ghost" style="height:34px" data-x="adm-office-here"><i class="fas fa-crosshairs"></i> Thêm vị trí tôi đang đứng</button><button type="button" class="mh-btn ghost" style="height:34px" data-x="adm-office-add"><i class="fas fa-plus"></i> Nhập tay</button></div>
+                <p class="mh-sub" style="font-weight:800;margin-bottom:6px">IP wifi văn phòng <span style="font-weight:600">(IP của bạn lúc này: <b>${esc(A.myIp || '?')}</b>)</span></p>
+                <div style="display:flex;gap:6px"><input id="adm-ips" value="${esc((c.wifi_ips || []).join(', '))}" placeholder="VD: 113.161.1.2" style="${inp};flex:1"><button type="button" class="mh-btn ghost" style="height:36px" data-x="adm-ip-here">+ IP hiện tại</button></div>
+                <div style="display:flex;align-items:center;gap:8px;margin:12px 0 6px"><span class="mh-sub" style="font-weight:800">Sai số GPS tối đa</span><input id="adm-acc" type="number" value="${num0(c.min_accuracy_m) || 150}" style="${inp};width:90px"> <span class="mh-sub">mét</span></div>
+                <p class="mh-sub" style="font-weight:800;margin:12px 0 6px">Nhân viên được chấm công thị trường (ngoài văn phòng)</p>
+                <label style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:700;margin-bottom:6px"><input type="checkbox" id="adm-field-all" ${c.allow_field_all ? 'checked' : ''}> Cho phép tất cả nhân viên</label>
+                <div style="max-height:220px;overflow:auto;border:1px solid #eef2f7;border-radius:12px;padding:6px 10px">${(A.emps || []).map(e => `<label style="display:flex;align-items:center;gap:8px;padding:5px 0;font-size:13px"><input type="checkbox" class="adm-field" value="${e.id}" ${fieldSet.has(Number(e.id)) ? 'checked' : ''}> <b>${esc(e.full_name)}</b> <span class="mh-sub">${esc(e.dept_name || '')}</span></label>`).join('')}</div>
+                <button type="button" class="mh-btn primary" data-x="adm-save-checkin" style="margin-top:12px;width:100%">Lưu cài đặt chấm công</button></div>`;
+            const w = A.rewards;
+            html += `<div class="mh-grid" style="align-content:start">
+                <div class="mh-card"><p class="mh-h"><i class="fas fa-cake-candles" style="color:#db2777"></i> Sinh nhật & kỷ niệm gắn bó</p>
+                    <label style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:700"><input type="checkbox" id="adm-bd-on" ${w.birthday_enabled ? 'checked' : ''}> Tặng quà sinh nhật (cộng vào lương tháng)</label>
+                    <div style="display:flex;align-items:center;gap:8px;margin:6px 0 12px 24px"><input id="adm-bd-amt" value="${fmt(w.birthday_amount)}" inputmode="numeric" style="${inp};width:140px"><span class="mh-sub">đ / người</span></div>
+                    <label style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:700"><input type="checkbox" id="adm-an-on" ${w.anniversary_enabled ? 'checked' : ''}> Thưởng ngày kỷ niệm gắn bó</label>
+                    <div style="display:flex;align-items:center;gap:8px;margin:6px 0 12px 24px"><input id="adm-an-amt" value="${fmt(w.anniversary_amount_per_year)}" inputmode="numeric" style="${inp};width:140px"><span class="mh-sub">đ × số năm gắn bó</span></div>
+                    <label style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:700"><input type="checkbox" id="adm-team" ${w.notify_team !== false ? 'checked' : ''}> Báo cho đồng nghiệp cùng phòng để chúc mừng</label>
+                    <p class="mh-sub" style="margin-top:8px">Lời chúc tự gửi lúc 7h sáng. Quà/thưởng tự cộng vào cột Thưởng của bảng lương tháng đó.</p>
+                    <button type="button" class="mh-btn primary" data-x="adm-save-rewards" style="margin-top:10px;width:100%">Lưu</button>
+                    ${(A.rewardList || []).length ? `<p class="mh-sub" style="font-weight:800;margin:14px 0 4px">Đã ghi nhận tháng ${S.period.slice(5, 7)}</p>${A.rewardList.map(x => `<div class="mh-row"><span>${x.reward_type === 'BIRTHDAY' ? '🎂' : '🏅'} ${esc(x.full_name)} · ${esc(x.note || '')}</span><b class="pos">${money(x.amount)}</b></div>`).join('')}` : ''}</div>
+                <div class="mh-card"><p class="mh-h"><i class="fas fa-folder-tree" style="color:#4338ca"></i> Giấy tờ nhân viên</p>
+                    <select id="adm-doc-emp" style="${inp};width:100%;margin-bottom:8px"><option value="">— Chọn nhân viên —</option>${(A.emps || []).map(e => `<option value="${e.id}" ${Number(X.adminDocsEmp) === Number(e.id) ? 'selected' : ''}>${esc(e.full_name)} · ${esc(e.emp_code || '')}</option>`).join('')}</select>
+                    ${X.adminDocsEmp ? `<div id="adm-doc-list">${A.docs ? (A.docs.length ? A.docs.map(docLine).join('') : '<div class="mh-empty">Chưa có giấy tờ.</div>') : '<div class="mh-skel" style="height:50px"></div>'}</div>
+                        <p class="mh-sub" style="font-weight:800;margin:10px 0 6px">Tải lên cho nhân viên này</p>${docForm('adm', { CONTRACT: 'Hợp đồng lao động', DECISION: 'Quyết định (tăng lương, bổ nhiệm…)', CERTIFICATE: 'Chứng chỉ / bằng cấp', INSURANCE: 'Bảo hiểm', ID: 'CCCD / giấy tờ tuỳ thân', OTHER: 'Khác' })}` : ''}
+                </div></div>`;
+            if (X.adminDocsEmp && !A.docs) api('/api/me/admin/documents?employee_id=' + X.adminDocsEmp).then(d => { A.docs = d.data; if (S.tab === 'admin') render(); }).catch(e => toast(e.message));
+        }
+        if (r.is_board) {
+            const ST = { NEW: ['Mới', 'c-PENDING'], READ: ['Đã đọc', 'c-CANCELLED'], REPLIED: ['Đã phản hồi', 'c-APPROVED'], CLOSED: ['Đã đóng', 'c-CANCELLED'] };
+            html += `<div class="mh-card" style="${r.is_hr ? 'grid-column:1/-1' : ''}"><p class="mh-h"><i class="fas fa-inbox" style="color:#7c3aed"></i> Hộp thư góp ý ẩn danh <span class="mh-sub" style="margin-left:auto">Chỉ Ban Giám Đốc xem được</span></p>
+                ${X.fbInbox == null ? '<div class="mh-skel" style="height:80px"></div>' : (X.fbInbox.length ? X.fbInbox.map(f => `<div class="mh-item" style="align-items:flex-start">
+                    <div class="mh-ic2" style="background:#f5f3ff;color:#7c3aed"><i class="fas fa-comment-dots"></i></div>
+                    <div class="mh-main"><div class="mh-s">${esc(f.category_label)} · ${dmy(f.created_on)}</div><div style="font-size:13.5px;white-space:pre-wrap;margin-top:3px">${esc(f.content)}</div>
+                        ${f.reply ? `<div style="background:#ecfdf5;border-radius:12px;padding:8px 10px;margin-top:6px;font-size:12.5px"><b>Đã phản hồi:</b> ${esc(f.reply)}</div>` : `<div style="display:flex;gap:6px;margin-top:8px"><input id="fb-reply-${f.id}" placeholder="Viết phản hồi…" style="${inp};flex:1"><button type="button" class="mh-btn ok" style="height:36px" data-x="fb-reply" data-id="${f.id}">Gửi</button></div>`}</div>
+                    <div class="mh-r"><span class="mh-chip ${(ST[f.status] || [])[1] || ''}">${(ST[f.status] || [f.status])[0]}</span></div></div>`).join('') : '<div class="mh-empty">Chưa có góp ý nào.</div>')}</div>`;
+        }
+        return html + '</div>';
+    }
+    const num0 = v => { const n = parseFloat(v); return Number.isFinite(n) ? n : 0; };
+    function officeRow(o, i, inp) {
+        inp = inp || 'border:1px solid #e2e8f0;border-radius:11px;padding:8px 10px;font-size:13px;font-weight:600;outline:none;background:#fff;min-width:0';
+        return `<div class="adm-office" style="display:grid;grid-template-columns:1.4fr 1fr 1fr 70px 34px;gap:6px;margin-bottom:6px">
+            <input class="o-name" value="${esc(o.name || '')}" placeholder="Tên" style="${inp}"><input class="o-lat" value="${o.lat || ''}" placeholder="Vĩ độ" style="${inp}"><input class="o-lng" value="${o.lng || ''}" placeholder="Kinh độ" style="${inp}">
+            <input class="o-r" value="${o.radius || 150}" title="Bán kính (m)" style="${inp}"><button type="button" class="mh-btn no" style="height:36px;padding:0" data-x="adm-office-del"><i class="fas fa-xmark"></i></button></div>`;
+    }
+    function readOffices() {
+        return [...document.querySelectorAll('#adm-offices .adm-office')].map(r => ({ name: r.querySelector('.o-name').value, lat: Number(r.querySelector('.o-lat').value), lng: Number(r.querySelector('.o-lng').value), radius: Number(r.querySelector('.o-r').value) || 150 }));
+    }
+    async function adminSave(key) {
+        let value;
+        if (key === 'checkin') value = { offices: readOffices(), wifi_ips: $('adm-ips').value, min_accuracy_m: Number($('adm-acc').value) || 150, allow_field_all: $('adm-field-all').checked,
+            field_employee_ids: [...document.querySelectorAll('.adm-field:checked')].map(x => Number(x.value)) };
+        else value = { birthday_enabled: $('adm-bd-on').checked, birthday_amount: Number($('adm-bd-amt').value.replace(/\D/g, '')), anniversary_enabled: $('adm-an-on').checked,
+            anniversary_amount_per_year: Number($('adm-an-amt').value.replace(/\D/g, '')), notify_team: $('adm-team').checked };
+        try { const r = await api('/api/me/admin/settings/' + key, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ value }) }); X.admin[key] = r.data; toast(r.message); X.checkin = null; loadCheckin(); render(); }
+        catch (e) { toast(e.message); }
+    }
+
+    // ---------- bộ điều phối sự kiện cho tính năng mở rộng
+    async function onX(t) {
+        const a = t.dataset.x;
+        if (a === 'checkin') return doCheckin(t);
+        if (a === 'target-save') return saveTarget($('mh-target-in').value);
+        if (a === 'target-suggest') { const i = $('mh-target-in'); if (i) i.value = fmt(S.data.target.suggested); return; }
+        if (a === 'target-edit') return sheet(`<div class="mh-grab"></div><b style="font-size:17px">Mục tiêu doanh số tháng ${S.period.slice(5, 7)}</b><label>Số tiền</label><input id="mh-target-in" inputmode="numeric" value="${fmt(S.data.target.amount)}"><button type="button" class="mh-save" data-x="target-save">Lưu</button>`);
+        if (a === 'payslip-pdf') return downloadPayslip(t.dataset.period, t);
+        if (a === 'team-day') return openTeamDay(t.dataset.d);
+        if (a === 'team-scope') { X.teamScope = X.teamScope === 'all' ? 'dept' : 'all'; return render(); }
+        if (a === 'doc-open') return openDoc(t.dataset.id);
+        if (a === 'doc-del') { if (!confirm('Xoá tài liệu này?')) return; try { const r = await api('/api/me/documents/' + t.dataset.id, { method: 'DELETE' }); toast(r.message); X.docs = null; X.admin.docs = null; render(); } catch (e) { toast(e.message); } return; }
+        if (a === 'doc-upload') return uploadDoc(t.dataset.p, t);
+        if (a === 'fb-send') return sendFeedback(t);
+        if (a === 'fb-track') return trackFeedback();
+        if (a === 'fb-copy') { try { await navigator.clipboard.writeText(t.dataset.code); toast('Đã sao chép mã ' + t.dataset.code); } catch (e) { toast('Mã: ' + t.dataset.code); } return; }
+        if (a === 'fb-reply') { const v = ($('fb-reply-' + t.dataset.id).value || '').trim(); if (v.length < 2) return toast('Nhập nội dung phản hồi.'); try { const r = await api('/api/me/admin/feedback/' + t.dataset.id, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ reply: v }) }); toast(r.message); X.fbInbox = null; render(); } catch (e) { toast(e.message); } return; }
+        if (a === 'adm-office-add') { $('adm-offices').insertAdjacentHTML('beforeend', officeRow({ name: 'Văn phòng', radius: 150 }, 0)); return; }
+        if (a === 'adm-office-del') { t.closest('.adm-office').remove(); return; }
+        if (a === 'adm-office-here') { t.disabled = true; const p = await getPosition(); t.disabled = false; if (!p) return toast('Không lấy được vị trí. Hãy bật GPS và cho phép truy cập vị trí.'); $('adm-offices').insertAdjacentHTML('beforeend', officeRow({ name: 'Văn phòng', lat: p.lat.toFixed(6), lng: p.lng.toFixed(6), radius: Math.max(100, Math.round(p.accuracy * 2)) }, 0)); toast(`Đã thêm vị trí (sai số ±${Math.round(p.accuracy)}m). Nhớ bấm Lưu.`); return; }
+        if (a === 'adm-ip-here') { const i = $('adm-ips'); const ips = i.value.split(/[\s,;]+/).filter(Boolean); if (X.admin.myIp && !ips.includes(X.admin.myIp)) ips.push(X.admin.myIp); i.value = ips.join(', '); return; }
+        if (a === 'adm-save-checkin') return adminSave('checkin');
+        if (a === 'adm-save-rewards') return adminSave('rewards');
     }
 
     // ------------------------------------------------------------ bottom sheet + form đơn
@@ -628,6 +1022,18 @@ window.modMyHub = (function () {
         if (type === 'LEAVE') updateLeaveNote();
         if (type === 'ADVANCE') { const a = $('f-amount'); a.addEventListener('input', () => { const v = a.value.replace(/\D/g, ''); a.value = v ? fmt(v) : ''; }); }
     }
+    async function teamNote(f, t) {
+        let box = $('f-team-note');
+        if (!box) { const n = $('f-leave-note'); if (!n) return; n.insertAdjacentHTML('afterend', '<div class="mh-note" id="f-team-note" style="background:#f8fafc;color:#334155"></div>'); box = $('f-team-note'); }
+        try {
+            const periods = [...new Set([f.slice(0, 7), t.slice(0, 7)])];
+            const cals = await Promise.all(periods.map(p => getTeam(p, 'dept')));
+            const names = {};
+            cals.forEach(c => Object.keys(c.days).forEach(d => { if (d >= f && d <= t) c.days[d].filter(x => x.kind === 'LEAVE' && !x.me).forEach(x => (names[x.name] = names[x.name] || []).push(ddmm(d))); }));
+            const list = Object.keys(names);
+            box.innerHTML = list.length ? `<i class="fas fa-people-group"></i> Cùng thời gian, phòng bạn có: ${list.map(nm => `<b>${esc(nm)}</b> (${names[nm].join(', ')})`).join('; ')}` : '<i class="fas fa-circle-check" style="color:#059669"></i> Không trùng lịch nghỉ với ai trong phòng.';
+        } catch (e) { box.textContent = ''; }
+    }
     function segVal(id) { const b = document.querySelector('#' + id + ' button.on'); return b ? b.dataset.v : null; }
     function updateLeaveNote() {
         const n = $('f-leave-note'); if (!n) return;
@@ -638,6 +1044,7 @@ window.modMyHub = (function () {
             else for (let d = new Date(f + 'T00:00:00Z'); d <= new Date(t + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + 1)) if (d.getUTCDay() !== 0) days++;
         }
         const rem = S.data.leave.remaining;
+        if (days) teamNote(f, t);
         n.innerHTML = !days ? 'Chọn khoảng ngày hợp lệ.' : `Số ngày nghỉ: <b>${fmt(days)}</b> (không tính Chủ Nhật)` + (lt === 'PAID_LEAVE' ? ` · Phép còn ${fmt(rem)} → sau đơn còn <b>${fmt(Math.max(0, rem - days))}</b>${days > rem ? ' <span style="color:#be123c">(vượt số phép còn lại)</span>' : ''}` : lt === 'UNPAID_LEAVE' ? ' · Không tính lương những ngày này' : '');
     }
     async function submitForm(type) {
@@ -726,6 +1133,10 @@ window.modMyHub = (function () {
             if (t.dataset.act === 'avatar') return $('mh-ava-file').click();
             if (t.dataset.act === 'reload') return load();
         });
+        root.addEventListener('click', (e) => { const t = e.target.closest('[data-x]'); if (t && root.contains(t)) onX(t); });
+        root.addEventListener('change', (e) => { if (e.target.id === 'adm-doc-emp') { X.adminDocsEmp = e.target.value ? Number(e.target.value) : null; X.admin.docs = null; render(); } });
+        root.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.id === 'fb-code') trackFeedback(); if (e.key === 'Enter' && e.target.id === 'mh-target-in') saveTarget(e.target.value); });
+        root.addEventListener('input', (e) => { if (e.target.id === 'mh-target-in' || ['adm-bd-amt', 'adm-an-amt'].includes(e.target.id)) { const v = e.target.value.replace(/\D/g, ''); e.target.value = v ? fmt(v) : ''; } });
         $('mh-ava').addEventListener('click', () => $('mh-ava-file').click());
         $('mh-ava-file').addEventListener('change', (e) => { const f = e.target.files && e.target.files[0]; e.target.value = ''; if (f) uploadAvatar(f); });
         $('mh-prev').addEventListener('click', () => { S.period = addMonth(S.period, -1); load(); });
@@ -733,6 +1144,7 @@ window.modMyHub = (function () {
         const sh = $('mh-sheet');
         sh.addEventListener('click', (e) => {
             if (e.target.closest('[data-close]')) return closeSheet();
+            const xx = e.target.closest('[data-x]'); if (xx) return onX(xx);
             const ft = e.target.closest('[data-ftype]'); if (ft) return openForm(ft.dataset.ftype);
             const sv = e.target.closest('#f-leave-type button, #f-half button'); if (sv) { sv.parentNode.querySelectorAll('button').forEach(b => b.classList.toggle('on', b === sv)); updateLeaveNote(); return; }
             const sub = e.target.closest('[data-submit]'); if (sub) return submitForm(sub.dataset.submit);
@@ -740,6 +1152,7 @@ window.modMyHub = (function () {
             const cr = e.target.closest('[data-confirm-reject]');
             if (cr) { const note = ($('f-note').value || '').trim(); if (note.length < 2) return toast('Nhập lý do từ chối.'); return sendDecision(cr.dataset.confirmReject, 'REJECT', note); }
         });
+        sh.addEventListener('input', (e) => { if (e.target.id === 'mh-target-in') { const v = e.target.value.replace(/\D/g, ''); e.target.value = v ? fmt(v) : ''; } });
         sh.addEventListener('change', (e) => { if (e.target.id === 'f-from' || e.target.id === 'f-to') { if (e.target.id === 'f-from' && $('f-to') && $('f-to').value < e.target.value) $('f-to').value = e.target.value; updateLeaveNote(); } });
         if (!window.__mhEsc) { window.__mhEsc = true; document.addEventListener('keydown', (e) => { const sh = document.getElementById('mh-sheet'); if (e.key === 'Escape' && sh && sh.classList.contains('open')) sh.classList.remove('open'); }); }
     }
