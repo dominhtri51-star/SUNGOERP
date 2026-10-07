@@ -1,0 +1,668 @@
+/**
+ * SUNGO ERP – TRANG CÁ NHÂN CỦA NHÂN VIÊN (Employee Self-Service)
+ *
+ * Tự nạp tại /api/me (server.js auto-router), phía sau authMiddleware → bắt buộc token nhân viên.
+ * MỌI dữ liệu đều lọc theo nhân viên đang đăng nhập (req.user.id → employees.user_id / emp_code).
+ * Không nhận employee_id từ client → không thể xem dữ liệu người khác.
+ *
+ * AN TOÀN DỮ LIỆU:
+ *   - Chỉ ĐỌC các bảng có sẵn (employees, attendance_daily, orders, payroll_items, sales_commissions...).
+ *   - Tạo 1 bảng MỚI `employee_requests` (IF NOT EXISTS) cho đơn nghỉ phép / giải trình công / tạm ứng / OT.
+ *     Duyệt đơn chỉ ghi vào bảng mới này + gửi thông báo; KHÔNG tự sửa bảng công hay bảng lương.
+ *   - Cột không chắc có trong DB được đọc qua to_jsonb(...) nên thiếu cột cũng không lỗi.
+ *
+ *   GET  /api/me/overview?period=YYYY-MM   → hồ sơ + thu nhập tạm tính theo ngày + chấm công + doanh số + phạt + phép + thưởng Tết
+ *   GET  /api/me/payslips                  → phiếu lương các tháng
+ *   GET  /api/me/requests                  → đơn từ của tôi
+ *   POST /api/me/requests                  → tạo đơn (LEAVE | EXPLAIN | ADVANCE | OT)
+ *   POST /api/me/requests/:id/cancel       → huỷ đơn đang chờ
+ *   GET  /api/me/approvals                 → đơn chờ tôi duyệt (HR / kế toán / quản lý trực tiếp)
+ *   POST /api/me/approvals/:id             → { action: 'APPROVE'|'REJECT', note }
+ */
+const express = require('express');
+const router = express.Router();
+const pool = require('../config/database');
+
+let notificationService = null;
+try { notificationService = require('../services/notification.service'); } catch (e) { /* tuỳ chọn */ }
+
+const HR_ROLES = ['ADMIN', 'SUPER_ADMIN', 'GIAM_DOC', 'HR', 'KE_TOAN', 'KE_TOAN_TRUONG'];
+const STD_DAYS = 26;
+const REQUEST_TYPES = {
+    LEAVE: 'Nghỉ phép',
+    EXPLAIN: 'Giải trình chấm công',
+    ADVANCE: 'Tạm ứng lương',
+    OT: 'Đăng ký tăng ca'
+};
+const LEAVE_TYPES = { PAID_LEAVE: 'Phép năm (có lương)', UNPAID_LEAVE: 'Nghỉ không lương', SICK_LEAVE: 'Nghỉ ốm' };
+
+// ---------------------------------------------------------------- bảng mới
+let ready = null;
+function ensureTable() {
+    if (!ready) {
+        ready = pool.query(`
+            CREATE TABLE IF NOT EXISTS employee_requests (
+                id            SERIAL PRIMARY KEY,
+                employee_id   INTEGER      NOT NULL,
+                user_id       INTEGER,
+                request_type  VARCHAR(20)  NOT NULL,
+                leave_type    VARCHAR(20),
+                from_date     DATE,
+                to_date       DATE,
+                half_day      VARCHAR(4)   NOT NULL DEFAULT 'FULL',
+                days          NUMERIC(6,2) NOT NULL DEFAULT 0,
+                hours         NUMERIC(6,2) NOT NULL DEFAULT 0,
+                amount        NUMERIC(15,2) NOT NULL DEFAULT 0,
+                check_in_time  VARCHAR(5),
+                check_out_time VARCHAR(5),
+                reason        TEXT,
+                status        VARCHAR(20)  NOT NULL DEFAULT 'PENDING',
+                reviewer_id   INTEGER,
+                reviewer_name VARCHAR(150),
+                review_note   TEXT,
+                reviewed_at   TIMESTAMPTZ,
+                created_at    TIMESTAMPTZ  NOT NULL DEFAULT NOW()
+            );
+            CREATE INDEX IF NOT EXISTS idx_emp_requests_emp ON employee_requests (employee_id, created_at DESC);
+            CREATE INDEX IF NOT EXISTS idx_emp_requests_status ON employee_requests (status, created_at DESC);
+        `).catch(e => { ready = null; throw e; });
+    }
+    return ready;
+}
+ensureTable().catch(e => console.warn('[me] Chưa tạo được bảng employee_requests:', e.message));
+
+// ---------------------------------------------------------------- tiện ích
+const num = v => { const n = parseFloat(v); return Number.isFinite(n) ? n : 0; };
+const round = v => Math.round(num(v));
+const vnNow = () => new Date(Date.now() + 7 * 3600 * 1000); // giờ Việt Nam (đọc bằng getUTC*)
+const vnToday = () => vnNow().toISOString().slice(0, 10);
+const curPeriod = () => vnToday().slice(0, 7);
+const PERIOD_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+function periodRange(period) {
+    const [y, m] = period.split('-').map(Number);
+    const start = `${period}-01`;
+    const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
+    const end = `${period}-${String(last).padStart(2, '0')}`;
+    return { y, m, start, end, last };
+}
+
+function staffUser(req) {
+    const u = req.user || {};
+    const id = parseInt(u.id, 10);
+    if (!id || u.type === 'customer') return null;
+    return { id, emp_id: u.emp_id || null, name: u.full_name || u.username || '', role: String(u.role || '').toUpperCase().trim() };
+}
+
+/** Hồ sơ nhân viên của người đang đăng nhập (đọc mọi cột qua jsonb để không lỗi khi thiếu cột) */
+async function findEmployee(user) {
+    const r = await pool.query(`
+        SELECT to_jsonb(e.*) AS e, d.dept_name
+        FROM employees e
+        LEFT JOIN departments d ON d.id = e.department_id
+        WHERE e.user_id = $1 OR ($2::text IS NOT NULL AND $2::text <> '' AND UPPER(e.emp_code) = UPPER($2::text))
+        ORDER BY (e.user_id = $1) DESC NULLS LAST, e.id ASC
+        LIMIT 1
+    `, [user.id, user.emp_id]);
+    if (!r.rows[0]) return null;
+    return Object.assign({}, r.rows[0].e, { dept_name: r.rows[0].dept_name });
+}
+
+async function one(sql, params, fallback = null) {
+    try { const r = await pool.query(sql, params); return r.rows[0] || fallback; } catch (e) { return fallback; }
+}
+async function many(sql, params) {
+    try { const r = await pool.query(sql, params); return r.rows; } catch (e) { console.warn('[me] query:', e.message); return []; }
+}
+
+/** Phụ cấp theo đúng quy tắc bảng lương hiện hành (payroll.route.js) */
+function allowancesFor(emp) {
+    const pos = String(emp.position || '');
+    return {
+        meal: 730000,
+        phone_gas: (pos.includes('Kinh Doanh') || pos.includes('Sale')) ? 500000 : 300000,
+        responsibility: (pos.includes('Trưởng') || pos.includes('Giám Đốc')) ? 1500000 : 0
+    };
+}
+
+/** Hoa hồng ước tính của 1 đơn – cùng công thức với đồng bộ hoa hồng (commissions.route.js) */
+function orderGrossProfit(o) {
+    const rev = num(o.total_amount);
+    let gp = o.gross_profit !== null && o.gross_profit !== undefined && o.gross_profit !== '' ? num(o.gross_profit) : null;
+    if (gp === null) {
+        const cogs = o.cost_of_goods !== null && o.cost_of_goods !== undefined && o.cost_of_goods !== '' ? num(o.cost_of_goods) : null;
+        gp = cogs !== null && cogs > 0 ? rev - cogs : rev * 0.12;
+    }
+    if (rev > 0 && gp / rev > 0.5) gp = rev * 0.15;
+    return Math.max(0, gp);
+}
+
+const SALE_STATUS_SQL = `(o.status IN ('SHIPPING_CMD','PACKED','SHIPPED','COMPLETED') OR to_jsonb(o)->>'dispatched_at' IS NOT NULL)
+                         AND COALESCE(o.status,'') NOT IN ('CANCELLED','RETURNED')`;
+
+// ---------------------------------------------------------------- tổng quan
+router.get('/overview', async (req, res) => {
+    try {
+        const user = staffUser(req);
+        if (!user) return res.status(401).json({ success: false, message: 'Chưa đăng nhập.' });
+        const period = PERIOD_RE.test(String(req.query.period || '')) ? req.query.period : curPeriod();
+        const { y, start, end, last } = periodRange(period);
+        const today = vnToday();
+        const isCurrent = period === curPeriod();
+        const cutoff = isCurrent ? today : end;               // tính đến hôm nay nếu là tháng hiện tại
+        const daysElapsed = isCurrent ? parseInt(today.slice(8, 10), 10) : last;
+
+        const account = await one(`SELECT id, emp_id, username, full_name, role, to_jsonb(u)->>'avatar_url' AS avatar_url FROM users u WHERE id = $1`, [user.id], {});
+        const emp = await findEmployee(user);
+        if (!emp) {
+            return res.json({ success: true, linked: false, period, account, message: 'Tài khoản chưa được gắn với hồ sơ nhân sự. Vui lòng báo bộ phận Nhân sự.' });
+        }
+        const empId = emp.id;
+        const base = num(emp.base_salary);
+
+        // ---------- chính sách
+        const policy = (await one(`SELECT to_jsonb(p) AS p FROM attendance_policies p ORDER BY id LIMIT 1`, [], {}) || {}).p || {};
+        const insPol = (await one(`SELECT to_jsonb(p) AS p FROM insurance_policies p ORDER BY id LIMIT 1`, [], {}) || {}).p || {};
+        const ins = await one(`SELECT to_jsonb(i) AS i FROM employee_insurances i WHERE employee_id = $1`, [empId], null);
+
+        // ---------- chấm công trong tháng
+        const days = await many(`
+            SELECT to_char(work_date, 'YYYY-MM-DD') AS d,
+                   to_char(first_check_in, 'HH24:MI') AS check_in,
+                   to_char(last_check_out, 'HH24:MI') AS check_out,
+                   COALESCE(working_hours, 0) AS working_hours,
+                   COALESCE(late_minutes, 0) AS late_minutes,
+                   COALESCE(early_minutes, 0) AS early_minutes,
+                   COALESCE(ot_hours, 0) AS ot_hours,
+                   COALESCE(working_day_value, 0) AS day_value,
+                   COALESCE(leave_type, 'NONE') AS leave_type,
+                   COALESCE(status, '') AS status,
+                   COALESCE(penalty_amount, 0) AS penalty,
+                   COALESCE(notes, '') AS notes
+            FROM attendance_daily
+            WHERE employee_id = $1 AND work_date BETWEEN $2 AND $3
+            ORDER BY work_date
+        `, [empId, start, end]);
+        days.forEach(d => ['working_hours', 'late_minutes', 'early_minutes', 'ot_hours', 'day_value', 'penalty'].forEach(k => d[k] = num(d[k])));
+        const att = { worked: 0, paidLeave: 0, unpaid: 0, lateCount: 0, lateMinutes: 0, earlyCount: 0, otHours: 0, penalty: 0 };
+        days.forEach(d => {
+            if (d.d > cutoff) return;
+            att.worked += d.day_value;
+            if (d.leave_type === 'PAID_LEAVE' || d.status === 'HOLIDAY') att.paidLeave += d.day_value;
+            if (d.leave_type === 'UNPAID_LEAVE' || d.status === 'ABSENT') att.unpaid += 1;
+            if (d.late_minutes > 0) { att.lateCount++; att.lateMinutes += d.late_minutes; }
+            if (d.early_minutes > 0) att.earlyCount++;
+            att.otHours += d.ot_hours;
+            att.penalty += d.penalty;
+        });
+        const accLatePenalty = att.lateCount >= 5 ? num(policy.penalty_accumulated_late_5) : 0;
+
+        // ---------- KPI thu nợ (nếu có)
+        const kpi = await one(`SELECT to_jsonb(k) AS k FROM debt_kpi_evaluations k WHERE employee_id = $1 AND period_key = $2`, [empId, period], null);
+        const kpiAmount = kpi ? num(kpi.k.reward_penalty_amount) : 0;
+
+        // ---------- doanh số & hoa hồng (đơn của tôi + đơn nhân viên cấp dưới nếu là quản lý)
+        const myOrders = await many(`
+            SELECT o.id, o.order_code, o.customer_name, o.total_amount, COALESCE(o.paid_amount, 0) AS paid_amount, o.status,
+                   to_jsonb(o)->>'gross_profit' AS gross_profit, to_jsonb(o)->>'cost_of_goods' AS cost_of_goods,
+                   to_char(COALESCE((to_jsonb(o)->>'dispatched_at')::timestamp, o.created_at), 'YYYY-MM-DD') AS d,
+                   to_char(o.created_at, 'YYYY-MM-DD') AS created_d
+            FROM orders o
+            WHERE o.employee_id = $1 AND ${SALE_STATUS_SQL}
+              AND COALESCE((to_jsonb(o)->>'dispatched_at')::timestamp, o.created_at) >= $2::date
+              AND COALESCE((to_jsonb(o)->>'dispatched_at')::timestamp, o.created_at) < ($3::date + 1)
+            ORDER BY d DESC, o.id DESC
+        `, [empId, start, end]);
+        const pending = await many(`
+            SELECT o.id, o.order_code, o.customer_name, o.total_amount, o.status, to_char(o.created_at, 'YYYY-MM-DD') AS d
+            FROM orders o
+            WHERE o.employee_id = $1 AND o.status IN ('PENDING','QUOTING','CUSTOMER_SIGNED')
+              AND o.created_at >= ($2::date - 60)
+            ORDER BY o.created_at DESC LIMIT 20
+        `, [empId, start]);
+        const isManager = String(emp.department_role || '').toUpperCase() === 'MANAGER';
+        const teamOrders = isManager ? await many(`
+            SELECT o.total_amount, to_jsonb(o)->>'gross_profit' AS gross_profit, to_jsonb(o)->>'cost_of_goods' AS cost_of_goods,
+                   to_char(COALESCE((to_jsonb(o)->>'dispatched_at')::timestamp, o.created_at), 'YYYY-MM-DD') AS d
+            FROM orders o JOIN employees s ON s.id = o.employee_id
+            WHERE s.manager_id = $1 AND s.id <> $1 AND ${SALE_STATUS_SQL}
+              AND COALESCE((to_jsonb(o)->>'dispatched_at')::timestamp, o.created_at) >= $2::date
+              AND COALESCE((to_jsonb(o)->>'dispatched_at')::timestamp, o.created_at) < ($3::date + 1)
+        `, [empId, start, end]) : [];
+
+        const rate = emp.commission_rate_wholesale !== undefined && emp.commission_rate_wholesale !== null ? num(emp.commission_rate_wholesale) : 5;
+        const mRate = emp.commission_rate_manager_wholesale !== undefined && emp.commission_rate_manager_wholesale !== null ? num(emp.commission_rate_manager_wholesale) : 2;
+        const retentionPct = emp.commission_retention_rate !== undefined && emp.commission_retention_rate !== null ? num(emp.commission_retention_rate) : 30;
+        const threshold = num(emp.min_revenue_threshold) > 0 ? num(emp.min_revenue_threshold) : num(emp.min_gross_profit_threshold) * 10;
+
+        let revenue = 0, rawComm = 0;
+        myOrders.forEach(o => {
+            o.total_amount = num(o.total_amount); o.paid_amount = num(o.paid_amount);
+            o.est_commission = round(orderGrossProfit(o) * rate / 100);
+            o.fully_paid = o.paid_amount >= o.total_amount && o.total_amount > 0;
+            revenue += o.total_amount; rawComm += o.est_commission;
+            delete o.gross_profit; delete o.cost_of_goods;      // không lộ giá vốn
+        });
+        let teamRevenue = 0, teamComm = 0;
+        teamOrders.forEach(o => { teamRevenue += num(o.total_amount); teamComm += round(orderGrossProfit(o) * mRate / 100); });
+        const ratio = threshold > 0 ? (revenue > threshold ? (revenue - threshold) / revenue : 0) : 1;
+        const effComm = round(rawComm * ratio);
+        const teamRatio = threshold > 0 ? (teamRevenue > threshold ? (teamRevenue - threshold) / teamRevenue : 0) : 1;
+        const effTeamComm = round(teamComm * teamRatio);
+        const commissionTotal = effComm + effTeamComm;
+        const commissionRetained = round(commissionTotal * retentionPct / 100);
+        const commissionPaid = commissionTotal - commissionRetained;
+
+        // Hoa hồng đã chốt chính thức trong kỳ (bảng sales_commissions sau khi kế toán đồng bộ)
+        const official = await one(`
+            SELECT COALESCE(SUM(commission_amount), 0) AS total, COUNT(*) AS cnt,
+                   COALESCE(SUM(CASE WHEN paid_status IN ('ELIGIBLE','INCLUDED_PAYROLL','PAID') THEN commission_amount ELSE 0 END), 0) AS eligible
+            FROM sales_commissions
+            WHERE employee_id = $1 AND (payroll_period = $2 OR (payroll_period IS NULL AND to_char(created_at, 'YYYY-MM') = $2))
+        `, [empId, period], { total: 0, cnt: 0, eligible: 0 });
+
+        // Xếp hạng doanh số (ẩn danh – chỉ biết vị trí của mình)
+        const rankRows = await many(`
+            SELECT o.employee_id, SUM(o.total_amount) AS rev
+            FROM orders o
+            WHERE o.employee_id IS NOT NULL AND ${SALE_STATUS_SQL}
+              AND COALESCE((to_jsonb(o)->>'dispatched_at')::timestamp, o.created_at) >= $1::date
+              AND COALESCE((to_jsonb(o)->>'dispatched_at')::timestamp, o.created_at) < ($2::date + 1)
+            GROUP BY o.employee_id ORDER BY rev DESC
+        `, [start, end]);
+        const myRankIdx = rankRows.findIndex(r => Number(r.employee_id) === Number(empId));
+        const rank = { position: myRankIdx >= 0 ? myRankIdx + 1 : null, of: rankRows.length, top_revenue: rankRows[0] ? num(rankRows[0].rev) : 0 };
+
+        // ---------- thu nhập tạm tính
+        const al = allowancesFor(emp);
+        const allowanceTotal = al.meal + al.phone_gas + al.responsibility;
+        const paidDays = Math.min(STD_DAYS, att.worked + att.paidLeave);
+        const salaryToDate = round(base / STD_DAYS * paidDays);
+        const noLate = att.lateCount === 0 && att.earlyCount === 0;
+        const bonusPunctual = noLate && att.worked > 0 ? num(policy.bonus_perfect_punctuality) : 0;
+        const bonusAttendance = att.lateCount === 0 && att.unpaid === 0 ? num(policy.bonus_attendance_amount) : 0; // giữ được nếu đủ công cuối tháng
+        const otRate = num(policy.ot_fixed_rate_per_hour) > 0 ? num(policy.ot_fixed_rate_per_hour)
+            : round(base / (STD_DAYS * (num(policy.standard_daily_hours) || 8)) * (num(policy.ot_rate_multiplier) || 1.5));
+        const bonusOT = round(att.otHours * otRate);
+        const insEligible = ins && String(ins.i.status || '') === 'DANG_DONG' && !['THU_VIEC', 'CTV'].includes(String(emp.contract_type || '').toUpperCase());
+        const insBase = num(emp.insurance_salary) || base || 5000000;
+        const insRate = (num(insPol.rate_bhxh_emp) || 8) + (num(insPol.rate_bhyt_emp) || 1.5) + (num(insPol.rate_bhtn_emp) || 1);
+        const insurance = insEligible ? round(insBase * insRate / 100) : 0;
+        const penaltyTotal = round(att.penalty + accLatePenalty + (kpiAmount < 0 ? -kpiAmount : 0));
+        const bonusTotal = bonusPunctual + bonusAttendance + bonusOT + (kpiAmount > 0 ? kpiAmount : 0);
+        const grossToDate = salaryToDate + allowanceTotal + commissionPaid + bonusTotal;
+        const netToDate = Math.max(0, grossToDate - insurance - penaltyTotal);
+
+        // Phiếu lương chính thức của kỳ (nếu kế toán đã lập)
+        const payslip = await one(`
+            SELECT to_jsonb(pi) AS pi, p.status AS payroll_status
+            FROM payroll_items pi JOIN payrolls p ON p.id = pi.payroll_id
+            WHERE pi.employee_id = $1 AND p.period_key = $2
+        `, [empId, period], null);
+
+        // Chuỗi theo ngày: lương theo công + hoa hồng + phạt cộng dồn
+        const byDay = {};
+        for (let i = 1; i <= last; i++) byDay[`${period}-${String(i).padStart(2, '0')}`] = { salary: 0, commission: 0, penalty: 0, revenue: 0 };
+        days.forEach(d => { if (byDay[d.d]) { byDay[d.d].salary += base / STD_DAYS * (d.day_value || 0); byDay[d.d].penalty += d.penalty; } });
+        myOrders.forEach(o => { if (byDay[o.d]) { byDay[o.d].commission += o.est_commission * ratio; byDay[o.d].revenue += o.total_amount; } });
+        teamOrders.forEach(o => { if (byDay[o.d]) byDay[o.d].commission += round(orderGrossProfit(o) * mRate / 100) * teamRatio; });
+        let cs = 0, cc = 0, cp = 0, cr = 0;
+        const series = Object.keys(byDay).map(d => {
+            const v = byDay[d];
+            if (d <= cutoff) { cs += v.salary; cc += v.commission; cp += v.penalty; cr += v.revenue; }
+            return d <= cutoff
+                ? { d, salary: round(v.salary), commission: round(v.commission), penalty: round(v.penalty), revenue: round(v.revenue), cum_salary: round(Math.min(cs, base)), cum_commission: round(cc * (1 - retentionPct / 100)), cum_penalty: round(cp), cum_revenue: round(cr) }
+                : { d, future: true };
+        });
+
+        // ---------- phép năm
+        const yearStart = `${y}-01-01`, yearEnd = `${y}-12-31`;
+        const leaveTaken = num((await one(`
+            SELECT COALESCE(SUM(CASE WHEN COALESCE(working_day_value,0) > 0 AND working_day_value < 1 THEN 0.5 ELSE 1 END), 0) AS n
+            FROM attendance_daily WHERE employee_id = $1 AND leave_type = 'PAID_LEAVE' AND work_date BETWEEN $2 AND $3
+        `, [empId, yearStart, yearEnd], { n: 0 })).n);
+        await ensureTable().catch(() => {});
+        const leaveApprovedUpcoming = num((await one(`
+            SELECT COALESCE(SUM(days), 0) AS n FROM employee_requests
+            WHERE employee_id = $1 AND request_type = 'LEAVE' AND leave_type = 'PAID_LEAVE' AND status = 'APPROVED' AND from_date > $2::date AND from_date <= $3::date
+        `, [empId, today, yearEnd], { n: 0 })).n);
+        const leavePending = num((await one(`
+            SELECT COALESCE(SUM(days), 0) AS n FROM employee_requests
+            WHERE employee_id = $1 AND request_type = 'LEAVE' AND leave_type = 'PAID_LEAVE' AND status = 'PENDING' AND from_date BETWEEN $2 AND $3
+        `, [empId, yearStart, yearEnd], { n: 0 })).n);
+        const settle = await one(`SELECT to_jsonb(s) AS s FROM year_end_settlements s WHERE employee_id = $1 AND year = $2`, [empId, y], null);
+        const leaveEntitled = settle && num(settle.s.annual_leave_entitlement) > 0 ? num(settle.s.annual_leave_entitlement) : 12;
+        const leaveRemaining = Math.max(0, leaveEntitled - leaveTaken - leaveApprovedUpcoming);
+
+        // ---------- thưởng Tết dự kiến
+        const startDate = emp.start_date ? String(emp.start_date).slice(0, 10) : null;
+        const startMonth = startDate && startDate.slice(0, 4) === String(y) ? parseInt(startDate.slice(5, 7), 10) : (startDate && startDate.slice(0, 4) > String(y) ? 13 : 1);
+        const monthsFull = Math.max(0, 12 - startMonth + 1);
+        const retainedPool = num((await one(`
+            SELECT COALESCE(SUM((to_jsonb(pi)->>'commission_retained')::numeric), 0) AS n
+            FROM payroll_items pi JOIN payrolls p ON p.id = pi.payroll_id
+            WHERE pi.employee_id = $1 AND p.period_key LIKE $2 AND p.period_key <> $3
+        `, [empId, `${y}-%`, period], { n: 0 })).n) + (String(y) === period.slice(0, 4) ? commissionRetained : 0);
+        const yearEnd_ = {
+            year: y,
+            months_counted: monthsFull,
+            tet_bonus: round(base * monthsFull / 12),
+            retained_commission: round(retainedPool),
+            leave_payout: round(leaveRemaining * base / STD_DAYS),
+            retention_pct: retentionPct
+        };
+        yearEnd_.total = yearEnd_.tet_bonus + yearEnd_.retained_commission + yearEnd_.leave_payout;
+        if (settle) yearEnd_.official = { total: num(settle.s.grand_total_tet_payout), status: settle.s.payment_status || null };
+
+        // ---------- danh sách khoản phạt / trừ
+        const penalties = days.filter(d => d.penalty > 0 && d.d <= cutoff).map(d => ({
+            d: d.d, amount: d.penalty,
+            reason: d.status === 'ABSENT' ? 'Vắng không phép' : [d.late_minutes > 0 ? `Đi muộn ${d.late_minutes} phút` : '', d.early_minutes > 0 ? `Về sớm ${d.early_minutes} phút` : ''].filter(Boolean).join(' + ') || 'Vi phạm chấm công'
+        }));
+        if (accLatePenalty > 0) penalties.push({ d: null, amount: accLatePenalty, reason: `Phạt cộng dồn: đi muộn ${att.lateCount} lần trong tháng (từ 5 lần)` });
+        if (kpiAmount < 0) penalties.push({ d: null, amount: -kpiAmount, reason: 'KPI thu hồi công nợ chưa đạt' });
+
+        // ---------- gợi ý tối đa thu nhập
+        const tips = [];
+        const fmtM = v => new Intl.NumberFormat('vi-VN').format(round(v)) + 'đ';
+        if (threshold > 0 && revenue < threshold) tips.push({ icon: 'fa-bullseye', tone: 'amber', text: `Cần thêm ${fmtM(threshold - revenue)} doanh số để vượt ngưỡng ${fmtM(threshold)} và bắt đầu nhận hoa hồng tháng này.` });
+        else if (threshold > 0) tips.push({ icon: 'fa-rocket', tone: 'green', text: `Đã vượt ngưỡng doanh số. Mỗi 10 triệu doanh số thêm ≈ ${fmtM(10000000 * 0.12 * rate / 100)} hoa hồng.` });
+        if (isCurrent && att.lateCount === 0 && att.earlyCount === 0 && num(policy.bonus_perfect_punctuality) > 0) tips.push({ icon: 'fa-clock', tone: 'green', text: `Bạn đang giữ thưởng đúng giờ ${fmtM(policy.bonus_perfect_punctuality)} – đừng đi muộn/về sớm ngày nào nhé.` });
+        if (isCurrent && att.lateCount > 0 && att.lateCount < 5 && num(policy.penalty_accumulated_late_5) > 0) tips.push({ icon: 'fa-triangle-exclamation', tone: 'rose', text: `Đã đi muộn ${att.lateCount} lần. Đến lần thứ 5 sẽ bị phạt cộng dồn thêm ${fmtM(policy.penalty_accumulated_late_5)}.` });
+        const missingOut = days.filter(d => d.d < today && d.check_in && (!d.check_out || d.check_out === d.check_in)).length;
+        if (missingOut > 0) tips.push({ icon: 'fa-fingerprint', tone: 'amber', text: `Có ${missingOut} ngày thiếu giờ ra. Gửi "Giải trình chấm công" để không bị tính thiếu công.` });
+        const unpaidFull = myOrders.filter(o => !o.fully_paid).length;
+        if (unpaidFull > 0) tips.push({ icon: 'fa-hand-holding-dollar', tone: 'amber', text: `${unpaidFull} đơn chưa thu đủ tiền – hoa hồng chỉ được chốt khi khách thanh toán đủ.` });
+        if (pending.length > 0) tips.push({ icon: 'fa-file-signature', tone: 'blue', text: `${pending.length} báo giá/đơn đang chờ chốt – chốt được sẽ cộng vào doanh số tháng.` });
+        if (leaveRemaining > 0 && parseInt(today.slice(5, 7), 10) >= 9 && String(y) === today.slice(0, 4)) tips.push({ icon: 'fa-umbrella-beach', tone: 'blue', text: `Còn ${leaveRemaining} ngày phép năm. Phép không dùng hết được quy ra tiền ≈ ${fmtM(leaveRemaining * base / STD_DAYS)} khi quyết toán Tết.` });
+
+        res.json({
+            success: true,
+            linked: true,
+            period, is_current: isCurrent, today, days_elapsed: daysElapsed, days_in_month: last,
+            account,
+            profile: {
+                emp_code: emp.emp_code, full_name: emp.full_name || account.full_name, position: emp.position || '', dept_name: emp.dept_name || '',
+                phone: emp.phone || '', email: emp.email || '', start_date: startDate, contract_type: emp.contract_type || '',
+                department_role: emp.department_role || 'STAFF', status: emp.status || '',
+                bank: emp.bank_account_no ? { name: emp.bank_name || '', masked: String(emp.bank_account_no).replace(/\s/g, '').replace(/.(?=.{4})/g, '•') } : null,
+                insurance: ins ? { status: ins.i.status || '', bhxh_code: ins.i.bhxh_code || '', hospital: ins.i.hospital_name || '' } : null,
+                base_salary: base, insurance_salary: num(emp.insurance_salary),
+                commission_rate: rate, manager_rate: isManager ? mRate : null, retention_pct: retentionPct, revenue_threshold: threshold
+            },
+            income: {
+                salary_to_date: salaryToDate, salary_full_month: base, paid_days: paidDays, std_days: STD_DAYS,
+                allowances: al, allowance_total: allowanceTotal,
+                commission_total: commissionTotal, commission_paid: commissionPaid, commission_retained: commissionRetained,
+                commission_own: effComm, commission_team: effTeamComm,
+                bonus: { punctual: bonusPunctual, attendance: bonusAttendance, ot: bonusOT, kpi: kpiAmount > 0 ? kpiAmount : 0, total: bonusTotal },
+                insurance, penalty: penaltyTotal, gross_to_date: grossToDate, net_to_date: netToDate,
+                official: payslip ? { status: payslip.payroll_status, net: num(payslip.pi.net_salary), gross: num(payslip.pi.gross_income), payment_status: payslip.pi.payment_status || null } : null,
+                series
+            },
+            attendance: { days, summary: { ...att, accumulated_late_penalty: accLatePenalty, missing_checkout: missingOut } },
+            sales: {
+                revenue, orders: myOrders, pending_orders: pending, order_count: myOrders.length,
+                threshold, threshold_progress: threshold > 0 ? Math.min(100, Math.round(revenue / threshold * 100)) : 100,
+                team_revenue: isManager ? teamRevenue : null, rank,
+                official: { total: num(official.total), eligible: num(official.eligible), count: parseInt(official.cnt, 10) || 0 }
+            },
+            penalties,
+            kpi: kpi ? { tier: kpi.k.kpi_tier, rate: num(kpi.k.collection_rate), amount: kpiAmount } : null,
+            leave: { entitled: leaveEntitled, taken: leaveTaken, approved_upcoming: leaveApprovedUpcoming, pending: leavePending, remaining: leaveRemaining },
+            year_end: yearEnd_,
+            tips
+        });
+    } catch (e) {
+        console.error('[me] overview error:', e.message);
+        res.status(500).json({ success: false, message: 'Lỗi máy chủ khi tải trang cá nhân.' });
+    }
+});
+
+// ---------------------------------------------------------------- phiếu lương
+router.get('/payslips', async (req, res) => {
+    try {
+        const user = staffUser(req);
+        if (!user) return res.status(401).json({ success: false, message: 'Chưa đăng nhập.' });
+        const emp = await findEmployee(user);
+        if (!emp) return res.json({ success: true, data: [] });
+        const rows = await many(`
+            SELECT p.period_key, p.status AS payroll_status, to_jsonb(pi) AS pi
+            FROM payroll_items pi JOIN payrolls p ON p.id = pi.payroll_id
+            WHERE pi.employee_id = $1
+            ORDER BY p.period_key DESC LIMIT 24
+        `, [emp.id]);
+        const keys = ['actual_working_days', 'paid_leave_days', 'unpaid_leave_days', 'base_salary', 'salary_by_days', 'allowance_meal', 'allowance_phone_gas',
+            'allowance_responsibility', 'total_commission', 'commission_paid', 'commission_retained', 'warehouse_commission', 'bonus_amount', 'gross_income',
+            'total_ins_emp', 'advance_amount', 'deduction_penalty', 'personal_tax', 'net_salary'];
+        res.json({
+            success: true,
+            data: rows.map(r => {
+                const o = { period: r.period_key, payroll_status: r.payroll_status, payment_status: r.pi.payment_status || null };
+                keys.forEach(k => { o[k] = num(r.pi[k]); });
+                return o;
+            })
+        });
+    } catch (e) {
+        console.error('[me] payslips error:', e.message);
+        res.status(500).json({ success: false, message: 'Lỗi máy chủ.' });
+    }
+});
+
+// ---------------------------------------------------------------- đơn từ
+function countLeaveDays(from, to, halfDay) {
+    if (from === to && (halfDay === 'AM' || halfDay === 'PM')) return 0.5;
+    let n = 0;
+    for (let d = new Date(from + 'T00:00:00Z'); d <= new Date(to + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + 1)) {
+        if (d.getUTCDay() !== 0) n++; // bỏ Chủ Nhật
+    }
+    return n;
+}
+
+function shapeRequest(r) {
+    return {
+        id: r.id, type: r.request_type, type_label: REQUEST_TYPES[r.request_type] || r.request_type,
+        leave_type: r.leave_type, leave_label: LEAVE_TYPES[r.leave_type] || '',
+        from_date: r.from_date, to_date: r.to_date, half_day: r.half_day, days: num(r.days), hours: num(r.hours), amount: num(r.amount),
+        check_in_time: r.check_in_time, check_out_time: r.check_out_time, reason: r.reason || '',
+        status: r.status, reviewer_name: r.reviewer_name || '', review_note: r.review_note || '', reviewed_at: r.reviewed_at, created_at: r.created_at,
+        employee_name: r.employee_name, emp_code: r.emp_code, dept_name: r.dept_name
+    };
+}
+
+const REQ_SELECT = `
+    SELECT r.id, r.employee_id, r.user_id, r.request_type, r.leave_type,
+           to_char(r.from_date, 'YYYY-MM-DD') AS from_date, to_char(r.to_date, 'YYYY-MM-DD') AS to_date,
+           r.half_day, r.days, r.hours, r.amount, r.check_in_time, r.check_out_time, r.reason, r.status,
+           r.reviewer_id, r.reviewer_name, r.review_note, r.reviewed_at, r.created_at,
+           e.full_name AS employee_name, e.emp_code, d.dept_name
+    FROM employee_requests r
+    LEFT JOIN employees e ON e.id = r.employee_id
+    LEFT JOIN departments d ON d.id = e.department_id`;
+
+router.get('/requests', async (req, res) => {
+    try {
+        const user = staffUser(req);
+        if (!user) return res.status(401).json({ success: false, message: 'Chưa đăng nhập.' });
+        const emp = await findEmployee(user);
+        if (!emp) return res.json({ success: true, data: [] });
+        await ensureTable();
+        const r = await pool.query(`${REQ_SELECT} WHERE r.employee_id = $1 ORDER BY r.created_at DESC LIMIT 100`, [emp.id]);
+        res.json({ success: true, data: r.rows.map(shapeRequest) });
+    } catch (e) {
+        console.error('[me] requests error:', e.message);
+        res.status(500).json({ success: false, message: 'Lỗi máy chủ.' });
+    }
+});
+
+router.post('/requests', async (req, res) => {
+    try {
+        const user = staffUser(req);
+        if (!user) return res.status(401).json({ success: false, message: 'Chưa đăng nhập.' });
+        const emp = await findEmployee(user);
+        if (!emp) return res.status(400).json({ success: false, message: 'Tài khoản chưa gắn hồ sơ nhân sự.' });
+        await ensureTable();
+
+        const b = req.body || {};
+        const type = String(b.type || '').toUpperCase();
+        if (!REQUEST_TYPES[type]) return res.status(400).json({ success: false, message: 'Loại đơn không hợp lệ.' });
+        const reason = String(b.reason || '').trim().slice(0, 1000);
+        if (reason.length < 3) return res.status(400).json({ success: false, message: 'Vui lòng nhập lý do.' });
+
+        const pendingCount = await pool.query(`SELECT COUNT(*)::int AS n FROM employee_requests WHERE employee_id = $1 AND status = 'PENDING'`, [emp.id]);
+        if (pendingCount.rows[0].n >= 10) return res.status(400).json({ success: false, message: 'Bạn đang có quá nhiều đơn chờ duyệt.' });
+
+        const row = { leave_type: null, from_date: null, to_date: null, half_day: 'FULL', days: 0, hours: 0, amount: 0, check_in_time: null, check_out_time: null };
+        const from = String(b.from_date || '').slice(0, 10);
+        const to = String(b.to_date || b.from_date || '').slice(0, 10);
+
+        if (type === 'LEAVE') {
+            if (!DATE_RE.test(from) || !DATE_RE.test(to) || to < from) return res.status(400).json({ success: false, message: 'Ngày nghỉ không hợp lệ.' });
+            const span = (new Date(to) - new Date(from)) / 86400000;
+            if (span > 30) return res.status(400).json({ success: false, message: 'Mỗi đơn tối đa 30 ngày.' });
+            row.leave_type = LEAVE_TYPES[b.leave_type] ? b.leave_type : 'PAID_LEAVE';
+            row.half_day = ['AM', 'PM'].includes(b.half_day) && from === to ? b.half_day : 'FULL';
+            row.from_date = from; row.to_date = to;
+            row.days = countLeaveDays(from, to, row.half_day);
+            if (row.days <= 0) return res.status(400).json({ success: false, message: 'Khoảng ngày đã chọn chỉ có Chủ Nhật.' });
+            const overlap = await pool.query(`
+                SELECT 1 FROM employee_requests WHERE employee_id = $1 AND request_type = 'LEAVE' AND status IN ('PENDING','APPROVED')
+                  AND from_date <= $3::date AND to_date >= $2::date LIMIT 1`, [emp.id, from, to]);
+            if (overlap.rows.length) return res.status(400).json({ success: false, message: 'Đã có đơn nghỉ trùng ngày này.' });
+        } else if (type === 'EXPLAIN') {
+            if (!DATE_RE.test(from) || from > vnToday()) return res.status(400).json({ success: false, message: 'Chọn ngày cần giải trình (không quá hôm nay).' });
+            const ci = String(b.check_in_time || ''), co = String(b.check_out_time || '');
+            if ((ci && !TIME_RE.test(ci)) || (co && !TIME_RE.test(co)) || (!ci && !co)) return res.status(400).json({ success: false, message: 'Nhập giờ vào và/hoặc giờ ra đúng định dạng HH:MM.' });
+            row.from_date = from; row.to_date = from; row.check_in_time = ci || null; row.check_out_time = co || null;
+        } else if (type === 'ADVANCE') {
+            const amount = Math.round(num(b.amount));
+            const cap = Math.round(num(emp.base_salary) * 0.5);
+            if (amount <= 0) return res.status(400).json({ success: false, message: 'Nhập số tiền tạm ứng.' });
+            if (cap > 0 && amount > cap) return res.status(400).json({ success: false, message: `Tạm ứng tối đa 50% lương cơ bản (${new Intl.NumberFormat('vi-VN').format(cap)}đ).` });
+            const pend = await pool.query(`SELECT 1 FROM employee_requests WHERE employee_id = $1 AND request_type = 'ADVANCE' AND status = 'PENDING' LIMIT 1`, [emp.id]);
+            if (pend.rows.length) return res.status(400).json({ success: false, message: 'Bạn đã có một đơn tạm ứng đang chờ duyệt.' });
+            row.amount = amount; row.from_date = vnToday(); row.to_date = row.from_date;
+        } else if (type === 'OT') {
+            const hours = num(b.hours);
+            if (!DATE_RE.test(from)) return res.status(400).json({ success: false, message: 'Chọn ngày tăng ca.' });
+            if (hours <= 0 || hours > 12) return res.status(400).json({ success: false, message: 'Số giờ tăng ca từ 0,5 đến 12.' });
+            row.from_date = from; row.to_date = from; row.hours = Math.round(hours * 2) / 2;
+        }
+
+        const ins = await pool.query(`
+            INSERT INTO employee_requests (employee_id, user_id, request_type, leave_type, from_date, to_date, half_day, days, hours, amount, check_in_time, check_out_time, reason)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) RETURNING id
+        `, [emp.id, user.id, type, row.leave_type, row.from_date, row.to_date, row.half_day, row.days, row.hours, row.amount, row.check_in_time, row.check_out_time, reason]);
+
+        // Thông báo cho Nhân sự / Kế toán và quản lý trực tiếp
+        if (notificationService && notificationService.createNotification) {
+            const who = emp.full_name || user.name;
+            const detail = type === 'LEAVE' ? `${row.days} ngày (${row.from_date}${row.to_date !== row.from_date ? ' → ' + row.to_date : ''})`
+                : type === 'ADVANCE' ? new Intl.NumberFormat('vi-VN').format(row.amount) + 'đ'
+                : type === 'OT' ? `${row.hours} giờ ngày ${row.from_date}` : `ngày ${row.from_date}`;
+            const payload = { type: 'HR_REQUEST', title: `📝 ${REQUEST_TYPES[type]}: ${who}`, body: `${detail} – ${reason.slice(0, 120)}`, link: '#my-hub', sender_id: user.id, sender_name: who, data: { request_id: ins.rows[0].id } };
+            notificationService.createNotification(Object.assign({}, payload, { target_roles: ['HR', 'KE_TOAN', 'KE_TOAN_TRUONG'] })).catch(() => {});
+            if (emp.manager_id) {
+                const mgr = await one(`SELECT user_id FROM employees WHERE id = $1`, [emp.manager_id], null);
+                if (mgr && mgr.user_id && Number(mgr.user_id) !== user.id) notificationService.createNotification(Object.assign({}, payload, { recipient_id: Number(mgr.user_id) })).catch(() => {});
+            }
+        }
+        res.json({ success: true, id: ins.rows[0].id, message: 'Đã gửi đơn. Bạn sẽ nhận thông báo khi đơn được duyệt.' });
+    } catch (e) {
+        console.error('[me] create request error:', e.message);
+        res.status(500).json({ success: false, message: 'Lỗi máy chủ khi gửi đơn.' });
+    }
+});
+
+router.post('/requests/:id/cancel', async (req, res) => {
+    try {
+        const user = staffUser(req);
+        if (!user) return res.status(401).json({ success: false, message: 'Chưa đăng nhập.' });
+        const emp = await findEmployee(user);
+        const id = parseInt(req.params.id, 10);
+        if (!emp || !id) return res.status(400).json({ success: false, message: 'Không tìm thấy đơn.' });
+        await ensureTable();
+        const r = await pool.query(`UPDATE employee_requests SET status = 'CANCELLED', reviewed_at = NOW() WHERE id = $1 AND employee_id = $2 AND status = 'PENDING' RETURNING id`, [id, emp.id]);
+        if (!r.rows.length) return res.status(400).json({ success: false, message: 'Chỉ huỷ được đơn đang chờ duyệt của bạn.' });
+        res.json({ success: true, message: 'Đã huỷ đơn.' });
+    } catch (e) {
+        res.status(500).json({ success: false, message: 'Lỗi máy chủ.' });
+    }
+});
+
+// ---------------------------------------------------------------- duyệt đơn
+async function approverScope(user) {
+    if (HR_ROLES.includes(user.role)) return { all: true };
+    const emp = await findEmployee(user);
+    if (!emp) return null;
+    const sub = await pool.query(`SELECT COUNT(*)::int AS n FROM employees WHERE manager_id = $1 AND id <> $1`, [emp.id]).catch(() => ({ rows: [{ n: 0 }] }));
+    if (!sub.rows[0].n) return null;
+    return { all: false, managerEmpId: emp.id };
+}
+
+router.get('/approvals', async (req, res) => {
+    try {
+        const user = staffUser(req);
+        if (!user) return res.status(401).json({ success: false, message: 'Chưa đăng nhập.' });
+        const scope = await approverScope(user);
+        if (!scope) return res.json({ success: true, can_approve: false, data: [] });
+        await ensureTable();
+        const status = ['PENDING', 'APPROVED', 'REJECTED'].includes(req.query.status) ? req.query.status : 'PENDING';
+        const params = [status];
+        let where = `r.status = $1`;
+        if (!scope.all) { params.push(scope.managerEmpId); where += ` AND e.manager_id = $2 AND r.employee_id <> $2`; }
+        const r = await pool.query(`${REQ_SELECT} WHERE ${where} AND COALESCE(r.user_id, 0) <> ${user.id} ORDER BY r.created_at ${status === 'PENDING' ? 'ASC' : 'DESC'} LIMIT 200`, params);
+        res.json({ success: true, can_approve: true, scope: scope.all ? 'ALL' : 'TEAM', data: r.rows.map(shapeRequest) });
+    } catch (e) {
+        console.error('[me] approvals error:', e.message);
+        res.status(500).json({ success: false, message: 'Lỗi máy chủ.' });
+    }
+});
+
+router.post('/approvals/:id', async (req, res) => {
+    try {
+        const user = staffUser(req);
+        if (!user) return res.status(401).json({ success: false, message: 'Chưa đăng nhập.' });
+        const id = parseInt(req.params.id, 10);
+        const action = String((req.body || {}).action || '').toUpperCase();
+        const note = String((req.body || {}).note || '').trim().slice(0, 500);
+        if (!id || !['APPROVE', 'REJECT'].includes(action)) return res.status(400).json({ success: false, message: 'Yêu cầu không hợp lệ.' });
+        if (action === 'REJECT' && note.length < 2) return res.status(400).json({ success: false, message: 'Vui lòng nhập lý do từ chối.' });
+        const scope = await approverScope(user);
+        if (!scope) return res.status(403).json({ success: false, message: 'Bạn không có quyền duyệt đơn.' });
+        await ensureTable();
+
+        const cur = await pool.query(`${REQ_SELECT} WHERE r.id = $1`, [id]);
+        const r0 = cur.rows[0];
+        if (!r0) return res.status(404).json({ success: false, message: 'Không tìm thấy đơn.' });
+        if (Number(r0.user_id) === user.id) return res.status(403).json({ success: false, message: 'Không thể tự duyệt đơn của mình.' });
+        if (!scope.all) {
+            const ok = await pool.query(`SELECT 1 FROM employees WHERE id = $1 AND manager_id = $2`, [r0.employee_id, scope.managerEmpId]);
+            if (!ok.rows.length) return res.status(403).json({ success: false, message: 'Đơn này không thuộc nhóm bạn quản lý.' });
+        }
+        const newStatus = action === 'APPROVE' ? 'APPROVED' : 'REJECTED';
+        const upd = await pool.query(`
+            UPDATE employee_requests SET status = $1, reviewer_id = $2, reviewer_name = $3, review_note = $4, reviewed_at = NOW()
+            WHERE id = $5 AND status = 'PENDING' RETURNING id`, [newStatus, user.id, user.name, note || null, id]);
+        if (!upd.rows.length) return res.status(409).json({ success: false, message: 'Đơn đã được xử lý trước đó.' });
+
+        if (notificationService && notificationService.createNotification && r0.user_id) {
+            notificationService.createNotification({
+                type: 'HR_REQUEST', link: '#my-hub', sender_id: user.id, sender_name: user.name, recipient_id: Number(r0.user_id),
+                title: `${newStatus === 'APPROVED' ? '✅ Đã duyệt' : '❌ Từ chối'}: ${REQUEST_TYPES[r0.request_type] || 'Đơn'}`,
+                body: note ? `${user.name}: ${note}` : `Người duyệt: ${user.name}`, data: { request_id: id }
+            }).catch(() => {});
+        }
+        const followUp = newStatus === 'APPROVED' && ['LEAVE', 'EXPLAIN', 'OT'].includes(r0.request_type)
+            ? 'Nhớ cập nhật vào Chấm Công (Điều chỉnh công) để tính lương.'
+            : newStatus === 'APPROVED' && r0.request_type === 'ADVANCE' ? 'Nhớ lập phiếu chi tạm ứng và ghi vào bảng lương kỳ này.' : '';
+        res.json({ success: true, message: newStatus === 'APPROVED' ? 'Đã duyệt đơn.' : 'Đã từ chối đơn.', follow_up: followUp });
+    } catch (e) {
+        console.error('[me] approve error:', e.message);
+        res.status(500).json({ success: false, message: 'Lỗi máy chủ.' });
+    }
+});
+
+module.exports = router;
