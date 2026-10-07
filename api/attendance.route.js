@@ -313,7 +313,8 @@ async function calculateAndSaveMonthlySummary(client, periodKey, policy = null, 
         const daysRes = await client.query(`
             SELECT 
                 COUNT(id) AS logged_days,
-                COALESCE(SUM(working_day_value), 0) AS total_actual_days,
+                -- Công đi làm thực tế: KHÔNG gồm ngày phép có lương / ngày lễ (đã tính riêng ở total_paid_leave, tránh cộng 2 lần khi tính lương)
+                COALESCE(SUM(CASE WHEN leave_type = 'PAID_LEAVE' OR status = 'HOLIDAY' THEN 0 ELSE working_day_value END), 0) AS total_actual_days,
                 COALESCE(SUM(CASE WHEN leave_type = 'PAID_LEAVE' OR status = 'HOLIDAY' THEN working_day_value ELSE 0 END), 0) AS total_paid_leave,
                 COALESCE(SUM(CASE WHEN leave_type = 'UNPAID_LEAVE' OR status = 'ABSENT' THEN 1 ELSE 0 END), 0) AS total_unpaid_leave,
                 COALESCE(SUM(CASE WHEN late_minutes > 0 THEN 1 ELSE 0 END), 0) AS total_late_count,

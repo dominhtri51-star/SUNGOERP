@@ -7,6 +7,16 @@
         color:var(--ink); max-width:1100px; margin:0 auto; padding-bottom:110px; font-feature-settings:"tnum" 1; }
     #mh-root * { box-sizing:border-box; }
     #mh-root .hidden { display:none !important; }
+    /* Chế độ xem của Ban Giám Đốc: ẩn mọi thao tác */
+    #mh-root.mh-viewing [data-new], #mh-root.mh-viewing [data-cancel], #mh-root.mh-viewing [data-x="checkin"], #mh-root.mh-viewing [data-x^="target-"],
+    #mh-root.mh-viewing [data-x="doc-upload"], #mh-root.mh-viewing [data-x="doc-del"], #mh-root.mh-viewing [data-act="avatar"], #mh-root.mh-viewing .mh-cam,
+    #mh-root.mh-viewing .mh-write, #mh-root.mh-viewing .mh-tab[data-tab="feedback"], #mh-root.mh-viewing .mh-tab[data-tab="approve"], #mh-root.mh-viewing .mh-tab[data-tab="admin"] { display:none !important; }
+    #mh-root.mh-viewing .mh-ava { cursor:default; }
+    #mh-root .mh-viewbar { display:none; align-items:center; gap:10px; flex-wrap:wrap; background:linear-gradient(135deg,#1e1b4b,#4338ca); color:#fff; border-radius:16px; padding:10px 14px; margin-bottom:12px; font-size:13px; font-weight:700; box-shadow:0 10px 24px -14px rgba(67,56,202,.8); }
+    #mh-root.mh-viewing .mh-viewbar { display:flex; }
+    #mh-root .mh-viewbar button { border:0; border-radius:11px; height:32px; padding:0 12px; font-size:12px; font-weight:800; cursor:pointer; }
+    #mh-root .mh-boardbtn { display:none; margin-top:8px; border:1px solid #c7d2fe; background:#eef2ff; color:#4338ca; border-radius:11px; height:30px; padding:0 11px; font-size:12px; font-weight:800; cursor:pointer; }
+    #mh-root.mh-board .mh-boardbtn { display:inline-flex; align-items:center; gap:6px; }
     #mh-root .mh-card { background:var(--card); border:1px solid var(--line); border-radius:20px; padding:16px; box-shadow:0 1px 2px rgba(15,23,42,.04); }
     #mh-root .mh-h { font-size:13px; font-weight:800; color:var(--ink); display:flex; align-items:center; gap:8px; margin:0 0 10px; }
     #mh-root .mh-h i { color:var(--brand); }
@@ -134,6 +144,12 @@
 </style>
 
 <div id="mh-root">
+    <!-- THANH BÁO ĐANG XEM TRANG NHÂN VIÊN (Ban Giám Đốc) -->
+    <div class="mh-viewbar" id="mh-viewbar">
+        <i class="fas fa-eye"></i><span style="flex:1;min-width:160px">Đang xem trang của <b id="mh-view-name"></b> · chỉ xem, không thao tác thay nhân viên</span>
+        <button type="button" data-x="view-pick" style="background:rgba(255,255,255,.16);color:#fff">Đổi nhân viên</button>
+        <button type="button" data-x="view-exit" style="background:#fff;color:#3730a3"><i class="fas fa-arrow-left"></i> Về trang của tôi</button>
+    </div>
     <!-- ĐẦU TRANG -->
     <div class="mh-top">
         <button type="button" class="mh-ava" id="mh-ava" title="Đổi ảnh đại diện" aria-label="Đổi ảnh đại diện"><span id="mh-ava-in">?</span><span class="mh-cam"><i class="fas fa-camera"></i></span></button>
@@ -142,6 +158,7 @@
             <div class="mh-name" id="mh-name">Đang tải…</div>
             <div class="mh-role" id="mh-role"></div>
             <div class="mh-badges" id="mh-badges"></div>
+            <button type="button" class="mh-boardbtn" data-x="view-pick"><i class="fas fa-eye"></i> Xem trang nhân viên</button>
         </div>
         <div class="mh-period">
             <button type="button" id="mh-prev" aria-label="Tháng trước"><i class="fas fa-chevron-left"></i></button>
@@ -211,6 +228,8 @@ window.modMyHub = (function () {
 
     function toast(msg) { const t = $('mh-toast'); if (!t) return; t.textContent = msg; t.style.display = 'block'; clearTimeout(toast._t); toast._t = setTimeout(() => t.style.display = 'none', 2800); }
     async function api(url, opts) {
+        const isGet = !opts || !opts.method || String(opts.method).toUpperCase() === 'GET';
+        if (S.viewAs && isGet && url.startsWith('/api/me/') && !/^\/api\/me\/(admin|feedback|honors)/.test(url)) url += (url.includes('?') ? '&' : '?') + 'as_employee=' + S.viewAs.id;
         const res = await fetch(url, opts);
         let data = null; try { data = await res.json(); } catch (e) {}
         if (!res.ok || !data || data.success === false) throw new Error((data && (data.message || data.error)) || 'Không kết nối được máy chủ');
@@ -259,6 +278,10 @@ window.modMyHub = (function () {
     }
     function renderHeader() {
         const d = S.data, a = d.account || {}, p = d.profile || {};
+        const root = $('mh-root');
+        root.classList.toggle('mh-viewing', !!S.viewAs);
+        root.classList.toggle('mh-board', !!(d.roles && d.roles.is_board) && !S.viewAs);
+        if (S.viewAs) $('mh-view-name').textContent = (d.viewing && d.viewing.name) || S.viewAs.name;
         $('mh-ava-in').innerHTML = avatarHtml(a.avatar_url, p.full_name || a.full_name);
         $('mh-name').textContent = p.full_name || a.full_name || a.username || '';
         $('mh-role').textContent = d.linked ? [p.position, p.dept_name].filter(Boolean).join(' · ') : 'Chưa gắn hồ sơ nhân sự';
@@ -334,7 +357,7 @@ window.modMyHub = (function () {
             <div class="mh-grid mh-2col">
                 <div class="mh-card"><p class="mh-h"><i class="fas fa-lightbulb"></i> Gợi ý để tăng thu nhập</p>${tips}</div>
                 <div class="mh-grid" style="align-content:start">
-                    <div class="mh-card"><p class="mh-h"><i class="fas fa-bolt"></i> Gửi đơn nhanh ${pendingReq ? `<span class="mh-chip c-PENDING" style="margin-left:auto">${pendingReq} đơn chờ duyệt</span>` : ''}</p>
+                    <div class="mh-card mh-write"><p class="mh-h"><i class="fas fa-bolt"></i> Gửi đơn nhanh ${pendingReq ? `<span class="mh-chip c-PENDING" style="margin-left:auto">${pendingReq} đơn chờ duyệt</span>` : ''}</p>
                         <div class="mh-quick">
                             <button type="button" data-new="LEAVE"><i class="fas fa-umbrella-beach" style="background:#f5f3ff;color:#7c3aed"></i>Xin nghỉ</button>
                             <button type="button" data-new="EXPLAIN"><i class="fas fa-fingerprint" style="background:#fff7ed;color:#c2410c"></i>Giải trình công</button>
@@ -550,7 +573,7 @@ window.modMyHub = (function () {
                     <div class="mh-legend"><span><i style="background:#7c3aed"></i>Đã nghỉ ${fmt(l.taken)}</span><span><i style="background:#c4b5fd"></i>Đã duyệt sắp nghỉ ${fmt(l.approved_upcoming)}</span>${l.pending ? `<span><i style="background:#fde68a"></i>Đang chờ duyệt ${fmt(l.pending)}</span>` : ''}</div>
                     <p class="mh-sub" style="margin-top:10px">Phép chưa dùng hết được quy ra tiền khi quyết toán Tết (≈ ${money(S.data.year_end.leave_payout)}).</p>
                 </div>
-                <div class="mh-card"><p class="mh-h"><i class="fas fa-plus"></i> Tạo đơn mới</p>
+                <div class="mh-card mh-write"><p class="mh-h"><i class="fas fa-plus"></i> Tạo đơn mới</p>
                     <div class="mh-quick">
                         <button type="button" data-new="LEAVE"><i class="fas fa-umbrella-beach" style="background:#f5f3ff;color:#7c3aed"></i>Xin nghỉ</button>
                         <button type="button" data-new="EXPLAIN"><i class="fas fa-fingerprint" style="background:#fff7ed;color:#c2410c"></i>Giải trình</button>
@@ -601,11 +624,12 @@ window.modMyHub = (function () {
                     ${row('fa-credit-card', 'Tài khoản nhận lương', p.bank ? esc(p.bank.name) + ' · ' + esc(p.bank.masked) : '')}
                     ${row('fa-shield-heart', 'Bảo hiểm xã hội', p.insurance ? (p.insurance.status === 'DANG_DONG' ? 'Đang đóng' : esc(p.insurance.status)) + (p.insurance.bhxh_code ? ' · Số sổ ' + esc(p.insurance.bhxh_code) : '') + (p.insurance.hospital ? ' · KCB: ' + esc(p.insurance.hospital) : '') : '')}
                 </div>
-                <div class="mh-card">
+                <div class="mh-card mh-write">
                     <p class="mh-h"><i class="fas fa-camera"></i> Ảnh đại diện</p>
                     <p class="mh-sub" style="margin-bottom:10px">Ảnh hiển thị trong Workplace, đơn hàng và danh bạ nội bộ.</p>
                     <button type="button" class="mh-btn primary" data-act="avatar"><i class="fas fa-upload"></i> Đổi ảnh đại diện</button>
                 </div>
+                ${!S.viewAs && (d.viewed_by || []).length ? `<div class="mh-card"><p class="mh-h"><i class="fas fa-eye" style="color:#4338ca"></i> Ban Giám Đốc đã xem trang của bạn</p>${d.viewed_by.map(v => `<div class="mh-row"><span>${esc(v.viewer_name)}</span><b style="font-weight:700;color:#64748b">${esc(v.at.slice(11))} · ${dmy(v.at.slice(0, 10))}</b></div>`).join('')}</div>` : ''}
                 <div class="mh-tip t-blue"><i class="fas fa-circle-info"></i><span>Thông tin sai hoặc cần đổi tài khoản nhận lương? Liên hệ bộ phận Nhân sự để được cập nhật.</span></div>
             </div>
         </div>`;
@@ -618,6 +642,7 @@ window.modMyHub = (function () {
 
     // ---------- 5. chấm công online
     async function loadCheckin() {
+        if (S.viewAs) { X.checkin = { linked: false }; const el0 = $('mh-checkin'); if (el0) el0.outerHTML = '<div id="mh-checkin"></div>'; return; }
         try { X.checkin = await api('/api/me/checkin/status?t=' + Date.now()); } catch (e) { X.checkin = { linked: false, error: e.message }; }
         const el = $('mh-checkin'); if (el) el.outerHTML = checkinCard();
     }
@@ -815,7 +840,7 @@ window.modMyHub = (function () {
         const list = X.docs.data.length ? Object.keys(groups).map(g => `<p class="mh-sub" style="font-weight:800;margin:10px 0 2px">${esc(g)}</p>${groups[g].map(docLine).join('')}`).join('') : '<div class="mh-empty">Chưa có giấy tờ nào. Hợp đồng và quyết định sẽ do bộ phận Nhân sự tải lên.</div>';
         return `<div class="mh-grid mh-2col">
             <div class="mh-card"><p class="mh-h"><i class="fas fa-folder-open"></i> Giấy tờ của tôi</p>${list}</div>
-            <div class="mh-card" style="align-self:start"><p class="mh-h"><i class="fas fa-cloud-arrow-up"></i> Tải lên chứng chỉ / giấy tờ</p>
+            <div class="mh-card mh-write" style="align-self:start"><p class="mh-h"><i class="fas fa-cloud-arrow-up"></i> Tải lên chứng chỉ / giấy tờ</p>
                 ${docForm('self', X.docs.types, X.docs.self_types)}
                 <p class="mh-sub" style="margin-top:10px"><i class="fas fa-lock"></i> Giấy tờ chỉ bạn và bộ phận Nhân sự xem được.</p></div>
         </div>`;
@@ -963,6 +988,33 @@ window.modMyHub = (function () {
         catch (e) { toast(e.message); }
     }
 
+    // ---------- Ban Giám Đốc xem trang của từng nhân viên (chỉ xem)
+    async function openViewPicker() {
+        sheet('<div class="mh-grab"></div><b style="font-size:17px">Xem trang cá nhân của nhân viên</b><div class="mh-skel" style="height:160px;margin-top:12px"></div>');
+        try {
+            if (!X.allEmps) { const saved = S.viewAs; S.viewAs = null; try { X.allEmps = (await api('/api/me/admin/employees')).data; } finally { S.viewAs = saved; } }
+            const list = X.allEmps;
+            const rows = l => l.map(e => `<button type="button" data-x="view-choose" data-id="${e.id}" data-name="${esc(e.full_name)}" style="display:flex;align-items:center;gap:10px;width:100%;text-align:left;border:0;border-bottom:1px solid #eef2f7;background:${S.viewAs && S.viewAs.id === e.id ? '#eef2ff' : '#fff'};padding:10px 4px;cursor:pointer">
+                ${avatarMini(null, e.full_name, 34)}<span style="flex:1;min-width:0"><b style="display:block;font-size:14px">${esc(e.full_name)}</b><span style="font-size:12px;color:#64748b">${esc([e.emp_code, e.position, e.dept_name].filter(Boolean).join(' · '))}</span></span><i class="fas fa-chevron-right" style="color:#cbd5e1"></i></button>`).join('');
+            sheet(`<div class="mh-grab"></div><div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:17px">Xem trang nhân viên</b><button type="button" data-close="1" class="mh-btn ghost" style="height:34px">Đóng</button></div>
+                <p style="font-size:12.5px;color:#64748b;margin:6px 0 10px">Chế độ chỉ xem để kiểm tra lương, công, doanh số hiển thị cho nhân viên. Lượt xem được ghi nhật ký và nhân viên có thể thấy.</p>
+                <input id="mh-view-q" placeholder="Tìm tên, mã nhân viên, phòng ban…" autocomplete="off">
+                <div id="mh-view-list" style="max-height:55vh;overflow:auto;margin-top:8px">${rows(list)}</div>`);
+            const q = $('mh-view-q');
+            const fold = v => String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase();
+            q.addEventListener('input', () => { const k = fold(q.value); $('mh-view-list').innerHTML = rows(list.filter(e => fold([e.full_name, e.emp_code, e.position, e.dept_name].join(' ')).includes(k))) || '<div class="mh-empty">Không tìm thấy.</div>'; });
+            setTimeout(() => q.focus(), 120);
+        } catch (e) { closeSheet(); toast(e.message); }
+    }
+    function setViewAs(v) {
+        S.viewAs = v; closeSheet();
+        S.payslips = null; S.requests = null; S.approvals = null; X.docs = null; X.team = {}; X.checkin = null;
+        if (v && ['feedback', 'approve', 'admin'].includes(S.tab)) S.tab = 'home';
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        load(); loadRequests();
+        if (!v) loadCheckin();
+    }
+
     // ---------- bộ điều phối sự kiện cho tính năng mở rộng
     async function onX(t) {
         const a = t.dataset.x;
@@ -986,6 +1038,9 @@ window.modMyHub = (function () {
         if (a === 'adm-ip-here') { const i = $('adm-ips'); const ips = i.value.split(/[\s,;]+/).filter(Boolean); if (X.admin.myIp && !ips.includes(X.admin.myIp)) ips.push(X.admin.myIp); i.value = ips.join(', '); return; }
         if (a === 'adm-save-checkin') return adminSave('checkin');
         if (a === 'adm-save-rewards') return adminSave('rewards');
+        if (a === 'view-pick') return openViewPicker();
+        if (a === 'view-exit') return setViewAs(null);
+        if (a === 'view-choose') return setViewAs({ id: Number(t.dataset.id), name: t.dataset.name });
     }
 
     // ------------------------------------------------------------ bottom sheet + form đơn
@@ -1137,7 +1192,7 @@ window.modMyHub = (function () {
         root.addEventListener('change', (e) => { if (e.target.id === 'adm-doc-emp') { X.adminDocsEmp = e.target.value ? Number(e.target.value) : null; X.admin.docs = null; render(); } });
         root.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.id === 'fb-code') trackFeedback(); if (e.key === 'Enter' && e.target.id === 'mh-target-in') saveTarget(e.target.value); });
         root.addEventListener('input', (e) => { if (e.target.id === 'mh-target-in' || ['adm-bd-amt', 'adm-an-amt'].includes(e.target.id)) { const v = e.target.value.replace(/\D/g, ''); e.target.value = v ? fmt(v) : ''; } });
-        $('mh-ava').addEventListener('click', () => $('mh-ava-file').click());
+        $('mh-ava').addEventListener('click', () => { if (!S.viewAs) $('mh-ava-file').click(); });
         $('mh-ava-file').addEventListener('change', (e) => { const f = e.target.files && e.target.files[0]; e.target.value = ''; if (f) uploadAvatar(f); });
         $('mh-prev').addEventListener('click', () => { S.period = addMonth(S.period, -1); load(); });
         $('mh-next').addEventListener('click', () => { if (S.period < curPeriod()) { S.period = addMonth(S.period, 1); load(); } });
@@ -1161,7 +1216,7 @@ window.modMyHub = (function () {
         init() {
             // sheet & toast đặt ở body để không bị khung cuộn của module che
             ['mh-sheet', 'mh-toast'].forEach(id => { const el = $(id); if (el && el.parentNode !== document.body) { const old = document.body.querySelector(':scope > #' + id); if (old && old !== el) old.remove(); document.body.appendChild(el); } });
-            S.period = curPeriod(); S.tab = 'home'; S.payslips = null; S.requests = null; S.approvals = null;
+            S.period = curPeriod(); S.tab = 'home'; S.payslips = null; S.requests = null; S.approvals = null; S.viewAs = null;
             bind(); load(); loadRequests();
         },
         reload: () => load()

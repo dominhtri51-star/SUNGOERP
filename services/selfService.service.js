@@ -68,6 +68,8 @@ function ensureSchema() {
                     ip VARCHAR(64), user_agent TEXT, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`,
                 `CREATE INDEX IF NOT EXISTS idx_geo_logs_emp ON attendance_geo_logs (employee_id, scan_time DESC)`,
                 `CREATE TABLE IF NOT EXISTS self_service_settings (key VARCHAR(50) PRIMARY KEY, value JSONB NOT NULL DEFAULT '{}', updated_by INTEGER, updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`,
+                `CREATE TABLE IF NOT EXISTS self_service_view_log (id SERIAL PRIMARY KEY, viewer_user_id INTEGER, viewer_name VARCHAR(150), employee_id INTEGER NOT NULL, viewed_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`,
+                `CREATE INDEX IF NOT EXISTS idx_ss_view_log_emp ON self_service_view_log (employee_id, viewed_at DESC)`,
                 `CREATE TABLE IF NOT EXISTS self_service_jobs (job_key VARCHAR(120) PRIMARY KEY, done_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`,
                 // cột theo dõi phần đã cộng vào bảng lương (để tính lại không bị cộng trùng)
                 `ALTER TABLE payroll_items ADD COLUMN IF NOT EXISTS ss_advance_applied NUMERIC(15,2) DEFAULT 0`,

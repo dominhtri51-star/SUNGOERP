@@ -21,6 +21,42 @@
  */
 const express = require('express');
 const router = express.Router();
+
+/**
+ * CHẾ ĐỘ XEM CỦA BAN GIÁM ĐỐC: ?as_employee=<employees.id>
+ *  - Chỉ ADMIN / SUPER_ADMIN / GIAM_DOC; chỉ áp dụng cho yêu cầu GET (xem) – không thể thao tác thay nhân viên.
+ *  - Mỗi lượt xem được ghi vào nhật ký self_service_view_log (nhân viên thấy được ai đã xem trang của mình).
+ */
+const viewLogRecent = new Map();
+router.use(async (req, res, next) => {
+    try {
+        const raw = req.query && req.query.as_employee;
+        if (!raw) return next();
+        const u = req.user || {};
+        const viewer = { id: parseInt(u.id, 10), name: u.full_name || u.username || '', role: String(u.role || '').toUpperCase().trim() };
+        if (!viewer.id || u.type === 'customer') return res.status(401).json({ success: false, message: 'Chưa đăng nhập.' });
+        if (!BOARD_ROLES.includes(viewer.role)) return res.status(403).json({ success: false, message: 'Chỉ Ban Giám Đốc được xem trang cá nhân của nhân viên khác.' });
+        if (req.method !== 'GET') return res.status(400).json({ success: false, message: 'Chế độ xem của Ban Giám Đốc chỉ dùng để xem, không thao tác thay nhân viên.' });
+        const path = String(req.path || req.url || '').split('?')[0];
+        if (/^\/(admin|feedback)/.test(path)) return res.status(400).json({ success: false, message: 'Mục này không hỗ trợ chế độ xem.' });
+        const eid = parseInt(raw, 10);
+        const r = eid ? await pool.query(`SELECT e.id, e.emp_code, e.full_name, e.user_id, u.role FROM employees e LEFT JOIN users u ON u.id = e.user_id WHERE e.id = $1`, [eid]) : { rows: [] };
+        const e = r.rows[0];
+        if (!e) return res.status(404).json({ success: false, message: 'Không tìm thấy nhân viên.' });
+        req.viewer = viewer;
+        req.viewAs = { id: e.user_id ? Number(e.user_id) : 0, emp_id: e.emp_code || null, name: e.full_name || '', role: String(e.role || '').toUpperCase(), forceEmployeeId: Number(e.id) };
+        // ghi nhật ký (tối đa 1 lần / 30 phút cho mỗi cặp người xem – nhân viên)
+        const key = viewer.id + ':' + e.id;
+        if (!viewLogRecent.has(key) || Date.now() - viewLogRecent.get(key) > 30 * 60 * 1000) {
+            viewLogRecent.set(key, Date.now());
+            ensureTable().then(() => pool.query(`INSERT INTO self_service_view_log (viewer_user_id, viewer_name, employee_id) VALUES ($1, $2, $3)`, [viewer.id, viewer.name, e.id])).catch(() => {});
+        }
+        next();
+    } catch (err) {
+        console.error('[me] view-as:', err.message);
+        res.status(500).json({ success: false, message: 'Lỗi máy chủ.' });
+    }
+});
 const pool = require('../config/database');
 
 let notificationService = null;
@@ -93,6 +129,7 @@ function periodRange(period) {
 }
 
 function staffUser(req) {
+    if (req.viewAs) return req.viewAs;               // Ban Giám Đốc đang xem trang của nhân viên (chỉ xem)
     const u = req.user || {};
     const id = parseInt(u.id, 10);
     if (!id || u.type === 'customer') return null;
@@ -101,6 +138,10 @@ function staffUser(req) {
 
 /** Hồ sơ nhân viên của người đang đăng nhập (đọc mọi cột qua jsonb để không lỗi khi thiếu cột) */
 async function findEmployee(user) {
+    if (user && user.forceEmployeeId) {
+        const f = await pool.query(`SELECT to_jsonb(e.*) AS e, d.dept_name FROM employees e LEFT JOIN departments d ON d.id = e.department_id WHERE e.id = $1`, [user.forceEmployeeId]);
+        return f.rows[0] ? Object.assign({}, f.rows[0].e, { dept_name: f.rows[0].dept_name }) : null;
+    }
     const r = await pool.query(`
         SELECT to_jsonb(e.*) AS e, d.dept_name
         FROM employees e
@@ -192,8 +233,9 @@ router.get('/overview', async (req, res) => {
         const att = { worked: 0, paidLeave: 0, unpaid: 0, lateCount: 0, lateMinutes: 0, earlyCount: 0, otHours: 0, penalty: 0 };
         days.forEach(d => {
             if (d.d > cutoff) return;
-            att.worked += d.day_value;
+            // giống tổng hợp công tháng: ngày phép có lương / ngày lễ tính riêng, không cộng vào công đi làm
             if (d.leave_type === 'PAID_LEAVE' || d.status === 'HOLIDAY') att.paidLeave += d.day_value;
+            else att.worked += d.day_value;
             if (d.leave_type === 'UNPAID_LEAVE' || d.status === 'ABSENT') att.unpaid += 1;
             if (d.late_minutes > 0) { att.lateCount++; att.lateMinutes += d.late_minutes; }
             if (d.early_minutes > 0) att.earlyCount++;
@@ -468,7 +510,9 @@ router.get('/overview', async (req, res) => {
                       remaining: targetRow ? Math.max(0, num(targetRow.target_revenue) - revenue) : null,
                       per_day_needed: targetRow && isCurrent ? Math.max(0, Math.round((num(targetRow.target_revenue) - revenue) / Math.max(1, last - daysElapsed + 1))) : null },
             badges,
-            roles: { is_hr: HR_ROLES.includes(user.role), is_board: BOARD_ROLES.includes(user.role) },
+            roles: { is_hr: HR_ROLES.includes((req.viewer || user).role), is_board: BOARD_ROLES.includes((req.viewer || user).role) },
+            viewing: req.viewAs ? { employee_id: req.viewAs.forceEmployeeId, name: emp.full_name || req.viewAs.name, viewer: req.viewer.name } : null,
+            viewed_by: req.viewAs ? [] : await many(`SELECT viewer_name, to_char(viewed_at AT TIME ZONE 'Asia/Ho_Chi_Minh', 'YYYY-MM-DD HH24:MI') AS at FROM self_service_view_log WHERE employee_id = $1 ORDER BY viewed_at DESC LIMIT 5`, [empId]),
             tips
         });
     } catch (e) {
