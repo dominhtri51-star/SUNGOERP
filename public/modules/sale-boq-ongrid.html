@@ -70,12 +70,10 @@
             width: 100% !important;
             max-width: 800px !important;
             margin: 0 auto !important;
-            padding: 3mm 5mm !important;
+            padding: 2.5mm 4mm !important;
             background: #ffffff !important;
             box-sizing: border-box !important;
-            display: flex !important;
-            flex-direction: column !important;
-            justify-content: flex-start !important;
+            display: block !important;
             border: none !important;
             box-shadow: none !important;
             min-height: 0 !important;
@@ -101,6 +99,13 @@
             page-break-inside: avoid !important;
             break-inside: avoid !important;
             margin-top: 0 !important;
+        }
+
+        .boq-page-1 > *, .boq-page-2 > * {
+            margin-bottom: 2px !important;
+        }
+        .boq-page-1 > *:last-child, .boq-page-2 > *:last-child {
+            margin-bottom: 0 !important;
         }
 
         /* HEADER: BẮT BUỘC LUÔN NẰM NGANG (TRÁI: CÔNG TY, PHẢI: MÃ BÁO GIÁ) */
@@ -202,7 +207,112 @@
 
         th, td { 
             display: table-cell !important;
-            padding: 3px 4px !important; 
+            padding: 1.5px 3.5px !important; 
+            line-height: 1.15 !important;
+        }
+
+        .boq-item-desc {
+            display: -webkit-box !important;
+            -webkit-line-clamp: 1 !important;
+            -webkit-box-orient: vertical !important;
+            overflow: hidden !important;
+            line-height: 1.1 !important;
+            font-size: 7.5px !important;
+        }
+
+        .theme-grand-total {
+            display: table !important;
+            width: 100% !important;
+            padding: 3px 8px !important;
+            margin-top: 2px !important;
+            box-sizing: border-box !important;
+            border-radius: 6px !important;
+        }
+        .theme-grand-total > div:first-child {
+            display: table-cell !important;
+            vertical-align: middle !important;
+            width: 65% !important;
+        }
+        .theme-grand-total > div:last-child {
+            display: table-cell !important;
+            vertical-align: middle !important;
+            text-align: right !important;
+            width: 35% !important;
+        }
+        .theme-grand-total p {
+            font-size: 8px !important;
+            line-height: 1.15 !important;
+        }
+        .theme-grand-total-val {
+            font-size: 16px !important;
+            line-height: 1.1 !important;
+        }
+
+        #boq-roi-card {
+            padding: 3px 6px !important;
+            margin-top: 2px !important;
+            border-radius: 6px !important;
+        }
+        #boq-roi-card h3 {
+            font-size: 9px !important;
+        }
+        .print-2col-grid {
+            display: table !important;
+            width: 100% !important;
+            table-layout: fixed !important;
+            border-spacing: 4px 0 !important;
+            margin-top: 2px !important;
+        }
+        .print-2col-cell {
+            display: table-cell !important;
+            width: 50% !important;
+            padding: 2px 4px !important;
+            box-sizing: border-box !important;
+        }
+        .print-2col-cell span {
+            font-size: 7.5px !important;
+        }
+        .print-2col-cell p {
+            font-size: 8px !important;
+            line-height: 1.1 !important;
+        }
+
+        .theme-warranty-card {
+            padding: 2px 6px !important;
+            margin-top: 2px !important;
+            border-radius: 6px !important;
+        }
+        #pdf-quote-notes {
+            display: grid !important;
+            grid-template-columns: 1fr 1fr !important;
+            gap: 1px 8px !important;
+        }
+        .theme-warranty-card p {
+            font-size: 7.5px !important;
+            line-height: 1.15 !important;
+        }
+
+        .print-signature-grid {
+            display: table !important;
+            width: 100% !important;
+            table-layout: fixed !important;
+            padding-top: 2px !important;
+            margin-top: 2px !important;
+            border-spacing: 8px 0 !important;
+        }
+        .print-signature-cell {
+            display: table-cell !important;
+            width: 50% !important;
+            min-height: 48px !important;
+            padding: 2px !important;
+            box-sizing: border-box !important;
+        }
+        #pdf-cust-sign-box, #pdf-sale-sign-box {
+            height: 22px !important;
+        }
+        .print-signature-cell p {
+            font-size: 8.5px !important;
+            line-height: 1.15 !important;
         }
 
         .page-break-avoid { 
@@ -2024,12 +2134,15 @@ window.modSaleOngrid = {
             el.style.height = 'auto';
         });
 
+        const existingStyles = Array.from(document.querySelectorAll('style')).map(s => s.outerHTML).join('\n');
+
         const fullHtml = `<!DOCTYPE html>
 <html lang="vi">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=800, user-scalable=yes">
     <title>${printFileName}</title>
+    ${existingStyles}
     <script src="https://cdn.tailwindcss.com"><\/script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
@@ -2055,17 +2168,17 @@ window.modSaleOngrid = {
         .no-print { display: none !important; }
         .page-break-avoid { break-inside: avoid; page-break-inside: avoid; }
         #printable-quotation {
-            margin: 0 !important;
+            margin: 0 auto !important;
             padding: 0 !important;
             box-shadow: none !important;
             border: none !important;
             width: 100% !important;
-            max-width: 100% !important;
+            max-width: 800px !important;
             background: transparent !important;
         }
         .boq-page {
             margin: 0 auto !important;
-            padding: 3mm 5mm !important;
+            padding: 2.5mm 4mm !important;
             border: 1px solid #cbd5e1 !important;
             border-radius: 8px !important;
             box-shadow: none !important;
@@ -2073,9 +2186,7 @@ window.modSaleOngrid = {
             width: 100% !important;
             max-width: 800px !important;
             box-sizing: border-box !important;
-            display: flex !important;
-            flex-direction: column !important;
-            justify-content: flex-start !important;
+            display: block !important;
             min-height: 0 !important;
             height: auto !important;
             page-break-inside: avoid !important;
@@ -2098,6 +2209,12 @@ window.modSaleOngrid = {
             break-inside: avoid !important;
             margin-top: 0 !important;
         }
+        .boq-page-1 > *, .boq-page-2 > * {
+            margin-bottom: 2px !important;
+        }
+        .boq-page-1 > *:last-child, .boq-page-2 > *:last-child {
+            margin-bottom: 0 !important;
+        }
         .print-header-row {
             display: flex !important;
             flex-direction: row !important;
@@ -2108,7 +2225,7 @@ window.modSaleOngrid = {
         .print-info-grid {
             display: grid !important;
             grid-template-columns: repeat(4, 1fr) !important;
-            gap: 6px !important;
+            gap: 4px !important;
             width: 100% !important;
         }
         tr {
@@ -2128,16 +2245,17 @@ window.modSaleOngrid = {
             }
             #printable-quotation {
                 width: 100% !important;
-                max-width: 100% !important;
-                margin: 0 !important;
+                max-width: 800px !important;
+                margin: 0 auto !important;
                 padding: 0 !important;
             }
             .boq-page {
                 border: none !important;
-                padding: 3mm 5mm !important;
+                padding: 2.5mm 4mm !important;
                 min-height: 0 !important;
                 height: auto !important;
                 box-sizing: border-box !important;
+                display: block !important;
                 page-break-inside: avoid !important;
                 break-inside: avoid !important;
                 overflow: hidden !important;
@@ -2158,28 +2276,114 @@ window.modSaleOngrid = {
                 break-inside: avoid !important;
                 margin-top: 0 !important;
             }
+            .boq-page-1 > *, .boq-page-2 > * {
+                margin-bottom: 2px !important;
+            }
+            .boq-page-1 > *:last-child, .boq-page-2 > *:last-child {
+                margin-bottom: 0 !important;
+            }
             table th, table td {
-                padding: 2px 4px !important;
+                padding: 1.5px 3.5px !important;
+                line-height: 1.15 !important;
             }
             .boq-item-desc {
                 display: -webkit-box !important;
-                -webkit-line-clamp: 2 !important;
+                -webkit-line-clamp: 1 !important;
                 -webkit-box-orient: vertical !important;
                 overflow: hidden !important;
-                line-height: 1.15 !important;
-                font-size: 8px !important;
+                line-height: 1.1 !important;
+                font-size: 7.5px !important;
             }
             .theme-grand-total {
-                padding: 5px 10px !important;
+                display: table !important;
+                width: 100% !important;
+                padding: 3px 8px !important;
+                margin-top: 2px !important;
+                box-sizing: border-box !important;
+                border-radius: 6px !important;
             }
-            .boq-roi-card {
-                padding: 4px 8px !important;
+            .theme-grand-total > div:first-child {
+                display: table-cell !important;
+                vertical-align: middle !important;
+                width: 65% !important;
+            }
+            .theme-grand-total > div:last-child {
+                display: table-cell !important;
+                vertical-align: middle !important;
+                text-align: right !important;
+                width: 35% !important;
+            }
+            .theme-grand-total p {
+                font-size: 8px !important;
+                line-height: 1.15 !important;
+            }
+            .theme-grand-total-val {
+                font-size: 16px !important;
+                line-height: 1.1 !important;
+            }
+            #boq-roi-card {
+                padding: 3px 6px !important;
+                margin-top: 2px !important;
+                border-radius: 6px !important;
+            }
+            #boq-roi-card h3 {
+                font-size: 9px !important;
+            }
+            .print-2col-grid {
+                display: table !important;
+                width: 100% !important;
+                table-layout: fixed !important;
+                border-spacing: 4px 0 !important;
+                margin-top: 2px !important;
+            }
+            .print-2col-cell {
+                display: table-cell !important;
+                width: 50% !important;
+                padding: 2px 4px !important;
+                box-sizing: border-box !important;
+            }
+            .print-2col-cell span {
+                font-size: 7.5px !important;
+            }
+            .print-2col-cell p {
+                font-size: 8px !important;
+                line-height: 1.1 !important;
             }
             .theme-warranty-card {
-                padding: 4px 8px !important;
+                padding: 2px 6px !important;
+                margin-top: 2px !important;
+                border-radius: 6px !important;
+            }
+            #pdf-quote-notes {
+                display: grid !important;
+                grid-template-columns: 1fr 1fr !important;
+                gap: 1px 8px !important;
+            }
+            .theme-warranty-card p {
+                font-size: 7.5px !important;
+                line-height: 1.15 !important;
             }
             .print-signature-grid {
-                padding-top: 4px !important;
+                display: table !important;
+                width: 100% !important;
+                table-layout: fixed !important;
+                padding-top: 2px !important;
+                margin-top: 2px !important;
+                border-spacing: 8px 0 !important;
+            }
+            .print-signature-cell {
+                display: table-cell !important;
+                width: 50% !important;
+                min-height: 48px !important;
+                padding: 2px !important;
+                box-sizing: border-box !important;
+            }
+            #pdf-cust-sign-box, #pdf-sale-sign-box {
+                height: 22px !important;
+            }
+            .print-signature-cell p {
+                font-size: 8.5px !important;
+                line-height: 1.15 !important;
             }
         }
         table { width: 100% !important; border-collapse: collapse !important; }
@@ -2280,8 +2484,8 @@ window.modSaleOngrid = {
         .boq-theme-purple .print-info-grid { background: #f5f3ff !important; border-color: #ddd6fe !important; }
     </style>
 </head>
-<body class="p-0 sm:p-4 bg-white">
-    <div style="max-width: 820px; margin: 0 auto;">
+<body class="p-0 bg-white">
+    <div style="width: 800px; max-width: 800px; margin: 0 auto;">
         ${clone.outerHTML}
     </div>
 </body>
@@ -2295,8 +2499,23 @@ window.modSaleOngrid = {
                     <button onclick="if(window.opener){try{window.close();}catch(e){}} if(history.length>1){history.back();}else{try{window.close();}catch(e){}}" style="background:#ef4444;color:#fff;border:none;padding:10px 16px;font-size:12px;font-weight:800;border-radius:8px;cursor:pointer;">✕ ĐÓNG</button>
                     <button onclick="window.print()" style="background:#2563eb;color:#fff;border:none;padding:10px 18px;font-size:12px;font-weight:800;border-radius:8px;cursor:pointer;">🖨️ IN BÁO GIÁ NÀY</button>
                 </div><style>@media print { #boq-mobile-action-bar { display: none !important; } }</style>`;
-                let mobileHtml = fullHtml.replace('<body class="p-0 sm:p-4 bg-white">', `<body class="p-0 sm:p-4 bg-white">${mobileBar}`);
-                mobileHtml = mobileHtml.replace('</body>', '<script>window.onload=function(){ setTimeout(function(){ window.print(); }, 400); };<\/script></body>');
+                let mobileHtml = fullHtml.replace('<body class="p-0 bg-white">', `<body class="p-0 bg-white">${mobileBar}`);
+                mobileHtml = mobileHtml.replace('</body>', `<script>
+                    function autoPrint() {
+                        if (document.fonts) {
+                            document.fonts.ready.then(function() {
+                                setTimeout(function(){ window.print(); }, 350);
+                            });
+                        } else {
+                            setTimeout(function(){ window.print(); }, 450);
+                        }
+                    }
+                    if (document.readyState === 'complete' || document.readyState === 'interactive') {
+                        autoPrint();
+                    } else {
+                        window.addEventListener('DOMContentLoaded', autoPrint);
+                    }
+                <\/script></body>`);
                 printWin.document.open();
                 printWin.document.write(mobileHtml);
                 printWin.document.close();
@@ -4279,7 +4498,7 @@ window.modSaleOngrid = {
         const mobileContainer = document.getElementById('detail-items-mobile-cards');
 
         const allItems = window.modSaleOngrid.currentCalculatedItems || [];
-        const P1_LIMIT = 7;
+        const P1_LIMIT = 6;
         let page1Items = [];
         let page2Items = [];
         if (allItems.length <= P1_LIMIT) {
