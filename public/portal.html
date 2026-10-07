@@ -115,6 +115,39 @@
         .animate-marquee:hover {
             animation-play-state: paused;
         }
+        /* 3-Way View Switcher (Desktop & Global) */
+        #m-view-switcher {
+            height: 34px;
+            border-radius: 999px;
+            background: #f1f5f9;
+            padding: 2px;
+            display: inline-flex;
+            align-items: center;
+            border: 1px solid #e2e8f0;
+        }
+        #m-view-switcher button {
+            width: 32px;
+            height: 28px;
+            border-radius: 999px;
+            color: #64748b;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 13px;
+            transition: all 0.15s ease;
+            cursor: pointer;
+        }
+        #m-view-switcher button:hover:not(.active) {
+            color: #0f172a;
+            background: #e2e8f0;
+        }
+        #m-view-switcher button.active {
+            background: #059669;
+            color: #ffffff;
+            font-weight: bold;
+            box-shadow: 0 1px 3px rgba(5,150,105,0.3);
+        }
+
         /* ================= MOBILE UI (<=767px) — desktop không bị ảnh hưởng ================= */
         .m-only, .m-only-flex, #m-bottom-nav, #m-account-sheet, #m-pills-slot { display: none; }
         @media (max-width: 767px) {
@@ -158,9 +191,8 @@
             .m-filter > div:last-child { flex-shrink: 0; display: flex; align-items: center; gap: 6px; }
             #sort-select { height: 32px; max-width: 110px; border-radius: 999px; background: #fff; padding: 0 8px; font-size: 11.5px; border: 1px solid #e2e8f0; }
             
-            #m-view-switcher { height: 32px; border-radius: 999px; background: #f1f5f9; padding: 2px; display: inline-flex; align-items: center; border: 1px solid #e2e8f0; }
-            #m-view-switcher button { width: 28px; height: 26px; border-radius: 999px; color: #64748b; display: flex; align-items: center; justify-content: center; font-size: 12px; transition: all 0.15s; }
-            #m-view-switcher button.active { background: #059669; color: #fff; font-weight: bold; box-shadow: 0 1px 3px rgba(5,150,105,0.3); }
+            #m-view-switcher { height: 32px; }
+            #m-view-switcher button { width: 28px; height: 26px; font-size: 12px; }
 
             /* Banner hạng giá — bản gọn */
             #tier-privilege-banner.m-tier { margin-bottom: 12px; padding: 12px; border-radius: 16px; }
@@ -500,21 +532,21 @@
                             <option value="name_asc">🔤 Tên: A - Z</option>
                         </select>
 
-                        <!-- Mobile 3-Way View Switcher (Shopee / Row / List) -->
-                        <div id="m-view-switcher" class="flex items-center bg-slate-100 p-0.5 rounded-xl border border-slate-200/80 shrink-0">
-                            <button type="button" onclick="setMobileViewMode('shopee')" id="m-view-btn-shopee" 
-                                    class="w-7 h-7 rounded-lg flex items-center justify-center transition cursor-pointer text-xs active" 
-                                    title="Kiểu 1: Shopee (2 cột)">
+                        <!-- 3-Way View Switcher (Shopee / Row / List) for Desktop & Mobile -->
+                        <div id="m-view-switcher" class="flex items-center bg-slate-100 p-0.5 rounded-xl border border-slate-200/80 shrink-0" title="Chuyển chế độ hiển thị">
+                            <button type="button" onclick="setViewMode('shopee')" id="m-view-btn-shopee" 
+                                    class="w-7 h-7 sm:w-8 sm:h-7 rounded-lg flex items-center justify-center transition cursor-pointer text-xs active" 
+                                    title="Kiểu 1: Lưới Shopee (Mặc định)">
                                 <i class="fas fa-table-cells"></i>
                             </button>
-                            <button type="button" onclick="setMobileViewMode('row')" id="m-view-btn-row" 
-                                    class="w-7 h-7 rounded-lg flex items-center justify-center transition cursor-pointer text-xs" 
-                                    title="Kiểu 2: Thẻ ngang (Ảnh + Chi tiết)">
+                            <button type="button" onclick="setViewMode('row')" id="m-view-btn-row" 
+                                    class="w-7 h-7 sm:w-8 sm:h-7 rounded-lg flex items-center justify-center transition cursor-pointer text-xs" 
+                                    title="Kiểu 2: Thẻ ngang chi tiết (Ảnh + Thông tin)">
                                 <i class="fas fa-bars"></i>
                             </button>
-                            <button type="button" onclick="setMobileViewMode('list')" id="m-view-btn-list" 
-                                    class="w-7 h-7 rounded-lg flex items-center justify-center transition cursor-pointer text-xs" 
-                                    title="Kiểu 3: Danh sách tên + giá">
+                            <button type="button" onclick="setViewMode('list')" id="m-view-btn-list" 
+                                    class="w-7 h-7 sm:w-8 sm:h-7 rounded-lg flex items-center justify-center transition cursor-pointer text-xs" 
+                                    title="Kiểu 3: Danh sách bảng giá (Mã, Tên & Giá)">
                                 <i class="fas fa-list-ol"></i>
                             </button>
                         </div>
@@ -1240,7 +1272,9 @@
             canViewWholesale: false,
             myOrders: [],
             activeOrderFilter: 'ALL',
-            mobileViewMode: localStorage.getItem('sungo_portal_mobile_view') || 'shopee'
+            viewMode: localStorage.getItem('sungo_portal_view_mode') || localStorage.getItem('sungo_portal_mobile_view') || 'shopee',
+            get mobileViewMode() { return this.viewMode; },
+            set mobileViewMode(val) { this.viewMode = val; }
         };
         window.STATE = STATE;
 
@@ -2597,7 +2631,10 @@
 
         function renderProducts() {
             const grid = document.getElementById('product-grid');
+            if (!grid) return;
+
             if (!STATE.products || STATE.products.length === 0) {
+                grid.className = 'grid grid-cols-1';
                 grid.innerHTML = `
                     <div class="col-span-full py-16 text-center text-slate-400 bg-white rounded-3xl border border-slate-200">
                         <i class="fas fa-box-open text-4xl mb-3 text-slate-300"></i>
@@ -2608,23 +2645,36 @@
                 return;
             }
 
+            const mode = STATE.viewMode || 'shopee';
+            updateViewSwitcherButtons();
+
             if (window.isMobileUI && window.isMobileUI()) {
-                const mode = STATE.mobileViewMode || 'shopee';
                 grid.className = `view-${mode}`;
                 grid.innerHTML = renderProductsMobile();
-                updateMobileViewSwitcherButtons();
                 return;
-            } else {
-                grid.className = 'grid grid-cols-1 sm:grid-cols-2 md:grid-cols-2 lg:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-4 sm:gap-5';
             }
 
+            // GIAO DIỆN DESKTOP / MÁY TÍNH (3 KIỂU XEM)
+            if (mode === 'shopee') {
+                grid.className = 'grid grid-cols-1 sm:grid-cols-2 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-4 gap-4 sm:gap-5';
+                grid.innerHTML = renderProductsDesktopShopee();
+            } else if (mode === 'row') {
+                grid.className = 'grid grid-cols-1 gap-3.5';
+                grid.innerHTML = renderProductsDesktopRow();
+            } else if (mode === 'list') {
+                grid.className = 'grid grid-cols-1 gap-0';
+                grid.innerHTML = renderProductsDesktopList();
+            }
+        }
+
+        // ===================== DESKTOP VIEW 1: LƯỚI ĐA CỘT PHONG CÁCH SHOPEE =====================
+        function renderProductsDesktopShopee() {
             let html = '';
             STATE.products.forEach(p => {
                 let priceHtml = '';
                 let actionHtml = '';
 
                 if (p.retail_price <= 0 || p.contact_for_price) {
-                    // Sản phẩm chưa có giá niêm yết: hiển thị Liên hệ báo giá
                     priceHtml = `
                         <div class="mt-2.5 pt-2 border-t border-slate-100 space-y-1">
                             <div class="flex items-center justify-between text-xs">
@@ -2640,7 +2690,6 @@
                         </a>
                     `;
                 } else if (!STATE.canViewWholesale || STATE.userTier === 0) {
-                    // Khách chưa đăng nhập: Che giấu giá sỉ
                     priceHtml = `
                         <div class="mt-2.5 pt-2 border-t border-slate-100 space-y-1">
                             <div class="flex items-center justify-between text-xs">
@@ -2661,7 +2710,6 @@
                         </button>
                     `;
                 } else {
-                    // Đã đăng nhập: Hiển thị giá sỉ
                     const wholesalePrice = (p.price && p.price > 0) ? p.price : (p.promo_price || p.retail_price);
                     const discountTag = p.discount_percent > 0 
                         ? `<span class="text-[10px] font-extrabold px-1.5 py-0.2 rounded bg-rose-100 text-rose-700">-${p.discount_percent}%</span>` 
@@ -2697,7 +2745,7 @@
                         <div class="relative bg-slate-100 pt-[80%] overflow-hidden cursor-pointer" onclick="openProductDetailModal(${p.id})">
                             <img src="${p.image_url || '/assets/no-image.svg'}" alt="${escapeAttr(p.product_name)}" loading="lazy" onerror="if(this.src!=='/assets/no-image.svg'){this.src='/assets/no-image.svg';}" class="absolute inset-0 w-full h-full object-contain p-4 group-hover:scale-105 transition-transform duration-300">
                             <div class="absolute top-2.5 left-2.5 flex flex-col gap-1">
-                                ${p.sku ? `<span class="px-2 py-0.5 rounded-md bg-slate-900/80 backdrop-blur-sm text-white text-[10px] font-mono font-bold">${p.sku}</span>` : ''}
+                                ${p.sku ? `<span class="px-2 py-0.5 rounded-md bg-slate-900/80 backdrop-blur-sm text-white text-[10px] font-mono font-bold">${escapeHtml(p.sku)}</span>` : ''}
                             </div>
                         </div>
 
@@ -2705,11 +2753,11 @@
                         <div class="p-4 flex-1 flex flex-col justify-between">
                             <div>
                                 <div class="flex items-center justify-between text-[11px] text-slate-500 mb-1">
-                                    <span class="font-semibold text-sungo-700">${p.category || 'Thiết Bị'}</span>
-                                    <span>${p.brand || 'Chính Hãng'}</span>
+                                    <span class="font-semibold text-sungo-700">${escapeHtml(p.category || 'Thiết Bị')}</span>
+                                    <span>${escapeHtml(p.brand || 'Chính Hãng')}</span>
                                 </div>
                                 <h3 onclick="openProductDetailModal(${p.id})" class="text-xs sm:text-sm font-bold text-slate-900 line-clamp-2 hover:text-sungo-600 transition cursor-pointer" title="${escapeAttr(p.product_name)}">
-                                    ${p.product_name}
+                                    ${escapeHtml(p.product_name)}
                                 </h3>
                                 ${priceHtml}
                             </div>
@@ -2723,27 +2771,233 @@
                 `;
             });
 
-            grid.innerHTML = html;
+            return html;
         }
 
-        // ===================== MOBILE UI helpers (<= 767px) =====================
-        function setMobileViewMode(mode) {
+        // ===================== DESKTOP VIEW 2: THẺ NGANG CHI TIẾT (ẢNH + THÔNG TIN 1 HÀNG) =====================
+        function renderProductsDesktopRow() {
+            const canWs = STATE.canViewWholesale && STATE.userTier !== 0;
+
+            return STATE.products.map(p => {
+                const isContact = (p.retail_price <= 0 || p.contact_for_price);
+                const ws = (p.price && p.price > 0) ? p.price : (p.promo_price || p.retail_price);
+                const discountPct = p.discount_percent > 0 
+                    ? p.discount_percent 
+                    : (p.retail_price > ws ? Math.round(((p.retail_price - ws) / p.retail_price) * 100) : 0);
+
+                let priceHtml = '';
+                let actionHtml = '';
+
+                if (isContact) {
+                    priceHtml = `
+                        <div class="text-right space-y-1">
+                            <div class="text-xs text-slate-400 font-medium">Báo giá đại lý:</div>
+                            <div class="text-lg font-black text-sungo-600">Liên hệ báo giá</div>
+                            <div class="text-[11px] text-slate-400"><i class="fas fa-headset mr-1"></i>Hotline: 0988.762.435</div>
+                        </div>
+                    `;
+                    actionHtml = `
+                        <a href="https://zalo.me/0988762435" target="_blank" class="w-full py-2.5 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-extrabold text-xs flex items-center justify-center gap-2 shadow-sm transition">
+                            <i class="fas fa-comment-dots"></i> Liên Hệ Báo Giá
+                        </a>
+                    `;
+                } else if (!canWs) {
+                    priceHtml = `
+                        <div class="text-right space-y-1">
+                            <div class="flex items-center justify-end gap-1.5 text-xs">
+                                <span class="text-slate-400">Giá bán lẻ:</span>
+                                <span class="font-bold text-slate-800 font-mono">${formatVND(p.retail_price)}</span>
+                            </div>
+                            <div class="flex items-center justify-end gap-1.5 text-xs">
+                                <span class="text-emerald-700 font-bold flex items-center gap-1"><i class="fas fa-lock text-[9px]"></i> Giá Sỉ:</span>
+                                <span class="font-mono font-bold text-emerald-600 tracking-wider" style="filter: blur(4px); user-select: none;">•••.000 đ</span>
+                            </div>
+                        </div>
+                    `;
+                    actionHtml = `
+                        <button onclick="openAuthModal('login')" class="w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-sungo-600 to-emerald-600 hover:from-sungo-700 hover:to-emerald-700 text-white font-extrabold text-xs flex items-center justify-center gap-2 shadow-md shadow-emerald-600/20 transition cursor-pointer">
+                            <i class="fas fa-key text-amber-300"></i> Đăng nhập xem Giá Sỉ
+                        </button>
+                    `;
+                } else {
+                    priceHtml = `
+                        <div class="text-right space-y-0.5">
+                            <div class="flex items-center justify-end gap-2">
+                                ${p.retail_price > ws ? `<span class="text-xs text-slate-400 line-through font-mono">${formatVND(p.retail_price)}</span>` : ''}
+                                ${discountPct > 0 ? `<span class="text-[10px] font-black px-1.5 py-0.5 rounded bg-rose-100 text-rose-700">-${discountPct}%</span>` : ''}
+                            </div>
+                            <div class="flex items-baseline justify-end gap-2">
+                                <span class="text-xl font-black text-sungo-600 font-mono">${formatVND(ws)}</span>
+                            </div>
+                            <span class="inline-block text-[10px] font-bold text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded">${escapeHtml(p.tier_name || 'Giá Sỉ Đại Lý')}</span>
+                        </div>
+                    `;
+                    actionHtml = `
+                        <div class="flex items-center gap-2 w-full">
+                            <button onclick="addToCart(${p.id}, 1, false)" class="flex-1 py-2.5 px-3 rounded-xl bg-slate-100 hover:bg-emerald-50 hover:text-sungo-600 text-slate-700 font-bold text-xs flex items-center justify-center gap-1.5 transition cursor-pointer">
+                                <i class="fas fa-cart-plus"></i> Thêm Giỏ
+                            </button>
+                            <button onclick="addToCart(${p.id}, 1, true)" class="flex-1 py-2.5 px-3 rounded-xl bg-sungo-600 hover:bg-sungo-700 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-sm shadow-sungo-600/30 transition cursor-pointer">
+                                <i class="fas fa-bolt"></i> Mua Ngay
+                            </button>
+                        </div>
+                    `;
+                }
+
+                const desc = p.short_description || p.description || 'Thiết bị năng lượng mặt trời chính hãng được nhập khẩu và phân phối bởi SUNGO.';
+
+                return `
+                    <div class="bg-white rounded-2xl border border-slate-200/90 hover:border-sungo-400 hover:shadow-lg transition-all duration-200 p-4 sm:p-5 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-5 group">
+                        <!-- Thumbnail -->
+                        <div class="relative w-28 h-28 lg:w-32 lg:h-32 rounded-xl bg-slate-50 border border-slate-100 shrink-0 overflow-hidden cursor-pointer flex items-center justify-center p-2 group-hover:border-sungo-200" onclick="openProductDetailModal(${p.id})">
+                            <img src="${p.image_url || '/assets/no-image.svg'}" alt="${escapeAttr(p.product_name)}" loading="lazy" class="w-full h-full object-contain group-hover:scale-105 transition-transform duration-300" onerror="if(this.src!=='/assets/no-image.svg'){this.src='/assets/no-image.svg';}">
+                            ${p.sku ? `<span class="absolute bottom-1.5 left-1.5 px-1.5 py-0.5 rounded bg-slate-900/80 backdrop-blur-xs text-white text-[9px] font-mono font-bold">${escapeHtml(p.sku)}</span>` : ''}
+                        </div>
+
+                        <!-- Info -->
+                        <div class="flex-1 min-w-0 pr-0 md:pr-4">
+                            <div class="flex items-center gap-2 text-xs mb-1">
+                                <span class="font-bold text-sungo-700 uppercase tracking-wide">${escapeHtml(p.category || 'Thiết Bị')}</span>
+                                <span class="text-slate-300">•</span>
+                                <span class="text-slate-500 font-medium">${escapeHtml(p.brand || 'Chính Hãng')}</span>
+                            </div>
+                            <h3 onclick="openProductDetailModal(${p.id})" class="text-base font-bold text-slate-900 hover:text-sungo-600 transition cursor-pointer line-clamp-2" title="${escapeAttr(p.product_name)}">
+                                ${escapeHtml(p.product_name)}
+                            </h3>
+                            <p class="text-xs text-slate-500 mt-1.5 line-clamp-2 leading-relaxed">${escapeHtml(desc)}</p>
+                            <div class="flex items-center gap-3 mt-3 text-[11px] text-slate-500 flex-wrap">
+                                ${p.sku ? `<span class="font-mono bg-slate-100 text-slate-700 px-2 py-0.5 rounded font-semibold">SKU: ${escapeHtml(p.sku)}</span>` : ''}
+                                <button type="button" onclick="openProductDetailModal(${p.id})" class="text-sungo-700 hover:text-sungo-800 font-bold hover:underline cursor-pointer inline-flex items-center gap-1">
+                                    Xem thông số chi tiết <i class="fas fa-chevron-right text-[9px]"></i>
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Price & Action Column (Fixed width for symmetry) -->
+                        <div class="w-full md:w-64 shrink-0 pt-3 md:pt-0 border-t md:border-t-0 md:border-l border-slate-100 md:pl-5 flex flex-col justify-center gap-3">
+                            ${priceHtml}
+                            ${actionHtml}
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        // ===================== DESKTOP VIEW 3: DANH SÁCH BẢNG GIÁ 1 DÒNG (MÃ, TÊN & GIÁ) =====================
+        function renderProductsDesktopList() {
+            const canWs = STATE.canViewWholesale && STATE.userTier !== 0;
+
+            const rowsHtml = STATE.products.map((p, idx) => {
+                const isContact = (p.retail_price <= 0 || p.contact_for_price);
+                const ws = (p.price && p.price > 0) ? p.price : (p.promo_price || p.retail_price);
+
+                let priceHtml = '';
+                let actionBtn = '';
+
+                if (isContact) {
+                    priceHtml = `<span class="text-xs font-bold text-sungo-600">Liên hệ báo giá</span>`;
+                    actionBtn = `
+                        <a href="https://zalo.me/0988762435" target="_blank" class="w-8 h-8 rounded-xl bg-blue-50 text-blue-600 hover:bg-blue-600 hover:text-white flex items-center justify-center text-xs transition cursor-pointer" title="Liên hệ Zalo">
+                            <i class="fas fa-comment-dots"></i>
+                        </a>
+                    `;
+                } else if (!canWs) {
+                    priceHtml = `
+                        <div class="text-right">
+                            <div class="text-xs font-bold font-mono text-slate-800">${formatVND(p.retail_price)}</div>
+                            <button type="button" onclick="openAuthModal('login')" class="text-[10px] font-bold text-amber-700 hover:underline flex items-center justify-end gap-0.5"><i class="fas fa-lock text-[8px]"></i> Sỉ: •••</button>
+                        </div>
+                    `;
+                    actionBtn = `
+                        <button onclick="openProductDetailModal(${p.id})" class="w-8 h-8 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 flex items-center justify-center text-xs transition cursor-pointer" title="Xem chi tiết">
+                            <i class="fas fa-eye"></i>
+                        </button>
+                    `;
+                } else {
+                    priceHtml = `
+                        <div class="text-right">
+                            <div class="text-xs font-black font-mono text-sungo-600">${formatVND(ws)}</div>
+                            ${p.retail_price > ws ? `<div class="text-[10px] text-slate-400 line-through font-mono">${formatVND(p.retail_price)}</div>` : ''}
+                        </div>
+                    `;
+                    actionBtn = `
+                        <button onclick="addToCart(${p.id}, 1, false)" class="w-8 h-8 rounded-xl bg-emerald-50 hover:bg-sungo-600 text-sungo-700 hover:text-white flex items-center justify-center text-xs border border-emerald-200 hover:border-sungo-600 transition cursor-pointer" title="Thêm vào giỏ hàng">
+                            <i class="fas fa-cart-plus"></i>
+                        </button>
+                    `;
+                }
+
+                const zebra = (idx % 2 === 1) ? 'bg-slate-50/50' : 'bg-white';
+
+                return `
+                    <div class="${zebra} hover:bg-emerald-50/40 transition-colors grid grid-cols-12 items-center gap-3 px-5 py-3.5 border-b border-slate-100">
+                        <!-- Mã SP & Brand -->
+                        <div class="col-span-2 flex flex-col justify-center min-w-0 pr-2">
+                            ${p.sku ? `<span class="font-mono text-xs font-bold text-slate-800 bg-slate-100 px-2 py-0.5 rounded w-fit">${escapeHtml(p.sku)}</span>` : '<span class="text-xs text-slate-400 font-mono">-</span>'}
+                            <span class="text-[11px] text-slate-400 font-medium truncate mt-0.5">${escapeHtml(p.brand || 'Chính Hãng')}</span>
+                        </div>
+
+                        <!-- Tên Sản Phẩm -->
+                        <div class="col-span-5 min-w-0 pr-3 cursor-pointer" onclick="openProductDetailModal(${p.id})">
+                            <h3 class="text-xs sm:text-sm font-bold text-slate-900 hover:text-sungo-600 transition truncate" title="${escapeAttr(p.product_name)}">
+                                ${escapeHtml(p.product_name)}
+                            </h3>
+                        </div>
+
+                        <!-- Danh mục -->
+                        <div class="col-span-2 min-w-0 pr-2">
+                            <span class="text-xs font-medium text-sungo-700 truncate block">${escapeHtml(p.category || 'Thiết Bị')}</span>
+                        </div>
+
+                        <!-- Giá -->
+                        <div class="col-span-2 min-w-0 text-right pr-2">
+                            ${priceHtml}
+                        </div>
+
+                        <!-- Thao tác -->
+                        <div class="col-span-1 flex items-center justify-center">
+                            ${actionBtn}
+                        </div>
+                    </div>
+                `;
+            }).join('');
+
+            return `
+                <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+                    <!-- Header Bảng Giá -->
+                    <div class="grid grid-cols-12 items-center gap-3 px-5 py-3 bg-slate-100/80 border-b border-slate-200 text-[11px] font-extrabold uppercase tracking-wider text-slate-600">
+                        <div class="col-span-2">Mã SP / Hãng</div>
+                        <div class="col-span-5">Tên Sản Phẩm</div>
+                        <div class="col-span-2">Danh Mục</div>
+                        <div class="col-span-2 text-right">Giá Bán</div>
+                        <div class="col-span-1 text-center">Đặt Hàng</div>
+                    </div>
+                    <!-- Danh sách hàng -->
+                    <div>
+                        ${rowsHtml}
+                    </div>
+                </div>
+            `;
+        }
+
+        // ===================== VIEW MODE HELPERS (Desktop & Mobile) =====================
+        function setViewMode(mode) {
             if (!['shopee', 'row', 'list'].includes(mode)) mode = 'shopee';
-            STATE.mobileViewMode = mode;
+            STATE.viewMode = mode;
             try {
+                localStorage.setItem('sungo_portal_view_mode', mode);
                 localStorage.setItem('sungo_portal_mobile_view', mode);
             } catch (e) {}
-            updateMobileViewSwitcherButtons();
-            const grid = document.getElementById('product-grid');
-            if (grid) {
-                grid.classList.remove('view-shopee', 'view-row', 'view-list');
-                grid.classList.add(`view-${mode}`);
-                grid.innerHTML = renderProductsMobile();
-            }
+            updateViewSwitcherButtons();
+            renderProducts();
         }
 
-        function updateMobileViewSwitcherButtons() {
-            const mode = STATE.mobileViewMode || 'shopee';
+        function setMobileViewMode(mode) {
+            setViewMode(mode);
+        }
+
+        function updateViewSwitcherButtons() {
+            const mode = STATE.viewMode || 'shopee';
             const btnShopee = document.getElementById('m-view-btn-shopee');
             const btnRow = document.getElementById('m-view-btn-row');
             const btnList = document.getElementById('m-view-btn-list');
@@ -2762,9 +3016,13 @@
             });
         }
 
+        function updateMobileViewSwitcherButtons() {
+            updateViewSwitcherButtons();
+        }
+
         function renderProductsMobile() {
             const canWs = STATE.canViewWholesale && STATE.userTier !== 0;
-            const mode = STATE.mobileViewMode || 'shopee';
+            const mode = STATE.viewMode || 'shopee';
 
             // -------------------------------------------------------------
             // KIỂU 3: Dạng list danh sách chỉ tên và giá 1 sp 1 hàng
