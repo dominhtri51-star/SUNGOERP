@@ -267,17 +267,18 @@
 </div>
 
 <!-- MODAL ĐIỀU CHỈNH GÁN HOA HỒNG CHO NHÂN VIÊN KHÁC -->
+<!-- MODAL ĐIỀU CHỈNH HOA HỒNG & GÁN NHÂN VIÊN -->
 <div id="comm-reassign-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 hidden flex items-center justify-center p-3 sm:p-4 animate-fade-in">
     <div class="bg-white rounded-3xl shadow-2xl max-w-lg w-full border border-slate-200 overflow-hidden flex flex-col max-h-[92vh]">
         <!-- Header -->
         <div class="bg-gradient-to-r from-blue-700 via-indigo-700 to-indigo-800 text-white px-5 py-4 flex items-center justify-between shadow-xs">
             <div class="flex items-center gap-3">
                 <div class="w-10 h-10 rounded-2xl bg-white/15 flex items-center justify-center text-lg text-white border border-white/20">
-                    <i class="fas fa-user-edit"></i>
+                    <i class="fas fa-edit"></i>
                 </div>
                 <div>
-                    <h3 class="font-black text-base text-white">Điều Chỉnh Hoa Hồng & Gán Nhân Viên</h3>
-                    <p class="text-xs text-blue-100">Khắc phục chọn nhầm nhân sự khi lên đơn hoặc chuyển giao đơn</p>
+                    <h3 class="font-black text-base text-white">Điều Chỉnh Hoa Hồng & Nhân Sự</h3>
+                    <p class="text-xs text-blue-100">Cập nhật tỷ lệ %, tiền hoa hồng hoặc gán lại nhân sự phụ trách</p>
                 </div>
             </div>
             <button type="button" onclick="window.modComm.closeReassignModal()" class="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition">
@@ -295,11 +296,17 @@
                 </div>
                 <div class="flex items-center justify-between">
                     <span class="text-slate-500 font-bold">Khách Hàng:</span>
-                    <span id="reassign-customer-name" class="font-black text-slate-800 text-right truncate max-w-[200px]">Công ty TNHH Thí Nghiệm</span>
+                    <span id="reassign-customer-name" class="font-black text-slate-800 text-right truncate max-w-[220px]">Khách hàng</span>
                 </div>
                 <div class="flex items-center justify-between">
                     <span class="text-slate-500 font-bold">Doanh Số (Doanh Thu):</span>
                     <span id="reassign-revenue" class="font-mono font-black text-blue-700">0 đ</span>
+                </div>
+                <div class="flex items-center justify-between bg-emerald-50/60 p-2 rounded-xl border border-emerald-200/80">
+                    <span class="text-emerald-900 font-black flex items-center gap-1">
+                        <i class="fas fa-chart-line text-emerald-600"></i> Lợi Nhuận Gộp (Căn cứ tính HH):
+                    </span>
+                    <span id="reassign-gross-profit" class="font-mono font-black text-emerald-800 text-sm">0 đ</span>
                 </div>
                 <div class="flex items-center justify-between">
                     <span class="text-slate-500 font-bold">Kỳ Lương & Trạng Thái:</span>
@@ -312,57 +319,64 @@
                 <i class="fas fa-exclamation-triangle text-amber-600 mt-0.5 text-sm shrink-0"></i>
                 <div class="leading-relaxed">
                     <p class="font-black">Lưu ý: Khoản hoa hồng này đã được đưa vào bảng lương!</p>
-                    <p class="text-[11px] text-amber-800">Khi bạn xác nhận điều chuyển, hệ thống sẽ tự động trừ hoa hồng của nhân viên cũ, cộng cho nhân viên mới và tính lại Bảng Lương kỳ tương ứng ngay lập tức.</p>
+                    <p class="text-[11px] text-amber-800">Khi bạn xác nhận điều chỉnh, hệ thống sẽ tự động tính lại Bảng Lương kỳ tương ứng ngay lập tức.</p>
                 </div>
             </div>
 
-            <!-- Nhân viên hiện tại -->
-            <div class="bg-rose-50/50 rounded-2xl p-3.5 border border-rose-200">
-                <p class="text-[10px] font-black uppercase text-rose-700 tracking-wider mb-1"><i class="fas fa-user-minus mr-1"></i>Nhân Viên Hiện Tại Đang Gán</p>
+            <!-- Chọn / giữ nguyên nhân viên phụ trách -->
+            <div class="bg-indigo-50/40 rounded-2xl p-3.5 border border-indigo-200 space-y-2">
                 <div class="flex items-center justify-between">
-                    <div>
-                        <p id="reassign-cur-emp-name" class="font-black text-slate-900 text-sm">Chưa có</p>
-                        <p id="reassign-cur-emp-code" class="text-slate-500 font-mono text-[11px]">EMP---</p>
-                    </div>
-                    <div class="text-right">
-                        <p class="text-slate-500 font-semibold text-[11px]">Tỷ lệ & Tiền HH:</p>
-                        <p class="font-mono font-black text-rose-700"><span id="reassign-cur-rate">0%</span> • <span id="reassign-cur-amount">0 đ</span></p>
-                    </div>
+                    <label class="block font-black text-indigo-950 uppercase tracking-wide text-[11px]">
+                        <i class="fas fa-user-tie mr-1 text-indigo-600"></i>Nhân Sự Phụ Trách Thụ Hưởng:
+                    </label>
+                    <span id="reassign-emp-status-badge" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300">
+                        Giữ nguyên nhân viên hiện tại
+                    </span>
                 </div>
+
+                <select id="reassign-new-emp-select" onchange="window.modComm.onReassignEmpChange(this.value)" class="w-full bg-white border-2 border-indigo-300 rounded-xl px-3 py-2 text-xs font-black text-slate-900 outline-none focus:border-indigo-600 shadow-2xs cursor-pointer">
+                    <option value="">-- Chọn nhân viên kinh doanh --</option>
+                </select>
+
+                <p id="reassign-new-emp-policy" class="text-[11px] text-slate-600 font-medium pt-0.5">
+                    Chính sách: Đang tải...
+                </p>
             </div>
 
-            <!-- Chọn nhân viên mới -->
-            <div class="space-y-3 bg-emerald-50/40 rounded-2xl p-3.5 border border-emerald-200">
-                <p class="text-[10px] font-black uppercase text-emerald-800 tracking-wider"><i class="fas fa-user-plus mr-1"></i>Chuyển Gán Cho Nhân Viên Mới</p>
-                
-                <div>
-                    <label class="block font-bold text-slate-700 mb-1">Chọn nhân viên thụ hưởng mới: <span class="text-rose-500">*</span></label>
-                    <select id="reassign-new-emp-select" onchange="window.modComm.onReassignEmpChange(this.value)" class="w-full bg-white border-2 border-emerald-300 rounded-xl px-3 py-2 text-xs font-black text-slate-900 outline-none focus:border-emerald-600 shadow-2xs">
-                        <option value="">-- Vui lòng chọn nhân viên kinh doanh --</option>
-                    </select>
-                    <p id="reassign-new-emp-policy" class="text-[11px] text-emerald-800 font-semibold mt-1">Chính sách hoa hồng của nhân viên sẽ tự động tải.</p>
+            <!-- Tỷ lệ và Số tiền hoa hồng -->
+            <div class="space-y-3 bg-amber-50/40 rounded-2xl p-3.5 border border-amber-200">
+                <div class="flex items-center justify-between">
+                    <p class="text-[10px] font-black uppercase text-amber-900 tracking-wider">
+                        <i class="fas fa-coins mr-1 text-amber-600"></i>Mức Hoa Hồng Điều Chỉnh
+                    </p>
+                    <span class="text-[10px] text-slate-500 font-medium italic">Tính trên Lợi Nhuận Gộp</span>
                 </div>
 
                 <div class="grid grid-cols-2 gap-3 pt-1">
                     <div>
                         <label class="block font-bold text-slate-700 mb-1">Tỷ lệ hoa hồng (%):</label>
                         <div class="relative">
-                            <input type="number" id="reassign-new-rate" step="0.01" min="0" max="100" oninput="window.modComm.calcReassignAmount('rate')" class="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 pr-7 text-xs font-mono font-black text-slate-900 outline-none focus:border-emerald-500" placeholder="0.0">
+                            <input type="number" id="reassign-new-rate" step="0.01" min="0" max="100" oninput="window.modComm.calcReassignAmount('rate')" class="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 pr-7 text-xs font-mono font-black text-slate-900 outline-none focus:border-amber-500" placeholder="0.0">
                             <span class="absolute right-2.5 top-2 font-bold text-slate-400">%</span>
                         </div>
                     </div>
                     <div>
                         <label class="block font-bold text-slate-700 mb-1">Tiền hoa hồng (đ):</label>
-                        <input type="text" id="reassign-new-amount-display" oninput="window.modComm.calcReassignAmount('amount')" class="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-xs font-mono font-black text-orange-600 outline-none focus:border-emerald-500" placeholder="0 đ">
+                        <input type="text" id="reassign-new-amount-display" oninput="window.modComm.calcReassignAmount('amount')" class="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-xs font-mono font-black text-orange-600 outline-none focus:border-amber-500" placeholder="0 đ">
                         <input type="hidden" id="reassign-new-amount">
                     </div>
                 </div>
 
-                <!-- Tùy chọn đồng bộ -->
-                <div class="pt-2 border-t border-emerald-100 space-y-2">
+                <div id="reassign-formula-hint" class="text-[11px] text-amber-800 font-bold bg-amber-100/70 p-2 rounded-xl border border-amber-200">
+                    💡 Công thức: Tiền HH = Lợi nhuận gộp × Tỷ lệ %.
+                </div>
+
+                <!-- Tùy chọn đồng bộ (chỉ hiện khi đổi sang nhân viên khác) -->
+                <div id="reassign-sync-options" class="hidden pt-2 border-t border-amber-200/80 space-y-2">
+                    <p class="text-[10px] font-black uppercase text-slate-600">Đồng Bộ Khi Đổi Nhân Viên:</p>
                     <label class="flex items-center gap-2 text-slate-700 cursor-pointer">
-                        <input type="checkbox" id="reassign-sync-source" checked class="w-4 h-4 rounded text-emerald-600 focus:ring-0">
-                        <span class="font-bold">Đồng bộ cập nhật nhân viên trên Đơn hàng / Báo giá gốc</span>
+                        <input type="checkbox" id="reassign-sync-source" checked class="w-4 h-4 rounded text-indigo-600 focus:ring-0">
+                        <span class="font-bold">Đồng bộ cập nhật nhân viên phụ trách trên Đơn hàng / Báo giá gốc</span>
                     </label>
                     <label class="flex items-center gap-2 text-slate-700 cursor-pointer">
                         <input type="checkbox" id="reassign-sync-manager" checked class="w-4 h-4 rounded text-indigo-600 focus:ring-0">
@@ -373,8 +387,8 @@
 
             <!-- Lý do điều chuyển (Bắt buộc) -->
             <div>
-                <label class="block font-bold text-slate-700 mb-1">Lý do điều chuyển / gán lại: <span class="text-rose-500">*</span></label>
-                <textarea id="reassign-reason" rows="2" class="w-full bg-white border border-slate-300 rounded-xl p-2.5 text-xs text-slate-800 outline-none focus:border-indigo-500 placeholder-slate-400" placeholder="Nhập lý do chi tiết (Ví dụ: Lúc lên đơn chọn nhầm tên sale, phân bổ lại địa bàn...)"></textarea>
+                <label class="block font-bold text-slate-700 mb-1">Lý do điều chỉnh: <span class="text-rose-500">*</span></label>
+                <textarea id="reassign-reason" rows="2" class="w-full bg-white border border-slate-300 rounded-xl p-2.5 text-xs text-slate-800 outline-none focus:border-indigo-500 placeholder-slate-400" placeholder="Nhập lý do chi tiết (Ví dụ: Thỏa thuận riêng hoa hồng 10%, hoặc đổi nhân viên do lên lệnh nhầm...)"></textarea>
             </div>
         </div>
 
@@ -384,7 +398,7 @@
                 Đóng
             </button>
             <button type="button" id="btn-submit-reassign" onclick="window.modComm.submitReassign()" class="bg-indigo-600 hover:bg-indigo-700 text-white px-5 py-2 rounded-xl text-xs font-black shadow-md flex items-center gap-1.5 transition">
-                <i class="fas fa-check"></i> <span>Xác Nhận & Lưu Điều Chỉnh</span>
+                <i class="fas fa-check"></i> <span id="reassign-submit-label">Xác Nhận & Lưu Điều Chỉnh</span>
             </button>
         </div>
     </div>
@@ -1167,10 +1181,16 @@ window.modComm = {
 
         window.modComm.activeReassignComm = comm;
 
+        // Căn cứ tính hoa hồng chuẩn: Lợi Nhuận Gộp (hoặc Doanh thu nếu LN Gộp <= 0)
+        const grossProfit = parseFloat(comm.gross_profit) || 0;
+        const revAmount = parseFloat(comm.revenue_amount) || 0;
+        const baseForComm = grossProfit > 0 ? grossProfit : revAmount;
+
         // Điền thông tin vào modal
         document.getElementById('reassign-ref-code').innerText = comm.ref_code || 'N/A';
         document.getElementById('reassign-customer-name').innerText = comm.customer_name || 'Khách hàng';
-        document.getElementById('reassign-revenue').innerText = (parseFloat(comm.revenue_amount) || 0).toLocaleString('vi-VN') + ' đ';
+        document.getElementById('reassign-revenue').innerText = revAmount.toLocaleString('vi-VN') + ' đ';
+        document.getElementById('reassign-gross-profit').innerText = grossProfit.toLocaleString('vi-VN') + ' đ';
 
         let statusText = '';
         if (comm.paid_status === 'ELIGIBLE') statusText = 'Đủ điều kiện chi';
@@ -1186,27 +1206,27 @@ window.modComm = {
             else warnBox.classList.add('hidden');
         }
 
-        // Thông tin nhân viên hiện tại
-        document.getElementById('reassign-cur-emp-name').innerText = comm.employee_name || 'Chưa gán';
-        document.getElementById('reassign-cur-emp-code').innerText = comm.emp_code || '';
-        document.getElementById('reassign-cur-rate').innerText = `${comm.commission_rate}%`;
-        document.getElementById('reassign-cur-amount').innerText = `${(parseFloat(comm.commission_amount) || 0).toLocaleString('vi-VN')} đ`;
-
-        // Đổ danh sách nhân viên vào select nhân viên mới (loại trừ nhân viên hiện tại)
+        // Đổ danh sách nhân viên vào select (MẶC ĐỊNH CHỌN NHÂN VIÊN HIỆN TẠI, KHÔNG DISABLE)
         const newEmpSelect = document.getElementById('reassign-new-emp-select');
-        let optHtml = '<option value="">-- Vui lòng chọn nhân viên kinh doanh nhận gán --</option>';
+        let optHtml = '';
         (window.modComm.employees || []).forEach(e => {
             const isCurrent = String(e.id) === String(comm.employee_id);
-            optHtml += `<option value="${e.id}" ${isCurrent ? 'disabled' : ''}>${e.full_name} (${e.emp_code}) ${isCurrent ? '- (Hiện tại)' : ''}</option>`;
+            optHtml += `<option value="${e.id}">${e.full_name} (${e.emp_code})${isCurrent ? ' - [Hiện tại]' : ''}</option>`;
         });
         newEmpSelect.innerHTML = optHtml;
-        newEmpSelect.value = '';
+        newEmpSelect.value = comm.employee_id ? String(comm.employee_id) : '';
 
-        // Reset inputs
-        document.getElementById('reassign-new-rate').value = comm.commission_rate || 0;
-        document.getElementById('reassign-new-amount').value = comm.commission_amount || 0;
-        document.getElementById('reassign-new-amount-display').value = (parseFloat(comm.commission_amount) || 0).toLocaleString('vi-VN') + ' đ';
-        document.getElementById('reassign-new-emp-policy').innerText = 'Chọn nhân viên mới để tự động áp dụng chính sách hoa hồng cá nhân.';
+        // Reset inputs theo giá trị hiện tại của đơn hàng
+        const curRate = parseFloat(comm.commission_rate) || 0;
+        const curAmount = parseFloat(comm.commission_amount) || 0;
+
+        document.getElementById('reassign-new-rate').value = curRate;
+        document.getElementById('reassign-new-amount').value = curAmount;
+        document.getElementById('reassign-new-amount-display').value = curAmount.toLocaleString('vi-VN') + ' đ';
+
+        // Cập nhật trạng thái hiển thị (giữ nguyên NV hay đổi NV)
+        window.modComm.updateReassignEmpState(comm.employee_id);
+
         document.getElementById('reassign-reason').value = '';
         document.getElementById('reassign-sync-source').checked = true;
         document.getElementById('reassign-sync-manager').checked = true;
@@ -1215,6 +1235,55 @@ window.modComm = {
         const modal = document.getElementById('comm-reassign-modal');
         if (modal) {
             modal.classList.remove('hidden');
+        }
+    },
+
+    updateReassignEmpState: (selectedEmpId) => {
+        const comm = window.modComm.activeReassignComm;
+        if (!comm) return;
+
+        const isSame = !selectedEmpId || String(selectedEmpId) === String(comm.employee_id);
+        const badge = document.getElementById('reassign-emp-status-badge');
+        const syncBox = document.getElementById('reassign-sync-options');
+        const submitLabel = document.getElementById('reassign-submit-label');
+        const policyEl = document.getElementById('reassign-new-emp-policy');
+
+        const emp = (window.modComm.employees || []).find(e => String(e.id) === String(selectedEmpId));
+
+        if (isSame) {
+            if (badge) {
+                badge.innerText = `✓ Giữ nguyên nhân viên hiện tại (${comm.employee_name || 'Sale'})`;
+                badge.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300';
+            }
+            if (syncBox) syncBox.classList.add('hidden');
+            if (submitLabel) submitLabel.innerText = 'Lưu Điều Chỉnh Hoa Hồng';
+            if (policyEl && emp) {
+                policyEl.innerHTML = `Chính sách ${emp.full_name}: <b class="text-blue-700">${emp.commission_rate_wholesale || 5}% Sỉ</b> • <b class="text-purple-700">${emp.commission_rate_boq || 10}% BOQ</b> (Đang giữ nguyên nhân viên)`;
+            }
+        } else {
+            if (badge) {
+                badge.innerText = `🔄 Chuyển sang nhân viên mới (${emp ? emp.full_name : 'NV khác'})`;
+                badge.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-300';
+            }
+            if (syncBox) syncBox.classList.remove('hidden');
+            if (submitLabel) submitLabel.innerText = 'Chuyển Gán & Lưu Điều Chỉnh';
+            if (policyEl && emp) {
+                const isWholesale = (comm.ref_type || '').includes('ORDER');
+                const rateWs = parseFloat(emp.commission_rate_wholesale ?? emp.rate_wholesale) || 5;
+                const rateBoq = parseFloat(emp.commission_rate_boq ?? emp.rate_boq) || 10;
+                const sugRate = isWholesale ? rateWs : rateBoq;
+                policyEl.innerHTML = `Chính sách ${emp.full_name}: <b class="text-blue-700">${rateWs}% Sỉ</b> • <b class="text-purple-700">${rateBoq}% BOQ</b> (Gợi ý: <b class="text-emerald-700">${sugRate}%</b> cho ${isWholesale ? 'Đơn sỉ' : 'BOQ'})`;
+            }
+        }
+
+        // Cập nhật hint công thức dựa trên Lợi Nhuận Gộp
+        const grossProfit = parseFloat(comm.gross_profit) || 0;
+        const revAmount = parseFloat(comm.revenue_amount) || 0;
+        const baseForComm = grossProfit > 0 ? grossProfit : revAmount;
+        const baseName = grossProfit > 0 ? 'Lợi Nhuận Gộp' : 'Doanh Thu';
+        const hintEl = document.getElementById('reassign-formula-hint');
+        if (hintEl) {
+            hintEl.innerHTML = `💡 Công thức: Tiền HH = ${baseName} (${baseForComm.toLocaleString('vi-VN')} đ) × Tỷ lệ %. Bạn có thể nhập linh hoạt tỷ lệ % hoặc số tiền tùy ý.`;
         }
     },
 
@@ -1230,39 +1299,41 @@ window.modComm = {
         const comm = window.modComm.activeReassignComm;
         if (!comm) return;
 
-        const emp = (window.modComm.employees || []).find(e => String(e.id) === String(newEmpId));
-        const policyEl = document.getElementById('reassign-new-emp-policy');
+        window.modComm.updateReassignEmpState(newEmpId);
 
-        if (!emp) {
-            if (policyEl) policyEl.innerText = 'Chọn nhân viên mới để tự động áp dụng chính sách hoa hồng cá nhân.';
-            return;
-        }
+        const isSame = !newEmpId || String(newEmpId) === String(comm.employee_id);
+        if (!isSame) {
+            const emp = (window.modComm.employees || []).find(e => String(e.id) === String(newEmpId));
+            if (emp) {
+                const isWholesale = (comm.ref_type || '').includes('ORDER');
+                const rateWholesale = parseFloat(emp.commission_rate_wholesale !== undefined && emp.commission_rate_wholesale !== null ? emp.commission_rate_wholesale : emp.rate_wholesale) || 5;
+                const rateBoq = parseFloat(emp.commission_rate_boq !== undefined && emp.commission_rate_boq !== null ? emp.commission_rate_boq : emp.rate_boq) || 10;
+                const suggestedRate = isWholesale ? rateWholesale : rateBoq;
 
-        const isWholesale = comm.ref_type.includes('ORDER') || comm.ref_type === 'ORDER';
-        const rateWholesale = parseFloat(emp.commission_rate_wholesale !== undefined && emp.commission_rate_wholesale !== null ? emp.commission_rate_wholesale : emp.rate_wholesale) || 1.5;
-        const rateBoq = parseFloat(emp.commission_rate_boq !== undefined && emp.commission_rate_boq !== null ? emp.commission_rate_boq : emp.rate_boq) || 2.0;
+                const grossProfit = parseFloat(comm.gross_profit) || 0;
+                const revAmount = parseFloat(comm.revenue_amount) || 0;
+                const baseForComm = grossProfit > 0 ? grossProfit : revAmount;
+                const suggestedAmount = Math.round(baseForComm * (suggestedRate / 100));
 
-        const suggestedRate = isWholesale ? rateWholesale : rateBoq;
-        const revenue = parseFloat(comm.revenue_amount) || 0;
-        const suggestedAmount = Math.round((revenue * suggestedRate) / 100);
-
-        document.getElementById('reassign-new-rate').value = suggestedRate;
-        document.getElementById('reassign-new-amount').value = suggestedAmount;
-        document.getElementById('reassign-new-amount-display').value = suggestedAmount.toLocaleString('vi-VN') + ' đ';
-
-        if (policyEl) {
-            policyEl.innerHTML = `Chính sách ${emp.full_name}: <b class="text-blue-700">${rateWholesale}% Sỉ</b> • <b class="text-purple-700">${rateBoq}% BOQ</b> (Đã tự áp dụng <b class="text-emerald-700">${suggestedRate}%</b> cho ${isWholesale ? 'Đơn sỉ' : 'BOQ'})`;
+                document.getElementById('reassign-new-rate').value = suggestedRate;
+                document.getElementById('reassign-new-amount').value = suggestedAmount;
+                document.getElementById('reassign-new-amount-display').value = suggestedAmount.toLocaleString('vi-VN') + ' đ';
+            }
         }
     },
 
     calcReassignAmount: (source) => {
         const comm = window.modComm.activeReassignComm;
         if (!comm) return;
-        const revenue = parseFloat(comm.revenue_amount) || 0;
+
+        // Căn cứ tính hoa hồng chuẩn xác: Lợi nhuận gộp (hoặc doanh thu nếu LN Gộp <= 0)
+        const grossProfit = parseFloat(comm.gross_profit) || 0;
+        const revAmount = parseFloat(comm.revenue_amount) || 0;
+        const baseForComm = grossProfit > 0 ? grossProfit : revAmount;
 
         if (source === 'rate') {
             const rate = parseFloat(document.getElementById('reassign-new-rate').value) || 0;
-            const amount = Math.round((revenue * rate) / 100);
+            const amount = Math.round(baseForComm * (rate / 100));
             document.getElementById('reassign-new-amount').value = amount;
             document.getElementById('reassign-new-amount-display').value = amount.toLocaleString('vi-VN') + ' đ';
         } else if (source === 'amount') {
@@ -1270,8 +1341,8 @@ window.modComm = {
             const amount = parseInt(rawVal, 10) || 0;
             document.getElementById('reassign-new-amount').value = amount;
             document.getElementById('reassign-new-amount-display').value = amount.toLocaleString('vi-VN') + ' đ';
-            if (revenue > 0) {
-                const rate = ((amount / revenue) * 100).toFixed(2);
+            if (baseForComm > 0) {
+                const rate = ((amount / baseForComm) * 100).toFixed(2);
                 document.getElementById('reassign-new-rate').value = rate;
             }
         }
@@ -1282,9 +1353,9 @@ window.modComm = {
             const comm = window.modComm.activeReassignComm;
             if (!comm) return;
 
-            const newEmpId = document.getElementById('reassign-new-emp-select').value;
-            if (!newEmpId) {
-                alert('Vui lòng chọn nhân viên kinh doanh mới để gán!');
+            const targetEmpId = document.getElementById('reassign-new-emp-select').value || comm.employee_id;
+            if (!targetEmpId) {
+                alert('Vui lòng chọn nhân viên kinh doanh!');
                 return;
             }
 
@@ -1302,20 +1373,24 @@ window.modComm = {
 
             const reason = (document.getElementById('reassign-reason').value || '').trim();
             if (!reason) {
-                alert('Vui lòng nhập lý do điều chuyển / gán lại (bắt buộc để lưu vết lịch sử)!');
+                alert('Vui lòng nhập lý do điều chỉnh (bắt buộc để lưu vết lịch sử)!');
                 document.getElementById('reassign-reason').focus();
                 return;
             }
 
-            const syncSource = document.getElementById('reassign-sync-source').checked;
-            const syncManager = document.getElementById('reassign-sync-manager').checked;
+            const isSame = String(targetEmpId) === String(comm.employee_id);
+            const syncSource = !isSame && document.getElementById('reassign-sync-source')?.checked;
+            const syncManager = !isSame && document.getElementById('reassign-sync-manager')?.checked;
 
-            const newEmp = (window.modComm.employees || []).find(e => String(e.id) === String(newEmpId));
-            const newEmpName = newEmp ? newEmp.full_name : 'NV mới';
+            const targetEmp = (window.modComm.employees || []).find(e => String(e.id) === String(targetEmpId));
+            const targetEmpName = targetEmp ? targetEmp.full_name : 'NV';
 
-            let confirmMsg = `Bạn có chắc chắn muốn chuyển khoản hoa hồng của ${comm.ref_code} từ [${comm.employee_name}] sang [${newEmpName}] với mức hoa hồng ${newRate}% (${newAmount.toLocaleString('vi-VN')} đ)?`;
+            let confirmMsg = isSame
+                ? `Bạn có chắc chắn muốn cập nhật mức hoa hồng của ${comm.ref_code} cho [${targetEmpName}] thành ${newRate}% (${newAmount.toLocaleString('vi-VN')} đ)?`
+                : `Bạn có chắc chắn muốn chuyển hoa hồng của ${comm.ref_code} từ [${comm.employee_name}] sang [${targetEmpName}] với mức ${newRate}% (${newAmount.toLocaleString('vi-VN')} đ)?`;
+
             if (comm.paid_status === 'INCLUDED_PAYROLL') {
-                confirmMsg += `\n\nLƯU Ý: Đơn này đã chốt vào bảng lương kỳ ${comm.payroll_period}. Hệ thống sẽ tự động cập nhật và tính lại Bảng Lương tháng ngay sau khi xác nhận!`;
+                confirmMsg += `\n\nLƯU Ý: Đơn này đã chốt vào bảng lương kỳ ${comm.payroll_period}. Hệ thống sẽ tự động tính lại Bảng Lương tháng ngay sau khi xác nhận!`;
             }
 
             if (!confirm(confirmMsg)) return;
@@ -1330,7 +1405,7 @@ window.modComm = {
                 method: 'PUT',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
-                    new_employee_id: newEmpId,
+                    new_employee_id: targetEmpId,
                     commission_rate: newRate,
                     commission_amount: newAmount,
                     reason: reason,
@@ -1341,7 +1416,7 @@ window.modComm = {
 
             const data = await res.json();
             if (data.success) {
-                alert(data.message || 'Điều chuyển nhân viên và hoa hồng thành công!');
+                alert(data.message || 'Điều chỉnh hoa hồng thành công!');
                 window.modComm.closeReassignModal();
                 await window.modComm.load();
             } else {
@@ -1353,7 +1428,7 @@ window.modComm = {
             const btn = document.getElementById('btn-submit-reassign');
             if (btn) {
                 btn.disabled = false;
-                btn.innerHTML = '<i class="fas fa-check"></i> <span>Xác Nhận & Lưu Điều Chỉnh</span>';
+                btn.innerHTML = '<i class="fas fa-check"></i> <span id="reassign-submit-label">Xác Nhận & Lưu Điều Chỉnh</span>';
             }
         }
     }

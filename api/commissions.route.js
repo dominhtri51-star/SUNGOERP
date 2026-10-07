@@ -891,26 +891,32 @@ router.put('/:id/reassign', async (req, res) => {
             }
         }
 
-        // 2. Lấy thông tin nhân viên mới
-        const newEmpRes = await pool.query(`
+        // 2. Lấy thông tin nhân viên đích (có thể là nhân viên hiện tại hoặc nhân viên mới)
+        const targetEmpId = new_employee_id || curComm.employee_id;
+        if (!targetEmpId) {
+            return res.status(400).json({ success: false, error: 'Vui lòng chọn nhân viên kinh doanh!' });
+        }
+
+        const targetEmpRes = await pool.query(`
             SELECT id, emp_code, full_name, user_id, manager_id,
                    COALESCE(commission_rate_wholesale, 5) AS rate_ws,
                    COALESCE(commission_rate_boq, 10) AS rate_boq
             FROM employees 
-            WHERE id = $1 AND status = 'ACTIVE'
-        `, [new_employee_id]);
+            WHERE id = $1
+        `, [targetEmpId]);
 
-        if (newEmpRes.rows.length === 0) {
-            return res.status(400).json({ success: false, error: 'Nhân viên mới không tồn tại hoặc không còn hoạt động!' });
+        if (targetEmpRes.rows.length === 0) {
+            return res.status(400).json({ success: false, error: 'Nhân viên không tồn tại trong hệ thống!' });
         }
-        const newEmp = newEmpRes.rows[0];
+        const targetEmp = targetEmpRes.rows[0];
+        const isSameEmp = String(targetEmp.id) === String(curComm.employee_id);
 
         // 3. Tính toán lại tỷ lệ và số tiền hoa hồng mới (nếu không truyền cụ thể)
         const isBoq = (curComm.ref_type || '').includes('CONTRACT') || (curComm.ref_type || '').includes('BOQ');
-        const defaultRate = isBoq ? parseFloat(newEmp.rate_boq) : parseFloat(newEmp.rate_ws);
+        const defaultRate = isBoq ? parseFloat(targetEmp.rate_boq) : parseFloat(targetEmp.rate_ws);
         const finalRate = commission_rate !== undefined && commission_rate !== null && commission_rate !== '' 
             ? parseFloat(commission_rate) 
-            : defaultRate;
+            : (parseFloat(curComm.commission_rate) || defaultRate);
 
         let finalAmount;
         if (commission_amount !== undefined && commission_amount !== null && commission_amount !== '') {
@@ -924,7 +930,12 @@ router.put('/:id/reassign', async (req, res) => {
 
         // Chuẩn bị ghi chú kiểm toán
         const timestampStr = new Date().toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' });
-        const auditNote = `[Điều chỉnh ${timestampStr}]: Chuyển từ ${curComm.old_emp_name || 'N/A'} (${curComm.old_emp_code || 'N/A'}) sang ${newEmp.full_name} (${newEmp.emp_code}). Lý do: ${reason || 'Lên lệnh nhầm nhân viên'}`;
+        let auditNote = '';
+        if (isSameEmp) {
+            auditNote = `[Điều chỉnh ${timestampStr}]: Cập nhật hoa hồng của ${targetEmp.full_name} (${targetEmp.emp_code}) từ ${curComm.commission_rate}% (${Number(curComm.commission_amount).toLocaleString('vi-VN')} đ) thành ${finalRate}% (${finalAmount.toLocaleString('vi-VN')} đ). Lý do: ${reason || 'Điều chỉnh thủ công'}`;
+        } else {
+            auditNote = `[Điều chỉnh ${timestampStr}]: Chuyển từ ${curComm.old_emp_name || 'N/A'} sang ${targetEmp.full_name} (${targetEmp.emp_code}). Tỷ lệ: ${finalRate}% (${finalAmount.toLocaleString('vi-VN')} đ). Lý do: ${reason || 'Lên lệnh nhầm nhân viên'}`;
+        }
         const newNotes = curComm.notes ? `${curComm.notes}\n${auditNote}` : auditNote;
 
         // 4. Cập nhật bản ghi sales_commissions
@@ -936,22 +947,22 @@ router.put('/:id/reassign', async (req, res) => {
                 notes = $4
             WHERE id = $5
             RETURNING *
-        `, [newEmp.id, finalRate, finalAmount, newNotes, id]);
+        `, [targetEmp.id, finalRate, finalAmount, newNotes, id]);
 
         const updatedComm = updateRes.rows[0];
 
-        // 5. Cập nhật đơn hàng hoặc báo giá gốc (nếu sync_source = true)
-        if (sync_source && curComm.ref_id) {
+        // 5. Cập nhật đơn hàng hoặc báo giá gốc (chỉ khi đổi sang nhân viên khác và sync_source = true)
+        if (!isSameEmp && sync_source && curComm.ref_id) {
             try {
                 if (curComm.ref_type && curComm.ref_type.includes('ORDER')) {
                     await pool.query(
                         "UPDATE orders SET employee_id = $1 WHERE id = $2 OR order_code = $3",
-                        [newEmp.id, parseInt(curComm.ref_id) || 0, curComm.ref_code]
+                        [targetEmp.id, parseInt(curComm.ref_id) || 0, curComm.ref_code]
                     );
                 } else if (curComm.ref_type && (curComm.ref_type.includes('CONTRACT') || curComm.ref_type.includes('BOQ'))) {
                     await pool.query(
                         "UPDATE quotations SET emp_id = $1, sale_name = $2 WHERE id = $3 OR quotation_code = $4",
-                        [newEmp.emp_code, newEmp.full_name, parseInt(curComm.ref_id) || 0, curComm.ref_code]
+                        [targetEmp.emp_code, targetEmp.full_name, parseInt(curComm.ref_id) || 0, curComm.ref_code]
                     );
                 }
             } catch(syncErr) {
@@ -959,8 +970,8 @@ router.put('/:id/reassign', async (req, res) => {
             }
         }
 
-        // 6. Xử lý hoa hồng Trưởng phòng Quản lý (nếu là DIRECT và có sync_manager = true)
-        if (sync_manager && curComm.commission_type === 'DIRECT' && curComm.ref_id) {
+        // 6. Xử lý hoa hồng Trưởng phòng Quản lý (chỉ khi đổi sang nhân viên khác và sync_manager = true)
+        if (!isSameEmp && sync_manager && curComm.commission_type === 'DIRECT' && curComm.ref_id) {
             try {
                 const mgrCommRes = await pool.query(`
                     SELECT * FROM sales_commissions 
@@ -969,7 +980,7 @@ router.put('/:id/reassign', async (req, res) => {
 
                 if (mgrCommRes.rows.length > 0) {
                     const mgrRow = mgrCommRes.rows[0];
-                    const newMgrId = newEmp.manager_id || null;
+                    const newMgrId = targetEmp.manager_id || null;
                     if (newMgrId) {
                         await pool.query(`
                             UPDATE sales_commissions
@@ -978,9 +989,9 @@ router.put('/:id/reassign', async (req, res) => {
                                 notes = notes || '\n' || $3
                             WHERE id = $4
                         `, [
-                            newEmp.id, 
+                            targetEmp.id, 
                             newMgrId, 
-                            `[Đồng bộ]: Đổi nhân viên chốt sang ${newEmp.full_name} (${newEmp.emp_code})`, 
+                            `[Đồng bộ]: Đổi nhân viên chốt sang ${targetEmp.full_name} (${targetEmp.emp_code})`, 
                             mgrRow.id
                         ]);
                     } else {
@@ -990,8 +1001,8 @@ router.put('/:id/reassign', async (req, res) => {
                                 notes = notes || '\n' || $2
                             WHERE id = $3
                         `, [
-                            newEmp.id, 
-                            `[Đồng bộ]: Đổi nhân viên chốt sang ${newEmp.full_name} (${newEmp.emp_code}) - Không thuộc đội QL`, 
+                            targetEmp.id, 
+                            `[Đồng bộ]: Đổi nhân viên chốt sang ${targetEmp.full_name} (${targetEmp.emp_code}) - Không thuộc đội QL`, 
                             mgrRow.id
                         ]);
                     }
@@ -1013,9 +1024,13 @@ router.put('/:id/reassign', async (req, res) => {
             }
         }
 
+        const successMessage = isSameEmp 
+            ? `✅ Đã điều chỉnh hoa hồng cho nhân viên "${targetEmp.full_name}" thành ${finalRate}% (${finalAmount.toLocaleString('vi-VN')} đ)!`
+            : `✅ Đã điều chuyển hoa hồng sang nhân viên "${targetEmp.full_name} (${targetEmp.emp_code})" thành công!`;
+
         res.json({
             success: true,
-            message: `✅ Đã điều chuyển hoa hồng sang nhân viên "${newEmp.full_name} (${newEmp.emp_code})" thành công!${payrollUpdated ? ' Bảng lương kỳ ' + curComm.payroll_period + ' đã được tự động tính lại.' : ''}`,
+            message: `${successMessage}${payrollUpdated ? ' (Bảng lương kỳ ' + curComm.payroll_period + ' đã được tự động tính lại).' : ''}`,
             data: updatedComm
         });
 
