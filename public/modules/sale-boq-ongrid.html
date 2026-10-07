@@ -75,7 +75,7 @@
             box-sizing: border-box !important;
             display: flex !important;
             flex-direction: column !important;
-            justify-content: space-between !important;
+            justify-content: flex-start !important;
             border: none !important;
             box-shadow: none !important;
             min-height: 0 !important;
@@ -94,24 +94,29 @@
             margin-top: 0 !important;
         }
 
-        /* 4 Thẻ Thông Tin Dự Án Dàn Hàng Ngang Phẳng */
-        .print-info-grid {
-            display: table !important;
+        /* HEADER: BẮT BUỘC LUÔN NẰM NGANG (TRÁI: CÔNG TY, PHẢI: MÃ BÁO GIÁ) */
+        .print-header-row {
+            display: flex !important;
+            flex-direction: row !important;
+            justify-content: space-between !important;
+            align-items: center !important;
             width: 100% !important;
-            table-layout: fixed !important;
-            border-collapse: separate !important;
-            border-spacing: 4px 0 !important;
+        }
+
+        /* 4 Thẻ Thông Tin Dự Án Dàn Hàng Ngang Phẳng (4 Cột) */
+        .print-info-grid {
+            display: grid !important;
+            grid-template-columns: repeat(4, 1fr) !important;
+            gap: 6px !important;
+            width: 100% !important;
             background: #fffbeb !important;
             border: 1px solid #fde68a !important;
             border-radius: 6px !important;
             padding: 4px !important;
-            margin-bottom: 8px !important;
+            margin-bottom: 6px !important;
         }
 
         .print-info-cell {
-            display: table-cell !important;
-            width: 25% !important;
-            vertical-align: top !important;
             padding: 3px 6px !important;
             border-right: 1px solid #fef08a !important;
             box-sizing: border-box !important;
@@ -787,82 +792,84 @@
                     <!-- ==================================================== -->
                     <!-- TRANG 1 / 2: THÔNG TIN DỰ ÁN & VẬT TƯ CHÍNH (PHẦN 1) -->
                     <!-- ==================================================== -->
-                    <div class="boq-page boq-page-1 bg-white p-6 sm:p-8 rounded-3xl border-2 border-slate-800 shadow-2xl space-y-3.5 relative overflow-hidden flex flex-col justify-between" style="min-height: 960px;">
+                    <div class="boq-page boq-page-1 bg-white p-4 sm:p-5 rounded-2xl border-2 border-slate-800 shadow-2xl space-y-2 relative overflow-hidden flex flex-col">
                         
                         <!-- DẢI MÀU NHẬN DIỆN THƯƠNG HIỆU CAO CẤP -->
-                        <div class="theme-accent-bar h-1.5 w-full bg-gradient-to-r from-amber-500 via-amber-400 to-amber-600 rounded-full mb-1"></div>
+                        <div class="theme-accent-bar h-1.5 w-full bg-gradient-to-r from-amber-500 via-amber-400 to-amber-600 rounded-full mb-0.5"></div>
 
-                        <!-- HEADER LOGO & THÔNG TIN DOANH NGHIỆP SUNGO SOLAR -->
-                        <div class="flex flex-col sm:flex-row justify-between items-start border-b border-slate-200 pb-3 gap-3">
-                            <div class="space-y-1">
-                                <div class="flex items-center gap-2">
-                                    <div class="theme-logo-icon w-8 h-8 rounded-lg bg-amber-500 flex items-center justify-center text-slate-950 font-black shadow-sm">
-                                        <i class="fas fa-solar-panel text-sm"></i>
+                        <!-- HEADER LOGO & THÔNG TIN DOANH NGHIỆP SUNGO SOLAR (LUÔN DÀN 1 HÀNG NGANG ĐỐI XỨNG) -->
+                        <div class="print-header-row flex flex-row justify-between items-center border-b border-slate-200 pb-1.5 gap-2 w-full">
+                            <div class="space-y-0.5 flex-1 min-w-0 pr-2">
+                                <div class="flex items-center gap-1.5 flex-wrap">
+                                    <div class="theme-logo-icon w-6 h-6 rounded-md bg-amber-500 flex items-center justify-center text-slate-950 font-black shadow-2xs shrink-0">
+                                        <i class="fas fa-solar-panel text-[11px]"></i>
                                     </div>
-                                    <span id="header-logo-text" class="theme-logo-text text-2xl font-black text-amber-500 tracking-wider">SUNGO SOLAR</span>
-                                    <span id="header-logo-tag" class="theme-logo-tag text-[9px] bg-slate-950 text-amber-400 font-black px-2.5 py-0.5 rounded-full uppercase tracking-wider border border-amber-500/40">RMS ZERO-EXPORT TECHNOLOGY</span>
+                                    <span id="header-logo-text" class="theme-logo-text text-lg sm:text-xl font-black text-amber-500 tracking-wider">SUNGO SOLAR</span>
+                                    <span id="header-logo-tag" class="theme-logo-tag text-[8px] bg-slate-950 text-amber-400 font-black px-2 py-0.5 rounded-full uppercase tracking-wider border border-amber-500/40 shrink-0">RMS ZERO-EXPORT TECHNOLOGY</span>
                                 </div>
-                                <p id="header-company-name" class="text-xs text-slate-800 font-black uppercase tracking-wide">CÔNG TY TNHH ĐIỆN MẶT TRỜI SUNGO</p>
-                                <p id="header-company-addr" class="text-[10px] text-slate-500"><i class="fas fa-map-marker-alt text-amber-600 mr-1"></i> Trụ sở: 419/13 Song Hành Hà Nội, P. Trường Thọ, TP. Thủ Đức, TP.HCM</p>
-                                <p id="header-company-contact" class="text-[10px] text-slate-500"><i class="fas fa-phone-alt text-amber-600 mr-1"></i> Hotline: <strong>0855.959.656</strong> • Web: www.sungo.vn • Email: contact@sungo.vn</p>
+                                <p id="header-company-name" class="text-[10.5px] text-slate-800 font-black uppercase tracking-wide truncate">CÔNG TY TNHH ĐIỆN MẶT TRỜI SUNGO</p>
+                                <p id="header-company-addr" class="text-[9px] text-slate-500 truncate leading-tight"><i class="fas fa-map-marker-alt text-amber-600 mr-1"></i> Trụ sở: 419/13 Song Hành Hà Nội, P. Trường Thọ, TP. Thủ Đức, TP.HCM</p>
+                                <p id="header-company-contact" class="text-[9px] text-slate-500 truncate leading-tight"><i class="fas fa-phone-alt text-amber-600 mr-1"></i> Hotline: <strong>0855.959.656</strong> • Web: www.sungo.vn • Email: contact@sungo.vn</p>
                             </div>
                             
-                            <!-- DARK NAVY QUOTATION CODE BOX -->
-                            <div class="theme-quote-box bg-[#0b1727] text-white px-4 py-2.5 rounded-xl border border-slate-700 text-left sm:text-right shrink-0 min-w-[200px] shadow-sm">
-                                <span class="text-[9.5px] uppercase tracking-wider text-slate-400 font-bold block">MÃ BÁO GIÁ CHÍNH THỨC</span>
-                                <p id="pdf-q-code" class="theme-quote-code text-xl font-mono font-black text-cyan-400 tracking-tight my-0.5">ONG-000000</p>
-                                <p class="text-[9.5px] text-slate-300">Ngày lập: <span id="pdf-date-now" class="font-bold text-white">--/--/----</span></p>
-                                <p class="text-[9.5px] text-slate-400">Hiệu lực báo giá: <span id="pdf-quote-validity" class="theme-validity text-emerald-400 font-bold">15 ngày</span></p>
+                            <!-- DARK NAVY QUOTATION CODE BOX: LUÔN NẰM BÊN PHẢI ĐỐI XỨNG GỌN GÀNG -->
+                            <div class="theme-quote-box bg-[#0b1727] text-white px-3 py-1.5 rounded-xl border border-slate-700 text-right shrink-0 min-w-[175px] shadow-2xs">
+                                <span class="text-[8px] uppercase tracking-wider text-slate-400 font-bold block">MÃ BÁO GIÁ CHÍNH THỨC</span>
+                                <p id="pdf-q-code" class="theme-quote-code text-base font-mono font-black text-cyan-400 tracking-tight my-0">ONG-000000</p>
+                                <div class="flex items-center justify-end gap-2 text-[8.5px] text-slate-300 pt-0.5 border-t border-slate-800/80">
+                                    <span>Ngày: <strong id="pdf-date-now" class="text-white">--/--/----</strong></span>
+                                    <span>Hạn: <strong id="pdf-quote-validity" class="theme-validity text-emerald-400">15 ngày</strong></span>
+                                </div>
                             </div>
                         </div>
 
                         <!-- SKY BLUE TITLE BANNER (CHUẨN BẢN MẪU PDF) -->
-                        <div class="theme-title-banner bg-sky-50 border border-sky-200 rounded-xl px-4 py-2 flex items-center justify-between shadow-2xs">
-                            <h2 id="pdf-quote-main-title" class="text-xs sm:text-sm font-black text-sky-950 uppercase tracking-wide">
+                        <div class="theme-title-banner bg-sky-50 border border-sky-200 rounded-xl px-3 py-1 flex items-center justify-between shadow-2xs">
+                            <h2 id="pdf-quote-main-title" class="text-[11px] sm:text-xs font-black text-sky-950 uppercase tracking-wide">
                                 BẢNG BÁO GIÁ HỆ THỐNG ĐIỆN MẶT TRỜI HÒA LƯỚI BÁM TẢI
                             </h2>
-                            <span class="theme-title-badge text-[10px] bg-sky-600 text-white font-black px-3 py-1 rounded-full uppercase tracking-wider shadow-xs">
+                            <span class="theme-title-badge text-[9px] bg-sky-600 text-white font-black px-2.5 py-0.5 rounded-full uppercase tracking-wider shadow-2xs">
                                 ZERO EXPORT SYSTEM
                             </span>
                         </div>
 
-                        <!-- THÔNG TIN DỰ ÁN & KHÁCH HÀNG (4 THẺ EXECUTIVE SUMMARY DÀN PHẲNG CHUẨN A4) -->
-                        <div class="print-info-grid grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                            <div class="print-info-cell bg-white rounded-xl p-2.5 border border-slate-200 shadow-2xs">
+                        <!-- THÔNG TIN DỰ ÁN & KHÁCH HÀNG (4 THẺ DÀN PHẲNG 1 HÀNG 4 CỘT CHUẨN A4) -->
+                        <div class="print-info-grid grid grid-cols-4 gap-1.5 w-full">
+                            <div class="print-info-cell bg-white rounded-xl p-2 border border-slate-200 shadow-2xs">
                                 <div class="flex items-center justify-between">
-                                    <span class="text-slate-500 text-[9px] font-bold uppercase tracking-wider block">KHÁCH HÀNG / CĐT</span>
-                                    <span class="text-xs">📍</span>
+                                    <span class="text-slate-500 text-[8.5px] font-bold uppercase tracking-wider block">KHÁCH HÀNG / CĐT</span>
+                                    <span class="text-[10px]">📍</span>
                                 </div>
-                                <strong id="pdf-cust-name" class="text-slate-900 text-xs font-black block mt-1 truncate">Anh Toàn</strong>
-                                <span id="pdf-cust-addr" class="text-[10px] text-slate-500 block truncate">Tân Phú, TP.HCM</span>
-                                <span id="pdf-cust-phone-disp" class="text-[10px] text-blue-700 font-bold block font-mono">SĐT: 0908.776.889</span>
+                                <strong id="pdf-cust-name" class="text-slate-900 text-[11px] font-black block mt-0.5 truncate">Anh Toàn</strong>
+                                <span id="pdf-cust-addr" class="text-[9px] text-slate-500 block truncate">Tân Phú, TP.HCM</span>
+                                <span id="pdf-cust-phone-disp" class="text-[9px] text-blue-700 font-bold block font-mono">SĐT: 0908.776.889</span>
                             </div>
-                            <div class="print-info-cell bg-white rounded-xl p-2.5 border border-slate-200 shadow-2xs">
+                            <div class="print-info-cell bg-white rounded-xl p-2 border border-slate-200 shadow-2xs">
                                 <div class="flex items-center justify-between">
-                                    <span class="text-slate-500 text-[9px] font-bold uppercase tracking-wider block">CÔNG NGHỆ VẬN HÀNH</span>
-                                    <span class="text-amber-500 text-xs">⚡</span>
+                                    <span class="text-slate-500 text-[8.5px] font-bold uppercase tracking-wider block">CÔNG NGHỆ VẬN HÀNH</span>
+                                    <span class="text-amber-500 text-[10px]">⚡</span>
                                 </div>
-                                <strong id="pdf-tech-solution" class="text-slate-900 font-black text-xs block mt-1 truncate">HÒA LƯỚI BÁM TẢI (ZERO-EXPORT)</strong>
-                                <span id="pdf-tech-desc" class="text-[10px] text-slate-500 block">Chống phát ngược lưới 100%</span>
-                                <span class="text-[10px] text-slate-500 block">Tiết kiệm trực tiếp tiền điện</span>
+                                <strong id="pdf-tech-solution" class="text-slate-900 font-black text-[11px] block mt-0.5 truncate">HÒA LƯỚI BÁM TẢI (ZERO-EXPORT)</strong>
+                                <span id="pdf-tech-desc" class="text-[9px] text-slate-500 block truncate">Chống phát ngược lưới 100%</span>
+                                <span class="text-[9px] text-slate-500 block truncate">Tiết kiệm trực tiếp tiền điện</span>
                             </div>
-                            <div class="print-info-cell bg-white rounded-xl p-2.5 border border-slate-200 shadow-2xs">
+                            <div class="print-info-cell bg-white rounded-xl p-2 border border-slate-200 shadow-2xs">
                                 <div class="flex items-center justify-between">
-                                    <span class="text-slate-500 text-[9px] font-bold uppercase tracking-wider block">CÔNG SUẤT GIÀN PV</span>
-                                    <span class="text-amber-500 text-xs">☀️</span>
+                                    <span class="text-slate-500 text-[8.5px] font-bold uppercase tracking-wider block">CÔNG SUẤT GIÀN PV</span>
+                                    <span class="text-amber-500 text-[10px]">☀️</span>
                                 </div>
-                                <strong id="pdf-kwp" class="text-slate-900 text-xs font-black block mt-1">21.46 kWp (37 Tấm)</strong>
-                                <span class="text-[10px] text-slate-500 block">Sản lượng dự kiến:</span>
-                                <span id="pdf-kwp-est" class="text-[10px] text-slate-600 font-bold block">~2.253 – 3.219 kWh/tháng</span>
+                                <strong id="pdf-kwp" class="text-slate-900 text-[11px] font-black block mt-0.5">21.46 kWp (37 Tấm)</strong>
+                                <span class="text-[9px] text-slate-500 block">Sản lượng dự kiến:</span>
+                                <span id="pdf-kwp-est" class="text-[9px] text-slate-600 font-bold block truncate">~2.253 – 3.219 kWh/tháng</span>
                             </div>
-                            <div class="print-info-cell bg-white rounded-xl p-2.5 border border-slate-200 shadow-2xs">
+                            <div class="print-info-cell bg-white rounded-xl p-2 border border-slate-200 shadow-2xs">
                                 <div class="flex items-center justify-between">
-                                    <span class="text-slate-500 text-[9px] font-bold uppercase tracking-wider block">THIẾT BỊ BÁM TẢI</span>
-                                    <span class="text-emerald-500 text-xs">🔋</span>
+                                    <span class="text-slate-500 text-[8.5px] font-bold uppercase tracking-wider block">THIẾT BỊ BÁM TẢI</span>
+                                    <span class="text-emerald-500 text-[10px]">🔋</span>
                                 </div>
-                                <strong id="pdf-bat-capacity" class="text-slate-900 text-xs font-black block mt-1">Smart Meter Zero-Export</strong>
-                                <span id="pdf-bat-sub1" class="text-[10px] text-slate-500 block">Đo đếm dòng điện 1P/3P</span>
-                                <span class="text-[10px] text-slate-500 block">Chính xác Class 1.0 (CT kẹp)</span>
+                                <strong id="pdf-bat-capacity" class="text-slate-900 text-[11px] font-black block mt-0.5">Smart Meter Zero-Export</strong>
+                                <span id="pdf-bat-sub1" class="text-[9px] text-slate-500 block truncate">Đo đếm dòng điện 1P/3P</span>
+                                <span class="text-[9px] text-slate-500 block truncate">Chính xác Class 1.0 (CT kẹp)</span>
                             </div>
                         </div>
 
@@ -911,7 +918,7 @@
                     <!-- ==================================================== -->
                     <!-- TRANG 2 / 2: VẬT TƯ TIẾP THEO, NHÂN CÔNG, ROI & CHỮ KÝ -->
                     <!-- ==================================================== -->
-                    <div class="boq-page boq-page-2 bg-white p-6 sm:p-8 rounded-3xl border-2 border-slate-800 shadow-2xl space-y-1.5 relative overflow-hidden flex flex-col justify-between" style="min-height: 960px;">
+                    <div class="boq-page boq-page-2 bg-white p-4 sm:p-5 rounded-2xl border-2 border-slate-800 shadow-2xl space-y-1.5 relative overflow-hidden flex flex-col">
                         
                         <!-- DẢI MÀU NHẬN DIỆN THƯƠNG HIỆU CAO CẤP TRANG 2 -->
                         <div class="theme-accent-bar h-1.5 w-full bg-gradient-to-r from-amber-500 via-amber-400 to-amber-600 rounded-full mb-0.5"></div>
@@ -2012,7 +2019,7 @@ window.modSaleOngrid = {
 <html lang="vi">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=800, user-scalable=yes">
     <title>${printFileName}</title>
     <script src="https://cdn.tailwindcss.com"><\/script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
@@ -2059,7 +2066,7 @@ window.modSaleOngrid = {
             box-sizing: border-box !important;
             display: flex !important;
             flex-direction: column !important;
-            justify-content: space-between !important;
+            justify-content: flex-start !important;
             min-height: 0 !important;
             height: auto !important;
         }
@@ -2071,6 +2078,21 @@ window.modSaleOngrid = {
         .boq-page-2 {
             page-break-before: always !important;
             break-before: page !important;
+            margin-top: 0 !important;
+        }
+        .print-header-row {
+            display: flex !important;
+            flex-direction: row !important;
+            justify-content: space-between !important;
+            align-items: center !important;
+            width: 100% !important;
+        }
+        .print-info-grid {
+            display: grid !important;
+            grid-template-columns: repeat(4, 1fr) !important;
+            gap: 6px !important;
+            width: 100% !important;
+        }
             margin-top: 0 !important;
         }
         tr {
@@ -4185,7 +4207,7 @@ window.modSaleOngrid = {
         const mobileContainer = document.getElementById('detail-items-mobile-cards');
 
         const allItems = window.modSaleOngrid.currentCalculatedItems || [];
-        const P1_LIMIT = 5;
+        const P1_LIMIT = 7;
         let page1Items = [];
         let page2Items = [];
         if (allItems.length <= P1_LIMIT) {
