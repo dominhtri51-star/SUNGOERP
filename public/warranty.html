@@ -759,6 +759,66 @@
                     return;
                 }
 
+                // 2.0 TRƯỜNG HỢP ĐẶC BIỆT: THIẾT BỊ BÁN GIÁ SỈ KHÔNG BẢO HÀNH (ĐẠI LÝ TỰ BẢO HÀNH)
+                if (data.found && data.is_no_warranty) {
+                    const w = data.data || data.product || {};
+                    const orderDateStr = w.order_date ? new Date(w.order_date).toLocaleDateString('vi-VN') : 'Đã ghi nhận';
+                    
+                    resultBox.innerHTML = `
+                        <div class="glass-card rounded-2xl p-6 sm:p-8 shadow-2xl border-red-500/60 bg-red-950/20 text-center space-y-4">
+                            <div class="w-16 h-16 rounded-2xl bg-red-500/20 text-red-400 flex items-center justify-center text-3xl mx-auto shadow-lg border border-red-500/30">
+                                <i class="fas fa-shield-halved text-red-500"></i>
+                            </div>
+                            <div>
+                                <span class="px-3.5 py-1.5 rounded-full text-xs font-black bg-red-500/20 text-red-300 border border-red-500/50 uppercase tracking-wider inline-flex items-center gap-1.5">
+                                    <i class="fas fa-ban"></i> THIẾT BỊ BÁN GIÁ SỈ KHÔNG BẢO HÀNH
+                                </span>
+                                <h3 class="text-xl font-black text-white mt-3">${w.product_name || 'Thiết Bị Năng Lượng Mặt Trời'}</h3>
+                                <p class="text-xs text-slate-400 font-mono mt-1">Mã Serial: <span class="text-amber-400 font-bold">${w.serial_number || serial}</span> | SKU: ${w.sku || 'N/A'}</p>
+                            </div>
+
+                            <!-- Bảng thông tin chứng thực nguồn gốc đơn hàng -->
+                            <div class="bg-slate-900/90 rounded-xl p-4 border border-red-500/30 text-left max-w-xl mx-auto space-y-2 text-xs">
+                                <div class="flex justify-between items-center text-slate-300 pb-2 border-b border-slate-800">
+                                    <span><i class="fas fa-file-invoice text-slate-400 mr-1.5"></i> Đơn hàng xuất kho:</span>
+                                    <span class="font-mono font-bold text-white">${w.order_code || 'Hợp đồng sỉ đại lý'}</span>
+                                </div>
+                                <div class="flex justify-between items-center text-slate-300 pb-2 border-b border-slate-800">
+                                    <span><i class="fas fa-calendar-day text-slate-400 mr-1.5"></i> Ngày xuất bán:</span>
+                                    <span class="font-bold text-white">${orderDateStr}</span>
+                                </div>
+                                <div class="flex justify-between items-center text-slate-300 pb-2 border-b border-slate-800">
+                                    <span><i class="fas fa-handshake text-slate-400 mr-1.5"></i> Đại lý / Khách sỉ:</span>
+                                    <span class="font-bold text-amber-300">${w.customer_name || 'Đại lý phân phối'}</span>
+                                </div>
+                                <div class="flex justify-between items-center text-slate-300">
+                                    <span><i class="fas fa-shield-xmark text-red-400 mr-1.5"></i> Trách nhiệm bảo hành SUNGO:</span>
+                                    <span class="font-black text-red-400 bg-red-500/10 px-2 py-0.5 rounded border border-red-500/30">TỪ CHỐI BẢO HÀNH MIỄN PHÍ</span>
+                                </div>
+                            </div>
+
+                            <!-- Hộp cảnh báo cam kết pháp lý -->
+                            <div class="p-4 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-200 text-xs text-left max-w-xl mx-auto leading-relaxed">
+                                <i class="fas fa-triangle-exclamation text-amber-400 mr-1 font-bold"></i> 
+                                <strong>Chính sách quy định:</strong> Thiết bị này được cung cấp theo thỏa thuận giá sỉ ưu đãi không bao gồm gói bảo hành chính hãng từ SUNGO. Đơn vị đại lý mua hàng đã cam kết tự chịu toàn bộ trách nhiệm kỹ thuật và bảo hành đối với khách hàng sử dụng cuối. SUNGO đã lưu vết số Serial này vào hệ thống và <strong>không tiếp nhận bảo hành miễn phí</strong>.
+                            </div>
+
+                            <!-- Gợi ý dịch vụ sửa chữa có tính phí -->
+                            <div class="p-4 rounded-xl bg-slate-900/60 border border-slate-800 text-slate-300 text-xs text-left max-w-xl mx-auto leading-relaxed">
+                                <i class="fas fa-wrench text-cyan-400 mr-1"></i>
+                                <strong>Hỗ trợ kỹ thuật:</strong> Quý khách hàng hoặc Đại lý có nhu cầu kiểm tra, sửa chữa hoặc mua linh kiện thay thế chính hãng có thể sử dụng <strong>Dịch Vụ Kỹ Thuật Có Tính Phí</strong> của SUNGO.
+                            </div>
+
+                            <div class="flex flex-wrap justify-center gap-3 pt-2">
+                                <a href="tel:0855959656" class="py-2.5 px-6 rounded-xl bg-gradient-to-r from-red-600 to-rose-600 hover:from-red-500 hover:to-rose-500 text-white font-bold text-xs transition uppercase shadow-lg shadow-red-500/20 flex items-center gap-2">
+                                    <i class="fas fa-headset"></i> Hotline Kỹ Thuật (Sửa Chữa Tính Phí): 0855.959.656
+                                </a>
+                            </div>
+                        </div>
+                    `;
+                    return;
+                }
+
                 // 2.1 TRƯỜNG HỢP: ĐÃ KÍCH HOẠT BẢO HÀNH THÀNH CÔNG
                 if (data.found && data.is_activated) {
                     const w = data.data;

@@ -821,6 +821,32 @@
             
             resDiv.classList.remove('hidden');
 
+            if (data.success && data.found && data.is_no_warranty) {
+                const w = data.data || data.product || {};
+                const orderDateStr = w.order_date ? new Date(w.order_date).toLocaleDateString('vi-VN') : 'Đã ghi nhận';
+                formDiv.classList.remove('hidden');
+                resDiv.innerHTML = `
+                    <div class="p-4 border-2 border-red-500 rounded-xl bg-red-50 text-red-950 space-y-2">
+                        <div class="flex flex-wrap items-center gap-2">
+                            <span class="px-2.5 py-1 rounded bg-red-600 text-white font-black text-xs uppercase tracking-wider flex items-center gap-1.5">
+                                <i class="fas fa-ban"></i> SẢN PHẨM BÁN GIÁ SỈ KHÔNG BẢO HÀNH (ĐẠI LÝ TỰ BẢO HÀNH)
+                            </span>
+                            <span class="text-xs font-bold text-red-700 bg-red-100 border border-red-300 px-2 py-0.5 rounded">TỪ CHỐI BẢO HÀNH MIỄN PHÍ</span>
+                        </div>
+                        <p class="font-medium text-xs text-red-800">
+                            Thiết bị này được bán theo thỏa thuận giá sỉ cho đại lý tự chịu trách nhiệm kỹ thuật và bảo hành với khách lẻ. SUNGO <strong>chỉ tiếp nhận dịch vụ kỹ thuật sửa chữa hoặc cung cấp linh kiện có tính phí</strong>.
+                        </p>
+                        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2 text-xs border-t border-red-200">
+                            <div><b>Thiết bị:</b> ${w.product_name} (${w.sku || 'N/A'})</div>
+                            <div><b>Đại lý mua sỉ:</b> <span class="font-bold text-red-800">${w.customer_name || 'Khách Sỉ'}</span></div>
+                            <div><b>Đơn hàng xuất:</b> <span class="font-mono font-bold text-slate-900">${w.order_code || '---'}</span></div>
+                            <div><b>Ngày xuất bán:</b> ${orderDateStr}</div>
+                        </div>
+                    </div>
+                `;
+                return;
+            }
+
             if (data.success && data.found && data.is_activated) {
                 const w = data.data;
                 const actDate = new Date(w.activated_at).toLocaleDateString('vi-VN');

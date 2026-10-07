@@ -573,7 +573,9 @@ window.modPos = {
                     price: parseFloat(i.price) || 0,
                     quantity: parseFloat(i.quantity) || 1,
                     image_url: i.image_url || p.image_url,
-                    serial_number: i.serial_number || ''
+                    serial_number: i.serial_number || '',
+                    warranty_type: i.warranty_type || 'STANDARD',
+                    warranty_months: i.warranty_months !== undefined ? i.warranty_months : 24
                 };
             });
             window.modPos.renderCart();
@@ -1210,10 +1212,22 @@ window.modPos = {
                 product_name: p.product_name,
                 price: price,
                 quantity: 1,
-                image_url: p.image_url
+                image_url: p.image_url,
+                warranty_type: 'STANDARD',
+                warranty_months: 24
             });
         }
         window.modPos.renderCart();
+    },
+
+    // Chuyển đổi chính sách bảo hành (BH Hãng vs Giá sỉ đại lý tự BH)
+    toggleCartWarranty: (productId) => {
+        const item = window.modPos.cart.find(x => x.product_id === productId);
+        if (item) {
+            item.warranty_type = (item.warranty_type === 'NO_WARRANTY') ? 'STANDARD' : 'NO_WARRANTY';
+            item.warranty_months = (item.warranty_type === 'NO_WARRANTY') ? 0 : 24;
+            window.modPos.renderCart();
+        }
     },
 
     // Tăng giảm số lượng sản phẩm
@@ -1336,6 +1350,12 @@ window.modPos = {
                                     <i class="fas fa-trash-alt text-[9px]"></i>
                                 </button>
                             </div>
+                            <div class="flex items-center gap-1.5 mt-0.5">
+                                <button type="button" onclick="window.modPos.toggleCartWarranty(${item.product_id})" class="text-[9px] font-bold py-0.5 px-1.5 rounded border transition flex items-center gap-1 cursor-pointer ${item.warranty_type === 'NO_WARRANTY' ? 'bg-red-50 text-red-700 border-red-300 font-black' : 'bg-slate-100 text-slate-600 border-slate-200 hover:bg-slate-200'}">
+                                    <i class="fas ${item.warranty_type === 'NO_WARRANTY' ? 'fa-ban text-red-600' : 'fa-shield-halved text-emerald-600'}"></i>
+                                    <span>${item.warranty_type === 'NO_WARRANTY' ? 'Giá sỉ (Đại lý tự BH)' : 'BH Hãng'}</span>
+                                </button>
+                            </div>
                         </div>
                     </div>
                     
@@ -1433,7 +1453,9 @@ window.modPos = {
                     product_id: i.product_id,
                     quantity: i.quantity,
                     price: i.price,
-                    serial_number: i.serial_number || ''
+                    serial_number: i.serial_number || '',
+                    warranty_type: i.warranty_type || 'STANDARD',
+                    warranty_months: (i.warranty_type === 'NO_WARRANTY') ? 0 : (i.warranty_months || 24)
                 }))
             };
 
@@ -1486,7 +1508,10 @@ window.modPos = {
             items: window.modPos.cart.map(i => ({
                 product_id: i.product_id,
                 quantity: i.quantity,
-                price: i.price
+                price: i.price,
+                serial_number: i.serial_number || '',
+                warranty_type: i.warranty_type || 'STANDARD',
+                warranty_months: (i.warranty_type === 'NO_WARRANTY') ? 0 : (i.warranty_months || 24)
             }))
         };
 

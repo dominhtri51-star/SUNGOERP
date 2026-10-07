@@ -2706,12 +2706,24 @@ window.modOrders = {
                 accounting_code: p.accounting_code || '',
                 accounting_name: p.accounting_name || '',
                 serial_number: '',
-                note: ''
+                note: '',
+                warranty_type: 'STANDARD',
+                warranty_months: 24
             });
         }
 
         window.modOrders.clearProductSearch();
         window.modOrders.renderCurrentItems();
+    },
+
+    // Thay đổi chính sách bảo hành của thiết bị (Tiêu chuẩn chính hãng vs Bán sỉ đại lý tự bảo hành)
+    setWarrantyType: (itemId, warType) => {
+        const item = (window.modOrders.currentItems || []).find(x => String(x.id) === String(itemId));
+        if (item) {
+            item.warranty_type = warType;
+            item.warranty_months = (warType === 'NO_WARRANTY') ? 0 : 24;
+            window.modOrders.renderCurrentItems();
+        }
     },
 
     // Xóa thiết bị khỏi đơn hàng
@@ -2744,12 +2756,18 @@ window.modOrders = {
                 const qtyNum = parseFloat(i.quantity) || 1;
                 const itemTot = qtyNum * priceNum;
                 const safeNote = (i.note || '').replace(/"/g, '&quot;');
+                const isNoWar = (i.warranty_type === 'NO_WARRANTY');
                 return `
                 <tr class="border-b border-slate-100 hover:bg-slate-50/60 transition" id="row-item-${i.id}">
                     <td class="p-2.5 font-bold text-slate-800 leading-tight">
                         <div class="text-xs text-slate-900">${i.product_name || 'Sản phẩm #' + (i.product_id || '')}</div>
-                        <div class="flex items-center gap-2 mt-0.5">
+                        <div class="flex items-center flex-wrap gap-1.5 mt-0.5">
                             <span class="text-[9px] text-slate-400 font-mono">SKU: ${i.sku || 'N/A'}</span>
+                            <select onchange="window.modOrders.setWarrantyType('${i.id}', this.value)" class="text-[10px] font-bold py-0.5 px-1.5 rounded border ${isNoWar ? 'bg-red-50 text-red-700 border-red-300 font-black' : 'bg-emerald-50 text-emerald-700 border-emerald-300'} outline-none cursor-pointer">
+                                <option value="STANDARD" ${!isNoWar ? 'selected' : ''}>🛡️ BH Hãng (Tiêu chuẩn)</option>
+                                <option value="NO_WARRANTY" ${isNoWar ? 'selected' : ''}>🚫 Giá sỉ (Đại lý tự BH)</option>
+                            </select>
+                            ${isNoWar ? '<span class="px-1.5 py-0.2 rounded text-[9px] font-black bg-red-600 text-white uppercase tracking-wider">Không Bảo Hành</span>' : ''}
                         </div>
                         <div class="mt-1.5 flex items-center gap-1.5">
                             <span class="text-amber-500 text-[10px] shrink-0" title="Thêm ghi chú cho sản phẩm này">
@@ -2796,7 +2814,13 @@ window.modOrders = {
                     <div class="flex justify-between items-start gap-1">
                         <div class="min-w-0 pr-6">
                             <p class="font-bold text-slate-900 text-xs leading-snug">${i.product_name || 'Sản phẩm'}</p>
-                            <p class="text-[9px] text-slate-400 font-mono">SKU: ${i.sku || 'N/A'}</p>
+                            <div class="flex items-center gap-1.5 mt-0.5">
+                                <span class="text-[9px] text-slate-400 font-mono">SKU: ${i.sku || 'N/A'}</span>
+                                <select onchange="window.modOrders.setWarrantyType('${i.id}', this.value)" class="text-[9px] font-bold py-0.5 px-1 rounded border ${i.warranty_type === 'NO_WARRANTY' ? 'bg-red-50 text-red-700 border-red-300 font-black' : 'bg-emerald-50 text-emerald-700 border-emerald-300'} outline-none">
+                                    <option value="STANDARD" ${i.warranty_type !== 'NO_WARRANTY' ? 'selected' : ''}>🛡️ BH Hãng</option>
+                                    <option value="NO_WARRANTY" ${i.warranty_type === 'NO_WARRANTY' ? 'selected' : ''}>🚫 Không BH</option>
+                                </select>
+                            </div>
                         </div>
                         <button type="button" onclick="window.modOrders.removeItemFromOrder('${i.id}')" class="w-6 h-6 rounded-md bg-rose-50 text-rose-500 hover:bg-rose-500 hover:text-white transition flex items-center justify-center shrink-0 cursor-pointer" title="Xóa">
                             <i class="fas fa-times text-xs"></i>
@@ -2862,7 +2886,9 @@ window.modOrders = {
                 quantity: qEl ? (parseFloat(qEl.value) || 0) : i.quantity,
                 price: pEl ? parseMoney(pEl.value) : i.price,
                 serial_number: sEl ? sEl.value : (i.serial_number || ''),
-                note: nEl ? nEl.value.trim() : (i.note || '')
+                note: nEl ? nEl.value.trim() : (i.note || ''),
+                warranty_type: i.warranty_type || 'STANDARD',
+                warranty_months: (i.warranty_type === 'NO_WARRANTY') ? 0 : (i.warranty_months || 24)
             };
         });
 
@@ -3135,7 +3161,9 @@ window.modOrders = {
                 quantity: qEl ? (parseFloat(qEl.value) || 0) : i.quantity,
                 price: pEl ? parseMoney(pEl.value) : i.price,
                 serial_number: sEl ? sEl.value.trim() : (i.serial_number || ''),
-                note: nEl ? nEl.value.trim() : (i.note || '')
+                note: nEl ? nEl.value.trim() : (i.note || ''),
+                warranty_type: i.warranty_type || 'STANDARD',
+                warranty_months: (i.warranty_type === 'NO_WARRANTY') ? 0 : (i.warranty_months || 24)
             };
         });
 
@@ -3767,6 +3795,8 @@ window.modOrders = {
             
             totalGross += lineGross;
 
+            const isNoWar = (i.warranty_type === 'NO_WARRANTY');
+            const warBadge = isNoWar ? '<span style="display:inline-block; background:#fee2e2; color:#b91c1c; border:1px solid #f87171; border-radius:3px; padding:0 4px; font-size:10px; font-weight:800; margin-left:4px; vertical-align:middle;">[GIÁ SỈ KHÔNG BẢO HÀNH]</span>' : '';
             const unitStr = getCleanUnit(i.unit, i.product_name);
             const serialText = (i.serial_number && i.serial_number.trim()) ? `<br><small style="color:#64748b; font-family:monospace; font-size:11px;">Mã Serial: ${i.serial_number.trim()}</small>` : '';
             const nEl = document.getElementById('note-input-' + i.id) || document.getElementById('m-note-input-' + i.id);
@@ -3775,7 +3805,7 @@ window.modOrders = {
 
             return `<tr>
                 <td style="text-align:center; padding:6px 6px;">${idx+1}</td>
-                <td style="padding:6px 8px;"><strong>${i.product_name || 'Sản phẩm'}</strong><br><small style="color:#64748b;">SKU: ${i.sku || 'N/A'}</small>${serialText}${noteText}</td>
+                <td style="padding:6px 8px;"><strong>${i.product_name || 'Sản phẩm'}</strong>${warBadge}<br><small style="color:#64748b;">SKU: ${i.sku || 'N/A'}</small>${serialText}${noteText}</td>
                 <td style="text-align:center; padding:6px 6px;">${unitStr}</td>
                 <td style="text-align:center; font-weight:bold; font-size:13px; padding:6px 6px;">${q}</td>
                 <td style="text-align:right; font-weight:600; padding:6px 8px;">${fmt(pGross)} đ</td>
@@ -3903,8 +3933,15 @@ window.modOrders = {
                         <tr><td class="grand-total">CÒN PHẢI THU:</td><td class="grand-total">${fmt(currentDebt)} đ</td></tr>
                     </table>
                 </div>
-
-                ${quoteNotes ? `<div class="notes-block"><strong>Điều khoản & Ghi chú:</strong><br>${quoteNotes.replace(/\n/g, '<br>')}</div>` : ''}
+ 
+                ${(() => {
+                    const hasNoWar = window.modOrders.currentItems.some(i => i.warranty_type === 'NO_WARRANTY');
+                    const noWarClause = hasNoWar 
+                        ? `<div style="margin-top:6px; padding:5px 8px; background:#fff7ed; border-left:3.5px solid #ea580c; color:#9a3412; font-size:10.5px; line-height:1.4; text-align:left;"><strong>⚠️ Cam kết đơn hàng Giá Sỉ Không Bảo Hành:</strong> Các thiết bị có ký hiệu <strong>[GIÁ SỈ KHÔNG BẢO HÀNH]</strong> được áp dụng mức giá chiết khấu đặc biệt để Quý Đại lý / Khách hàng tự chịu toàn bộ trách nhiệm kỹ thuật và bảo hành với người sử dụng cuối. Hệ thống SUNGO đã lưu vết số Serial vào cơ sở dữ liệu và <strong>TỪ CHỐI BẢO HÀNH MIỄN PHÍ</strong>. SUNGO chỉ cung cấp linh kiện hoặc dịch vụ sửa chữa có tính phí nếu Quý khách có yêu cầu.</div>`
+                        : '';
+                    if (!quoteNotes && !noWarClause) return '';
+                    return `<div class="notes-block"><strong>Điều khoản & Ghi chú:</strong><br>${quoteNotes ? quoteNotes.replace(/\n/g, '<br>') : ''}${noWarClause}</div>`;
+                })()}
 
                 <div class="signatures">
                     <div>

@@ -45,8 +45,12 @@ const { buildSqlUnaccentSearch } = require('../services/smartSearch.service');
                 ALTER TABLE order_items ADD COLUMN IF NOT EXISTS product_name TEXT;
                 ALTER TABLE order_items ADD COLUMN IF NOT EXISTS warehouse_id VARCHAR(50);
                 ALTER TABLE order_items ADD COLUMN IF NOT EXISTS warehouse_name VARCHAR(100);
+                ALTER TABLE order_items ADD COLUMN IF NOT EXISTS warranty_type VARCHAR(20) DEFAULT 'STANDARD';
+                ALTER TABLE order_items ADD COLUMN IF NOT EXISTS warranty_months INT DEFAULT 24;
                 ALTER TABLE orders ADD COLUMN IF NOT EXISTS warehouse_id VARCHAR(50);
                 ALTER TABLE orders ADD COLUMN IF NOT EXISTS warehouse_name VARCHAR(100);
+                ALTER TABLE warranties ADD COLUMN IF NOT EXISTS order_id INT;
+                ALTER TABLE warranties ADD COLUMN IF NOT EXISTS order_code VARCHAR(100);
             `);
         }
     } catch (e) {
@@ -199,7 +203,9 @@ router.get('/', async (req, res) => {
                        oi.serial_number,
                        oi.note,
                        oi.warehouse_id,
-                       oi.warehouse_name
+                       oi.warehouse_name,
+                       COALESCE(oi.warranty_type, 'STANDARD') as warranty_type,
+                       COALESCE(oi.warranty_months, 24) as warranty_months
                 FROM order_items oi 
                 LEFT JOIN products p ON oi.product_id = p.id 
                 WHERE oi.order_id = ANY($1)
@@ -271,6 +277,8 @@ router.get('/:id', async (req, res) => {
                    oi.note,
                    oi.warehouse_id,
                    oi.warehouse_name,
+                   COALESCE(oi.warranty_type, 'STANDARD') as warranty_type,
+                   COALESCE(oi.warranty_months, 24) as warranty_months,
                    COALESCE(oi.product_name, p.product_name, 'Thiết bị') as product_name, 
                    COALESCE(oi.sku, p.sku, 'N/A') as sku,
                    COALESCE(p.unit, 'Bộ') as unit,
@@ -555,14 +563,51 @@ router.post('/', async (req, res) => {
                 const prodName = item.product_name || null;
                 const whId = item.warehouse_id || 'W_1787251248452';
                 const whName = item.warehouse_name || (whId === 'W_1787251173853' ? 'Kho Biên Hoà' : (whId === 'W_1787299591212' ? 'Kho Bình Dương' : 'Kho Thủ Đức'));
-                itemValues.push(`($${pIdx}, $${pIdx+1}, $${pIdx+2}, $${pIdx+3}, $${pIdx+4}, $${pIdx+5}, $${pIdx+6}, $${pIdx+7}, $${pIdx+8}, $${pIdx+9}, $${pIdx+10})`);
-                itemParams.push(orderId, item.product_id, qty, price, itemTotal, serial, note, sku, prodName, whId, whName);
-                pIdx += 11;
+                const warType = (item.warranty_type === 'NO_WARRANTY') ? 'NO_WARRANTY' : 'STANDARD';
+                const warMonths = (warType === 'NO_WARRANTY') ? 0 : (parseInt(item.warranty_months, 10) || 24);
+                itemValues.push(`($${pIdx}, $${pIdx+1}, $${pIdx+2}, $${pIdx+3}, $${pIdx+4}, $${pIdx+5}, $${pIdx+6}, $${pIdx+7}, $${pIdx+8}, $${pIdx+9}, $${pIdx+10}, $${pIdx+11}, $${pIdx+12})`);
+                itemParams.push(orderId, item.product_id, qty, price, itemTotal, serial, note, sku, prodName, whId, whName, warType, warMonths);
+                pIdx += 13;
             }
             await client.query(
-                `INSERT INTO order_items (order_id, product_id, quantity, price, total, serial_number, note, sku, product_name, warehouse_id, warehouse_name) VALUES ${itemValues.join(', ')}`,
+                `INSERT INTO order_items (order_id, product_id, quantity, price, total, serial_number, note, sku, product_name, warehouse_id, warehouse_name, warranty_type, warranty_months) VALUES ${itemValues.join(', ')}`,
                 itemParams
             );
+
+            // Ghi nhận Serial vào hệ thống bảo hành (Chốt chặn ngay cả với bán sỉ không bảo hành)
+            for (let item of items) {
+                const serialStr = (item.serial_number || '').trim();
+                const warType = (item.warranty_type === 'NO_WARRANTY') ? 'NO_WARRANTY' : 'STANDARD';
+                if (serialStr) {
+                    const rawSerials = serialStr.split(/[\n,;]+/).map(s => s.trim()).filter(Boolean);
+                    for (const sn of rawSerials) {
+                        try {
+                            if (warType === 'NO_WARRANTY') {
+                                await client.query(`
+                                    INSERT INTO warranties (serial_number, sku, customer_name, warranty_months, activated_at, product_id, status, notes, order_id, order_code)
+                                    VALUES ($1, (SELECT sku FROM products WHERE id = $2), $3, 0, NOW(), $2, 'NO_WARRANTY', 'Bán giá sỉ không bảo hành - Đại lý tự chịu trách nhiệm kỹ thuật và bảo hành với khách lẻ', $4, $5)
+                                    ON CONFLICT (serial_number) DO UPDATE
+                                    SET status = 'NO_WARRANTY', warranty_months = 0, notes = 'Bán giá sỉ không bảo hành - Đại lý tự chịu trách nhiệm kỹ thuật và bảo hành với khách lẻ', order_id = EXCLUDED.order_id, order_code = EXCLUDED.order_code, customer_name = COALESCE(EXCLUDED.customer_name, warranties.customer_name)
+                                `, [sn, item.product_id, customer_name || 'Khách Lẻ', orderId, order_code]);
+                            } else {
+                                await client.query(`
+                                    INSERT INTO warranties (serial_number, sku, customer_name, warranty_months, activated_at, product_id, status, order_id, order_code)
+                                    VALUES ($1, (SELECT sku FROM products WHERE id = $2), $3, '120', NOW(), $2, 'ACTIVE', $4, $5)
+                                    ON CONFLICT (serial_number) DO UPDATE
+                                    SET customer_name = COALESCE(EXCLUDED.customer_name, warranties.customer_name),
+                                        sku = COALESCE(EXCLUDED.sku, warranties.sku),
+                                        product_id = COALESCE(EXCLUDED.product_id, warranties.product_id),
+                                        status = COALESCE(warranties.status, 'ACTIVE'),
+                                        order_id = COALESCE(EXCLUDED.order_id, warranties.order_id),
+                                        order_code = COALESCE(EXCLUDED.order_code, warranties.order_code)
+                                `, [sn, item.product_id, customer_name || 'Khách Lẻ', orderId, order_code]);
+                            }
+                        } catch(wErr) {
+                            console.warn(`[Warranties] Lỗi ghi nhận serial ${sn}:`, wErr.message);
+                        }
+                    }
+                }
+            }
 
             // Trừ kho song song (Đồng bộ stocks JSONB + stock_qty) & Khấu trừ lô hàng FIFO
             for (let item of items.filter(i => i.product_id)) {
@@ -778,9 +823,12 @@ router.put('/:id', async (req, res) => {
                 }
                 newCogs += qty * impPrice;
 
+                const warType = (i.warranty_type === 'NO_WARRANTY') ? 'NO_WARRANTY' : 'STANDARD';
+                const warMonths = (warType === 'NO_WARRANTY') ? 0 : (parseInt(i.warranty_months, 10) || 24);
+
                 await client.query(
-                    "INSERT INTO order_items (order_id, product_id, quantity, price, total, serial_number, note, sku, product_name) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)", 
-                    [orderIdInt, i.product_id, qty, price, itemTotal, i.serial_number || '', (i.note || '').trim(), i.sku || null, i.product_name || null]
+                    "INSERT INTO order_items (order_id, product_id, quantity, price, total, serial_number, note, sku, product_name, warranty_type, warranty_months) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)", 
+                    [orderIdInt, i.product_id, qty, price, itemTotal, i.serial_number || '', (i.note || '').trim(), i.sku || null, i.product_name || null, warType, warMonths]
                 );
 
                 // Trừ kho thực tế nếu trạng thái đơn không phải CANCELLED hoặc RETURNED
@@ -788,27 +836,58 @@ router.put('/:id', async (req, res) => {
                     await fifoInventory.adjustProductStock(client, i.product_id, -qty);
                 }
 
-                // Tự động kích hoạt bảo hành
+                // Tự động đồng bộ bảo hành theo gói (Chính hãng hoặc Bán sỉ không bảo hành)
                 if (i.serial_number && String(i.serial_number).trim() !== '') {
                     const rawSerials = String(i.serial_number).split(/[\n,;]+/).map(s => s.trim()).filter(Boolean);
                     for (const sn of rawSerials) {
-                        await client.query(`
-                            INSERT INTO warranties (serial_number, sku, customer_name, warranty_months, activated_at, product_id, status) 
-                            VALUES (
-                                $1, 
-                                (SELECT sku FROM products WHERE id = $2), 
-                                $3, 
-                                '120', 
-                                CURRENT_TIMESTAMP,
-                                $2,
-                                'ACTIVE'
-                            )
-                            ON CONFLICT (serial_number) DO UPDATE
-                            SET customer_name = COALESCE(EXCLUDED.customer_name, warranties.customer_name),
-                                sku = COALESCE(EXCLUDED.sku, warranties.sku),
-                                product_id = COALESCE(EXCLUDED.product_id, warranties.product_id),
-                                status = COALESCE(warranties.status, 'ACTIVE')
-                        `, [sn, i.product_id, finalCustomerName]);
+                        if (warType === 'NO_WARRANTY') {
+                            await client.query(`
+                                INSERT INTO warranties (serial_number, sku, customer_name, warranty_months, activated_at, product_id, status, notes, order_id, order_code) 
+                                VALUES (
+                                    $1, 
+                                    (SELECT sku FROM products WHERE id = $2), 
+                                    $3, 
+                                    '0', 
+                                    CURRENT_TIMESTAMP, 
+                                    $2, 
+                                    'NO_WARRANTY',
+                                    'Bán giá sỉ không bảo hành - Đại lý tự chịu trách nhiệm kỹ thuật và bảo hành với khách lẻ',
+                                    $4,
+                                    $5
+                                )
+                                ON CONFLICT (serial_number) DO UPDATE
+                                SET customer_name = COALESCE(EXCLUDED.customer_name, warranties.customer_name),
+                                    sku = COALESCE(EXCLUDED.sku, warranties.sku),
+                                    product_id = COALESCE(EXCLUDED.product_id, warranties.product_id),
+                                    status = 'NO_WARRANTY',
+                                    warranty_months = 0,
+                                    notes = 'Bán giá sỉ không bảo hành - Đại lý tự chịu trách nhiệm kỹ thuật và bảo hành với khách lẻ',
+                                    order_id = EXCLUDED.order_id,
+                                    order_code = EXCLUDED.order_code
+                            `, [sn, i.product_id, finalCustomerName, orderIdInt, oldOrder.order_code]);
+                        } else {
+                            await client.query(`
+                                INSERT INTO warranties (serial_number, sku, customer_name, warranty_months, activated_at, product_id, status, order_id, order_code) 
+                                VALUES (
+                                    $1, 
+                                    (SELECT sku FROM products WHERE id = $2), 
+                                    $3, 
+                                    '120', 
+                                    CURRENT_TIMESTAMP, 
+                                    $2, 
+                                    'ACTIVE',
+                                    $4,
+                                    $5
+                                )
+                                ON CONFLICT (serial_number) DO UPDATE
+                                SET customer_name = COALESCE(EXCLUDED.customer_name, warranties.customer_name),
+                                    sku = COALESCE(EXCLUDED.sku, warranties.sku),
+                                    product_id = COALESCE(EXCLUDED.product_id, warranties.product_id),
+                                    status = COALESCE(warranties.status, 'ACTIVE'),
+                                    order_id = COALESCE(EXCLUDED.order_id, warranties.order_id),
+                                    order_code = COALESCE(EXCLUDED.order_code, warranties.order_code)
+                            `, [sn, i.product_id, finalCustomerName, orderIdInt, oldOrder.order_code]);
+                        }
                     }
                 }
             }
@@ -1754,9 +1833,9 @@ router.put('/:id/wms-out', async (req, res) => {
         // Update Serial & Warehouse Xuất Hàng
         if (items && items.length > 0) {
             for (let i of items) {
-                // Lấy thông tin order_item hiện tại để kiểm tra kho xuất cũ vs kho mới
+                // Lấy thông tin order_item hiện tại để kiểm tra kho xuất cũ vs kho mới và chính sách bảo hành
                 const curOiRes = await client.query(
-                    "SELECT id, warehouse_id, quantity FROM order_items WHERE product_id = $1 AND order_id = $2 LIMIT 1",
+                    "SELECT id, warehouse_id, quantity, warranty_type FROM order_items WHERE product_id = $1 AND order_id = $2 LIMIT 1",
                     [i.product_id, id]
                 );
                 const curOi = curOiRes.rows[0];
@@ -1764,6 +1843,7 @@ router.put('/:id/wms-out', async (req, res) => {
                 const newWhId = i.warehouse_id || oldWhId;
                 const newWhName = i.warehouse_name || (newWhId === 'W_1787251173853' ? 'Kho Biên Hoà' : (newWhId === 'W_1787299591212' ? 'Kho Bình Dương' : 'Kho Thủ Đức'));
                 const itemQty = parseFloat(curOi?.quantity) || 1;
+                const warType = curOi?.warranty_type || 'STANDARD';
 
                 await client.query(`
                     UPDATE order_items 
@@ -1782,28 +1862,60 @@ router.put('/:id/wms-out', async (req, res) => {
                     }
                 }
 
-                // [THÊM MỚI] Tự động kích hoạt bảo hành
+                // Tự động kích hoạt/đồng bộ bảo hành theo gói bán hàng
                 if (i.serial_number && String(i.serial_number).trim() !== '') {
                     const rawSerials = String(i.serial_number).split(/[\n,;]+/).map(s => s.trim()).filter(Boolean);
                     for (const sn of rawSerials) {
-                        await client.query(`
-                            INSERT INTO warranties (serial_number, sku, customer_name, warranty_months, activated_at, product_id, status) 
-                            VALUES (
-                                $1, 
-                                (SELECT sku FROM products WHERE id = $2), 
-                                $3, 
-                                '120', 
-                                NOW(),
-                                $2,
-                                'ACTIVE'
-                            )
-                            ON CONFLICT (serial_number) DO UPDATE 
-                            SET activated_at = COALESCE(warranties.activated_at, NOW()), 
-                                customer_name = COALESCE(EXCLUDED.customer_name, warranties.customer_name),
-                                sku = COALESCE(EXCLUDED.sku, warranties.sku),
-                                product_id = COALESCE(EXCLUDED.product_id, warranties.product_id),
-                                status = COALESCE(warranties.status, 'ACTIVE')
-                        `, [sn, i.product_id, warrantyCustomer]);
+                        if (warType === 'NO_WARRANTY') {
+                            await client.query(`
+                                INSERT INTO warranties (serial_number, sku, customer_name, warranty_months, activated_at, product_id, status, notes, order_id, order_code) 
+                                VALUES (
+                                    $1, 
+                                    (SELECT sku FROM products WHERE id = $2), 
+                                    $3, 
+                                    '0', 
+                                    NOW(),
+                                    $2,
+                                    'NO_WARRANTY',
+                                    'Bán giá sỉ không bảo hành - Đại lý tự chịu trách nhiệm kỹ thuật và bảo hành với khách lẻ',
+                                    $4,
+                                    $5
+                                )
+                                ON CONFLICT (serial_number) DO UPDATE 
+                                SET activated_at = COALESCE(warranties.activated_at, NOW()), 
+                                    customer_name = COALESCE(EXCLUDED.customer_name, warranties.customer_name),
+                                    sku = COALESCE(EXCLUDED.sku, warranties.sku),
+                                    product_id = COALESCE(EXCLUDED.product_id, warranties.product_id),
+                                    status = 'NO_WARRANTY',
+                                    warranty_months = 0,
+                                    notes = 'Bán giá sỉ không bảo hành - Đại lý tự chịu trách nhiệm kỹ thuật và bảo hành với khách lẻ',
+                                    order_id = EXCLUDED.order_id,
+                                    order_code = EXCLUDED.order_code
+                            `, [sn, i.product_id, warrantyCustomer, id, orderCode]);
+                        } else {
+                            await client.query(`
+                                INSERT INTO warranties (serial_number, sku, customer_name, warranty_months, activated_at, product_id, status, order_id, order_code) 
+                                VALUES (
+                                    $1, 
+                                    (SELECT sku FROM products WHERE id = $2), 
+                                    $3, 
+                                    '120', 
+                                    NOW(),
+                                    $2,
+                                    'ACTIVE',
+                                    $4,
+                                    $5
+                                )
+                                ON CONFLICT (serial_number) DO UPDATE 
+                                SET activated_at = COALESCE(warranties.activated_at, NOW()), 
+                                    customer_name = COALESCE(EXCLUDED.customer_name, warranties.customer_name),
+                                    sku = COALESCE(EXCLUDED.sku, warranties.sku),
+                                    product_id = COALESCE(EXCLUDED.product_id, warranties.product_id),
+                                    status = COALESCE(warranties.status, 'ACTIVE'),
+                                    order_id = COALESCE(EXCLUDED.order_id, warranties.order_id),
+                                    order_code = COALESCE(EXCLUDED.order_code, warranties.order_code)
+                            `, [sn, i.product_id, warrantyCustomer, id, orderCode]);
+                        }
                     }
                 }
             }
@@ -2376,7 +2488,9 @@ router.get('/public-quote/:idOrToken', async (req, res) => {
                    COALESCE(oi.quantity, 1) as quantity, 
                    oi.product_id, 
                    oi.serial_number,
-                   oi.note 
+                   oi.note,
+                   COALESCE(oi.warranty_type, 'STANDARD') as warranty_type,
+                   COALESCE(oi.warranty_months, 24) as warranty_months
             FROM order_items oi 
             LEFT JOIN products p ON oi.product_id = p.id 
             WHERE oi.order_id = $1

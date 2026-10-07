@@ -341,6 +341,8 @@
                 const lineGross = q * pGross;
                 totalGross += lineGross;
 
+                const isNoWar = (i.warranty_type === 'NO_WARRANTY');
+                const warBadge = isNoWar ? '<span class="inline-block px-1.5 py-0.5 rounded text-[9px] font-black bg-rose-100 text-rose-700 border border-rose-300 ml-1.5 uppercase">[Giá sỉ không bảo hành]</span>' : '';
                 const unitStr = getCleanUnit(i.unit, i.product_name);
                 const serialText = (i.serial_number && i.serial_number.trim()) ? `<div class="text-[10px] text-slate-400 font-mono mt-0.5">Serial: ${i.serial_number.trim()}</div>` : '';
                 const noteText = (i.note && i.note.trim()) ? `<div class="text-[11px] text-amber-600 font-medium italic mt-0.5"><i class="fas fa-info-circle text-[9px] mr-1"></i>Ghi chú: ${i.note.trim()}</div>` : '';
@@ -349,7 +351,7 @@
                 <tr class="border-b border-slate-100 hover:bg-slate-50/50">
                     <td class="text-center py-2 px-2 font-bold text-slate-400">${idx + 1}</td>
                     <td class="py-2 px-3">
-                        <strong class="text-slate-900 font-bold">${i.product_name || 'Sản phẩm'}</strong>
+                        <strong class="text-slate-900 font-bold">${i.product_name || 'Sản phẩm'}</strong>${warBadge}
                         <div class="text-[11px] text-slate-400 font-mono">SKU: ${i.sku || 'N/A'}</div>
                         ${serialText}
                         ${noteText}
@@ -507,10 +509,22 @@
                 </div>
 
                 <!-- NOTES -->
-                ${sys.quote_notes ? `
-                <div class="p-3 bg-amber-50/60 border border-amber-200/80 rounded-xl text-[11px] text-amber-900 italic mb-6">
-                    <strong>Ghi chú & Điều khoản:</strong> ${sys.quote_notes}
-                </div>` : ''}
+                ${(() => {
+                    const hasNoWar = (o.items || []).some(i => i.warranty_type === 'NO_WARRANTY');
+                    const noWarClause = hasNoWar 
+                        ? `<div class="p-3.5 bg-rose-50 border border-rose-200 rounded-2xl text-[11px] text-rose-900 leading-relaxed mb-5 shadow-2xs">
+                            <strong class="font-black text-xs text-rose-700 uppercase block mb-1 flex items-center gap-1.5">
+                                <i class="fas fa-shield-xmark text-sm"></i> Cam Kết Điều Khoản Bán Sỉ Không Bảo Hành:
+                            </strong>
+                            Các thiết bị có ký hiệu <strong>[GIÁ SỈ KHÔNG BẢO HÀNH]</strong> được áp dụng mức giá chiết khấu đặc biệt để Quý Đại lý / Khách hàng tự chịu toàn bộ trách nhiệm kỹ thuật và bảo hành với người sử dụng cuối. Hệ thống SUNGO đã lưu vết số Serial vào cơ sở dữ liệu và <strong>TỪ CHỐI MỌI YÊU CẦU BẢO HÀNH MIỄN PHÍ</strong>. SUNGO chỉ cung cấp linh kiện hoặc dịch vụ sửa chữa có tính phí nếu Quý khách có yêu cầu. Việc ký xác nhận đơn hàng này đồng nghĩa với việc Quý khách hoàn toàn đồng thuận và cam kết thực hiện đúng điều khoản trên.
+                        </div>` 
+                        : '';
+                    const defaultNotes = sys.quote_notes ? `
+                        <div class="p-3 bg-amber-50/60 border border-amber-200/80 rounded-xl text-[11px] text-amber-900 italic mb-5">
+                            <strong>Ghi chú & Điều khoản:</strong> ${sys.quote_notes}
+                        </div>` : '';
+                    return noWarClause + defaultNotes;
+                })()}
 
                 <!-- SIGNATURE SECTION (2 CỘT ĐỐI XỨNG) -->
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-6 pt-4 border-t border-slate-200">
