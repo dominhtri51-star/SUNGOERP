@@ -788,50 +788,135 @@ router.put('/auth/profile', requireCustomer, async (req, res) => {
 // 2. DANH MỤC & GIÁ THEO HẠNG
 // ==========================================
 
-const MASTER_GROUPS = [
-    {
-        id: 'inverter',
-        name: 'Biến Tần Solar',
-        icon: 'fa-bolt',
-        color: 'amber',
-        cats: ['Deye', 'Solis', 'Sunways', 'Biến Tần Khác & VFD', 'Senergy', 'Lumentree', 'Sungrow', 'Anern', 'Voltique', 'Cergy', 'Inverter Độc Lập (Off-Grid)', 'Chisage', 'Luxpower']
-    },
-    {
-        id: 'battery',
-        name: 'Pin Lưu Trữ Lithium',
-        icon: 'fa-car-battery',
-        color: 'emerald',
-        cats: ['Pin Lưu Trữ Lithium (LiFePO4)', 'Apess', 'Mạch BMS & Cân Bằng', 'Pin Apess', 'Pin Lưu Trữ Áp Cao (HV)', 'EBOX', 'Cell Pin & Phụ Kiện']
-    },
-    {
-        id: 'pump',
-        name: 'Bơm Năng Lượng',
-        icon: 'fa-water',
-        color: 'blue',
-        cats: ['Biến Tần Bơm Năng Lượng', 'Bơm Hỏa Tiễn Năng Lượng', 'Bơm Năng Lượng DC', 'Động Cơ & Thiết Bị Bơm']
-    },
-    {
-        id: 'cabinet',
-        name: 'Tủ Điện & Đóng Cắt',
-        icon: 'fa-shield-halved',
-        color: 'indigo',
-        cats: ['Aptomat & Cầu Dao (MCB/MCCB)', 'Vỏ Tủ Điện & Hộp Điện', 'Tủ Điện Đấu Sẵn', 'Thiết Bị Chống Sét SPD', 'Bộ Chuyển Nguồn ATS', 'Đồng Hồ Đo Meter & CT']
-    },
-    {
-        id: 'accessories',
-        name: 'Phụ Kiện & Cáp Solar',
-        icon: 'fa-screwdriver-wrench',
-        color: 'slate',
-        cats: ['Linh Kiện & Phụ Kiện Khác', 'Dây Điện AC & Tiếp Địa', 'Kẹp Giữa, Kẹp Biên & Kẹp Thoát Nước', 'Đầu Nối Jack MC4 & Cọc Pin', 'Bát Chữ Z & Chân L', 'Khung Ray & Mini Rail', 'Combo', 'Cáp Nguồn DC Solar', 'Vami', 'Zeno', 'Khác']
-    },
-    {
-        id: 'panel',
-        name: 'Tấm Pin NLMT',
-        icon: 'fa-solar-panel',
-        color: 'sky',
-        cats: ['Jinko', 'Tấm Pin N-Type / Mono', 'Tấm Pin 2 Mặt Kính (Bifacial)']
+// Mapping alias cho các slug cũ để đảm bảo tương thích ngược tuyệt đối (URL bookmarks, v.v.)
+const LEGACY_SLUG_MAP = {
+    'inverter': 8,
+    'battery': 15,
+    'pump': 20,
+    'cabinet': 24,
+    'accessories': 31,
+    'panel': 4
+};
+
+// Cache danh mục portal trong memory (15 giây) để tốc độ phản hồi < 2ms
+let portalCategoriesCache = { data: null, timestamp: 0 };
+
+async function getPortalCategoryTree() {
+    const now = Date.now();
+    if (portalCategoriesCache.data && (now - portalCategoriesCache.timestamp < 15000)) {
+        return portalCategoriesCache.data;
     }
-];
+
+    const catResult = await pool.query('SELECT * FROM categories ORDER BY sort_order ASC, id ASC');
+    const prodResult = await pool.query('SELECT id, category, category_id, category_ids, retail_price FROM products');
+
+    const categories = catResult.rows;
+    const products = prodResult.rows;
+
+    const productCatMap = products.map(p => {
+        const catSet = new Set();
+        if (Array.isArray(p.category_ids) && p.category_ids.length > 0) {
+            p.category_ids.forEach(cid => {
+                const parsed = parseInt(cid, 10);
+                if (!isNaN(parsed)) catSet.add(parsed);
+            });
+        }
+        if (p.category_id) {
+            const parsed = parseInt(p.category_id, 10);
+            if (!isNaN(parsed)) catSet.add(parsed);
+        }
+        if (catSet.size === 0 && p.category) {
+            const catName = (p.category || '').trim().toLowerCase();
+            if (catName) {
+                let matched = categories.find(c => c.name.trim().toLowerCase() === catName);
+                if (!matched) {
+                    matched = categories.find(c => {
+                        const clean = c.name.replace(/\s*\([^)]*\)/g, '').trim().toLowerCase();
+                        return clean && (clean === catName || catName === clean);
+                    });
+                }
+                if (!matched) {
+                    matched = categories.find(c => {
+                        const clean = c.name.replace(/\s*\([^)]*\)/g, '').trim().toLowerCase();
+                        return (clean.length > 3 && catName.includes(clean)) || (c.name.length > 3 && catName.includes(c.name.trim().toLowerCase()));
+                    });
+                }
+                if (matched) catSet.add(matched.id);
+            }
+        }
+        return { id: p.id, catSet };
+    });
+
+    const getBranchIds = (catId) => {
+        const ids = [catId];
+        const children = categories.filter(c => c.parent_id === catId);
+        children.forEach(ch => ids.push(...getBranchIds(ch.id)));
+        return ids;
+    };
+
+    const getCount = (catId) => {
+        const branchSet = new Set(getBranchIds(catId));
+        return productCatMap.filter(p => {
+            for (const cid of p.catSet) {
+                if (branchSet.has(cid)) return true;
+            }
+            return false;
+        }).length;
+    };
+
+    const rootCats = categories.filter(c => !c.parent_id);
+    const masterGroups = rootCats.map(root => {
+        const level2Cats = categories.filter(c => c.parent_id === root.id);
+        const subCategories = level2Cats.map(l2 => {
+            const level3Cats = categories.filter(c => c.parent_id === l2.id);
+            const children = level3Cats.map(l3 => ({
+                id: l3.id,
+                name: l3.name,
+                count: getCount(l3.id),
+                icon: l3.icon || 'fa-tag'
+            }));
+            return {
+                id: l2.id,
+                name: l2.name,
+                count: getCount(l2.id),
+                icon: l2.icon || 'fa-folder',
+                children
+            };
+        });
+
+        let legacySlug = null;
+        for (const [k, v] of Object.entries(LEGACY_SLUG_MAP)) {
+            if (v === root.id) { legacySlug = k; break; }
+        }
+
+        return {
+            id: root.id,
+            slug: legacySlug || String(root.id),
+            name: root.name,
+            icon: root.icon || 'fa-layer-group',
+            color: root.color || 'emerald',
+            count: getCount(root.id),
+            categories: subCategories
+        };
+    });
+
+    const catList = categories.map(c => ({
+        id: c.id,
+        name: c.name,
+        parent_id: c.parent_id,
+        count: getCount(c.id)
+    }));
+
+    const result = {
+        total_products: products.length,
+        categories: catList,
+        master_groups: masterGroups,
+        categories_raw: categories
+    };
+
+    portalCategoriesCache = { data: result, timestamp: now };
+    return result;
+}
 
 function sanitizeImageUrl(url) {
     if (!url || typeof url !== 'string') return '/assets/no-image.svg';
@@ -866,6 +951,7 @@ function priceForTier(p, userTier) {
 function applyTierPricing(item, p, userTier) {
     const retail = Number(p.retail_price) || 0;
     item.retail_price = retail;
+    item.contact_for_price = retail <= 0;
     if (userTier === 0) {
         item.price = retail;
         item.can_view_wholesale = false;
@@ -878,7 +964,7 @@ function applyTierPricing(item, p, userTier) {
     item.promo_price = price2;
     if (userTier >= 3 && userTier <= 6) item.tier_price = myPrice;
     item.price = myPrice;
-    item.discount_percent = retail > myPrice ? Math.round(((retail - myPrice) / retail) * 100) : 0;
+    item.discount_percent = (retail > 0 && retail > myPrice) ? Math.round(((retail - myPrice) / retail) * 100) : 0;
     item.can_view_wholesale = true;
     item.user_tier = userTier;
     item.tier_name = TIER_NAMES[userTier] || 'Đại Lý / Khách Sỉ';
@@ -893,34 +979,13 @@ async function getViewerTier(req) {
 /** GET /api/portal/categories */
 router.get('/categories', async (req, res) => {
     try {
-        const result = await pool.query(`
-            SELECT category, COUNT(*) as count
-            FROM products
-            WHERE category IS NOT NULL AND category != '' AND retail_price > 0
-            GROUP BY category
-            ORDER BY count DESC, category ASC
-        `);
-        const catList = result.rows.map(r => ({ name: r.category, count: parseInt(r.count, 10) }));
-        const catMap = {};
-        catList.forEach(c => { catMap[c.name] = c.count; });
-
-        let totalProducts = 0;
-        const masterGroups = MASTER_GROUPS.map(g => {
-            let groupCount = 0;
-            const subCats = [];
-            g.cats.forEach(catName => {
-                const count = catMap[catName] || 0;
-                if (count > 0) {
-                    groupCount += count;
-                    subCats.push({ name: catName, count });
-                }
-            });
-            subCats.sort((a, b) => b.count - a.count);
-            totalProducts += groupCount;
-            return { id: g.id, name: g.name, icon: g.icon, color: g.color, count: groupCount, categories: subCats };
+        const tree = await getPortalCategoryTree();
+        return res.json({
+            success: true,
+            total_products: tree.total_products,
+            categories: tree.categories,
+            master_groups: tree.master_groups
         });
-
-        return res.json({ success: true, total_products: totalProducts, categories: catList, master_groups: masterGroups });
     } catch (err) {
         return sendError(res, err, 'Portal Categories Error:');
     }
@@ -931,61 +996,93 @@ router.get('/products', async (req, res) => {
     try {
         const userTier = await getViewerTier(req);
 
-        const { category, master_group, search, brand, sort, in_stock, page = 1, limit = 50 } = req.query;
+        const { category_id, category, master_group, search, brand, sort, in_stock, page = 1, limit = 50 } = req.query;
         const pageNum = Math.max(1, parseInt(page, 10) || 1);
         const limitNum = Math.min(100, Math.max(1, parseInt(limit, 10) || 50));
         const offset = (pageNum - 1) * limitNum;
 
-        const conditions = ['retail_price > 0'];
+        const conditions = ['(p.retail_price IS NOT NULL)'];
         const params = [];
 
-        if (category && category !== 'Tất Cả') {
-            params.push(String(category));
-            conditions.push(`category = $${params.length}`);
-        } else if (master_group && master_group !== 'all') {
-            const mg = MASTER_GROUPS.find(g => g.id === master_group);
-            if (mg && mg.cats && mg.cats.length > 0) {
-                const placeholders = mg.cats.map(c => {
-                    params.push(c);
-                    return `$${params.length}`;
-                }).join(', ');
-                conditions.push(`category IN (${placeholders})`);
+        let targetCatId = null;
+        if (category_id) {
+            const parsed = parseInt(category_id, 10);
+            if (!isNaN(parsed) && parsed > 0) targetCatId = parsed;
+        }
+
+        if (!targetCatId && master_group && master_group !== 'all') {
+            if (LEGACY_SLUG_MAP[master_group]) {
+                targetCatId = LEGACY_SLUG_MAP[master_group];
+            } else {
+                const parsed = parseInt(master_group, 10);
+                if (!isNaN(parsed) && parsed > 0) targetCatId = parsed;
             }
+        }
+
+        if (!targetCatId && category && category !== 'Tất Cả') {
+            const tree = await getPortalCategoryTree();
+            const found = tree.categories_raw.find(c => c.name.trim().toLowerCase() === String(category).trim().toLowerCase());
+            if (found) {
+                targetCatId = found.id;
+            }
+        }
+
+        if (targetCatId) {
+            const tree = await getPortalCategoryTree();
+            const categories = tree.categories_raw;
+            const getBranchIds = (cid) => {
+                const ids = [cid];
+                const children = categories.filter(c => c.parent_id === cid);
+                children.forEach(ch => ids.push(...getBranchIds(ch.id)));
+                return ids;
+            };
+            const branchIds = getBranchIds(targetCatId);
+            const branchNames = categories.filter(c => branchIds.includes(c.id)).map(c => c.name);
+
+            params.push(branchIds);
+            const p1 = `$${params.length}`;
+            params.push(branchNames);
+            const p2 = `$${params.length}`;
+
+            conditions.push(`(p.category_id = ANY(${p1}::int[]) OR p.category_ids && ${p1}::int[] OR p.category = ANY(${p2}::text[]))`);
+        } else if (category && category !== 'Tất Cả') {
+            params.push(String(category));
+            conditions.push(`p.category = $${params.length}`);
         }
 
         if (brand) {
             params.push(String(brand));
-            conditions.push(`brand = $${params.length}`);
+            conditions.push(`p.brand = $${params.length}`);
         }
 
         if (in_stock === 'true') {
-            conditions.push(`stock_qty > 0`);
+            conditions.push(`p.stock_qty > 0`);
         }
 
         if (search && String(search).trim()) {
             const keywords = String(search).trim().toLowerCase().split(/\s+/).filter(Boolean).slice(0, 8);
             keywords.forEach(kw => {
                 params.push(`%${kw.slice(0, 50)}%`);
-                conditions.push(`unaccent(lower(product_name || ' ' || COALESCE(sku, '') || ' ' || COALESCE(brand, '') || ' ' || COALESCE(category, ''))) LIKE unaccent(lower($${params.length}))`);
+                conditions.push(`unaccent(lower(p.product_name || ' ' || COALESCE(p.sku, '') || ' ' || COALESCE(p.brand, '') || ' ' || COALESCE(p.category, ''))) LIKE unaccent(lower($${params.length}))`);
             });
         }
 
         const whereSql = `WHERE ${conditions.join(' AND ')}`;
 
-        const countQuery = await pool.query(`SELECT COUNT(*) as total FROM products ${whereSql}`, params);
+        const countQuery = await pool.query(`SELECT COUNT(*) as total FROM products p ${whereSql}`, params);
         const totalItems = parseInt(countQuery.rows[0].total, 10);
 
-        let orderSql = 'ORDER BY id DESC';
-        if (sort === 'price_asc') orderSql = 'ORDER BY retail_price ASC';
-        else if (sort === 'price_desc') orderSql = 'ORDER BY retail_price DESC';
-        else if (sort === 'popular') orderSql = 'ORDER BY stock_qty DESC, id DESC';
-        else if (sort === 'name_asc') orderSql = 'ORDER BY product_name ASC';
+        let orderSql = 'ORDER BY p.id DESC';
+        if (sort === 'price_asc') orderSql = 'ORDER BY p.retail_price ASC';
+        else if (sort === 'price_desc') orderSql = 'ORDER BY p.retail_price DESC';
+        else if (sort === 'popular') orderSql = 'ORDER BY p.stock_qty DESC, p.id DESC';
+        else if (sort === 'name_asc') orderSql = 'ORDER BY p.product_name ASC';
 
         const queryRes = await pool.query(`
-            SELECT id, sku, product_name, category, brand, image_url, unit, description, short_desc,
-                   doc_datasheet, doc_manual, doc_catalog, stock_qty,
-                   retail_price, price_2, price_3, price_4, price_5, price_6, wholesale_price
-            FROM products
+            SELECT p.id, p.sku, p.product_name, p.category, p.brand, p.image_url, p.unit, p.description, p.short_desc,
+                   p.doc_datasheet, p.doc_manual, p.doc_catalog, p.stock_qty,
+                   p.retail_price, p.price_2, p.price_3, p.price_4, p.price_5, p.price_6, p.wholesale_price
+            FROM products p
             ${whereSql}
             ${orderSql}
             LIMIT ${limitNum} OFFSET ${offset}
@@ -1032,7 +1129,7 @@ router.get('/products/:id', async (req, res) => {
                     doc_datasheet, doc_manual, doc_catalog, stock_qty,
                     retail_price, price_2, price_3, price_4, price_5, price_6, wholesale_price
              FROM products
-             WHERE id = $1 AND retail_price > 0`,
+             WHERE id = $1 AND (retail_price IS NOT NULL)`,
             [productId]
         );
         if (queryRes.rows.length === 0) throw new HttpError(404, 'Không tìm thấy sản phẩm!');

@@ -274,7 +274,7 @@
                             </div>
                             <div>
                                 <h2 class="text-xs font-black uppercase tracking-wider text-slate-900">Danh Mục Thiết Bị</h2>
-                                <p class="text-[10px] text-slate-400 font-medium">6 nhóm ngành chuẩn</p>
+                                <p id="sidebar-groups-subtitle" class="text-[10px] text-slate-400 font-medium">9 nhóm ngành chuẩn</p>
                             </div>
                         </div>
                         <span id="sidebar-total-count" class="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10px] font-black font-mono">
@@ -1041,8 +1041,10 @@
             categories: [],
             masterGroups: [],
             expandedGroups: {},
+            expandedSubCats: {},
             selectedMasterGroup: 'all',
             selectedCategory: 'Tất Cả',
+            selectedCategoryId: null,
             searchQuery: '',
             inStockOnly: false,
             sortBy: 'popular',
@@ -1096,6 +1098,9 @@
 
             // Read URL query parameters
             const urlParams = new URLSearchParams(window.location.search);
+            if (urlParams.get('cat_id')) {
+                STATE.selectedCategoryId = parseInt(urlParams.get('cat_id'), 10) || null;
+            }
             if (urlParams.get('category')) {
                 STATE.selectedCategory = urlParams.get('category');
             }
@@ -1787,12 +1792,22 @@
                 if (data.success) {
                     STATE.categories = data.categories || [];
                     STATE.masterGroups = data.master_groups || [];
+                    STATE.totalProducts = data.total_products || 345;
 
-                    // Expand active group or first group by default
-                    if (Object.keys(STATE.expandedGroups).length === 0 && STATE.masterGroups.length > 0) {
+                    // Expand active group or pump/inverter by default
+                    if (STATE.masterGroups.length > 0) {
                         STATE.masterGroups.forEach(g => {
-                            STATE.expandedGroups[g.id] = (STATE.selectedMasterGroup === g.id || (STATE.selectedMasterGroup === 'all' && g.id === 'inverter'));
+                            const isMatch = String(STATE.selectedMasterGroup) === String(g.id) || STATE.selectedMasterGroup === g.slug;
+                            if (isMatch) {
+                                STATE.expandedGroups[g.id] = true;
+                            }
                         });
+
+                        if (Object.keys(STATE.expandedGroups).length === 0) {
+                            STATE.masterGroups.forEach(g => {
+                                STATE.expandedGroups[g.id] = (g.id === 20 || g.slug === 'pump' || g.id === 8);
+                            });
+                        }
                     }
 
                     renderCategories();
@@ -1824,8 +1839,30 @@
             if (event) {
                 event.stopPropagation();
             }
-            STATE.expandedGroups[groupId] = !STATE.expandedGroups[groupId];
+            if (STATE.expandedGroups[groupId] === undefined) {
+                const isGroupSelected = String(STATE.selectedMasterGroup) === String(groupId);
+                STATE.expandedGroups[groupId] = !isGroupSelected;
+            } else {
+                STATE.expandedGroups[groupId] = !STATE.expandedGroups[groupId];
+            }
             renderCategories();
+        }
+
+        function toggleSubCatAccordion(subCatId, event) {
+            if (event) {
+                event.stopPropagation();
+            }
+            STATE.expandedSubCats[subCatId] = !STATE.expandedSubCats[subCatId];
+            renderCategories();
+        }
+
+        function clearCategoryFilter() {
+            STATE.selectedCategory = 'Tất Cả';
+            STATE.selectedCategoryId = (STATE.selectedMasterGroup && STATE.selectedMasterGroup !== 'all') ? STATE.selectedMasterGroup : null;
+            STATE.currentPage = 1;
+            updateUrlParams();
+            renderCategories();
+            loadProducts();
         }
 
         function toggleMobileCategoryDrawer(open) {
@@ -1843,6 +1880,7 @@
         function resetFilters() {
             STATE.selectedMasterGroup = 'all';
             STATE.selectedCategory = 'Tất Cả';
+            STATE.selectedCategoryId = null;
             STATE.searchQuery = '';
             STATE.inStockOnly = false;
             STATE.currentPage = 1;
@@ -1880,7 +1918,7 @@
             let chipsHtml = '';
 
             if (hasGroupFilter) {
-                const group = (STATE.masterGroups || []).find(g => g.id === STATE.selectedMasterGroup);
+                const group = (STATE.masterGroups || []).find(g => String(g.id) === String(STATE.selectedMasterGroup) || g.slug === STATE.selectedMasterGroup);
                 const groupName = group ? group.name : STATE.selectedMasterGroup;
                 const icon = group ? group.icon : 'fa-layer-group';
                 chipsHtml += `
@@ -1899,7 +1937,7 @@
                     <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-sungo-600 text-white border border-sungo-700 text-xs font-bold shadow-xs">
                         <i class="fas fa-tag text-[10px] text-amber-300"></i>
                         <span>${STATE.selectedCategory}</span>
-                        <button onclick="selectCategory('Tất Cả', '${STATE.selectedMasterGroup || 'all'}')" class="hover:text-amber-200 ml-0.5" title="Bỏ lọc danh mục">
+                        <button onclick="clearCategoryFilter()" class="hover:text-amber-200 ml-0.5" title="Bỏ lọc danh mục">
                             <i class="fas fa-xmark text-[10px]"></i>
                         </button>
                     </span>
@@ -1934,7 +1972,7 @@
         }
 
         function renderCategories() {
-            const totalCount = STATE.categories.reduce((acc, c) => acc + c.count, 0);
+            const totalCount = STATE.totalProducts || (STATE.masterGroups || []).reduce((acc, g) => acc + g.count, 0) || 345;
             const sidebarTotalBadge = document.getElementById('sidebar-total-count');
             const allCountBadge = document.getElementById('badge-sidebar-all-count');
             const btnSidebarAll = document.getElementById('btn-sidebar-all');
@@ -1942,7 +1980,9 @@
             const mobileDrawerContainer = document.getElementById('mobile-drawer-groups-container');
             const mobileQuickPills = document.getElementById('mobile-quick-group-pills');
             const mobileLabel = document.getElementById('mobile-current-category-label');
+            const subtitleEl = document.getElementById('sidebar-groups-subtitle');
 
+            if (subtitleEl) subtitleEl.textContent = `${STATE.masterGroups.length || 9} nhóm ngành chuẩn`;
             if (sidebarTotalBadge) sidebarTotalBadge.textContent = `${totalCount} SP`;
             if (allCountBadge) allCountBadge.textContent = `${totalCount}`;
 
@@ -1961,8 +2001,8 @@
             const buildTree = (isMobile = false) => {
                 let html = '';
                 (STATE.masterGroups || []).forEach(g => {
-                    const isGroupSelected = STATE.selectedMasterGroup === g.id;
-                    const isGroupExpanded = STATE.expandedGroups[g.id] !== false;
+                    const isGroupSelected = String(STATE.selectedMasterGroup) === String(g.id) || STATE.selectedMasterGroup === g.slug;
+                    const isGroupExpanded = STATE.expandedGroups[g.id] !== undefined ? !!STATE.expandedGroups[g.id] : isGroupSelected;
                     const groupCats = g.categories || [];
 
                     html += `
@@ -2004,7 +2044,7 @@
                             ${isGroupExpanded && groupCats.length > 0 ? `
                                 <div class="px-2.5 pb-2.5 pt-1 space-y-1">
                                     <!-- All in group button -->
-                                    <button onclick="selectCategory('Tất Cả', '${g.id}', ${isMobile})" class="w-full px-2.5 py-1.5 rounded-xl text-[11px] font-bold transition flex items-center justify-between text-left cursor-pointer ${
+                                    <button onclick="selectCategory('Tất Cả', '${g.id}', ${isMobile}, ${g.id})" class="w-full px-2.5 py-1.5 rounded-xl text-[11px] font-bold transition flex items-center justify-between text-left cursor-pointer ${
                                         isGroupSelected && STATE.selectedCategory === 'Tất Cả'
                                             ? 'bg-sungo-600 text-white shadow-xs'
                                             : 'text-slate-600 hover:text-emerald-800 hover:bg-white/80'
@@ -2016,22 +2056,57 @@
                                         <span class="text-[10px] font-mono opacity-80">${g.count}</span>
                                     </button>
 
-                                    <!-- Subcategories -->
+                                    <!-- Subcategories (Level 2 & Level 3) -->
                                     ${groupCats.map(cat => {
-                                        const isCatActive = isGroupSelected && STATE.selectedCategory === cat.name;
+                                        const hasChildren = Array.isArray(cat.children) && cat.children.length > 0;
+                                        const isCatActive = isGroupSelected && ((STATE.selectedCategoryId && STATE.selectedCategoryId === cat.id) || (STATE.selectedCategory === cat.name));
+                                        const isAnyChildActive = isGroupSelected && hasChildren && cat.children.some(ch => (STATE.selectedCategoryId && STATE.selectedCategoryId === ch.id) || (STATE.selectedCategory === ch.name));
+                                        const isSubExpanded = STATE.expandedSubCats[cat.id] === true || isAnyChildActive;
                                         const icon = getCategoryIcon(cat.name);
+
                                         return `
-                                            <button onclick="selectCategory('${cat.name.replace(/'/g, "\\'")}', '${g.id}', ${isMobile})" class="w-full px-2.5 py-1.5 rounded-xl text-[11px] font-bold transition flex items-center justify-between text-left cursor-pointer ${
-                                                isCatActive
-                                                    ? 'bg-sungo-600 text-white shadow-xs'
-                                                    : 'text-slate-600 hover:text-emerald-800 hover:bg-white/90'
-                                            }">
-                                                <span class="flex items-center gap-1.5 truncate">
-                                                    <i class="fas ${icon} text-[10px] ${isCatActive ? 'text-amber-300' : 'text-emerald-600'}"></i>
-                                                    <span class="truncate">${cat.name}</span>
-                                                </span>
-                                                <span class="text-[10px] font-mono ml-1 shrink-0 ${isCatActive ? 'text-white' : 'text-slate-400'}">${cat.count}</span>
-                                            </button>
+                                            <div class="space-y-0.5">
+                                                <div class="flex items-center justify-between rounded-xl transition ${
+                                                    isCatActive
+                                                        ? 'bg-sungo-600 text-white shadow-xs font-bold'
+                                                        : (isAnyChildActive ? 'bg-emerald-50 text-emerald-900 font-bold border border-emerald-200/60' : 'text-slate-600 hover:text-emerald-800 hover:bg-white/90')
+                                                }">
+                                                    <button onclick="selectCategory('${cat.name.replace(/'/g, "\\'")}', '${g.id}', ${isMobile}, ${cat.id})" class="flex-1 px-2.5 py-1.5 text-[11px] font-bold text-left flex items-center gap-1.5 truncate cursor-pointer">
+                                                        <i class="fas ${icon} text-[10px] ${isCatActive ? 'text-amber-300' : (isAnyChildActive ? 'text-sungo-600' : 'text-emerald-600')}"></i>
+                                                        <span class="truncate">${cat.name}</span>
+                                                    </button>
+                                                    <div class="flex items-center gap-1 pr-1.5 shrink-0">
+                                                        <span class="text-[10px] font-mono ${isCatActive ? 'text-white' : 'text-slate-400'}">${cat.count}</span>
+                                                        ${hasChildren ? `
+                                                            <button onclick="toggleSubCatAccordion(${cat.id}, event)" class="w-5 h-5 rounded hover:bg-black/10 flex items-center justify-center transition cursor-pointer" title="${isSubExpanded ? 'Thu gọn nhóm con' : 'Mở rộng nhóm con'}">
+                                                                <i class="fas fa-chevron-right text-[8px] transition-transform duration-200 ${isSubExpanded ? 'rotate-90' : ''}"></i>
+                                                            </button>
+                                                        ` : ''}
+                                                    </div>
+                                                </div>
+
+                                                <!-- Level 3 Children List -->
+                                                ${hasChildren && isSubExpanded ? `
+                                                    <div class="ml-3 pl-2.5 border-l-2 border-emerald-300/80 space-y-0.5 py-0.5">
+                                                        ${cat.children.map(ch => {
+                                                            const isChActive = isGroupSelected && ((STATE.selectedCategoryId && STATE.selectedCategoryId === ch.id) || (STATE.selectedCategory === ch.name));
+                                                            return `
+                                                                <button onclick="selectCategory('${ch.name.replace(/'/g, "\\'")}', '${g.id}', ${isMobile}, ${ch.id})" class="w-full px-2 py-1 rounded-lg text-[10.5px] transition flex items-center justify-between text-left cursor-pointer ${
+                                                                    isChActive
+                                                                        ? 'bg-sungo-600 text-white font-bold shadow-xs'
+                                                                        : 'text-slate-600 hover:text-emerald-800 hover:bg-white/80'
+                                                                }">
+                                                                    <span class="flex items-center gap-1.5 truncate">
+                                                                        <i class="fas ${ch.icon || 'fa-tag'} text-[8px] ${isChActive ? 'text-amber-300' : 'text-slate-400'}"></i>
+                                                                        <span class="truncate">${ch.name}</span>
+                                                                    </span>
+                                                                    <span class="text-[9px] font-mono ml-1 shrink-0 ${isChActive ? 'text-white' : 'text-slate-400'}">${ch.count}</span>
+                                                                </button>
+                                                            `;
+                                                        }).join('')}
+                                                    </div>
+                                                ` : ''}
+                                            </div>
                                         `;
                                     }).join('')}
                                 </div>
@@ -2058,7 +2133,7 @@
                     </button>
                 `;
                 (STATE.masterGroups || []).forEach(g => {
-                    const isGroupActive = STATE.selectedMasterGroup === g.id;
+                    const isGroupActive = String(STATE.selectedMasterGroup) === String(g.id) || STATE.selectedMasterGroup === g.slug;
                     pillsHtml += `
                         <button onclick="selectMasterGroup('${g.id}')" class="shrink-0 px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 select-none cursor-pointer ${
                             isGroupActive
@@ -2076,11 +2151,11 @@
             // Update Mobile Label
             if (mobileLabel) {
                 if (STATE.selectedCategory && STATE.selectedCategory !== 'Tất Cả') {
-                    const catObj = STATE.categories.find(c => c.name === STATE.selectedCategory);
+                    const catObj = STATE.categories.find(c => c.name === STATE.selectedCategory || (STATE.selectedCategoryId && c.id === STATE.selectedCategoryId));
                     const count = catObj ? catObj.count : '';
-                    mobileLabel.textContent = `${STATE.selectedCategory} ${count ? `(${count} SP)` : ''}`;
+                    mobileLabel.textContent = `${STATE.selectedCategory} ${count !== '' ? `(${count} SP)` : ''}`;
                 } else if (STATE.selectedMasterGroup && STATE.selectedMasterGroup !== 'all') {
-                    const group = (STATE.masterGroups || []).find(g => g.id === STATE.selectedMasterGroup);
+                    const group = (STATE.masterGroups || []).find(g => String(g.id) === String(STATE.selectedMasterGroup) || g.slug === STATE.selectedMasterGroup);
                     mobileLabel.textContent = group ? `${group.name} (${group.count} SP)` : 'Tất Cả';
                 } else {
                     mobileLabel.textContent = `Tất Cả Danh Mục (${totalCount} SP)`;
@@ -2099,6 +2174,9 @@
                 if (STATE.selectedCategory && STATE.selectedCategory !== 'Tất Cả') {
                     params.set('category', STATE.selectedCategory);
                 }
+                if (STATE.selectedCategoryId) {
+                    params.set('cat_id', STATE.selectedCategoryId);
+                }
                 if (STATE.searchQuery) {
                     params.set('search', STATE.searchQuery);
                 }
@@ -2112,7 +2190,10 @@
         function selectMasterGroup(groupId, fromMobile = false) {
             STATE.selectedMasterGroup = groupId;
             STATE.selectedCategory = 'Tất Cả';
-            STATE.expandedGroups[groupId] = true;
+            STATE.selectedCategoryId = (groupId !== 'all' ? groupId : null);
+            if (groupId !== 'all') {
+                STATE.expandedGroups[groupId] = true;
+            }
             STATE.currentPage = 1;
             if (fromMobile) {
                 toggleMobileCategoryDrawer(false);
@@ -2122,8 +2203,9 @@
             loadProducts();
         }
 
-        function selectCategory(catName, masterGroupId, fromMobile = false) {
+        function selectCategory(catName, masterGroupId, fromMobile = false, categoryId = null) {
             STATE.selectedCategory = catName;
+            STATE.selectedCategoryId = categoryId || null;
             if (masterGroupId) {
                 STATE.selectedMasterGroup = masterGroupId;
                 STATE.expandedGroups[masterGroupId] = true;
@@ -2153,7 +2235,9 @@
                     sort: STATE.sortBy
                 });
 
-                if (STATE.selectedCategory && STATE.selectedCategory !== 'Tất Cả') {
+                if (STATE.selectedCategoryId) {
+                    params.append('category_id', STATE.selectedCategoryId);
+                } else if (STATE.selectedCategory && STATE.selectedCategory !== 'Tất Cả') {
                     params.append('category', STATE.selectedCategory);
                 } else if (STATE.selectedMasterGroup && STATE.selectedMasterGroup !== 'all') {
                     params.append('master_group', STATE.selectedMasterGroup);
@@ -2272,7 +2356,23 @@
                 let priceHtml = '';
                 let actionHtml = '';
 
-                if (!STATE.canViewWholesale || STATE.userTier === 0) {
+                if (p.retail_price <= 0 || p.contact_for_price) {
+                    // Sản phẩm chưa có giá niêm yết: hiển thị Liên hệ báo giá
+                    priceHtml = `
+                        <div class="mt-2.5 pt-2 border-t border-slate-100 space-y-1">
+                            <div class="flex items-center justify-between text-xs">
+                                <span class="text-slate-500 font-medium">Giá sản phẩm:</span>
+                                <span class="font-black text-sungo-600 text-sm">Liên hệ báo giá</span>
+                            </div>
+                            <div class="text-[11px] text-slate-400"><i class="fas fa-headset mr-1"></i>Hotline / Zalo: 0988.762.435</div>
+                        </div>
+                    `;
+                    actionHtml = `
+                        <a href="https://zalo.me/0988762435" target="_blank" class="w-full py-2.5 px-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-extrabold text-xs flex items-center justify-center gap-1.5 shadow-sm transition cursor-pointer">
+                            <i class="fas fa-comment-dots"></i> Liên Hệ Báo Giá
+                        </a>
+                    `;
+                } else if (!STATE.canViewWholesale || STATE.userTier === 0) {
                     // Khách chưa đăng nhập: Che giấu giá sỉ
                     priceHtml = `
                         <div class="mt-2.5 pt-2 border-t border-slate-100 space-y-1">
@@ -2486,7 +2586,24 @@
                 let priceBlock = '';
                 let actionBlock = '';
 
-                if (!data.can_view_wholesale || !STATE.token || STATE.userTier === 0) {
+                if (p.retail_price <= 0 || p.contact_for_price) {
+                    priceBlock = `
+                        <div class="p-3.5 bg-blue-50 rounded-2xl border border-blue-200 space-y-1">
+                            <div class="flex items-center justify-between text-xs">
+                                <span class="text-blue-900 font-bold">Giá sản phẩm:</span>
+                                <span class="font-black text-sungo-600 text-base">Liên hệ báo giá</span>
+                            </div>
+                            <p class="text-[11px] text-blue-700">Sản phẩm này có giá theo cấu hình kỹ thuật hoặc dự án. Vui lòng liên hệ trực tiếp để có giá ưu đãi nhất.</p>
+                        </div>
+                    `;
+                    actionBlock = `
+                        <div class="pt-4 border-t border-slate-200">
+                            <a href="https://zalo.me/0988762435" target="_blank" class="w-full py-3.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-extrabold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-lg shadow-blue-600/30 transition transform active:scale-98 cursor-pointer">
+                                <i class="fas fa-comment-dots"></i> Nhận Báo Giá Trực Tiếp Qua Zalo / Hotline
+                            </a>
+                        </div>
+                    `;
+                } else if (!data.can_view_wholesale || !STATE.token || STATE.userTier === 0) {
                     priceBlock = `
                         <div class="p-3.5 bg-slate-50 rounded-2xl border border-slate-200 space-y-2">
                             <div class="flex items-center justify-between text-xs">
