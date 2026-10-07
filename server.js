@@ -8,6 +8,7 @@ const rateLimit = require('express-rate-limit');
 const { authMiddleware } = require('./middlewares/auth.middleware');
 
 const app = express();
+app.set('trust proxy', true);
 
 // Tự động khởi tạo cấu trúc CSDL và tài khoản admin mặc định
 try { require('./config/initDb')(); } catch (e) { console.error('InitDB Error:', e); }
@@ -20,6 +21,24 @@ app.use(helmet({
     crossOriginEmbedderPolicy: false,
     frameguard: { action: 'sameorigin' }
 }));
+
+// ==========================================
+// ĐIỀU HƯỚNG TÊN MIỀN RIÊNG (shop.sungo.vn / store.* -> https://app.sungo.vn/portal)
+// Phải đặt TRƯỚC express.static để tránh bị index.html mặc định chặn lại
+// ==========================================
+app.use((req, res, next) => {
+    const host = (req.headers['x-forwarded-host'] || req.headers.host || req.hostname || '').toLowerCase();
+    if (host.startsWith('shop.') || host.startsWith('store.') || host.includes('shop.sungo.vn') || host.includes('store.sungo.vn')) {
+        // Cho phép các request API đi tiếp nếu có
+        if (req.path.startsWith('/api/')) {
+            return next();
+        }
+        // Chuyển hướng 301 chuẩn sang https://app.sungo.vn/portal
+        const query = req.url.includes('?') ? req.url.slice(req.url.indexOf('?')) : '';
+        return res.redirect(301, `https://app.sungo.vn/portal${query}`);
+    }
+    next();
+});
 
 // ==========================================
 // GIỚI HẠN TẦN SUẤT ĐĂNG NHẬP (RATE LIMITING)
@@ -99,21 +118,6 @@ app.get(['/warranty', '/baohanh', '/tra-cuu-bao-hanh', '/bao-hanh', '/warranty-p
 });
 app.get(['/sign', '/ky-hop-dong'], (req, res) => {
     res.sendFile(path.join(__dirname, 'public', 'sign-contract.html'));
-});
-// ==========================================
-// ĐIỀU HƯỚNG TỰ ĐỘNG THEO TÊN MIỀN RIÊNG (shop.sungo.vn / store.*)
-// ==========================================
-app.use((req, res, next) => {
-    const host = (req.hostname || req.headers.host || '').toLowerCase();
-    if (host.startsWith('shop.') || host.startsWith('store.')) {
-        // Cho phép đi tiếp với API, file tĩnh hoặc tài nguyên hệ thống
-        if (req.path.startsWith('/api/') || req.path.startsWith('/assets/') || req.path.startsWith('/js/') || req.path.startsWith('/css/') || req.path.startsWith('/uploads/') || req.path.includes('.')) {
-            return next();
-        }
-        // Khách vào shop.sungo.vn (trang chủ / hoặc các path danh mục) -> mở ngay Cổng Khách Hàng
-        return res.sendFile(path.join(__dirname, 'public', 'portal.html'));
-    }
-    next();
 });
 
 
