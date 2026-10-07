@@ -115,7 +115,125 @@
         .animate-marquee:hover {
             animation-play-state: paused;
         }
+        /* ================= MOBILE UI (<=767px) — desktop không bị ảnh hưởng ================= */
+        .m-only, .m-only-flex, #m-bottom-nav, #m-account-sheet, #m-pills-slot { display: none; }
+        @media (max-width: 767px) {
+            .m-hide { display: none !important; }
+            .m-only { display: inline !important; }
+            .m-only-flex { display: flex !important; }
+            body { padding-bottom: calc(68px + env(safe-area-inset-bottom)); background: #f4f6f8; }
+
+            /* Thanh thông báo gọn hơn */
+            #top-announcement-banner { padding-top: 4px; padding-bottom: 4px; }
+            #top-announcement-text { font-size: 11px; }
+
+            /* Header gọn + tự thu khi cuộn xuống */
+            .m-hdr { box-shadow: 0 1px 0 rgba(15,23,42,.06); background: rgba(255,255,255,.97); }
+            .m-hdr > div { padding-left: 14px; padding-right: 14px; }
+            .m-brand-row { height: 54px !important; max-height: 54px; gap: 10px !important; transition: max-height .22s ease, opacity .18s ease; overflow: hidden; }
+            .m-hdr.m-collapsed .m-brand-row { max-height: 0; opacity: 0; }
+            #brand-home-link > div:first-child { width: 36px; height: 36px; border-radius: 11px; }
+            #brand-home-link > div:first-child i { font-size: 16px; }
+            #brand-home-link span.text-xl { font-size: 19px; }
+            .m-search-row { padding-bottom: 8px !important; }
+            #mobile-search-input { font-size: 16px; padding: 9px 14px 9px 40px; border-radius: 999px; background: #f1f5f9; border-color: transparent; }
+            .m-search-row i.fa-magnifying-glass { top: 50% !important; transform: translateY(-50%); left: 15px !important; font-size: 13px; }
+
+            /* Hàng chip danh mục dính dưới ô tìm kiếm */
+            #m-pills-slot { display: flex; align-items: center; gap: 8px; padding-bottom: 10px; }
+            #m-pills-slot .m-cat-chip { flex-shrink: 0; height: 32px; padding: 0 12px; border-radius: 999px; background: #064e3b; color: #fff; font-size: 12px; font-weight: 800; display: flex; align-items: center; gap: 6px; }
+            #m-pills-slot #mobile-quick-group-pills { margin-top: 0; padding-bottom: 0; flex: 1; min-width: 0; gap: 6px; }
+            #m-pills-slot #mobile-quick-group-pills button { height: 32px; padding: 0 12px; border-radius: 999px; font-size: 12px; box-shadow: none; }
+            #m-pills-slot #mobile-quick-group-pills button.bg-white { background: #f1f5f9; border-color: transparent; color: #334155; }
+            #m-pills-home { display: none !important; }
+
+            /* Nội dung chính */
+            #catalog-section { padding: 12px 12px 20px !important; }
+            #active-filter-bar { padding: 8px 10px; border-radius: 14px; margin-bottom: 10px; }
+
+            /* Thanh lọc gọn */
+            .m-filter { background: transparent !important; border: 0 !important; box-shadow: none !important; padding: 0 2px !important; margin-bottom: 10px !important; flex-wrap: nowrap !important; gap: 8px !important; }
+            .m-filter > div:first-child { flex: 1; min-width: 0; flex-wrap: nowrap !important; gap: 8px !important; }
+            #filter-total-label { font-size: 12px; font-weight: 700; color: #64748b; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+            .m-chip { flex-shrink: 0; height: 32px; padding: 0 12px !important; border-radius: 999px !important; background: #fff !important; border: 1px solid #e2e8f0; font-weight: 700; color: #475569; }
+            .m-chip input { width: 14px; height: 14px; accent-color: #059669; }
+            .m-chip:has(input:checked) { background: #ecfdf5 !important; border-color: #6ee7b7; color: #047857; }
+            .m-filter > div:last-child { flex-shrink: 0; }
+            #sort-select { height: 32px; max-width: 128px; border-radius: 999px; background: #fff; padding: 0 10px; font-size: 12px; }
+
+            /* Banner hạng giá — bản gọn */
+            #tier-privilege-banner.m-tier { margin-bottom: 12px; padding: 12px; border-radius: 16px; }
+
+            /* Lưới sản phẩm 2 cột */
+            #product-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 10px !important; }
+            .mcard { background: #fff; border-radius: 16px; overflow: hidden; display: flex; flex-direction: column; box-shadow: 0 1px 2px rgba(15,23,42,.05), 0 0 0 1px rgba(15,23,42,.05); min-width: 0; }
+            .mcard:active { transform: scale(.985); }
+            .mcard-img { position: relative; aspect-ratio: 1 / 1; background: #f8fafc; }
+            .mcard-img img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; padding: 10px; }
+            .mcard-stock { position: absolute; left: 8px; bottom: 8px; font-size: 10px; font-weight: 700; padding: 3px 8px; border-radius: 999px; background: rgba(255,255,255,.92); color: #047857; display: inline-flex; align-items: center; gap: 4px; box-shadow: 0 1px 2px rgba(0,0,0,.06); }
+            .mcard-stock::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: #10b981; }
+            .mcard-stock.off { color: #64748b; }
+            .mcard-stock.off::before { background: #94a3b8; }
+            .mcard-off { position: absolute; top: 8px; left: 8px; font-size: 10px; font-weight: 800; padding: 2px 7px; border-radius: 999px; background: #e11d48; color: #fff; }
+            .mcard-body { padding: 10px 10px 12px; display: flex; flex-direction: column; flex: 1; min-width: 0; }
+            .mcard-brand { font-size: 10px; font-weight: 700; color: #059669; text-transform: uppercase; letter-spacing: .03em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+            .mcard-name { margin-top: 3px; font-size: 13px; line-height: 1.35; font-weight: 700; color: #0f172a; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; min-height: 35px; overflow-wrap: anywhere; }
+            .mcard-price { margin-top: auto; padding-top: 8px; }
+            .mcard-old { font-size: 11px; color: #94a3b8; text-decoration: line-through; font-family: ui-monospace, monospace; }
+            .mcard-now { font-size: 15px; font-weight: 900; color: #0f172a; font-family: ui-monospace, monospace; letter-spacing: -.02em; white-space: nowrap; }
+            .mcard-now.ws { color: #059669; }
+            .mcard-lbl { font-size: 10px; color: #94a3b8; font-weight: 600; }
+            .mcard-row { display: flex; align-items: flex-end; justify-content: space-between; gap: 6px; }
+            .mcard-add { flex-shrink: 0; width: 34px; height: 34px; border-radius: 12px; background: #059669; color: #fff; display: flex; align-items: center; justify-content: center; font-size: 14px; box-shadow: 0 4px 10px -2px rgba(5,150,105,.45); }
+            .mcard-add:active { transform: scale(.92); }
+            .mcard-unlock { margin-top: 8px; width: 100%; height: 32px; border-radius: 10px; background: #ecfdf5; color: #047857; font-size: 11.5px; font-weight: 800; display: flex; align-items: center; justify-content: center; gap: 6px; border: 1px solid #a7f3d0; }
+
+            /* Phân trang gọn */
+            #pagination-container { margin-top: 18px; gap: 10px; }
+            .m-pg-btn { height: 40px; padding: 0 16px; border-radius: 999px; background: #fff; border: 1px solid #e2e8f0; font-weight: 800; font-size: 13px; color: #0f172a; display: inline-flex; align-items: center; gap: 6px; }
+            .m-pg-btn:disabled { opacity: .35; }
+            .m-pg-info { font-size: 12px; font-weight: 700; color: #64748b; }
+
+            /* Footer gọn */
+            footer { margin-top: 16px !important; padding-top: 28px !important; padding-bottom: 28px !important; }
+            footer > div { gap: 22px !important; }
+
+            /* Toast nằm trên thanh điều hướng */
+            #toast-container { left: 12px; right: 12px; bottom: calc(80px + env(safe-area-inset-bottom)) !important; display: flex; flex-direction: column; align-items: center; }
+
+            /* Thanh điều hướng dưới */
+            #m-bottom-nav { display: grid; grid-template-columns: repeat(5, 1fr); position: fixed; left: 0; right: 0; bottom: 0; z-index: 45; background: rgba(255,255,255,.97); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border-top: 1px solid #e2e8f0; padding-bottom: env(safe-area-inset-bottom); }
+            #m-bottom-nav button, #m-bottom-nav a { height: 60px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-size: 10.5px; font-weight: 700; color: #64748b; position: relative; }
+            #m-bottom-nav i { font-size: 18px; }
+            #m-bottom-nav .on { color: #059669; }
+            #m-bottom-nav .m-nav-cart span.m-ic { width: 46px; height: 46px; margin-top: -18px; border-radius: 16px; background: linear-gradient(135deg, #047857, #10b981); color: #fff; display: flex; align-items: center; justify-content: center; box-shadow: 0 8px 18px -6px rgba(5,150,105,.6); border: 3px solid #fff; position: relative; }
+            #m-cart-badge { position: absolute; top: -6px; right: -8px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: #e11d48; color: #fff; font-size: 10px; font-weight: 800; display: flex; align-items: center; justify-content: center; border: 2px solid #fff; }
+            #m-cart-badge.zero { display: none; }
+
+            /* Sheet tài khoản */
+            #m-account-sheet.open { display: block; position: fixed; inset: 0; z-index: 55; }
+            #m-account-sheet .m-sheet-bg { position: absolute; inset: 0; background: rgba(15,23,42,.55); }
+            #m-account-sheet .m-sheet { position: absolute; left: 0; right: 0; bottom: 0; background: #fff; border-radius: 24px 24px 0 0; padding: 8px 16px calc(18px + env(safe-area-inset-bottom)); animation: mSheetUp .24s ease; max-height: 90vh; overflow-y: auto; }
+            .m-sheet-item { display: flex; align-items: center; gap: 12px; width: 100%; padding: 13px 4px; border-bottom: 1px solid #f1f5f9; font-size: 14px; font-weight: 700; color: #0f172a; text-align: left; }
+            .m-sheet-item i.lead { width: 34px; height: 34px; border-radius: 11px; display: flex; align-items: center; justify-content: center; background: #f1f5f9; color: #059669; font-size: 14px; }
+            .m-sheet-item .chev { margin-left: auto; color: #cbd5e1; font-size: 12px; }
+
+            /* Modal → bottom sheet */
+            #product-detail-modal, #checkout-modal, #my-orders-modal, #auth-modal { align-items: flex-end !important; padding: 0 !important; }
+            #product-detail-modal > div, #checkout-modal > div, #my-orders-modal > div, #auth-modal > div { width: 100%; max-width: 100% !important; max-height: 92vh !important; overflow-y: auto; margin: 0 !important; border-radius: 24px 24px 0 0 !important; border: 0 !important; animation: mSheetUp .26s ease; padding-bottom: env(safe-area-inset-bottom); }
+            #auth-modal > div { padding: 22px 18px calc(22px + env(safe-area-inset-bottom)) !important; }
+            #product-detail-content { padding: 18px 16px 22px !important; }
+            #cart-drawer { max-width: 100% !important; }
+            #cart-drawer > div:last-child { padding-bottom: calc(16px + env(safe-area-inset-bottom)); }
+            #mobile-category-drawer > div:last-child { width: 86%; border-radius: 0 22px 22px 0; }
+        }
+        @keyframes mSheetUp { from { transform: translateY(40px); opacity: .4; } to { transform: none; opacity: 1; } }
     </style>
+    <script>
+        // Breakpoint mobile dùng chung cho các hàm render (desktop giữ nguyên giao diện cũ)
+        window.MOBILE_MQ = window.matchMedia('(max-width: 767px)');
+        window.isMobileUI = function () { return window.MOBILE_MQ.matches; };
+    </script>
 </head>
 <body class="min-h-screen flex flex-col antialiased bg-slate-50">
 
@@ -131,7 +249,7 @@
     </div>
 
     <!-- Top Info Bar -->
-    <div class="bg-gradient-to-r from-slate-900 via-sungo-900 to-slate-900 text-white text-xs py-2 px-4 border-b border-sungo-800">
+    <div class="m-hide bg-gradient-to-r from-slate-900 via-sungo-900 to-slate-900 text-white text-xs py-2 px-4 border-b border-sungo-800">
         <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2">
             <div class="flex items-center space-x-4">
                 <span class="flex items-center gap-1.5 text-emerald-400 font-medium">
@@ -159,9 +277,9 @@
     </div>
 
     <!-- Main Navigation Bar -->
-    <header class="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-slate-200 shadow-sm transition-all">
+    <header id="portal-header" class="m-hdr sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-slate-200 shadow-sm transition-all">
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-            <div class="flex items-center justify-between h-16 sm:h-20 gap-3 sm:gap-6">
+            <div class="m-brand-row flex items-center justify-between h-16 sm:h-20 gap-3 sm:gap-6">
                 
                 <!-- Logo & Brand -->
                 <a href="/portal" id="brand-home-link" class="flex items-center gap-3 shrink-0 group">
@@ -171,7 +289,7 @@
                     <div>
                         <div class="flex items-center gap-1.5">
                             <span class="text-xl sm:text-2xl font-black tracking-tight text-slate-900 group-hover:text-sungo-600 transition">SUNGO</span>
-                            <span class="text-xs font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-sungo-100 text-sungo-700">PORTAL</span>
+                            <span class="m-hide text-xs font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-sungo-100 text-sungo-700">PORTAL</span>
                         </div>
                         <p class="text-[11px] text-slate-500 font-medium hidden sm:block">Cổng Đặt Hàng B2B & B2C Chính Hãng</p>
                     </div>
@@ -194,7 +312,7 @@
                 <div class="flex items-center gap-2 sm:gap-3">
                     
                     <!-- Cart Button -->
-                    <button onclick="toggleCartDrawer(true)" class="relative p-2.5 sm:px-4 sm:py-2.5 rounded-xl bg-slate-100 hover:bg-emerald-50 hover:text-sungo-600 text-slate-700 font-semibold text-sm flex items-center gap-2 border border-slate-200 transition">
+                    <button onclick="toggleCartDrawer(true)" class="m-hide relative p-2.5 sm:px-4 sm:py-2.5 rounded-xl bg-slate-100 hover:bg-emerald-50 hover:text-sungo-600 text-slate-700 font-semibold text-sm flex items-center gap-2 border border-slate-200 transition">
                         <i class="fas fa-cart-shopping text-base sm:text-lg"></i>
                         <span class="hidden sm:inline">Giỏ Hàng</span>
                         <span id="cart-badge-count" class="w-5 h-5 rounded-full bg-rose-500 text-white text-[11px] font-bold flex items-center justify-center -ml-1">0</span>
@@ -218,13 +336,20 @@
             </div>
 
             <!-- Mobile Search Bar -->
-            <div class="pb-3 md:hidden">
+            <div class="m-search-row pb-3 md:hidden">
                 <div class="relative">
                     <input type="text" id="mobile-search-input" 
                            placeholder="Tìm kiếm sản phẩm, thương hiệu, mã SKU..."
                            class="w-full pl-10 pr-9 py-2 bg-slate-100 border border-slate-200 rounded-xl text-xs focus:bg-white focus:outline-none focus:ring-2 focus:ring-sungo-500">
                     <i class="fas fa-magnifying-glass absolute left-3.5 top-2.5 text-slate-400 text-xs"></i>
                 </div>
+            </div>
+
+            <!-- Mobile: chip danh mục dính trên đầu (JS chuyển #mobile-quick-group-pills vào đây) -->
+            <div id="m-pills-slot">
+                <button type="button" class="m-cat-chip" onclick="toggleMobileCategoryDrawer(true)" aria-label="Mở danh mục">
+                    <i class="fas fa-bars-staggered"></i><span>Danh mục</span>
+                </button>
             </div>
 
         </div>
@@ -234,7 +359,7 @@
     <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-4 sm:pt-6 pb-12 flex-1 w-full" id="catalog-section">
 
         <!-- Mobile Quick Category Bar (Only visible on screens < lg) -->
-        <div class="lg:hidden mb-4">
+        <div id="m-pills-home" class="lg:hidden mb-4">
             <div class="bg-white/95 backdrop-blur-md p-3 rounded-2xl border border-slate-200/80 shadow-sm flex items-center justify-between gap-3">
                 <button onclick="toggleMobileCategoryDrawer(true)" class="flex items-center gap-2.5 text-left flex-1 min-w-0">
                     <div class="w-9 h-9 rounded-xl bg-sungo-600 text-white flex items-center justify-center font-bold text-sm shrink-0 shadow-sm shadow-emerald-600/30">
@@ -330,7 +455,7 @@
                 </div>
 
                 <!-- Filter & Sorting Bar -->
-                <div class="bg-white p-3.5 sm:p-4 rounded-2xl border border-slate-200 shadow-sm mb-5 flex flex-wrap items-center justify-between gap-3">
+                <div class="m-filter bg-white p-3.5 sm:p-4 rounded-2xl border border-slate-200 shadow-sm mb-5 flex flex-wrap items-center justify-between gap-3">
                     <div class="flex flex-wrap items-center gap-2 sm:gap-4 text-xs font-medium text-slate-600">
                         <span class="font-bold text-slate-900" id="filter-total-label">Hiển thị 0 sản phẩm</span>
                         
@@ -1027,6 +1152,22 @@
     </div>
 
     <!-- Toast Notification Container -->
+    <!-- MOBILE: Thanh điều hướng dưới + sheet tài khoản (chỉ hiện <= 767px) -->
+    <nav id="m-bottom-nav" aria-label="Điều hướng nhanh">
+        <button type="button" class="on" onclick="mNavHome()"><i class="fas fa-house"></i><span>Trang chủ</span></button>
+        <button type="button" onclick="toggleMobileCategoryDrawer(true)"><i class="fas fa-grip"></i><span>Danh mục</span></button>
+        <button type="button" class="m-nav-cart" onclick="toggleCartDrawer(true)"><span class="m-ic"><i class="fas fa-cart-shopping"></i><b id="m-cart-badge" class="zero">0</b></span><span>Giỏ hàng</span></button>
+        <button type="button" onclick="mNavOrders()"><i class="fas fa-receipt"></i><span>Đơn hàng</span></button>
+        <button type="button" onclick="openMobileAccountSheet()"><i class="fas fa-circle-user"></i><span id="m-nav-acc-label">Tài khoản</span></button>
+    </nav>
+    <div id="m-account-sheet">
+        <div class="m-sheet-bg" onclick="closeMobileAccountSheet()"></div>
+        <div class="m-sheet">
+            <div style="width:40px;height:4px;border-radius:4px;background:#cbd5e1;margin:2px auto 12px"></div>
+            <div id="m-account-sheet-body"></div>
+        </div>
+    </div>
+
     <div id="toast-container" class="fixed bottom-5 right-5 z-50 space-y-2 pointer-events-none"></div>
 
     <!-- =============================================================== -->
@@ -1476,6 +1617,23 @@
         function renderUserAuthNav() {
             const container = document.getElementById('auth-actions-container');
             if (!container) return;
+            const accLbl = document.getElementById('m-nav-acc-label');
+            if (accLbl) accLbl.textContent = (STATE.token && STATE.customer) ? 'Tài khoản' : 'Đăng nhập';
+
+            if (window.isMobileUI && window.isMobileUI()) {
+                if (STATE.token && STATE.customer) {
+                    const nm = STATE.customer.full_name || STATE.customer.name || 'Khách Hàng';
+                    const ini = nm.split(' ').map(w => w[0]).filter(Boolean).slice(-2).join('').toUpperCase() || 'KH';
+                    container.innerHTML = `
+                        <button type="button" onclick="openMobileAccountSheet()" class="w-9 h-9 rounded-full bg-gradient-to-tr from-sungo-600 to-emerald-500 text-white font-bold text-xs flex items-center justify-center shadow-sm" aria-label="Tài khoản">${escapeHtml(ini)}</button>`;
+                } else {
+                    container.innerHTML = `
+                        <button type="button" onclick="openAuthModal('login')" class="h-9 px-3.5 rounded-full bg-sungo-600 text-white font-bold text-xs flex items-center gap-1.5 shadow-sm shadow-emerald-600/30 active:scale-95 transition">
+                            <i class="fas fa-key text-amber-300 text-[11px]"></i><span>Đăng nhập</span>
+                        </button>`;
+                }
+                return;
+            }
 
             if (STATE.token && STATE.customer) {
                 const c = STATE.customer;
@@ -1870,6 +2028,7 @@
             const drawer = document.getElementById('mobile-category-drawer');
             if (!drawer) return;
             if (open) {
+                if (typeof closeMobileAccountSheet === 'function') closeMobileAccountSheet();
                 drawer.classList.remove('hidden');
                 document.body.classList.add('overflow-hidden');
             } else {
@@ -2305,7 +2464,7 @@
                 STATE.userTierName = data.user_tier_name;
                 STATE.canViewWholesale = data.can_view_wholesale;
 
-                document.getElementById('filter-total-label').textContent = `Hiển thị ${data.pagination.total} sản phẩm`;
+                document.getElementById('filter-total-label').textContent = (window.isMobileUI && window.isMobileUI()) ? `${data.pagination.total} sản phẩm` : `Hiển thị ${data.pagination.total} sản phẩm`;
                 renderTierBanner();
                 renderProducts();
                 renderPagination();
@@ -2319,6 +2478,29 @@
         function renderTierBanner() {
             const banner = document.getElementById('tier-privilege-banner');
             if (!banner) return;
+
+            if (window.isMobileUI && window.isMobileUI()) {
+                if (!STATE.token || STATE.userTier === 0) {
+                    banner.className = 'm-tier border border-emerald-100 bg-gradient-to-br from-emerald-50 to-white flex items-center gap-3';
+                    banner.innerHTML = `
+                        <div class="w-10 h-10 rounded-2xl bg-sungo-600 text-white flex items-center justify-center shrink-0"><i class="fas fa-lock"></i></div>
+                        <div class="flex-1 min-w-0">
+                            <div class="text-[13px] font-extrabold text-slate-900 leading-tight">Mở khóa giá sỉ tận gốc</div>
+                            <div class="text-[11px] text-slate-500 leading-snug mt-0.5">Dành cho thợ &amp; đại lý — đăng ký, SUNGO duyệt trong giờ làm việc.</div>
+                        </div>
+                        <button onclick="openAuthModal('register')" class="shrink-0 h-8 px-3 rounded-full bg-white border border-emerald-200 text-sungo-700 font-bold text-[11px]">Đăng ký</button>`;
+                } else {
+                    const b = TIER_BADGES[STATE.userTier] || { name: STATE.userTierName, color: 'bg-emerald-100 text-emerald-800' };
+                    banner.className = 'm-tier border border-emerald-100 bg-emerald-50/70 flex items-center gap-2.5';
+                    banner.style.padding = '9px 12px';
+                    banner.innerHTML = `
+                        <i class="fas fa-circle-check text-sungo-600"></i>
+                        <span class="text-[12px] font-bold text-emerald-900 flex-1 min-w-0 truncate">Đang áp dụng giá sỉ ưu đãi</span>
+                        <span class="shrink-0 px-2 py-0.5 rounded-full text-[10px] font-black uppercase ${b.color}">${b.name}</span>`;
+                }
+                return;
+            }
+            banner.style.padding = '';
 
             if (!STATE.token || STATE.userTier === 0) {
                 banner.className = "mb-6 p-4 rounded-2xl border border-amber-200 bg-gradient-to-r from-amber-50 via-emerald-50 to-amber-50 text-slate-800 flex flex-wrap items-center justify-between gap-3 shadow-sm";
@@ -2381,6 +2563,8 @@
                 `;
                 return;
             }
+
+            if (window.isMobileUI && window.isMobileUI()) { grid.innerHTML = renderProductsMobile(); return; }
 
             let html = '';
             STATE.products.forEach(p => {
@@ -2490,6 +2674,157 @@
             grid.innerHTML = html;
         }
 
+        // ===================== MOBILE UI helpers (<= 767px) =====================
+        function renderProductsMobile() {
+            const canWs = STATE.canViewWholesale && STATE.userTier !== 0;
+            return STATE.products.map(p => {
+                const img = p.image_url || '/assets/no-image.svg';
+                const brand = [p.brand, p.category].filter(Boolean).join(' · ') || 'Chính hãng';
+                let price = '', off = '';
+                if (!canWs) {
+                    price = `
+                        <div class="mcard-price">
+                            <div class="mcard-lbl">Giá bán lẻ</div>
+                            <div class="mcard-now">${formatVND(p.retail_price)}</div>
+                            <button type="button" class="mcard-unlock" onclick="openAuthModal('login')"><i class="fas fa-lock text-[10px]"></i> Xem giá sỉ</button>
+                        </div>`;
+                } else {
+                    const ws = (p.price && p.price > 0) ? p.price : (p.promo_price || p.retail_price);
+                    const pct = p.discount_percent > 0 ? p.discount_percent : (p.retail_price > ws ? Math.round(((p.retail_price - ws) / p.retail_price) * 100) : 0);
+                    if (pct > 0) off = `<span class="mcard-off">-${pct}%</span>`;
+                    price = `
+                        <div class="mcard-price mcard-row">
+                            <div class="min-w-0">
+                                ${p.retail_price > ws ? `<div class="mcard-old">${formatVND(p.retail_price)}</div>` : `<div class="mcard-lbl">${escapeHtml(p.tier_name || 'Giá sỉ')}</div>`}
+                                <div class="mcard-now ws">${formatVND(ws)}</div>
+                            </div>
+                            <button type="button" class="mcard-add" onclick="addToCart(${p.id}, 1, false)" aria-label="Thêm vào giỏ"><i class="fas fa-cart-plus"></i></button>
+                        </div>`;
+                }
+                return `
+                    <div class="mcard">
+                        <div class="mcard-img" onclick="openProductDetailModal(${p.id})">
+                            <img src="${img}" alt="${escapeAttr(p.product_name)}" loading="lazy" onerror="if(this.src.indexOf('/assets/no-image.svg')<0){this.src='/assets/no-image.svg';}">
+                            ${off}
+                        </div>
+                        <div class="mcard-body">
+                            <div class="mcard-brand">${escapeHtml(brand)}</div>
+                            <h3 class="mcard-name" onclick="openProductDetailModal(${p.id})">${escapeHtml(p.product_name)}</h3>
+                            ${price}
+                        </div>
+                    </div>`;
+            }).join('');
+        }
+
+        function mNavHome() {
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+
+        function mNavOrders() {
+            if (STATE.token) openMyOrdersModal(); else openAuthModal('login');
+        }
+
+        function openMobileAccountSheet() {
+            const sheet = document.getElementById('m-account-sheet');
+            const body = document.getElementById('m-account-sheet-body');
+            if (!sheet || !body) return;
+            const sPhone = (window.PORTAL_CONFIG && window.PORTAL_CONFIG.hotline_sales) || '0988.762.435';
+            const cPhone = sPhone.replace(/[^0-9]/g, '');
+            const item = (icon, label, action, extra = '') => `<button type="button" class="m-sheet-item" onclick="${action}"><i class="fas ${icon} lead" ${extra}></i><span>${label}</span><i class="fas fa-chevron-right chev"></i></button>`;
+            const common = `
+                <a class="m-sheet-item" href="tel:${cPhone}"><i class="fas fa-phone-volume lead"></i><span>Gọi hotline <b class="text-sungo-700">${escapeHtml(sPhone)}</b></span><i class="fas fa-chevron-right chev"></i></a>
+                <a class="m-sheet-item" href="/warranty" target="_blank"><i class="fas fa-shield-halved lead"></i><span>Tra cứu bảo hành</span><i class="fas fa-chevron-right chev"></i></a>`;
+            if (STATE.token && STATE.customer) {
+                const c = STATE.customer;
+                const nm = c.full_name || c.name || 'Khách Hàng';
+                const ini = nm.split(' ').map(w => w[0]).filter(Boolean).slice(-2).join('').toUpperCase() || 'KH';
+                const b = TIER_BADGES[c.tier] || { name: c.tier_name || 'Khách Hàng', color: 'bg-emerald-100 text-emerald-800' };
+                body.innerHTML = `
+                    <div class="flex items-center gap-3 pb-4 border-b border-slate-100">
+                        <div class="w-12 h-12 rounded-2xl bg-gradient-to-tr from-sungo-600 to-emerald-500 text-white font-black flex items-center justify-center">${escapeHtml(ini)}</div>
+                        <div class="min-w-0 flex-1">
+                            <div class="font-extrabold text-slate-900 truncate">${escapeHtml(nm)}</div>
+                            <div class="text-xs text-slate-500 truncate">${escapeHtml(c.phone || c.email || '')}</div>
+                        </div>
+                        <span class="shrink-0 px-2 py-0.5 rounded-full text-[10px] font-black uppercase ${b.color}">${b.name}</span>
+                    </div>
+                    ${item('fa-receipt', 'Đơn hàng của tôi', 'closeMobileAccountSheet();openMyOrdersModal()')}
+                    ${item('fa-cart-shopping', 'Giỏ hàng', 'closeMobileAccountSheet();toggleCartDrawer(true)')}
+                    ${common}
+                    <button type="button" class="m-sheet-item" style="border:0;color:#e11d48" onclick="closeMobileAccountSheet();handleLogout()"><i class="fas fa-right-from-bracket lead" style="background:#fff1f2;color:#e11d48"></i><span>Đăng xuất</span></button>`;
+            } else {
+                body.innerHTML = `
+                    <div class="text-center pb-4">
+                        <div class="w-12 h-12 rounded-2xl bg-sungo-600 text-white flex items-center justify-center mx-auto mb-2 text-lg"><i class="fas fa-store"></i></div>
+                        <div class="font-extrabold text-slate-900">Cổng giá sỉ SUNGO</div>
+                        <div class="text-xs text-slate-500 mt-1">Đăng nhập để xem giá sỉ &amp; đặt hàng nhanh</div>
+                        <div class="grid grid-cols-2 gap-2 mt-4">
+                            <button type="button" onclick="closeMobileAccountSheet();openAuthModal('login')" class="h-11 rounded-xl bg-sungo-600 text-white font-bold text-sm">Đăng nhập</button>
+                            <button type="button" onclick="closeMobileAccountSheet();openAuthModal('register')" class="h-11 rounded-xl bg-emerald-50 text-sungo-700 border border-emerald-200 font-bold text-sm">Đăng ký</button>
+                        </div>
+                    </div>
+                    ${common}`;
+            }
+            sheet.classList.add('open');
+        }
+
+        function closeMobileAccountSheet() {
+            const sheet = document.getElementById('m-account-sheet');
+            if (sheet) sheet.classList.remove('open');
+        }
+
+        function syncMobileCartBadge() {
+            const src = document.getElementById('cart-badge-count');
+            const dst = document.getElementById('m-cart-badge');
+            if (!src || !dst) return;
+            const n = parseInt(src.textContent, 10) || 0;
+            dst.textContent = n > 99 ? '99+' : String(n);
+            dst.classList.toggle('zero', n <= 0);
+        }
+
+        function placeMobilePills() {
+            const pills = document.getElementById('mobile-quick-group-pills');
+            const slot = document.getElementById('m-pills-slot');
+            const home = document.getElementById('m-pills-home');
+            if (!pills || !slot || !home) return;
+            if (window.isMobileUI()) { if (pills.parentElement !== slot) slot.appendChild(pills); }
+            else if (pills.parentElement !== home) home.appendChild(pills);
+        }
+
+        (function initMobileUI() {
+            const boot = () => {
+                placeMobilePills();
+                syncMobileCartBadge();
+                const src = document.getElementById('cart-badge-count');
+                if (src && window.MutationObserver) new MutationObserver(syncMobileCartBadge).observe(src, { childList: true, characterData: true, subtree: true });
+
+                // Header tự thu gọn khi cuộn xuống, hiện lại khi cuộn lên
+                const hdr = document.getElementById('portal-header');
+                let lastY = window.scrollY;
+                window.addEventListener('scroll', () => {
+                    if (!hdr) return;
+                    const y = window.scrollY;
+                    if (!window.isMobileUI() || y < 60) hdr.classList.remove('m-collapsed');
+                    else if (y > lastY + 6) hdr.classList.add('m-collapsed');
+                    else if (y < lastY - 6) hdr.classList.remove('m-collapsed');
+                    lastY = y;
+                }, { passive: true });
+
+                // Đổi qua lại mobile/desktop → vẽ lại các khối có 2 phiên bản
+                const onChange = () => {
+                    placeMobilePills();
+                    if (!window.isMobileUI()) { closeMobileAccountSheet(); if (hdr) hdr.classList.remove('m-collapsed'); }
+                    try { renderUserAuthNav(); } catch (e) {}
+                    try { renderTierBanner(); } catch (e) {}
+                    try { if (STATE.products && STATE.products.length) renderProducts(); } catch (e) {}
+                    try { renderPagination(); } catch (e) {}
+                };
+                if (window.MOBILE_MQ.addEventListener) window.MOBILE_MQ.addEventListener('change', onChange);
+                else if (window.MOBILE_MQ.addListener) window.MOBILE_MQ.addListener(onChange);
+            };
+            if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
+        })();
+
         function renderPagination() {
             const container = document.getElementById('pagination-container');
             if (STATE.totalPages <= 1) {
@@ -2499,6 +2834,14 @@
 
             container.classList.remove('hidden');
             let html = '';
+
+            if (window.isMobileUI && window.isMobileUI()) {
+                container.innerHTML = `
+                    <button class="m-pg-btn" onclick="changePage(${STATE.currentPage - 1})" ${STATE.currentPage <= 1 ? 'disabled' : ''}><i class="fas fa-chevron-left text-[11px]"></i> Trước</button>
+                    <span class="m-pg-info">Trang ${STATE.currentPage}/${STATE.totalPages}</span>
+                    <button class="m-pg-btn" onclick="changePage(${STATE.currentPage + 1})" ${STATE.currentPage >= STATE.totalPages ? 'disabled' : ''}>Sau <i class="fas fa-chevron-right text-[11px]"></i></button>`;
+                return;
+            }
 
             html += `
                 <button onclick="changePage(${STATE.currentPage - 1})" ${STATE.currentPage <= 1 ? 'disabled' : ''} class="w-9 h-9 rounded-xl border border-slate-200 bg-white font-bold text-xs text-slate-700 hover:bg-slate-50 disabled:opacity-30 disabled:pointer-events-none transition">
