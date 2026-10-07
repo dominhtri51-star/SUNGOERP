@@ -29,7 +29,8 @@
         .action-column, .btn-action-cell, #modal-device-manager, #modal-labor-manager,
         .mobile-only-cards, #detail-items-mobile-cards, #labor-items-mobile-cards, #boq-mobile-cards,
         #mobile-bottom-nav, #mobile-profile-sheet, #desktop-floating-toggle, #desktop-sidebar-toggle,
-        #bottom-nav, #sidebar-backdrop, #profile-sheet-backdrop, #mobile-bottom-bar { 
+        #bottom-nav, #sidebar-backdrop, #profile-sheet-backdrop, #mobile-bottom-bar,
+        #pwa-install-banner, .pwa-banner, #pwa-ios-guide-modal, #pwa-safari-modal, #boq-mobile-action-bar { 
             display: none !important;
             visibility: hidden !important;
             opacity: 0 !important;
@@ -40,9 +41,9 @@
         /* Mở rộng các container cha ra 100% chiều ngang và LUÔN HIỆN BẢNG TABLE CHUẨN */
         main, #main-content, .max-w-7xl, .lg\:col-span-8, #view-boq, #tab-content-container, .boq-table-container { 
             display: block !important; 
-            width: 100% !important; 
-            max-width: 100% !important; 
-            min-width: 100% !important;
+            width: auto !important; 
+            max-width: none !important; 
+            min-width: 790px !important;
             margin: 0 !important; 
             padding: 0 !important; 
             overflow: visible !important;
@@ -55,8 +56,9 @@
         #printable-quotation {
             display: block !important; 
             position: static !important;
-            width: 100% !important; 
-            max-width: 100% !important; 
+            width: 790px !important; 
+            max-width: 790px !important; 
+            min-width: 790px !important; 
             box-sizing: border-box !important;
             margin: 0 auto !important;
             padding: 0 !important; 
@@ -67,8 +69,9 @@
         }
 
         .boq-page {
-            width: 100% !important;
-            max-width: 800px !important;
+            width: 790px !important;
+            max-width: 790px !important;
+            min-width: 790px !important;
             margin: 0 auto !important;
             padding: 2.5mm 4mm !important;
             background: #ffffff !important;
@@ -4498,15 +4501,16 @@ window.modSaleOngrid = {
         const mobileContainer = document.getElementById('detail-items-mobile-cards');
 
         const allItems = window.modSaleOngrid.currentCalculatedItems || [];
-        const P1_LIMIT = 6;
+        const MAX_P1 = 10;
         let page1Items = [];
         let page2Items = [];
-        if (allItems.length <= P1_LIMIT) {
+        if (allItems.length <= MAX_P1) {
             page1Items = allItems;
             page2Items = [];
         } else {
-            page1Items = allItems.slice(0, P1_LIMIT);
-            page2Items = allItems.slice(P1_LIMIT);
+            const p1Count = Math.min(8, Math.ceil(allItems.length / 2));
+            page1Items = allItems.slice(0, p1Count);
+            page2Items = allItems.slice(p1Count);
         }
 
         const renderRowHtml = (item, realIdx, displaySTT) => {
@@ -4525,7 +4529,7 @@ window.modSaleOngrid = {
                             ${item.sku ? `<span class="px-1.5 py-0.2 rounded-full bg-blue-50 text-blue-700 text-[9px] font-mono font-bold border border-blue-200">${item.sku}</span>` : ''}
                             <strong class="font-bold text-slate-900 text-xs leading-snug">${item.product_name}</strong>
                         </div>
-                        ${shortDesc ? `<p class="boq-item-desc text-[8.5px] text-slate-500 font-normal leading-tight mt-0.5 max-w-xl line-clamp-2">${shortDesc}</p>` : ''}
+                        ${shortDesc ? `<p class="boq-item-desc text-[8.5px] text-slate-500 font-normal leading-tight mt-0.5 max-w-xl line-clamp-1">${shortDesc}</p>` : ''}
                     </td>
                     <td class="py-1 px-1.5 text-center text-slate-600 font-medium text-xs">${item.unit || 'Bộ'}</td>
                     <td class="py-1 px-1.5 text-center">
