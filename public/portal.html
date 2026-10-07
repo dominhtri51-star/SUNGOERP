@@ -164,7 +164,7 @@
             <div class="flex items-center justify-between h-16 sm:h-20 gap-3 sm:gap-6">
                 
                 <!-- Logo & Brand -->
-                <a href="/portal" class="flex items-center gap-3 shrink-0 group">
+                <a href="/portal" id="brand-home-link" class="flex items-center gap-3 shrink-0 group">
                     <div class="w-10 h-10 sm:w-12 sm:h-12 rounded-xl bg-gradient-to-tr from-sungo-700 to-emerald-500 flex items-center justify-center text-white shadow-md shadow-emerald-500/20 group-hover:scale-105 transition transform">
                         <i class="fas fa-solar-panel text-lg sm:text-xl"></i>
                     </div>
@@ -1082,6 +1082,12 @@
 
         // Initialize App
         document.addEventListener('DOMContentLoaded', async () => {
+            // Tối ưu tên miền riêng (shop.sungo.vn): giữ liên kết logo về '/' thay vì '/portal'
+            if (window.location.hostname.startsWith('shop.') || window.location.hostname.startsWith('store.')) {
+                const brandHome = document.getElementById('brand-home-link');
+                if (brandHome) brandHome.setAttribute('href', '/');
+            }
+
             applyPortalConfig(PORTAL_CONFIG);
             updateCartBadge();
             renderUserAuthNav();

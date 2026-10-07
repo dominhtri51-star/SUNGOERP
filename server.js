@@ -23,19 +23,37 @@ app.use(helmet({
 }));
 
 // ==========================================
-// ĐIỀU HƯỚNG TÊN MIỀN RIÊNG (shop.sungo.vn / store.* -> https://app.sungo.vn/portal)
-// Phải đặt TRƯỚC express.static để tránh bị index.html mặc định chặn lại
+// CỔNG DỊCH VỤ CÔNG KHAI (BẢO HÀNH & KÝ HỢP ĐỒNG)
+// ==========================================
+app.get(['/warranty', '/baohanh', '/tra-cuu-bao-hanh', '/bao-hanh', '/warranty-portal'], (req, res) => {
+    res.sendFile(path.join(__dirname, 'public', 'warranty.html'));
+});
+app.get(['/sign', '/ky-hop-dong'], (req, res) => {
+    res.sendFile(path.join(__dirname, 'public', 'sign-contract.html'));
+});
+
+// ==========================================
+// PHỤC VỤ CỔNG BÁN HÀNG THEO TÊN MIỀN RIÊNG (shop.sungo.vn / store.*)
+// Giữ nguyên https://shop.sungo.vn/ trên thanh địa chỉ, không redirect sang app.sungo.vn
+// Phải đặt TRƯỚC express.static để tránh bị index.html mặc định của ERP chặn lại
 // ==========================================
 app.use((req, res, next) => {
     const host = (req.headers['x-forwarded-host'] || req.headers.host || req.hostname || '').toLowerCase();
     if (host.startsWith('shop.') || host.startsWith('store.') || host.includes('shop.sungo.vn') || host.includes('store.sungo.vn')) {
-        // Cho phép các request API đi tiếp nếu có
-        if (req.path.startsWith('/api/')) {
+        // Cho phép các request API, uploads, assets, css, js và file tĩnh có đuôi mở rộng đi tiếp
+        if (req.path.startsWith('/api/') || req.path.startsWith('/uploads/') || req.path.startsWith('/assets/') || req.path.startsWith('/css/') || req.path.startsWith('/js/') || req.path.includes('.')) {
             return next();
         }
-        // Chuyển hướng 301 chuẩn sang https://app.sungo.vn/portal
-        const query = req.url.includes('?') ? req.url.slice(req.url.indexOf('?')) : '';
-        return res.redirect(301, `https://app.sungo.vn/portal${query}`);
+        // Nếu vào /portal trên domain shop.sungo.vn thì chuyển về / để thanh địa chỉ luôn sạch gọn là https://shop.sungo.vn/
+        if (req.path === '/portal' || req.path === '/portal/') {
+            const query = req.url.includes('?') ? req.url.slice(req.url.indexOf('?')) : '';
+            return res.redirect(302, `/${query}`);
+        }
+        // Phục vụ trực tiếp Cổng Đặt Hàng Portal ngay tại domain shop.sungo.vn (HTTP 200)
+        res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+        res.setHeader('Pragma', 'no-cache');
+        res.setHeader('Expires', '0');
+        return res.sendFile(path.join(__dirname, 'public', 'portal.html'));
     }
     next();
 });
@@ -108,16 +126,10 @@ try { app.use('/api/debt-book', require('./api/debt-book.route')); } catch(e) {}
 try { app.use('/api/notifications', require('./api/notifications.route')); } catch(e) {}
 
 // ==========================================
-// CỔNG DỊCH VỤ CÔNG KHAI (BẢO HÀNH & KÝ HĐ & CỔNG KHÁCH HÀNG ĐẶT HÀNG)
+// CỔNG DỊCH VỤ CÔNG KHAI (PORTAL ĐẶT HÀNG CHO APP.SUNGO.VN)
 // ==========================================
 app.get(['/portal', '/shop', '/store', '/dat-hang', '/san-pham', '/khach-hang'], (req, res) => {
     res.sendFile(path.join(__dirname, 'public', 'portal.html'));
-});
-app.get(['/warranty', '/baohanh', '/tra-cuu-bao-hanh', '/bao-hanh', '/warranty-portal'], (req, res) => {
-    res.sendFile(path.join(__dirname, 'public', 'warranty.html'));
-});
-app.get(['/sign', '/ky-hop-dong'], (req, res) => {
-    res.sendFile(path.join(__dirname, 'public', 'sign-contract.html'));
 });
 
 
