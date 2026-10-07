@@ -465,6 +465,8 @@ router.get('/overview', async (req, res) => {
         if (isCurrent && att.lateCount > 0 && att.lateCount < 5 && num(policy.penalty_accumulated_late_5) > 0) tips.push({ icon: 'fa-triangle-exclamation', tone: 'rose', text: `Đã đi muộn ${att.lateCount} lần. Đến lần thứ 5 sẽ bị phạt cộng dồn thêm ${fmtM(policy.penalty_accumulated_late_5)}.` });
         const missingOut = days.filter(d => d.d < today && d.check_in && (!d.check_out || d.check_out === d.check_in)).length;
         if (missingOut > 0) tips.push({ icon: 'fa-fingerprint', tone: 'amber', text: `Có ${missingOut} ngày thiếu giờ ra. Gửi "Giải trình chấm công" để không bị tính thiếu công.` });
+        const missingIn = days.filter(d => d.d < today && d.check_in && d.check_in >= '11:30' && d.day_value < 1.0 && !d.is_manually_adjusted).length;
+        if (missingIn > 0) tips.push({ icon: 'fa-fingerprint', tone: 'rose', text: `Có ${missingIn} ngày nghi quên quét vân tay sáng (quét sau 11:30 làm công < 1). Gửi "Giải trình công" nhờ Kế toán chỉnh lại (phí 50.000đ chuyển kế toán).` });
         const unpaidFull = myOrders.filter(o => !o.fully_paid).length;
         if (unpaidFull > 0) tips.push({ icon: 'fa-hand-holding-dollar', tone: 'amber', text: `${unpaidFull} đơn chưa thu đủ tiền – hoa hồng chỉ được chốt khi khách thanh toán đủ.` });
         if (pending.length > 0) tips.push({ icon: 'fa-file-signature', tone: 'blue', text: `${pending.length} báo giá/đơn đang chờ chốt – chốt được sẽ cộng vào doanh số tháng.` });
@@ -567,6 +569,10 @@ function shapeRequest(r) {
         leave_type: r.leave_type, leave_label: LEAVE_TYPES[r.leave_type] || '',
         from_date: r.from_date, to_date: r.to_date, half_day: r.half_day, days: num(r.days), hours: num(r.hours), amount: num(r.amount),
         check_in_time: r.check_in_time, check_out_time: r.check_out_time, reason: r.reason || '',
+        explain_reason_type: r.explain_reason_type || null,
+        adjustment_fee: num(r.adjustment_fee),
+        accountant_emp_id: r.accountant_emp_id || null,
+        accountant_name: r.accountant_name || '',
         status: r.status, reviewer_name: r.reviewer_name || '', review_note: r.review_note || '', reviewed_at: r.reviewed_at, created_at: r.created_at,
         payroll_period: r.payroll_period || null, applied_note: r.applied_note || '', applied: !!r.applied_at,
         employee_name: r.employee_name, emp_code: r.emp_code, dept_name: r.dept_name
@@ -577,6 +583,7 @@ const REQ_SELECT = `
     SELECT r.id, r.employee_id, r.user_id, r.request_type, r.leave_type,
            to_char(r.from_date, 'YYYY-MM-DD') AS from_date, to_char(r.to_date, 'YYYY-MM-DD') AS to_date,
            r.half_day, r.days, r.hours, r.amount, r.check_in_time, r.check_out_time, r.reason, r.status,
+           r.explain_reason_type, r.adjustment_fee, r.accountant_emp_id, r.accountant_name,
            r.reviewer_id, r.reviewer_name, r.review_note, r.reviewed_at, r.created_at, r.payroll_period, r.applied_note, r.applied_at,
            e.full_name AS employee_name, e.emp_code, d.dept_name
     FROM employee_requests r
@@ -637,6 +644,28 @@ router.post('/requests', async (req, res) => {
             const ci = String(b.check_in_time || ''), co = String(b.check_out_time || '');
             if ((ci && !TIME_RE.test(ci)) || (co && !TIME_RE.test(co)) || (!ci && !co)) return res.status(400).json({ success: false, message: 'Nhập giờ vào và/hoặc giờ ra đúng định dạng HH:MM.' });
             row.from_date = from; row.to_date = from; row.check_in_time = ci || null; row.check_out_time = co || null;
+
+            // Đọc chính sách phạt quên quét vân tay
+            const polRes = await pool.query('SELECT penalty_forgot_scan_adjust FROM attendance_policies LIMIT 1').catch(() => ({ rows: [] }));
+            const defaultFee = polRes.rows[0] && polRes.rows[0].penalty_forgot_scan_adjust !== null
+                ? parseFloat(polRes.rows[0].penalty_forgot_scan_adjust) : 50000;
+
+            const reasonType = String(b.explain_reason_type || 'FORGOT_IN').toUpperCase();
+            row.explain_reason_type = ['FORGOT_IN', 'FORGOT_OUT', 'FORGOT_ALL', 'DEVICE_ERROR', 'OTHER'].includes(reasonType) ? reasonType : 'FORGOT_IN';
+            row.adjustment_fee = ['FORGOT_IN', 'FORGOT_OUT', 'FORGOT_ALL'].includes(row.explain_reason_type) ? defaultFee : 0;
+
+            // Tìm kế toán phụ trách mặc định
+            const ktDef = await pool.query(`
+                SELECT e.id, e.full_name
+                FROM employees e
+                LEFT JOIN users u ON u.id = e.user_id
+                WHERE (u.role = 'KE_TOAN' OR e.position ILIKE '%kế toán%') AND e.status = 'ACTIVE'
+                ORDER BY e.id ASC LIMIT 1
+            `).catch(() => ({ rows: [] }));
+            if (ktDef.rows[0]) {
+                row.accountant_emp_id = ktDef.rows[0].id;
+                row.accountant_name = ktDef.rows[0].full_name;
+            }
         } else if (type === 'ADVANCE') {
             const amount = Math.round(num(b.amount));
             const cap = Math.round(num(emp.base_salary) * 0.5);
@@ -653,16 +682,27 @@ router.post('/requests', async (req, res) => {
         }
 
         const ins = await pool.query(`
-            INSERT INTO employee_requests (employee_id, user_id, request_type, leave_type, from_date, to_date, half_day, days, hours, amount, check_in_time, check_out_time, reason)
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) RETURNING id
-        `, [emp.id, user.id, type, row.leave_type, row.from_date, row.to_date, row.half_day, row.days, row.hours, row.amount, row.check_in_time, row.check_out_time, reason]);
+            INSERT INTO employee_requests (
+                employee_id, user_id, request_type, leave_type, from_date, to_date, half_day,
+                days, hours, amount, check_in_time, check_out_time, reason,
+                explain_reason_type, adjustment_fee, accountant_emp_id, accountant_name
+            )
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17) RETURNING id
+        `, [
+            emp.id, user.id, type, row.leave_type, row.from_date, row.to_date, row.half_day,
+            row.days, row.hours, row.amount, row.check_in_time, row.check_out_time, reason,
+            row.explain_reason_type || null, row.adjustment_fee || 0,
+            row.accountant_emp_id || null, row.accountant_name || null
+        ]);
 
         // Thông báo cho Nhân sự / Kế toán và quản lý trực tiếp
         if (notificationService && notificationService.createNotification) {
             const who = emp.full_name || user.name;
             const detail = type === 'LEAVE' ? `${row.days} ngày (${row.from_date}${row.to_date !== row.from_date ? ' → ' + row.to_date : ''})`
                 : type === 'ADVANCE' ? new Intl.NumberFormat('vi-VN').format(row.amount) + 'đ'
-                : type === 'OT' ? `${row.hours} giờ ngày ${row.from_date}` : `ngày ${row.from_date}`;
+                : type === 'OT' ? `${row.hours} giờ ngày ${row.from_date}`
+                : type === 'EXPLAIN' ? `ngày ${row.from_date}${row.adjustment_fee > 0 ? ` (Phí chỉnh công: ${new Intl.NumberFormat('vi-VN').format(row.adjustment_fee)}đ)` : ''}`
+                : `ngày ${row.from_date}`;
             const payload = { type: 'HR_REQUEST', title: `📝 ${REQUEST_TYPES[type]}: ${who}`, body: `${detail} – ${reason.slice(0, 120)}`, link: '#my-hub', sender_id: user.id, sender_name: who, data: { request_id: ins.rows[0].id } };
             notificationService.createNotification(Object.assign({}, payload, { target_roles: ['HR', 'KE_TOAN', 'KE_TOAN_TRUONG'] })).catch(() => {});
             if (emp.manager_id) {

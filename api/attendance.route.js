@@ -57,7 +57,7 @@ router.put('/policies', async (req, res) => {
             sunday_ot_rate, holiday_ot_rate,
             penalty_late_tier1, penalty_late_tier2, penalty_late_tier3, penalty_late_tier4,
             penalty_early_tier1, penalty_early_tier2, penalty_early_tier3, penalty_early_tier4,
-            penalty_accumulated_late_5, penalty_unauthorized_absent, notes
+            penalty_accumulated_late_5, penalty_unauthorized_absent, penalty_forgot_scan_adjust, notes
         } = req.body;
 
         const check = await pool.query("SELECT * FROM attendance_policies LIMIT 1");
@@ -106,6 +106,7 @@ router.put('/policies', async (req, res) => {
         const finalEarly4 = safeFloat(penalty_early_tier4, curr.penalty_early_tier4 || 200000);
         const finalPenAcc = safeFloat(penalty_accumulated_late_5, curr.penalty_accumulated_late_5 || 200000);
         const finalPenUnauth = safeFloat(penalty_unauthorized_absent, curr.penalty_unauthorized_absent || 200000);
+        const finalPenForgotScan = safeFloat(penalty_forgot_scan_adjust, curr.penalty_forgot_scan_adjust !== undefined && curr.penalty_forgot_scan_adjust !== null ? curr.penalty_forgot_scan_adjust : 50000);
         const finalNotes = notes !== undefined ? notes : (curr.notes || '');
 
         let result;
@@ -121,8 +122,8 @@ router.put('/policies', async (req, res) => {
                     sunday_ot_rate, holiday_ot_rate,
                     penalty_late_tier1, penalty_late_tier2, penalty_late_tier3, penalty_late_tier4,
                     penalty_early_tier1, penalty_early_tier2, penalty_early_tier3, penalty_early_tier4,
-                    penalty_accumulated_late_5, penalty_unauthorized_absent, notes
-                ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32)
+                    penalty_accumulated_late_5, penalty_unauthorized_absent, penalty_forgot_scan_adjust, notes
+                ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33)
                 RETURNING *
             `, [
                 finalPolicyName, finalStart, finalEnd, finalLunchStart, finalLunchEnd,
@@ -134,7 +135,7 @@ router.put('/policies', async (req, res) => {
                 finalSunOtRate, finalHolOtRate,
                 finalPen1, finalPen2, finalPen3, finalPen4,
                 finalEarly1, finalEarly2, finalEarly3, finalEarly4,
-                finalPenAcc, finalPenUnauth, finalNotes
+                finalPenAcc, finalPenUnauth, finalPenForgotScan, finalNotes
             ]);
         } else {
             result = await pool.query(`
@@ -148,8 +149,8 @@ router.put('/policies', async (req, res) => {
                     sunday_ot_rate = $20, holiday_ot_rate = $21,
                     penalty_late_tier1 = $22, penalty_late_tier2 = $23, penalty_late_tier3 = $24, penalty_late_tier4 = $25,
                     penalty_early_tier1 = $26, penalty_early_tier2 = $27, penalty_early_tier3 = $28, penalty_early_tier4 = $29,
-                    penalty_accumulated_late_5 = $30, penalty_unauthorized_absent = $31, notes = $32, updated_at = NOW()
-                WHERE id = $33
+                    penalty_accumulated_late_5 = $30, penalty_unauthorized_absent = $31, penalty_forgot_scan_adjust = $32, notes = $33, updated_at = NOW()
+                WHERE id = $34
                 RETURNING *
             `, [
                 finalPolicyName, finalStart, finalEnd, finalLunchStart, finalLunchEnd,
@@ -161,7 +162,7 @@ router.put('/policies', async (req, res) => {
                 finalSunOtRate, finalHolOtRate,
                 finalPen1, finalPen2, finalPen3, finalPen4,
                 finalEarly1, finalEarly2, finalEarly3, finalEarly4,
-                finalPenAcc, finalPenUnauth, finalNotes, curr.id
+                finalPenAcc, finalPenUnauth, finalPenForgotScan, finalNotes, curr.id
             ]);
         }
 
@@ -1538,7 +1539,8 @@ router.post('/adjust', async (req, res) => {
             last_check_out,
             leave_type,
             adjustment_reason,
-            adjusted_by
+            adjusted_by,
+            penalty_amount
         } = req.body;
 
         if (!employee_id || !work_date) {
@@ -1598,7 +1600,7 @@ router.post('/adjust', async (req, res) => {
             dayStat.working_hours, dayStat.late_minutes, dayStat.early_minutes, dayStat.ot_hours,
             dayStat.working_day_value, leave_type || 'NONE',
             adjustment_reason ? 'ADJUSTED' : dayStat.status,
-            dayStat.penalty_amount,
+            penalty_amount !== undefined && penalty_amount !== null ? parseFloat(penalty_amount) : dayStat.penalty_amount,
             dayStat.notes + (adjustment_reason ? ` (Đã duyệt: ${adjustment_reason})` : ''),
             adjustment_reason || 'Kế toán điều chỉnh',
             adjusted_by || 'Kế toán / Admin'

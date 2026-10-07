@@ -536,9 +536,11 @@ async function autoInitDatabase() {
                 penalty_late_tier4 NUMERIC DEFAULT 200000,
                 penalty_accumulated_late_5 NUMERIC DEFAULT 200000,
                 penalty_unauthorized_absent NUMERIC DEFAULT 200000,
+                penalty_forgot_scan_adjust NUMERIC DEFAULT 50000,
                 notes TEXT,
                 updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             );
+            ALTER TABLE attendance_policies ADD COLUMN IF NOT EXISTS penalty_forgot_scan_adjust NUMERIC DEFAULT 50000;
 
             CREATE TABLE IF NOT EXISTS attendance_logs (
                 id SERIAL PRIMARY KEY,

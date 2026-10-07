@@ -485,6 +485,8 @@ window.modMyHub = (function () {
         const day = S.data.attendance.days.find(x => x.d === key);
         const row = (l, v, c) => `<div class="mh-row" style="display:flex;justify-content:space-between;padding:9px 0;border-bottom:1px dashed #e8edf4;font-size:14px"><span style="color:#475569;font-weight:600">${l}</span><b class="${c || ''}" style="color:${c === 'neg' ? '#e11d48' : 'inherit'}">${v}</b></div>`;
         const LT = { PAID_LEAVE: 'Phép năm (có lương)', UNPAID_LEAVE: 'Nghỉ không lương', SICK_LEAVE: 'Nghỉ ốm' };
+        const isLateCheckIn = day && day.check_in && day.check_in >= '11:30' && Number(day.day_value || 0) < 1;
+        const alertHtml = isLateCheckIn ? `<div class="mh-tip t-amber" style="margin-bottom:10px;margin-top:8px"><i class="fas fa-triangle-exclamation"></i><span><b>Nghi quên quét vân tay sáng:</b> Giờ vào ghi nhận ${day.check_in}, công chỉ đạt ${fmt(day.day_value)}. Hãy nhấn giải trình để Kế toán khôi phục đủ 1.0 công.</span></div>` : '';
         const html = day ? row('Giờ vào', day.check_in || '—') + row('Giờ ra', day.check_out && day.check_out !== day.check_in ? day.check_out : '<span style="color:#c2410c">Chưa có</span>')
             + row('Số giờ làm', fmt(day.working_hours) + 'h') + row('Ngày công', fmt(day.day_value))
             + (day.late_minutes ? row('Đi muộn', day.late_minutes + ' phút', 'neg') : '') + (day.early_minutes ? row('Về sớm', day.early_minutes + ' phút', 'neg') : '')
@@ -492,6 +494,7 @@ window.modMyHub = (function () {
             + (day.penalty ? row('Bị phạt', '-' + money(day.penalty), 'neg') : '') + (day.notes ? `<p style="font-size:12.5px;color:#64748b;margin-top:8px">${esc(day.notes)}</p>` : '')
             : '<p style="text-align:center;color:#94a3b8;padding:20px 0;font-weight:600">Không có dữ liệu chấm công ngày này.</p>';
         sheet(`<div class="mh-grab"></div><div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:17px">Ngày ${dmy(key)}</b><button type="button" data-close="1" class="mh-btn ghost" style="height:34px">Đóng</button></div>
+            ${alertHtml}
             ${html}
             ${key <= S.data.today ? `<button type="button" class="mh-save" data-new="EXPLAIN" data-date="${key}"><i class="fas fa-pen-to-square"></i> Giải trình ngày này</button>` : ''}`);
     }
@@ -546,15 +549,21 @@ window.modMyHub = (function () {
         const ic = { LEAVE: ['fa-umbrella-beach', '#f5f3ff', '#7c3aed'], EXPLAIN: ['fa-fingerprint', '#fff7ed', '#c2410c'], ADVANCE: ['fa-money-bill-wave', '#ecfdf5', '#059669'], OT: ['fa-moon', '#eef2ff', '#4338ca'] }[r.type] || ['fa-file', '#f1f5f9', '#475569'];
         const ST = { PENDING: 'Chờ duyệt', APPROVED: 'Đã duyệt', REJECTED: 'Từ chối', CANCELLED: 'Đã huỷ' };
         const HD = { AM: ' (sáng)', PM: ' (chiều)' };
+        const feeBadge = (r.type === 'EXPLAIN' && Number(r.adjustment_fee || 0) > 0) ? ` · <span style="color:#e11d48;font-weight:800"><i class="fas fa-receipt"></i> Phí: -${money(r.adjustment_fee)}</span>` : '';
         const detail = r.type === 'LEAVE' ? `${esc(r.leave_label)} · ${fmt(r.days)} ngày · ${ddmm(r.from_date)}${r.to_date !== r.from_date ? ' → ' + ddmm(r.to_date) : ''}${HD[r.half_day] || ''}`
-            : r.type === 'EXPLAIN' ? `Ngày ${ddmm(r.from_date)} · ${r.check_in_time ? 'vào ' + esc(r.check_in_time) : ''}${r.check_in_time && r.check_out_time ? ', ' : ''}${r.check_out_time ? 'ra ' + esc(r.check_out_time) : ''}`
+            : r.type === 'EXPLAIN' ? `Ngày ${ddmm(r.from_date)} · ${r.check_in_time ? 'vào ' + esc(r.check_in_time) : ''}${r.check_in_time && r.check_out_time ? ', ' : ''}${r.check_out_time ? 'ra ' + esc(r.check_out_time) : ''}${feeBadge}`
             : r.type === 'ADVANCE' ? money(r.amount) : `${fmt(r.hours)} giờ · ngày ${ddmm(r.from_date)}`;
+        const accountantNote = (r.type === 'EXPLAIN' && Number(r.adjustment_fee || 0) > 0) ? (
+            forApprove ? `<div class="mh-s" style="margin-top:3px;color:#059669;font-weight:700"><i class="fas fa-hand-holding-dollar"></i> Phí chỉnh: +${money(r.adjustment_fee)} (chuyển thẳng vào thu nhập cộng thêm Kế toán của bạn khi duyệt)</div>`
+            : `<div class="mh-s" style="margin-top:3px;color:#d97706;font-weight:600"><i class="fas fa-circle-info"></i> Phí điều chỉnh: ${money(r.adjustment_fee)} chuyển cho Kế toán phụ trách (${esc(r.accountant_name || 'Kế toán')})</div>`
+        ) : '';
         return `<div class="mh-item" style="align-items:flex-start">
             <div class="mh-ic2" style="background:${ic[1]};color:${ic[2]}"><i class="fas ${ic[0]}"></i></div>
             <div class="mh-main">
                 <div class="mh-t">${forApprove ? esc(r.employee_name || '') + ' · ' : ''}${esc(r.type_label)}</div>
                 <div class="mh-s" style="color:#334155;font-weight:700">${detail}</div>
                 <div class="mh-s">${esc(r.reason)}</div>
+                ${accountantNote}
                 ${r.review_note || r.reviewer_name ? `<div class="mh-s" style="margin-top:3px"><i class="fas fa-reply"></i> ${esc(r.reviewer_name)}${r.review_note ? ': ' + esc(r.review_note) : ''}</div>` : ''}
                 ${r.status === 'APPROVED' && r.applied_note ? `<div class="mh-s" style="margin-top:3px;color:${r.applied ? '#047857' : '#b45309'};font-weight:700"><i class="fas ${r.applied ? 'fa-circle-check' : 'fa-circle-exclamation'}"></i> ${esc(r.applied_note)}</div>` : ''}
                 ${forApprove && r.status === 'PENDING' ? `<div style="display:flex;gap:8px;margin-top:10px"><button type="button" class="mh-btn ok" data-approve="${r.id}" style="height:36px"><i class="fas fa-check"></i> Duyệt</button><button type="button" class="mh-btn no" data-reject="${r.id}" style="height:36px"><i class="fas fa-xmark"></i> Từ chối</button></div>` : ''}
@@ -1269,9 +1278,22 @@ window.modMyHub = (function () {
                 <label>Thời gian</label><div class="mh-seg" id="f-half"><button type="button" class="on" data-v="FULL">Cả ngày</button><button type="button" data-v="AM">Buổi sáng</button><button type="button" data-v="PM">Buổi chiều</button></div>
                 <div class="mh-note" id="f-leave-note" style="background:#f5f3ff;color:#5b21b6"></div>`;
         } else if (type === 'EXPLAIN') {
+            const day = S.data && S.data.attendance && S.data.attendance.days ? S.data.attendance.days.find(x => x.d === (date || t)) : null;
+            const defIn = (day && day.check_in && day.check_in < '11:00') ? day.check_in : '08:25';
+            const defOut = (day && day.check_out && day.check_out > '13:00') ? day.check_out : '17:05';
             fields = `<label>Ngày cần giải trình</label><input type="date" id="f-from" value="${date || t}" max="${t}">
-                <div class="mh-2"><div><label>Giờ vào thực tế</label><input type="time" id="f-in"></div><div><label>Giờ ra thực tế</label><input type="time" id="f-out"></div></div>
-                <div class="mh-note" style="background:#fff7ed;color:#9a3412">Điền giờ bạn thực sự vào/ra (bỏ trống ô không cần sửa). Sau khi duyệt, kế toán sẽ cập nhật công.</div>`;
+                <label>Trường hợp quên quét</label><div class="mh-seg" id="f-explain-type">
+                    <button type="button" class="on" data-v="FORGOT_IN">Quên quét sáng</button>
+                    <button type="button" data-v="FORGOT_OUT">Quên quét chiều</button>
+                    <button type="button" data-v="FORGOT_ALL">Quên cả ngày</button>
+                    <button type="button" data-v="OTHER">Lý do khác</button>
+                </div>
+                <div class="mh-2"><div><label>Giờ vào thực tế</label><input type="time" id="f-in" value="${defIn}"></div><div><label>Giờ ra thực tế</label><input type="time" id="f-out" value="${defOut}"></div></div>
+                <div class="mh-note" style="background:#fffbeb;border:1px solid #fef3c7;color:#92400e;line-height:1.45;padding:10px 12px;border-radius:12px;margin-top:10px">
+                    <div style="font-weight:800;display:flex;align-items:center;gap:6px;margin-bottom:4px"><i class="fas fa-hand-holding-dollar" style="color:#d97706"></i> Quy định điều chỉnh công do quên quét vân tay:</div>
+                    • Kế toán sẽ điều chỉnh phục hồi đủ <b>1.0 ngày công</b>.<br>
+                    • Phí xử lý quên quét: <b>50.000 đ/lần</b> sẽ tự động trừ vào lương của bạn và <b>chuyển thẳng vào thu nhập cộng thêm của Kế toán</b> phụ trách xử lý.
+                </div>`;
         } else if (type === 'ADVANCE') {
             const cap = Math.round((S.data.profile.base_salary || 0) * 0.5);
             fields = `<label>Số tiền tạm ứng</label><input type="text" inputmode="numeric" id="f-amount" placeholder="0">
@@ -1283,7 +1305,7 @@ window.modMyHub = (function () {
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><b style="font-size:17px">Tạo đơn mới</b><button type="button" data-close="1" class="mh-btn ghost" style="height:34px">Huỷ</button></div>
             <div class="mh-seg">${seg}</div>
             ${fields}
-            <label>Lý do</label><textarea id="f-reason" rows="3" placeholder="${type === 'LEAVE' ? 'VD: Về quê có việc gia đình' : type === 'EXPLAIN' ? 'VD: Quên quét vân tay giờ về' : type === 'ADVANCE' ? 'VD: Đóng học phí cho con' : 'VD: Hỗ trợ lắp đặt công trình'}"></textarea>
+            <label>Lý do</label><textarea id="f-reason" rows="3" placeholder="${type === 'LEAVE' ? 'VD: Về quê có việc gia đình' : type === 'EXPLAIN' ? 'VD: Quên quét vân tay sáng do vào ca vội, xin nhờ kế toán sửa công' : type === 'ADVANCE' ? 'VD: Đóng học phí cho con' : 'VD: Hỗ trợ lắp đặt công trình'}"></textarea>
             <button type="button" class="mh-save" id="f-save" data-submit="${type}"><i class="fas fa-paper-plane"></i> Gửi đơn</button>`);
         if (type === 'LEAVE') updateLeaveNote();
         if (type === 'ADVANCE') { const a = $('f-amount'); a.addEventListener('input', () => { const v = a.value.replace(/\D/g, ''); a.value = v ? fmt(v) : ''; }); }
@@ -1317,7 +1339,12 @@ window.modMyHub = (function () {
         const btn = $('f-save'); if (!btn || btn.disabled) return;
         const body = { type, reason: ($('f-reason').value || '').trim() };
         if (type === 'LEAVE') Object.assign(body, { leave_type: segVal('f-leave-type'), half_day: segVal('f-half'), from_date: $('f-from').value, to_date: $('f-to').value });
-        if (type === 'EXPLAIN') Object.assign(body, { from_date: $('f-from').value, check_in_time: $('f-in').value, check_out_time: $('f-out').value });
+        if (type === 'EXPLAIN') Object.assign(body, {
+            from_date: $('f-from').value,
+            check_in_time: $('f-in').value,
+            check_out_time: $('f-out').value,
+            explain_reason_type: segVal('f-explain-type') || 'FORGOT_IN'
+        });
         if (type === 'ADVANCE') body.amount = Number(($('f-amount').value || '').replace(/\D/g, ''));
         if (type === 'OT') Object.assign(body, { from_date: $('f-from').value, hours: Number($('f-hours').value) });
         if (body.reason.length < 3) { toast('Vui lòng nhập lý do.'); $('f-reason').focus(); return; }
@@ -1412,7 +1439,7 @@ window.modMyHub = (function () {
             if (e.target.closest('[data-close]')) return closeSheet();
             const xx = e.target.closest('[data-x]'); if (xx) return onX(xx);
             const ft = e.target.closest('[data-ftype]'); if (ft) return openForm(ft.dataset.ftype);
-            const sv = e.target.closest('#f-leave-type button, #f-half button'); if (sv) { sv.parentNode.querySelectorAll('button').forEach(b => b.classList.toggle('on', b === sv)); updateLeaveNote(); return; }
+            const sv = e.target.closest('#f-leave-type button, #f-half button, #f-explain-type button'); if (sv) { sv.parentNode.querySelectorAll('button').forEach(b => b.classList.toggle('on', b === sv)); updateLeaveNote(); return; }
             const sub = e.target.closest('[data-submit]'); if (sub) return submitForm(sub.dataset.submit);
             const nw = e.target.closest('[data-new]'); if (nw) return openForm(nw.dataset.new, nw.dataset.date);
             const cr = e.target.closest('[data-confirm-reject]');

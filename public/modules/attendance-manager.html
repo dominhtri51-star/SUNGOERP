@@ -1072,6 +1072,24 @@
                 </div>
             </div>
 
+            <!-- 8. PHẠT QUÊN QUÉT VÂN TAY & THÙ LAO KẾ TOÁN -->
+            <div class="bg-emerald-50 border border-emerald-200 rounded-2xl p-4">
+                <h4 class="text-xs font-black uppercase tracking-wider text-emerald-800 mb-2 flex items-center gap-1.5">
+                    <i class="fas fa-hand-holding-dollar"></i> 8. Phạt Quên Quét Vân Tay & Thù Lao Kế Toán Chỉnh Công
+                </h4>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-[10px] font-bold text-emerald-900 uppercase mb-1">Phạt Quên Quét / Lần Chỉnh (VNĐ)</label>
+                        <input type="number" id="pol-pen-forgot-scan" placeholder="50000" class="w-full border border-emerald-300 rounded-xl p-2 text-xs font-black text-emerald-700 bg-white">
+                    </div>
+                    <div class="flex items-center">
+                        <p class="text-[11px] text-emerald-800 font-semibold leading-relaxed">
+                            <i class="fas fa-circle-check text-emerald-600 mr-1"></i> Khoản phạt này được trừ vào lương nhân viên vi phạm và <b>chuyển thẳng vào thu nhập cộng thêm của Kế toán</b> phụ trách điều chỉnh công.
+                        </p>
+                    </div>
+                </div>
+            </div>
+
             <div class="flex justify-end gap-2 pt-3 border-t border-slate-100">
                 <button onclick="window.modAtt.closeModal('att-policy-modal')" class="px-4 py-2.5 rounded-xl border border-slate-200 text-slate-600 font-bold text-xs">Hủy</button>
                 <button onclick="window.modAtt.savePolicy()" class="px-6 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-black text-xs transition shadow-md">
@@ -1303,6 +1321,8 @@ window.modAtt = {
                 document.getElementById('pol-pen-early-4').value = p.penalty_early_tier4 || 200000;
                 document.getElementById('pol-pen-acc').value = p.penalty_accumulated_late_5 || 200000;
                 document.getElementById('pol-pen-unauth').value = p.penalty_unauthorized_absent || 200000;
+                const forgotEl = document.getElementById('pol-pen-forgot-scan');
+                if (forgotEl) forgotEl.value = (p.penalty_forgot_scan_adjust !== undefined && p.penalty_forgot_scan_adjust !== null) ? p.penalty_forgot_scan_adjust : 50000;
 
                 const lbl = document.getElementById('att-shift-info-label');
                 if (lbl) {
@@ -1346,7 +1366,8 @@ window.modAtt = {
             penalty_early_tier3: parseFloat(document.getElementById('pol-pen-early-3').value) || 0,
             penalty_early_tier4: parseFloat(document.getElementById('pol-pen-early-4').value) || 0,
             penalty_accumulated_late_5: parseFloat(document.getElementById('pol-pen-acc').value) || 0,
-            penalty_unauthorized_absent: parseFloat(document.getElementById('pol-pen-unauth').value) || 0
+            penalty_unauthorized_absent: parseFloat(document.getElementById('pol-pen-unauth').value) || 0,
+            penalty_forgot_scan_adjust: parseFloat(document.getElementById('pol-pen-forgot-scan')?.value) || 50000
         };
 
         try {

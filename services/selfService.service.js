@@ -39,6 +39,11 @@ function ensureSchema() {
                 `ALTER TABLE employee_requests ADD COLUMN IF NOT EXISTS payroll_period VARCHAR(7)`,
                 `ALTER TABLE employee_requests ADD COLUMN IF NOT EXISTS applied_at TIMESTAMPTZ`,
                 `ALTER TABLE employee_requests ADD COLUMN IF NOT EXISTS applied_note TEXT`,
+                `ALTER TABLE employee_requests ADD COLUMN IF NOT EXISTS explain_reason_type VARCHAR(30)`,
+                `ALTER TABLE employee_requests ADD COLUMN IF NOT EXISTS adjustment_fee NUMERIC(15,2) DEFAULT 0`,
+                `ALTER TABLE employee_requests ADD COLUMN IF NOT EXISTS accountant_emp_id INTEGER`,
+                `ALTER TABLE employee_requests ADD COLUMN IF NOT EXISTS accountant_name VARCHAR(150)`,
+                `ALTER TABLE attendance_policies ADD COLUMN IF NOT EXISTS penalty_forgot_scan_adjust NUMERIC DEFAULT 50000`,
                 // mục tiêu doanh số cá nhân
                 `CREATE TABLE IF NOT EXISTS employee_targets (
                     employee_id INTEGER NOT NULL, period VARCHAR(7) NOT NULL, target_revenue NUMERIC(15,2) NOT NULL DEFAULT 0,
@@ -46,7 +51,7 @@ function ensureSchema() {
                     PRIMARY KEY (employee_id, period))`,
                 // thưởng tự động (sinh nhật, thâm niên) → cộng vào lương kỳ
                 `CREATE TABLE IF NOT EXISTS employee_rewards (
-                    id SERIAL PRIMARY KEY, employee_id INTEGER NOT NULL, reward_type VARCHAR(20) NOT NULL, reward_key VARCHAR(60) NOT NULL UNIQUE,
+                    id SERIAL PRIMARY KEY, employee_id INTEGER NOT NULL, reward_type VARCHAR(50) NOT NULL, reward_key VARCHAR(60) NOT NULL UNIQUE,
                     amount NUMERIC(15,2) NOT NULL DEFAULT 0, period VARCHAR(7) NOT NULL, note TEXT, status VARCHAR(20) NOT NULL DEFAULT 'ACTIVE',
                     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`,
                 // kho giấy tờ cá nhân (lưu trong DB, chỉ tải qua API có kiểm tra quyền)
@@ -236,24 +241,158 @@ async function applyLeave(r, approver) {
     } finally { client.release(); }
 }
 
-/** Giải trình: dùng đúng chức năng "Điều chỉnh công" (/api/attendance/adjust) – ghi log điều chỉnh + tính lại ngày & tháng */
+/** Giải trình: dùng đúng chức năng "Điều chỉnh công" (/api/attendance/adjust) – ghi log điều chỉnh + phạt quên quét vân tay và chuyển thu nhập cộng thêm cho kế toán */
 async function applyExplain(r, approver) {
     const ds = String(r.from_date).slice(0, 10);
+    const period = ds.slice(0, 7);
     const ex = await pool.query(`SELECT leave_type, to_char(first_check_in, 'YYYY-MM-DD HH24:MI:SS') AS fi, to_char(last_check_out, 'YYYY-MM-DD HH24:MI:SS') AS lo FROM attendance_daily WHERE employee_id = $1 AND work_date = $2`, [r.employee_id, ds]).catch(() => ({ rows: [] }));
     const cur = ex.rows[0] || {};
-    // giữ giờ còn lại đang có (chỉ sửa giờ được giải trình)
+
+    // Tìm thông tin nhân viên được điều chỉnh
+    const empRes = await pool.query(`SELECT id, full_name FROM employees WHERE id = $1`, [r.employee_id]).catch(() => ({ rows: [] }));
+    const empName = empRes.rows[0] ? empRes.rows[0].full_name : `NV #${r.employee_id}`;
+
+    // Xác định mức phí phạt nhân viên do quên quét vân tay
+    const polRes = await pool.query('SELECT penalty_forgot_scan_adjust FROM attendance_policies LIMIT 1').catch(() => ({ rows: [] }));
+    const defaultFee = polRes.rows[0] && polRes.rows[0].penalty_forgot_scan_adjust !== null
+        ? parseFloat(polRes.rows[0].penalty_forgot_scan_adjust) : 50000;
+
+    const reasonType = r.explain_reason_type || 'FORGOT_IN';
+    const isForgotScan = ['FORGOT_IN', 'FORGOT_OUT', 'FORGOT_ALL'].includes(reasonType);
+    const fee = isForgotScan ? Math.round(Number(r.adjustment_fee !== undefined && r.adjustment_fee !== null ? r.adjustment_fee : defaultFee)) : 0;
+
+    // Xác định Kế toán được hưởng thù lao xử lý đơn
+    let accountantEmpId = null;
+    let accountantName = null;
+
+    // 1. Kiểm tra xem người duyệt có phải là nhân viên kế toán trong hệ thống không
+    const approverEmpRes = await pool.query(`
+        SELECT e.id, e.full_name, e.position, u.role
+        FROM employees e
+        LEFT JOIN users u ON u.id = e.user_id
+        WHERE e.user_id = $1
+    `, [approver.id]).catch(() => ({ rows: [] }));
+    if (approverEmpRes.rows[0]) {
+        const aEmp = approverEmpRes.rows[0];
+        if (approver.role === 'KE_TOAN' || aEmp.role === 'KE_TOAN' || (aEmp.position && aEmp.position.toLowerCase().includes('kế toán'))) {
+            accountantEmpId = aEmp.id;
+            accountantName = aEmp.full_name;
+        }
+    }
+    // 2. Nếu người duyệt là Giám đốc / Admin không phải kế toán, tìm kế toán phụ trách của công ty
+    if (!accountantEmpId) {
+        const ktRes = await pool.query(`
+            SELECT e.id, e.full_name
+            FROM employees e
+            LEFT JOIN users u ON u.id = e.user_id
+            WHERE (u.role = 'KE_TOAN' OR e.position ILIKE '%kế toán%') AND e.status = 'ACTIVE'
+            ORDER BY e.id ASC LIMIT 1
+        `).catch(() => ({ rows: [] }));
+        if (ktRes.rows[0]) {
+            accountantEmpId = ktRes.rows[0].id;
+            accountantName = ktRes.rows[0].full_name;
+        } else if (approverEmpRes.rows[0]) {
+            accountantEmpId = approverEmpRes.rows[0].id;
+            accountantName = approverEmpRes.rows[0].full_name;
+        }
+    }
+
+    const noteAdjust = fee > 0
+        ? `Giải trình đơn #${r.id} (Lỗi quên quét vân tay: Phạt ${fee.toLocaleString('vi-VN')}đ chuyển thu nhập kế toán ${accountantName || approver.name}): ${String(r.reason || '').slice(0, 180)}`
+        : `Giải trình đơn #${r.id}: ${String(r.reason || '').slice(0, 200)}`;
+
+    // Gọi chức năng Điều chỉnh công (/api/attendance/adjust) với penalty_amount = fee
     const body = {
         employee_id: r.employee_id, work_date: ds,
         first_check_in: r.check_in_time ? `${ds} ${r.check_in_time}:00` : (cur.fi || undefined),
         last_check_out: r.check_out_time ? `${ds} ${r.check_out_time}:00` : (cur.lo && cur.lo !== cur.fi ? cur.lo : undefined),
         leave_type: cur.leave_type || 'NONE',
-        adjustment_reason: `Giải trình đơn #${r.id}: ${String(r.reason || '').slice(0, 200)}`,
-        adjusted_by: approver.name
+        adjustment_reason: noteAdjust,
+        adjusted_by: approver.name,
+        penalty_amount: fee
     };
+
     const out = await invokeRoute(getAttendanceRouter(), 'POST', '/adjust', body, { id: approver.id, role: approver.role, full_name: approver.name });
     if (!out.data || out.data.success === false) throw new Error((out.data && (out.data.error || out.data.message)) || 'Điều chỉnh công thất bại');
-    await pool.query(`UPDATE employee_requests SET applied_at = NOW(), applied_note = 'Đã cập nhật giờ công' WHERE id = $1`, [r.id]);
-    return { applied: true, note: `Đã cập nhật giờ công ngày ${ds.slice(8, 10)}/${ds.slice(5, 7)}.` };
+
+    // Nếu có thù lao và kế toán nhận, ghi nhận vào bảng employee_rewards
+    if (fee > 0 && accountantEmpId) {
+        const rewardKey = `att_adj_fee:${r.id}`;
+        await pool.query(`
+            INSERT INTO employee_rewards (employee_id, reward_type, reward_key, amount, period, note, status)
+            VALUES ($1, 'ATTENDANCE_ADJUST_FEE', $2, $3, $4, $5, 'ACTIVE')
+            ON CONFLICT (reward_key) DO UPDATE SET
+                employee_id = EXCLUDED.employee_id,
+                amount = EXCLUDED.amount,
+                period = EXCLUDED.period,
+                note = EXCLUDED.note,
+                status = 'ACTIVE'
+        `, [
+            accountantEmpId, rewardKey, fee, period,
+            `Thu nhập cộng thêm: Thù lao xử lý đơn chỉnh công #${r.id} cho NV ${empName} (ngày ${ds})`
+        ]);
+    }
+
+    const appliedNote = fee > 0
+        ? `Đã cập nhật giờ công. Phạt NV ${fee.toLocaleString('vi-VN')}đ, chuyển thu nhập kế toán ${accountantName || approver.name}`
+        : 'Đã cập nhật giờ công';
+
+    await pool.query(`
+        UPDATE employee_requests
+        SET applied_at = NOW(),
+            applied_note = $2,
+            adjustment_fee = $3,
+            accountant_emp_id = $4,
+            accountant_name = $5
+        WHERE id = $1
+    `, [r.id, appliedNote, fee, accountantEmpId, accountantName]);
+
+    // Đồng bộ ngay lập tức vào bảng lương tháng (nếu bảng lương đã được tạo và chưa thanh toán)
+    const checkPayroll = await pool.query(`SELECT id, status FROM payrolls WHERE period_key = $1`, [period]).catch(() => ({ rows: [] }));
+    if (checkPayroll.rows[0] && checkPayroll.rows[0].status !== 'PAID') {
+        const payrollId = checkPayroll.rows[0].id;
+        const client = await pool.connect();
+        try {
+            await client.query('BEGIN');
+            // Cập nhật deduction_penalty cho nhân viên bị phạt
+            const attSum = await client.query(`SELECT total_attendance_penalty FROM attendance_monthly_summary WHERE employee_id = $1 AND period_key = $2`, [r.employee_id, period]);
+            if (attSum.rows[0]) {
+                const newAttPenalty = parseFloat(attSum.rows[0].total_attendance_penalty) || 0;
+                await client.query(`
+                    UPDATE payroll_items
+                    SET deduction_penalty = $1,
+                        net_salary = GREATEST(0, gross_income - total_ins_emp - advance_amount - $1 - personal_tax)
+                    WHERE payroll_id = $2 AND employee_id = $3
+                `, [newAttPenalty, payrollId, r.employee_id]);
+            }
+            // Cộng thu nhập cộng thêm cho kế toán
+            await applyPayrollExtras(client, payrollId, period, { fresh: false });
+            await client.query('COMMIT');
+        } catch (pe) {
+            await client.query('ROLLBACK').catch(() => {});
+            console.error('[self-service] sync payroll error:', pe.message);
+        } finally {
+            client.release();
+        }
+    }
+
+    // Gửi thông báo đến Kế toán nhận thù lao
+    if (fee > 0 && accountantEmpId) {
+        const ktUser = await pool.query(`SELECT user_id FROM employees WHERE id = $1`, [accountantEmpId]).catch(() => ({ rows: [] }));
+        if (ktUser.rows[0] && ktUser.rows[0].user_id) {
+            notify({
+                recipient_id: Number(ktUser.rows[0].user_id),
+                title: `💰 Thu nhập cộng thêm: +${fee.toLocaleString('vi-VN')}đ`,
+                body: `Bạn nhận được thù lao xử lý đơn điều chỉnh công #${r.id} cho nhân viên ${empName} (ngày ${ds}).`,
+                data: { request_id: r.id }
+            }).catch(() => {});
+        }
+    }
+
+    return {
+        applied: true,
+        note: `Đã cập nhật giờ công ngày ${ds.slice(8, 10)}/${ds.slice(5, 7)}. ${fee > 0 ? `Phạt NV ${fee.toLocaleString('vi-VN')}đ, chuyển vào thu nhập Kế toán ${accountantName || approver.name}.` : ''}`
+    };
 }
 
 /** Tạm ứng: gắn vào kỳ lương hiện tại (hoặc kỳ sau nếu kỳ này đã chốt) và cộng ngay nếu bảng lương đang ở bản nháp */
@@ -470,7 +609,7 @@ function newTicketCode() {
 
 module.exports = {
     ensureSchema, getSetting, setSetting, claimJob, revenueByEmployee, periodRange, SALE_STATUS_SQL, SALE_DATE_SQL,
-    applyApprovedRequest, applyPayrollExtras, checkTargets, startJobs, jobPayslipNotify, jobCelebrations,
+    applyApprovedRequest, applyExplain, applyPayrollExtras, checkTargets, startJobs, jobPayslipNotify, jobCelebrations,
     invokeRoute, haversine, clientIp, feedbackTicketHash, feedbackQuotaKey, newTicketCode, notify,
     vnToday, curPeriod, nextPeriod, TARGET_LEVELS
 };
