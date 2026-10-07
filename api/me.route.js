@@ -1048,7 +1048,7 @@ router.post('/feedback/track', guard(async (req, res) => {
 // ---------------------------------------------------------------- QUẢN TRỊ (Nhân sự / Kế toán / Ban Giám Đốc)
 router.get('/admin/settings/:key', guard(async (req, res, user) => {
     if (!isHr(user)) return res.status(403).json({ success: false, message: 'Không có quyền.' });
-    if (!['checkin', 'rewards'].includes(req.params.key)) return res.status(404).json({ success: false, message: 'Không hỗ trợ.' });
+    if (!['checkin', 'rewards', 'handbook'].includes(req.params.key)) return res.status(404).json({ success: false, message: 'Không hỗ trợ.' });
     res.json({ success: true, data: await ss.getSetting(req.params.key), my_ip: ss.clientIp(req) });
 }));
 router.put('/admin/settings/:key', guard(async (req, res, user) => {
@@ -1064,6 +1064,17 @@ router.put('/admin/settings/:key', guard(async (req, res, user) => {
     } else if (req.params.key === 'rewards') {
         v = { birthday_enabled: !!b.birthday_enabled, birthday_amount: Math.max(0, Math.round(num(b.birthday_amount))), anniversary_enabled: !!b.anniversary_enabled,
               anniversary_amount_per_year: Math.max(0, Math.round(num(b.anniversary_amount_per_year))), notify_team: b.notify_team !== false };
+    } else if (req.params.key === 'handbook') {
+        const cur = await ss.getSetting('handbook');
+        const sections = (Array.isArray(b.sections) ? b.sections : []).slice(0, 40)
+            .map(x => ({ title: String(x.title || '').trim().slice(0, 150), body: String(x.body || '').trim().slice(0, 8000) })).filter(x => x.title && x.body);
+        const region = ['I', 'II', 'III', 'IV'].includes(b.region) ? b.region : 'I';
+        const intro = String(b.intro || '').trim().slice(0, 3000);
+        const changed = JSON.stringify([sections, region, intro]) !== JSON.stringify([cur.sections || [], cur.region || 'I', cur.intro || '']);
+        // đổi nội dung → tăng phiên bản để nhân viên xác nhận lại
+        v = { version: changed || b.bump ? (parseInt(cur.version, 10) || 1) + 1 : (parseInt(cur.version, 10) || 1), effective_date: /^\d{4}-\d{2}-\d{2}$/.test(String(b.effective_date || '')) ? b.effective_date : (cur.effective_date || null),
+              region, intro, sections, require_ack: b.require_ack !== false };
+        if (v.version !== cur.version && v.require_ack) ss.notify({ title: '📘 Nội quy công ty được cập nhật', body: `Phiên bản ${v.version}. Mở Trang Cá Nhân › Nội quy để đọc và xác nhận.`, target_roles: [] });
     } else return res.status(404).json({ success: false, message: 'Không hỗ trợ.' });
     await ss.setSetting(req.params.key, v, user.id);
     res.json({ success: true, data: v, message: 'Đã lưu cài đặt.' });
@@ -1111,6 +1122,102 @@ router.post('/admin/feedback/:id', guard(async (req, res, user) => {
     const r = await pool.query(`UPDATE anonymous_feedback SET status = $2, reply = COALESCE(NULLIF($3, ''), reply), replied_at = CASE WHEN NULLIF($3, '') IS NOT NULL THEN CURRENT_DATE ELSE replied_at END WHERE id = $1 RETURNING id`, [id, status, reply]);
     if (!r.rows.length) return res.status(404).json({ success: false, message: 'Không tìm thấy góp ý.' });
     res.json({ success: true, message: reply ? 'Đã gửi phản hồi. Người góp ý xem bằng mã của họ.' : 'Đã cập nhật.' });
+}));
+
+// ---------------------------------------------------------------- NỘI QUY CÔNG TY (minh bạch theo đúng cấu hình đang áp dụng)
+/**
+ * Số liệu pháp lý năm 2026 (cập nhật khi Nhà nước thay đổi):
+ *  - Lương tối thiểu vùng từ 01/01/2026 – Nghị định 293/2025/NĐ-CP
+ *  - Lương cơ sở / mức tham chiếu BHXH: 2.340.000đ (đến 30/06/2026), 2.530.000đ (từ 01/07/2026)
+ *  - Tỷ lệ đóng BH bắt buộc – Luật BHXH 2024 (41/2024/QH15), Luật BHYT, Luật Việc làm
+ *  - Giảm trừ gia cảnh thuế TNCN từ kỳ tính thuế 2026: 15,5 triệu (bản thân), 6,2 triệu (người phụ thuộc)
+ */
+const LAW = {
+    min_wage: { I: 5310000, II: 4730000, III: 4140000, IV: 3700000, basis: 'Nghị định 293/2025/NĐ-CP (từ 01/01/2026)' },
+    reference_level: today => (String(today) >= '2026-07-01' ? 2530000 : 2340000),
+    ins_rates: {
+        employee: [['BHXH – hưu trí, tử tuất', 8], ['BHYT', 1.5], ['BHTN', 1]],
+        employer: [['BHXH – hưu trí, tử tuất', 14], ['BHXH – ốm đau, thai sản', 3], ['BHXH – tai nạn lao động, bệnh nghề nghiệp', 0.5], ['BHYT', 3], ['BHTN', 1], ['Kinh phí công đoàn', 2]]
+    },
+    pit: { self: 15500000, dependent: 6200000, basis: 'Nghị quyết của UBTVQH về giảm trừ gia cảnh, áp dụng từ kỳ tính thuế 2026' },
+    holidays_days: 11,
+    ot_min: { weekday: 150, weekend: 200, holiday: 300, night_extra: 30 }
+};
+router.get('/handbook', guard(async (req, res, user) => {
+    const emp = await findEmployee(user);
+    const hb = await ss.getSetting('handbook');
+    const rewards = await ss.getSetting('rewards');
+    const ck = await ss.getSetting('checkin');
+    const policy = (await one(`SELECT to_jsonb(p) AS p FROM attendance_policies p ORDER BY id LIMIT 1`, [], {}) || {}).p || {};
+    const insPol = (await one(`SELECT to_jsonb(p) AS p FROM insurance_policies p ORDER BY id LIMIT 1`, [], {}) || {}).p || {};
+    const today = vnToday(), y = today.slice(0, 4);
+    const holidays = await many(`SELECT to_char(holiday_date,'YYYY-MM-DD') AS d, holiday_name, COALESCE(is_paid, true) AS is_paid FROM holidays WHERE to_char(holiday_date,'YYYY') = $1 ORDER BY holiday_date`, [y]);
+    const region = ['I', 'II', 'III', 'IV'].includes(hb.region) ? hb.region : 'I';
+    const minWage = LAW.min_wage[region];
+    const ref = LAW.reference_level(today);
+
+    // phép năm theo luật cho chính nhân viên này
+    let mine = null;
+    if (emp) {
+        const base = num(emp.base_salary);
+        const sd = emp.start_date ? String(emp.start_date).slice(0, 10) : null;
+        const years = sd ? Math.max(0, Math.floor((new Date(today) - new Date(sd)) / (365.25 * 86400000))) : 0;
+        const startThisYear = sd && sd.slice(0, 4) === y ? parseInt(sd.slice(5, 7), 10) : 1;
+        const monthsThisYear = 12 - startThisYear + 1;
+        const legalLeave = Math.round(((12 + Math.floor(years / 5)) * Math.min(12, monthsThisYear) / 12) * 2) / 2;
+        const ins = await one(`SELECT to_jsonb(i) AS i FROM employee_insurances i WHERE employee_id = $1`, [emp.id], null);
+        const insBase = num(emp.insurance_salary) || base || 0;
+        const insCapped = Math.min(Math.max(insBase, minWage), 20 * ref);
+        const al = allowancesFor(emp);
+        mine = {
+            name: emp.full_name, base_salary: base, insurance_salary: insBase, insurance_base_applied: insCapped,
+            insurance_eligible: !!(ins && String(ins.i.status || '') === 'DANG_DONG') && !['THU_VIEC', 'CTV'].includes(String(emp.contract_type || '').toUpperCase()),
+            contract_type: emp.contract_type || '', years, leave_legal: legalLeave, leave_bonus_seniority: Math.floor(years / 5),
+            daily_rate: Math.round(base / STD_DAYS), hourly_rate: Math.round(base / (STD_DAYS * (num(policy.standard_daily_hours) || 8))),
+            allowances: al, commission_rate: emp.commission_rate_wholesale !== undefined && emp.commission_rate_wholesale !== null ? num(emp.commission_rate_wholesale) : 5,
+            commission_retention: emp.commission_retention_rate !== undefined && emp.commission_retention_rate !== null ? num(emp.commission_retention_rate) : 30,
+            revenue_threshold: num(emp.min_revenue_threshold) > 0 ? num(emp.min_revenue_threshold) : num(emp.min_gross_profit_threshold) * 10
+        };
+    }
+    const ack = emp ? await one(`SELECT to_char(acked_at AT TIME ZONE 'Asia/Ho_Chi_Minh','YYYY-MM-DD HH24:MI') AS at FROM handbook_acks WHERE employee_id = $1 AND version = $2`, [emp.id, parseInt(hb.version, 10) || 1], null) : null;
+    res.json({
+        success: true,
+        version: parseInt(hb.version, 10) || 1, effective_date: hb.effective_date, intro: hb.intro || '', sections: hb.sections || [], require_ack: hb.require_ack !== false,
+        acked_at: ack ? ack.at : null,
+        policy: {
+            work_start: policy.work_start_time || '08:00', work_end: policy.work_end_time || '17:30', lunch_start: policy.lunch_start_time || '12:00', lunch_end: policy.lunch_end_time || '13:30',
+            daily_hours: num(policy.standard_daily_hours) || 8, std_days: STD_DAYS, grace_minutes: num(policy.grace_period_minutes),
+            saturday_mode: policy.saturday_work_mode || 'OFF_AFTERNOON', saturday_start: policy.saturday_start_time || null, saturday_end: policy.saturday_end_time || null,
+            late_tiers: [num(policy.penalty_late_tier1), num(policy.penalty_late_tier2), num(policy.penalty_late_tier3), num(policy.penalty_late_tier4)],
+            early_tiers: [num(policy.penalty_early_tier1), num(policy.penalty_early_tier2), num(policy.penalty_early_tier3), num(policy.penalty_early_tier4)],
+            late_5: num(policy.penalty_accumulated_late_5), absent: num(policy.penalty_unauthorized_absent),
+            bonus_attendance: num(policy.bonus_attendance_amount), bonus_punctual: num(policy.bonus_perfect_punctuality),
+            ot_weekday: Math.round((num(policy.ot_rate_multiplier) || 1.5) * 100), ot_saturday: Math.round((num(policy.saturday_ot_rate) || num(policy.ot_rate_multiplier) || 1.5) * 100),
+            ot_sunday: Math.round((num(policy.sunday_ot_rate) || 2) * 100), ot_holiday: Math.round((num(policy.holiday_ot_rate) || 3) * 100),
+            ot_min_minutes: num(policy.ot_min_minutes) || 0, ot_fixed_rate: num(policy.ot_fixed_rate_per_hour)
+        },
+        insurance_company: { emp: [num(insPol.rate_bhxh_emp) || 8, num(insPol.rate_bhyt_emp) || 1.5, num(insPol.rate_bhtn_emp) || 1], comp: [num(insPol.rate_bhxh_comp) || 17.5, num(insPol.rate_bhyt_comp) || 3, num(insPol.rate_bhtn_comp) || 1, num(insPol.rate_kpcd_comp) || 2] },
+        law: { region, min_wage: minWage, min_wage_all: LAW.min_wage, reference_level: ref, ins_cap: 20 * ref, bhtn_cap: 20 * minWage, ins_rates: LAW.ins_rates, pit: LAW.pit, holidays_days: LAW.holidays_days, ot_min: LAW.ot_min },
+        holidays,
+        rewards, checkin: { offices: (ck.offices || []).map(o => ({ name: o.name, radius: num(o.radius) || 150 })), wifi: (ck.wifi_ips || []).length > 0, field_all: !!ck.allow_field_all, min_accuracy_m: num(ck.min_accuracy_m) || 150 },
+        mine
+    });
+}));
+router.post('/handbook/ack', guard(async (req, res, user) => {
+    const emp = await findEmployee(user);
+    if (!emp) return res.status(400).json({ success: false, message: 'Tài khoản chưa gắn hồ sơ nhân sự.' });
+    const hb = await ss.getSetting('handbook');
+    await pool.query(`INSERT INTO handbook_acks (employee_id, version) VALUES ($1, $2) ON CONFLICT DO NOTHING`, [emp.id, parseInt(hb.version, 10) || 1]);
+    res.json({ success: true, message: 'Cảm ơn bạn đã đọc và xác nhận nội quy.' });
+}));
+router.get('/admin/handbook-acks', guard(async (req, res, user) => {
+    if (!isHr(user)) return res.status(403).json({ success: false, message: 'Không có quyền.' });
+    const hb = await ss.getSetting('handbook');
+    const v = parseInt(hb.version, 10) || 1;
+    const r = await many(`SELECT e.id, e.full_name, d.dept_name, to_char(a.acked_at AT TIME ZONE 'Asia/Ho_Chi_Minh','YYYY-MM-DD HH24:MI') AS acked_at
+        FROM employees e LEFT JOIN departments d ON d.id = e.department_id LEFT JOIN handbook_acks a ON a.employee_id = e.id AND a.version = $1
+        WHERE COALESCE(e.status,'ACTIVE') = 'ACTIVE' ORDER BY (a.acked_at IS NULL) DESC, e.full_name`, [v]);
+    res.json({ success: true, version: v, data: r, acked: r.filter(x => x.acked_at).length, total: r.length });
 }));
 
 module.exports = router;

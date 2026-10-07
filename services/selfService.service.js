@@ -70,6 +70,7 @@ function ensureSchema() {
                 `CREATE TABLE IF NOT EXISTS self_service_settings (key VARCHAR(50) PRIMARY KEY, value JSONB NOT NULL DEFAULT '{}', updated_by INTEGER, updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`,
                 `CREATE TABLE IF NOT EXISTS self_service_view_log (id SERIAL PRIMARY KEY, viewer_user_id INTEGER, viewer_name VARCHAR(150), employee_id INTEGER NOT NULL, viewed_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`,
                 `CREATE INDEX IF NOT EXISTS idx_ss_view_log_emp ON self_service_view_log (employee_id, viewed_at DESC)`,
+                `CREATE TABLE IF NOT EXISTS handbook_acks (employee_id INTEGER NOT NULL, version INTEGER NOT NULL, acked_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), PRIMARY KEY (employee_id, version))`,
                 `CREATE TABLE IF NOT EXISTS self_service_jobs (job_key VARCHAR(120) PRIMARY KEY, done_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`,
                 // cột theo dõi phần đã cộng vào bảng lương (để tính lại không bị cộng trùng)
                 `ALTER TABLE payroll_items ADD COLUMN IF NOT EXISTS ss_advance_applied NUMERIC(15,2) DEFAULT 0`,
@@ -91,6 +92,7 @@ function ensureSchema() {
 // ------------------------------------------------------------------ cài đặt
 const DEFAULT_SETTINGS = {
     checkin: { offices: [], wifi_ips: [], field_employee_ids: [], allow_field_all: false, min_accuracy_m: 150 },
+    handbook: { version: 1, effective_date: null, region: 'I', intro: '', sections: [], require_ack: true },
     rewards: { birthday_enabled: false, birthday_amount: 500000, anniversary_enabled: false, anniversary_amount_per_year: 200000, notify_team: true }
 };
 async function getSetting(key) {

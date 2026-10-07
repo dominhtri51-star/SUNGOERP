@@ -7,6 +7,9 @@
         color:var(--ink); max-width:1100px; margin:0 auto; padding-bottom:110px; font-feature-settings:"tnum" 1; }
     #mh-root * { box-sizing:border-box; }
     #mh-root .hidden { display:none !important; }
+    #mh-root .mh-grid > * { min-width:0; }
+    #mh-root .hb-row b { white-space:normal !important; text-align:right; max-width:58%; overflow-wrap:break-word; word-break:normal; }
+    #mh-root .hb-row span { min-width:0; }
     /* Chế độ xem của Ban Giám Đốc: ẩn mọi thao tác */
     #mh-root.mh-viewing [data-new], #mh-root.mh-viewing [data-cancel], #mh-root.mh-viewing [data-x="checkin"], #mh-root.mh-viewing [data-x^="target-"],
     #mh-root.mh-viewing [data-x="doc-upload"], #mh-root.mh-viewing [data-x="doc-del"], #mh-root.mh-viewing [data-act="avatar"], #mh-root.mh-viewing .mh-cam,
@@ -196,6 +199,7 @@
         <button type="button" class="mh-tab" data-tab="docs"><i class="fas fa-folder-open"></i> Giấy tờ</button>
         <button type="button" class="mh-tab" data-tab="feedback"><i class="fas fa-user-secret"></i> Góp ý</button>
         <button type="button" class="mh-tab hidden" data-tab="approve" id="mh-tab-approve"><i class="fas fa-user-check"></i> Duyệt đơn <span class="mh-dot" id="mh-approve-count">0</span></button>
+        <button type="button" class="mh-tab" data-tab="handbook"><i class="fas fa-book-open"></i> Nội quy <span class="mh-dot" style="display:none">!</span></button>
         <button type="button" class="mh-tab" data-tab="profile"><i class="fas fa-id-card"></i> Hồ sơ</button>
         <button type="button" class="mh-tab hidden" data-tab="admin" id="mh-tab-admin"><i class="fas fa-sliders"></i> Quản trị</button>
     </div>
@@ -252,6 +256,7 @@ window.modMyHub = (function () {
             const d = await api('/api/me/overview?period=' + S.period + '&t=' + Date.now());
             S.data = d;
             const at = $('mh-tab-admin'); if (at) at.classList.toggle('hidden', !isMgr());
+            if (!X.handbook) api('/api/me/handbook').then(h => { X.handbook = h; updateHbDot(); }).catch(() => {}); else updateHbDot();
             renderHeader(); renderHero(); render();
         } catch (e) {
             $('mh-body').innerHTML = `<div class="mh-card mh-empty"><i class="fas fa-circle-exclamation" style="font-size:22px;color:#e11d48"></i><p style="margin-top:8px">${esc(e.message)}</p><button class="mh-btn ghost" style="margin-top:10px" data-act="reload">Thử lại</button></div>`;
@@ -331,12 +336,12 @@ window.modMyHub = (function () {
         const d = S.data; if (!d) return;
         document.querySelectorAll('#mh-tabs .mh-tab').forEach(b => b.classList.toggle('on', b.dataset.tab === S.tab));
         const body = $('mh-body');
-        if (!d.linked && !['profile', 'approve', 'feedback', 'admin', 'honors'].includes(S.tab)) {
+        if (!d.linked && !['profile', 'approve', 'feedback', 'admin', 'honors', 'handbook'].includes(S.tab)) {
             body.innerHTML = `<div class="mh-card mh-empty"><i class="fas fa-user-slash" style="font-size:24px"></i><p style="margin-top:8px">${esc(d.message || 'Tài khoản chưa gắn hồ sơ nhân sự.')}</p></div>`;
             return;
         }
         body.innerHTML = ({ home: viewHome, income: viewIncome, att: viewAtt, sales: viewSales, req: viewReq, approve: viewApprove, profile: viewProfile,
-            team: viewTeam, honors: viewHonors, docs: viewDocs, feedback: viewFeedback, admin: viewAdmin }[S.tab] || viewHome)();
+            team: viewTeam, honors: viewHonors, docs: viewDocs, feedback: viewFeedback, admin: viewAdmin, handbook: viewHandbook }[S.tab] || viewHome)();
     }
 
     function viewHome() {
@@ -957,6 +962,7 @@ window.modMyHub = (function () {
                 </div></div>`;
             if (X.adminDocsEmp && !A.docs) api('/api/me/admin/documents?employee_id=' + X.adminDocsEmp).then(d => { A.docs = d.data; if (S.tab === 'admin') render(); }).catch(e => toast(e.message));
         }
+        if (r.is_hr) html += adminHandbookCard();
         if (r.is_board) {
             const ST = { NEW: ['Mới', 'c-PENDING'], READ: ['Đã đọc', 'c-CANCELLED'], REPLIED: ['Đã phản hồi', 'c-APPROVED'], CLOSED: ['Đã đóng', 'c-CANCELLED'] };
             html += `<div class="mh-card" style="${r.is_hr ? 'grid-column:1/-1' : ''}"><p class="mh-h"><i class="fas fa-inbox" style="color:#7c3aed"></i> Hộp thư góp ý ẩn danh <span class="mh-sub" style="margin-left:auto">Chỉ Ban Giám Đốc xem được</span></p>
@@ -988,6 +994,206 @@ window.modMyHub = (function () {
         catch (e) { toast(e.message); }
     }
 
+
+    // ============================================================ NỘI QUY CÔNG TY
+    function hbSec(id, icon, color, title, body) {
+        return `<div class="mh-card" id="hb-${id}" style="scroll-margin-top:70px"><p class="mh-h"><i class="fas ${icon}" style="color:${color}"></i> ${title}</p>${body}</div>`;
+    }
+    const hbRow = (l, v, sub) => `<div class="mh-row hb-row"><span>${l}${sub ? `<br><small style="color:#94a3b8;font-weight:600">${sub}</small>` : ''}</span><b style="text-align:right">${v}</b></div>`;
+    const hbP = t => `<p style="font-size:13px;line-height:1.6;color:#334155;margin:6px 0">${t}</p>`;
+    const hbLaw = t => `<div style="font-size:11.5px;color:#64748b;background:#f8fafc;border-left:3px solid #cbd5e1;border-radius:8px;padding:7px 10px;margin-top:10px;line-height:1.5"><i class="fas fa-scale-balanced"></i> ${t}</div>`;
+    const pct = v => String(Math.round(v * 10) / 10).replace('.', ',') + '%';
+    function textBlock(t) { return esc(t).split(/\n{2,}/).map(p => `<p style="font-size:13px;line-height:1.65;color:#334155;margin:6px 0">${p.replace(/\n/g, '<br>')}</p>`).join(''); }
+
+    function viewHandbook() {
+        const h = X.handbook;
+        if (!h) { api('/api/me/handbook?t=' + Date.now()).then(d => { X.handbook = d; if (S.tab === 'handbook') render(); updateHbDot(); }).catch(e => toast(e.message)); return '<div class="mh-skel" style="height:300px"></div>'; }
+        const P = h.policy, L = h.law, M = h.mine, R = h.rewards || {};
+        const satText = P.saturday_mode === 'OFF_ALL_DAY' ? 'Nghỉ cả ngày Thứ Bảy' : `Làm buổi sáng Thứ Bảy${P.saturday_start ? ` (${esc(P.saturday_start)}–${esc(P.saturday_end || '12:00')})` : ''}, nghỉ chiều`;
+        const toc = [['time', 'Giờ làm việc'], ['att', 'Chấm công'], ['bonus', 'Thưởng'], ['penalty', 'Khấu trừ vi phạm'], ['ot', 'Tăng ca'], ['holiday', 'Nghỉ lễ'], ['leave', 'Nghỉ phép'], ['pay', 'Lương & hoa hồng'], ['ins', 'Bảo hiểm'], ['tax', 'Thuế TNCN'], ['tet', 'Thưởng Tết & phúc lợi'], ['proc', 'Đơn từ']]
+            .concat(h.sections.length ? [['custom', 'Quy định khác']] : []);
+        const sections = [];
+
+        sections.push(hbSec('time', 'fa-business-time', '#0f766e', '1. Thời gian làm việc',
+            hbRow('Giờ làm việc', `${esc(P.work_start)} – ${esc(P.work_end)}`) + hbRow('Nghỉ trưa', `${esc(P.lunch_start)} – ${esc(P.lunch_end)}`) +
+            hbRow('Số giờ chuẩn / ngày', P.daily_hours + ' giờ') + hbRow('Thứ Bảy', satText) + hbRow('Chủ Nhật', 'Nghỉ hằng tuần') +
+            hbRow('Công chuẩn tính lương', P.std_days + ' công / tháng') +
+            hbLaw('Bộ luật Lao động 2019, Điều 105: thời giờ làm việc bình thường không quá 8 giờ/ngày và 48 giờ/tuần; Điều 111: mỗi tuần được nghỉ ít nhất 24 giờ liên tục.')));
+
+        sections.push(hbSec('att', 'fa-fingerprint', '#4338ca', '2. Quy cách chấm công',
+            hbP('Mỗi ngày làm việc chấm công <b>2 lần</b>: khi đến (giờ vào) và khi về (giờ ra), bằng máy vân tay tại văn phòng' + (h.checkin.offices.length || h.checkin.wifi ? ' hoặc nút <b>Chấm công online</b> trong Trang Cá Nhân' : '') + '.') +
+            hbRow('Thời gian ân hạn', P.grace_minutes ? `${P.grace_minutes} phút sau ${esc(P.work_start)}` : 'Không có', 'Đến sau thời gian này tính là đi muộn (tính từ giờ bắt đầu làm việc)') +
+            hbRow('Đủ 1 công', `Làm từ ${P.daily_hours - 0.5} giờ trở lên (trừ giờ nghỉ trưa)`) + hbRow('Nửa công', `Làm từ ${P.daily_hours / 2} giờ`) + hbRow('Dưới nửa ngày', 'Tính công theo số giờ thực tế') +
+            hbRow('Quên chấm giờ vào / ra', 'Gửi đơn "Giải trình chấm công"', 'Sau khi được duyệt, giờ công tự cập nhật') +
+            (h.checkin.offices.length ? hbRow('Chấm công online', 'Trong bán kính văn phòng', h.checkin.offices.map(o => `${esc(o.name)} (${o.radius}m)`).join(', ') + ` · sai số GPS ≤ ${h.checkin.min_accuracy_m}m`) : '') +
+            (h.checkin.wifi ? hbRow('Chấm công qua wifi', 'Wifi văn phòng công ty') : '') +
+            hbRow('Đi thị trường / công trình', h.checkin.field_all ? 'Mọi nhân viên được chấm công tại chỗ (ghi lại vị trí)' : 'Nhân viên được Nhân sự cấp quyền (ghi lại vị trí)') +
+            hbP('<i class="fas fa-triangle-exclamation" style="color:#e11d48"></i> Nghiêm cấm chấm công hộ hoặc dùng ứng dụng giả vị trí. Mọi lượt chấm công online đều lưu vị trí, độ chính xác, địa chỉ IP và thiết bị để đối soát.')));
+
+        sections.push(hbSec('bonus', 'fa-gift', '#059669', '3. Thưởng chuyên cần & đúng giờ',
+            (P.bonus_punctual ? hbRow('Thưởng đúng giờ', money(P.bonus_punctual), 'Cả tháng không đi muộn, không về sớm lần nào') : '') +
+            (P.bonus_attendance ? hbRow('Thưởng chuyên cần', money(P.bonus_attendance), `Đủ ${P.std_days} công (gồm phép có lương), không đi muộn, không nghỉ không phép`) : '') +
+            hbRow('Thưởng tăng ca', 'Theo mục 5') +
+            (R.birthday_enabled ? hbRow('Quà sinh nhật', money(R.birthday_amount), 'Cộng vào lương tháng sinh nhật') : '') +
+            (R.anniversary_enabled ? hbRow('Thưởng ngày kỷ niệm gắn bó', money(R.anniversary_amount_per_year) + ' × số năm', 'Cộng vào lương tháng kỷ niệm') : '') +
+            hbRow('Thưởng KPI thu hồi công nợ', 'Theo quy chế KPI do Kế toán công bố')));
+
+        const tier = (arr, kind) => [`≤ 15 phút`, `16 – 30 phút`, `31 – 60 phút`, `> 60 phút`].map((l, i) => hbRow(`${kind} ${l}`, arr[i] ? money(arr[i]) + ' / lần' : 'Không áp dụng')).join('');
+        sections.push(hbSec('penalty', 'fa-scale-unbalanced', '#e11d48', '4. Khấu trừ do vi phạm giờ giấc',
+            hbP('Mức khấu trừ tính theo <b>từng lần</b> vi phạm, áp dụng tự động theo dữ liệu chấm công và hiện chi tiết ở tab Chấm công:') +
+            tier(P.late_tiers, 'Đi muộn') + tier(P.early_tiers, 'Về sớm') +
+            (P.late_5 ? hbRow('Đi muộn từ lần thứ 5 trong tháng', '+' + money(P.late_5), 'Cộng thêm 1 lần trong tháng') : '') +
+            (P.absent ? hbRow('Nghỉ không phép (không chấm công, không có đơn)', money(P.absent) + ' / ngày', 'Ngoài việc không được tính công') : '') +
+            hbP('Có lý do chính đáng (công tác, quên chấm công…)? Gửi <b>Giải trình chấm công</b> trước kỳ chốt lương để được xem xét.') +
+            (isMgr() && !S.viewAs ? `<div style="font-size:12px;color:#9f1239;background:#fff1f2;border:1px dashed #fda4af;border-radius:10px;padding:8px 10px;margin-top:10px;line-height:1.5"><b><i class="fas fa-user-shield"></i> Chỉ quản trị thấy:</b> Bộ luật Lao động 2019, Điều 127 cấm phạt tiền, cắt lương thay cho xử lý kỷ luật lao động. Nên chuyển các khoản này thành <b>giảm thưởng chuyên cần / đúng giờ</b> (không vượt quá mức thưởng) và quy định trong Nội quy lao động đã đăng ký.</div>` : '')));
+
+        sections.push(hbSec('ot', 'fa-moon', '#4338ca', '5. Làm thêm giờ (tăng ca)',
+            hbRow('Ngày thường', pct(P.ot_weekday) + ' lương giờ', 'Luật tối thiểu ' + L.ot_min.weekday + '%') +
+            hbRow('Thứ Bảy (ngoài giờ chuẩn)', pct(P.ot_saturday) + ' lương giờ', 'Ngày nghỉ hằng tuần – luật tối thiểu ' + L.ot_min.weekend + '% nếu là ngày nghỉ') +
+            hbRow('Chủ Nhật', pct(P.ot_sunday) + ' lương giờ', 'Luật tối thiểu ' + L.ot_min.weekend + '%') +
+            hbRow('Ngày lễ, Tết', pct(P.ot_holiday) + ' lương giờ', 'Luật tối thiểu ' + L.ot_min.holiday + '%, chưa kể tiền lương ngày lễ được hưởng') +
+            hbRow('Làm đêm (22h – 6h)', '+' + L.ot_min.night_extra + '% lương giờ') +
+            (P.ot_fixed_rate ? hbRow('Đơn giá cố định / giờ', money(P.ot_fixed_rate)) : (M ? hbRow('Lương giờ của bạn', money(M.hourly_rate), 'Lương cơ bản ÷ ' + P.std_days + ' ÷ ' + P.daily_hours + ' giờ') : '')) +
+            (P.ot_min_minutes ? hbRow('Tính tăng ca khi làm thêm', `từ ${P.ot_min_minutes} phút`) : '') +
+            hbP('Tăng ca cần được quản lý đồng ý trước (gửi đơn <b>Đăng ký tăng ca</b>); giờ tăng ca tính theo dữ liệu chấm công thực tế.') +
+            hbLaw('Bộ luật Lao động 2019, Điều 98 (tiền lương làm thêm giờ, làm việc ban đêm) và Điều 107 (làm thêm không quá 40 giờ/tháng, 200 giờ/năm; một số ngành tối đa 300 giờ/năm).')));
+
+        sections.push(hbSec('holiday', 'fa-flag', '#dc2626', '6. Nghỉ lễ, Tết hưởng nguyên lương',
+            hbP(`Người lao động được nghỉ <b>${L.holidays_days} ngày</b> lễ, Tết hưởng nguyên lương mỗi năm: Tết Dương lịch (1 ngày), Tết Âm lịch (5 ngày), Giỗ Tổ Hùng Vương 10/3 âm lịch (1 ngày), 30/4 (1 ngày), 1/5 (1 ngày), Quốc khánh 2/9 (2 ngày). Lịch nghỉ cụ thể theo thông báo của Chính phủ hằng năm.`) +
+            (h.holidays.length ? `<p class="mh-sub" style="font-weight:800;margin:10px 0 2px">Lịch nghỉ lễ năm ${vnToday().slice(0, 4)} trên hệ thống</p>` + h.holidays.map(x => hbRow(dmy(x.d), esc(x.holiday_name) + (x.is_paid ? '' : ' (không lương)'))).join('') : '') +
+            hbLaw('Bộ luật Lao động 2019, Điều 112.')));
+
+        const leaveMine = M ? hbRow('Phép năm của bạn năm nay', `${fmt(M.leave_legal)} ngày`, `12 ngày${M.leave_bonus_seniority ? ` + ${M.leave_bonus_seniority} ngày thâm niên (${M.years} năm)` : ''}${M.leave_legal < 12 + M.leave_bonus_seniority ? ' · tính theo tỷ lệ số tháng làm việc trong năm' : ''}`) : '';
+        sections.push(hbSec('leave', 'fa-umbrella-beach', '#7c3aed', '7. Nghỉ phép',
+            `<p class="mh-sub" style="font-weight:800;margin:4px 0 2px">Nghỉ phép năm (có lương)</p>` +
+            hbRow('Đủ 12 tháng làm việc', '12 ngày / năm') + hbRow('Thâm niên', '+1 ngày cho mỗi 5 năm làm việc') + hbRow('Chưa đủ 12 tháng', 'Tính theo tỷ lệ số tháng làm việc') + leaveMine +
+            hbRow('Phép chưa dùng hết', 'Quy ra tiền khi quyết toán Tết', 'Số ngày còn lại × lương cơ bản ÷ ' + P.std_days) +
+            hbRow('Xin nghỉ', 'Gửi đơn trong Trang Cá Nhân', 'Nên gửi trước ít nhất 1 ngày; đơn được duyệt tự ghi vào bảng công') +
+            `<p class="mh-sub" style="font-weight:800;margin:12px 0 2px">Nghỉ việc riêng có hưởng lương</p>` +
+            hbRow('Bản thân kết hôn', '3 ngày') + hbRow('Con đẻ, con nuôi kết hôn', '1 ngày') + hbRow('Cha, mẹ (cả bên vợ/chồng), vợ/chồng, con chết', '3 ngày') +
+            `<p class="mh-sub" style="font-weight:800;margin:12px 0 2px">Nghỉ không hưởng lương</p>` +
+            hbRow('Ông, bà, anh, chị, em ruột chết; cha mẹ hoặc anh chị em ruột kết hôn', '1 ngày (báo trước)') + hbRow('Lý do cá nhân khác', 'Thoả thuận với công ty', 'Gửi đơn "Nghỉ không lương"') +
+            `<p class="mh-sub" style="font-weight:800;margin:12px 0 2px">Nghỉ ốm, thai sản (do BHXH chi trả)</p>` +
+            hbRow('Nghỉ ốm', 'Hưởng 75% mức lương đóng BHXH', 'Tối đa 30 ngày/năm (đóng dưới 15 năm), 40 ngày (15 – dưới 30 năm), 60 ngày (từ 30 năm); cần giấy nghỉ ốm của cơ sở y tế') +
+            hbRow('Thai sản (lao động nữ sinh con)', '6 tháng, hưởng 100% bình quân lương đóng BHXH') + hbRow('Lao động nam khi vợ sinh con', '5 – 14 ngày làm việc tuỳ trường hợp') +
+            hbLaw('Bộ luật Lao động 2019, Điều 113, 114, 115; Luật Bảo hiểm xã hội 2024 (41/2024/QH15).')));
+
+        sections.push(hbSec('pay', 'fa-sack-dollar', '#0f766e', '8. Tiền lương, phụ cấp & hoa hồng',
+            hbRow('Lương theo công', `Lương cơ bản ÷ ${P.std_days} × (công đi làm + phép có lương)`, `Tối đa ${P.std_days} công / tháng`) +
+            (M ? hbRow('Lương cơ bản của bạn', money(M.base_salary), `≈ ${money(M.daily_rate)} / công`) : '') +
+            hbRow('Phụ cấp ăn trưa', money(M ? M.allowances.meal : 730000) + ' / tháng') +
+            hbRow('Phụ cấp điện thoại, xăng xe', 'Kinh doanh / Sale: 500.000đ · bộ phận khác: 300.000đ') +
+            hbRow('Phụ cấp trách nhiệm', '1.500.000đ', 'Trưởng phòng, Giám đốc') +
+            (M ? hbRow('Hoa hồng của bạn', `${fmt(M.commission_rate)}% lợi nhuận gộp của đơn đã giao`, M.revenue_threshold ? `Tính trên phần doanh số vượt ngưỡng ${money(M.revenue_threshold)} / tháng` : '') : '') +
+            hbRow('Chốt hoa hồng', 'Khi đơn đã giao và khách thanh toán đủ') +
+            (M ? hbRow('Chi trả hoa hồng', `${100 - M.commission_retention}% trong lương tháng · ${M.commission_retention}% giữ lại trả vào dịp Tết`) : '') +
+            hbRow('Ngày trả lương', 'Theo thông báo của Kế toán', 'Phiếu lương gửi qua thông báo và tải PDF trong Trang Cá Nhân') +
+            hbLaw(`Bộ luật Lao động 2019, Điều 90 – 97. Lương tối thiểu vùng ${L.region} năm 2026: ${money(L.min_wage)}/tháng (${L.min_wage_all.basis}).`)));
+
+        const empRows = L.ins_rates.employee.map(r => hbRow(r[0], pct(r[1]))).join('') + hbRow('<b>Tổng người lao động đóng</b>', '<b>' + pct(L.ins_rates.employee.reduce((t, r) => t + r[1], 0)) + '</b>');
+        const compRows = L.ins_rates.employer.map(r => hbRow(r[0], pct(r[1]))).join('') + hbRow('<b>Tổng công ty đóng</b>', '<b>' + pct(L.ins_rates.employer.reduce((t, r) => t + r[1], 0)) + '</b>');
+        const C = h.insurance_company, empTotal = C.emp.reduce((a, b) => a + b, 0);
+        let example = '';
+        if (M) {
+            const b = M.insurance_base_applied;
+            example = `<div style="background:#f0fdfa;border:1px solid #99f6e4;border-radius:14px;padding:12px;margin-top:12px">
+                <p style="font-weight:900;font-size:13px;margin:0 0 6px">Ví dụ với mức lương đóng BH của bạn: ${money(b)}</p>
+                ${M.insurance_eligible ? hbRow('Bạn đóng (10,5%)', money(Math.round(b * 0.105))) + hbRow('Công ty đóng thêm cho bạn (21,5% + 2% công đoàn)', money(Math.round(b * 0.235))) : hbP(M.contract_type === 'THU_VIEC' ? 'Bạn đang thử việc: chưa tham gia bảo hiểm bắt buộc; công ty đóng từ khi ký hợp đồng lao động chính thức.' : 'Hồ sơ bảo hiểm của bạn chưa ở trạng thái "Đang đóng". Liên hệ Nhân sự nếu cần kiểm tra.')}
+                ${M.insurance_salary && M.insurance_salary < L.min_wage ? `<p style="font-size:12px;color:#b45309;margin:6px 0 0"><i class="fas fa-circle-info"></i> Mức đóng theo luật không thấp hơn lương tối thiểu vùng (${money(L.min_wage)}).</p>` : ''}
+            </div>`;
+        }
+        sections.push(hbSec('ins', 'fa-shield-heart', '#0891b2', '9. Bảo hiểm xã hội, y tế, thất nghiệp',
+            hbP('Áp dụng cho người lao động có hợp đồng lao động từ đủ 1 tháng trở lên. Tiền lương đóng bảo hiểm gồm mức lương và phụ cấp lương ghi trong hợp đồng.') +
+            `<div class="mh-grid" style="grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px;margin-top:6px"><div><p class="mh-sub" style="font-weight:800;margin:0 0 2px">Người lao động đóng</p>${empRows}</div><div><p class="mh-sub" style="font-weight:800;margin:0 0 2px">Công ty đóng</p>${compRows}</div></div>` +
+            hbRow('Mức lương đóng tối thiểu', money(L.min_wage), `Lương tối thiểu vùng ${L.region}`) +
+            hbRow('Mức lương đóng BHXH, BHYT tối đa', money(L.ins_cap), `20 lần mức tham chiếu ${money(L.reference_level)}`) +
+            hbRow('Mức lương đóng BHTN tối đa', money(L.bhtn_cap), '20 lần lương tối thiểu vùng') +
+            (Math.abs(empTotal - 10.5) > 0.01 ? hbRow('Tỷ lệ đang cài trên hệ thống (NLĐ)', pct(empTotal), 'Khác với luật – Kế toán cần kiểm tra lại') : '') +
+            example +
+            hbLaw('Luật Bảo hiểm xã hội 2024 (41/2024/QH15, hiệu lực 01/07/2025), Luật Bảo hiểm y tế, Luật Việc làm, Luật Công đoàn.')));
+
+        sections.push(hbSec('tax', 'fa-receipt', '#b45309', '10. Thuế thu nhập cá nhân',
+            hbP('Thu nhập từ tiền lương, tiền công chịu thuế TNCN theo biểu thuế luỹ tiến từng phần, sau khi trừ bảo hiểm bắt buộc và các khoản giảm trừ gia cảnh:') +
+            hbRow('Giảm trừ cho bản thân', money(L.pit.self) + ' / tháng') + hbRow('Giảm trừ mỗi người phụ thuộc', money(L.pit.dependent) + ' / tháng', 'Cần đăng ký người phụ thuộc với Kế toán') +
+            hbRow('Không tính thuế', 'Phụ cấp ăn trưa (trong mức quy định), tiền làm thêm giờ phần cao hơn lương ngày thường…') +
+            hbLaw(L.pit.basis + '; Luật Thuế thu nhập cá nhân.')));
+
+        sections.push(hbSec('tet', 'fa-gift', '#d97706', '11. Thưởng Tết & phúc lợi',
+            hbRow('Lương tháng 13', 'Lương cơ bản × số tháng làm việc trong năm ÷ 12') +
+            (M ? hbRow('Hoa hồng giữ lại', `${M.commission_retention}% hoa hồng mỗi tháng, trả một lần vào dịp Tết`) : '') +
+            hbRow('Quy đổi phép năm chưa dùng', 'Số ngày còn lại × lương cơ bản ÷ ' + P.std_days) +
+            hbRow('Chia sẻ lợi nhuận', 'Theo kết quả kinh doanh và quyết định của Ban Giám Đốc') +
+            hbRow('Vinh danh', 'Top doanh số, đi làm đúng giờ 100%, thâm niên – xem tab Vinh danh')));
+
+        sections.push(hbSec('proc', 'fa-file-signature', '#475569', '12. Đơn từ & quy trình',
+            hbRow('Nghỉ phép / không lương / ốm', 'Gửi trong Trang Cá Nhân → quản lý trực tiếp hoặc Nhân sự duyệt', 'Được duyệt sẽ tự ghi vào bảng công') +
+            hbRow('Giải trình chấm công', 'Gửi trước ngày chốt công', 'Được duyệt sẽ tự cập nhật giờ vào/ra') +
+            hbRow('Tạm ứng lương', 'Tối đa 50% lương cơ bản', 'Trừ vào lương kỳ gần nhất') +
+            hbRow('Đăng ký tăng ca', 'Gửi trước khi làm thêm') +
+            hbRow('Góp ý, khiếu nại', 'Góp ý ẩn danh tới Ban Giám Đốc hoặc trao đổi trực tiếp với Nhân sự') +
+            hbRow('Thắc mắc về lương', 'Phản hồi Kế toán trong vòng 3 ngày kể từ khi nhận phiếu lương')));
+
+        if (h.sections.length) sections.push(hbSec('custom', 'fa-book', '#0f172a', '13. Quy định khác của công ty', h.sections.map(x => `<div style="margin-top:10px"><p style="font-weight:900;font-size:13.5px;margin:0 0 2px">${esc(x.title)}</p>${textBlock(x.body)}</div>`).join('')));
+
+        const ackBox = h.require_ack && !S.viewAs ? (h.acked_at
+            ? `<div class="mh-tip t-green" style="margin:0"><i class="fas fa-circle-check"></i><span>Bạn đã xác nhận đọc nội quy phiên bản ${h.version} lúc ${esc(h.acked_at.slice(11))} ngày ${dmy(h.acked_at.slice(0, 10))}.</span></div>`
+            : `<div class="mh-card" style="background:linear-gradient(135deg,#fffbeb,#fff);border-color:#fde68a;display:flex;align-items:center;gap:12px;flex-wrap:wrap"><i class="fas fa-file-signature" style="font-size:22px;color:#d97706"></i><div style="flex:1;min-width:180px"><b>Vui lòng đọc và xác nhận nội quy</b><div class="mh-sub">Phiên bản ${h.version}${h.effective_date ? ' · hiệu lực từ ' + dmy(h.effective_date) : ''}</div></div><button type="button" class="mh-btn primary mh-write" data-x="hb-ack"><i class="fas fa-check"></i> Tôi đã đọc và hiểu</button></div>`) : '';
+        return `<div class="mh-grid">
+            <div class="mh-card" style="background:linear-gradient(135deg,#0f172a,#134e4a);color:#fff;border:0">
+                <p style="font-size:11.5px;font-weight:800;letter-spacing:.08em;opacity:.75;margin:0">CÔNG TY TNHH ĐIỆN MẶT TRỜI SUNGO</p>
+                <p style="font-size:22px;font-weight:900;margin:4px 0">Nội quy lao động & chính sách nhân sự</p>
+                <p style="font-size:12.5px;opacity:.85;margin:0">Phiên bản ${h.version}${h.effective_date ? ' · hiệu lực từ ' + dmy(h.effective_date) : ''} · Các con số dưới đây lấy trực tiếp từ cấu hình hệ thống đang dùng để tính công, lương của bạn.</p>
+                ${h.intro ? `<div style="margin-top:10px;font-size:13px;opacity:.95">${textBlock(h.intro).replace(/color:#334155/g, 'color:#e2e8f0')}</div>` : ''}
+                <div style="display:flex;gap:6px;overflow-x:auto;margin-top:12px;padding-bottom:2px;scrollbar-width:none">${toc.map(t => `<button type="button" data-x="hb-go" data-id="${t[0]}" style="flex-shrink:0;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.1);color:#fff;border-radius:999px;padding:6px 11px;font-size:12px;font-weight:800;cursor:pointer">${t[1]}</button>`).join('')}</div>
+            </div>
+            ${ackBox}
+            <div class="mh-grid mh-2col" style="align-items:start">${sections.join('')}</div>
+        </div>`;
+    }
+    function updateHbDot() {
+        const t = document.querySelector('.mh-tab[data-tab="handbook"] .mh-dot');
+        if (!t || !X.handbook) return;
+        t.style.display = X.handbook.require_ack && !X.handbook.acked_at && !S.viewAs ? '' : 'none';
+    }
+    async function ackHandbook(btn) {
+        btn.disabled = true;
+        try { const r = await api('/api/me/handbook/ack', { method: 'POST' }); toast(r.message); X.handbook = null; render(); }
+        catch (e) { toast(e.message); btn.disabled = false; }
+    }
+
+    // ---------- Quản trị: soạn nội quy bổ sung
+    function adminHandbookCard() {
+        const A = X.admin;
+        if (!A.hb) { Promise.all([api('/api/me/admin/settings/handbook'), api('/api/me/admin/handbook-acks')]).then(([s, a]) => { A.hb = s.data; A.hbAcks = a; if (S.tab === 'admin') render(); }).catch(e => toast(e.message)); return '<div class="mh-card"><div class="mh-skel" style="height:120px"></div></div>'; }
+        const inp = 'border:1px solid #e2e8f0;border-radius:11px;padding:8px 10px;font-size:13px;font-weight:600;outline:none;background:#fff;width:100%';
+        const secs = (A.hb.sections || []).map((x, i) => hbEditRow(x, inp)).join('');
+        const ack = A.hbAcks;
+        return `<div class="mh-card" style="grid-column:1/-1"><p class="mh-h"><i class="fas fa-book-open" style="color:#0f766e"></i> Nội quy công ty <span class="mh-sub" style="margin-left:auto">Phiên bản ${A.hb.version} · ${ack.acked}/${ack.total} nhân viên đã xác nhận</span></p>
+            <p class="mh-sub" style="margin-bottom:10px">Giờ làm, mức thưởng/khấu trừ, tăng ca, phụ cấp, bảo hiểm… được lấy tự động từ cấu hình Chấm công & Bảng lương. Ở đây chỉ soạn lời mở đầu và các quy định riêng (đồng phục, an toàn lao động, bảo mật…). Mỗi lần đổi nội dung sẽ tăng phiên bản và nhân viên cần xác nhận lại.</p>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px"><label class="mh-sub" style="font-weight:800">Hiệu lực từ ngày<input type="date" id="hb-eff" value="${esc(A.hb.effective_date || '')}" style="${inp};margin-top:4px"></label>
+                <label class="mh-sub" style="font-weight:800">Vùng lương tối thiểu (nơi đặt trụ sở)<select id="hb-region" style="${inp};margin-top:4px">${['I', 'II', 'III', 'IV'].map(r => `<option value="${r}" ${A.hb.region === r ? 'selected' : ''}>Vùng ${r}</option>`).join('')}</select></label></div>
+            <label class="mh-sub" style="font-weight:800">Lời mở đầu<textarea id="hb-intro" rows="3" style="${inp};margin-top:4px;resize:vertical">${esc(A.hb.intro || '')}</textarea></label>
+            <p class="mh-sub" style="font-weight:800;margin:12px 0 6px">Quy định riêng</p>
+            <div id="hb-secs">${secs}</div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><button type="button" class="mh-btn ghost" data-x="hb-sec-add"><i class="fas fa-plus"></i> Thêm mục</button>
+                <label style="display:flex;align-items:center;gap:6px;font-size:13px;font-weight:700"><input type="checkbox" id="hb-ack-on" ${A.hb.require_ack !== false ? 'checked' : ''}> Yêu cầu nhân viên xác nhận đã đọc</label>
+                <button type="button" class="mh-btn primary" data-x="hb-save" style="margin-left:auto">Lưu & công bố</button></div>
+            ${ack.total - ack.acked > 0 ? `<details style="margin-top:12px"><summary class="mh-sub" style="cursor:pointer;font-weight:800">Chưa xác nhận (${ack.total - ack.acked})</summary><div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px">${ack.data.filter(x => !x.acked_at).map(x => `<span class="mh-badge">${esc(x.full_name)}</span>`).join('')}</div></details>` : ''}
+        </div>`;
+    }
+    function hbEditRow(x, inp) {
+        inp = inp || 'border:1px solid #e2e8f0;border-radius:11px;padding:8px 10px;font-size:13px;font-weight:600;outline:none;background:#fff;width:100%';
+        return `<div class="hb-sec" style="border:1px solid #eef2f7;border-radius:14px;padding:10px;margin-bottom:8px;display:grid;gap:6px">
+            <div style="display:flex;gap:6px"><input class="hb-t" value="${esc(x.title || '')}" placeholder="Tiêu đề (VD: Đồng phục & tác phong)" style="${inp}"><button type="button" class="mh-btn no" style="height:36px" data-x="hb-sec-del"><i class="fas fa-trash"></i></button></div>
+            <textarea class="hb-b" rows="4" placeholder="Nội dung quy định…" style="${inp};resize:vertical">${esc(x.body || '')}</textarea></div>`;
+    }
+    async function saveHandbook() {
+        const sections = [...document.querySelectorAll('#hb-secs .hb-sec')].map(r => ({ title: r.querySelector('.hb-t').value, body: r.querySelector('.hb-b').value }));
+        const value = { effective_date: $('hb-eff').value, region: $('hb-region').value, intro: $('hb-intro').value, sections, require_ack: $('hb-ack-on').checked };
+        try { const r = await api('/api/me/admin/settings/handbook', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ value }) }); toast(`Đã lưu nội quy – phiên bản ${r.data.version}`); X.admin.hb = null; X.handbook = null; render(); }
+        catch (e) { toast(e.message); }
+    }
+
     // ---------- Ban Giám Đốc xem trang của từng nhân viên (chỉ xem)
     async function openViewPicker() {
         sheet('<div class="mh-grab"></div><b style="font-size:17px">Xem trang cá nhân của nhân viên</b><div class="mh-skel" style="height:160px;margin-top:12px"></div>');
@@ -1008,7 +1214,7 @@ window.modMyHub = (function () {
     }
     function setViewAs(v) {
         S.viewAs = v; closeSheet();
-        S.payslips = null; S.requests = null; S.approvals = null; X.docs = null; X.team = {}; X.checkin = null;
+        S.payslips = null; S.requests = null; S.approvals = null; X.docs = null; X.team = {}; X.checkin = null; X.handbook = null;
         if (v && ['feedback', 'approve', 'admin'].includes(S.tab)) S.tab = 'home';
         window.scrollTo({ top: 0, behavior: 'smooth' });
         load(); loadRequests();
@@ -1039,6 +1245,11 @@ window.modMyHub = (function () {
         if (a === 'adm-save-checkin') return adminSave('checkin');
         if (a === 'adm-save-rewards') return adminSave('rewards');
         if (a === 'view-pick') return openViewPicker();
+        if (a === 'hb-go') { const el = $('hb-' + t.dataset.id); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
+        if (a === 'hb-ack') return ackHandbook(t);
+        if (a === 'hb-sec-add') { $('hb-secs').insertAdjacentHTML('beforeend', hbEditRow({})); return; }
+        if (a === 'hb-sec-del') { t.closest('.hb-sec').remove(); return; }
+        if (a === 'hb-save') return saveHandbook();
         if (a === 'view-exit') return setViewAs(null);
         if (a === 'view-choose') return setViewAs({ id: Number(t.dataset.id), name: t.dataset.name });
     }
