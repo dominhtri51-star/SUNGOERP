@@ -9,9 +9,9 @@
                 <div>
                     <h2 class="text-lg sm:text-2xl font-black text-slate-900 flex items-center gap-2">
                         KPI THU HỒI CÔNG NỢ & THƯỞNG PHẠT THEO BẬC
-                        <span class="text-[10px] bg-indigo-100 text-indigo-900 font-black px-2.5 py-0.5 rounded-full border border-indigo-200 uppercase tracking-wide">Incentive 4 Bậc</span>
+                        <span id="debt-kpi-policy-badge" class="text-[10px] bg-indigo-100 text-indigo-900 font-black px-2.5 py-0.5 rounded-full border border-indigo-200 uppercase tracking-wide">Cấu hình Doanh Nghiệp</span>
                     </h2>
-                    <p class="text-xs sm:text-sm text-slate-500 font-medium mt-0.5">Cơ chế thưởng/phạt cho nhân sự Back-office & Kế toán công nợ theo <b>Tỷ lệ thu nợ đúng hạn trong tháng</b>.</p>
+                    <p id="debt-kpi-policy-subtitle" class="text-xs sm:text-sm text-slate-500 font-medium mt-0.5">Cơ chế thưởng/phạt cho nhân sự Back-office & Kế toán công nợ theo <b>Tỷ lệ thu nợ đúng hạn trong tháng</b>.</p>
                 </div>
             </div>
         </div>
@@ -21,6 +21,11 @@
                 <span class="text-xs font-bold text-slate-500 px-2">Kỳ:</span>
                 <input type="month" id="debt-kpi-period" class="bg-white border border-slate-200 rounded-lg px-2.5 py-1 text-xs font-black text-indigo-900 outline-none focus:border-indigo-500">
             </div>
+            <!-- NÚT CẤU HÌNH THEO DOANH NGHIỆP -->
+            <button onclick="window.modDebtKpi.openPolicyModal()" class="bg-white hover:bg-slate-50 text-indigo-700 font-bold py-2 px-3.5 rounded-xl text-xs border border-indigo-200 transition shadow-xs flex items-center gap-1.5" title="Cấu hình quy chế KPI thu hồi công nợ theo doanh nghiệp">
+                <i class="fas fa-cog text-indigo-600"></i> <span>Cấu Hình Doanh Nghiệp</span>
+            </button>
+            <!-- NÚT CHẠY ĐÁNH GIÁ -->
             <button onclick="window.modDebtKpi.openEvalModal()" class="bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-700 hover:to-purple-700 text-white font-bold py-2 px-4 rounded-xl text-xs transition shadow-xs flex items-center gap-1.5">
                 <i class="fas fa-calculator"></i> <span>Chạy Đánh Giá KPI Tháng</span>
             </button>
@@ -30,70 +35,11 @@
         </div>
     </div>
 
-    <!-- 4 THẺ QUY TẮC THƯỞNG PHẠT THEO BẬC (TIERED BONUS SYSTEM) -->
-    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 shrink-0">
-        <!-- BẬC 1: < 70% -->
-        <div class="bg-rose-50/70 rounded-2xl p-4 border border-rose-200/80 shadow-xs flex flex-col justify-between">
-            <div>
-                <div class="flex items-center justify-between mb-2">
-                    <span class="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-rose-200 text-rose-800">DƯỚI 70%</span>
-                    <span class="text-xs font-black text-rose-700">KHÔNG ĐẠT</span>
-                </div>
-                <h4 class="font-black text-rose-950 text-sm">Cảnh Cáo / Phạt KPI</h4>
-                <p class="text-[11px] text-rose-700 mt-1">Đánh giá không hoàn thành nhiệm vụ. Trừ điểm KPI hoặc trừ phụ cấp trách nhiệm.</p>
-            </div>
-            <div class="mt-3 pt-2.5 border-t border-rose-200 flex items-center justify-between">
-                <span class="text-[11px] font-bold text-rose-600">Mức phạt:</span>
-                <span class="font-black font-mono text-sm text-rose-700">-1.000.000 đ</span>
-            </div>
-        </div>
-
-        <!-- BẬC 2: 70% - 84% -->
-        <div class="bg-slate-50 rounded-2xl p-4 border border-slate-200 shadow-xs flex flex-col justify-between">
-            <div>
-                <div class="flex items-center justify-between mb-2">
-                    <span class="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-slate-200 text-slate-700">70% - 84%</span>
-                    <span class="text-xs font-bold text-slate-600">CƠ BẢN</span>
-                </div>
-                <h4 class="font-black text-slate-900 text-sm">Hưởng 100% Lương</h4>
-                <p class="text-[11px] text-slate-600 mt-1">Đạt mức thu nợ chuẩn thông thường. Hưởng đầy đủ lương cứng và phụ cấp, không có thưởng thêm.</p>
-            </div>
-            <div class="mt-3 pt-2.5 border-t border-slate-200 flex items-center justify-between">
-                <span class="text-[11px] font-bold text-slate-500">Mức thưởng:</span>
-                <span class="font-black font-mono text-sm text-slate-700">0 đ</span>
-            </div>
-        </div>
-
-        <!-- BẬC 3: 85% - 94% -->
-        <div class="bg-blue-50/70 rounded-2xl p-4 border border-blue-200/80 shadow-xs flex flex-col justify-between">
-            <div>
-                <div class="flex items-center justify-between mb-2">
-                    <span class="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-blue-200 text-blue-800">85% - 94%</span>
-                    <span class="text-xs font-black text-blue-700">MỨC 1</span>
-                </div>
-                <h4 class="font-black text-blue-950 text-sm">Thưởng Thu Nợ Tốt</h4>
-                <p class="text-[11px] text-blue-700 mt-1">Thu hồi nợ hiệu quả, giảm rủi ro chiếm dụng vốn. Động lực thúc đẩy nhân sự Back-office.</p>
-            </div>
-            <div class="mt-3 pt-2.5 border-t border-blue-200 flex items-center justify-between">
-                <span class="text-[11px] font-bold text-blue-600">Mức thưởng:</span>
-                <span class="font-black font-mono text-sm text-blue-700">+1.500.000 đ</span>
-            </div>
-        </div>
-
-        <!-- BẬC 4: 95% - 100% -->
-        <div class="bg-emerald-50/70 rounded-2xl p-4 border border-emerald-200/80 shadow-xs flex flex-col justify-between">
-            <div>
-                <div class="flex items-center justify-between mb-2">
-                    <span class="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-200 text-emerald-800">95% - 100%</span>
-                    <span class="text-xs font-black text-emerald-700">XUẤT SẮC</span>
-                </div>
-                <h4 class="font-black text-emerald-950 text-sm">Thưởng Vượt Trội</h4>
-                <p class="text-[11px] text-emerald-700 mt-1">Tỷ lệ thu hồi nợ gần như tuyệt đối, bảo toàn dòng tiền cho công ty cực kỳ xuất sắc!</p>
-            </div>
-            <div class="mt-3 pt-2.5 border-t border-emerald-200 flex items-center justify-between">
-                <span class="text-[11px] font-bold text-emerald-600">Mức thưởng:</span>
-                <span class="font-black font-mono text-sm text-emerald-700">+3.000.000 đ</span>
-            </div>
+    <!-- 4 THẺ QUY TẮC THƯỞNG PHẠT THEO BẬC (TIERED BONUS SYSTEM - RENDER ĐỘNG TỪ CHÍNH SÁCH DOANH NGHIỆP) -->
+    <div id="debt-kpi-tier-cards" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 shrink-0">
+        <!-- Loading state -->
+        <div class="col-span-full text-center py-6 text-slate-400 text-xs">
+            <i class="fas fa-spinner fa-spin mr-1"></i> Đang tải quy chế KPI doanh nghiệp...
         </div>
     </div>
 
@@ -133,7 +79,239 @@
         </div>
     </div>
 
-    <!-- MODAL CHẠY ĐÁNH GIÁ KPI THU NỢ -->
+    <!-- MODAL CẤU HÌNH KPI THU HỒI CÔNG NỢ THEO DOANH NGHIỆP -->
+    <div id="debt-kpi-policy-modal" class="fixed inset-0 bg-slate-900/60 z-50 hidden items-center justify-center backdrop-blur-xs p-4 overflow-y-auto">
+        <div class="bg-white rounded-3xl shadow-2xl w-full max-w-4xl overflow-hidden border border-slate-200 my-8 max-h-[90vh] flex flex-col">
+            <!-- Modal Header -->
+            <div class="bg-gradient-to-r from-slate-900 to-indigo-950 p-5 text-white flex items-center justify-between shrink-0">
+                <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 rounded-xl bg-indigo-500/20 border border-indigo-400/30 flex items-center justify-center text-indigo-400 text-lg shadow-sm">
+                        <i class="fas fa-sliders"></i>
+                    </div>
+                    <div>
+                        <h3 class="font-black text-sm sm:text-base uppercase tracking-wide">Cấu Hình Chính Sách KPI Thu Hồi Công Nợ Doanh Nghiệp</h3>
+                        <p class="text-xs text-indigo-200 mt-0.5">Thiết lập quy chế 4 bậc thưởng/phạt, tỷ lệ thu nợ và đối tượng nhân sự áp dụng</p>
+                    </div>
+                </div>
+                <button onclick="window.modDebtKpi.closePolicyModal()" class="text-slate-400 hover:text-white p-2 rounded-xl hover:bg-white/10 transition">
+                    <i class="fas fa-times text-lg"></i>
+                </button>
+            </div>
+
+            <!-- Modal Content (Scrollable) -->
+            <div class="p-5 sm:p-6 space-y-6 overflow-y-auto flex-1">
+                <!-- KHỐI 1: THÔNG TIN QUY CHẾ & TÍCH HỢP -->
+                <div class="bg-slate-50 p-4 sm:p-5 rounded-2xl border border-slate-200 space-y-4">
+                    <h4 class="text-xs font-black uppercase text-indigo-900 flex items-center gap-2">
+                        <i class="fas fa-building text-indigo-600"></i> 1. Thông Tin Quy Chế Doanh Nghiệp & Tích Hợp
+                    </h4>
+                    
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div class="sm:col-span-2">
+                            <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Tên Quy Chế / Chính Sách</label>
+                            <input type="text" id="pol-name" class="w-full border border-slate-200 rounded-xl p-2.5 text-xs font-bold bg-white focus:border-indigo-500 outline-none" placeholder="VD: Chính sách KPI Thu Hồi Công Nợ Doanh Nghiệp 2026">
+                        </div>
+
+                        <div>
+                            <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Nhân Viên Phụ Trách Mặc Định</label>
+                            <select id="pol-default-emp" class="w-full border border-slate-200 rounded-xl p-2.5 text-xs font-bold bg-white focus:border-indigo-500 outline-none">
+                                <option value="">-- Tự động tìm nhân sự Kế toán / Back-office --</option>
+                            </select>
+                            <p class="text-[11px] text-slate-500 mt-1">Hệ thống sẽ tự động chọn nhân viên này khi chạy đánh giá tháng.</p>
+                        </div>
+
+                        <div>
+                            <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Phương Thức Xác Định Công Nợ & Thu Nợ</label>
+                            <select id="pol-calc-method" class="w-full border border-slate-200 rounded-xl p-2.5 text-xs font-bold bg-white focus:border-indigo-500 outline-none">
+                                <option value="AUTO_ORDER_CASH">Tự động: Đơn hàng xuất kho & Thực thu Sổ Quỹ (Khuyên dùng)</option>
+                                <option value="AUTO_DEBT_BOOK">Tự động: Số liệu từ Sổ Giao Dịch Công Nợ Khách Hàng</option>
+                                <option value="MANUAL">Nhập tay: Kế toán chốt số liệu thủ công từng kỳ</option>
+                            </select>
+                            <p class="text-[11px] text-slate-500 mt-1">Cơ chế quét số liệu tự động mỗi khi chạy đánh giá KPI.</p>
+                        </div>
+                    </div>
+
+                    <!-- Tùy chọn nâng cao -->
+                    <div class="pt-3 border-t border-slate-200 grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <label class="flex items-center gap-2 cursor-pointer bg-white p-3 rounded-xl border border-slate-200 hover:border-indigo-300 transition">
+                            <input type="checkbox" id="pol-auto-sync" class="w-4 h-4 text-indigo-600 rounded focus:ring-indigo-500">
+                            <div>
+                                <span class="text-xs font-bold text-slate-800 block">Tự động đồng bộ vào Bảng Lương</span>
+                                <span class="text-[11px] text-slate-500 block">Cộng thưởng (+) hoặc phạt (-) vào Bảng lương DRAFT khi đánh giá</span>
+                            </div>
+                        </label>
+
+                        <label class="flex items-center gap-2 cursor-pointer bg-white p-3 rounded-xl border border-slate-200 hover:border-indigo-300 transition">
+                            <input type="checkbox" id="pol-active" checked class="w-4 h-4 text-indigo-600 rounded focus:ring-indigo-500">
+                            <div>
+                                <span class="text-xs font-bold text-slate-800 block">Kích hoạt quy chế KPI thu nợ</span>
+                                <span class="text-[11px] text-slate-500 block">Bật để áp dụng chính sách này cho toàn doanh nghiệp</span>
+                            </div>
+                        </label>
+                    </div>
+                </div>
+
+                <!-- KHỐI 2: CẤU HÌNH 4 BẬC THƯỞNG PHẠT THEO TỶ LỆ THU HỒI NỢ -->
+                <div class="space-y-4">
+                    <div class="flex items-center justify-between">
+                        <h4 class="text-xs font-black uppercase text-indigo-900 flex items-center gap-2">
+                            <i class="fas fa-layer-group text-indigo-600"></i> 2. Cấu Hình 4 Bậc Thưởng / Phạt Theo Tỷ Lệ Thu Hồi Nợ (%)
+                        </h4>
+                        <span class="text-[11px] text-slate-500 font-bold">Doanh nghiệp tự do điều chỉnh tỷ lệ % và số tiền thưởng/phạt</span>
+                    </div>
+
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <!-- BẬC 1: KHÔNG ĐẠT / PHẠT -->
+                        <div class="bg-rose-50/70 border border-rose-200 rounded-2xl p-4 space-y-3">
+                            <div class="flex items-center justify-between">
+                                <span class="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase bg-rose-200 text-rose-800 tracking-wider">BẬC 1: KHÔNG HOÀN THÀNH</span>
+                                <span class="text-xs font-bold text-rose-600">Cảnh cáo / Phạt</span>
+                            </div>
+                            
+                            <div class="grid grid-cols-2 gap-2">
+                                <div>
+                                    <label class="block text-[11px] font-bold text-rose-900 mb-1">Tỷ lệ thu nợ dưới (%)</label>
+                                    <input type="number" id="pol-t1-max" class="w-full border border-rose-200 rounded-xl p-2 text-xs font-black bg-white text-rose-900 outline-none focus:border-rose-400">
+                                </div>
+                                <div>
+                                    <label class="block text-[11px] font-bold text-rose-900 mb-1">Mức phạt (VNĐ âm)</label>
+                                    <input type="number" id="pol-t1-amt" class="w-full border border-rose-200 rounded-xl p-2 text-xs font-black bg-white text-rose-600 outline-none focus:border-rose-400">
+                                </div>
+                            </div>
+
+                            <div>
+                                <label class="block text-[11px] font-bold text-rose-900 mb-1">Tên bậc đánh giá</label>
+                                <input type="text" id="pol-t1-name" class="w-full border border-rose-200 rounded-xl p-2 text-xs font-bold bg-white text-rose-950 outline-none focus:border-rose-400">
+                            </div>
+
+                            <div>
+                                <label class="block text-[11px] font-bold text-rose-900 mb-1">Mô tả / Diễn giải quy định</label>
+                                <textarea id="pol-t1-desc" rows="2" class="w-full border border-rose-200 rounded-xl p-2 text-[11px] font-medium bg-white text-rose-900 outline-none focus:border-rose-400"></textarea>
+                            </div>
+                        </div>
+
+                        <!-- BẬC 2: CƠ BẢN / 100% LƯƠNG -->
+                        <div class="bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-3">
+                            <div class="flex items-center justify-between">
+                                <span class="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase bg-slate-200 text-slate-700 tracking-wider">BẬC 2: MỨC CƠ BẢN</span>
+                                <span class="text-xs font-bold text-slate-500">100% Lương</span>
+                            </div>
+                            
+                            <div class="grid grid-cols-3 gap-2">
+                                <div>
+                                    <label class="block text-[11px] font-bold text-slate-700 mb-1">Từ (%)</label>
+                                    <input type="number" id="pol-t2-min" class="w-full border border-slate-200 rounded-xl p-2 text-xs font-black bg-white text-slate-800 outline-none focus:border-indigo-400">
+                                </div>
+                                <div>
+                                    <label class="block text-[11px] font-bold text-slate-700 mb-1">Đến (%)</label>
+                                    <input type="number" id="pol-t2-max" class="w-full border border-slate-200 rounded-xl p-2 text-xs font-black bg-white text-slate-800 outline-none focus:border-indigo-400">
+                                </div>
+                                <div>
+                                    <label class="block text-[11px] font-bold text-slate-700 mb-1">Thưởng (VNĐ)</label>
+                                    <input type="number" id="pol-t2-amt" class="w-full border border-slate-200 rounded-xl p-2 text-xs font-black bg-white text-slate-700 outline-none focus:border-indigo-400">
+                                </div>
+                            </div>
+
+                            <div>
+                                <label class="block text-[11px] font-bold text-slate-700 mb-1">Tên bậc đánh giá</label>
+                                <input type="text" id="pol-t2-name" class="w-full border border-slate-200 rounded-xl p-2 text-xs font-bold bg-white text-slate-900 outline-none focus:border-indigo-400">
+                            </div>
+
+                            <div>
+                                <label class="block text-[11px] font-bold text-slate-700 mb-1">Mô tả / Diễn giải quy định</label>
+                                <textarea id="pol-t2-desc" rows="2" class="w-full border border-slate-200 rounded-xl p-2 text-[11px] font-medium bg-white text-slate-700 outline-none focus:border-indigo-400"></textarea>
+                            </div>
+                        </div>
+
+                        <!-- BẬC 3: THU NỢ TỐT / MỨC 1 -->
+                        <div class="bg-blue-50/70 border border-blue-200 rounded-2xl p-4 space-y-3">
+                            <div class="flex items-center justify-between">
+                                <span class="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase bg-blue-200 text-blue-800 tracking-wider">BẬC 3: THU NỢ TỐT</span>
+                                <span class="text-xs font-bold text-blue-600">Thưởng Mức 1</span>
+                            </div>
+                            
+                            <div class="grid grid-cols-3 gap-2">
+                                <div>
+                                    <label class="block text-[11px] font-bold text-blue-900 mb-1">Từ (%)</label>
+                                    <input type="number" id="pol-t3-min" class="w-full border border-blue-200 rounded-xl p-2 text-xs font-black bg-white text-blue-900 outline-none focus:border-blue-400">
+                                </div>
+                                <div>
+                                    <label class="block text-[11px] font-bold text-blue-900 mb-1">Đến (%)</label>
+                                    <input type="number" id="pol-t3-max" class="w-full border border-blue-200 rounded-xl p-2 text-xs font-black bg-white text-blue-900 outline-none focus:border-blue-400">
+                                </div>
+                                <div>
+                                    <label class="block text-[11px] font-bold text-blue-900 mb-1">Thưởng (VNĐ)</label>
+                                    <input type="number" id="pol-t3-amt" class="w-full border border-blue-200 rounded-xl p-2 text-xs font-black bg-white text-blue-600 outline-none focus:border-blue-400">
+                                </div>
+                            </div>
+
+                            <div>
+                                <label class="block text-[11px] font-bold text-blue-900 mb-1">Tên bậc đánh giá</label>
+                                <input type="text" id="pol-t3-name" class="w-full border border-blue-200 rounded-xl p-2 text-xs font-bold bg-white text-blue-950 outline-none focus:border-blue-400">
+                            </div>
+
+                            <div>
+                                <label class="block text-[11px] font-bold text-blue-900 mb-1">Mô tả / Diễn giải quy định</label>
+                                <textarea id="pol-t3-desc" rows="2" class="w-full border border-blue-200 rounded-xl p-2 text-[11px] font-medium bg-white text-blue-900 outline-none focus:border-blue-400"></textarea>
+                            </div>
+                        </div>
+
+                        <!-- BẬC 4: XUẤT SẮC / MỨC 2 -->
+                        <div class="bg-emerald-50/70 border border-emerald-200 rounded-2xl p-4 space-y-3">
+                            <div class="flex items-center justify-between">
+                                <span class="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase bg-emerald-200 text-emerald-800 tracking-wider">BẬC 4: XUẤT SẮC</span>
+                                <span class="text-xs font-bold text-emerald-600">Thưởng Vượt Trội</span>
+                            </div>
+                            
+                            <div class="grid grid-cols-2 gap-2">
+                                <div>
+                                    <label class="block text-[11px] font-bold text-emerald-900 mb-1">Tỷ lệ thu nợ từ (%)</label>
+                                    <input type="number" id="pol-t4-min" class="w-full border border-emerald-200 rounded-xl p-2 text-xs font-black bg-white text-emerald-900 outline-none focus:border-emerald-400">
+                                </div>
+                                <div>
+                                    <label class="block text-[11px] font-bold text-emerald-900 mb-1">Thưởng (VNĐ)</label>
+                                    <input type="number" id="pol-t4-amt" class="w-full border border-emerald-200 rounded-xl p-2 text-xs font-black bg-white text-emerald-600 outline-none focus:border-emerald-400">
+                                </div>
+                            </div>
+
+                            <div>
+                                <label class="block text-[11px] font-bold text-emerald-900 mb-1">Tên bậc đánh giá</label>
+                                <input type="text" id="pol-t4-name" class="w-full border border-emerald-200 rounded-xl p-2 text-xs font-bold bg-white text-emerald-950 outline-none focus:border-emerald-400">
+                            </div>
+
+                            <div>
+                                <label class="block text-[11px] font-bold text-emerald-900 mb-1">Mô tả / Diễn giải quy định</label>
+                                <textarea id="pol-t4-desc" rows="2" class="w-full border border-emerald-200 rounded-xl p-2 text-[11px] font-medium bg-white text-emerald-900 outline-none focus:border-emerald-400"></textarea>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- KHỐI 3: CĂN CỨ BAN HÀNH & GHI CHÚ NỘI BỘ -->
+                <div class="bg-slate-50 p-4 sm:p-5 rounded-2xl border border-slate-200 space-y-2">
+                    <h4 class="text-xs font-black uppercase text-indigo-900 flex items-center gap-2">
+                        <i class="fas fa-file-contract text-indigo-600"></i> 3. Căn Cứ Pháp Lý & Quyết Định Ban Hành
+                    </h4>
+                    <textarea id="pol-notes" rows="2" class="w-full border border-slate-200 rounded-xl p-2.5 text-xs font-medium bg-white text-slate-800 outline-none focus:border-indigo-500" placeholder="VD: Quy chế đánh giá KPI thu hồi công nợ ban hành theo Quyết định số 15/QĐ-BGĐ của Ban Giám Đốc."></textarea>
+                </div>
+            </div>
+
+            <!-- Modal Footer -->
+            <div class="p-4 sm:p-5 bg-slate-50 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 shrink-0">
+                <button type="button" onclick="window.modDebtKpi.resetPolicyDefaults()" class="px-4 py-2 rounded-xl text-xs font-bold text-slate-500 hover:text-slate-800 hover:bg-slate-200 transition">
+                    <i class="fas fa-rotate-left mr-1"></i> Khôi phục mặc định
+                </button>
+                <div class="flex items-center gap-2">
+                    <button type="button" onclick="window.modDebtKpi.closePolicyModal()" class="px-4 py-2 rounded-xl text-slate-600 hover:bg-slate-200 text-xs font-bold">Hủy</button>
+                    <button type="button" onclick="window.modDebtKpi.savePolicy()" class="px-5 py-2 rounded-xl bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-700 hover:to-purple-700 text-white text-xs font-black shadow-md flex items-center gap-1.5">
+                        <i class="fas fa-save"></i> <span>Lưu Cấu Hình Doanh Nghiệp</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL CHẠY ĐÁNH GIÁ KPI THU NỢ THÁNG -->
     <div id="eval-modal" class="fixed inset-0 bg-slate-900/60 z-50 hidden items-center justify-center backdrop-blur-xs p-4">
         <div class="bg-white rounded-3xl shadow-2xl w-full max-w-lg overflow-hidden border border-slate-200">
             <div class="bg-gradient-to-r from-slate-900 to-indigo-950 p-4 text-white flex items-center justify-between">
@@ -170,7 +348,7 @@
                         <label class="block text-[11px] font-bold text-slate-600 uppercase mb-1">Đã Thu Đúng Hạn (đ)</label>
                         <input type="number" id="eval-collected" placeholder="Để trống để tự quét" class="w-full border border-slate-200 rounded-xl p-2 text-xs font-bold bg-white focus:border-indigo-500 outline-none">
                     </div>
-                    <p class="col-span-2 text-[10px] text-slate-500 italic">💡 Nếu để trống, hệ thống sẽ tự động quét tổng doanh thu và thực thu qua Sổ Quỹ trong tháng đó.</p>
+                    <p class="col-span-2 text-[10px] text-slate-500 italic">💡 Nếu để trống, hệ thống sẽ tự động quét theo phương thức xác định công nợ trong Chính sách doanh nghiệp.</p>
                 </div>
             </div>
 
@@ -188,6 +366,7 @@
 window.modDebtKpi = {
     evaluations: [],
     employees: [],
+    policy: null,
 
     load: async () => {
         try {
@@ -203,14 +382,25 @@ window.modDebtKpi = {
             if (empData.success) {
                 window.modDebtKpi.employees = empData.data;
                 const empSelect = document.getElementById('eval-emp-id');
+                const polEmpSelect = document.getElementById('pol-default-emp');
+                
                 let optHtml = '';
+                let polOptHtml = '<option value="">-- Tự động tìm nhân sự Kế toán / Back-office --</option>';
+
                 empData.data.forEach(e => {
-                    optHtml += `<option value="${e.id}">${e.full_name} (${e.emp_code} - ${e.position || 'Nhân viên'})</option>`;
+                    const label = `${e.full_name} (${e.emp_code} - ${e.position || 'Nhân viên'})`;
+                    optHtml += `<option value="${e.id}">${label}</option>`;
+                    polOptHtml += `<option value="${e.id}">${label}</option>`;
                 });
-                empSelect.innerHTML = optHtml;
+                
+                if (empSelect) empSelect.innerHTML = optHtml;
+                if (polEmpSelect) polEmpSelect.innerHTML = polOptHtml;
             }
 
-            // 2. Tải danh sách đánh giá KPI
+            // 2. Tải chính sách KPI doanh nghiệp
+            await window.modDebtKpi.loadPolicy();
+
+            // 3. Tải danh sách đánh giá KPI
             const res = await fetch(`/api/debt-kpi?period_key=${period}`);
             const data = await res.json();
             if (data.success) {
@@ -219,6 +409,245 @@ window.modDebtKpi = {
             }
         } catch (err) {
             console.error('Lỗi tải KPI thu nợ:', err);
+        }
+    },
+
+    loadPolicy: async () => {
+        try {
+            const res = await fetch('/api/debt-kpi/policy');
+            const data = await res.json();
+            if (data.success && data.data) {
+                window.modDebtKpi.policy = data.data;
+                window.modDebtKpi.renderTierCards(data.data);
+                
+                // Cập nhật badge & title
+                const badge = document.getElementById('debt-kpi-policy-badge');
+                if (badge && data.data.policy_name) {
+                    badge.textContent = data.data.policy_name;
+                }
+            }
+        } catch (err) {
+            console.error('Lỗi tải chính sách KPI:', err);
+        }
+    },
+
+    renderTierCards: (p) => {
+        const container = document.getElementById('debt-kpi-tier-cards');
+        if (!container) return;
+
+        const t1Max = parseFloat(p.tier1_max_rate) || 70;
+        const t1Amt = parseFloat(p.tier1_amount) || -1000000;
+        const t1Name = p.tier1_name || 'Cảnh Cáo / Phạt KPI';
+        const t1Desc = p.tier1_desc || 'Đánh giá không hoàn thành nhiệm vụ thu nợ.';
+
+        const t2Min = parseFloat(p.tier2_min_rate) || 70;
+        const t2Max = parseFloat(p.tier2_max_rate) || 84;
+        const t2Amt = parseFloat(p.tier2_amount) || 0;
+        const t2Name = p.tier2_name || 'Hưởng 100% Lương';
+        const t2Desc = p.tier2_desc || 'Đạt mức thu nợ chuẩn thông thường.';
+
+        const t3Min = parseFloat(p.tier3_min_rate) || 85;
+        const t3Max = parseFloat(p.tier3_max_rate) || 94;
+        const t3Amt = parseFloat(p.tier3_amount) || 1500000;
+        const t3Name = p.tier3_name || 'Thưởng Thu Nợ Tốt';
+        const t3Desc = p.tier3_desc || 'Thu hồi nợ hiệu quả, giảm rủi ro chiếm dụng vốn.';
+
+        const t4Min = parseFloat(p.tier4_min_rate) || 95;
+        const t4Amt = parseFloat(p.tier4_amount) || 3000000;
+        const t4Name = p.tier4_name || 'Thưởng Vượt Trội';
+        const t4Desc = p.tier4_desc || 'Tỷ lệ thu hồi nợ gần như tuyệt đối!';
+
+        container.innerHTML = `
+            <!-- BẬC 1: < t1Max% -->
+            <div class="bg-rose-50/70 rounded-2xl p-4 border border-rose-200/80 shadow-xs flex flex-col justify-between">
+                <div>
+                    <div class="flex items-center justify-between mb-2">
+                        <span class="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-rose-200 text-rose-800">DƯỚI ${t1Max}%</span>
+                        <span class="text-xs font-black text-rose-700">KHÔNG ĐẠT</span>
+                    </div>
+                    <h4 class="font-black text-rose-950 text-sm">${t1Name}</h4>
+                    <p class="text-[11px] text-rose-700 mt-1">${t1Desc}</p>
+                </div>
+                <div class="mt-3 pt-2.5 border-t border-rose-200 flex items-center justify-between">
+                    <span class="text-[11px] font-bold text-rose-600">Mức phạt:</span>
+                    <span class="font-black font-mono text-sm text-rose-700">${t1Amt.toLocaleString('vi-VN')} đ</span>
+                </div>
+            </div>
+
+            <!-- BẬC 2: t2Min% - t2Max% -->
+            <div class="bg-slate-50 rounded-2xl p-4 border border-slate-200 shadow-xs flex flex-col justify-between">
+                <div>
+                    <div class="flex items-center justify-between mb-2">
+                        <span class="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-slate-200 text-slate-700">${t2Min}% - ${t2Max}%</span>
+                        <span class="text-xs font-bold text-slate-600">CƠ BẢN</span>
+                    </div>
+                    <h4 class="font-black text-slate-900 text-sm">${t2Name}</h4>
+                    <p class="text-[11px] text-slate-600 mt-1">${t2Desc}</p>
+                </div>
+                <div class="mt-3 pt-2.5 border-t border-slate-200 flex items-center justify-between">
+                    <span class="text-[11px] font-bold text-slate-500">Mức thưởng:</span>
+                    <span class="font-black font-mono text-sm text-slate-700">${t2Amt.toLocaleString('vi-VN')} đ</span>
+                </div>
+            </div>
+
+            <!-- BẬC 3: t3Min% - t3Max% -->
+            <div class="bg-blue-50/70 rounded-2xl p-4 border border-blue-200/80 shadow-xs flex flex-col justify-between">
+                <div>
+                    <div class="flex items-center justify-between mb-2">
+                        <span class="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-blue-200 text-blue-800">${t3Min}% - ${t3Max}%</span>
+                        <span class="text-xs font-black text-blue-700">MỨC 1</span>
+                    </div>
+                    <h4 class="font-black text-blue-950 text-sm">${t3Name}</h4>
+                    <p class="text-[11px] text-blue-700 mt-1">${t3Desc}</p>
+                </div>
+                <div class="mt-3 pt-2.5 border-t border-blue-200 flex items-center justify-between">
+                    <span class="text-[11px] font-bold text-blue-600">Mức thưởng:</span>
+                    <span class="font-black font-mono text-sm text-blue-700">+${t3Amt.toLocaleString('vi-VN')} đ</span>
+                </div>
+            </div>
+
+            <!-- BẬC 4: >= t4Min% -->
+            <div class="bg-emerald-50/70 rounded-2xl p-4 border border-emerald-200/80 shadow-xs flex flex-col justify-between">
+                <div>
+                    <div class="flex items-center justify-between mb-2">
+                        <span class="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-200 text-emerald-800">TỪ ${t4Min}% TRỞ LÊN</span>
+                        <span class="text-xs font-black text-emerald-700">XUẤT SẮC</span>
+                    </div>
+                    <h4 class="font-black text-emerald-950 text-sm">${t4Name}</h4>
+                    <p class="text-[11px] text-emerald-700 mt-1">${t4Desc}</p>
+                </div>
+                <div class="mt-3 pt-2.5 border-t border-emerald-200 flex items-center justify-between">
+                    <span class="text-[11px] font-bold text-emerald-600">Mức thưởng:</span>
+                    <span class="font-black font-mono text-sm text-emerald-700">+${t4Amt.toLocaleString('vi-VN')} đ</span>
+                </div>
+            </div>
+        `;
+    },
+
+    openPolicyModal: () => {
+        const p = window.modDebtKpi.policy || {};
+        
+        document.getElementById('pol-name').value = p.policy_name || 'Chính sách KPI Thu Hồi Công Nợ Doanh Nghiệp';
+        document.getElementById('pol-default-emp').value = p.default_employee_id || '';
+        document.getElementById('pol-calc-method').value = p.debt_calc_method || 'AUTO_ORDER_CASH';
+        document.getElementById('pol-auto-sync').checked = p.auto_sync_payroll !== false;
+        document.getElementById('pol-active').checked = p.is_active !== false;
+
+        document.getElementById('pol-t1-max').value = p.tier1_max_rate ?? 70;
+        document.getElementById('pol-t1-amt').value = p.tier1_amount ?? -1000000;
+        document.getElementById('pol-t1-name').value = p.tier1_name || 'Cảnh Cáo / Phạt KPI';
+        document.getElementById('pol-t1-desc').value = p.tier1_desc || 'Đánh giá không hoàn thành nhiệm vụ thu nợ. Trừ điểm KPI hoặc trừ phụ cấp trách nhiệm.';
+
+        document.getElementById('pol-t2-min').value = p.tier2_min_rate ?? 70;
+        document.getElementById('pol-t2-max').value = p.tier2_max_rate ?? 84;
+        document.getElementById('pol-t2-amt').value = p.tier2_amount ?? 0;
+        document.getElementById('pol-t2-name').value = p.tier2_name || 'Hưởng 100% Lương';
+        document.getElementById('pol-t2-desc').value = p.tier2_desc || 'Đạt mức thu nợ chuẩn thông thường. Hưởng đầy đủ lương cứng và phụ cấp, không có thưởng thêm.';
+
+        document.getElementById('pol-t3-min').value = p.tier3_min_rate ?? 85;
+        document.getElementById('pol-t3-max').value = p.tier3_max_rate ?? 94;
+        document.getElementById('pol-t3-amt').value = p.tier3_amount ?? 1500000;
+        document.getElementById('pol-t3-name').value = p.tier3_name || 'Thưởng Thu Nợ Tốt (Mức 1)';
+        document.getElementById('pol-t3-desc').value = p.tier3_desc || 'Thu hồi nợ hiệu quả, giảm rủi ro chiếm dụng vốn. Động lực thúc đẩy nhân sự Back-office.';
+
+        document.getElementById('pol-t4-min').value = p.tier4_min_rate ?? 95;
+        document.getElementById('pol-t4-amt').value = p.tier4_amount ?? 3000000;
+        document.getElementById('pol-t4-name').value = p.tier4_name || 'Thưởng Vượt Trội (Xuất Sắc)';
+        document.getElementById('pol-t4-desc').value = p.tier4_desc || 'Tỷ lệ thu hồi nợ gần như tuyệt đối, bảo toàn dòng tiền cho công ty cực kỳ xuất sắc!';
+
+        document.getElementById('pol-notes').value = p.notes || '';
+
+        const m = document.getElementById('debt-kpi-policy-modal');
+        m.classList.remove('hidden');
+        m.classList.add('flex');
+    },
+
+    closePolicyModal: () => {
+        const m = document.getElementById('debt-kpi-policy-modal');
+        m.classList.add('hidden');
+        m.classList.remove('flex');
+    },
+
+    resetPolicyDefaults: () => {
+        if (!confirm('Bạn có chắc muốn khôi phục lại cấu hình chuẩn mặc định 4 bậc?')) return;
+        document.getElementById('pol-name').value = 'Chính sách KPI Thu Hồi Công Nợ Doanh Nghiệp';
+        document.getElementById('pol-calc-method').value = 'AUTO_ORDER_CASH';
+        document.getElementById('pol-auto-sync').checked = true;
+        document.getElementById('pol-active').checked = true;
+
+        document.getElementById('pol-t1-max').value = 70;
+        document.getElementById('pol-t1-amt').value = -1000000;
+        document.getElementById('pol-t1-name').value = 'Cảnh Cáo / Phạt KPI';
+        document.getElementById('pol-t1-desc').value = 'Đánh giá không hoàn thành nhiệm vụ thu nợ. Trừ điểm KPI hoặc trừ phụ cấp trách nhiệm.';
+
+        document.getElementById('pol-t2-min').value = 70;
+        document.getElementById('pol-t2-max').value = 84;
+        document.getElementById('pol-t2-amt').value = 0;
+        document.getElementById('pol-t2-name').value = 'Hưởng 100% Lương';
+        document.getElementById('pol-t2-desc').value = 'Đạt mức thu nợ chuẩn thông thường. Hưởng đầy đủ lương cứng và phụ cấp, không có thưởng thêm.';
+
+        document.getElementById('pol-t3-min').value = 85;
+        document.getElementById('pol-t3-max').value = 94;
+        document.getElementById('pol-t3-amt').value = 1500000;
+        document.getElementById('pol-t3-name').value = 'Thưởng Thu Nợ Tốt (Mức 1)';
+        document.getElementById('pol-t3-desc').value = 'Thu hồi nợ hiệu quả, giảm rủi ro chiếm dụng vốn. Động lực thúc đẩy nhân sự Back-office.';
+
+        document.getElementById('pol-t4-min').value = 95;
+        document.getElementById('pol-t4-amt').value = 3000000;
+        document.getElementById('pol-t4-name').value = 'Thưởng Vượt Trội (Xuất Sắc)';
+        document.getElementById('pol-t4-desc').value = 'Tỷ lệ thu hồi nợ gần như tuyệt đối, bảo toàn dòng tiền cho công ty cực kỳ xuất sắc!';
+    },
+
+    savePolicy: async () => {
+        try {
+            const body = {
+                policy_name: document.getElementById('pol-name').value.trim(),
+                default_employee_id: document.getElementById('pol-default-emp').value || null,
+                debt_calc_method: document.getElementById('pol-calc-method').value,
+                auto_sync_payroll: document.getElementById('pol-auto-sync').checked,
+                is_active: document.getElementById('pol-active').checked,
+
+                tier1_max_rate: parseFloat(document.getElementById('pol-t1-max').value),
+                tier1_amt: parseFloat(document.getElementById('pol-t1-amt').value),
+                tier1_name: document.getElementById('pol-t1-name').value.trim(),
+                tier1_desc: document.getElementById('pol-t1-desc').value.trim(),
+
+                tier2_min_rate: parseFloat(document.getElementById('pol-t2-min').value),
+                tier2_max_rate: parseFloat(document.getElementById('pol-t2-max').value),
+                tier2_amount: parseFloat(document.getElementById('pol-t2-amt').value),
+                tier2_name: document.getElementById('pol-t2-name').value.trim(),
+                tier2_desc: document.getElementById('pol-t2-desc').value.trim(),
+
+                tier3_min_rate: parseFloat(document.getElementById('pol-t3-min').value),
+                tier3_max_rate: parseFloat(document.getElementById('pol-t3-max').value),
+                tier3_amount: parseFloat(document.getElementById('pol-t3-amt').value),
+                tier3_name: document.getElementById('pol-t3-name').value.trim(),
+                tier3_desc: document.getElementById('pol-t3-desc').value.trim(),
+
+                tier4_min_rate: parseFloat(document.getElementById('pol-t4-min').value),
+                tier4_amount: parseFloat(document.getElementById('pol-t4-amt').value),
+                tier4_name: document.getElementById('pol-t4-name').value.trim(),
+                tier4_desc: document.getElementById('pol-t4-desc').value.trim(),
+
+                notes: document.getElementById('pol-notes').value.trim()
+            };
+            body.tier1_amount = body.tier1_amt;
+
+            const res = await fetch('/api/debt-kpi/policy', {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(body)
+            });
+            const data = await res.json();
+            if (data.success) {
+                alert('✅ Đã lưu cấu hình KPI Thu Hồi Công Nợ Doanh Nghiệp thành công!');
+                window.modDebtKpi.closePolicyModal();
+                await window.modDebtKpi.loadPolicy();
+            } else {
+                alert('Lỗi: ' + data.error);
+            }
+        } catch (err) {
+            alert('Lỗi kết nối: ' + err.message);
         }
     },
 
@@ -245,16 +674,16 @@ window.modDebtKpi = {
             let tierBadge = '';
             let barColor = 'bg-slate-400';
             if (item.kpi_tier === 'TIER_UNDER_70') {
-                tierBadge = '<span class="px-2 py-0.5 rounded-full text-[10px] font-black bg-rose-100 text-rose-800 border border-rose-200"><i class="fas fa-exclamation-circle mr-1"></i> < 70% (Không đạt)</span>';
+                tierBadge = '<span class="px-2 py-0.5 rounded-full text-[10px] font-black bg-rose-100 text-rose-800 border border-rose-200"><i class="fas fa-exclamation-circle mr-1"></i> Không đạt</span>';
                 barColor = 'bg-rose-500';
             } else if (item.kpi_tier === 'TIER_70_84') {
-                tierBadge = '<span class="px-2 py-0.5 rounded-full text-[10px] font-black bg-slate-100 text-slate-800 border border-slate-200">70% - 84% (Cơ bản)</span>';
+                tierBadge = '<span class="px-2 py-0.5 rounded-full text-[10px] font-black bg-slate-100 text-slate-800 border border-slate-200">Cơ bản</span>';
                 barColor = 'bg-slate-500';
             } else if (item.kpi_tier === 'TIER_85_94') {
-                tierBadge = '<span class="px-2 py-0.5 rounded-full text-[10px] font-black bg-blue-100 text-blue-800 border border-blue-200"><i class="fas fa-award mr-1"></i> 85% - 94% (Mức 1)</span>';
+                tierBadge = '<span class="px-2 py-0.5 rounded-full text-[10px] font-black bg-blue-100 text-blue-800 border border-blue-200"><i class="fas fa-award mr-1"></i> Mức 1</span>';
                 barColor = 'bg-blue-500';
             } else {
-                tierBadge = '<span class="px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-100 text-emerald-800 border border-emerald-300"><i class="fas fa-star mr-1"></i> 95% - 100% (Xuất sắc)</span>';
+                tierBadge = '<span class="px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-100 text-emerald-800 border border-emerald-300"><i class="fas fa-star mr-1"></i> Xuất sắc</span>';
                 barColor = 'bg-emerald-500';
             }
 
@@ -284,9 +713,12 @@ window.modDebtKpi = {
                     <td class="p-3.5 text-center">${tierBadge}</td>
                     <td class="p-3.5 text-right">${amtDisplay}</td>
                     <td class="p-3.5 text-center">${statusBadge}</td>
-                    <td class="p-3.5 text-center pr-4">
-                        <button onclick="window.modDebtKpi.editAmount(${item.id}, ${amt}, '${item.notes || ''}')" class="text-blue-600 hover:text-blue-800 font-bold text-xs p-1.5 rounded-lg hover:bg-blue-50" title="Điều chỉnh thưởng/phạt">
+                    <td class="p-3.5 text-center pr-4 space-x-1">
+                        <button onclick="window.modDebtKpi.editAmount(${item.id}, ${amt}, '${(item.notes || '').replace(/'/g, "\\'")}')" class="text-blue-600 hover:text-blue-800 font-bold text-xs p-1.5 rounded-lg hover:bg-blue-50" title="Điều chỉnh thưởng/phạt">
                             <i class="fas fa-edit"></i> Sửa
+                        </button>
+                        <button onclick="window.modDebtKpi.deleteEvaluation(${item.id})" class="text-rose-500 hover:text-rose-700 font-bold text-xs p-1.5 rounded-lg hover:bg-rose-50" title="Xoá đánh giá">
+                            <i class="fas fa-trash-alt"></i>
                         </button>
                     </td>
                 </tr>
@@ -299,6 +731,12 @@ window.modDebtKpi = {
         document.getElementById('eval-period').value = period;
         document.getElementById('eval-due').value = '';
         document.getElementById('eval-collected').value = '';
+        
+        // Tự động chọn nhân viên mặc định từ chính sách
+        if (window.modDebtKpi.policy && window.modDebtKpi.policy.default_employee_id) {
+            document.getElementById('eval-emp-id').value = window.modDebtKpi.policy.default_employee_id;
+        }
+
         const m = document.getElementById('eval-modal');
         m.classList.remove('hidden');
         m.classList.add('flex');
@@ -362,6 +800,21 @@ window.modDebtKpi = {
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ reward_penalty_amount: newAmt, notes: note })
             });
+            const data = await res.json();
+            if (data.success) {
+                window.modDebtKpi.load();
+            } else {
+                alert('Lỗi: ' + data.error);
+            }
+        } catch (err) {
+            alert('Lỗi kết nối: ' + err.message);
+        }
+    },
+
+    deleteEvaluation: async (id) => {
+        if (!confirm('Bạn có chắc chắn muốn xoá bản ghi đánh giá KPI thu nợ này?')) return;
+        try {
+            const res = await fetch(`/api/debt-kpi/${id}`, { method: 'DELETE' });
             const data = await res.json();
             if (data.success) {
                 window.modDebtKpi.load();
