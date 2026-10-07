@@ -1057,6 +1057,7 @@
             myOrders: [],
             activeOrderFilter: 'ALL'
         };
+        window.STATE = STATE;
 
         function escapeHtml(str) {
             if (str === null || str === undefined) return '';
@@ -2061,26 +2062,27 @@
                                         const hasChildren = Array.isArray(cat.children) && cat.children.length > 0;
                                         const isCatActive = isGroupSelected && ((STATE.selectedCategoryId && STATE.selectedCategoryId === cat.id) || (STATE.selectedCategory === cat.name));
                                         const isAnyChildActive = isGroupSelected && hasChildren && cat.children.some(ch => (STATE.selectedCategoryId && STATE.selectedCategoryId === ch.id) || (STATE.selectedCategory === ch.name));
-                                        const isSubExpanded = STATE.expandedSubCats[cat.id] === true || isAnyChildActive;
+                                        // Tự động mở danh mục con nếu đang chọn hoặc con nó đang chọn, hoặc người dùng đã mở
+                                        const isSubExpanded = isAnyChildActive || (STATE.expandedSubCats[cat.id] === true) || (isCatActive && STATE.expandedSubCats[cat.id] !== false);
                                         const icon = getCategoryIcon(cat.name);
 
                                         return `
                                             <div class="space-y-0.5">
-                                                <div class="flex items-center justify-between rounded-xl transition ${
+                                                <div onclick="selectCategory('${cat.name.replace(/'/g, "\\'")}', '${g.id}', ${isMobile}, ${cat.id})" class="flex items-center justify-between rounded-xl px-2.5 py-2 transition cursor-pointer select-none group/cat ${
                                                     isCatActive
                                                         ? 'bg-sungo-600 text-white shadow-xs font-bold'
                                                         : (isAnyChildActive ? 'bg-emerald-50 text-emerald-900 font-bold border border-emerald-200/60' : 'text-slate-600 hover:text-emerald-800 hover:bg-white/90')
                                                 }">
-                                                    <button onclick="selectCategory('${cat.name.replace(/'/g, "\\'")}', '${g.id}', ${isMobile}, ${cat.id})" class="flex-1 px-2.5 py-1.5 text-[11px] font-bold text-left flex items-center gap-1.5 truncate cursor-pointer">
-                                                        <i class="fas ${icon} text-[10px] ${isCatActive ? 'text-amber-300' : (isAnyChildActive ? 'text-sungo-600' : 'text-emerald-600')}"></i>
-                                                        <span class="truncate">${cat.name}</span>
-                                                    </button>
-                                                    <div class="flex items-center gap-1 pr-1.5 shrink-0">
-                                                        <span class="text-[10px] font-mono ${isCatActive ? 'text-white' : 'text-slate-400'}">${cat.count}</span>
+                                                    <div class="flex-1 flex items-center gap-2 truncate min-w-0 pr-1">
+                                                        <i class="fas ${icon} text-[11px] shrink-0 ${isCatActive ? 'text-amber-300' : (isAnyChildActive ? 'text-sungo-600' : 'text-emerald-600')}"></i>
+                                                        <span class="truncate text-[11.5px] font-bold">${cat.name}</span>
+                                                    </div>
+                                                    <div class="flex items-center gap-1.5 shrink-0">
+                                                        <span class="text-[10px] font-mono px-1.5 py-0.5 rounded ${isCatActive ? 'bg-white/20 text-white font-black' : 'text-slate-400 bg-slate-100'}">${cat.count}</span>
                                                         ${hasChildren ? `
-                                                            <button onclick="toggleSubCatAccordion(${cat.id}, event)" class="w-5 h-5 rounded hover:bg-black/10 flex items-center justify-center transition cursor-pointer" title="${isSubExpanded ? 'Thu gọn nhóm con' : 'Mở rộng nhóm con'}">
-                                                                <i class="fas fa-chevron-right text-[8px] transition-transform duration-200 ${isSubExpanded ? 'rotate-90' : ''}"></i>
-                                                            </button>
+                                                            <span class="w-5 h-5 rounded flex items-center justify-center transition">
+                                                                <i class="fas fa-chevron-down text-[10px] transition-transform duration-200 ${isSubExpanded ? 'rotate-180 ' + (isCatActive ? 'text-amber-300' : 'text-emerald-700') : (isCatActive ? 'text-white' : 'text-slate-400 group-hover/cat:text-slate-600')}"></i>
+                                                            </span>
                                                         ` : ''}
                                                     </div>
                                                 </div>
@@ -2188,12 +2190,16 @@
         }
 
         function selectMasterGroup(groupId, fromMobile = false) {
+            if (groupId !== 'all') {
+                if (String(STATE.selectedMasterGroup) === String(groupId) && STATE.selectedCategory === 'Tất Cả') {
+                    STATE.expandedGroups[groupId] = !STATE.expandedGroups[groupId];
+                } else {
+                    STATE.expandedGroups[groupId] = true;
+                }
+            }
             STATE.selectedMasterGroup = groupId;
             STATE.selectedCategory = 'Tất Cả';
             STATE.selectedCategoryId = (groupId !== 'all' ? groupId : null);
-            if (groupId !== 'all') {
-                STATE.expandedGroups[groupId] = true;
-            }
             STATE.currentPage = 1;
             if (fromMobile) {
                 toggleMobileCategoryDrawer(false);
@@ -2204,6 +2210,30 @@
         }
 
         function selectCategory(catName, masterGroupId, fromMobile = false, categoryId = null) {
+            // Kiểm tra danh mục này có nhóm con (Level 3) không
+            let hasChildren = false;
+            if (categoryId) {
+                for (const g of (STATE.masterGroups || [])) {
+                    for (const c of (g.categories || [])) {
+                        if (c.id === categoryId && Array.isArray(c.children) && c.children.length > 0) {
+                            hasChildren = true;
+                            break;
+                        }
+                    }
+                    if (hasChildren) break;
+                }
+            }
+
+            const wasAlreadyActive = (STATE.selectedCategoryId === categoryId && STATE.selectedCategory === catName);
+
+            // Nếu bấm vào chính danh mục đang chọn: toggle đóng/mở nhóm con
+            if (hasChildren && wasAlreadyActive) {
+                STATE.expandedSubCats[categoryId] = !STATE.expandedSubCats[categoryId];
+            } else if (hasChildren) {
+                // Bấm vào danh mục lớn: LUÔN TỰ ĐỘNG MỞ TOÀN BỘ DANH MỤC CON RA NGAY LẬP TỨC
+                STATE.expandedSubCats[categoryId] = true;
+            }
+
             STATE.selectedCategory = catName;
             STATE.selectedCategoryId = categoryId || null;
             if (masterGroupId) {
@@ -2211,9 +2241,15 @@
                 STATE.expandedGroups[masterGroupId] = true;
             }
             STATE.currentPage = 1;
+
+            // Trên mobile: Nếu danh mục có con và vừa được bấm mở, giữ drawer để người dùng thấy các danh mục con bung ra
+            // Nếu bấm danh mục con (không có con) hoặc bấm lần 2: đóng drawer để xem danh sách sản phẩm
             if (fromMobile) {
-                toggleMobileCategoryDrawer(false);
+                if (!hasChildren || wasAlreadyActive) {
+                    toggleMobileCategoryDrawer(false);
+                }
             }
+
             updateUrlParams();
             renderCategories();
             loadProducts();
