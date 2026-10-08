@@ -2212,6 +2212,107 @@ window.modSaleOffgrid = {
             }
         }
 
+
+        // ===== BOQ_PRINT_FLOW_V1: dàn trang in tự nhiên & cân đối =====
+        // 1) Gộp bảng vật tư trang 2 vào bảng chính → trình duyệt tự ngắt trang, tiêu đề bảng lặp lại ở trang sau
+        const flowBodyP1 = clone.querySelector('#detail-items-body');
+        const flowBodyP2 = clone.querySelector('#detail-items-body-p2');
+        if (flowBodyP1 && flowBodyP2) {
+            Array.from(flowBodyP2.children).forEach(tr => flowBodyP1.appendChild(tr));
+        }
+        const flowP2Wrap = clone.querySelector('#boq-table-p2-wrapper');
+        if (flowP2Wrap) flowP2Wrap.remove();
+        // 2) Bỏ chân trang tĩnh "Trang 1/2, 2/2" và dải màu đầu trang 2 (chân trang thật in bằng @page bên dưới)
+        let flowFooterComp = 'CÔNG TY TNHH ĐIỆN MẶT TRỜI SUNGO • WWW.SUNGO.VN';
+        clone.querySelectorAll('.boq-page').forEach((pg, pi) => {
+            const last = pg.lastElementChild;
+            if (last && /Trang\s*\d/.test(last.textContent || '')) {
+                const compEl = last.querySelector('span');
+                if (pi === 0 && compEl && compEl.textContent.trim()) flowFooterComp = compEl.textContent.trim();
+                last.remove();
+            }
+            if (pi > 0) {
+                const bar = pg.querySelector(':scope > .theme-accent-bar');
+                if (bar) bar.remove();
+            }
+        });
+        const cssStr = v => String(v || '').replace(/[\\"]/g, ' ').replace(/[\r\n]+/g, ' ');
+        const flowCodeText = cssStr((document.getElementById('pdf-q-code')?.innerText || '').trim());
+        const boqFlowCss = `<style id="boq-print-flow">
+        @page {
+            size: A4 portrait;
+            margin: 9mm 9mm 13mm 9mm;
+            @bottom-left { content: "${cssStr(flowFooterComp)}"; font-family: Inter, Arial, sans-serif; font-size: 7.5pt; font-weight: 600; color: #64748b; vertical-align: middle; }
+            @bottom-right { content: "Mã hồ sơ: ${flowCodeText}  •  Trang " counter(page) "/" counter(pages); font-family: Inter, Arial, sans-serif; font-size: 7.5pt; font-weight: 600; color: #64748b; vertical-align: middle; }
+        }
+        html body .boq-page, html body .boq-page-1, html body .boq-page-2 {
+            height: auto !important; min-height: 0 !important; overflow: visible !important;
+            display: block !important; padding: 0 !important; margin: 0 !important;
+            break-inside: auto !important; page-break-inside: auto !important;
+            break-before: auto !important; page-break-before: auto !important;
+            break-after: auto !important; page-break-after: auto !important;
+            border: 0 !important; box-shadow: none !important; border-radius: 0 !important;
+        }
+        html body .boq-page > *:last-child { margin-top: 0 !important; padding-top: 0 !important; border-top: 0 !important; }
+        html body .boq-page > * + * { margin-top: 9px !important; }
+        html body .boq-page-2 { margin-top: 16px !important; }
+        html body .boq-page-2 > .print-signature-grid,
+        html body .boq-page-2 > *:last-child.print-signature-grid { margin-top: 14px !important; padding-top: 0 !important; }
+        h3 { break-after: avoid !important; page-break-after: avoid !important; }
+        thead { display: table-header-group !important; }
+        tr, td, th { break-inside: avoid !important; page-break-inside: avoid !important; }
+        .theme-grand-total, #boq-roi-card, .theme-warranty-card, .print-signature-grid, #labor-excluded-notice {
+            break-inside: avoid !important; page-break-inside: avoid !important;
+        }
+        .boq-table-container { border-radius: 8px !important; overflow: hidden !important; border: 1px solid #e2e8f0 !important; }
+
+        /* ---- Bảng vật tư & nhân công: nhịp chữ và khoảng cách thống nhất ---- */
+        #boq-items-table, #labor-table-wrapper table { table-layout: fixed !important; }
+        #boq-items-table thead th, #labor-table-wrapper table thead th {
+            padding: 7px 6px !important; font-size: 8.5px !important; font-weight: 800 !important;
+            letter-spacing: .04em !important; line-height: 1.2 !important; vertical-align: middle !important;
+        }
+        #boq-items-table tbody td, #labor-table-wrapper table tbody td {
+            padding: 7px 6px !important; font-size: 10px !important; line-height: 1.35 !important;
+            vertical-align: middle !important; border-bottom: 1px solid #e9eef4 !important;
+            font-variant-numeric: tabular-nums !important;
+        }
+        #boq-items-table tbody tr:last-child td, #labor-table-wrapper table tbody tr:last-child td { border-bottom: 0 !important; }
+        #boq-items-table tbody tr:nth-child(even), #labor-table-wrapper table tbody tr:nth-child(even) { background: #f8fafc !important; }
+        #boq-items-table tbody tr:nth-child(odd), #labor-table-wrapper table tbody tr:nth-child(odd) { background: #ffffff !important; }
+        #boq-items-table tbody td *, #labor-table-wrapper table tbody td * { font-size: inherit !important; line-height: inherit !important; }
+        /* STT */
+        #boq-items-table tbody td:nth-child(1), #labor-table-wrapper table tbody td:nth-child(1) { color: #64748b !important; font-weight: 700 !important; text-align: center !important; }
+        /* Ảnh */
+        #boq-items-table tbody td:nth-child(2) > div { width: 38px !important; height: 38px !important; border-radius: 6px !important; padding: 2px !important; }
+        /* Tên + mã + mô tả */
+        #boq-items-table tbody td:nth-child(3) > div:first-child { display: block !important; }
+        #boq-items-table tbody td:nth-child(3) strong { font-size: 10.5px !important; font-weight: 700 !important; color: #0f172a !important; line-height: 1.35 !important; }
+        #boq-items-table tbody td:nth-child(3) .font-mono, #boq-items-table tbody td:nth-child(3) span[class*="rounded-full"] {
+            display: inline-block !important; font-size: 7.5px !important; line-height: 1.5 !important; font-weight: 700 !important;
+            padding: 0 5px !important; margin-right: 5px !important; vertical-align: 1px !important; border-radius: 4px !important;
+        }
+        #boq-items-table tbody td:nth-child(3) .boq-item-desc, #boq-items-table tbody td:nth-child(3) p {
+            display: -webkit-box !important; -webkit-line-clamp: 2 !important; -webkit-box-orient: vertical !important; overflow: hidden !important;
+            margin-top: 2px !important; font-size: 8.5px !important; line-height: 1.4 !important; color: #64748b !important; font-weight: 400 !important; max-width: none !important;
+        }
+        /* ĐVT, SL */
+        #boq-items-table tbody td:nth-child(4), #boq-items-table tbody td:nth-child(5),
+        #labor-table-wrapper table tbody td:nth-child(3), #labor-table-wrapper table tbody td:nth-child(4) { text-align: center !important; color: #334155 !important; font-weight: 500 !important; }
+        #boq-items-table tbody td:nth-child(5), #labor-table-wrapper table tbody td:nth-child(4) { font-weight: 700 !important; color: #0f172a !important; }
+        /* Đơn giá */
+        #boq-items-table tbody td:nth-child(6), #labor-table-wrapper table tbody td:nth-child(5) { text-align: right !important; color: #334155 !important; font-weight: 500 !important; white-space: nowrap !important; }
+        #boq-items-table tbody td:nth-child(6) > div { justify-content: flex-end !important; }
+        /* Thành tiền */
+        #boq-items-table tbody td:nth-child(7), #labor-table-wrapper table tbody td:nth-child(6) {
+            text-align: right !important; font-weight: 800 !important; font-size: 10.5px !important; white-space: nowrap !important;
+            font-family: Inter, Arial, sans-serif !important; padding-right: 8px !important;
+        }
+        #boq-items-table tbody td:nth-child(7) { color: #0f172a !important; }
+        /* Tên hạng mục nhân công */
+        #labor-table-wrapper table tbody td:nth-child(2) { font-weight: 600 !important; color: #0f172a !important; }
+        </style>`;
+
         const existingStyles = Array.from(document.querySelectorAll('style')).map(s => s.outerHTML).join('\n');
 
         const fullHtml = `<!DOCTYPE html>
@@ -2593,6 +2694,7 @@ window.modSaleOffgrid = {
         .boq-theme-purple .boq-page { border-color: #6366f1 !important; }
         .boq-theme-purple .print-info-grid { background: #f5f3ff !important; border-color: #ddd6fe !important; }
     </style>
+    ${boqFlowCss}
 </head>
 <body class="p-0 bg-white">
     <div style="width: 100%; margin: 0; padding: 0;">
