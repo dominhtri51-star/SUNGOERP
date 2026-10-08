@@ -1016,10 +1016,11 @@
                                 <table id="boq-items-table" class="w-full text-left text-xs border-collapse">
                                     <thead>
                                         <tr class="theme-table-header bg-[#0f172a] text-white uppercase font-black text-[10px] tracking-wider">
-                                            <th class="py-1 px-1.5 text-center w-8">STT</th>
+                                            <th class="py-1 px-1 text-center w-8">STT</th>
+                                            <th class="py-1 px-1 text-center w-12">HÌNH ẢNH</th>
                                             <th class="py-1 px-2">THIẾT BỊ & THÔNG SỐ KỸ THUẬT</th>
-                                            <th class="py-1 px-1.5 text-center w-12">ĐVT</th>
-                                            <th class="py-1 px-1.5 text-center w-12">SL</th>
+                                            <th class="py-1 px-1 text-center w-11">ĐVT</th>
+                                            <th class="py-1 px-1 text-center w-10">SL</th>
                                             <th class="py-1 px-1.5 text-right w-24">ĐƠN GIÁ (VNĐ)</th>
                                             <th class="py-1 px-1.5 text-right w-28 pr-2">THÀNH TIỀN (VNĐ)</th>
                                             <th class="py-1 px-1.5 text-center w-14 action-column no-print">THAO TÁC</th>
@@ -1060,10 +1061,11 @@
                                 <table id="boq-items-table-p2" class="w-full text-left text-xs border-collapse">
                                     <thead>
                                         <tr class="theme-table-header bg-[#0f172a] text-white uppercase font-black text-[10px] tracking-wider">
-                                            <th class="py-1 px-1.5 text-center w-8">STT</th>
+                                            <th class="py-1 px-1 text-center w-8">STT</th>
+                                            <th class="py-1 px-1 text-center w-12">HÌNH ẢNH</th>
                                             <th class="py-1 px-2">THIẾT BỊ & THÔNG SỐ KỸ THUẬT</th>
-                                            <th class="py-1 px-1.5 text-center w-12">ĐVT</th>
-                                            <th class="py-1 px-1.5 text-center w-12">SL</th>
+                                            <th class="py-1 px-1 text-center w-11">ĐVT</th>
+                                            <th class="py-1 px-1 text-center w-10">SL</th>
                                             <th class="py-1 px-1.5 text-right w-24">ĐƠN GIÁ (VNĐ)</th>
                                             <th class="py-1 px-1.5 text-right w-28 pr-2">THÀNH TIỀN (VNĐ)</th>
                                             <th class="py-1 px-1.5 text-center w-14 action-column no-print">THAO TÁC</th>
@@ -4272,6 +4274,7 @@ window.modSaleHybrid = {
             const firstImg = product.image_url.split(',')[0].trim();
             if (firstImg.startsWith('http') || firstImg.startsWith('/') || firstImg.startsWith('data:')) return firstImg;
         }
+        if (defaultCategory === 'PANEL') return 'https://images.unsplash.com/photo-1509391365360-2e959784a276?w=100&auto=format&fit=crop&q=60';
         if (defaultCategory === 'INVERTER') return 'https://images.unsplash.com/photo-1613665813446-82a78c468a1d?w=100&auto=format&fit=crop&q=60';
         if (defaultCategory === 'BATTERY') return 'https://images.unsplash.com/photo-1513836279014-a89f7a76ae86?w=100&auto=format&fit=crop&q=60';
         return '/icons/solar-product-placeholder.svg';
@@ -4531,11 +4534,17 @@ window.modSaleHybrid = {
             const isInvalid = item.unit_price < minPrice;
             const borderClass = isInvalid ? 'border-2 border-red-500 bg-red-50 font-bold text-red-600' : 'border border-amber-300 bg-amber-50/40 font-semibold text-slate-800';
             const shortDesc = item.description || 'Vật tư tiêu chuẩn chuyên dụng cho hệ thống điện mặt trời.';
+            const imgUrl = item.image_url || '/icons/solar-product-placeholder.svg';
 
             return `
                 <tr class="even:bg-slate-50/40 hover:bg-amber-50/30 transition border-b border-slate-100">
-                    <td class="py-1 px-1.5 text-center font-bold text-slate-800 text-xs">
+                    <td class="py-1 px-1 text-center font-bold text-slate-800 text-xs">
                         ${displaySTT}
+                    </td>
+                    <td class="py-1 px-1 text-center">
+                        <div class="w-8 h-8 mx-auto rounded overflow-hidden bg-white border border-slate-200 flex items-center justify-center p-0.5 shadow-2xs">
+                            <img src="${imgUrl}" alt="${item.product_name}" class="w-full h-full object-contain" onerror="this.onerror=null; this.src='/icons/solar-product-placeholder.svg';"/>
+                        </div>
                     </td>
                     <td class="py-1 px-2">
                         <div class="flex items-center gap-1.5 flex-wrap">
@@ -4544,8 +4553,8 @@ window.modSaleHybrid = {
                         </div>
                         ${shortDesc ? `<p class="boq-item-desc text-[8.5px] text-slate-500 font-normal leading-tight mt-0.5 max-w-xl line-clamp-1">${shortDesc}</p>` : ''}
                     </td>
-                    <td class="py-1 px-1.5 text-center text-slate-600 font-medium text-xs">${item.unit || 'Bộ'}</td>
-                    <td class="py-1 px-1.5 text-center">
+                    <td class="py-1 px-1 text-center text-slate-600 font-medium text-xs">${item.unit || 'Bộ'}</td>
+                    <td class="py-1 px-1 text-center">
                         <input type="number" min="1" step="1" value="${item.quantity}" 
                             class="w-14 text-center p-1 border border-slate-300 rounded-lg text-xs font-black outline-none focus:border-amber-500 bg-white no-print shadow-2xs" 
                             oninput="window.modSaleHybrid.updateItemQty(${realIdx}, this.value)" 
