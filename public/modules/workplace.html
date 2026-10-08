@@ -108,6 +108,50 @@
         #wp-message-form > button:not(#wp-btn-send){width:34px!important;height:34px!important}
         #wp-message-stream .wp-msg-bubble{font-size:14.5px}
     }
+
+    /* Khóa chặt chiều ngang trên Mobile - Chống hoàn toàn tình trạng trôi lệch ngang khi chat nhóm */
+    #workplace-container,
+    #wp-col-chat,
+    #wp-message-stream,
+    #wp-chat-header,
+    #wp-pinned-banner,
+    #wp-message-form {
+        max-width: 100% !important;
+        box-sizing: border-box !important;
+    }
+    #wp-message-stream {
+        overflow-x: hidden !important;
+        overscroll-behavior-x: none !important;
+        touch-action: pan-y !important;
+        width: 100% !important;
+    }
+    #wp-message-stream .wp-row {
+        max-width: 100% !important;
+        box-sizing: border-box !important;
+    }
+    #wp-message-stream .wp-row > div {
+        max-width: 100% !important;
+        min-width: 0 !important;
+    }
+    #wp-message-stream .wp-row .min-w-0 {
+        max-width: 100% !important;
+        min-width: 0 !important;
+    }
+    #wp-message-stream .wp-row .flex.items-end.gap-1\.5 {
+        max-width: 100% !important;
+        min-width: 0 !important;
+    }
+    #wp-message-stream .wp-msg-bubble {
+        max-width: 100% !important;
+        min-width: 0 !important;
+        word-break: break-word !important;
+        overflow-wrap: anywhere !important;
+        box-sizing: border-box !important;
+    }
+    #wp-message-stream .wp-msg-bubble * {
+        max-width: 100% !important;
+        box-sizing: border-box !important;
+    }
 </style>
 
 <div id="workplace-container" class="h-full md:h-[calc(100vh-5rem)] flex flex-col bg-slate-100 md:-m-6 lg:-m-8 overflow-hidden relative">
@@ -269,7 +313,7 @@
             </div>
 
             <!-- Vùng cuộn danh sách tin nhắn -->
-            <div id="wp-message-stream" class="flex-1 overflow-y-auto p-3 sm:p-6 space-y-3 sm:space-y-4 pos-scroll">
+            <div id="wp-message-stream" class="flex-1 overflow-y-auto overflow-x-hidden w-full max-w-full p-3 sm:p-6 space-y-3 sm:space-y-4 pos-scroll">
                 <!-- Tin nhắn được chèn động ở đây -->
                 <div class="text-center py-10 text-slate-400 text-xs">
                     <i class="fas fa-spinner fa-spin text-xl mb-2 text-amber-500"></i>
@@ -2874,9 +2918,9 @@ window.modWorkplace = {
                 const replySender = window.escapeHtml ? window.escapeHtml(msg.reply_to_sender || 'Đồng nghiệp') : (msg.reply_to_sender || 'Đồng nghiệp');
                 const replyContent = window.escapeHtml ? window.escapeHtml(msg.reply_to_content || '') : (msg.reply_to_content || '');
                 replyQuoteHtml = `
-                    <div onclick="window.modWorkplace.scrollToMessage(${msg.reply_to_id})" class="mb-1.5 p-2 rounded-xl text-xs cursor-pointer border-l-4 transition select-none ${isMe ? 'bg-black/15 text-white/95 border-white/80 hover:bg-black/25' : 'bg-amber-50 text-slate-800 border-amber-500 hover:bg-amber-100/70'}" title="Bấm để cuộn tới tin nhắn được trả lời">
-                        <div class="font-bold flex items-center gap-1 text-[11px] opacity-95">
-                            <i class="fas fa-reply text-[10px]"></i> ${replySender}
+                    <div onclick="window.modWorkplace.scrollToMessage(${msg.reply_to_id})" class="mb-1.5 p-2 rounded-xl text-xs cursor-pointer border-l-4 transition select-none max-w-full overflow-hidden ${isMe ? 'bg-black/15 text-white/95 border-white/80 hover:bg-black/25' : 'bg-amber-50 text-slate-800 border-amber-500 hover:bg-amber-100/70'}" title="Bấm để cuộn tới tin nhắn được trả lời">
+                        <div class="font-bold flex items-center gap-1 text-[11px] opacity-95 truncate">
+                            <i class="fas fa-reply text-[10px] shrink-0"></i> <span class="truncate">${replySender}</span>
                         </div>
                         <div class="truncate text-[11px] opacity-85 mt-0.5">${replyContent}</div>
                     </div>
@@ -2928,7 +2972,7 @@ window.modWorkplace = {
                 else if (status === 'CANCELLED') statusBadgeClass = 'bg-red-100 text-red-800 border-red-300';
 
                 orderCardHtml = `
-                    <div class="my-1 w-full max-w-xs sm:max-w-sm rounded-2xl bg-white text-slate-800 border border-slate-200 shadow-md overflow-hidden text-left select-none">
+                    <div class="my-1 w-full max-w-[270px] sm:max-w-sm rounded-2xl bg-white text-slate-800 border border-slate-200 shadow-md overflow-hidden text-left select-none">
                         <div class="bg-gradient-to-r from-slate-900 to-slate-800 text-white px-3 py-2 sm:px-3.5 sm:py-2.5 flex items-center justify-between">
                             <div class="flex items-center gap-2 min-w-0">
                                 <div class="w-6 h-6 rounded-lg bg-amber-500 flex items-center justify-center text-white text-xs shrink-0 shadow-2xs">
@@ -2978,7 +3022,7 @@ window.modWorkplace = {
                 else if (slipType === 'SHIPPING_LABEL') iconClass = 'fa-tag text-emerald-500';
 
                 printSlipHtml = `
-                    <div class="my-1 w-full max-w-xs sm:max-w-sm rounded-2xl bg-white text-slate-800 border border-slate-200 shadow-md overflow-hidden text-left select-none">
+                    <div class="my-1 w-full max-w-[270px] sm:max-w-sm rounded-2xl bg-white text-slate-800 border border-slate-200 shadow-md overflow-hidden text-left select-none">
                         <div class="p-3 bg-white flex items-center gap-3">
                             <div class="w-10 h-10 rounded-xl bg-slate-100 border border-slate-200 flex items-center justify-center text-lg shrink-0">
                                 <i class="fas ${iconClass}"></i>
@@ -3030,8 +3074,8 @@ window.modWorkplace = {
                     `;
                 } else {
                     html += `
-                        <div id="wp-msg-${msg.id}" class="flex flex-col items-end group relative">
-                            <div class="flex items-end gap-1.5 max-w-[92%] sm:max-w-[75%] relative">
+                        <div id="wp-msg-${msg.id}" class="flex flex-col items-end group relative w-full">
+                            <div class="flex items-end gap-1.5 max-w-[92%] sm:max-w-[75%] relative min-w-0">
                                 <!-- Thanh tác vụ hover Desktop (Ẩn hoàn toàn trên di động) -->
                                 <div class="hidden md:flex opacity-0 group-hover:opacity-100 items-center gap-0.5 bg-white/95 border border-slate-200/90 shadow-sm rounded-full px-1.5 py-0.5 transition-all duration-150 text-slate-500 mb-1 backdrop-blur-xs">
                                     <button type="button" onclick="window.modWorkplace.setReplyTarget(${msg.id})" class="hover:text-amber-600 p-1 transition cursor-pointer text-xs" title="Trả lời tin nhắn"><i class="fas fa-reply"></i></button>
@@ -3087,22 +3131,22 @@ window.modWorkplace = {
                     `;
                 } else {
                     html += `
-                        <div id="wp-msg-${msg.id}" class="flex flex-col items-start group relative">
-                            <div class="flex items-start gap-2 max-w-[92%] sm:max-w-[75%] relative">
+                        <div id="wp-msg-${msg.id}" class="flex flex-col items-start group relative w-full">
+                            <div class="flex items-start gap-2 max-w-[92%] sm:max-w-[75%] relative min-w-0">
                                 <!-- Avatar -->
                                 <div class="wp-avatar w-7 h-7 sm:w-8 sm:h-8 rounded-xl bg-gradient-to-tr from-slate-700 to-slate-900 text-white flex items-center justify-center text-[10px] sm:text-xs font-black shrink-0 shadow-2xs mt-0.5 select-none overflow-hidden">
                                     ${msg.sender_avatar_url ? `<img src="${this.esc(msg.sender_avatar_url)}" class="w-full h-full object-cover">` : this.esc(initials)}
                                 </div>
 
                                 <!-- Thân tin nhắn -->
-                                <div class="min-w-0">
-                                    <div class="wp-head flex items-center gap-1.5 mb-1">
-                                        <span class="text-xs font-black text-slate-800">${this.esc(msg.sender_name)}</span>
+                                <div class="min-w-0 flex-1 max-w-full">
+                                    <div class="wp-head flex items-center gap-1.5 mb-1 max-w-full overflow-hidden flex-wrap">
+                                        <span class="text-xs font-black text-slate-800 truncate max-w-[150px]">${this.esc(msg.sender_name)}</span>
                                         ${roleBadge}
-                                        <span class="text-[10px] text-slate-400 ml-1 select-none">${timeStr}</span>
+                                        <span class="text-[10px] text-slate-400 ml-1 select-none shrink-0">${timeStr}</span>
                                     </div>
 
-                                    <div class="flex items-end gap-1.5">
+                                    <div class="flex items-end gap-1.5 min-w-0 max-w-full">
                                         <!-- Bong bóng tin nhắn (Hỗ trợ dí cảm ứng trên di động) -->
                                         <div data-wp-msg-bubble="${msg.id}" title="${timeStr}" ondblclick="window.modWorkplace.copyMessage(${msg.id})" class="wp-msg-bubble select-none ${isOrderCard || isPrintSlip ? 'bg-slate-100 border border-slate-200 text-slate-800 rounded-2xl rounded-tl-xs p-1 sm:p-1.5 shadow-2xs' : 'bg-white border border-slate-200 text-slate-800 rounded-2xl rounded-tl-xs p-2.5 sm:p-3.5 shadow-2xs'} text-xs sm:text-sm leading-relaxed break-words cursor-pointer active:brightness-95 transition">
                                             ${msg.is_pinned ? `<div class="text-[10px] font-black uppercase text-amber-600 mb-1 flex items-center gap-1"><i class="fas fa-thumbtack"></i> Thông Báo Ghim</div>` : ''}
