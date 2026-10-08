@@ -17,6 +17,28 @@ window.modNotifications = {
     audioCtx: null,
     audioEl: null,
     isAudioUnlocked: false,
+    sseIdleTimer: null,
+    SSE_HIDDEN_CLOSE_MS: 60000, // Tab ẩn quá 60s → đóng luồng SSE để Cloud Run không bị tính tiền khi không ai xem
+
+    // Đang có cuộc gọi Workplace thì giữ luồng SSE (cần nhận tín hiệu cuộc gọi)
+    isCallBusy: function() {
+        const m = window.modWorkplace;
+        return !!(m && (m.activeCall || m.incomingCall));
+    },
+
+    // Tạm đóng luồng SSE khi tab bị ẩn lâu (tiết kiệm chi phí máy chủ)
+    scheduleSSEIdleClose: function() {
+        if (this.sseIdleTimer) clearTimeout(this.sseIdleTimer);
+        this.sseIdleTimer = setTimeout(() => {
+            this.sseIdleTimer = null;
+            if (document.visibilityState === 'visible') return;
+            if (this.isCallBusy()) { this.scheduleSSEIdleClose(); return; }
+            if (this.eventSource) {
+                try { this.eventSource.close(); } catch(e) {}
+                this.eventSource = null;
+            }
+        }, this.SSE_HIDDEN_CLOSE_MS);
+    },
 
     // 1. Khởi tạo hệ thống thông báo
     init: async function() {
@@ -91,12 +113,22 @@ window.modNotifications = {
         // Tự động khôi phục Audio Context và kiểm tra thông báo khi người dùng quay lại tab
         document.addEventListener('visibilitychange', () => {
             if (document.visibilityState === 'visible') {
+                if (this.sseIdleTimer) { clearTimeout(this.sseIdleTimer); this.sseIdleTimer = null; }
                 if (this.audioCtx && this.audioCtx.state === 'suspended') {
                     try { this.audioCtx.resume(); } catch(e) {}
                 }
-                this.fetchUnreadCount();
+                // Mở lại luồng SSE nếu đã tạm đóng khi tab ẩn, rồi nạp bù thông báo bị lỡ
+                if (!this.eventSource) {
+                    this.connectSSE();
+                    this.fetchNotifications();
+                } else {
+                    this.fetchUnreadCount();
+                }
+            } else {
+                this.scheduleSSEIdleClose();
             }
         });
+        if (document.visibilityState !== 'visible') this.scheduleSSEIdleClose();
 
         console.log('🔔 [Notifications] Hệ thống thông báo toàn ứng dụng đã sẵn sàng!');
     },

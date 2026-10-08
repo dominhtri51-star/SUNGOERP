@@ -34,8 +34,16 @@ function registerSSEClient(user, res) {
     }
     activeClients.get(userId).add(clientObj);
 
+    // Giới hạn tuổi kết nối ~25 phút: kết nối bỏ quên sẽ tự đóng; tab đang mở sẽ tự kết nối lại sau 5 giây
+    // (tránh 1 tab bỏ quên giữ Cloud Run "thức" và bị tính tiền suốt đêm)
+    const maxAge = setTimeout(() => {
+        try { res.end(); } catch (e) {}
+    }, (25 + Math.random() * 5) * 60 * 1000);
+    if (maxAge.unref) maxAge.unref();
+
     // Xóa khi ngắt kết nối
     res.on('close', () => {
+        clearTimeout(maxAge);
         const clientSet = activeClients.get(userId);
         if (clientSet) {
             clientSet.delete(clientObj);
