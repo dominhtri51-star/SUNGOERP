@@ -18,7 +18,10 @@ window.modNotifications = {
     audioEl: null,
     isAudioUnlocked: false,
     sseIdleTimer: null,
-    SSE_HIDDEN_CLOSE_MS: 60000, // Tab ẩn quá 60s → đóng luồng SSE để Cloud Run không bị tính tiền khi không ai xem
+    SSE_HIDDEN_CLOSE_MS: 30000, // Tab ẩn quá 30s → đóng luồng SSE để Cloud Run không bị tính tiền khi không ai xem
+    userInactivityTimer: null,
+    USER_IDLE_TIMEOUT_MS: 300000, // 5 phút không tương tác (chuột, phím, chạm, cuộn) → Coi là Idle
+    isUserIdle: false,
 
     // Đang có cuộc gọi Workplace thì giữ luồng SSE (cần nhận tín hiệu cuộc gọi)
     isCallBusy: function() {
@@ -38,6 +41,42 @@ window.modNotifications = {
                 this.eventSource = null;
             }
         }, this.SSE_HIDDEN_CLOSE_MS);
+    },
+
+    // Ghi nhận hoạt động người dùng (chuột, phím, chạm, cuộn)
+    onUserActivity: function() {
+        const wasIdle = this.isUserIdle;
+        this.isUserIdle = false;
+
+        if (this.userInactivityTimer) clearTimeout(this.userInactivityTimer);
+        this.userInactivityTimer = setTimeout(() => {
+            this.handleUserIdle();
+        }, this.USER_IDLE_TIMEOUT_MS);
+
+        // Nếu người dùng vừa quay lại sau khi idle và tab đang mở:
+        if (wasIdle && document.visibilityState === 'visible') {
+            console.log('⚡ [Notifications] Người dùng hoạt động trở lại, kết nối lại SSE...');
+            if (!this.eventSource) {
+                this.connectSSE();
+                this.fetchNotifications();
+            } else {
+                this.fetchUnreadCount();
+            }
+        }
+    },
+
+    // Xử lý khi người dùng không tương tác > 5 phút (kể cả tab vẫn đang mở trên màn hình)
+    handleUserIdle: function() {
+        if (this.isCallBusy()) {
+            this.onUserActivity();
+            return;
+        }
+        this.isUserIdle = true;
+        console.log('🌙 [Notifications] Người dùng không hoạt động > 5 phút. Tạm ngắt SSE để đưa Cloud Run về 0 instance (tiết kiệm chi phí).');
+        if (this.eventSource) {
+            try { this.eventSource.close(); } catch(e) {}
+            this.eventSource = null;
+        }
     },
 
     // 1. Khởi tạo hệ thống thông báo
@@ -105,10 +144,25 @@ window.modNotifications = {
             } catch(e) {}
         };
 
-        // Lắng nghe trên mọi sự kiện chạm, nhấp, gõ phím của người dùng
+        // Lắng nghe trên mọi sự kiện chạm, nhấp, gõ phím của người dùng để mở khóa âm thanh
         ['click', 'touchstart', 'touchend', 'pointerdown', 'keydown'].forEach(evt => {
             window.addEventListener(evt, unlockAudio, { passive: true });
         });
+
+        // Lắng nghe hoạt động người dùng để tự ngắt SSE khi treo máy > 5 phút (tiết kiệm chi phí Cloud Run)
+        let lastActivityCheck = 0;
+        const recordActivityThrottled = () => {
+            const now = Date.now();
+            if (now - lastActivityCheck > 4000) { // Throttle 4s để tiết kiệm CPU trình duyệt
+                lastActivityCheck = now;
+                this.onUserActivity();
+            }
+        };
+
+        ['mousemove', 'mousedown', 'keydown', 'touchstart', 'scroll'].forEach(evt => {
+            window.addEventListener(evt, recordActivityThrottled, { passive: true });
+        });
+        this.onUserActivity(); // Khởi tạo bộ đếm Idle ban đầu
 
         // Tự động khôi phục Audio Context và kiểm tra thông báo khi người dùng quay lại tab
         document.addEventListener('visibilitychange', () => {
@@ -117,13 +171,7 @@ window.modNotifications = {
                 if (this.audioCtx && this.audioCtx.state === 'suspended') {
                     try { this.audioCtx.resume(); } catch(e) {}
                 }
-                // Mở lại luồng SSE nếu đã tạm đóng khi tab ẩn, rồi nạp bù thông báo bị lỡ
-                if (!this.eventSource) {
-                    this.connectSSE();
-                    this.fetchNotifications();
-                } else {
-                    this.fetchUnreadCount();
-                }
+                this.onUserActivity();
             } else {
                 this.scheduleSSEIdleClose();
             }
@@ -214,13 +262,13 @@ window.modNotifications = {
             });
 
             this.eventSource.onerror = () => {
-                // Tự động kết nối lại sau 5s khi ngắt kết nối
+                // Tự động kết nối lại sau 5s khi ngắt kết nối (chỉ khi tab đang mở và người dùng KHÔNG idle)
                 if (this.eventSource) {
                     try { this.eventSource.close(); } catch(e) {}
                     this.eventSource = null;
                 }
                 setTimeout(() => {
-                    if (document.visibilityState === 'visible') {
+                    if (document.visibilityState === 'visible' && !this.isUserIdle) {
                         this.connectSSE();
                     }
                 }, 5000);
@@ -234,7 +282,8 @@ window.modNotifications = {
     startPolling: function() {
         if (this.pollingTimer) clearInterval(this.pollingTimer);
         this.pollingTimer = setInterval(() => {
-            if (document.visibilityState === 'visible') {
+            // Chỉ fetch unread-count khi tab đang visible và người dùng KHÔNG idle
+            if (document.visibilityState === 'visible' && !this.isUserIdle) {
                 this.fetchUnreadCount();
             }
         }, 120000); // 120 giây (2 phút) fallback - tiết kiệm 50% query không cần thiết
