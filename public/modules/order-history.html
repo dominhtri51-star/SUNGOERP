@@ -205,7 +205,7 @@
     <!-- ==================================================================== -->
     <!-- MÀN HÌNH 2: CHI TIẾT ĐƠN HÀNG (TỐI ƯU GIAO DIỆN MOBILE & DESKTOP MẠCH LẠC) -->
     <!-- ==================================================================== -->
-    <div id="view-detail" class="w-full flex-1 flex flex-col bg-slate-50 min-h-full hidden">
+    <form id="view-detail" onsubmit="event.preventDefault(); window.modOrders.saveDetail();" autocomplete="off" data-form-type="other" class="w-full flex-1 flex flex-col bg-slate-50 min-h-full hidden">
         
         <!-- THANH HEADER CHI TIẾT (RESPONSIVE CỰC ĐẸP TRÊN CẢ MOBILE & DESKTOP) -->
         <div class="bg-white border-b border-slate-200 px-3 sm:px-4 pb-2.5 sm:pb-3.5 pt-safe flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2 shadow-xs shrink-0">
@@ -343,11 +343,11 @@
                                 </h4>
                                 <div>
                                     <label class="block text-[10px] font-bold text-slate-500 uppercase mb-1">Giảm giá trực tiếp (VNĐ)</label>
-                                    <input type="text" id="dt-discount-amount" value="0" inputmode="numeric" oninput="this.value = window.modOrders.formatMoney(this.value); window.modOrders.recalcTotal()" placeholder="0" class="w-full border border-slate-300 rounded-lg p-2 text-xs sm:text-sm text-right font-black text-rose-600 outline-none focus:border-rose-500 bg-white shadow-2xs">
+                                    <input type="text" id="dt-discount-amount" value="0" inputmode="numeric" autocomplete="off" onfocus="this.select()" oninput="this.value = window.modOrders.formatMoney(this.value); window.modOrders.recalcTotal()" placeholder="0" class="w-full border border-slate-300 rounded-lg p-2 text-xs sm:text-sm text-right font-black text-rose-600 outline-none focus:border-rose-500 bg-white shadow-2xs">
                                 </div>
                                 <div>
                                     <label class="block text-[10px] font-bold text-slate-500 uppercase mb-1">Giảm trừ theo điểm / Voucher (VNĐ)</label>
-                                    <input type="text" id="dt-points-discount" value="0" inputmode="numeric" oninput="this.value = window.modOrders.formatMoney(this.value); window.modOrders.recalcTotal()" placeholder="0" class="w-full border border-slate-300 rounded-lg p-2 text-xs sm:text-sm text-right font-black text-rose-600 outline-none focus:border-rose-500 bg-white shadow-2xs">
+                                    <input type="text" id="dt-points-discount" value="0" inputmode="numeric" autocomplete="off" onfocus="this.select()" oninput="this.value = window.modOrders.formatMoney(this.value); window.modOrders.recalcTotal()" placeholder="0" class="w-full border border-slate-300 rounded-lg p-2 text-xs sm:text-sm text-right font-black text-rose-600 outline-none focus:border-rose-500 bg-white shadow-2xs">
                                 </div>
                             </div>
 
@@ -368,29 +368,29 @@
                                 <div class="grid grid-cols-2 gap-2">
                                     <div>
                                         <label class="block text-[9px] sm:text-[10px] font-bold text-slate-500 uppercase mb-0.5">Phí vận chuyển / Cước xe</label>
-                                        <input type="text" id="dt-shipping-fee" value="0" inputmode="numeric" oninput="this.value = window.modOrders.formatMoney(this.value); window.modOrders.recalcTotal()" placeholder="0" class="w-full border border-slate-300 rounded-lg p-1.5 sm:p-2 text-xs text-right font-bold text-slate-800 outline-none focus:border-amber-500 bg-white shadow-2xs">
+                                        <input type="text" id="dt-shipping-fee" value="0" inputmode="numeric" autocomplete="off" onfocus="this.select()" oninput="this.value = window.modOrders.formatMoney(this.value); window.modOrders.recalcTotal()" placeholder="0" class="w-full border border-slate-300 rounded-lg p-1.5 sm:p-2 text-xs text-right font-bold text-slate-800 outline-none focus:border-amber-500 bg-white shadow-2xs">
                                     </div>
                                     <div>
                                         <label class="block text-[9px] sm:text-[10px] font-bold text-slate-500 uppercase mb-0.5">Phí gửi ra chành xe</label>
-                                        <input type="text" id="dt-station-fee" value="0" inputmode="numeric" oninput="this.value = window.modOrders.formatMoney(this.value); window.modOrders.recalcTotal()" placeholder="0" class="w-full border border-slate-300 rounded-lg p-1.5 sm:p-2 text-xs text-right font-bold text-slate-800 outline-none focus:border-amber-500 bg-white shadow-2xs">
+                                        <input type="text" id="dt-station-fee" value="0" inputmode="numeric" autocomplete="off" onfocus="this.select()" oninput="this.value = window.modOrders.formatMoney(this.value); window.modOrders.recalcTotal()" placeholder="0" class="w-full border border-slate-300 rounded-lg p-1.5 sm:p-2 text-xs text-right font-bold text-slate-800 outline-none focus:border-amber-500 bg-white shadow-2xs">
                                     </div>
                                     <div>
                                         <label class="block text-[9px] sm:text-[10px] font-bold text-slate-500 uppercase mb-0.5">Phí đóng gói (Pallet/Kiện)</label>
-                                        <input type="text" id="dt-packaging-fee" value="0" inputmode="numeric" oninput="this.value = window.modOrders.formatMoney(this.value); window.modOrders.recalcTotal()" placeholder="0" class="w-full border border-slate-300 rounded-lg p-1.5 sm:p-2 text-xs text-right font-bold text-slate-800 outline-none focus:border-amber-500 bg-white shadow-2xs">
+                                        <input type="text" id="dt-packaging-fee" value="0" inputmode="numeric" autocomplete="off" onfocus="this.select()" oninput="this.value = window.modOrders.formatMoney(this.value); window.modOrders.recalcTotal()" placeholder="0" class="w-full border border-slate-300 rounded-lg p-1.5 sm:p-2 text-xs text-right font-bold text-slate-800 outline-none focus:border-amber-500 bg-white shadow-2xs">
                                     </div>
                                     <div>
                                         <label class="block text-[9px] sm:text-[10px] font-bold text-slate-500 uppercase mb-0.5">Phí bốc xếp / Nâng hạ</label>
-                                        <input type="text" id="dt-handling-fee" value="0" inputmode="numeric" oninput="this.value = window.modOrders.formatMoney(this.value); window.modOrders.recalcTotal()" placeholder="0" class="w-full border border-slate-300 rounded-lg p-1.5 sm:p-2 text-xs text-right font-bold text-slate-800 outline-none focus:border-amber-500 bg-white shadow-2xs">
+                                        <input type="text" id="dt-handling-fee" value="0" inputmode="numeric" autocomplete="off" onfocus="this.select()" oninput="this.value = window.modOrders.formatMoney(this.value); window.modOrders.recalcTotal()" placeholder="0" class="w-full border border-slate-300 rounded-lg p-1.5 sm:p-2 text-xs text-right font-bold text-slate-800 outline-none focus:border-amber-500 bg-white shadow-2xs">
                                     </div>
                                 </div>
                                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-0.5">
                                     <div>
                                         <label class="block text-[9px] sm:text-[10px] font-bold text-slate-500 uppercase mb-0.5">Chi phí phát sinh khác</label>
-                                        <input type="text" id="dt-other-fee" value="0" inputmode="numeric" oninput="this.value = window.modOrders.formatMoney(this.value); window.modOrders.recalcTotal()" placeholder="0" class="w-full border border-slate-300 rounded-lg p-1.5 sm:p-2 text-xs text-right font-bold text-slate-800 outline-none focus:border-amber-500 bg-white shadow-2xs">
+                                        <input type="text" id="dt-other-fee" value="0" inputmode="numeric" autocomplete="off" onfocus="this.select()" oninput="this.value = window.modOrders.formatMoney(this.value); window.modOrders.recalcTotal()" placeholder="0" class="w-full border border-slate-300 rounded-lg p-1.5 sm:p-2 text-xs text-right font-bold text-slate-800 outline-none focus:border-amber-500 bg-white shadow-2xs">
                                     </div>
                                     <div>
                                         <label class="block text-[9px] sm:text-[10px] font-bold text-slate-500 uppercase mb-0.5">Ghi chú chi phí khác</label>
-                                        <input type="text" id="dt-other-fee-note" placeholder="VD: Phí bến bãi, bảo hiểm..." class="w-full border border-slate-300 rounded-lg p-1.5 sm:p-2 text-xs font-medium text-slate-800 outline-none focus:border-amber-500 bg-white shadow-2xs">
+                                        <input type="text" id="dt-other-fee-note" placeholder="VD: Phí bến bãi, bảo hiểm..." autocomplete="off" class="w-full border border-slate-300 rounded-lg p-1.5 sm:p-2 text-xs font-medium text-slate-800 outline-none focus:border-amber-500 bg-white shadow-2xs">
                                     </div>
                                 </div>
                             </div>
@@ -598,7 +598,7 @@
                     </div>
 
                     <!-- BLOCK 5: TÀI CHÍNH & CÔNG NỢ (SIÊU TRỰC QUAN) -->
-                    <div class="bg-slate-900 rounded-2xl shadow-xl border border-slate-800 p-3.5 sm:p-4 text-white space-y-2.5">
+                    <div id="card-order-finance" class="bg-slate-900 rounded-2xl shadow-xl border border-slate-800 p-3.5 sm:p-4 text-white space-y-2.5">
                         <div class="flex justify-between items-center border-b border-slate-800 pb-2">
                             <h3 class="font-black text-emerald-400 text-xs uppercase flex items-center gap-1.5">
                                 <i class="fas fa-receipt text-emerald-400"></i> Tài Chính & Công Nợ
@@ -635,9 +635,23 @@
                             <span id="dt-total-money" class="font-black text-lg sm:text-xl text-amber-400 tracking-tight">0 đ</span>
                         </div>
 
-                        <div class="flex justify-between items-center">
-                            <span class="text-xs text-emerald-400 font-bold uppercase">Khách Đã Trả:</span>
-                            <input type="text" id="dt-paid-money" inputmode="numeric" oninput="this.value = window.modOrders.formatMoney(this.value); window.modOrders.calcDebt()" class="w-32 bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5 text-right text-emerald-400 font-black text-sm outline-none focus:border-emerald-400 transition shadow-inner">
+                        <div class="space-y-1.5">
+                            <div class="flex justify-between items-center">
+                                <span class="text-xs text-emerald-400 font-bold uppercase">Khách Đã Trả:</span>
+                                <input type="text" id="dt-paid-money" name="order_paid_amount_text" autocomplete="off" data-lpignore="true" data-1p-ignore="true" data-form-type="other" inputmode="numeric" onfocus="this.select()" oninput="window.modOrders.handlePaidInput(this)" onblur="window.modOrders.handlePaidBlur(this)" class="w-32 bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5 text-right text-emerald-400 font-black text-sm outline-none focus:border-emerald-400 transition shadow-inner">
+                            </div>
+                            <!-- CÁC NÚT ĐIỀN NHANH TIỀN THANH TOÁN (TRÁNH GÕ NHẦM & NHẢY SỐ) -->
+                            <div class="flex justify-end gap-1.5">
+                                <button type="button" onclick="window.modOrders.setPaidFull()" class="text-[10px] font-bold px-2 py-0.5 rounded-md bg-emerald-500/20 text-emerald-300 hover:bg-emerald-500/30 transition cursor-pointer border border-emerald-500/30" title="Khách thanh toán toàn bộ (Còn nợ 0đ)">
+                                    <i class="fas fa-check-double mr-0.5"></i> Đủ 100%
+                                </button>
+                                <button type="button" onclick="window.modOrders.setPaidHalf()" class="text-[10px] font-bold px-2 py-0.5 rounded-md bg-blue-500/20 text-blue-300 hover:bg-blue-500/30 transition cursor-pointer border border-blue-500/30" title="Khách đặt cọc 50%">
+                                    Cọc 50%
+                                </button>
+                                <button type="button" onclick="window.modOrders.setPaidZero()" class="text-[10px] font-bold px-2 py-0.5 rounded-md bg-rose-500/20 text-rose-300 hover:bg-rose-500/30 transition cursor-pointer border border-rose-500/30" title="Chưa thanh toán (0đ)">
+                                    0 đ
+                                </button>
+                            </div>
                         </div>
 
                         <div class="pt-2 border-t border-slate-800 border-dashed flex justify-between items-center">
@@ -721,7 +735,7 @@
                 <i class="fas fa-save"></i> <span>LƯU ĐƠN</span>
             </button>
         </div>
-    </div>
+    </form>
 </div>
 
 <!-- ==================================================================== -->
@@ -734,16 +748,16 @@
             <h3 class="text-white font-black text-xs uppercase flex items-center gap-1.5"><i class="fas fa-radiation text-red-500"></i> XÁC NHẬN XÓA ĐƠN</h3>
             <button onclick="window.modOrders.closeDeleteModal()" class="text-slate-400 hover:text-white cursor-pointer"><i class="fas fa-times"></i></button>
         </div>
-        <div class="p-4 space-y-3">
+        <form onsubmit="event.preventDefault(); window.modOrders.confirmDeleteOrder();" autocomplete="off" class="p-4 space-y-3">
             <div class="bg-red-50 text-red-600 p-2.5 rounded-xl text-xs font-bold border border-red-100 text-center">
                 ⚠️ Hành động này sẽ xóa sạch dữ liệu đơn hàng khỏi CSDL và không thể khôi phục!
             </div>
             <div id="admin-pass-block">
                 <label class="block text-[10px] font-black text-slate-700 uppercase mb-1 text-center text-red-500"><i class="fas fa-lock mr-1"></i> Mật khẩu Admin</label>
-                <input type="password" id="admin-del-pass" placeholder="••••••••" autocomplete="off" class="w-full border-2 border-slate-300 rounded-xl p-2.5 outline-none focus:border-red-500 text-base font-black text-slate-800 text-center tracking-widest shadow-inner bg-slate-50">
+                <input type="text" id="admin-del-pass" placeholder="••••••••" autocomplete="new-password" data-lpignore="true" data-1p-ignore="true" data-form-type="other" style="-webkit-text-security: disc; text-security: disc;" class="w-full border-2 border-slate-300 rounded-xl p-2.5 outline-none focus:border-red-500 text-base font-black text-slate-800 text-center tracking-widest shadow-inner bg-slate-50">
             </div>
-            <button id="btn-confirm-del" onclick="window.modOrders.confirmDeleteOrder()" class="w-full bg-red-600 hover:bg-red-700 text-white font-black py-2.5 rounded-xl shadow-md transition uppercase text-xs cursor-pointer">Xác Nhận Tiêu Hủy</button>
-        </div>
+            <button id="btn-confirm-del" type="submit" class="w-full bg-red-600 hover:bg-red-700 text-white font-black py-2.5 rounded-xl shadow-md transition uppercase text-xs cursor-pointer">Xác Nhận Tiêu Hủy</button>
+        </form>
     </div>
 </div>
 
@@ -2362,7 +2376,7 @@ window.modOrders = {
                     }
                 }
 
-                document.getElementById('dt-paid-money').value = fmt(o.paid_amount || 0);
+                document.getElementById('dt-paid-money').value = fmt(parseFloat(o.paid_amount) || 0);
                 
                 // RENDER QUICK ACTION TRONG DETAIL
                 const actionZone = document.getElementById('quick-action-zone');
@@ -2942,7 +2956,13 @@ window.modOrders = {
     parseMoney: (val) => {
         if (!val && val !== 0) return 0;
         if (typeof val === 'number') return isNaN(val) ? 0 : val;
-        const clean = String(val).replace(/[^0-9]/g, '');
+        let str = String(val).trim();
+        if (/\.\d{2}$/.test(str)) {
+            str = str.replace(/\.\d+$/, '');
+        } else if (/,\d{2}$/.test(str)) {
+            str = str.replace(/,\d+$/, '');
+        }
+        const clean = str.replace(/[^0-9]/g, '');
         return clean ? parseFloat(clean) : 0;
     },
 
@@ -3132,6 +3152,73 @@ window.modOrders = {
                 badgeEl.innerText = 'CHƯA THU TIỀN';
                 badgeEl.className = 'text-[9px] px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-400 font-bold uppercase border border-rose-500/30';
             }
+        }
+    },
+
+    handlePaidInput: (el) => {
+        const val = el.value;
+        const curPos = el.selectionStart || 0;
+        const digitsBefore = val.slice(0, curPos).replace(/\D/g, '').length;
+        
+        const clean = val.replace(/\D/g, '');
+        if (!clean) {
+            el.value = '';
+            window.modOrders.calcDebt();
+            return;
+        }
+        const num = parseFloat(clean) || 0;
+        const formatted = new Intl.NumberFormat('vi-VN').format(num);
+        el.value = formatted;
+        
+        let newPos = formatted.length;
+        let dCount = 0;
+        for (let i = 0; i < formatted.length; i++) {
+            if (/\d/.test(formatted[i])) dCount++;
+            if (dCount === digitsBefore) {
+                newPos = i + 1;
+                break;
+            }
+        }
+        try {
+            el.setSelectionRange(newPos, newPos);
+        } catch (e) {}
+        
+        window.modOrders.calcDebt();
+    },
+
+    handlePaidBlur: (el) => {
+        if (!el.value || el.value.trim() === '') {
+            el.value = '0';
+        } else {
+            const num = window.modOrders.parseMoney(el.value);
+            el.value = new Intl.NumberFormat('vi-VN').format(num);
+        }
+        window.modOrders.calcDebt();
+    },
+
+    setPaidFull: () => {
+        const total = parseFloat(document.getElementById('dt-total-money')?.getAttribute('data-val')) || 0;
+        const el = document.getElementById('dt-paid-money');
+        if (el) {
+            el.value = new Intl.NumberFormat('vi-VN').format(total);
+            window.modOrders.calcDebt();
+        }
+    },
+
+    setPaidHalf: () => {
+        const total = parseFloat(document.getElementById('dt-total-money')?.getAttribute('data-val')) || 0;
+        const el = document.getElementById('dt-paid-money');
+        if (el) {
+            el.value = new Intl.NumberFormat('vi-VN').format(Math.round(total / 2));
+            window.modOrders.calcDebt();
+        }
+    },
+
+    setPaidZero: () => {
+        const el = document.getElementById('dt-paid-money');
+        if (el) {
+            el.value = '0';
+            window.modOrders.calcDebt();
         }
     },
 

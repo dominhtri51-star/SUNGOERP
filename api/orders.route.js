@@ -749,16 +749,16 @@ router.put('/:id', async (req, res) => {
         const custId = oldOrder.customer_id;
         const orderCode = oldOrder.order_code;
 
-        const shipFee = parseSafeNum(shipping_fee);
-        const stnFee = parseSafeNum(station_fee);
-        const packFee = parseSafeNum(packaging_fee);
-        const handFee = parseSafeNum(handling_fee);
-        const othFee = parseSafeNum(other_fee);
-        const othNote = (other_fee_note || '').trim();
-        const discAmount = parseSafeNum(discount_amount);
-        const ptsDiscount = parseSafeNum(points_discount);
-        const fundSource = cost_fund_source || oldOrder.cost_fund_source || 'TIEN_MAT_QUY';
-        const shouldSync = sync_accounting !== undefined ? Boolean(sync_accounting) : true;
+        const shipFee = shipping_fee !== undefined ? parseSafeNum(shipping_fee) : parseSafeNum(oldOrder.shipping_fee);
+        const stnFee = station_fee !== undefined ? parseSafeNum(station_fee) : parseSafeNum(oldOrder.station_fee);
+        const packFee = packaging_fee !== undefined ? parseSafeNum(packaging_fee) : parseSafeNum(oldOrder.packaging_fee);
+        const handFee = handling_fee !== undefined ? parseSafeNum(handling_fee) : parseSafeNum(oldOrder.handling_fee);
+        const othFee = other_fee !== undefined ? parseSafeNum(other_fee) : parseSafeNum(oldOrder.other_fee);
+        const othNote = other_fee_note !== undefined ? (other_fee_note || '').trim() : (oldOrder.other_fee_note || '');
+        const discAmount = discount_amount !== undefined ? parseSafeNum(discount_amount) : parseSafeNum(oldOrder.discount_amount);
+        const ptsDiscount = points_discount !== undefined ? parseSafeNum(points_discount) : parseSafeNum(oldOrder.points_discount);
+        const fundSource = cost_fund_source !== undefined ? cost_fund_source : (oldOrder.cost_fund_source || 'TIEN_MAT_QUY');
+        const shouldSync = sync_accounting !== undefined ? Boolean(sync_accounting) : (oldOrder.sync_accounting !== false);
 
         const finalCustomerId = customer_id !== undefined ? (customer_id ? parseInt(customer_id, 10) : null) : (oldOrder.customer_id || null);
         const finalCustomerName = customer_name ? customer_name.trim() : (oldOrder.customer_name || 'Khách Lẻ');
