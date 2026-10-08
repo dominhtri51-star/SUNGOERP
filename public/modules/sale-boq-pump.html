@@ -52,6 +52,16 @@
             float: none !important;
         }
 
+        .hidden,
+        .boq-page .boq-table-container.hidden,
+        .boq-table-container.hidden,
+        #labor-table-wrapper.hidden,
+        #labor-items-mobile-cards.hidden,
+        #labor-header-actions.hidden,
+        #labor-excluded-notice.hidden {
+            display: none !important;
+        }
+
         /* Tờ báo giá chính */
         #printable-quotation {
             display: block !important; 
@@ -343,6 +353,15 @@
     .boq-page .boq-table-container {
         display: block !important;
         overflow-x: auto !important;
+    }
+    .hidden,
+    .boq-page .boq-table-container.hidden,
+    .boq-table-container.hidden,
+    #labor-table-wrapper.hidden,
+    #labor-items-mobile-cards.hidden,
+    #labor-header-actions.hidden,
+    #labor-excluded-notice.hidden {
+        display: none !important;
     }
     .touch-stepper-btn {
         touch-action: manipulation;
@@ -1825,15 +1844,39 @@ window.modSalePump = {
         const laborActions = document.getElementById('labor-header-actions');
 
         if (window.modSalePump.isLaborIncluded) {
-            if (tableWrapper) tableWrapper.classList.remove('hidden');
-            if (noticeWrapper) noticeWrapper.classList.add('hidden');
-            if (mobileCards) mobileCards.classList.remove('hidden');
-            if (laborActions) laborActions.classList.remove('hidden');
+            if (tableWrapper) {
+                tableWrapper.classList.remove('hidden');
+                tableWrapper.style.setProperty('display', 'block', 'important');
+            }
+            if (noticeWrapper) {
+                noticeWrapper.classList.add('hidden');
+                noticeWrapper.style.setProperty('display', 'none', 'important');
+            }
+            if (mobileCards) {
+                mobileCards.classList.remove('hidden');
+                mobileCards.style.removeProperty('display');
+            }
+            if (laborActions) {
+                laborActions.classList.remove('hidden');
+                laborActions.style.removeProperty('display');
+            }
         } else {
-            if (tableWrapper) tableWrapper.classList.add('hidden');
-            if (noticeWrapper) noticeWrapper.classList.remove('hidden');
-            if (mobileCards) mobileCards.classList.add('hidden');
-            if (laborActions) laborActions.classList.add('hidden');
+            if (tableWrapper) {
+                tableWrapper.classList.add('hidden');
+                tableWrapper.style.setProperty('display', 'none', 'important');
+            }
+            if (noticeWrapper) {
+                noticeWrapper.classList.remove('hidden');
+                noticeWrapper.style.setProperty('display', 'block', 'important');
+            }
+            if (mobileCards) {
+                mobileCards.classList.add('hidden');
+                mobileCards.style.setProperty('display', 'none', 'important');
+            }
+            if (laborActions) {
+                laborActions.classList.add('hidden');
+                laborActions.style.setProperty('display', 'none', 'important');
+            }
         }
 
         window.modSalePump.recalculateTotals();
@@ -2151,6 +2194,24 @@ window.modSalePump = {
         const clone = printNode.cloneNode(true);
         clone.querySelectorAll('.no-print').forEach(el => el.remove());
 
+        if (!window.modSalePump.isLaborIncluded) {
+            const cloneLaborTable = clone.querySelector('#labor-table-wrapper');
+            if (cloneLaborTable) cloneLaborTable.remove();
+            const cloneNotice = clone.querySelector('#labor-excluded-notice');
+            if (cloneNotice) {
+                cloneNotice.classList.remove('hidden');
+                cloneNotice.style.setProperty('display', 'block', 'important');
+            }
+        } else {
+            const cloneNotice = clone.querySelector('#labor-excluded-notice');
+            if (cloneNotice) cloneNotice.remove();
+            const cloneLaborTable = clone.querySelector('#labor-table-wrapper');
+            if (cloneLaborTable) {
+                cloneLaborTable.classList.remove('hidden');
+                cloneLaborTable.style.setProperty('display', 'block', 'important');
+            }
+        }
+
         const existingStyles = Array.from(document.querySelectorAll('style')).map(s => s.outerHTML).join('\n');
 
         const fullHtml = `<!DOCTYPE html>
@@ -2183,6 +2244,15 @@ window.modSalePump = {
             height: auto !important;
         }
         .no-print { display: none !important; }
+        .hidden,
+        .boq-page .boq-table-container.hidden,
+        .boq-table-container.hidden,
+        #labor-table-wrapper.hidden,
+        #labor-items-mobile-cards.hidden,
+        #labor-header-actions.hidden,
+        #labor-excluded-notice.hidden {
+            display: none !important;
+        }
         .page-break-avoid { break-inside: avoid; page-break-inside: avoid; }
         
         main, #main-content, .max-w-7xl, .lg\\:col-span-8, #view-boq, #tab-content-container, .boq-table-container,
