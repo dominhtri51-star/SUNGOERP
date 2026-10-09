@@ -5169,11 +5169,17 @@ window.modSaleOffgrid = {
     },
 
     saveQuotation: async (statusReq) => {
-        const name = document.getElementById('cust-name').value;
-        const phone = document.getElementById('cust-phone')?.value || '';
-        const kwp = parseFloat(document.getElementById('kwp').value);
-        const bill = window.modSaleOffgrid.parseRawBillValue();
-        const total = window.modSaleOffgrid.recalculateTotals();
+        const name = (document.getElementById('cust-name')?.value || '').trim();
+        if (!name) {
+            alert("⚠️ Vui lòng nhập Tên Khách Hàng trước khi lưu báo giá!");
+            document.getElementById('cust-name')?.focus();
+            return;
+        }
+
+        const phone = (document.getElementById('cust-phone')?.value || '').trim();
+        const kwp = parseFloat(document.getElementById('kwp')?.value) || 0;
+        const bill = window.modSaleOffgrid.parseRawBillValue() || 0;
+        const total = window.modSaleOffgrid.recalculateTotals() || 0;
 
         const btn = document.getElementById('btn-save-quotation');
         const oldText = btn ? btn.innerHTML : '';
@@ -5186,12 +5192,12 @@ window.modSaleOffgrid = {
             const originP = window.modSaleOffgrid.dbProducts.find(p => p.sku === i.sku) || {};
             return {
                 product_id: originP.id || originP.product_id || null,
-                sku: i.sku,
-                product_name: i.product_name,
-                unit: i.unit,
-                quantity: i.quantity,
-                price: i.unit_price,
-                wholesale_price: i.wholesale_price,
+                sku: i.sku || '',
+                product_name: i.product_name || 'Thiết bị PV',
+                unit: i.unit || 'Bộ',
+                quantity: parseFloat(i.quantity || 1) || 1,
+                price: parseFloat(i.unit_price || i.price || 0) || 0,
+                wholesale_price: parseFloat(i.wholesale_price || 0) || 0,
                 image_url: i.image_url || '',
                 description: i.description || ''
             };
@@ -5205,7 +5211,21 @@ window.modSaleOffgrid = {
             if (u.empId) empId = u.empId;
         } catch(e) {}
 
-        const isEditing = !!window.modSaleOffgrid.editingQuotationId;
+        let isEditing = !!window.modSaleOffgrid.editingQuotationId;
+        let quoteCodeInput = document.getElementById('quote-code-display')?.value?.trim();
+
+        // Nếu người dùng đang mở xem một báo giá cũ và không ở chế độ sửa chính thức, hỏi rõ
+        if (!isEditing && window.modSaleOffgrid.currentQuotationData?.quotation && quoteCodeInput && quoteCodeInput === window.modSaleOffgrid.currentQuotationData.quotation.quotation_code) {
+            const confirmUpdate = confirm(`Bạn đang mở Báo Giá ${quoteCodeInput}.\n\n- Bấm [OK] để CẬP NHẬT đè lên báo giá này.\n- Bấm [Cancel/Hủy] để TẠO MÃ BÁO GIÁ MỚI.`);
+            if (confirmUpdate) {
+                isEditing = true;
+                window.modSaleOffgrid.editingQuotationId = window.modSaleOffgrid.currentQuotationData.quotation.id || window.modSaleOffgrid.currentQuotationData.quotation.quotation_id;
+            } else {
+                window.modSaleOffgrid.generateNewQuoteCode();
+                quoteCodeInput = document.getElementById('quote-code-display')?.value?.trim();
+            }
+        }
+
         const url = isEditing ? `/api/quotations/${window.modSaleOffgrid.editingQuotationId}` : '/api/quotations';
         const method = isEditing ? 'PUT' : 'POST';
 
@@ -5215,9 +5235,9 @@ window.modSaleOffgrid = {
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ 
                     store_id: 1, 
-                    quotation_code: document.getElementById('quote-code-display')?.value?.trim() || undefined,
-                    brand_name: document.getElementById('shop-brand-name')?.value || 'SUNGO HYBRID', 
-                    project_name: `Dự Án Điện Mặt Trời Hybrid ${kwp}kWp - ${name}`,
+                    quotation_code: quoteCodeInput || undefined,
+                    brand_name: document.getElementById('shop-brand-name')?.value || 'SUNGO ĐỘC LẬP', 
+                    project_name: `Dự Án Điện Mặt Trời Độc Lập ${kwp}kWp - ${name}`,
                     customer_name: name, 
                     phone: phone,
                     sale_name: empName,
@@ -5240,20 +5260,49 @@ window.modSaleOffgrid = {
                     labor_items: (window.modSaleOffgrid.laborItems || []).map(l => ({
                         name: l.name || l.item_name || 'Hạng mục thi công',
                         unit: l.unit || 'Hệ',
-                        qty: parseFloat(l.qty || l.quantity || 1),
-                        price: parseFloat(l.price || l.unit_price || 0),
-                        wholesale: parseFloat(l.wholesale || l.wholesale_price || (l.price * 0.7) || 0)
+                        qty: parseFloat(l.qty || l.quantity || 1) || 1,
+                        price: parseFloat(l.price || l.unit_price || 0) || 0,
+                        wholesale: parseFloat(l.wholesale || l.wholesale_price || (l.price * 0.7) || 0) || 0
                     }))
                 })
             });
+
+            if (!res.ok) {
+                let errText = `Lỗi máy chủ (${res.status})`;
+                try {
+                    const errData = await res.json();
+                    if (errData && errData.error) errText = errData.error;
+                } catch(_) {}
+                alert("❌ Không thể lưu báo giá: " + errText);
+                return;
+            }
+
             const data = await res.json();
-            if(data.success) {
+            if(data.success && data.quotation) {
+                const savedQ = data.quotation;
+                const savedId = savedQ.quotation_id || savedQ.id;
+                const savedCode = savedQ.quotation_code;
+
+                window.modSaleOffgrid.editingQuotationId = savedId;
+                window.modSaleOffgrid.currentQuotationData = data;
+
+                const modeBadge = document.getElementById('editing-mode-badge');
+                if (modeBadge) {
+                    modeBadge.innerText = `✏️ Đang sửa: ${savedCode}`;
+                    modeBadge.className = "text-[10px] bg-amber-500 text-slate-950 px-2 py-0.5 rounded-md font-black animate-pulse";
+                }
+                const cancelBtn = document.getElementById('edit-cancel-btn-area');
+                if (cancelBtn) cancelBtn.classList.remove('hidden');
+
+                if (document.getElementById('quote-code-display')) {
+                    document.getElementById('quote-code-display').value = savedCode;
+                }
+
                 const actionMsg = isEditing ? 'Cập Nhật Báo Giá Thành Công!' : 'Tạo Báo Giá Độc Lập Thành Công!';
-                alert(`✅ ${actionMsg}\nMã: ${data.quotation.quotation_code}\nTrạng thái: ${data.quotation.status === 'PENDING_APPROVAL' ? 'Chờ Admin Phê Duyệt (Giá sàn)' : 'Sẵn Sàng Báo Giá'}`);
+                alert(`✅ ${actionMsg}\nMã: ${savedCode}\nTrạng thái: ${savedQ.status === 'PENDING_APPROVAL' ? 'Chờ Admin Phê Duyệt (Giá sàn)' : 'Sẵn Sàng Báo Giá'}`);
                 
-                window.modSaleOffgrid.resetFormToNew();
                 window.modSaleOffgrid.loadHistory();
-                window.modSaleOffgrid.viewDetail(data.quotation.quotation_id || data.quotation.id);
+                window.modSaleOffgrid.viewDetail(savedId);
             } else {
                 alert("❌ Lỗi: " + (data.error || 'Không lưu được báo giá'));
             }
@@ -5570,6 +5619,13 @@ window.modSaleOffgrid = {
         }
         const cancelBtnArea = document.getElementById('edit-cancel-btn-area');
         if (cancelBtnArea) cancelBtnArea.classList.add('hidden');
+
+        // Tạo mã báo giá mới ngẫu nhiên ngay lập tức để không lưu trùng mã cũ
+        window.modSaleOffgrid.generateNewQuoteCode();
+
+        // Xóa thông tin khách hàng cũ
+        if (document.getElementById('cust-name')) document.getElementById('cust-name').value = '';
+        if (document.getElementById('cust-phone')) document.getElementById('cust-phone').value = '';
 
         // Khôi phục chữ ký về trạng thái trống
         window.modSaleOffgrid.activeSignatures = {
