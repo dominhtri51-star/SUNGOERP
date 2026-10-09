@@ -79,7 +79,8 @@ async function generateDatabaseDump() {
                 buffer,
                 originalname: fileName,
                 mimetype: 'application/sql',
-                subfolder: 'backups'
+                subfolder: 'backups',
+                isPrivate: true   // TUYỆT ĐỐI không đẩy bản sao lưu CSDL lên kho file công khai
             });
         } catch (err) {
             console.error('Lỗi upload Drive:', err.message);

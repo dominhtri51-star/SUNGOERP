@@ -75,6 +75,8 @@ app.use('/api/users/login', loginLimiter);
 // ==========================================
 app.use(express.json({ limit: '50mb' }));
 app.use(express.urlencoded({ limit: '50mb', extended: true }));
+// Chặn mọi truy cập công khai tới thư mục sao lưu (kể cả file cũ còn sót trong public/uploads/backups)
+app.use('/uploads/backups', (req, res) => res.status(404).end());
 app.use(express.static('public', {
     etag: false,
     setHeaders: (res, filePath) => {
@@ -87,6 +89,10 @@ app.use(express.static('public', {
 // Fallback cho /uploads/*: nếu không có trên container disk, chuyển hướng sang GCS
 app.get('/uploads/*', (req, res) => {
     const relPath = req.params[0];
+    // Không bao giờ phục vụ bản sao lưu CSDL qua đường dẫn công khai
+    if (/^backups(\/|$)/i.test(String(relPath || '').replace(/^\/+/, ''))) {
+        return res.status(404).end();
+    }
     const localPath = path.join(__dirname, 'public/uploads', relPath);
     if (fs.existsSync(localPath)) {
         return res.sendFile(localPath);

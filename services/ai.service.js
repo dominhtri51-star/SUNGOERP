@@ -3635,6 +3635,15 @@ async function handleSwitchToChatGPT(text, context, user) {
 }
 
 async function handleSetOpenAIKey(text, context, user) {
+    const role = String((user && user.role) || '').toUpperCase();
+    if (!['ADMIN', 'SUPER_ADMIN', 'GIAM_DOC'].includes(role)) {
+        return {
+            text: '🔒 Chỉ Quản trị viên / Ban Giám Đốc mới được thay đổi API Key của trợ lý AI.',
+            card: null,
+            action_type: 'PERMISSION_DENIED',
+            quick_replies: []
+        };
+    }
     const keyMatch = text.match(/(sk-[A-Za-z0-9_\-]{15,})/i);
     if (keyMatch) {
         const newKey = keyMatch[1];

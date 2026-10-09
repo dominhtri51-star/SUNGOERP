@@ -5,7 +5,32 @@ const fs = require('fs');
 const path = require('path');
 const bcrypt = require('bcryptjs');
 const multer = require('multer');
-const { generateToken, requireRole } = require('../middlewares/auth.middleware');
+const { generateToken, requireRole, clearAccountCache } = require('../middlewares/auth.middleware');
+
+// Thay đổi tài khoản (sửa quyền / khoá / xoá) → xoá bộ nhớ đệm kiểm tra tài khoản để có hiệu lực ngay
+router.use((req, res, next) => {
+    if (req.method === 'PUT' || req.method === 'DELETE' || req.method === 'PATCH') {
+        res.on('finish', () => { try { clearAccountCache(); } catch (e) {} });
+    }
+    next();
+});
+
+// Chống dò mật khẩu theo TỪNG tài khoản (bổ sung cho giới hạn theo IP): 8 lần sai / 15 phút
+const LOGIN_FAIL_WINDOW_MS = 15 * 60 * 1000;
+const LOGIN_FAIL_MAX = 8;
+const loginFails = new Map(); // username -> { count, first }
+function loginLocked(u) {
+    const r = loginFails.get(u);
+    if (!r) return false;
+    if (Date.now() - r.first > LOGIN_FAIL_WINDOW_MS) { loginFails.delete(u); return false; }
+    return r.count >= LOGIN_FAIL_MAX;
+}
+function loginFailed(u) {
+    const r = loginFails.get(u);
+    if (!r || Date.now() - r.first > LOGIN_FAIL_WINDOW_MS) loginFails.set(u, { count: 1, first: Date.now() });
+    else r.count++;
+    if (loginFails.size > 10000) loginFails.clear();
+}
 
 const uploadAvatar = multer({
     storage: multer.memoryStorage(),
@@ -14,12 +39,7 @@ const uploadAvatar = multer({
 
 const usersFile = path.join(__dirname, '../data/users.json');
 
-const DEFAULT_USERS = [
-    { id: 2, emp_id: 'EMP002', username: 'minhtri', password: '123456', full_name: 'Minh Trí', role: 'ADMIN', custom_modules: [] },
-    { id: 3, emp_id: 'TC001', username: 'thauthicong', password: '123456', full_name: 'Đội Thi Công Solar Fast', role: 'NHA_THAU_THI_CONG', custom_modules: [] },
-    { id: 4, emp_id: 'GS001', username: 'thaugiamsat', password: '123456', full_name: 'Đơn Vị Giám Sát EPC Pro', role: 'NHA_THAU_GIAM_SAT', custom_modules: [] },
-    { id: 5, emp_id: 'NCC001', username: 'nhacungcap', password: '123456', full_name: 'Nhà Cung Cấp Pin & Inverter SunPower', role: 'NHA_CUNG_CAP', custom_modules: [] }
-];
+// (Đã bỏ danh sách tài khoản mẫu mật khẩu mặc định khỏi mã nguồn vì lý do bảo mật)
 
 // Đảm bảo bảng users luôn tồn tại
 const initUsers = async () => {
@@ -219,13 +239,19 @@ router.post('/login', async (req, res) => {
         const { username, password } = req.body;
         const cleanUser = (username || '').trim().toLowerCase();
         const rawPass = String(password || '');
+        if (!cleanUser || !rawPass) {
+            return res.status(400).json({ success: false, error: "Vui lòng nhập tên đăng nhập và mật khẩu!" });
+        }
+        if (loginLocked(cleanUser)) {
+            return res.status(429).json({ success: false, error: "⚠️ Tài khoản này nhập sai mật khẩu quá nhiều lần. Vui lòng thử lại sau 15 phút." });
+        }
         
         // 1. Xác thực trực tiếp qua CSDL PostgreSQL
         let dbQueried = false;
         try {
             if (pool && typeof pool.query === 'function') {
                 const { rows } = await pool.query(
-                    "SELECT id, emp_id, username, password, full_name, role, custom_modules, avatar_url FROM users WHERE LOWER(username) = $1",
+                    "SELECT u.id, u.emp_id, u.username, u.password, u.full_name, u.role, u.custom_modules, u.avatar_url, (to_jsonb(u)->>'is_active')::boolean AS is_active, to_jsonb(u)->>'status' AS status FROM users u WHERE LOWER(u.username) = $1",
                     [cleanUser]
                 );
                 dbQueried = true;
@@ -247,7 +273,11 @@ router.post('/login', async (req, res) => {
                         } catch(hErr) {}
                     }
 
+                    if (isMatch && (uRow.is_active === false || ['INACTIVE', 'DISABLED', 'LOCKED'].includes(String(uRow.status || '').toUpperCase()))) {
+                        return res.status(403).json({ success: false, error: "Tài khoản đã bị khoá. Vui lòng liên hệ quản trị viên." });
+                    }
                     if (isMatch) {
+                        loginFails.delete(cleanUser);
                         const token = generateToken(uRow);
                         return res.json({ 
                             success: true, 
@@ -261,35 +291,12 @@ router.post('/login', async (req, res) => {
             console.warn("DB login fallback sang local data:", dbErr.message);
         }
 
-        // Nếu DB đã truy vấn thành công nhưng không tìm thấy user -> Trả về lỗi sai thông tin đăng nhập ngay (không fallback tài khoản mẫu)
-        if (dbQueried) {
-            return res.status(401).json({ success: false, error: "Sai tên đăng nhập hoặc mật khẩu!" });
+        if (!dbQueried) {
+            // Không còn đăng nhập dự phòng bằng file data/users.json (tài khoản cũ, không quản lý được)
+            return res.status(503).json({ success: false, error: "Máy chủ dữ liệu đang bận, vui lòng thử lại sau ít phút." });
         }
 
-        // 2. Chỉ fallback đọc file nếu CSDL thực sự mất kết nối
-        if (fs.existsSync(usersFile)) {
-            try {
-                const fileUsers = JSON.parse(fs.readFileSync(usersFile, 'utf8'));
-                const match = fileUsers.find(u => (u.username || '').toLowerCase() === cleanUser);
-                if (match) {
-                    let isMatch = false;
-                    if (match.password && (match.password.startsWith('$2a$') || match.password.startsWith('$2b$'))) {
-                        isMatch = await bcrypt.compare(rawPass, match.password);
-                    } else if (match.password === rawPass) {
-                        isMatch = true;
-                    }
-                    if (isMatch) {
-                        const token = generateToken(match);
-                        return res.json({
-                            success: true,
-                            token,
-                            user: formatUserRow(match)
-                        });
-                    }
-                }
-            } catch(e) {}
-        }
-
+        loginFailed(cleanUser);
         return res.status(401).json({ success: false, error: "Sai tên đăng nhập hoặc mật khẩu!" });
     } catch(e) { 
         console.error("Lỗi API LOGIN:", e.message);

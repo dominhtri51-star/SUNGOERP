@@ -3,6 +3,28 @@ const router = express.Router();
 const multer = require('multer');
 const path = require('path');
 const googleDriveService = require('../services/googleDrive.service');
+const rateLimit = require('express-rate-limit');
+
+// ---- Khách CHƯA đăng nhập (trang bảo hành công khai) chỉ được tải ẢNH vào thư mục bảo hành ----
+const ANON_SUBFOLDERS = new Set(['warranties', 'warranty-claims']);
+const ANON_IMAGE_EXT = new Set(['jpg', 'jpeg', 'png', 'webp', 'heic', 'heif']);
+const ANON_MAX_BYTES = 10 * 1024 * 1024;
+const anonUploadLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: 20,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { success: false, error: '⚠️ Bạn đã tải lên quá nhiều ảnh. Vui lòng thử lại sau 15 phút.' }
+});
+function requireStaff(req, res, next) {
+    if (req.user) return next();
+    return res.status(401).json({ success: false, code: 'UNAUTHORIZED', error: 'Yêu cầu đăng nhập để tải file!' });
+}
+// Thư mục dành riêng cho hệ thống – không cho tải file vào qua API
+function cleanSubfolderName(v) {
+    const sub = String(v || 'general').replace(/[^a-zA-Z0-9_-]/g, '') || 'general';
+    return sub.toLowerCase() === 'backups' ? 'general' : sub;
+}
 
 const ALLOWED_EXTENSIONS = new Set([
     'jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp', 'heic', 'heif', 'avif',
@@ -41,7 +63,7 @@ const uploadFlexible = upload.fields([
  * GET /api/upload/drive-status
  * Kiểm tra trạng thái kết nối Google Drive API
  */
-router.get('/drive-status', async (req, res) => {
+router.get('/drive-status', requireStaff, async (req, res) => {
     try {
         const status = await googleDriveService.checkStatus();
         res.json({ success: true, ...status });
@@ -54,7 +76,26 @@ router.get('/drive-status', async (req, res) => {
  * POST /api/upload
  * Upload 1 file ảnh, tài liệu hoặc file ghi âm thoại
  */
-router.post('/', uploadFlexible, async (req, res) => {
+// Khách chưa đăng nhập: giới hạn tần suất + dung lượng nhỏ hơn
+const anonUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: ANON_MAX_BYTES, files: 1 } }).single('image');
+function uploadGate(req, res, next) {
+    if (req.user) return uploadFlexible(req, res, next);
+    anonUploadLimiter(req, res, () => anonUpload(req, res, (err) => {
+        if (err) {
+            const tooBig = err.code === 'LIMIT_FILE_SIZE';
+            return res.status(tooBig ? 413 : 400).json({ success: false, error: tooBig ? 'Ảnh quá lớn (tối đa 10MB).' : 'Chỉ được tải lên 1 ảnh (trường "image").' });
+        }
+        const f = req.file;
+        const ext = f ? String(f.originalname || '').toLowerCase().split('.').pop() : '';
+        const sub = String(req.body.subfolder || '');
+        if (!f || !ANON_SUBFOLDERS.has(sub) || !ANON_IMAGE_EXT.has(ext) || !/^image\//.test(String(f.mimetype || ''))) {
+            return res.status(401).json({ success: false, code: 'UNAUTHORIZED', error: 'Khách chưa đăng nhập chỉ được tải ảnh bảo hành (jpg, png, webp, heic).' });
+        }
+        next();
+    }));
+}
+
+router.post('/', uploadGate, async (req, res) => {
     try {
         const file = req.files?.audio?.[0] || req.files?.image?.[0] || req.files?.file?.[0] || req.files?.proof_file?.[0] || req.files?.signed_file?.[0] || req.file;
 
@@ -69,7 +110,7 @@ router.post('/', uploadFlexible, async (req, res) => {
             });
         }
 
-        const subfolder = String(req.body.subfolder || 'general').replace(/[^a-zA-Z0-9_-]/g, '') || 'general';
+        const subfolder = cleanSubfolderName(req.body.subfolder);
         const result = await googleDriveService.uploadFile({
             buffer: file.buffer,
             originalname: file.originalname,
@@ -123,6 +164,7 @@ router.post('/from-url', async (req, res) => {
         }
 
         let { url, subfolder = 'products' } = req.body;
+        subfolder = cleanSubfolderName(subfolder);
         if (!url || typeof url !== 'string') {
             return res.status(400).json({ success: false, error: 'Thiếu đường dẫn URL ảnh!' });
         }
@@ -224,7 +266,7 @@ router.post('/from-url', async (req, res) => {
  * POST /api/upload/multiple
  * Upload nhiều file cùng lúc
  */
-router.post('/multiple', upload.array('files', 10), async (req, res) => {
+router.post('/multiple', requireStaff, upload.array('files', 10), async (req, res) => {
     try {
         if (!req.files || req.files.length === 0) {
             return res.status(400).json({ success: false, error: 'Chưa nhận được file nào!' });
@@ -238,7 +280,7 @@ router.post('/multiple', upload.array('files', 10), async (req, res) => {
             });
         }
 
-        const subfolder = String(req.body.subfolder || 'general').replace(/[^a-zA-Z0-9_-]/g, '') || 'general';
+        const subfolder = cleanSubfolderName(req.body.subfolder);
         const uploadPromises = req.files.map(file =>
             googleDriveService.uploadFile({
                 buffer: file.buffer,

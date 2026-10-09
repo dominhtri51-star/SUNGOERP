@@ -16,6 +16,8 @@ const fileOptimizer = require('./fileOptimizer.service');
 const KEY_FILE_PATH = process.env.GOOGLE_DRIVE_KEY_PATH || path.join(__dirname, '../config/google-service-account.json');
 const DEFAULT_FOLDER_ID = process.env.GOOGLE_DRIVE_FOLDER_ID || '';
 const GCS_BUCKET_NAME = process.env.GCS_BUCKET_NAME || 'sungo-erp-uploads';
+// Kho RIÊNG TƯ cho dữ liệu nhạy cảm (bản sao lưu CSDL...). Không đặt → không bao giờ đẩy file riêng tư lên kho công khai.
+const PRIVATE_BUCKET_NAME = process.env.GCS_PRIVATE_BUCKET || '';
 const GCP_PROJECT_ID = process.env.GOOGLE_PROJECT_ID || 'sungo-erp';
 
 class GoogleDriveService {
@@ -183,7 +185,7 @@ class GoogleDriveService {
     /**
      * Upload file/buffer với cơ chế TỰ ĐỘNG NÉN và ĐẨY LÊN CLOUD STORAGE VĨNH VIỄN
      */
-    async uploadFile({ buffer, originalname, mimetype, subfolder = 'general', customFolderId = null }) {
+    async uploadFile({ buffer, originalname, mimetype, subfolder = 'general', customFolderId = null, isPrivate = false }) {
         if (!buffer || !Buffer.isBuffer(buffer)) {
             throw new Error('File buffer không hợp lệ hoặc rỗng!');
         }
@@ -197,6 +199,40 @@ class GoogleDriveService {
         const cleanName = path.basename(originalname || 'file', ext).replace(/[^a-zA-Z0-9_-]/g, '_');
         const uniqueFileName = `${Date.now()}_${cleanName}${ext}`;
         const cleanSubfolder = String(subfolder || 'general').replace(/[^a-zA-Z0-9_-]/g, '') || 'general';
+
+        // 1b. FILE RIÊNG TƯ (sao lưu CSDL...): chỉ lưu vào kho riêng tư hoặc Drive KHÔNG chia sẻ công khai
+        if (isPrivate) {
+            if (this.gcs && PRIVATE_BUCKET_NAME) {
+                try {
+                    const gcsPath = `${cleanSubfolder}/${uniqueFileName}`;
+                    await this.gcs.bucket(PRIVATE_BUCKET_NAME).file(gcsPath).save(finalBuffer, {
+                        contentType: finalMime || 'application/octet-stream',
+                        resumable: false,
+                        metadata: { cacheControl: 'private, no-store' }
+                    });
+                    return { success: true, storage: 'google_cloud_storage_private', fileName: uniqueFileName, url: `gs://${PRIVATE_BUCKET_NAME}/${gcsPath}`, size: finalBuffer.length };
+                } catch (e) {
+                    console.error('⚠️ [GCS private upload error]:', e.message);
+                }
+            }
+            if (this.drive) {
+                try {
+                    const bufferStream = new stream.PassThrough();
+                    bufferStream.end(finalBuffer);
+                    const targetFolder = customFolderId || DEFAULT_FOLDER_ID;
+                    const r = await this.drive.files.create({
+                        requestBody: { name: uniqueFileName, parents: targetFolder ? [targetFolder] : undefined },
+                        media: { mimeType: finalMime || 'application/octet-stream', body: bufferStream },
+                        fields: 'id, name, webViewLink, size',
+                        supportsAllDrives: true
+                    });
+                    return { success: true, storage: 'google_drive_private', fileId: r.data.id, fileName: uniqueFileName, url: r.data.webViewLink, size: finalBuffer.length };
+                } catch (e) {
+                    console.error('⚠️ [Drive private upload error]:', e.message);
+                }
+            }
+            return { success: false, storage: 'none', error: 'Chưa cấu hình kho riêng tư (GCS_PRIVATE_BUCKET) – file chỉ được giữ trên máy chủ.' };
+        }
 
         // 2. ƯU TIÊN 1: GOOGLE CLOUD STORAGE (VĨNH VIỄN, AN TOÀN TRÊN CLOUD RUN, URL CÔNG KHAI TRỰC TIẾP)
         if (this.gcsBucket) {

@@ -18,7 +18,10 @@ const vnToday = () => vnNow().toISOString().slice(0, 10);
 const curPeriod = () => vnToday().slice(0, 7);
 const nextPeriod = p => { const [y, m] = p.split('-').map(Number); return new Date(Date.UTC(y, m, 1)).toISOString().slice(0, 7); };
 const fmtVnd = v => new Intl.NumberFormat('vi-VN').format(Math.round(num(v))) + 'đ';
-const SECRET = process.env.JWT_SECRET || process.env.SESSION_SECRET || 'sungo-self-service';
+// Khoá băm mã góp ý ẩn danh: dùng chung khoá bí mật của hệ thống (không còn chuỗi cố định trong code,
+// nếu không người có mã nguồn đoán ngược được ai đã gửi góp ý trong ngày).
+const SECRET = (() => { try { return require('../middlewares/auth.middleware').JWT_SECRET; } catch (e) { return process.env.JWT_SECRET || process.env.SESSION_SECRET || require('crypto').randomBytes(32).toString('hex'); } })();
+const LEGACY_SECRET = process.env.JWT_SECRET || process.env.SESSION_SECRET || 'sungo-self-service';
 
 function notify(payload) {
     if (!notificationService || !notificationService.createNotification) return Promise.resolve();
@@ -600,6 +603,8 @@ function clientIp(req) {
 }
 const sha = s => crypto.createHash('sha256').update(String(s)).digest('hex');
 function feedbackTicketHash(code) { return sha(SECRET + ':fb:' + String(code || '').trim().toUpperCase()); }
+// Mã góp ý tạo trước khi đổi khoá vẫn tra cứu được
+function feedbackTicketHashLegacy(code) { return sha(LEGACY_SECRET + ':fb:' + String(code || '').trim().toUpperCase()); }
 function feedbackQuotaKey(userId) { return sha(SECRET + ':fbq:' + userId + ':' + vnToday()); }
 function newTicketCode() {
     const abc = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -610,6 +615,6 @@ function newTicketCode() {
 module.exports = {
     ensureSchema, getSetting, setSetting, claimJob, revenueByEmployee, periodRange, SALE_STATUS_SQL, SALE_DATE_SQL,
     applyApprovedRequest, applyExplain, applyPayrollExtras, checkTargets, startJobs, jobPayslipNotify, jobCelebrations,
-    invokeRoute, haversine, clientIp, feedbackTicketHash, feedbackQuotaKey, newTicketCode, notify,
+    invokeRoute, haversine, clientIp, feedbackTicketHash, feedbackTicketHashLegacy, feedbackQuotaKey, newTicketCode, notify,
     vnToday, curPeriod, nextPeriod, TARGET_LEVELS
 };

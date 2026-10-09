@@ -1080,7 +1080,7 @@ router.post('/feedback', guard(async (req, res, user) => {
 router.post('/feedback/track', guard(async (req, res) => {
     const code = String((req.body || {}).code || '').trim().toUpperCase();
     if (!/^GY-[A-Z0-9]{8}$/.test(code)) return res.status(400).json({ success: false, message: 'Mã góp ý không đúng định dạng (GY-XXXXXXXX).' });
-    const r = await pool.query(`SELECT category, content, status, reply, to_char(replied_at,'YYYY-MM-DD') AS replied_at, to_char(created_on,'YYYY-MM-DD') AS created_on FROM anonymous_feedback WHERE ticket_hash = $1`, [ss.feedbackTicketHash(code)]);
+    const r = await pool.query(`SELECT category, content, status, reply, to_char(replied_at,'YYYY-MM-DD') AS replied_at, to_char(created_on,'YYYY-MM-DD') AS created_on FROM anonymous_feedback WHERE ticket_hash = ANY($1::text[]) LIMIT 1`, [[ss.feedbackTicketHash(code), ss.feedbackTicketHashLegacy(code)]]);
     if (!r.rows[0]) return res.status(404).json({ success: false, message: 'Không tìm thấy góp ý với mã này.' });
     res.json({ success: true, data: Object.assign(r.rows[0], { category_label: FB_CATS[r.rows[0].category] || '' }) });
 }));

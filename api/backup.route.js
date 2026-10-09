@@ -5,12 +5,20 @@ const path = require('path');
 const backupService = require('../services/backup.service');
 
 const BACKUP_DIR = path.join(__dirname, '../backups');
-const BACKUP_SECRET_KEY = process.env.BACKUP_SECRET_KEY || 'SUNGO_ERP_BACKUP_SECRET_2026';
+const crypto = require('crypto');
+// Mã bí mật cho lịch sao lưu tự động: CHỈ lấy từ biến môi trường (≥ 24 ký tự). Không còn giá trị mặc định trong code.
+const BACKUP_SECRET_KEY = (process.env.BACKUP_SECRET_KEY && process.env.BACKUP_SECRET_KEY.length >= 24) ? process.env.BACKUP_SECRET_KEY : null;
+if (!BACKUP_SECRET_KEY) console.warn('[BACKUP] Chưa đặt BACKUP_SECRET_KEY (≥ 24 ký tự) – chỉ Quản trị viên đăng nhập mới chạy được sao lưu.');
+
+function safeEqual(a, b) {
+    const x = Buffer.from(String(a)), y = Buffer.from(String(b));
+    return x.length === y.length && crypto.timingSafeEqual(x, y);
+}
 
 // Middleware kiểm tra quyền sao lưu nghiêm ngặt
 function verifyBackupAuth(req, res, next) {
-    const providedSecret = req.query.secret || req.headers['x-backup-secret'];
-    if (providedSecret && providedSecret === BACKUP_SECRET_KEY) {
+    const providedSecret = req.headers['x-backup-secret'] || req.query.secret;
+    if (BACKUP_SECRET_KEY && providedSecret && safeEqual(providedSecret, BACKUP_SECRET_KEY)) {
         return next();
     }
     // Nếu có token user xác thực và là Admin
@@ -25,7 +33,7 @@ function verifyBackupAuth(req, res, next) {
 
 /**
  * 1. Kích hoạt tiến trình sao lưu CSDL (Dành cho Google Cloud Scheduler hoặc Web Trigger)
- * GET /api/backup/run?secret=SUNGO_ERP_BACKUP_SECRET_2026
+ * GET /api/backup/run   (header X-Backup-Secret: <BACKUP_SECRET_KEY>)
  */
 router.get('/run', verifyBackupAuth, async (req, res) => {
     try {

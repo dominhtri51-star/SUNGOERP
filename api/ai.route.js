@@ -7,9 +7,35 @@ const aiService = require('../services/ai.service');
  * POST /api/ai/chat
  * Xử lý tin nhắn đối thoại người dùng (qua text hoặc speech-to-text)
  */
-router.post('/chat', async (req, res) => {
+// ---- Bảo vệ: khách chưa đăng nhập bị giới hạn tần suất; mỗi phiên hội thoại chỉ chủ phiên được xem/dùng ----
+const rateLimit = require('express-rate-limit');
+const guestChatLimiter = rateLimit({
+    windowMs: 10 * 60 * 1000,
+    max: 30,
+    standardHeaders: true,
+    legacyHeaders: false,
+    skip: (req) => !!req.user,
+    message: { success: false, error: '⚠️ Bạn hỏi hơi nhanh, vui lòng thử lại sau ít phút hoặc đăng nhập để dùng không giới hạn.' }
+});
+// Trả về true nếu phiên thuộc về người khác (không được xem/ghi đè)
+async function sessionOwnedByOther(sessionId, user) {
+    if (!sessionId) return false;
+    const r = await pool.query('SELECT user_id FROM ai_conversations WHERE session_id = $1 LIMIT 1', [String(sessionId)]);
+    if (!r.rows.length) return false;
+    const owner = r.rows[0].user_id;
+    if (owner === null || owner === undefined) return false; // phiên khách: ai giữ mã phiên thì dùng
+    return !(user && String(user.id) === String(owner));
+}
+
+router.post('/chat', guestChatLimiter, async (req, res) => {
     try {
         const { message, sessionId, voiceMode } = req.body;
+        if (typeof message === 'string' && message.length > 4000) {
+            return res.status(400).json({ success: false, error: 'Tin nhắn quá dài (tối đa 4000 ký tự).' });
+        }
+        if (await sessionOwnedByOther(sessionId, req.user)) {
+            return res.status(403).json({ success: false, error: 'Phiên hội thoại không hợp lệ. Vui lòng làm mới trợ lý.' });
+        }
         
         if (!message || typeof message !== 'string' || !message.trim()) {
             return res.status(400).json({ success: false, error: 'Tin nhắn không được để trống!' });
@@ -49,6 +75,9 @@ router.get('/history', async (req, res) => {
     try {
         const { sessionId } = req.query;
         if (!sessionId) {
+            return res.json({ success: true, messages: [] });
+        }
+        if (await sessionOwnedByOther(sessionId, req.user)) {
             return res.json({ success: true, messages: [] });
         }
 
@@ -95,6 +124,9 @@ router.get('/history', async (req, res) => {
 router.post('/reset', async (req, res) => {
     try {
         const { sessionId } = req.body;
+        if (sessionId && await sessionOwnedByOther(sessionId, req.user)) {
+            return res.status(403).json({ success: false, error: 'Phiên hội thoại không hợp lệ.' });
+        }
         if (sessionId) {
             await pool.query(
                 `UPDATE ai_conversations 
@@ -212,6 +244,9 @@ router.post('/feedback', async (req, res) => {
  */
 router.get('/rules', async (req, res) => {
     try {
+        if (!req.user) {
+            return res.status(401).json({ success: false, error: 'Yêu cầu đăng nhập!' });
+        }
         const result = await pool.query('SELECT * FROM ai_business_rules ORDER BY id ASC');
         return res.json({ success: true, data: result.rows });
     } catch (err) {
