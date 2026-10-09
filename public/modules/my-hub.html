@@ -643,12 +643,68 @@ window.modMyHub = (function () {
                     <p class="mh-sub" style="margin-bottom:10px">Ảnh hiển thị trong Workplace, đơn hàng và danh bạ nội bộ.</p>
                     <button type="button" class="mh-btn primary" data-act="avatar"><i class="fas fa-upload"></i> Đổi ảnh đại diện</button>
                 </div>
+                ${S.viewAs ? '' : secCard()}
                 ${!S.viewAs && (d.viewed_by || []).length ? `<div class="mh-card"><p class="mh-h"><i class="fas fa-eye" style="color:#4338ca"></i> Ban Giám Đốc đã xem trang của bạn</p>${d.viewed_by.map(v => `<div class="mh-row"><span>${esc(v.viewer_name)}</span><b style="font-weight:700;color:#64748b">${esc(v.at.slice(11))} · ${dmy(v.at.slice(0, 10))}</b></div>`).join('')}</div>` : ''}
                 <div class="mh-tip t-blue"><i class="fas fa-circle-info"></i><span>Thông tin sai hoặc cần đổi tài khoản nhận lương? Liên hệ bộ phận Nhân sự để được cập nhật.</span></div>
             </div>
         </div>`;
     }
 
+
+    // ============================================================ BẢO MẬT ĐĂNG NHẬP (lịch sử & "Không phải tôi")
+    const SEC = { data: null, more: false, loading: false };
+    async function loadSec() {
+        if (SEC.loading) return; SEC.loading = true;
+        try { SEC.data = await api('/api/security/me/logins?t=' + Date.now()); } catch (e) { SEC.data = { error: e.message, data: [] }; }
+        SEC.loading = false;
+        const el = $('mh-sec'); if (el) el.outerHTML = secCard();
+    }
+    function secCard() {
+        if (!SEC.data) { setTimeout(loadSec, 0); return `<div class="mh-card" id="mh-sec"><p class="mh-h"><i class="fas fa-shield-halved"></i> Bảo mật đăng nhập</p><p class="mh-sub">Đang tải…</p></div>`; }
+        const d = SEC.data;
+        if (d.error) return `<div class="mh-card" id="mh-sec"><p class="mh-h"><i class="fas fa-shield-halved"></i> Bảo mật đăng nhập</p><p class="mh-sub">${esc(d.error)}</p></div>`;
+        const RISK = { LOW: ['#ecfdf5', '#047857', 'Bình thường'], MEDIUM: ['#fffbeb', '#b45309', 'Nơi mới'], HIGH: ['#fff1f2', '#be123c', 'Rủi ro cao'], CRITICAL: ['#be123c', '#fff', 'Nguy hiểm'] };
+        const open = (d.data || []).filter(x => x.status === 'OPEN' && x.success);
+        const rows = (d.data || []).slice(0, SEC.more ? 40 : 6).map(x => {
+            const r = RISK[x.risk] || RISK.LOW;
+            const tag = !x.success ? `<span class="mh-badge" style="background:#fef2f2;color:#b91c1c">Sai mật khẩu</span>` : `<span class="mh-badge" style="background:${r[0]};color:${r[1]}">${r[2]}</span>`;
+            const why = (x.risk_reasons || []).length ? `<div class="mh-s" style="color:#b45309">${esc(x.risk_reasons.join(' · '))}</div>` : '';
+            const acts = x.status === 'OPEN' && x.success ? `<div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap">
+                    <button type="button" class="mh-btn ok" style="height:32px;font-size:12px" data-act="sec-me" data-id="${x.id}"><i class="fas fa-check"></i> Đúng là tôi</button>
+                    <button type="button" class="mh-btn no" style="height:32px;font-size:12px" data-act="sec-notme" data-id="${x.id}"><i class="fas fa-user-secret"></i> Không phải tôi</button></div>` : '';
+            return `<div class="mh-item" style="align-items:flex-start"><div class="mh-ic2" style="background:${x.success ? '#f1f5f9' : '#fef2f2'};color:${x.success ? '#475569' : '#dc2626'}"><i class="fas ${/iPhone|Android|iPad/.test(x.device || '') ? 'fa-mobile-screen' : 'fa-laptop'}"></i></div>
+                <div class="mh-main" style="min-width:0"><div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><b style="font-size:13px">${esc(x.device || 'Thiết bị')}</b>${tag}</div>
+                <div class="mh-s">${esc(x.at)} · IP ${esc(x.ip)}${x.ip === d.current_ip ? ' <b style="color:#059669">(máy này)</b>' : ''}</div>${why}${acts}</div></div>`;
+        }).join('') || '<p class="mh-sub">Chưa có lịch sử đăng nhập.</p>';
+        return `<div class="mh-card" id="mh-sec">
+            <p class="mh-h"><i class="fas fa-shield-halved" style="color:${open.length ? '#e11d48' : '#059669'}"></i> Bảo mật đăng nhập ${open.length ? `<span class="mh-badge" style="background:#e11d48;color:#fff;margin-left:6px">${open.length} cần xác nhận</span>` : ''}</p>
+            <p class="mh-sub" style="margin-bottom:8px">Hệ thống tự cảnh báo khi tài khoản đăng nhập từ IP hoặc thiết bị lạ. Nếu thấy lần đăng nhập không phải của bạn, bấm <b>Không phải tôi</b> để đăng xuất mọi thiết bị.</p>
+            ${rows}
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
+                ${(d.data || []).length > 6 ? `<button type="button" class="mh-btn ghost" style="height:34px;font-size:12px" data-act="sec-more">${SEC.more ? 'Thu gọn' : 'Xem thêm'}</button>` : ''}
+                <button type="button" class="mh-btn ghost" style="height:34px;font-size:12px;color:#be123c" data-act="sec-logout-all"><i class="fas fa-right-from-bracket"></i> Đăng xuất mọi thiết bị</button>
+            </div>
+        </div>`;
+    }
+    function secForceRelogin(msg) {
+        alert(msg);
+        try { localStorage.removeItem('sungo_token'); localStorage.removeItem('sungo_user'); } catch (e) {}
+        window.location.href = '/index.html';
+    }
+    function onSecAct(t) {
+        const id = t.dataset.id;
+        if (t.dataset.act === 'sec-more') { SEC.more = !SEC.more; const el = $('mh-sec'); if (el) el.outerHTML = secCard(); return true; }
+        if (t.dataset.act === 'sec-me') { api('/api/security/me/events/' + id + '/confirm', { method: 'POST' }).then(r => { toast(r.message); loadSec(); }).catch(e => toast(e.message)); return true; }
+        if (t.dataset.act === 'sec-notme') {
+            if (!confirm('Xác nhận lần đăng nhập này KHÔNG phải của bạn?\n\nHệ thống sẽ đăng xuất tài khoản khỏi MỌI thiết bị (kể cả máy này) và báo Ban quản trị. Sau đó hãy đăng nhập lại và đổi mật khẩu ngay.')) return true;
+            api('/api/security/me/events/' + id + '/not-me', { method: 'POST' }).then(r => secForceRelogin(r.message)).catch(e => toast(e.message)); return true;
+        }
+        if (t.dataset.act === 'sec-logout-all') {
+            if (!confirm('Đăng xuất tài khoản khỏi mọi thiết bị (kể cả máy này)?')) return true;
+            api('/api/security/me/logout-all', { method: 'POST' }).then(r => secForceRelogin(r.message)).catch(e => toast(e.message)); return true;
+        }
+        return false;
+    }
 
     // ============================================================ TÍNH NĂNG MỞ RỘNG
     const X = { checkin: null, honors: {}, team: {}, docs: null, admin: {}, fbInbox: null, teamScope: 'dept', adminDocsEmp: null };
@@ -1424,6 +1480,7 @@ window.modMyHub = (function () {
             if (t.dataset.reject) return decide(t.dataset.reject, 'REJECT');
             if (t.dataset.astatus) { S.approvalStatus = t.dataset.astatus; S.approvals = null; render(); loadApprovals(); return; }
             if (t.dataset.act === 'avatar') return $('mh-ava-file').click();
+            if (t.dataset.act && t.dataset.act.startsWith('sec-') && onSecAct(t)) return;
             if (t.dataset.act === 'reload') return load();
         });
         root.addEventListener('click', (e) => { const t = e.target.closest('[data-x]'); if (t && root.contains(t)) onX(t); });

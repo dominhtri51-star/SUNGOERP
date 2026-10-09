@@ -52,8 +52,13 @@ function normalizeModules(v, fallback) {
     return Array.isArray(fallback) ? fallback : [];
 }
 function clearAccountCache(id) { if (id === undefined) accountCache.clear(); else accountCache.delete(String(id)); }
-function isAccountDisabled(row) {
+function isAccountDisabled(row, decoded) {
     if (!row) return true; // tài khoản đã bị xoá
+    // "Đăng xuất mọi thiết bị" / "Không phải tôi": token cấp trước mốc này bị vô hiệu
+    if (row.tokens_valid_after && decoded && decoded.iat) {
+        const t = Date.parse(row.tokens_valid_after);
+        if (Number.isFinite(t) && decoded.iat < Math.floor(t / 1000)) return true;
+    }
     if (row.is_active === false) return true;
     const st = String(row.status || "").toUpperCase();
     return ["INACTIVE", "DISABLED", "LOCKED", "BLOCKED", "DELETED", "NGHI_VIEC", "TERMINATED"].includes(st);
@@ -104,7 +109,7 @@ async function authMiddleware(req, res, next) {
                 const acc = await loadAccount(decoded.id);
                 if (acc === undefined) {
                     req.user = decoded;                       // không kiểm tra được CSDL → tin token
-                } else if (!isAccountDisabled(acc)) {
+                } else if (!isAccountDisabled(acc, decoded)) {
                     // Vai trò & quyền lấy theo CSDL hiện tại (đổi quyền có hiệu lực ngay)
                     req.user = Object.assign({}, decoded, {
                         role: acc.role || decoded.role,

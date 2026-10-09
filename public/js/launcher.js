@@ -16,7 +16,7 @@
     const SHORT = {
         'ai-assistant': 'Trợ Lý AI', 'workplace': 'Workplace', 'my-hub': 'Cá Nhân',
         'admin-dash': 'Doanh Thu', 'business-health': 'Sức Khoẻ DN', 'admin-products': 'Sản Phẩm',
-        'cost-price': 'Giá Vốn', 'admin-approve': 'Duyệt Báo Giá', 'settings': 'Cài Đặt', 'admin-users': 'Tài Khoản',
+        'cost-price': 'Giá Vốn', 'admin-approve': 'Duyệt Báo Giá', 'settings': 'Cài Đặt', 'admin-users': 'Tài Khoản', 'security-center': 'Bảo Mật',
         'sale-crm': 'Khách Hàng', 'portal-accounts': 'Duyệt Portal', 'portal-settings': 'Cổng Khách',
         'sale-orders': 'Tạo Đơn', 'order-history': 'Đơn Hàng', 'return-orders': 'Trả Hàng',
         'sales-commissions': 'Hoa Hồng', 'sale-boq': 'Báo Giá BOQ', 'boq-list': 'DS BOQ',
@@ -44,7 +44,7 @@
     const COLOR = {
         'ai-assistant': 'purple', 'workplace': 'green', 'my-hub': 'teal',
         'admin-dash': 'orange', 'business-health': 'rose', 'admin-products': 'amber', 'cost-price': 'red',
-        'admin-approve': 'teal', 'settings': 'slate', 'admin-users': 'dark',
+        'admin-approve': 'teal', 'settings': 'slate', 'admin-users': 'dark', 'security-center': 'red',
         'sale-crm': 'brown', 'portal-accounts': 'lime', 'portal-settings': 'cyan', 'sale-orders': 'blue',
         'order-history': 'indigo', 'return-orders': 'orange', 'sales-commissions': 'green',
         'sale-boq': 'yellow', 'boq-list': 'amber',

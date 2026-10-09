@@ -6,6 +6,8 @@ const path = require('path');
 const bcrypt = require('bcryptjs');
 const multer = require('multer');
 const { generateToken, requireRole, clearAccountCache } = require('../middlewares/auth.middleware');
+const loginSecurity = require('../services/loginSecurity.service');
+loginSecurity.ensureSchema().catch(e => console.error('[LOGIN-SECURITY] schema:', e.message));
 
 // Thay đổi tài khoản (sửa quyền / khoá / xoá) → xoá bộ nhớ đệm kiểm tra tài khoản để có hiệu lực ngay
 router.use((req, res, next) => {
@@ -242,12 +244,18 @@ router.post('/login', async (req, res) => {
         if (!cleanUser || !rawPass) {
             return res.status(400).json({ success: false, error: "Vui lòng nhập tên đăng nhập và mật khẩu!" });
         }
+        if (await loginSecurity.isIpBlocked(req)) {
+            loginSecurity.recordFailure(req, cleanUser, null, 'BLOCKED_IP');
+            return res.status(403).json({ success: false, error: "⛔ Địa chỉ IP của bạn đã bị chặn đăng nhập. Vui lòng liên hệ quản trị viên." });
+        }
         if (loginLocked(cleanUser)) {
+            loginSecurity.recordFailure(req, cleanUser, null, 'LOCKED_TOO_MANY_FAILS');
             return res.status(429).json({ success: false, error: "⚠️ Tài khoản này nhập sai mật khẩu quá nhiều lần. Vui lòng thử lại sau 15 phút." });
         }
         
         // 1. Xác thực trực tiếp qua CSDL PostgreSQL
         let dbQueried = false;
+        let failedUserId = null;
         try {
             if (pool && typeof pool.query === 'function') {
                 const { rows } = await pool.query(
@@ -257,6 +265,7 @@ router.post('/login', async (req, res) => {
                 dbQueried = true;
                 if (rows && rows.length > 0) {
                     const uRow = rows[0];
+                    failedUserId = uRow.id;
                     let isMatch = false;
 
                     // Kiểm tra mật khẩu bằng bcrypt hoặc plaintext
@@ -274,10 +283,12 @@ router.post('/login', async (req, res) => {
                     }
 
                     if (isMatch && (uRow.is_active === false || ['INACTIVE', 'DISABLED', 'LOCKED'].includes(String(uRow.status || '').toUpperCase()))) {
+                        loginSecurity.recordFailure(req, cleanUser, uRow.id, 'ACCOUNT_DISABLED');
                         return res.status(403).json({ success: false, error: "Tài khoản đã bị khoá. Vui lòng liên hệ quản trị viên." });
                     }
                     if (isMatch) {
                         loginFails.delete(cleanUser);
+                        await loginSecurity.recordSuccess(req, uRow);
                         const token = generateToken(uRow);
                         return res.json({ 
                             success: true, 
@@ -297,6 +308,7 @@ router.post('/login', async (req, res) => {
         }
 
         loginFailed(cleanUser);
+        loginSecurity.recordFailure(req, cleanUser, failedUserId, failedUserId ? 'WRONG_PASSWORD' : 'UNKNOWN_USER');
         return res.status(401).json({ success: false, error: "Sai tên đăng nhập hoặc mật khẩu!" });
     } catch(e) { 
         console.error("Lỗi API LOGIN:", e.message);
@@ -485,6 +497,11 @@ router.put('/:id', async (req, res) => {
                 }
             }
         } catch(fErr) {}
+
+        // Quản trị đặt lại mật khẩu cho người khác → đăng xuất mọi phiên cũ của tài khoản đó
+        if (hashedPassword && !isSelf) {
+            try { await loginSecurity.revokeAllSessions(targetId); } catch (rErr) {}
+        }
 
         res.json({ success: true, message: 'Cập nhật tài khoản thành công!' });
     } catch(e) { 

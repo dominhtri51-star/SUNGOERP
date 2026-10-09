@@ -1,0 +1,244 @@
+<style>
+    #sc-root { --ink:#0f172a; --mut:#64748b; --line:#e2e8f0; --bg:#f4f6f9; font-size:13px; color:var(--ink); background:var(--bg); min-height:100%; padding:20px 20px 40px; }
+    #sc-root * { box-sizing:border-box; }
+    #sc-root .sc-head { display:flex; justify-content:space-between; align-items:flex-end; gap:12px; flex-wrap:wrap; margin-bottom:16px; }
+    #sc-root h2 { font-size:22px; font-weight:900; letter-spacing:-.02em; margin:0; display:flex; align-items:center; gap:10px; }
+    #sc-root .sc-sub { color:var(--mut); font-size:12px; margin-top:3px; }
+    #sc-root .sc-card { background:#fff; border:1px solid var(--line); border-radius:16px; padding:16px; }
+    #sc-root .sc-kpis { display:grid; grid-template-columns:repeat(5, minmax(0,1fr)); gap:12px; margin-bottom:14px; }
+    #sc-root .sc-kpi b { display:block; font-size:24px; font-weight:900; letter-spacing:-.02em; margin-top:6px; font-variant-numeric:tabular-nums; }
+    #sc-root .sc-kpi span { font-size:11px; font-weight:700; color:var(--mut); text-transform:uppercase; letter-spacing:.04em; }
+    #sc-root .sc-kpi.alert { border-color:#fecdd3; background:linear-gradient(135deg,#fff1f2,#fff); }
+    #sc-root .sc-kpi.alert b { color:#be123c; }
+    #sc-root .sc-grid { display:grid; grid-template-columns:minmax(0,1fr) 340px; gap:14px; align-items:start; }
+    #sc-root .sc-h { font-size:13px; font-weight:900; margin:0 0 10px; display:flex; align-items:center; gap:8px; }
+    #sc-root .sc-tabs { display:flex; gap:6px; flex-wrap:wrap; }
+    #sc-root .sc-tab { height:32px; padding:0 12px; border-radius:999px; border:1px solid var(--line); background:#fff; font-weight:800; font-size:12px; color:#475569; cursor:pointer; }
+    #sc-root .sc-tab.on { background:var(--ink); color:#fff; border-color:var(--ink); }
+    #sc-root .sc-in { height:34px; border:1px solid var(--line); border-radius:10px; padding:0 10px; font-size:13px; background:#fff; min-width:0; }
+    #sc-root .sc-btn { height:32px; padding:0 12px; border-radius:10px; border:0; font-size:12px; font-weight:800; cursor:pointer; display:inline-flex; align-items:center; gap:6px; white-space:nowrap; }
+    #sc-root .sc-btn.dark { background:var(--ink); color:#fff; } #sc-root .sc-btn.ghost { background:#f1f5f9; color:#334155; }
+    #sc-root .sc-btn.red { background:#fff1f2; color:#be123c; } #sc-root .sc-btn.green { background:#ecfdf5; color:#047857; }
+    #sc-root table { width:100%; border-collapse:collapse; }
+    #sc-root th { text-align:left; font-size:10.5px; font-weight:800; text-transform:uppercase; letter-spacing:.04em; color:var(--mut); padding:8px 8px; border-bottom:1px solid var(--line); white-space:nowrap; }
+    #sc-root td { padding:10px 8px; border-bottom:1px solid #f1f5f9; vertical-align:top; }
+    #sc-root tr:hover td { background:#fafbfc; }
+    #sc-root .sc-risk { display:inline-block; font-size:10.5px; font-weight:900; padding:3px 8px; border-radius:999px; white-space:nowrap; }
+    #sc-root .r-LOW { background:#ecfdf5; color:#047857; } #sc-root .r-MEDIUM { background:#fffbeb; color:#b45309; }
+    #sc-root .r-HIGH { background:#ffe4e6; color:#be123c; } #sc-root .r-CRITICAL { background:#be123c; color:#fff; }
+    #sc-root .r-FAIL { background:#fef2f2; color:#b91c1c; }
+    #sc-root .sc-why { color:#b45309; font-size:11.5px; margin-top:3px; line-height:1.4; }
+    #sc-root .sc-mut { color:var(--mut); font-size:11.5px; }
+    #sc-root .sc-mono { font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:12px; }
+    #sc-root .sc-st { font-size:10.5px; font-weight:800; color:var(--mut); }
+    #sc-root .sc-st.OPEN { color:#be123c; } #sc-root .sc-st.NOT_ME { color:#fff; background:#be123c; padding:2px 6px; border-radius:6px; }
+    #sc-root .sc-chart { display:flex; align-items:flex-end; gap:6px; height:90px; padding-top:6px; }
+    #sc-root .sc-bar { flex:1; display:flex; flex-direction:column; justify-content:flex-end; gap:2px; min-width:0; position:relative; }
+    #sc-root .sc-bar i { display:block; border-radius:3px; }
+    #sc-root .sc-bar small { font-size:9px; color:var(--mut); text-align:center; margin-top:4px; }
+    #sc-root .sc-list > div { display:flex; justify-content:space-between; align-items:center; gap:8px; padding:8px 0; border-bottom:1px solid #f1f5f9; }
+    #sc-root textarea { width:100%; border:1px solid var(--line); border-radius:10px; padding:8px 10px; font-size:12px; font-family:ui-monospace,Menlo,monospace; min-height:64px; resize:vertical; }
+    #sc-root label.sc-lb { display:block; font-size:11.5px; font-weight:800; color:#334155; margin:10px 0 5px; }
+    #sc-root .sc-empty { text-align:center; color:var(--mut); padding:28px 0; }
+    #sc-root .sc-toast { position:fixed; left:50%; bottom:24px; transform:translateX(-50%); background:var(--ink); color:#fff; padding:10px 16px; border-radius:12px; font-weight:700; z-index:9999; display:none; max-width:90vw; }
+    #sc-root .sc-cards { display:none; }
+    @media (max-width: 1100px) { #sc-root .sc-grid { grid-template-columns:1fr; } #sc-root .sc-kpis { grid-template-columns:repeat(3, minmax(0,1fr)); } }
+    @media (max-width: 720px) {
+        #sc-root { padding:14px 12px 90px; }
+        #sc-root h2 { font-size:18px; }
+        #sc-root .sc-kpis { grid-template-columns:repeat(2, minmax(0,1fr)); gap:8px; }
+        #sc-root .sc-kpi b { font-size:20px; }
+        #sc-root .sc-table { display:none; }
+        #sc-root .sc-cards { display:block; }
+        #sc-root .sc-cards > div { border-bottom:1px solid #f1f5f9; padding:10px 0; }
+    }
+</style>
+
+<div id="sc-root">
+    <div class="sc-head">
+        <div>
+            <h2><i class="fas fa-shield-halved" style="color:#2563eb"></i> Trung Tâm Bảo Mật Đăng Nhập</h2>
+            <div class="sc-sub">Theo dõi đăng nhập, IP lạ và các dấu hiệu tấn công · IP của bạn: <b class="sc-mono" id="sc-myip">…</b></div>
+        </div>
+        <button class="sc-btn ghost" data-a="reload"><i class="fas fa-rotate"></i> Làm mới</button>
+    </div>
+
+    <div class="sc-kpis" id="sc-kpis"></div>
+
+    <div class="sc-grid">
+        <div class="sc-card" style="min-width:0">
+            <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px">
+                <div class="sc-tabs" id="sc-tabs">
+                    <button class="sc-tab on" data-view="open">Cảnh báo cần xử lý</button>
+                    <button class="sc-tab" data-view="alerts">Tất cả cảnh báo</button>
+                    <button class="sc-tab" data-view="fail">Đăng nhập sai</button>
+                    <button class="sc-tab" data-view="all">Toàn bộ nhật ký</button>
+                </div>
+                <div style="display:flex;gap:6px;flex:1;min-width:200px;max-width:340px">
+                    <input class="sc-in" id="sc-q" placeholder="Tìm tài khoản, tên, IP…" style="flex:1">
+                    <button class="sc-btn dark" data-a="search"><i class="fas fa-magnifying-glass"></i></button>
+                </div>
+            </div>
+            <div id="sc-events"><div class="sc-empty">Đang tải…</div></div>
+        </div>
+
+        <div style="display:grid;gap:14px">
+            <div class="sc-card">
+                <p class="sc-h"><i class="fas fa-chart-column" style="color:#2563eb"></i> 14 ngày gần đây</p>
+                <div class="sc-chart" id="sc-chart"></div>
+                <div class="sc-mut" style="margin-top:8px;display:flex;gap:12px"><span><i style="display:inline-block;width:8px;height:8px;background:#94a3b8;border-radius:2px"></i> Thành công</span><span><i style="display:inline-block;width:8px;height:8px;background:#f43f5e;border-radius:2px"></i> Sai mật khẩu</span></div>
+            </div>
+            <div class="sc-card">
+                <p class="sc-h"><i class="fas fa-crosshairs" style="color:#e11d48"></i> IP đăng nhập sai nhiều nhất (7 ngày)</p>
+                <div class="sc-list" id="sc-topip"></div>
+            </div>
+            <div class="sc-card">
+                <p class="sc-h"><i class="fas fa-sliders" style="color:#475569"></i> Cài đặt cảnh báo</p>
+                <label class="sc-lb">IP văn phòng tin cậy (không coi là lạ) — mỗi dòng 1 IP, kết thúc bằng dấu chấm để khớp cả dải</label>
+                <textarea id="sc-trusted" placeholder="113.161.10.25&#10;14.241.120."></textarea>
+                <label class="sc-lb">IP bị chặn đăng nhập</label>
+                <textarea id="sc-blocked"></textarea>
+                <label class="sc-lb" style="display:flex;align-items:center;gap:8px;font-weight:700"><input type="checkbox" id="sc-notify-user"> Báo cho nhân viên khi tài khoản của họ đăng nhập từ nơi mới</label>
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+                    <div><label class="sc-lb">Sai / tài khoản / 15 phút</label><input class="sc-in" id="sc-fu" type="number" min="2" style="width:100%"></div>
+                    <div><label class="sc-lb">Số TK bị thử / 1 IP</label><input class="sc-in" id="sc-fi" type="number" min="2" style="width:100%"></div>
+                </div>
+                <button class="sc-btn dark" style="margin-top:12px;width:100%;justify-content:center;height:38px" data-a="save"><i class="fas fa-floppy-disk"></i> Lưu cài đặt</button>
+            </div>
+        </div>
+    </div>
+    <div class="sc-toast" id="sc-toast"></div>
+</div>
+
+<script>
+window.modSecurityCenter = (function () {
+    const $ = id => document.getElementById(id);
+    const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const RISK_VN = { LOW: 'Bình thường', MEDIUM: 'Cần chú ý', HIGH: 'Rủi ro cao', CRITICAL: 'Nguy hiểm' };
+    const ST_VN = { OPEN: 'Chờ xử lý', CONFIRMED_ME: 'Chủ TK xác nhận', NOT_ME: 'KHÔNG PHẢI CHỦ TK', RESOLVED: 'Đã xử lý', NONE: '' };
+    const REASON_VN = { WRONG_PASSWORD: 'Sai mật khẩu', UNKNOWN_USER: 'Tài khoản không tồn tại', LOCKED_TOO_MANY_FAILS: 'Bị khoá tạm (sai nhiều lần)', ACCOUNT_DISABLED: 'Tài khoản đã khoá', BLOCKED_IP: 'IP bị chặn', FIRST_SEEN: 'Lần đầu ghi nhận', OK: 'Thành công' };
+    const S = { view: 'open', q: '', overview: null, events: [], settings: null };
+
+    async function api(url, opts) {
+        const r = await fetch(url, opts);
+        let d = null; try { d = await r.json(); } catch (e) {}
+        if (!r.ok || !d || d.success === false) throw new Error((d && (d.message || d.error)) || 'Lỗi kết nối máy chủ');
+        return d;
+    }
+    const post = (url, body) => api(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) });
+    function toast(m) { const t = $('sc-toast'); t.textContent = m; t.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(() => t.style.display = 'none', 3000); }
+
+    function renderOverview() {
+        const o = S.overview; if (!o) return;
+        const k = o.kpi || {};
+        $('sc-myip').textContent = o.your_ip || '—';
+        const kpi = (label, val, cls, icon) => `<div class="sc-card sc-kpi ${cls || ''}"><span><i class="fas ${icon}"></i> ${label}</span><b>${val}</b></div>`;
+        $('sc-kpis').innerHTML =
+            kpi('Cảnh báo cần xử lý', k.open_all || 0, (k.open_high || 0) > 0 ? 'alert' : '', 'fa-bell') +
+            kpi('Rủi ro cao đang mở', k.open_high || 0, (k.open_high || 0) > 0 ? 'alert' : '', 'fa-triangle-exclamation') +
+            kpi('Đăng nhập 24h', k.ok_24h || 0, '', 'fa-right-to-bracket') +
+            kpi('Sai mật khẩu 24h', k.fail_24h || 0, (k.fail_24h || 0) >= 20 ? 'alert' : '', 'fa-key') +
+            kpi('IP mới 7 ngày', k.new_ip_7d || 0, '', 'fa-location-crosshairs');
+        const days = o.daily || [];
+        const max = Math.max(1, ...days.map(d => d.ok + d.fail));
+        $('sc-chart').innerHTML = days.map(d => `<div class="sc-bar" title="${esc(d.day)}: ${d.ok} thành công, ${d.fail} sai${d.alerts ? ', ' + d.alerts + ' cảnh báo' : ''}">
+            <i style="height:${Math.round(d.fail / max * 70)}px;background:#f43f5e"></i><i style="height:${Math.max(d.ok ? 2 : 0, Math.round(d.ok / max * 70))}px;background:#94a3b8"></i><small>${esc(d.day.slice(3))}</small></div>`).join('');
+        const blocked = new Set(o.blocked_ips || []);
+        $('sc-topip').innerHTML = (o.top_fail_ips || []).map(x => `<div><div style="min-width:0"><b class="sc-mono">${esc(x.ip)}</b><div class="sc-mut">${x.fails} lần sai · ${x.users} tài khoản · ${esc(x.last_at)}</div></div>
+            ${blocked.has(x.ip) ? `<button class="sc-btn ghost" data-a="unblock" data-ip="${esc(x.ip)}">Bỏ chặn</button>` : `<button class="sc-btn red" data-a="block" data-ip="${esc(x.ip)}"><i class="fas fa-ban"></i> Chặn</button>`}</div>`).join('')
+            || '<div class="sc-mut">Không có lần đăng nhập sai nào.</div>';
+    }
+
+    function renderEvents() {
+        const rows = S.events;
+        if (!rows.length) {
+            $('sc-events').innerHTML = `<div class="sc-empty"><i class="fas fa-circle-check" style="font-size:26px;color:#10b981"></i><p style="margin-top:8px">${S.view === 'open' ? 'Không có cảnh báo nào cần xử lý.' : 'Không có dữ liệu.'}</p></div>`;
+            return;
+        }
+        const blocked = new Set((S.overview && S.overview.blocked_ips) || []);
+        const riskTag = x => x.success ? `<span class="sc-risk r-${esc(x.risk)}">${RISK_VN[x.risk] || x.risk}</span>` : `<span class="sc-risk r-FAIL">${esc(REASON_VN[x.reason] || 'Thất bại')}</span>${x.risk !== 'LOW' ? ` <span class="sc-risk r-${esc(x.risk)}">${RISK_VN[x.risk]}</span>` : ''}`;
+        const who = x => `<b>${esc(x.full_name || x.username || '—')}</b><div class="sc-mut">${esc(x.username || '')}${x.user_role ? ' · ' + esc(x.user_role) : ''}</div>`;
+        const ipCell = x => `<span class="sc-mono" title="${esc(x.ip_chain || '')}">${esc(x.ip)}</span>${x.is_new_ip ? ' <span class="sc-risk r-MEDIUM">mới</span>' : ''}${blocked.has(x.ip) ? ' <span class="sc-risk r-CRITICAL">đã chặn</span>' : ''}<div class="sc-mut">${esc(x.device || '')}${x.is_new_device ? ' · <b>thiết bị mới</b>' : ''}</div>`;
+        const why = x => (x.risk_reasons || []).length ? `<div class="sc-why">${esc(x.risk_reasons.join(' · '))}</div>` : '';
+        const st = x => x.status && x.status !== 'NONE' ? `<div class="sc-st ${esc(x.status)}" style="margin-top:4px">${esc(ST_VN[x.status] || x.status)}${x.handled_by_name ? ' · ' + esc(x.handled_by_name) : ''}</div>` : '';
+        const acts = x => [
+            (x.status === 'OPEN' || x.status === 'NOT_ME') ? `<button class="sc-btn green" data-a="resolve" data-id="${x.id}"><i class="fas fa-check"></i> Xong</button>` : '',
+            !blocked.has(x.ip) ? `<button class="sc-btn red" data-a="block" data-ip="${esc(x.ip)}"><i class="fas fa-ban"></i> Chặn IP</button>` : '',
+            x.user_id && x.success ? `<button class="sc-btn ghost" data-a="kick" data-uid="${x.user_id}" data-name="${esc(x.username)}"><i class="fas fa-right-from-bracket"></i> Đăng xuất TK</button>` : ''
+        ].join(' ');
+        $('sc-events').innerHTML = `
+            <div class="sc-table" style="overflow-x:auto"><table>
+                <thead><tr><th>Thời gian</th><th>Tài khoản</th><th>IP · Thiết bị</th><th>Đánh giá</th><th style="text-align:right">Xử lý</th></tr></thead>
+                <tbody>${rows.map(x => `<tr>
+                    <td class="sc-mono" style="white-space:nowrap">${esc(x.at)}</td>
+                    <td>${who(x)}</td>
+                    <td>${ipCell(x)}</td>
+                    <td style="max-width:320px">${riskTag(x)}${why(x)}${st(x)}</td>
+                    <td style="text-align:right;white-space:nowrap"><div style="display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap">${acts(x)}</div></td>
+                </tr>`).join('')}</tbody></table></div>
+            <div class="sc-cards">${rows.map(x => `<div>
+                <div style="display:flex;justify-content:space-between;gap:8px"><div>${who(x)}</div><div style="text-align:right">${riskTag(x)}</div></div>
+                <div style="margin-top:6px">${ipCell(x)}</div>
+                <div class="sc-mut sc-mono" style="margin-top:4px">${esc(x.at)}</div>${why(x)}${st(x)}
+                <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">${acts(x)}</div></div>`).join('')}</div>
+            ${S.view === 'open' && rows.some(x => x.risk === 'LOW' || x.risk === 'MEDIUM') ? `<div style="margin-top:10px;text-align:right"><button class="sc-btn ghost" data-a="resolve-all">Đóng tất cả cảnh báo mức thấp / trung bình</button></div>` : ''}`;
+    }
+
+    function renderSettings() {
+        const s = S.settings; if (!s) return;
+        $('sc-trusted').value = (s.trusted_ips || []).join('\n');
+        $('sc-blocked').value = (s.blocked_ips || []).join('\n');
+        $('sc-notify-user').checked = s.notify_user_new_ip !== false;
+        $('sc-fu').value = s.fail_user_threshold || 5;
+        $('sc-fi').value = s.fail_ip_users_threshold || 4;
+    }
+
+    async function loadEvents() {
+        $('sc-events').innerHTML = '<div class="sc-empty">Đang tải…</div>';
+        try {
+            const p = new URLSearchParams({ view: S.view, limit: '150' }); if (S.q) p.set('q', S.q);
+            S.events = (await api('/api/security/admin/events?' + p)).data || [];
+            renderEvents();
+        } catch (e) { $('sc-events').innerHTML = `<div class="sc-empty">${esc(e.message)}</div>`; }
+    }
+    async function loadAll() {
+        try { S.overview = await api('/api/security/admin/overview?t=' + Date.now()); renderOverview(); } catch (e) { toast(e.message); }
+        try { S.settings = (await api('/api/security/admin/settings')).data; renderSettings(); } catch (e) {}
+        loadEvents();
+    }
+
+    async function onClick(e) {
+        const tab = e.target.closest('[data-view]');
+        if (tab) { S.view = tab.dataset.view; document.querySelectorAll('#sc-tabs .sc-tab').forEach(b => b.classList.toggle('on', b === tab)); return loadEvents(); }
+        const b = e.target.closest('[data-a]'); if (!b) return;
+        const a = b.dataset.a;
+        try {
+            if (a === 'reload') return loadAll();
+            if (a === 'search') { S.q = $('sc-q').value.trim(); if (S.q && S.view === 'open') { S.view = 'all'; document.querySelectorAll('#sc-tabs .sc-tab').forEach(x => x.classList.toggle('on', x.dataset.view === 'all')); } return loadEvents(); }
+            if (a === 'resolve') { toast((await post('/api/security/admin/events/' + b.dataset.id + '/resolve')).message); return loadAll(); }
+            if (a === 'resolve-all') { toast((await post('/api/security/admin/events/resolve-all')).message); return loadAll(); }
+            if (a === 'block') { if (!confirm('Chặn mọi lần đăng nhập từ IP ' + b.dataset.ip + '?')) return; toast((await post('/api/security/admin/block-ip', { ip: b.dataset.ip })).message); return loadAll(); }
+            if (a === 'unblock') { toast((await post('/api/security/admin/block-ip', { ip: b.dataset.ip, unblock: true })).message); return loadAll(); }
+            if (a === 'kick') { if (!confirm('Đăng xuất tài khoản "' + b.dataset.name + '" khỏi mọi thiết bị?')) return; toast((await post('/api/security/admin/users/' + b.dataset.uid + '/logout-all')).message); return; }
+            if (a === 'save') {
+                const r = await post('/api/security/admin/settings', {
+                    trusted_ips: $('sc-trusted').value, blocked_ips: $('sc-blocked').value,
+                    notify_user_new_ip: $('sc-notify-user').checked,
+                    fail_user_threshold: $('sc-fu').value, fail_ip_users_threshold: $('sc-fi').value
+                });
+                S.settings = r.data; renderSettings(); toast(r.message); return loadAll();
+            }
+        } catch (err) { toast(err.message); }
+    }
+
+    function init() {
+        const root = $('sc-root'); if (!root || root.dataset.ready) return;
+        root.dataset.ready = '1';
+        root.addEventListener('click', onClick);
+        $('sc-q').addEventListener('keydown', e => { if (e.key === 'Enter') root.querySelector('[data-a="search"]').click(); });
+        loadAll();
+    }
+    return { init, reload: loadAll };
+})();
+window.modSecurityCenter.init();
+</script>

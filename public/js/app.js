@@ -184,7 +184,8 @@ const ALL_SYSTEM_GROUPS = [
             { id: 'cost-price', icon: 'fa-lock-open text-red-500', title: 'Giá Vốn Sản Phẩm', desc: 'Quyền xem và chỉnh sửa giá vốn nhập hàng thiết bị (#admin-products)', noMenu: true }, 
             { id: 'admin-approve', icon: 'fa-check-double', title: 'Duyệt Báo Giá', desc: 'Phê duyệt giá bán & chiết khấu sale' }, 
             { id: 'settings', icon: 'fa-cogs', title: 'Cài Đặt Hệ Thống', desc: 'Cấu hình công ty, kho & phân quyền' }, 
-            { id: 'admin-users', icon: 'fa-user-shield', title: 'Quản Lý Tài Khoản (RBAC)', desc: 'Tài khoản nhân viên, mật khẩu & quyền' } 
+            { id: 'admin-users', icon: 'fa-user-shield', title: 'Quản Lý Tài Khoản (RBAC)', desc: 'Tài khoản nhân viên, mật khẩu & quyền' }, 
+            { id: 'security-center', icon: 'fa-shield-halved', title: 'Trung Tâm Bảo Mật', desc: 'Nhật ký đăng nhập, IP lạ & cảnh báo tấn công' } 
         ] 
     },
     { 
