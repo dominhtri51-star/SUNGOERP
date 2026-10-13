@@ -63,6 +63,12 @@ class ZaloService {
     this.echoes = new Map();
     /** ID duy nhất của instance Node.js này để khoá kết nối phân tán trên Cloud Run */
     this.instanceId = `${process.pid}_${os.hostname()}_${crypto.randomBytes(4).toString('hex')}`;
+    this.isWorkerMode = false;
+  }
+
+  isWebOnly() {
+    if (this.isWorkerMode || process.env.IS_ZALO_WORKER === 'true') return false;
+    return process.env.ZALO_LISTENER === 'off' || !!process.env.K_SERVICE;
   }
 
   setSocketIO(io) {
@@ -97,6 +103,9 @@ class ZaloService {
 
   /* ------------------------------ Distributed Locking ------------------------------ */
   async acquireLock(accountId) {
+    if (this.isWebOnly()) {
+      return false;
+    }
     try {
       const { rows } = await pool.query(`
         UPDATE zalo_accounts
@@ -312,8 +321,8 @@ class ZaloService {
       throw userError(`Tài khoản Zalo này đã được liên kết trong hệ thống (${dupRows[0].name}).`);
     }
 
-    // Máy chủ web không giữ kết nối nghe Zalo (ZALO_LISTENER=off): lưu hồ sơ rồi giao cho Worker nhận phiên
-    if (process.env.ZALO_LISTENER === 'off') {
+    // Máy chủ web không giữ kết nối nghe Zalo: lưu hồ sơ rồi giao cho Worker nhận phiên
+    if (this.isWebOnly()) {
       let prof = {};
       try { prof = (await api.fetchAccountInfo())?.profile || {}; } catch { /* ignore */ }
       await pool.query(`
@@ -325,6 +334,7 @@ class ZaloService {
       `, [ownId, fresh ? 1 : 0, prof.displayName || '', prof.phoneNumber || '', prof.avatar || '', accountId]);
       try { api.listener.stop(); } catch { /* ignore */ }
       await this.setStatus(accountId, 'connecting', 'Đang chuyển cho máy chủ nền kết nối...');
+      pool.query(`NOTIFY zalo_account_attach, '${accountId}'`).catch(() => {});
       return;
     }
 
@@ -395,6 +405,9 @@ class ZaloService {
   }
 
   async restore(accountId, tries = 0) {
+    if (this.isWebOnly()) {
+      return false;
+    }
     const raw = await this.loadSession(accountId);
     let creds = null;
     try { creds = raw ? JSON.parse(raw) : null; } catch { /* ignore */ }
@@ -426,6 +439,10 @@ class ZaloService {
 
   async restoreAll() {
     this.startMediaSweep();
+    if (this.isWebOnly()) {
+      console.log('[Zalo] Chế độ Web Server (Cloud Run / ZALO_LISTENER=off): Bỏ qua khôi phục phiên Zalo trên web, Worker VPS sẽ duy trì kết nối.');
+      return;
+    }
     const { rows } = await pool.query(
       "SELECT id, session_data FROM zalo_accounts WHERE session_data IS NOT NULL AND status NOT IN ('kicked', 'expired')"
     );
@@ -440,6 +457,7 @@ class ZaloService {
 
   /** Worker gọi định kỳ: nhận lại các tài khoản có phiên nhưng chưa có ai giữ kết nối (vừa quét QR trên web, hoặc instance khác chết) */
   async adoptOrphans() {
+    if (this.isWebOnly()) return;
     if (this.adopting) return;
     this.adopting = true;
     try {

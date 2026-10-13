@@ -120,8 +120,19 @@ async function listenOutbox() {
   try {
     client = await pool.connect();
     await client.query('LISTEN zalo_outbox_queue');
+    await client.query('LISTEN zalo_account_attach');
     listenAttempt = 0;
-    client.on('notification', () => processOutboxQueue());
+    client.on('notification', msg => {
+      if (msg.channel === 'zalo_account_attach') {
+        const accId = msg.payload;
+        if (accId) {
+          console.log(`📡 [Worker] Nhận tài khoản mới từ Web: ${accId}`);
+          zaloService.restore(accId).catch(err => console.error('[Worker] restore error:', err.message));
+        }
+      } else {
+        processOutboxQueue();
+      }
+    });
     let reconnecting = false;
     const retry = () => {
       if (reconnecting) return;
@@ -131,7 +142,7 @@ async function listenOutbox() {
     };
     client.once('error', retry);
     client.once('end', retry);
-    console.log('📡 [SUNGO Zalo Worker] Đang lắng nghe hàng đợi Outbox (LISTEN/NOTIFY)');
+    console.log('📡 [SUNGO Zalo Worker] Đang lắng nghe hàng đợi Outbox & Phiên Zalo (LISTEN/NOTIFY)');
   } catch (e) {
     try { client?.release(true); } catch { /* ignore */ }
     console.warn('[Outbox Listener] Không mở được LISTEN, thử lại:', e.message);

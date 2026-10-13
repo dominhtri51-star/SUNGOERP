@@ -174,11 +174,14 @@ try {
     // Khởi tạo bảng PostgreSQL và đồng bộ dữ liệu nếu có
     initZaloDb().then(() => {
         // Tự động khôi phục các phiên Zalo đã lưu (kết nối nền, không block server)
-        // ZALO_LISTENER=off: Cloud Run chỉ làm giao diện, việc nghe/gửi Zalo do Worker (VPS) đảm nhiệm
-        if (process.env.ZALO_LISTENER !== 'off') {
+        // ZALO_LISTENER=off hoặc chạy trên Cloud Run (process.env.K_SERVICE): Cloud Run chỉ làm giao diện web,
+        // việc duy trì kết nối Zalo 24/7 và nghe/gửi do Worker (VPS) đảm nhiệm độc quyền
+        const isCloudRun = !!process.env.K_SERVICE;
+        const isWebOnly = process.env.ZALO_LISTENER === 'off' || isCloudRun;
+        if (!isWebOnly) {
             zaloService.restoreAll().catch(err => console.error('[Zalo CRM] Lỗi khôi phục phiên:', err.message));
         } else {
-            console.log('[Zalo CRM] ZALO_LISTENER=off – không giữ kết nối Zalo trên máy chủ web');
+            console.log('[Zalo CRM] Chế độ Web Server (Cloud Run / ZALO_LISTENER=off) – không giữ kết nối Zalo trên máy chủ web (nhường cho VPS Worker)');
         }
     }).catch(err => console.error('⚠️ [Zalo CRM] Khởi tạo CSDL thất bại:', err.message));
 
