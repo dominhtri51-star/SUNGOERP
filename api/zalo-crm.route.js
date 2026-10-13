@@ -1387,23 +1387,25 @@ router.get('/debts/erp-book', wrap(async req => {
     if (net > 0) debtors.push({ r, net });
   }
 
-  // Tuổi nợ: phần nợ ròng dồn vào các đơn mới nhất trước → đơn cũ nhất còn gánh nợ quyết định tuổi nợ
+  // Tuổi nợ: bù trừ FIFO ảo (tiền khách trả gạch vào đơn cũ nhất trước) → đơn cũ nhất còn nợ quyết định tuổi nợ
   const ageByCust = new Map();
   if (debtors.length) {
     const ids = debtors.map(d => d.r.id);
     const { rows: ords } = await pool.query(`
-      SELECT customer_id, created_at, total_amount FROM orders
+      SELECT id, customer_id, created_at, total_amount, paid_amount FROM orders
       WHERE customer_id = ANY($1::int[])
         AND (status IN ('SHIPPING_CMD','PACKED','SHIPPED','COMPLETED') OR dispatched_at IS NOT NULL)
         AND status NOT IN ('CANCELLED','RETURNED')
-      ORDER BY customer_id, created_at DESC`, [ids]);
+      ORDER BY customer_id, created_at ASC, id ASC`, [ids]);
     const byCust = new Map();
     for (const o of ords) { if (!byCust.has(o.customer_id)) byCust.set(o.customer_id, []); byCust.get(o.customer_id).push(o); }
     for (const d of debtors) {
-      let left = d.net, n = 0, oldest = null;
-      for (const o of (byCust.get(d.r.id) || [])) {
-        if (left <= 0) break;
-        n++; oldest = o.created_at; left -= Math.round(Number(o.total_amount) || 0);
+      const list = byCust.get(d.r.id) || [];
+      const settled = Math.max(Number(d.r.total_order_paid) || 0, Number(d.r.total_received) || 0);
+      const fifo = erpSyncService.allocateFifo(list, settled);
+      let n = 0, oldest = null;
+      for (const o of list) {
+        if ((fifo.get(o.id)?.remaining || 0) > 0) { n++; if (!oldest) oldest = o.created_at; }
       }
       ageByCust.set(d.r.id, { n, oldest });
     }
@@ -1740,6 +1742,7 @@ router.post('/customers/:id/send-debt-statement', rateLimiter({ name: 'debt-stat
   const unpaid = (erp.orders || []).filter(o => !o.is_paid && o.remaining_amount > 0);
   if (!unpaid.length) throw new HttpError(400, 'Khách hiện không còn đơn nào chưa thanh toán.');
   const total = unpaid.reduce((s, o) => s + o.remaining_amount, 0);
+  const receipts = (erp.transactions || []).filter(t => t.type === 'RECEIVE').slice(0, 3);
   const MAXN = 10;
   const shown = unpaid.slice(0, MAXN);
   const st = (await debtService.getSettings()) || {};
@@ -1753,6 +1756,7 @@ router.post('/customers/:id/send-debt-statement', rateLimiter({ name: 'debt-stat
     unpaid.length > MAXN ? `… và ${unpaid.length - MAXN} đơn khác` : '',
     '',
     `💰 TỔNG CÒN NỢ: ${fmtMoney(total)} (${unpaid.length} đơn)`,
+    receipts.length ? `\n✅ Các khoản đã nhận gần đây:\n${receipts.map(t => `• ${fmtDate(t.created_at)}: ${fmtMoney(t.amount)}`).join('\n')}` : '',
     String(st.bank_info || '').trim() ? `\n🏦 Thông tin chuyển khoản:\n${String(st.bank_info).trim()}` : '',
     '\nAnh/chị vui lòng kiểm tra và phản hồi giúp em nếu có chênh lệch. Cảm ơn anh/chị!'
   ].filter((l, i, arr) => !(l === '' && arr[i - 1] === '')).join('\n');

@@ -50,6 +50,44 @@ class ErpSyncService {
     return Math.round((totalSales + totalPaidOut) - (totalReceived + unlinkedInitialPaid));
   }
 
+  /** Tổng tiền khách đã thanh toán (không đếm trùng khoản thu gắn đơn với khoản thu chung) */
+  async partnerSettled(clientOrPool, erpCustomerId) {
+    const ordRes = await clientOrPool.query(`
+      SELECT COALESCE(SUM(paid_amount), 0) AS paid FROM orders
+      WHERE customer_id = $1
+        AND (status IN ('SHIPPING_CMD', 'PACKED', 'SHIPPED', 'COMPLETED') OR dispatched_at IS NOT NULL)
+        AND status NOT IN ('CANCELLED', 'RETURNED')
+    `, [erpCustomerId]);
+    const txRes = await clientOrPool.query(
+      `SELECT COALESCE(SUM(amount), 0) AS received FROM debt_transactions WHERE customer_id = $1 AND transaction_type = 'RECEIVE'`,
+      [erpCustomerId]
+    );
+    return Math.max(parseFloat(ordRes.rows[0]?.paid || 0), parseFloat(txRes.rows[0]?.received || 0));
+  }
+
+  /**
+   * Bù trừ FIFO ẢO (chỉ tính khi đọc, KHÔNG sửa dữ liệu): phần đã trả gắn thẳng vào đơn được giữ nguyên;
+   * tiền khách chuyển chung (không ghi theo đơn) được gạch dần vào đơn cũ nhất còn nợ.
+   * Trả về Map(orderId -> { paid, remaining, direct, offset })
+   */
+  allocateFifo(ordersAsc, settled) {
+    let directSum = 0;
+    const rows = ordersAsc.map(o => {
+      const total = Math.round(parseFloat(o.total_amount || 0));
+      const direct = Math.min(total, Math.max(0, Math.round(parseFloat(o.paid_amount || 0))));
+      directSum += direct;
+      return { id: o.id, total, direct, rem: total - direct };
+    });
+    let pool = Math.max(0, Math.round(settled) - directSum);
+    const out = new Map();
+    for (const r of rows) {
+      const use = Math.min(pool, r.rem);
+      pool -= use;
+      out.set(r.id, { paid: r.direct + use, remaining: r.rem - use, direct: r.direct, offset: use, total: r.total });
+    }
+    return out;
+  }
+
   /**
    * Tìm kiếm khách hàng trong hệ thống SUNGO ERP CRM
    */
@@ -181,10 +219,15 @@ class ErpSyncService {
     let totalUnpaidOrdersCount = 0;
     let totalRemainingFromOrders = 0;
 
+    // Khách thường chuyển khoản chung, không đúng số tiền từng đơn → bù trừ FIFO ảo vào đơn cũ nhất
+    const settled = await this.partnerSettled(pool, erpCustomerId);
+    const fifo = this.allocateFifo([...ordersRes.rows].sort((x, y) => new Date(x.created_at) - new Date(y.created_at) || x.id - y.id), settled);
+
     const orders = ordersRes.rows.map(o => {
+      const al = fifo.get(o.id) || { paid: 0, remaining: Math.round(parseFloat(o.total_amount || 0)), direct: 0, offset: 0 };
       const totalAmount = Math.round(parseFloat(o.total_amount || 0));
-      const paidAmount = Math.round(parseFloat(o.paid_amount || 0));
-      const remaining = Math.max(0, totalAmount - paidAmount);
+      const paidAmount = al.paid;
+      const remaining = Math.max(0, al.remaining);
       const isPaid = remaining <= 0;
 
       if (!isPaid) {
@@ -247,8 +290,11 @@ class ErpSyncService {
         status: o.status,
         total_amount: totalAmount,
         paid_amount: paidAmount,
+        direct_paid_amount: al.direct,
+        offset_amount: al.offset,
         remaining_amount: remaining,
         is_paid: isPaid,
+        is_partial: !isPaid && paidAmount > 0,
         days_overdue: daysOverdue,
         aging,
         notes: o.notes || '',

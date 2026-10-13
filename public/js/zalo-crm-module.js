@@ -1345,13 +1345,14 @@
                                 <span>Tổng: ${this.money(o.total_amount)} đ</span>
                                 <span>Ngày: ${this.formatDate(o.created_at)}</span>
                             </div>
+                            ${(o.offset_amount > 0 || o.is_partial) && !isPaid ? `<div class="text-[10px] text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-md px-1.5 py-0.5 inline-block">Đã gạch nợ ${this.money(o.paid_amount)} đ từ tiền khách chuyển</div>` : ''}
 
-                            <!-- TUỔI NỢ BADGE (DEBT AGING) -->
-                            <div class="pt-0.5">
-                                <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold border" style="background:${aging.badge_bg};color:${aging.badge_text};border-color:${aging.badge_border}">
-                                    <i class="far fa-clock text-[9px]"></i> Tuổi nợ: ${o.days_overdue} ngày • ${aging.label}
+                            <!-- TUỔI NỢ (công ty không bán nợ: >3 ngày là quá hạn) -->
+                            ${!isPaid ? `<div class="pt-0.5">
+                                <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold border ${o.days_overdue > 3 ? 'bg-red-50 text-red-700 border-red-200' : 'bg-amber-50 text-amber-800 border-amber-200'}">
+                                    <i class="far fa-clock text-[9px]"></i> Nợ ${o.days_overdue} ngày • ${o.days_overdue > 3 ? 'Quá hạn' : 'Sắp đến hạn'}
                                 </span>
-                            </div>
+                            </div>` : ''}
 
                             <div class="pt-1 flex items-center justify-between border-t border-slate-200/60 text-[11px]">
                                 ${!isPaid ? `
@@ -1403,6 +1404,12 @@
                 });
             }
 
+            const recvList = isLinked && erpData && Array.isArray(erpData.transactions) ? erpData.transactions.filter(t => t.type === 'RECEIVE').slice(0, 5) : [];
+            const receiptsHtml = recvList.length ? `
+                    <div class="mt-2 rounded-xl border border-emerald-200 bg-emerald-50/60 p-2 space-y-1">
+                        <div class="text-[11px] font-black text-emerald-800"><i class="fas fa-hand-holding-dollar mr-1"></i>Tiền khách đã chuyển (tự gạch vào đơn cũ nhất)</div>
+                        ${recvList.map(t => `<div class="flex items-start justify-between gap-2 text-[11px]"><span class="text-slate-500 shrink-0 font-mono">${this.formatDate(t.created_at)}</span><span class="flex-1 min-w-0 truncate text-slate-600" title="${this.esc(t.notes || '')}">${this.esc(t.notes || t.code || '')}</span><b class="text-emerald-700 whitespace-nowrap">${this.money(t.amount)} đ</b></div>`).join('')}
+                    </div>` : '';
             const unpaidCount = isLinked && erpData && Array.isArray(erpData.orders) ? erpData.orders.filter(o => !o.is_paid).length : (Array.isArray(cust.debts) ? cust.debts.filter(d => d.status !== 'paid' && d.remaining_amount > 0).length : 0);
             body.innerHTML = `
                 <!-- KHỐI ĐỒNG BỘ ERP CRM -->
@@ -1436,6 +1443,7 @@
                         <span class="text-xs font-bold text-slate-800"><i class="fas fa-chevron-right text-[9px] text-slate-400 mr-1.5 group-open:rotate-90 transition-transform"></i>Đơn hàng & Tuổi nợ${unpaidCount ? ` <span class="ml-1 px-1.5 py-0.5 rounded-full bg-red-100 text-red-700 text-[10px] font-black">${unpaidCount} chưa thu</span>` : ''}</span>
                         ${!isLinked ? `<button type="button" onclick="event.preventDefault();window.ZaloCRM.openNewDebtModal('${cust.id}')" class="text-[11px] text-blue-600 font-bold hover:underline">+ Thêm nợ</button>` : ''}
                     </summary>
+                    ${receiptsHtml}
                     <div class="space-y-2 max-h-80 overflow-y-auto pr-0.5 mt-2">
                         ${ordersHtml}
                     </div>
