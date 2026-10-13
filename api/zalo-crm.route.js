@@ -533,31 +533,60 @@ router.delete('/canned-responses/:id', wrap(async req => {
 }));
 
 /* -------------------- KHO TÀI LIỆU KỸ THUẬT & CATALOG SẢN PHẨM -------------------- */
+const TECH_DOC_TYPES = {
+  datasheet: { col: 'doc_datasheet', label: 'Datasheet thông số kỹ thuật', icon: '📄', ext: 'pdf', name: 'Datasheet' },
+  cocq:      { col: 'doc_cocq',      label: 'Hồ sơ CO/CQ chính hãng',     icon: '📜', ext: 'pdf', name: 'CO_CQ' },
+  manual:    { col: 'doc_manual',    label: 'Hướng dẫn sử dụng (HDSD)',   icon: '📖', ext: 'pdf', name: 'HDSD' },
+  catalog:   { col: 'doc_catalog',   label: 'Catalog / Brochure',          icon: '📑', ext: 'pdf', name: 'Catalog' },
+  image:     { col: 'image_url',     label: 'Hình ảnh sản phẩm',           icon: '🖼️', ext: 'jpg', name: 'Anh' }
+};
+
+/** Link Google Drive dạng xem (…/file/d/ID/view) → link tải trực tiếp để gửi được file thật qua Zalo */
+function directDocUrl(url) {
+  const u = String(url || '').trim();
+  const m = u.match(/drive\.google\.com\/file\/d\/([\w-]+)/) || u.match(/drive\.google\.com\/(?:open|uc)\?(?:[^#]*&)?id=([\w-]+)/);
+  return m ? `https://drive.google.com/uc?export=download&id=${m[1]}` : u;
+}
+
+router.get('/products/technical-docs/categories', wrap(async () => {
+  const { rows } = await pool.query(`
+    SELECT category, COUNT(*)::int AS total,
+           COUNT(*) FILTER (WHERE COALESCE(doc_datasheet,'') <> '' OR COALESCE(doc_cocq,'') <> '' OR COALESCE(doc_manual,'') <> '' OR COALESCE(doc_catalog,'') <> '')::int AS with_docs
+    FROM products WHERE COALESCE(category, '') <> ''
+    GROUP BY category ORDER BY with_docs DESC, category ASC LIMIT 30
+  `);
+  return rows;
+}));
+
 router.get('/products/technical-docs', wrap(async req => {
-  const search = (req.query?.search || '').trim().toLowerCase();
-  const category = (req.query?.category || '').trim();
+  const terms = String(req.query?.search || '').trim().toLowerCase().split(/\s+/).filter(Boolean).slice(0, 6);
+  const category = String(req.query?.category || '').trim();
+  const onlyDocs = req.query?.onlyDocs === '1';
+  const limit = 30;
+  const offset = Math.max(0, parseInt(req.query?.offset, 10) || 0);
   let sql = `
     SELECT id, product_name, sku, category, doc_cocq, doc_datasheet, doc_catalog, doc_manual, image_url
     FROM products
     WHERE 1=1
   `;
   const params = [];
-  if (search) {
-    params.push(`%${search}%`, `%${search}%`, `%${search}%`);
-    sql += ` AND (LOWER(product_name) LIKE $${params.length - 2} OR LOWER(COALESCE(sku, '')) LIKE $${params.length - 1} OR LOWER(COALESCE(category, '')) LIKE $${params.length})`;
+  for (const t of terms) {   // mọi từ khoá đều phải khớp (tên / SKU / danh mục)
+    params.push(`%${t}%`);
+    const i = params.length;
+    sql += ` AND (LOWER(product_name) LIKE $${i} OR LOWER(COALESCE(sku, '')) LIKE $${i} OR LOWER(COALESCE(category, '')) LIKE $${i})`;
   }
   if (category && category !== 'all') {
     params.push(category);
     sql += ` AND category = $${params.length}`;
   }
-  sql += ` ORDER BY 
-    (CASE WHEN (doc_datasheet IS NOT NULL AND doc_datasheet != '') 
-            OR (doc_cocq IS NOT NULL AND doc_cocq != '') 
-            OR (doc_manual IS NOT NULL AND doc_manual != '') 
-            OR (doc_catalog IS NOT NULL AND doc_catalog != '') THEN 1 ELSE 2 END),
-    product_name ASC LIMIT 60`;
+  if (onlyDocs) {
+    sql += ` AND (COALESCE(doc_datasheet,'') <> '' OR COALESCE(doc_cocq,'') <> '' OR COALESCE(doc_manual,'') <> '' OR COALESCE(doc_catalog,'') <> '')`;
+  }
+  params.push(limit + 1, offset);
+  sql += ` ORDER BY product_name ASC LIMIT $${params.length - 1} OFFSET $${params.length}`;
   const res = await pool.query(sql, params);
-  return res.rows.map(p => ({
+  const hasMore = res.rows.length > limit;
+  const rows = res.rows.slice(0, limit).map(p => ({
     id: p.id,
     product_name: p.product_name,
     sku: p.sku || '',
@@ -573,13 +602,16 @@ router.get('/products/technical-docs', wrap(async req => {
     has_catalog: !!(p.doc_catalog && p.doc_catalog.trim()),
     has_image: !!(p.image_url && p.image_url.trim())
   }));
+  return { items: rows, hasMore };
 }));
 
 router.post('/customers/:id/send-technical-doc', wrap(async req => {
   const customerId = req.params.id;
   await assertCustomer(req, customerId, 'chat');
-  const { conversationId, productId, docType, customNote } = req.body || {};
+  const { conversationId, productId, docType } = req.body || {};
+  const customNote = String(req.body?.customNote || '').trim().slice(0, 500);
   if (!conversationId) throw new HttpError(400, 'Thiếu conversationId');
+  await customerOfConversation(req, conversationId, 'chat');
   if (!productId) throw new HttpError(400, 'Thiếu productId');
 
   const pRes = await pool.query(
@@ -589,59 +621,44 @@ router.post('/customers/:id/send-technical-doc', wrap(async req => {
   if (!pRes.rows.length) throw new HttpError(404, 'Sản phẩm không tồn tại trong hệ thống ERP');
   const product = pRes.rows[0];
 
-  let content = '';
-  let messageType = 'text';
-  let attachmentUrl = null;
-  let attachmentName = null;
-  let attachmentSize = null;
-
-  if (docType === 'datasheet') {
-    if (!product.doc_datasheet) throw new HttpError(400, 'Sản phẩm này chưa có tài liệu Datasheet trong hệ thống');
-    const url = product.doc_datasheet.trim();
-    attachmentUrl = url;
-    attachmentName = `Datasheet_${product.sku || product.id}.pdf`;
-    messageType = 'file';
-    content = `📄 *DATASHEET THÔNG SỐ KỸ THUẬT SUNGO*\n─────────────────────────────\n🏷️ Thiết bị: ${product.product_name}\n📌 Mã sản phẩm: ${product.sku || 'N/A'}\n📂 Phân loại: ${product.category || 'Thiết bị Solar'}\n\n👉 Xem và tải thông số kỹ thuật chi tiết:\n🔗 ${url}\n${customNote ? '\n💬 Ghi chú: ' + customNote + '\n' : ''}\nSUNGO Energy cam kết cung cấp thiết bị chính hãng, đầy đủ CO/CQ và bảo hành chính hãng.`;
-  } else if (docType === 'cocq') {
-    if (!product.doc_cocq) throw new HttpError(400, 'Sản phẩm này chưa có hồ sơ CO/CQ trong hệ thống');
-    const url = product.doc_cocq.trim();
-    attachmentUrl = url;
-    attachmentName = `CO_CQ_${product.sku || product.id}`;
-    content = `📜 *HỒ SƠ CHỨNG NHẬN CO/CQ CHÍNH HÃNG*\n─────────────────────────────\n🏷️ Thiết bị: ${product.product_name}\n📌 Mã sản phẩm: ${product.sku || 'N/A'}\n📂 Phân loại: ${product.category || 'Thiết bị Solar'}\n\n👉 Hồ sơ chứng nhận chất lượng (CQ) & Chứng nhận xuất xứ (CO):\n🔗 ${url}\n${customNote ? '\n💬 Lời nhắn: ' + customNote + '\n' : ''}\n🛡️ SUNGO Energy cam kết toàn bộ thiết bị nhập khẩu chính ngạch, đạt tiêu chuẩn kỹ thuật quốc tế và nghiệm thu điện lực.`;
-  } else if (docType === 'manual') {
-    if (!product.doc_manual) throw new HttpError(400, 'Sản phẩm này chưa có tài liệu hướng dẫn sử dụng (HDSD)');
-    const url = product.doc_manual.trim();
-    attachmentUrl = url;
-    attachmentName = `HDSD_${product.sku || product.id}.pdf`;
-    messageType = 'file';
-    content = `📖 *HƯỚNG DẪN SỬ DỤNG & CÀI ĐẶT (HDSD)*\n─────────────────────────────\n🏷️ Thiết bị: ${product.product_name}\n📌 Mã sản phẩm: ${product.sku || 'N/A'}\n\n👉 Tài liệu hướng dẫn đấu nối, cấu hình & cài đặt biến tần/pin:\n🔗 ${url}\n${customNote ? '\n💬 Ghi chú: ' + customNote + '\n' : ''}\n📞 Hỗ trợ kỹ thuật EPC SUNGO: 0947.999.888`;
-  } else if (docType === 'catalog') {
-    if (!product.doc_catalog) throw new HttpError(400, 'Sản phẩm này chưa có Catalog/Brochure');
-    const url = product.doc_catalog.trim();
-    attachmentUrl = url;
-    attachmentName = `Catalog_${product.sku || product.id}.pdf`;
-    messageType = 'file';
-    content = `📑 *CATALOG & BROCHURE SẢN PHẨM SUNGO*\n─────────────────────────────\n🏷️ Dòng sản phẩm: ${product.product_name}\n📌 Mã sản phẩm: ${product.sku || 'N/A'}\n\n👉 Xem tài liệu giới thiệu chi tiết:\n🔗 ${url}\n${customNote ? '\n💬 Ghi chú: ' + customNote + '\n' : ''}\nCÔNG TY CỔ PHẦN NĂNG LƯỢNG SUNGO`;
-  } else if (docType === 'image') {
-    if (!product.image_url) throw new HttpError(400, 'Sản phẩm này chưa có hình ảnh');
-    const url = product.image_url.trim();
-    attachmentUrl = url;
-    attachmentName = `${product.sku || 'product'}.jpg`;
-    messageType = 'image';
-    content = `🖼️ *HÌNH ẢNH SẢN PHẨM THỰC TẾ*\n─────────────────────────────\n🏷️ ${product.product_name}\n📌 Mã SP: ${product.sku || 'N/A'}\n📂 Danh mục: ${product.category || 'Thiết bị Solar'}\n${customNote ? '\n💬 Ghi chú: ' + customNote : ''}`;
-  } else {
-    throw new HttpError(400, 'Loại tài liệu không hợp lệ (hỗ trợ: datasheet, cocq, manual, catalog, image)');
+  // "bundle" = gửi trọn bộ hồ sơ (Datasheet, CO/CQ, HDSD, Catalog) của sản phẩm
+  const types = docType === 'bundle' ? ['datasheet', 'cocq', 'manual', 'catalog'] : [docType];
+  const todo = [];
+  for (const t of types) {
+    const cfg = TECH_DOC_TYPES[t];
+    if (!cfg) throw new HttpError(400, 'Loại tài liệu không hợp lệ (hỗ trợ: datasheet, cocq, manual, catalog, image, bundle)');
+    const url = String(product[cfg.col] || '').trim();
+    if (!url) {
+      if (docType === 'bundle') continue;
+      throw new HttpError(400, `Sản phẩm này chưa có ${cfg.label} trong hệ thống`);
+    }
+    todo.push({ t, cfg, url });
   }
+  if (!todo.length) throw new HttpError(400, 'Sản phẩm này chưa có tài liệu nào trong hệ thống');
 
-  const message = await zaloService.sendMessage({
-    conversationId,
-    senderStaff: { id: req.staff.id, name: req.staff.name },
-    content,
-    messageType,
-    attachmentUrl,
-    attachmentName,
-    attachmentSize
-  });
+  const senderStaff = { id: req.staff.id, name: req.staff.name };
+  let message = null;
+  let first = true;
+  for (const { t, cfg, url } of todo) {
+    const isImage = t === 'image';
+    const content = [
+      `${cfg.icon} ${cfg.label.toUpperCase()}`,
+      `🏷️ ${product.product_name}${product.sku ? ` (${product.sku})` : ''}`,
+      `🔗 ${url.startsWith('/') ? `${req.protocol}://${req.get('host')}${url}` : url}`,
+      first && customNote ? `\n💬 ${customNote}` : ''
+    ].filter(Boolean).join('\n');
+    first = false;
+    // Gửi kèm tệp thật; nếu nguồn là trang web (không tải được file) thì Zalo chỉ gửi nội dung kèm đường link
+    message = await zaloService.sendMessage({
+      conversationId,
+      senderStaff,
+      content,
+      messageType: isImage ? 'image' : 'file',
+      attachmentUrl: directDocUrl(url),
+      attachmentName: `${cfg.name}_${product.sku || product.id}.${cfg.ext}`,
+      attachmentSize: null
+    });
+  }
 
   audit(req, 'SEND_TECH_DOC', 'product', String(productId), `${docType}: ${product.product_name}`);
   return message;
@@ -664,95 +681,151 @@ router.get('/workplace-channels', wrap(async req => {
   return res.rows;
 }));
 
+const WP_MIME = {
+  jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif', heic: 'image/heic', bmp: 'image/bmp',
+  mp4: 'video/mp4', mov: 'video/quicktime', webm: 'video/webm',
+  mp3: 'audio/mpeg', m4a: 'audio/mp4', aac: 'audio/aac', ogg: 'audio/ogg', wav: 'audio/wav',
+  pdf: 'application/pdf', zip: 'application/zip', doc: 'application/msword',
+  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  xls: 'application/vnd.ms-excel', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+};
+/** Xác định MIME theo tên/URL/kiểu tin Zalo (Workplace nhận diện ảnh/âm thanh theo MIME hoặc đuôi file) */
+function guessMime(name, url, messageType) {
+  const ext = String(name || url || '').split('?')[0].split('.').pop().toLowerCase();
+  if (WP_MIME[ext]) return WP_MIME[ext];
+  if (messageType === 'image') return 'image/jpeg';
+  if (messageType === 'video') return 'video/mp4';
+  if (messageType === 'audio' || messageType === 'voice') return 'audio/mpeg';
+  return 'application/octet-stream';
+}
+
+/** Nhân viên có quyền gửi vào kênh Workplace này không (cùng luật với trang Workplace) */
+async function assertWorkplaceChannelAccess(req, channelId) {
+  const { rows } = await pool.query('SELECT id, name, is_private, is_announcement_only FROM workplace_channels WHERE id = $1', [channelId]);
+  if (!rows.length) throw new HttpError(404, 'Kênh Workplace không tồn tại');
+  const channel = rows[0];
+  const isAdmin = req.staff.role === 'admin';
+  if (isAdmin) return channel;
+  if (channel.is_announcement_only) throw new HttpError(403, `Kênh "${channel.name}" chỉ dành cho thông báo của Ban Giám Đốc/Quản trị.`);
+  const { rows: cnt } = await pool.query('SELECT COUNT(*)::int AS n FROM workplace_channel_members WHERE channel_id = $1', [channelId]);
+  if (cnt[0].n > 0 || channel.is_private) {
+    const { rows: mem } = await pool.query('SELECT 1 FROM workplace_channel_members WHERE channel_id = $1 AND user_id = $2', [channelId, req.staff.id]);
+    if (!mem.length) throw new HttpError(403, 'Bạn không phải thành viên của kênh này nên không thể chia sẻ vào đó.');
+  }
+  return channel;
+}
+
 router.post('/messages/:id/share-to-workplace', wrap(async req => {
   const messageId = req.params.id;
   const { rows: msgRows } = await pool.query('SELECT * FROM zalo_messages WHERE id = $1', [messageId]);
   if (!msgRows.length) throw new HttpError(404, 'Không tìm thấy tin nhắn Zalo');
-  const msg = msgRows[0];
+  let msg = msgRows[0];
 
   const { rows: convRows } = await pool.query('SELECT * FROM zalo_conversations WHERE id = $1', [msg.conversation_id]);
   const conv = convRows[0];
-  const { rows: custRows } = conv ? await pool.query('SELECT * FROM zalo_customers WHERE id = $1', [conv.customer_id]) : { rows: [] };
+  if (!conv) throw new HttpError(404, 'Không tìm thấy hội thoại');
+  const { rows: custRows } = await pool.query('SELECT * FROM zalo_customers WHERE id = $1', [conv.customer_id]);
   const customer = custRows[0] || null;
 
   await assertCustomer(req, conv.customer_id, 'view');
 
   const channelId = parseInt(req.body?.channelId, 10);
   if (!channelId || isNaN(channelId)) throw new HttpError(400, 'Vui lòng chọn phòng ban / kênh Workplace hợp lệ');
-  
-  const channelCheck = await pool.query('SELECT id, name, is_private FROM workplace_channels WHERE id = $1', [channelId]);
-  if (!channelCheck.rows.length) throw new HttpError(404, 'Kênh Workplace không tồn tại');
-  const channel = channelCheck.rows[0];
+  const channel = await assertWorkplaceChannelAccess(req, channelId);
 
-  const note = (req.body?.note || '').trim();
+  const note = String(req.body?.note || '').trim().slice(0, 1000);
   const priority = req.body?.priority === 'URGENT' ? 'URGENT' : 'NORMAL';
 
-  let shareContent = `💬 **[CHIA SẺ TỪ ZALO KHÁCH HÀNG]**\n👤 **Khách hàng:** ${customer?.name || 'Khách Zalo'} ${customer?.phone ? `(${customer.phone})` : ''}\n⏰ **Thời gian:** ${msg.created_at}\n👤 **Người gửi Zalo:** ${msg.sender_name || 'Khách hàng'}\n\n`;
-  if (note) {
-    shareContent += `📌 **Chỉ đạo / Ghi chú từ Sale (${req.staff.name}):**\n👉 *${note}*\n\n`;
+  // Media còn nằm ở CDN Zalo (link sẽ hết hạn) → lưu về hệ thống trước rồi mới chia sẻ
+  if (msg.attachment_url && /^https?:\/\//i.test(msg.attachment_url) && !msg.is_synced) {
+    await zaloService.archiveMediaLocally(msg.id, msg.attachment_url, msg.attachment_name).catch(() => null);
+    const { rows: again } = await pool.query('SELECT * FROM zalo_messages WHERE id = $1', [messageId]);
+    if (again.length) msg = again[0];
   }
-  shareContent += `📝 **Nội dung tin nhắn gốc:**\n> ${msg.content.replace(/\n/g, '\n> ')}`;
+
+  // Nội dung thuần văn bản (Workplace không render markdown)
+  const when = msg.created_at ? new Date(msg.created_at).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' }) : '';
+  const lines = [
+    '💬 CHIA SẺ TỪ ZALO KHÁCH HÀNG',
+    `👤 Khách hàng: ${customer?.name || 'Khách Zalo'}${customer?.phone ? ` (${customer.phone})` : ''}`,
+    `⏰ ${when}${msg.sender_name ? ` · ${msg.sender_name}` : ''}`
+  ];
+  if (note) lines.push('', `📌 Chỉ đạo / ghi chú từ ${req.staff.name}: ${note}`);
+  const original = String(msg.content || '').trim();
+  const placeholder = msg.attachment_url && /^\[(Tập tin|Hình ảnh|Ảnh)/i.test(original);
+  if (original && !placeholder) lines.push('', '📝 Nội dung:', original);
 
   const attachments = [];
   if (msg.attachment_url) {
+    const name = msg.attachment_name || (msg.message_type === 'image' ? 'Hinh-anh.jpg' : 'Tap-tin');
     attachments.push({
-      name: msg.attachment_name || (msg.message_type === 'image' ? 'Hinh-anh.jpg' : 'Tap-tin'),
+      name,
       url: msg.attachment_url,
-      size: msg.attachment_size || 0,
-      type: msg.message_type || 'file'
+      size: Number(msg.attachment_size) || 0,
+      type: guessMime(name, msg.attachment_url, msg.message_type)
     });
   }
-
-  const wpMsgType = msg.message_type === 'image' ? 'IMAGE' : (msg.attachment_url ? 'FILE' : 'TEXT');
+  const mime0 = attachments[0]?.type || '';
+  const wpMsgType = mime0.startsWith('image/') ? 'IMAGE' : (mime0.startsWith('audio/') ? 'AUDIO' : (attachments.length ? 'FILE' : 'TEXT'));
 
   const insertRes = await pool.query(`
     INSERT INTO workplace_messages (
       channel_id, sender_id, sender_name, sender_role, content, attachments, priority, message_type, created_at, updated_at
     ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NOW(), NOW())
-    RETURNING id, channel_id, sender_name, content, attachments, created_at
+    RETURNING *
   `, [
     channelId,
-    req.staff.id || null,
+    Number.isInteger(Number(req.staff.id)) ? Number(req.staff.id) : null,
     `${req.staff.name} (Zalo CRM)`,
     req.staff.role === 'admin' ? 'ADMIN' : 'SALE',
-    shareContent,
+    lines.join('\n'),
     JSON.stringify(attachments),
     priority,
     wpMsgType
   ]);
-
   const wpMessage = insertRes.rows[0];
 
   await pool.query(`
     UPDATE zalo_messages
-    SET workplace_shared_at = NOW(),
-        workplace_channel_id = $1,
-        workplace_msg_id = $2
+    SET workplace_shared_at = NOW(), workplace_channel_id = $1, workplace_msg_id = $2
     WHERE id = $3
   `, [channelId, wpMessage.id, messageId]);
 
-  // Bắn tín hiệu real-time qua SSE thông báo cho thành viên trong Workplace
+  // Làm mới bộ nhớ đệm tin nhắn của Workplace (nếu không, bài chia sẻ sẽ không hiện cho tới khi cache hết hạn)
+  try { require('./workplace.route').bumpConversationVersion(channelId, null, req.staff.id); } catch (e) { /* ignore */ }
+
+  // Thông báo trong app + SSE + Web Push cho thành viên kênh (giống đăng bài trực tiếp trên Workplace)
   try {
     const notificationService = require('../services/notification.service');
     const { rows: memberRows } = await pool.query('SELECT user_id FROM workplace_channel_members WHERE channel_id = $1', [channelId]);
-    const targetUserIds = memberRows.length > 0 ? memberRows.map(r => r.user_id) : null;
-    notificationService.broadcastToUsers(targetUserIds, 'workplace_message', {
-      message: wpMessage,
-      channel_id: channelId,
-      sender_id: req.staff.id,
-      sender_name: `${req.staff.name} (Zalo CRM)`
+    let targets;
+    if (memberRows.length) targets = memberRows.map(r => r.user_id);
+    else targets = (await pool.query('SELECT id FROM users WHERE is_active IS NOT FALSE')).rows.map(r => r.id);
+    targets = targets.filter(uid => uid !== req.staff.id);
+    const title = `💬 [${channel.name}] ${req.staff.name} (Zalo CRM)`;
+    const body = `Khách ${customer?.name || 'Zalo'}: ${(original && !placeholder ? original : (attachments[0]?.name || 'tệp đính kèm')).slice(0, 80)}`;
+    notificationService.createNotification({
+      type: 'MESSAGE', title, body,
+      link: `#workplace?channel_id=${channelId}`,
+      sender_id: req.staff.id, sender_name: `${req.staff.name} (Zalo CRM)`,
+      target_user_ids: targets, target_roles: [],
+      data: { message_id: wpMessage.id, channel_id: channelId }
+    }).catch(() => {});
+    notificationService.broadcastToUsers(targets, 'workplace_message', {
+      message: wpMessage, channel_id: channelId, sender_id: req.staff.id, sender_name: `${req.staff.name} (Zalo CRM)`
     });
+    try {
+      require('../services/push.service').sendPushToUsers(targets, {
+        title, body, url: `/dashboard.html#workplace?channel_id=${channelId}`, tag: `wp-chan-${channelId}`
+      }, req.staff.id).catch(() => {});
+    } catch (e) { /* ignore */ }
   } catch (notifyErr) {
     console.warn('[Zalo CRM] Không thể phát tín hiệu Workplace realtime:', notifyErr.message);
   }
 
   audit(req, 'SHARE_TO_WORKPLACE', 'message', messageId, `Kênh: ${channel.name} (#${channelId})`);
 
-  return {
-    success: true,
-    channelName: channel.name,
-    workplaceMessageId: wpMessage.id
-  };
+  return { success: true, channelName: channel.name, workplaceMessageId: wpMessage.id };
 }));
 
 router.get('/workplace-messages', wrap(async req => {
@@ -781,7 +854,18 @@ router.get('/workplace-messages', wrap(async req => {
     sql += ` AND m.channel_id = $${params.length}`;
   }
 
-  sql += ` ORDER BY m.created_at DESC LIMIT 30`;
+  sql += ` AND COALESCE(m.is_recalled, false) = false AND COALESCE(m.message_type, 'TEXT') NOT IN ('CALL', 'ORDER_CARD', 'PRINT_SLIP')`;
+
+  const q = String(req.query?.q || '').trim().slice(0, 80);
+  if (q) {
+    params.push(`%${q}%`);
+    sql += ` AND (m.content ILIKE $${params.length} OR m.sender_name ILIKE $${params.length} OR m.attachments::text ILIKE $${params.length})`;
+  }
+  if (req.query?.hasFile === '1') {
+    sql += ` AND jsonb_array_length(COALESCE(m.attachments, '[]'::jsonb)) > 0`;
+  }
+
+  sql += ` ORDER BY m.created_at DESC LIMIT 40`;
   const res = await pool.query(sql, params);
   return res.rows;
 }));
@@ -799,34 +883,46 @@ router.post('/workplace-messages/:id/send-to-zalo', wrap(async req => {
   if (!wpRes.rows.length) throw new HttpError(404, 'Không tìm thấy tin nhắn Workplace');
   const wp = wpRes.rows[0];
 
-  let content = wp.content || '';
-  let attachmentUrl = null;
-  let attachmentName = null;
-  let attachmentSize = null;
-  let messageType = 'text';
-
-  const atts = Array.isArray(wp.attachments) ? wp.attachments : (typeof wp.attachments === 'string' ? JSON.parse(wp.attachments) : []);
-  if (atts.length > 0) {
-    const first = atts[0];
-    attachmentUrl = first.url;
-    attachmentName = first.name || 'Tai-lieu';
-    attachmentSize = first.size || 0;
-    const isImg = /\.(jpg|jpeg|png|webp|gif|bmp)(\?.*)?$/i.test(attachmentUrl || attachmentName);
-    messageType = isImg ? 'image' : 'file';
+  // Chỉ được chuyển tiếp tin của kênh công khai hoặc kênh mình là thành viên (tránh lộ nội dung kênh riêng tư)
+  if (req.staff.role !== 'admin') {
+    const { rows: chRows } = await pool.query('SELECT is_private FROM workplace_channels WHERE id = $1', [wp.channel_id]);
+    if (chRows[0]?.is_private) {
+      const { rows: mem } = await pool.query('SELECT 1 FROM workplace_channel_members WHERE channel_id = $1 AND user_id = $2', [wp.channel_id, req.staff.id]);
+      if (!mem.length) throw new HttpError(403, 'Bạn không có quyền với kênh Workplace này.');
+    }
   }
 
-  const prefix = `🏢 [TÀI LIỆU/THÔNG TIN TỪ NỘI BỘ SUNGO - ${wp.channel_name}]\n`;
-  const fullContent = (prefix + content).trim();
+  const atts = (Array.isArray(wp.attachments) ? wp.attachments : (() => { try { return JSON.parse(wp.attachments || '[]'); } catch { return []; } })())
+    .filter(a => a && a.url && a.type !== 'order_card' && a.type !== 'print_slip');
 
-  const message = await zaloService.sendMessage({
+  const isImg = a => /^image\//i.test(a.type || '') || /\.(jpg|jpeg|png|webp|gif|bmp|heic)(\?.*)?$/i.test(a.name || a.url || '');
+  const prefix = `🏢 [TÀI LIỆU/THÔNG TIN TỪ NỘI BỘ SUNGO - ${wp.channel_name}]\n`;
+  const body = String(wp.content || '').replace(/\*\*/g, '').trim();
+  const fullContent = (prefix + body).trim();
+  const senderStaff = { id: req.staff.id, name: req.staff.name };
+
+  // Tin đầu tiên: văn bản + tệp đầu tiên; các tệp còn lại gửi lần lượt (hàng đợi chống khoá Zalo tự giãn cách)
+  const first = atts[0] || null;
+  let message = await zaloService.sendMessage({
     conversationId,
-    senderStaff: { id: req.staff.id, name: req.staff.name },
+    senderStaff,
     content: fullContent,
-    messageType,
-    attachmentUrl,
-    attachmentName,
-    attachmentSize
+    messageType: first ? (isImg(first) ? 'image' : 'file') : 'text',
+    attachmentUrl: first ? first.url : null,
+    attachmentName: first ? (first.name || 'Tai-lieu') : null,
+    attachmentSize: first ? (first.size || 0) : null
   });
+  for (const extra of atts.slice(1, 10)) {
+    message = await zaloService.sendMessage({
+      conversationId,
+      senderStaff,
+      content: '',
+      messageType: isImg(extra) ? 'image' : 'file',
+      attachmentUrl: extra.url,
+      attachmentName: extra.name || 'Tai-lieu',
+      attachmentSize: extra.size || 0
+    });
+  }
 
   audit(req, 'SEND_WORKPLACE_TO_ZALO', 'conversation', conversationId, `WP Msg #${wpMsgId}`);
   return message;
@@ -947,6 +1043,7 @@ router.get('/customers/:id/erp-documents', wrap(async req => {
              o.status, o.delivery_company, o.driver_name, o.license_plate, o.vehicle_plate,
              o.recipient_name, o.recipient_phone, o.customer_address, o.shipping_note,
              o.quote_sign_token, o.dispatched_by, o.dispatched_at, o.delivery_proofs, o.created_at,
+             (SELECT e.full_name FROM employees e WHERE e.id = o.employee_id) as salesperson_name,
              (SELECT json_agg(json_build_object(
                 'product_name', oi.product_name,
                 'quantity', oi.quantity,
@@ -1402,6 +1499,54 @@ router.post('/customers/:id/create-erp-customer', wrap(async req => {
   audit(req, 'CREATE_ERP_CUSTOMER', 'customer', req.params.id, `Tạo mới ERP KH #${result.customer.id} (${result.customer.customer_code})`);
   zaloService.emitForCustomer(req.params.id, 'conversation_updated', {});
   return result;
+}));
+
+/** Bảng đối chiếu công nợ gần nhất gửi khách qua Zalo (chỉ đọc dữ liệu ERP, không sửa gì) */
+router.post('/customers/:id/send-debt-statement', rateLimiter({ name: 'debt-statement', max: 20 }), wrap(async req => {
+  const customerId = req.params.id;
+  await assertCustomer(req, customerId, 'chat');
+  const { conversationId } = req.body || {};
+  const preview = req.body?.preview === true;
+  if (!conversationId) throw new HttpError(400, 'Thiếu conversationId');
+  await customerOfConversation(req, conversationId, 'chat');
+
+  const { rows } = await pool.query('SELECT id, name, erp_customer_id FROM zalo_customers WHERE id = $1', [customerId]);
+  if (!rows.length) throw new HttpError(404, 'Không tìm thấy khách hàng Zalo.');
+  if (!rows[0].erp_customer_id) throw new HttpError(400, 'Khách chưa liên kết ERP nên chưa có sổ công nợ để đối chiếu.');
+  const erp = await erpSyncService.getErpCustomerDetails(rows[0].erp_customer_id);
+  if (!erp) throw new HttpError(404, 'Không tìm thấy khách hàng trong ERP.');
+
+  const fmtMoney = n => Math.round(Number(n) || 0).toLocaleString('vi-VN') + 'đ';
+  const fmtDate = d => { const x = new Date(d); return isNaN(x) ? '' : `${String(x.getDate()).padStart(2, '0')}/${String(x.getMonth() + 1).padStart(2, '0')}/${x.getFullYear()}`; };
+  const unpaid = (erp.orders || []).filter(o => !o.is_paid && o.remaining_amount > 0);
+  if (!unpaid.length) throw new HttpError(400, 'Khách hiện không còn đơn nào chưa thanh toán.');
+  const total = unpaid.reduce((s, o) => s + o.remaining_amount, 0);
+  const MAXN = 10;
+  const shown = unpaid.slice(0, MAXN);
+  const st = (await debtService.getSettings()) || {};
+
+  const lines = [
+    '📋 ĐỐI CHIẾU CÔNG NỢ',
+    `Kính gửi ${erp.customer.name},`,
+    'SUNGO xin gửi bảng đối chiếu công nợ gần nhất:',
+    '',
+    ...shown.map(o => `• ${fmtDate(o.created_at)} · ${o.order_code}: còn ${fmtMoney(o.remaining_amount)}` + (o.paid_amount > 0 ? ` (đơn ${fmtMoney(o.total_amount)}, đã trả ${fmtMoney(o.paid_amount)})` : ` (đơn ${fmtMoney(o.total_amount)})`)),
+    unpaid.length > MAXN ? `… và ${unpaid.length - MAXN} đơn khác` : '',
+    '',
+    `💰 TỔNG CÒN NỢ: ${fmtMoney(total)} (${unpaid.length} đơn)`,
+    String(st.bank_info || '').trim() ? `\n🏦 Thông tin chuyển khoản:\n${String(st.bank_info).trim()}` : '',
+    '\nAnh/chị vui lòng kiểm tra và phản hồi giúp em nếu có chênh lệch. Cảm ơn anh/chị!'
+  ].filter((l, i, arr) => !(l === '' && arr[i - 1] === '')).join('\n');
+
+  if (preview) return { content: lines, orders: unpaid.length, total };
+  const message = await zaloService.sendMessage({
+    conversationId,
+    senderStaff: { id: req.staff.id, name: req.staff.name },
+    content: lines,
+    messageType: 'text'
+  });
+  audit(req, 'SEND_DEBT_STATEMENT', 'customer', String(customerId), `Đối chiếu công nợ ${unpaid.length} đơn, ${total}đ`);
+  return { message, orders: unpaid.length, total };
 }));
 
 router.post('/orders/:orderId/record-payment', requireRole(['admin', 'accountant', 'sales']), wrap(async req => {

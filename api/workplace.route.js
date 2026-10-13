@@ -1755,4 +1755,5 @@ router.post('/avatar', uploadAvatar.single('avatar'), async (req, res) => {
 });
 
 module.exports = router;
-
+// Cho phép Zalo CRM làm mới bộ nhớ đệm tin nhắn khi đăng bài vào Workplace
+module.exports.bumpConversationVersion = bumpConversationVersion;

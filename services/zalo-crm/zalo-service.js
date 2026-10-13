@@ -425,6 +425,7 @@ class ZaloService {
   }
 
   async restoreAll() {
+    this.startMediaSweep();
     const { rows } = await pool.query(
       "SELECT id, session_data FROM zalo_accounts WHERE session_data IS NOT NULL AND status NOT IN ('kicked', 'expired')"
     );
@@ -588,31 +589,50 @@ class ZaloService {
     return { text: '[Tin nhắn không hỗ trợ]', type: 'attachment', url: null, name: null, size: null };
   }
 
-  async archiveMediaLocally(messageId, remoteUrl, originalName) {
+  /**
+   * Tự động tải media/tập tin từ CDN của Zalo về kho lưu trữ hệ thống (không cần nhân viên bấm).
+   * Tự thử lại tối đa 3 lần (link Zalo đôi khi trả lỗi tạm thời) và có quét bù định kỳ (sweepUnarchivedMedia).
+   */
+  async archiveMediaLocally(messageId, remoteUrl, originalName, attempt = 1) {
     if (!remoteUrl || typeof remoteUrl !== 'string' || !/^https?:\/\//i.test(remoteUrl)) {
       return null;
     }
+    this.archiving = this.archiving || new Set();
+    if (this.archiving.has(messageId)) return null;
+    this.archiving.add(messageId);
+    const MAX_BYTES = 80 * 1024 * 1024;
     try {
-      let ext = path.extname(originalName || '').toLowerCase();
-      if (!ext || ext.length > 5) {
-        const cleanPath = remoteUrl.split('?')[0];
-        ext = path.extname(cleanPath).toLowerCase() || '.bin';
-      }
-      const base = path.basename(originalName || 'zalo_media', ext).replace(/[^a-zA-Z0-9_-]/g, '_');
-      const filename = `${Date.now()}_${base.slice(0, 30)}${ext}`;
-
       const res = await fetch(remoteUrl, {
         headers: { 'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)' },
-        signal: AbortSignal.timeout(30000)
+        signal: AbortSignal.timeout(60000)
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const declared = Number(res.headers.get('content-length') || 0);
+      if (declared > MAX_BYTES) throw Object.assign(new Error('Tệp quá lớn để lưu tự động'), { permanent: true });
       const buf = Buffer.from(await res.arrayBuffer());
+      if (buf.length > MAX_BYTES) throw Object.assign(new Error('Tệp quá lớn để lưu tự động'), { permanent: true });
+
+      const mime = (res.headers.get('content-type') || 'application/octet-stream').split(';')[0].trim();
+      if (/text\/html/i.test(mime)) throw Object.assign(new Error('Liên kết trả về trang web, không phải tệp'), { permanent: true });
+      const MIME_EXT = {
+        'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp', 'image/gif': '.gif', 'image/heic': '.heic',
+        'video/mp4': '.mp4', 'video/quicktime': '.mov', 'video/webm': '.webm',
+        'audio/mpeg': '.mp3', 'audio/mp4': '.m4a', 'audio/aac': '.aac', 'audio/ogg': '.ogg', 'audio/wav': '.wav',
+        'application/pdf': '.pdf'
+      };
+      let ext = path.extname(originalName || '').toLowerCase();
+      if (!ext || ext.length > 5) {
+        ext = path.extname(remoteUrl.split('?')[0]).toLowerCase();
+        if (!ext || ext.length > 5) ext = MIME_EXT[mime] || '.bin';
+      }
+      const base = path.basename(originalName || 'zalo_media', path.extname(originalName || '')).replace(/[^a-zA-Z0-9_-]/g, '_');
+      const filename = `${Date.now()}_${base.slice(0, 30) || 'zalo_media'}${ext}`;
 
       // Lưu trữ lên Google Cloud Storage (GCS)
       const uploadRes = await googleDriveService.uploadFile({
         buffer: buf,
         originalname: filename,
-        mimetype: res.headers.get('content-type') || 'application/octet-stream',
+        mimetype: mime,
         subfolder: 'zalo/media'
       });
 
@@ -620,9 +640,10 @@ class ZaloService {
 
       await pool.query(`
         UPDATE zalo_messages
-        SET attachment_url = $1, attachment_size = COALESCE(NULLIF(attachment_size, 0), $2), is_synced = 1
+        SET attachment_url = $1, attachment_size = COALESCE(NULLIF(attachment_size, 0), $2), is_synced = 1,
+            attachment_name = COALESCE(NULLIF(attachment_name, ''), $4)
         WHERE id = $3
-      `, [permanentUrl, buf.length, messageId]);
+      `, [permanentUrl, buf.length, messageId, filename]);
 
       const { rows: updatedRows } = await pool.query('SELECT * FROM zalo_messages WHERE id = $1', [messageId]);
       if (updatedRows.length > 0) {
@@ -635,9 +656,46 @@ class ZaloService {
       }
       return permanentUrl;
     } catch (err) {
-      console.warn(`[Zalo Media Archive] Không thể tải về ${remoteUrl}:`, err.message);
+      console.warn(`[Zalo Media Archive] Lần ${attempt} không tải được ${remoteUrl}:`, err.message);
+      if (!err.permanent && attempt < 3) {
+        setTimeout(() => this.archiveMediaLocally(messageId, remoteUrl, originalName, attempt + 1).catch(() => {}), 20_000 * attempt).unref();
+      } else {
+        this.archiveFails = this.archiveFails || new Map();
+        this.archiveFails.set(messageId, (this.archiveFails.get(messageId) || 0) + 1);
+      }
       return null;
+    } finally {
+      this.archiving.delete(messageId);
     }
+  }
+
+  /** Quét bù: tự lưu những media đến trong 7 ngày gần đây mà chưa lưu được (mất mạng, restart giữa chừng...) */
+  async sweepUnarchivedMedia() {
+    if (this.sweeping) return;
+    this.sweeping = true;
+    try {
+      const { rows } = await pool.query(`
+        SELECT id, attachment_url, attachment_name FROM zalo_messages
+        WHERE COALESCE(is_synced, 0) = 0 AND COALESCE(is_recalled, 0) = 0
+          AND attachment_url ~* '^https?://' AND attachment_url NOT LIKE 'https://storage.googleapis.com/%'
+          AND created_at > NOW() - INTERVAL '7 days'
+        ORDER BY created_at DESC LIMIT 15
+      `);
+      for (const r of rows) {
+        if ((this.archiveFails?.get(r.id) || 0) >= 4) continue;
+        await this.archiveMediaLocally(r.id, r.attachment_url, r.attachment_name);
+      }
+    } catch (e) {
+      console.warn('[Zalo Media Sweep]', e.message);
+    } finally {
+      this.sweeping = false;
+    }
+  }
+
+  startMediaSweep() {
+    if (this.mediaSweepTimer) return;
+    this.mediaSweepTimer = setInterval(() => this.sweepUnarchivedMedia(), 60_000);
+    this.mediaSweepTimer.unref();
   }
 
   async onMessage(accountId, m) {
@@ -829,10 +887,12 @@ class ZaloService {
       try {
         if (/^https?:\/\//i.test(attachmentUrl)) {
           // Tải từ URL về temp file
-          const cleanExt = path.extname(attachmentUrl.split('?')[0]) || (messageType === 'image' ? '.jpg' : '.pdf');
+          const cleanExt = path.extname(attachmentName || '') || path.extname(attachmentUrl.split('?')[0]) || (messageType === 'image' ? '.jpg' : '.pdf');
           tempFilePath = path.join(os.tmpdir(), `zalo_send_${Date.now()}_${uuidv4().slice(0, 6)}${cleanExt}`);
           const fetchRes = await fetch(attachmentUrl, { signal: AbortSignal.timeout(30000) });
-          if (fetchRes.ok) {
+          const ctype = (fetchRes.headers.get('content-type') || '').toLowerCase();
+          // Trang web (ví dụ trang xem của Google Drive) không phải tệp thật → chỉ gửi nội dung kèm link
+          if (fetchRes.ok && !ctype.includes('text/html')) {
             const buf = Buffer.from(await fetchRes.arrayBuffer());
             await fs.promises.writeFile(tempFilePath, buf);
             effectiveAttachments.push(tempFilePath);

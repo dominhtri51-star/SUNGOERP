@@ -802,6 +802,11 @@
             return (b / (1024 * 1024)).toFixed(1) + ' MB';
         },
 
+        isOldMsg(m, ms) {
+            const t = new Date(m.created_at).getTime();
+            return Number.isFinite(t) && Date.now() - t > ms;
+        },
+
         // Thay thế alert() chặn màn hình bằng thông báo nổi tự tắt; tự nhận loại theo nội dung
         toastAuto(msg) {
             const text = String(msg == null ? '' : msg);
@@ -860,20 +865,7 @@
                 }
 
                 // Huy hiệu lưu trữ vĩnh viễn
-                const storageBadge = m.attachment_url ? `
-                    <div class="flex items-center gap-1.5 mt-1 text-[10px]">
-                        ${isStoredLocally ? `
-                            <span class="inline-flex items-center text-emerald-600 ${isStaff ? 'bg-blue-900/60 text-emerald-300 border border-emerald-400/30' : 'bg-emerald-50 border border-emerald-200'} px-1.5 py-0.5 rounded font-bold" title="Tập tin đã được lưu trữ vĩnh viễn trên máy chủ">
-                                <i class="fas fa-database text-[9px] mr-1"></i>Đã lưu hệ thống
-                            </span>
-                        ` : (hasRemoteMedia ? `
-                            <button type="button" onclick="window.ZaloCRM.syncMessageMedia('${m.id}')" class="inline-flex items-center text-blue-600 ${isStaff ? 'bg-white text-blue-700' : 'bg-blue-50 hover:bg-blue-100'} px-1.5 py-0.5 rounded font-bold border border-blue-200 transition cursor-pointer" title="Tải về lưu vĩnh viễn vào bộ nhớ hệ thống">
-                                <i class="fas fa-cloud-arrow-down text-[9px] mr-1"></i>Lưu về máy chủ
-                            </button>
-                        ` : '')}
-                        ${m.attachment_size ? `<span class="opacity-75 font-mono text-[9px]">${this.formatFileSize(m.attachment_size)}</span>` : ''}
-                    </div>
-                ` : '';
+                const storageBadge = ''; // lưu ngầm, không hiển thị trạng thái
 
                 let bodyHtml = '';
                 if (isRecall) {
@@ -953,7 +945,8 @@
                         `;
                     }
 
-                    if (m.content && (!isFile || m.content !== m.attachment_name)) {
+                    const isPlaceholder = m.attachment_url && /^\s*\[(Hình ảnh|Ảnh|Video|Tập tin|Tệp|Tin nhắn thoại|Voice|File)[^\]]*\]/i.test(m.content || '') && (m.content || '').replace(/^\s*\[[^\]]*\]\s*/, '').trim() === '';
+                    if (m.content && !isPlaceholder && (!isFile || m.content !== m.attachment_name)) {
                         bodyHtml += `<div class="break-words leading-relaxed">${this.formatContent(m.content, isStaff)}</div>`;
                     }
                 }
@@ -1420,6 +1413,8 @@
                 <!-- KHỐI ĐỒNG BỘ ERP CRM -->
                 ${erpHtml}
 
+                ${isLinked ? `<button type="button" onclick="window.ZaloCRM.sendDebtStatement()" class="w-full py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-white font-black text-xs shadow-sm transition active:scale-95 cursor-pointer flex items-center justify-center gap-2"><i class="fas fa-scale-balanced"></i> Gửi đối chiếu công nợ gần nhất</button>` : ''}
+
                 <!-- KHỐI ĐƠN HÀNG & TUỔI NỢ -->
                 <div class="space-y-2 pt-1 border-t border-slate-100">
                     <div class="flex items-center justify-between">
@@ -1641,6 +1636,22 @@
                 }
             } catch(e) {
                 window.ZaloCRM.toastAuto('Lỗi gửi nhắc nợ: ' + e.message);
+            }
+        },
+
+        /** Gửi bảng đối chiếu công nợ (các đơn còn nợ gần nhất) cho khách qua Zalo — xem trước rồi mới gửi */
+        async sendDebtStatement() {
+            const cust = this.state.currentCustomer, conv = this.state.currentConv;
+            if (!cust || !conv) return;
+            try {
+                const body = { conversationId: conv.id };
+                const pv = await this.api(`/customers/${cust.id}/send-debt-statement`, { method: 'POST', body: { ...body, preview: true } });
+                if (!confirm('Gửi bảng đối chiếu công nợ này cho khách qua Zalo?\n\n' + pv.content)) return;
+                await this.api(`/customers/${cust.id}/send-debt-statement`, { method: 'POST', body });
+                window.ZaloCRM.toastAuto('✅ Đã gửi bảng đối chiếu công nợ cho khách');
+                this.loadMessages(conv.id);
+            } catch (e) {
+                window.ZaloCRM.toastAuto('Không gửi được: ' + e.message);
             }
         },
 
@@ -2315,6 +2326,411 @@
             if (modal) modal.classList.add('hidden');
         },
 
+        /* ==================== BỘ CHỌN ĐƠN HÀNG & PHIẾU IN (kiểu "Gửi nhanh" của Workplace) ==================== */
+        SLIP_KINDS: {
+            card:     { label: 'Gửi Thẻ Đơn Hàng', short: 'Thẻ đơn hàng', icon: 'fa-boxes-packing' },
+            sale:     { label: 'Báo Giá',          short: 'Phiếu báo giá', icon: 'fa-file-invoice',  color: 'text-amber-500',   hover: 'hover:bg-amber-50 hover:border-amber-300' },
+            delivery: { label: 'Xuất Kho',         short: 'Phiếu xuất kho', icon: 'fa-truck-loading', color: 'text-indigo-500',  hover: 'hover:bg-indigo-50 hover:border-indigo-300' },
+            label:    { label: 'Tem Thùng',        short: 'Tem gửi hàng',  icon: 'fa-tag',           color: 'text-emerald-500', hover: 'hover:bg-emerald-50 hover:border-emerald-300' }
+        },
+
+        orderStatusInfo(status) {
+            const st = String(status || 'PENDING').toUpperCase();
+            if (st === 'APPROVED') return { label: 'Chờ xuất kho', cls: 'bg-blue-100 text-blue-800 border-blue-300' };
+            if (['DISPATCHED', 'COMPLETED', 'SHIPPED'].includes(st)) return { label: 'Đã xuất kho', cls: 'bg-emerald-100 text-emerald-800 border-emerald-300' };
+            if (st === 'CANCELLED') return { label: 'Đã hủy', cls: 'bg-red-100 text-red-800 border-red-300' };
+            return { label: 'Chờ duyệt', cls: 'bg-amber-100 text-amber-800 border-amber-300' };
+        },
+
+        orderMatchesStatus(o, f) {
+            if (!f || f === 'ALL') return true;
+            const st = String(o.status || 'PENDING').toUpperCase();
+            if (f === 'DISPATCHED') return ['DISPATCHED', 'COMPLETED', 'SHIPPED'].includes(st);
+            return st === f;
+        },
+
+        syncDocsFilterUi() {
+            const qd = this.state.quickDocs || {};
+            const show = qd.tab === 'orders' || qd.tab === 'deliveries';
+            const bar = document.getElementById('zcrm-qdocs-filters');
+            if (bar) bar.classList.toggle('hidden', !show);
+            document.querySelectorAll('.zcrm-qdocs-chip').forEach(b => {
+                const on = (b.dataset.st || 'ALL') === (qd.status || 'ALL');
+                b.className = 'zcrm-qdocs-chip px-2.5 py-1 rounded-lg font-bold shrink-0 cursor-pointer border ' + (on
+                    ? 'text-amber-800 bg-amber-100 border-amber-300'
+                    : 'text-slate-600 bg-white border-slate-200 hover:bg-slate-50');
+            });
+        },
+
+        setDocsStatus(st) {
+            this.state.quickDocs.status = st;
+            this.syncDocsFilterUi();
+            this.refreshOrderPicker();
+        },
+
+        /** Tìm đơn trên toàn hệ thống (máy chủ ERP) khi bật "Tất cả đơn hệ thống", hoặc lọc tại chỗ với đơn của khách */
+        refreshOrderPicker(debounce = false) {
+            const qd = this.state.quickDocs;
+            if (qd.scope !== 'system') return this.renderDocsList();
+            clearTimeout(this._sysOrderTimer);
+            this._sysOrderTimer = setTimeout(() => this.loadSystemOrders(), debounce ? 350 : 0);
+        },
+
+        async loadSystemOrders() {
+            const qd = this.state.quickDocs;
+            const container = document.getElementById('zcrm-qdocs-content');
+            const token = ++this._sysOrderSeq || (this._sysOrderSeq = 1);
+            if (container) container.innerHTML = '<div class="py-12 text-center text-slate-400 text-xs"><i class="fas fa-circle-notch fa-spin text-2xl text-amber-500 mb-2"></i><p>Đang nạp danh sách đơn hàng...</p></div>';
+            try {
+                let url = `/api/orders?limit=25&t=${Date.now()}`;
+                if (qd.search) url += `&search=${encodeURIComponent(qd.search)}`;
+                if (qd.status && qd.status !== 'ALL') url += `&status=${encodeURIComponent(qd.status)}`;
+                const res = await fetch(url, { headers: { 'Authorization': 'Bearer ' + (localStorage.getItem('sungo_token') || '') } });
+                const json = await res.json();
+                if (token !== this._sysOrderSeq) return; // đã có yêu cầu mới hơn
+                qd.sysOrders = Array.isArray(json) ? json : (json.data || json.orders || []);
+                this.renderDocsList();
+            } catch (err) {
+                if (container) container.innerHTML = `<div class="py-8 text-center text-red-500 text-xs font-bold"><i class="fas fa-exclamation-triangle mr-1"></i> Không thể nạp danh sách đơn hàng: ${this.esc(err.message)}</div>`;
+            }
+        },
+
+        orderPickerList() {
+            const qd = this.state.quickDocs || {};
+            const data = qd.data || {};
+            let list;
+            if (qd.scope === 'system') {
+                list = qd.sysOrders || [];
+            } else {
+                list = (data.orders || []).filter(o => this.orderMatchesStatus(o, qd.status));
+                if (qd.search) list = list.filter(o => JSON.stringify(o).toLowerCase().includes(qd.search));
+            }
+            return list;
+        },
+
+        renderOrderPicker(container) {
+            const list = this.orderPickerList();
+            if (!list.length) {
+                container.innerHTML = `
+                    <div class="py-12 text-center text-slate-400">
+                        <div class="w-12 h-12 rounded-full bg-slate-100 flex items-center justify-center text-slate-400 mx-auto mb-2 text-xl"><i class="fas fa-box-open"></i></div>
+                        <p class="text-xs font-bold text-slate-600">Không tìm thấy đơn hàng nào</p>
+                        <p class="text-[11px] text-slate-400 mt-0.5">Thử từ khóa khác, chọn trạng thái <b>Tất cả</b> hoặc tích <b>"Tất cả đơn hệ thống"</b> ở góc trên.</p>
+                    </div>`;
+                return;
+            }
+            const K = this.SLIP_KINDS;
+            container.innerHTML = list.map(o => {
+                const id = Number(o.id);
+                const info = this.orderStatusInfo(o.status);
+                const phone = o.customer_phone || o.recipient_phone || '';
+                const slipBtn = k => `<button type="button" onclick="window.ZaloCRM.sendSlipImage(${id}, '${k}', this)" class="px-2 py-1.5 rounded-xl bg-slate-100 ${K[k].hover} text-slate-700 font-bold text-[11px] border border-transparent flex items-center gap-1 transition active:scale-95 cursor-pointer" title="Tạo ảnh ${K[k].short.toLowerCase()} và gửi Zalo ngay"><i class="fas ${K[k].icon} ${K[k].color}"></i> ${K[k].label}</button>`;
+                return `
+                <div class="p-3 bg-white border border-slate-200 hover:border-amber-400 rounded-2xl shadow-xs transition hover:shadow-md">
+                    <div class="flex items-start justify-between gap-2 mb-1.5">
+                        <div class="min-w-0">
+                            <div class="flex items-center gap-1.5 flex-wrap">
+                                <span class="font-black text-xs sm:text-sm text-slate-900 font-mono tracking-wide">${this.esc(o.order_code || ('DH-' + o.id))}</span>
+                                <span class="px-2 py-0.5 rounded-full text-[10px] font-black border uppercase tracking-wider ${info.cls}">${info.label}</span>
+                            </div>
+                            <div class="font-bold text-xs sm:text-sm text-slate-800 mt-0.5 truncate">${this.esc(o.customer_name || 'Khách Lẻ')}</div>
+                        </div>
+                        <div class="text-right shrink-0">
+                            <div class="font-mono text-emerald-600 font-black text-xs sm:text-sm">${this.money(o.total_amount)}</div>
+                            <div class="text-[10px] text-slate-400">${this.formatDate(o.created_at)}</div>
+                        </div>
+                    </div>
+                    <div class="text-[11px] text-slate-500 mb-2.5 flex items-center gap-3 flex-wrap">
+                        ${phone ? `<span><i class="fas fa-phone-alt text-slate-400 mr-1"></i>${this.esc(phone)}</span>` : ''}
+                        ${o.salesperson_name ? `<span><i class="fas fa-user-tie text-slate-400 mr-1"></i>Sale: ${this.esc(o.salesperson_name)}</span>` : ''}
+                    </div>
+                    <div class="pt-2 border-t border-slate-100 flex flex-wrap items-center gap-1.5">
+                        <button type="button" onclick="window.ZaloCRM.sendSlipImage(${id}, 'card', this)" class="px-2.5 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-black text-[11px] sm:text-xs flex items-center gap-1.5 shadow-sm transition active:scale-95 cursor-pointer"><i class="fas fa-boxes-packing"></i> Gửi Thẻ Đơn Hàng</button>
+                        ${slipBtn('sale')}${slipBtn('delivery')}${slipBtn('label')}
+                        <button type="button" onclick="window.ZaloCRM.previewSlipImage(${id}, 'sale', this)" class="px-2 py-1.5 rounded-xl bg-white hover:bg-slate-100 text-slate-500 hover:text-slate-800 font-bold text-[11px] border border-slate-200 ml-auto transition cursor-pointer" title="Xem trước ảnh phiếu báo giá"><i class="fas fa-eye"></i></button>
+                    </div>
+                </div>`;
+            }).join('');
+        },
+
+        findQuickDocOrder(orderId) {
+            const qd = this.state.quickDocs || {};
+            const all = [...((qd.data || {}).orders || []), ...(qd.sysOrders || [])];
+            return all.find(o => Number(o.id) === Number(orderId));
+        },
+
+        /** Lấy chi tiết đơn (đủ dòng hàng, ĐVT, serial) từ ERP để dựng phiếu in */
+        async resolveOrderForSlip(orderId) {
+            this.state.orderDetailCache = this.state.orderDetailCache || new Map();
+            if (this.state.orderDetailCache.has(orderId)) return this.state.orderDetailCache.get(orderId);
+            const base = this.findQuickDocOrder(orderId) || {};
+            const res = await fetch(`/api/orders/${encodeURIComponent(orderId)}?t=${Date.now()}`, { headers: { 'Authorization': 'Bearer ' + (localStorage.getItem('sungo_token') || '') } });
+            const json = await res.json();
+            if (!res.ok || !json.success || !json.data) throw new Error(json.error || 'Không tải được chi tiết đơn hàng');
+            const d = json.data;
+            const merged = Object.assign({}, base, d, {
+                customer_name: base.customer_name || d.customer_name_joined || d.customer_name,
+                customer_phone: base.customer_phone || d.customer_phone,
+                salesperson_name: d.salesperson_name || base.salesperson_name
+            });
+            this.state.orderDetailCache.set(orderId, merged);
+            if (this.state.orderDetailCache.size > 40) this.state.orderDetailCache.delete(this.state.orderDetailCache.keys().next().value);
+            return merged;
+        },
+
+        async getStoreSettings() {
+            if (this.state.storeSettings) return this.state.storeSettings;
+            let sys = {};
+            try {
+                const r = await fetch('/api/settings?t=' + Date.now(), { headers: { 'Authorization': 'Bearer ' + (localStorage.getItem('sungo_token') || '') } });
+                const j = await r.json();
+                sys = j.data || {};
+            } catch (e) { /* dùng mặc định */ }
+            this.state.storeSettings = sys;
+            return sys;
+        },
+
+        async ensureHtml2Canvas() {
+            if (window.html2canvas) return window.html2canvas;
+            await new Promise((resolve, reject) => {
+                const sc = document.createElement('script');
+                sc.src = '/js/html2canvas.min.js';
+                sc.onload = resolve;
+                sc.onerror = () => reject(new Error('Không tải được thư viện tạo ảnh'));
+                document.head.appendChild(sc);
+            });
+            return window.html2canvas;
+        },
+
+        buildSlipHtml(kind, o, sys, opts = {}) {
+            const e = v => this.esc(v);
+            const storeName = sys.delivery_store_name || sys.store_name || 'CÔNG TY TNHH ĐIỆN MẶT TRỜI SUNGO';
+            const storePhone = sys.delivery_store_phone || sys.store_phone || '';
+            const storeAddress = sys.delivery_store_address || sys.store_address || '';
+            const logo = (!opts.noImages && sys.store_logo) ? `<img src="${e(sys.store_logo)}" crossorigin="anonymous" style="max-height:52px;display:inline-block;">` : '';
+            const d = new Date(o.created_at || Date.now());
+            const dateStr = `Ngày ${d.getDate()} tháng ${d.getMonth() + 1} năm ${d.getFullYear()}`;
+            const items = Array.isArray(o.items) ? o.items : [];
+            const total = Number(o.total_amount) || 0;
+            const paid = Number(o.paid_amount) || 0;
+            const remaining = Math.max(0, total - paid);
+            const receiver = o.recipient_name || o.customer_name || 'Khách hàng';
+            const receiverPhone = o.recipient_phone || o.customer_phone || '';
+            const plate = o.license_plate || o.vehicle_plate || '';
+            const unitOf = it => (it.unit && isNaN(it.unit) ? it.unit : (/tấm|pin/i.test(it.product_name || '') ? 'Tấm' : 'Bộ'));
+
+            const head = `
+                <div style="text-align:center;margin-bottom:6px;">${logo}</div>
+                <div style="text-align:center;font-size:12px;color:#334155;margin-bottom:10px;">
+                    <b style="font-size:14px;color:#0f172a;">${e(storeName)}</b>
+                    ${storePhone ? `<br>Hotline: <b>${e(storePhone)}</b>` : ''}${storeAddress ? `<br>${e(storeAddress)}` : ''}
+                </div>`;
+
+            if (kind === 'card') {
+                const info = this.orderStatusInfo(o.status);
+                const top = items.slice(0, 5).map(it => `<div style="display:flex;justify-content:space-between;gap:12px;padding:6px 0;border-bottom:1px dashed #e2e8f0;"><span>${Number(it.quantity) || 0}× ${e(it.product_name)}</span><b style="white-space:nowrap">${this.money(it.total != null ? it.total : (Number(it.price) || 0) * (Number(it.quantity) || 0))}</b></div>`).join('');
+                const stColor = info.label === 'Đã xuất kho' ? '#047857' : (info.label === 'Chờ xuất kho' ? '#1d4ed8' : (info.label === 'Đã hủy' ? '#b91c1c' : '#92400e'));
+                return `<!DOCTYPE html><html><head><meta charset="utf-8"><style>
+                    * { box-sizing: border-box; }
+                    body { margin:0; background:#fff; font-family:-apple-system,"Segoe UI",Roboto,Arial,sans-serif; color:#0f172a; }
+                    #slip-sheet { width:640px; background:#fff; padding:20px; }
+                </style></head><body><div id="slip-sheet">
+                    <div style="border-radius:20px;overflow:hidden;border:1px solid #e2e8f0;box-shadow:0 2px 10px rgba(0,0,0,.06);">
+                        <div style="background:linear-gradient(90deg,#f59e0b,#ea580c);color:#fff;padding:16px 20px;">
+                            <div style="font-size:12px;font-weight:700;opacity:.9;letter-spacing:.08em;">${e(storeName)}</div>
+                            <div style="display:flex;justify-content:space-between;align-items:center;margin-top:6px;">
+                                <div style="font-size:24px;font-weight:900;letter-spacing:.02em;">📦 ${e(o.order_code)}</div>
+                                <div style="background:#fff;color:${stColor};font-size:12px;font-weight:900;padding:5px 12px;border-radius:999px;text-transform:uppercase;">${info.label}</div>
+                            </div>
+                        </div>
+                        <div style="padding:16px 20px;font-size:14px;line-height:1.6;">
+                            <div style="font-size:18px;font-weight:800;">${e(o.customer_name || 'Khách lẻ')}</div>
+                            <div style="color:#475569;font-size:13px;">
+                                ${(o.customer_phone || o.recipient_phone) ? '☎ ' + e(o.customer_phone || o.recipient_phone) + ' &nbsp;·&nbsp; ' : ''}${o.salesperson_name ? '👤 Sale: ' + e(o.salesperson_name) + ' &nbsp;·&nbsp; ' : ''}📅 ${this.formatDate(o.created_at)}
+                            </div>
+                            <div style="margin-top:12px;font-size:13px;">${top}${items.length > 5 ? `<div style="padding-top:6px;color:#64748b;font-style:italic;">… và ${items.length - 5} mặt hàng khác</div>` : ''}</div>
+                            <div style="margin-top:14px;background:#f8fafc;border-radius:14px;padding:12px 14px;font-size:14px;line-height:2;">
+                                <div style="display:flex;justify-content:space-between;"><span>Tổng giá trị</span><b>${this.money(total)}</b></div>
+                                <div style="display:flex;justify-content:space-between;"><span>Đã thanh toán</span><b style="color:#15803d;">${this.money(paid)}</b></div>
+                                <div style="display:flex;justify-content:space-between;border-top:1px solid #e2e8f0;font-size:16px;"><span style="font-weight:800;">Còn lại</span><b style="color:#b45309;font-size:18px;">${this.money(remaining)}</b></div>
+                            </div>
+                            ${storePhone ? `<div style="text-align:center;margin-top:12px;font-size:12px;color:#64748b;">Hotline hỗ trợ: <b>${e(storePhone)}</b></div>` : ''}
+                        </div>
+                    </div>
+                </div></body></html>`;
+            }
+
+            let title = '', body = '';
+            if (kind === 'sale') {
+                title = 'PHIẾU BÁO GIÁ';
+                const rows = items.map((it, i) => `
+                    <tr>
+                        <td style="padding:8px;border-bottom:1px solid #d1d5db;text-align:center;">${i + 1}</td>
+                        <td style="padding:8px;border-bottom:1px solid #d1d5db;"><b>${e(it.product_name)}</b>${it.sku ? `<br><small style="color:#64748b">SKU: ${e(it.sku)}</small>` : ''}</td>
+                        <td style="padding:8px;border-bottom:1px solid #d1d5db;text-align:center;font-weight:bold;">${Number(it.quantity) || 0}</td>
+                        <td style="padding:8px;border-bottom:1px solid #d1d5db;text-align:right;">${this.money(it.price)}</td>
+                        <td style="padding:8px;border-bottom:1px solid #d1d5db;text-align:right;font-weight:bold;">${this.money(it.total != null ? it.total : (Number(it.price) || 0) * (Number(it.quantity) || 0))}</td>
+                    </tr>`).join('');
+                body = `
+                    <div style="border:1px solid #111;border-radius:6px;padding:12px;margin-bottom:14px;line-height:1.6;font-size:13px;">
+                        <b>Khách hàng:</b> ${e(o.customer_name || 'Khách lẻ')}<br>
+                        ${o.customer_phone ? `<b>Điện thoại:</b> ${e(o.customer_phone)}<br>` : ''}
+                        ${o.customer_address ? `<b>Địa chỉ:</b> ${e(o.customer_address)}` : ''}
+                    </div>
+                    <table style="width:100%;border-collapse:collapse;border:1px solid #111;font-size:13px;margin-bottom:12px;">
+                        <thead><tr style="background:#f1f5f9;">
+                            <th style="padding:8px;border-bottom:2px solid #111;width:6%">STT</th>
+                            <th style="padding:8px;border-bottom:2px solid #111;text-align:left;">Sản phẩm / Thiết bị</th>
+                            <th style="padding:8px;border-bottom:2px solid #111;width:9%">SL</th>
+                            <th style="padding:8px;border-bottom:2px solid #111;width:18%;text-align:right;">Đơn giá</th>
+                            <th style="padding:8px;border-bottom:2px solid #111;width:20%;text-align:right;">Thành tiền</th>
+                        </tr></thead><tbody>${rows}</tbody>
+                    </table>
+                    <div style="margin-left:auto;width:60%;font-size:13px;line-height:2;">
+                        <div style="display:flex;justify-content:space-between;"><span>Tổng cộng:</span><b>${this.money(total)}</b></div>
+                        <div style="display:flex;justify-content:space-between;"><span>Đã thanh toán:</span><b style="color:#15803d;">${this.money(paid)}</b></div>
+                        <div style="display:flex;justify-content:space-between;border-top:2px solid #111;font-size:15px;"><span>CÒN LẠI:</span><b style="color:#b45309;">${this.money(remaining)}</b></div>
+                    </div>
+                    <div style="text-align:center;margin-top:18px;font-size:12px;color:#475569;font-style:italic;">Cảm ơn Quý khách đã tin tưởng và lựa chọn ${e(storeName)}!</div>`;
+            } else if (kind === 'delivery') {
+                title = sys.delivery_title || 'PHIẾU XUẤT KHO KIÊM BIÊN BẢN GIAO HÀNG';
+                const showUnit = sys.delivery_show_unit !== false;
+                const showSerial = sys.delivery_show_serial !== false && items.some(it => it.serial_number);
+                const rows = items.map((it, i) => `
+                    <tr>
+                        <td style="padding:8px;border-bottom:1px solid #ccc;text-align:center;">${i + 1}</td>
+                        <td style="padding:8px;border-bottom:1px solid #ccc;"><b style="font-size:13px;">${e(it.product_name)}</b>${it.sku ? `<br><small style="color:#555">SKU: ${e(it.sku)}</small>` : ''}</td>
+                        ${showSerial ? `<td style="padding:8px;border-bottom:1px solid #ccc;text-align:center;font-size:11px;text-transform:uppercase;">${e(it.serial_number || '')}</td>` : ''}
+                        <td style="padding:8px;border-bottom:1px solid #ccc;text-align:center;font-size:14px;font-weight:bold;">${Number(it.quantity) || 0}</td>
+                        ${showUnit ? `<td style="padding:8px;border-bottom:1px solid #ccc;text-align:center;">${unitOf(it)}</td>` : ''}
+                        <td style="padding:8px;border-bottom:1px solid #ccc;font-size:11px;color:#555;">${e(it.note || 'Mới 100%')}</td>
+                    </tr>`).join('');
+                const sign = [sys.delivery_sign_receiver || 'NGƯỜI NHẬN HÀNG', sys.delivery_sign_deliverer || 'NGƯỜI GIAO HÀNG', sys.delivery_sign_warehouse || 'THỦ KHO XUẤT', sys.delivery_sign_accountant || 'KẾ TOÁN DUYỆT'];
+                body = `
+                    <div style="border:1px solid #000;border-radius:6px;padding:12px;margin-bottom:14px;line-height:1.55;font-size:13px;">
+                        <b>Khách hàng:</b> ${e(o.customer_name || 'Khách lẻ')}<br>
+                        <b>Người nhận:</b> ${e(receiver)}${receiverPhone ? ' · ' + e(receiverPhone) : ''}<br>
+                        ${o.customer_address ? `<b>Địa chỉ:</b> ${e(o.customer_address)}<br>` : ''}
+                        <b>Vận chuyển:</b> ${e(o.delivery_company || 'Tự vận chuyển')} - TX: ${e(o.driver_name || '___')} - BS: ${e(plate || '___')}
+                        ${o.shipping_note ? `<br><b>Ghi chú:</b> ${e(o.shipping_note)}` : ''}
+                    </div>
+                    <table style="width:100%;border-collapse:collapse;border:1px solid #000;font-size:13px;margin-bottom:20px;">
+                        <thead><tr style="background:#f1f5f9;">
+                            <th style="padding:8px;border-bottom:2px solid #000;width:7%">STT</th>
+                            <th style="padding:8px;border-bottom:2px solid #000;text-align:left;">Tên thiết bị / Sản phẩm</th>
+                            ${showSerial ? '<th style="padding:8px;border-bottom:2px solid #000;width:18%">Serial / IMEI</th>' : ''}
+                            <th style="padding:8px;border-bottom:2px solid #000;width:12%">Số lượng</th>
+                            ${showUnit ? '<th style="padding:8px;border-bottom:2px solid #000;width:10%">ĐVT</th>' : ''}
+                            <th style="padding:8px;border-bottom:2px solid #000;width:18%">Tình trạng</th>
+                        </tr></thead><tbody>${rows}</tbody>
+                    </table>
+                    <div style="display:grid;grid-template-columns:repeat(4,1fr);text-align:center;font-size:12px;gap:8px;margin-top:24px;">
+                        ${sign.map(s => `<div><b>${e(s)}</b><br><small>(Ký và ghi rõ họ tên)</small><br><br><br><br></div>`).join('')}
+                    </div>`;
+            } else { // label
+                title = 'PHIẾU GỬI HÀNG';
+                const summary = items.slice(0, 6).map(it => `${Number(it.quantity) || 0}x ${e(it.product_name)}`).join('<br>') + (items.length > 6 ? `<br>… và ${items.length - 6} mặt hàng khác` : '');
+                body = `
+                    <div style="border:2px solid #111;border-radius:8px;padding:14px;margin-bottom:12px;font-size:13px;line-height:1.7;">
+                        <div style="font-size:11px;font-weight:bold;color:#64748b;letter-spacing:.06em;">NGƯỜI NHẬN</div>
+                        <div style="font-size:20px;font-weight:900;">${e(receiver)}</div>
+                        ${receiverPhone ? `<div style="font-size:18px;font-weight:bold;">☎ ${e(receiverPhone)}</div>` : ''}
+                        ${o.customer_address ? `<div style="font-size:15px;">📍 ${e(o.customer_address)}</div>` : ''}
+                    </div>
+                    <div style="border:1px solid #111;border-radius:8px;padding:12px;margin-bottom:12px;font-size:13px;line-height:1.7;">
+                        <div style="font-size:11px;font-weight:bold;color:#64748b;letter-spacing:.06em;">HÀNG HÓA</div>
+                        ${summary}
+                    </div>
+                    <div style="display:flex;gap:12px;margin-bottom:12px;">
+                        <div style="flex:1;border:1px solid #111;border-radius:8px;padding:12px;font-size:13px;line-height:1.7;">
+                            <div style="font-size:11px;font-weight:bold;color:#64748b;letter-spacing:.06em;">VẬN CHUYỂN</div>
+                            ${e(o.delivery_company || 'Xe công ty')}<br>Tài xế: ${e(o.driver_name || '___')}<br>Biển số: ${e(plate || '___')}
+                        </div>
+                        <div style="flex:1;border:2px solid #b45309;background:#fffbeb;border-radius:8px;padding:12px;text-align:center;">
+                            <div style="font-size:11px;font-weight:bold;color:#b45309;letter-spacing:.06em;">THU HỘ (COD)</div>
+                            <div style="font-size:26px;font-weight:900;color:#b45309;margin-top:6px;">${this.money(remaining)}</div>
+                        </div>
+                    </div>
+                    ${o.shipping_note ? `<div style="font-size:12px;color:#475569;font-style:italic;">Ghi chú: ${e(o.shipping_note)}</div>` : ''}`;
+            }
+
+            return `<!DOCTYPE html><html><head><meta charset="utf-8"><style>
+                * { box-sizing: border-box; }
+                body { margin:0; background:#fff; font-family:"Times New Roman", serif; color:#000; }
+                #slip-sheet { width:820px; padding:30px; background:#fff; }
+            </style></head><body><div id="slip-sheet">
+                ${head}
+                <div style="text-align:center;margin-bottom:14px;">
+                    <div style="font-size:21px;font-weight:bold;text-transform:uppercase;">${e(title)}</div>
+                    <div style="font-size:13px;margin-top:4px;">Mã đơn: <b>${e(o.order_code)}</b> | ${dateStr}</div>
+                </div>
+                ${body}
+            </div></body></html>`;
+        },
+
+        async renderSlipBlob(kind, order) {
+            const sys = await this.getStoreSettings();
+            const h2c = await this.ensureHtml2Canvas();
+
+            const attempt = async noImages => {
+                const iframe = document.createElement('iframe');
+                iframe.style.cssText = 'position:fixed;left:-10000px;top:0;width:880px;height:1400px;border:0;opacity:0;pointer-events:none;';
+                document.body.appendChild(iframe);
+                try {
+                    const doc = iframe.contentWindow.document;
+                    doc.open(); doc.write(this.buildSlipHtml(kind, order, sys, { noImages })); doc.close();
+                    await Promise.all(Array.from(doc.images).map(im => im.complete ? null : new Promise(r => { im.onload = im.onerror = r; })));
+                    if (doc.fonts && doc.fonts.ready) { try { await doc.fonts.ready; } catch (e) { /* ignore */ } }
+                    await new Promise(r => setTimeout(r, 120));
+                    const el = doc.getElementById('slip-sheet');
+                    const canvas = await h2c(el, { scale: 2, useCORS: true, backgroundColor: '#ffffff', windowWidth: 880 });
+                    const blob = await new Promise(r => canvas.toBlob(r, 'image/jpeg', 0.93));
+                    if (!blob) throw new Error('Không tạo được ảnh');
+                    return blob;
+                } finally {
+                    iframe.remove();
+                }
+            };
+            try {
+                return await attempt(false);
+            } catch (err) {
+                // Logo từ nguồn khác có thể làm "ô nhiễm" canvas → thử lại không kèm logo
+                return await attempt(true);
+            }
+        },
+
+        async sendSlipImage(orderId, kind, btn) {
+            if (!this.state.currentConv) return this.toastAuto('Vui lòng chọn một hội thoại khách hàng trước.');
+            const cfg = this.SLIP_KINDS[kind];
+            const orig = btn ? btn.innerHTML : '';
+            if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fas fa-spinner fa-spin text-[10px]"></i> Đang gửi...'; }
+            try {
+                const order = await this.resolveOrderForSlip(orderId);
+                const blob = await this.renderSlipBlob(kind, order);
+                const file = new File([blob], `${order.order_code}_${kind}.jpg`, { type: 'image/jpeg' });
+                await this.uploadAndSendFile(file, `${cfg.short} #${order.order_code}`);
+                this.showToast(`Đã gửi ảnh ${cfg.short.toLowerCase()} #${order.order_code} cho khách`, 'success');
+            } catch (err) {
+                this.toastAuto('Không thể gửi ảnh phiếu: ' + err.message);
+            } finally {
+                if (btn) { btn.disabled = false; btn.innerHTML = orig; }
+            }
+        },
+
+        async previewSlipImage(orderId, kind, btn) {
+            const orig = btn ? btn.innerHTML : '';
+            if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fas fa-spinner fa-spin text-[10px]"></i>'; }
+            try {
+                const order = await this.resolveOrderForSlip(orderId);
+                const blob = await this.renderSlipBlob(kind, order);
+                this.openImageLightbox(URL.createObjectURL(blob));
+            } catch (err) {
+                this.toastAuto('Không thể tạo ảnh phiếu: ' + err.message);
+            } finally {
+                if (btn) { btn.disabled = false; btn.innerHTML = orig; }
+            }
+        },
+
         /* ==================== KHO CHỨNG TỪ ERP & GỬI NHANH ==================== */
         async openQuickDocsModal(defaultTab = 'quotations') {
             if (!this.state.currentConv || !this.state.currentCustomer) {
@@ -2326,6 +2742,8 @@
             this.state.quickDocs.tab = defaultTab;
             this.state.quickDocs.scope = 'customer';
             this.state.quickDocs.search = '';
+            this.state.quickDocs.status = 'ALL';
+            this.state.quickDocs.sysOrders = [];
 
             const tagEl = document.getElementById('zcrm-qdocs-customer-tag');
             if (tagEl) {
@@ -2362,17 +2780,26 @@
                     btn.className = 'px-3 py-1.5 rounded-xl font-bold transition flex items-center gap-1.5 cursor-pointer text-slate-600 hover:text-slate-900';
                 }
             });
-            if (render) this.renderDocsList();
+            this.syncDocsFilterUi();
+            if (render) this.refreshOrderOrRender();
+        },
+
+        refreshOrderOrRender() {
+            const t = this.state.quickDocs.tab;
+            if ((t === 'orders' || t === 'deliveries') && this.state.quickDocs.scope === 'system') this.refreshOrderPicker();
+            else this.renderDocsList();
         },
 
         toggleDocsScope(isAll) {
             this.state.quickDocs.scope = isAll ? 'system' : 'customer';
-            this.renderDocsList();
+            this.refreshOrderOrRender();
         },
 
         filterDocsList(query) {
             this.state.quickDocs.search = (query || '').toLowerCase().trim();
-            this.renderDocsList();
+            const t = this.state.quickDocs.tab;
+            if ((t === 'orders' || t === 'deliveries') && this.state.quickDocs.scope === 'system') this.refreshOrderPicker(true);
+            else this.renderDocsList();
         },
 
         async loadCustomerDocs() {
@@ -2421,6 +2848,9 @@
             const tab = qd.tab || 'quotations';
             const scope = qd.scope || 'customer';
             const search = qd.search || '';
+
+            // Đơn hàng & Giao hàng: dùng bộ chọn đơn kèm phiếu in dạng ảnh
+            if (tab === 'orders' || tab === 'deliveries') return this.renderOrderPicker(container);
 
             let list = [];
             if (tab === 'deliveries') {
@@ -2505,7 +2935,7 @@
                                 <div class="flex items-center gap-1.5 flex-wrap">
                                     ${item.quote_sign_token ? `<a href="/sign-quote.html?token=${encodeURIComponent(item.quote_sign_token)}" target="_blank" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold transition" title="Xem chi tiết phiếu"><i class="fas fa-eye"></i> Xem</a>` : ''}
                                     <button type="button" onclick="window.ZaloCRM.insertDocToInput('delivery', '${item.id || item.order_code}')" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold transition" title="Chèn vào ô chat"><i class="fas fa-pen-to-square"></i> Chèn chat</button>
-                                    <button type="button" onclick="window.ZaloCRM.sendDocToChat('delivery', '${item.id || item.order_code}')" class="px-3 py-1 rounded-lg bg-sky-600 hover:bg-sky-700 text-white font-bold transition shadow-xs flex items-center gap-1 cursor-pointer"><i class="fas fa-paper-plane text-[10px]"></i> Gửi Zalo</button>
+                                    <div class="w-full pt-1">${this.slipChipsHtml(item, ['delivery', 'label', 'sale'])}</div>
                                 </div>
                             </div>
                         </div>
@@ -2538,7 +2968,7 @@
                                 <div class="flex items-center gap-1.5 flex-wrap">
                                     ${item.quote_sign_token ? `<a href="/sign-quote.html?token=${encodeURIComponent(item.quote_sign_token)}" target="_blank" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold transition"><i class="fas fa-eye"></i> Xem</a>` : ''}
                                     <button type="button" onclick="window.ZaloCRM.insertDocToInput('order', '${item.id || item.order_code}')" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold transition"><i class="fas fa-pen-to-square"></i> Chèn chat</button>
-                                    <button type="button" onclick="window.ZaloCRM.sendDocToChat('order', '${item.id || item.order_code}')" class="px-3 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-bold transition shadow-xs flex items-center gap-1 cursor-pointer"><i class="fas fa-paper-plane text-[10px]"></i> Gửi Zalo</button>
+                                    <div class="w-full pt-1">${this.slipChipsHtml(item, ['sale', 'delivery', 'label'])}</div>
                                 </div>
                             </div>
                         </div>
@@ -2784,6 +3214,7 @@
         /* QUẢN LÝ MẪU TIN NHẮN NHANH (CANNED RESPONSES)                 */
         /* ============================================================== */
         async loadCannedResponses() {
+            return; // Đã bỏ tính năng "Mẫu chat" khỏi giao diện
             try {
                 const list = await this.api('/canned-responses');
                 this.state.cannedResponses = list || [];
@@ -3017,6 +3448,12 @@
             const modal = document.getElementById('zcrm-modal-tech-docs');
             if (!modal) return;
             modal.classList.remove('hidden');
+            this.state.currentTechCategory = 'all';
+            const q = document.getElementById('zcrm-tech-search');
+            if (q) { q.value = ''; setTimeout(() => q.focus(), 80); }
+            const only = document.getElementById('zcrm-tech-onlydocs');
+            if (only) only.checked = true;
+            this.loadTechCategories();
             this.loadTechDocs('', 'all');
         },
 
@@ -3025,15 +3462,53 @@
             if (modal) modal.classList.add('hidden');
         },
 
-        async loadTechDocs(search = '', category = 'all') {
+        /** Danh mục lấy thật từ ERP (không còn cứng), ưu tiên danh mục có nhiều tài liệu */
+        async loadTechCategories() {
+            const box = document.getElementById('zcrm-tech-cats');
+            if (!box) return;
+            try {
+                if (!this.state.techCategories) this.state.techCategories = await this.api('/products/technical-docs/categories');
+                this.renderTechCategories();
+            } catch (e) { console.warn('[Kho tài liệu] categories:', e.message); this.state.techCategories = []; this.renderTechCategories(); }
+        },
+
+        renderTechCategories() {
+            const box = document.getElementById('zcrm-tech-cats');
+            if (!box) return;
+            const cur = this.state.currentTechCategory || 'all';
+            const chip = (cat, label, extra = '') => {
+                const on = cat === cur;
+                return `<button type="button" data-cat="${this.esc(cat)}" onclick="window.ZaloCRM.filterTechDocsCategory(this.dataset.cat)" class="zcrm-tech-cat-btn px-2.5 py-1.5 rounded-xl shrink-0 whitespace-nowrap ${on ? 'bg-teal-600 text-white font-bold' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}">${this.esc(label)}${extra}</button>`;
+            };
+            box.innerHTML = chip('all', 'Tất cả') + (this.state.techCategories || []).map(c => chip(c.category, c.category, c.with_docs ? ` <span class="opacity-70 font-normal">${c.with_docs}</span>` : '')).join('');
+        },
+
+        async loadTechDocs(search = '', category = 'all', append = false) {
             const box = document.getElementById('zcrm-tech-docs-list');
-            if (box) box.innerHTML = '<div class="py-16 text-center text-slate-400 text-xs"><i class="fas fa-spinner fa-spin mr-1"></i>Đang tải danh mục tài liệu & sản phẩm...</div>';
+            const seq = this._techSeq = (this._techSeq || 0) + 1;
+            if (!append) {
+                this.state.techOffset = 0;
+                if (box) box.innerHTML = '<div class="py-16 text-center text-slate-400 text-xs"><i class="fas fa-spinner fa-spin mr-1"></i>Đang tải danh mục tài liệu & sản phẩm...</div>';
+            }
             try {
                 const params = new URLSearchParams();
                 if (search) params.append('search', search);
                 if (category && category !== 'all') params.append('category', category);
-                const items = await this.api(`/products/technical-docs?${params.toString()}`);
-                this.state.techDocs = items || [];
+                if (document.getElementById('zcrm-tech-onlydocs')?.checked) params.append('onlyDocs', '1');
+                if (append) params.append('offset', String(this.state.techOffset || 0));
+                const res = await this.api(`/products/technical-docs?${params.toString()}`);
+                if (seq !== this._techSeq) return; // đã có yêu cầu mới hơn
+                const items = res.items || [];
+                // Chưa có sản phẩm nào đính kèm tài liệu khớp → tự bỏ lọc "Chỉ SP có tài liệu" để vẫn thấy sản phẩm
+                const onlyEl = document.getElementById('zcrm-tech-onlydocs');
+                if (!append && !items.length && onlyEl && onlyEl.checked) {
+                    onlyEl.checked = false;
+                    this.state.techAutoRelaxed = true;
+                    return this.loadTechDocs(search, category, false);
+                }
+                this.state.techDocs = append ? (this.state.techDocs || []).concat(items) : items;
+                this.state.techOffset = this.state.techDocs.length;
+                this.state.techHasMore = !!res.hasMore;
                 this.renderTechDocsList();
             } catch (err) {
                 if (box) box.innerHTML = `<div class="p-8 text-center text-red-500 text-xs">Lỗi: ${this.esc(err.message)}</div>`;
@@ -3050,122 +3525,82 @@
 
         filterTechDocsCategory(cat) {
             this.state.currentTechCategory = cat;
-            document.querySelectorAll('.zcrm-tech-cat-btn').forEach(b => {
-                if (b.dataset.cat === cat) {
-                    b.className = 'zcrm-tech-cat-btn px-2.5 py-1.5 rounded-xl bg-teal-600 text-white shrink-0 font-bold';
-                } else {
-                    b.className = 'zcrm-tech-cat-btn px-2.5 py-1.5 rounded-xl bg-slate-100 text-slate-600 hover:bg-slate-200 shrink-0';
-                }
-            });
+            this.renderTechCategories();
             const search = (document.getElementById('zcrm-tech-search')?.value || '').trim();
             this.loadTechDocs(search, cat);
+        },
+
+        loadMoreTechDocs() {
+            const search = (document.getElementById('zcrm-tech-search')?.value || '').trim();
+            this.loadTechDocs(search, this.state.currentTechCategory || 'all', true);
         },
 
         renderTechDocsList() {
             const box = document.getElementById('zcrm-tech-docs-list');
             if (!box) return;
             if (!this.state.techDocs.length) {
-                box.innerHTML = '<div class="py-16 text-center text-slate-400 text-xs">Không tìm thấy sản phẩm hoặc tài liệu phù hợp.</div>';
+                const only = document.getElementById('zcrm-tech-onlydocs')?.checked;
+                box.innerHTML = `<div class="py-16 text-center text-slate-400 text-xs space-y-1">
+                    <i class="fas fa-folder-open text-3xl text-slate-300"></i>
+                    <p class="font-bold text-slate-600">Không tìm thấy sản phẩm phù hợp</p>
+                    ${only ? '<p>Thử bỏ tích <b>"Chỉ SP có tài liệu"</b> để xem cả sản phẩm chưa cập nhật tài liệu.</p>' : ''}
+                </div>`;
                 return;
             }
 
-            box.innerHTML = this.state.techDocs.map(p => `
-                <div class="p-3.5 rounded-2xl border border-slate-200 bg-white hover:border-teal-300 hover:bg-teal-50/10 transition shadow-2xs space-y-2.5">
+            const docBtn = (p, type, label, icon, color, url) => `
+                <div class="inline-flex items-center rounded-xl bg-${color}-50 border border-${color}-200 overflow-hidden">
+                    <button type="button" onclick="window.ZaloCRM.sendTechnicalDoc(${Number(p.id)}, '${type}', this)" class="px-2.5 py-1.5 text-[11px] font-bold text-${color}-800 hover:bg-${color}-100 transition flex items-center gap-1 cursor-pointer" title="Gửi ${label} cho khách qua Zalo"><i class="fas ${icon} text-${color}-600"></i> ${label}</button>
+                    <button type="button" data-url="${this.esc(url)}" data-name="${this.esc(label + ' - ' + p.product_name)}" onclick="window.ZaloCRM.handleOpenPdf(this)" class="px-2 py-1.5 border-l border-${color}-200 hover:bg-${color}-100 text-${color}-700 text-[11px] cursor-pointer" title="Xem trước"><i class="fas fa-eye"></i></button>
+                </div>`;
+
+            box.innerHTML = this.state.techDocs.map(p => {
+                const count = [p.has_datasheet, p.has_cocq, p.has_manual, p.has_catalog].filter(Boolean).length;
+                return `
+                <div class="p-3 rounded-2xl border border-slate-200 bg-white hover:border-teal-400 hover:shadow-md transition">
                     <div class="flex items-start gap-3">
-                        <div class="w-14 h-14 rounded-xl bg-slate-100 border border-slate-200 shrink-0 overflow-hidden flex items-center justify-center">
-                            ${p.image_url ? `<img src="${this.esc(p.image_url)}" class="w-full h-full object-cover" alt="" onerror="this.src='/assets/placeholder.png'">` : '<i class="fas fa-solar-panel text-slate-400 text-xl"></i>'}
-                        </div>
+                        <button type="button" ${p.image_url ? `onclick="window.ZaloCRM.openImageLightbox('${this.esc(p.image_url)}')"` : 'disabled'} class="w-14 h-14 rounded-xl bg-slate-100 border border-slate-200 shrink-0 overflow-hidden flex items-center justify-center cursor-zoom-in">
+                            ${p.image_url ? `<img src="${this.esc(p.image_url)}" loading="lazy" class="w-full h-full object-cover" alt="" onerror="this.style.display='none'">` : '<i class="fas fa-solar-panel text-slate-400 text-xl"></i>'}
+                        </button>
                         <div class="min-w-0 flex-1">
                             <div class="flex items-center gap-1.5 flex-wrap">
                                 <span class="px-2 py-0.5 rounded text-[10px] font-bold font-mono bg-teal-50 text-teal-700 border border-teal-200/60">${this.esc(p.sku || 'N/A')}</span>
                                 ${p.category ? `<span class="px-2 py-0.5 rounded text-[10px] font-medium bg-slate-100 text-slate-600">${this.esc(p.category)}</span>` : ''}
+                                <span class="text-[10px] ${count ? 'text-emerald-600' : 'text-slate-400'} font-bold">${count ? count + ' tài liệu' : 'Chưa có tài liệu'}</span>
                             </div>
-                            <h4 class="font-bold text-xs sm:text-sm text-slate-800 leading-snug mt-1" title="${this.esc(p.product_name)}">${this.esc(p.product_name)}</h4>
+                            <h4 class="font-bold text-xs sm:text-sm text-slate-800 leading-snug mt-1">${this.esc(p.product_name)}</h4>
                         </div>
                     </div>
-
-                    <!-- Danh sách các nút gửi tài liệu kỹ thuật -->
-                    <div class="flex items-center gap-1.5 flex-wrap pt-1 border-t border-slate-100">
-                        <!-- 1. Datasheet -->
-                        ${p.has_datasheet ? `
-                            <div class="inline-flex items-center rounded-xl bg-emerald-50 border border-emerald-200 overflow-hidden shadow-2xs">
-                                <button type="button" onclick="window.ZaloCRM.sendTechnicalDoc(${p.id}, 'datasheet')" class="px-2.5 py-1.5 text-xs font-bold text-emerald-800 hover:bg-emerald-100 transition flex items-center gap-1 cursor-pointer">
-                                    <i class="fas fa-file-pdf text-emerald-600"></i> Gửi Datasheet
-                                </button>
-                                <button type="button" data-url="${this.esc(p.doc_datasheet)}" data-name="Datasheet - ${this.esc(p.product_name)}" onclick="window.ZaloCRM.handleOpenPdf(this)" class="p-1.5 border-l border-emerald-200 hover:bg-emerald-100 text-emerald-700 text-xs cursor-pointer" title="Xem trước PDF">
-                                    <i class="fas fa-eye"></i>
-                                </button>
-                            </div>
-                        ` : `<span class="px-2 py-1 rounded-xl bg-slate-50 text-slate-400 border border-slate-100 text-[11px] italic">Chưa có Datasheet</span>`}
-
-                        <!-- 2. CO / CQ -->
-                        ${p.has_cocq ? `
-                            <div class="inline-flex items-center rounded-xl bg-blue-50 border border-blue-200 overflow-hidden shadow-2xs">
-                                <button type="button" onclick="window.ZaloCRM.sendTechnicalDoc(${p.id}, 'cocq')" class="px-2.5 py-1.5 text-xs font-bold text-blue-800 hover:bg-blue-100 transition flex items-center gap-1 cursor-pointer">
-                                    <i class="fas fa-certificate text-blue-600"></i> Gửi CO/CQ
-                                </button>
-                                <a href="${this.esc(p.doc_cocq)}" target="_blank" rel="noopener noreferrer" class="p-1.5 border-l border-blue-200 hover:bg-blue-100 text-blue-700 text-xs" title="Mở link hồ sơ CO/CQ">
-                                    <i class="fas fa-arrow-up-right-from-square"></i>
-                                </a>
-                            </div>
-                        ` : ''}
-
-                        <!-- 3. HDSD / Manual -->
-                        ${p.has_manual ? `
-                            <div class="inline-flex items-center rounded-xl bg-purple-50 border border-purple-200 overflow-hidden shadow-2xs">
-                                <button type="button" onclick="window.ZaloCRM.sendTechnicalDoc(${p.id}, 'manual')" class="px-2.5 py-1.5 text-xs font-bold text-purple-800 hover:bg-purple-100 transition flex items-center gap-1 cursor-pointer">
-                                    <i class="fas fa-book-open text-purple-600"></i> Gửi HDSD
-                                </button>
-                                <button type="button" data-url="${this.esc(p.doc_manual)}" data-name="HDSD - ${this.esc(p.product_name)}" onclick="window.ZaloCRM.handleOpenPdf(this)" class="p-1.5 border-l border-purple-200 hover:bg-purple-100 text-purple-700 text-xs cursor-pointer" title="Xem trước HDSD">
-                                    <i class="fas fa-eye"></i>
-                                </button>
-                            </div>
-                        ` : ''}
-
-                        <!-- 4. Catalog -->
-                        ${p.has_catalog ? `
-                            <div class="inline-flex items-center rounded-xl bg-amber-50 border border-amber-200 overflow-hidden shadow-2xs">
-                                <button type="button" onclick="window.ZaloCRM.sendTechnicalDoc(${p.id}, 'catalog')" class="px-2.5 py-1.5 text-xs font-bold text-amber-800 hover:bg-amber-100 transition flex items-center gap-1 cursor-pointer">
-                                    <i class="fas fa-book text-amber-600"></i> Gửi Catalog
-                                </button>
-                                <button type="button" data-url="${this.esc(p.doc_catalog)}" data-name="Catalog - ${this.esc(p.product_name)}" onclick="window.ZaloCRM.handleOpenPdf(this)" class="p-1.5 border-l border-amber-200 hover:bg-amber-100 text-amber-700 text-xs cursor-pointer" title="Xem Catalog">
-                                    <i class="fas fa-eye"></i>
-                                </button>
-                            </div>
-                        ` : ''}
-
-                        <!-- 5. Hình Ảnh SP -->
-                        ${p.has_image ? `
-                            <button type="button" onclick="window.ZaloCRM.sendTechnicalDoc(${p.id}, 'image')" class="px-2.5 py-1.5 rounded-xl bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-200 font-bold text-xs transition flex items-center gap-1 cursor-pointer shadow-2xs">
-                                <i class="fas fa-image text-teal-600"></i> Gửi Ảnh SP
-                            </button>
-                        ` : ''}
+                    <div class="flex items-center gap-1.5 flex-wrap pt-2.5 mt-2.5 border-t border-slate-100">
+                        ${count >= 2 ? `<button type="button" onclick="window.ZaloCRM.sendTechnicalDoc(${Number(p.id)}, 'bundle', this)" class="px-3 py-1.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-black text-[11px] flex items-center gap-1.5 shadow-sm transition active:scale-95 cursor-pointer"><i class="fas fa-paper-plane"></i> Gửi trọn bộ (${count})</button>` : ''}
+                        ${p.has_datasheet ? docBtn(p, 'datasheet', 'Datasheet', 'fa-file-pdf', 'emerald', p.doc_datasheet) : ''}
+                        ${p.has_cocq ? docBtn(p, 'cocq', 'CO/CQ', 'fa-certificate', 'blue', p.doc_cocq) : ''}
+                        ${p.has_manual ? docBtn(p, 'manual', 'HDSD', 'fa-book-open', 'purple', p.doc_manual) : ''}
+                        ${p.has_catalog ? docBtn(p, 'catalog', 'Catalog', 'fa-book', 'amber', p.doc_catalog) : ''}
+                        ${p.has_image ? `<button type="button" onclick="window.ZaloCRM.sendTechnicalDoc(${Number(p.id)}, 'image', this)" class="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-teal-50 text-slate-700 border border-slate-200 font-bold text-[11px] flex items-center gap-1 transition cursor-pointer"><i class="fas fa-image text-teal-600"></i> Ảnh SP</button>` : ''}
+                        ${!count && !p.has_image ? '<span class="text-[11px] text-slate-400 italic">Chưa có tài liệu &mdash; bổ sung tại Quản lý sản phẩm</span>' : ''}
                     </div>
-                </div>
-            `).join('');
+                </div>`;
+            }).join('') + (this.state.techHasMore ? `<div class="py-2 text-center"><button type="button" onclick="window.ZaloCRM.loadMoreTechDocs()" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold cursor-pointer">Xem thêm sản phẩm</button></div>` : '');
         },
 
-        async sendTechnicalDoc(productId, docType) {
+        async sendTechnicalDoc(productId, docType, btn) {
             const conv = this.state.currentConv;
             if (!conv) return window.ZaloCRM.toastAuto('Vui lòng chọn một hội thoại khách hàng trước khi gửi tài liệu!');
             const cust = this.state.currentCustomer || {};
-
-            if (!confirm(`Bạn có chắc muốn gửi tài liệu ${docType.toUpperCase()} của sản phẩm này đến khách hàng ${cust.name}?`)) return;
-
+            const orig = btn ? btn.innerHTML : '';
+            if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Đang gửi...'; }
             try {
-                this.showToast('Đang gửi tài liệu qua Zalo...', 'info');
                 await this.api(`/customers/${cust.id}/send-technical-doc`, {
                     method: 'POST',
-                    body: {
-                        conversationId: conv.id,
-                        productId,
-                        docType
-                    }
+                    body: { conversationId: conv.id, productId, docType }
                 });
-                this.closeTechnicalDocsModal();
-                this.showToast('Đã gửi tài liệu kỹ thuật thành công!', 'success');
+                // Giữ modal mở để gửi tiếp nhiều tài liệu cho khách
+                this.showToast(docType === 'bundle' ? 'Đã gửi trọn bộ hồ sơ sản phẩm cho khách' : 'Đã gửi tài liệu cho khách', 'success');
             } catch (err) {
                 window.ZaloCRM.toastAuto('Lỗi gửi tài liệu: ' + err.message);
+            } finally {
+                if (btn) { btn.disabled = false; btn.innerHTML = orig; }
             }
         },
 
@@ -3335,6 +3770,21 @@
                 `;
             }
 
+            // Thanh tìm kiếm + lọc "chỉ bài có tệp/ảnh" (tạo một lần)
+            const msgBox = document.getElementById('zcrm-wp-inbound-messages');
+            if (msgBox && !document.getElementById('zcrm-wp-inbound-tools')) {
+                const tools = document.createElement('div');
+                tools.id = 'zcrm-wp-inbound-tools';
+                tools.className = 'flex items-center gap-2 px-1 pb-2 text-xs';
+                tools.innerHTML = `
+                    <input id="zcrm-wp-inbound-q" type="search" placeholder="Tìm theo nội dung, người đăng, tên tệp..." class="flex-1 min-w-0 px-3 py-1.5 rounded-xl border border-slate-200 bg-white text-xs focus:outline-none focus:border-indigo-400">
+                    <label class="flex items-center gap-1 text-slate-600 font-semibold shrink-0 cursor-pointer"><input id="zcrm-wp-inbound-file" type="checkbox" class="accent-indigo-600"> Có tệp/ảnh</label>`;
+                msgBox.parentNode.insertBefore(tools, msgBox);
+                const reload = () => { clearTimeout(this._wpTimer); this._wpTimer = setTimeout(() => this.loadWorkplaceInboundMessages(this.state.wpInboundChannel || ''), 300); };
+                tools.querySelector('#zcrm-wp-inbound-q').addEventListener('input', reload);
+                tools.querySelector('#zcrm-wp-inbound-file').addEventListener('change', reload);
+            }
+
             this.loadWorkplaceInboundMessages('');
         },
 
@@ -3356,8 +3806,13 @@
             });
 
             try {
-                const url = channelId ? `/workplace-messages?channelId=${channelId}` : '/workplace-messages';
-                const items = await this.api(url);
+                this.state.wpInboundChannel = channelId;
+                const qs = new URLSearchParams();
+                if (channelId) qs.set('channelId', channelId);
+                const q = (document.getElementById('zcrm-wp-inbound-q')?.value || '').trim();
+                if (q) qs.set('q', q);
+                if (document.getElementById('zcrm-wp-inbound-file')?.checked) qs.set('hasFile', '1');
+                const items = await this.api('/workplace-messages' + (qs.toString() ? '?' + qs.toString() : ''));
                 if (!items || !items.length) {
                     box.innerHTML = '<div class="py-16 text-center text-slate-400 text-xs">Không có bài đăng hoặc tài liệu nào từ kênh này.</div>';
                     return;
@@ -3384,11 +3839,14 @@
                             <div class="text-xs text-slate-700 bg-slate-50 p-2.5 rounded-xl border border-slate-100 leading-relaxed whitespace-pre-wrap">${this.esc(item.content)}</div>
                             ${atts.length > 0 ? `
                                 <div class="flex gap-2 overflow-x-auto no-scrollbar pt-1">
-                                    ${atts.map(a => `
-                                        <div class="flex items-center gap-1.5 px-2 py-1 rounded-lg bg-blue-50 text-blue-800 text-[11px] font-semibold border border-blue-200/60 shrink-0">
-                                            <i class="fas fa-paperclip text-blue-600"></i> <span class="truncate max-w-[140px]">${this.esc(a.name || 'Tài liệu')}</span>
-                                        </div>
-                                    `).join('')}
+                                    ${atts.filter(a => a && a.type !== 'order_card' && a.type !== 'print_slip').map(a => {
+                                        const isImg = /^image\//i.test(a.type || '') || /\.(jpg|jpeg|png|webp|gif|bmp)(\?.*)?$/i.test(a.name || a.url || '');
+                                        return isImg && /^(https?:)?\//i.test(a.url || '')
+                                            ? `<img src="${this.esc(a.url)}" loading="lazy" class="h-16 w-16 object-cover rounded-lg border border-slate-200 shrink-0" alt="">`
+                                            : `<div class="flex items-center gap-1.5 px-2 py-1 rounded-lg bg-blue-50 text-blue-800 text-[11px] font-semibold border border-blue-200/60 shrink-0">
+                                                <i class="fas fa-paperclip text-blue-600"></i> <span class="truncate max-w-[140px]">${this.esc(a.name || 'Tài liệu')}</span>
+                                            </div>`;
+                                    }).join('')}
                                 </div>
                             ` : ''}
                         </div>
