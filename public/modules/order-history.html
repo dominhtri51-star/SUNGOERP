@@ -431,9 +431,14 @@
                                     <label class="text-[10px] font-black uppercase text-emerald-900 flex items-center gap-1.5">
                                         <i class="fas fa-bookmark text-emerald-600"></i> Địa chỉ giao hàng đã lưu (CRM)
                                     </label>
-                                    <span class="text-[9px] text-slate-500 italic hidden sm:inline">
-                                        <i class="fas fa-magic text-emerald-500"></i> Chọn 1 trong các địa chỉ đã lưu
-                                    </span>
+                                    <div class="flex items-center gap-2">
+                                        <button type="button" onclick="window.modOrders.syncShippingFromOrdersForCurrentCustomer()" title="Quét và nạp tất cả địa chỉ từ các đơn hàng trước đây của khách này vào CRM" class="text-[9.5px] text-emerald-700 hover:text-emerald-900 underline font-bold flex items-center gap-1 cursor-pointer">
+                                            <i class="fas fa-history text-[8.5px]"></i> Quét từ đơn cũ
+                                        </button>
+                                        <span class="text-[9px] text-slate-500 italic hidden sm:inline">
+                                            <i class="fas fa-magic text-emerald-500"></i> Chọn 1 trong các địa chỉ đã lưu
+                                        </span>
+                                    </div>
                                 </div>
 
                                 <div class="space-y-1.5">
@@ -3114,6 +3119,32 @@ window.modOrders = {
             alert('❌ Lỗi kết nối máy chủ: ' + e.message);
         } finally {
             if (btn) btn.disabled = false;
+        }
+    },
+
+    syncShippingFromOrdersForCurrentCustomer: async () => {
+        const custId = document.getElementById('dt-customer-id-input')?.value;
+        if (!custId) {
+            alert('⚠️ Vui lòng chọn khách hàng CRM trước khi quét địa chỉ từ đơn cũ!');
+            return;
+        }
+
+        try {
+            const res = await fetch('/api/customers/sync-shipping-from-orders', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ customer_id: parseInt(custId, 10) })
+            });
+            const data = await res.json();
+            if (data.success) {
+                // Tải lại danh sách địa chỉ cho khách hàng này
+                await window.modOrders.loadCustomerShippingProfiles(custId);
+                alert(`✅ ${data.message}`);
+            } else {
+                alert(`❌ Lỗi: ${data.error}`);
+            }
+        } catch (e) {
+            alert('❌ Lỗi kết nối máy chủ: ' + e.message);
         }
     },
 

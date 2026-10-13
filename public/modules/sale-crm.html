@@ -27,6 +27,9 @@
                         <button type="button" onclick="window.modCRM.exportToExcel()" class="w-full text-left px-4 py-2.5 text-xs text-slate-700 hover:bg-amber-50 font-bold flex justify-between items-center transition">
                             <span>3. Xuất Danh Sách KH (Backup)</span> <i class="fas fa-file-export text-amber-500"></i>
                         </button>
+                        <button type="button" onclick="window.modCRM.syncShippingFromOrders()" class="w-full text-left px-4 py-2.5 text-xs text-slate-700 hover:bg-emerald-50 font-bold flex justify-between items-center transition">
+                            <span>4. Quét & Đồng Bộ Đ/C Từ Đơn Hàng</span> <i class="fas fa-truck text-emerald-600"></i>
+                        </button>
                     </div>
                 </div>
 
@@ -1659,6 +1662,28 @@
                 alert('Lỗi kết nối máy chủ!');
             }
         },
+        syncShippingFromOrders: async () => {
+            const ok = confirm('🔄 BẠN CÓ MUỐN QUÉT TẤT CẢ ĐƠN HÀNG ĐỂ ĐỒNG BỘ VÀO CRM?\n\nHệ thống sẽ tự động quét thông tin chành xe, kho gửi và địa chỉ giao hàng từ tất cả các đơn hàng đã tạo, tự động lọc trùng thông minh và nạp vào danh bạ CRM cho từng khách hàng.');
+            if (!ok) return;
+
+            try {
+                const res = await fetch('/api/customers/sync-shipping-from-orders', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({})
+                });
+                const data = await res.json();
+                if (data.success) {
+                    alert(`✅ ${data.message}`);
+                    window.modCRM.load();
+                } else {
+                    alert(`❌ Lỗi: ${data.error}`);
+                }
+            } catch (e) {
+                alert('❌ Lỗi kết nối máy chủ!');
+            }
+        },
+
         closeDrawer: () => {
             const drawer = document.getElementById('crm-drawer');
             if (drawer) {

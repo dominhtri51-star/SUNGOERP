@@ -538,6 +538,175 @@ router.put('/:id/shipping-addresses', async (req, res) => {
     }
 });
 
+// ĐỒNG BỘ ĐỊA CHỈ GIAO HÀNG TỪ CÁC ĐƠN HÀNG ĐÃ TẠO VÀO CRM
+router.post('/sync-shipping-from-orders', async (req, res) => {
+    try {
+        const targetCustomerId = req.body.customer_id ? parseInt(req.body.customer_id, 10) : null;
+
+        let query = `
+            SELECT id, order_code, customer_id, delivery_company, carrier_address, 
+                   recipient_name, recipient_phone, license_plate, shipping_note, created_at
+            FROM orders
+            WHERE customer_id IS NOT NULL
+        `;
+        const params = [];
+        if (targetCustomerId) {
+            query += ' AND customer_id = $1';
+            params.push(targetCustomerId);
+        }
+        query += ' ORDER BY customer_id ASC, id DESC';
+
+        const { rows: orderRows } = await pool.query(query, params);
+
+        const customerOrdersMap = new Map();
+        for (const o of orderRows) {
+            const cid = o.customer_id;
+            if (!customerOrdersMap.has(cid)) customerOrdersMap.set(cid, []);
+            customerOrdersMap.get(cid).push(o);
+        }
+
+        const custIds = Array.from(customerOrdersMap.keys());
+        if (custIds.length === 0) {
+            return res.json({
+                success: true,
+                message: 'Không có đơn hàng nào cần đồng bộ.',
+                updated_customers_count: 0,
+                extracted_addresses_count: 0
+            });
+        }
+
+        const { rows: custRows } = await pool.query(
+            "SELECT id, COALESCE(shipping_addresses, '[]'::jsonb) as shipping_addresses FROM customers WHERE id = ANY($1::int[])",
+            [custIds]
+        );
+        const existingCustMap = new Map(custRows.map(c => [c.id, Array.isArray(c.shipping_addresses) ? c.shipping_addresses : []]));
+
+        function normalizeStr(str) {
+            if (!str) return '';
+            return str.trim().toLowerCase().replace(/\s+/g, ' ');
+        }
+        function cleanPhone(phone) {
+            if (!phone) return '';
+            return phone.replace(/\D/g, '');
+        }
+        function isPickupAtStore(addr) {
+            if (!addr) return false;
+            const s = normalizeStr(addr);
+            const pickupKeywords = [
+                'ghé kho lấy', 'khách ghé kho', 'lấy tại kho', 'tại kho', 'lấy tại shop', 
+                'khách qua kho', 'tự lấy', 'khách tự lấy', 'qua kho lấy', 'qua lấy'
+            ];
+            return pickupKeywords.some(kw => s.includes(kw));
+        }
+        function areSimilarProfiles(p1, p2) {
+            const a1 = normalizeStr(p1.address);
+            const a2 = normalizeStr(p2.address);
+            const c1 = normalizeStr(p1.delivery_company);
+            const c2 = normalizeStr(p2.delivery_company);
+            const ph1 = cleanPhone(p1.recipient_phone);
+            const ph2 = cleanPhone(p2.recipient_phone);
+
+            if (a1 && a2 && a1 === a2) {
+                if (!c1 && !c2) return true;
+                if (c1 && c2 && (c1.includes(c2) || c2.includes(c1))) return true;
+                if (ph1 && ph2 && ph1 === ph2) return true;
+            }
+            if (c1 && c2 && (c1 === c2 || c1.includes(c2) || c2.includes(c1))) {
+                if (ph1 && ph2 && ph1 === ph2) return true;
+                if (a1 && a2 && (a1.includes(a2) || a2.includes(a1))) return true;
+            }
+            return false;
+        }
+
+        let updatedCustomersCount = 0;
+        let totalAddressesCount = 0;
+
+        for (const [cid, orders] of customerOrdersMap.entries()) {
+            const existingList = existingCustMap.get(cid) || [];
+            const mergedList = [...existingList];
+
+            for (const o of orders) {
+                const deliveryCompany = (o.delivery_company || '').trim();
+                const carrierAddress = (o.carrier_address || '').trim();
+                const recipientName = (o.recipient_name || '').trim();
+                const recipientPhone = (o.recipient_phone || '').trim();
+                const address = (o.license_plate || '').trim();
+                const shippingNote = (o.shipping_note || '').trim();
+
+                const hasCarrier = !!deliveryCompany;
+                const hasAddress = !!address && !isPickupAtStore(address);
+                const hasCarrierAddr = !!carrierAddress;
+
+                if (!hasCarrier && !hasAddress && !hasCarrierAddr) continue;
+
+                const newCandidate = {
+                    delivery_company: deliveryCompany,
+                    carrier_address: carrierAddress,
+                    recipient_name: recipientName,
+                    recipient_phone: recipientPhone,
+                    address: address,
+                    shipping_note: shippingNote,
+                    created_at: o.created_at || new Date().toISOString()
+                };
+
+                let existingMatch = null;
+                for (const p of mergedList) {
+                    if (areSimilarProfiles(p, newCandidate)) {
+                        existingMatch = p;
+                        break;
+                    }
+                }
+
+                if (existingMatch) {
+                    if (!existingMatch.carrier_address && carrierAddress) existingMatch.carrier_address = carrierAddress;
+                    if (!existingMatch.recipient_name && recipientName) existingMatch.recipient_name = recipientName;
+                    if (!existingMatch.recipient_phone && recipientPhone) existingMatch.recipient_phone = recipientPhone;
+                    if (!existingMatch.delivery_company && deliveryCompany) existingMatch.delivery_company = deliveryCompany;
+                    if (!existingMatch.address && address) existingMatch.address = address;
+                    continue;
+                }
+
+                let label = '';
+                if (deliveryCompany) {
+                    label = deliveryCompany;
+                } else if (address) {
+                    label = address.length > 25 ? address.substring(0, 25) + '...' : address;
+                } else {
+                    label = 'Địa chỉ ' + (mergedList.length + 1);
+                }
+
+                mergedList.push({
+                    id: 'addr_sync_' + cid + '_' + mergedList.length + '_' + Math.random().toString(36).substring(2, 6),
+                    label: label,
+                    ...newCandidate,
+                    updated_at: new Date().toISOString()
+                });
+
+                if (mergedList.length >= 5) break;
+            }
+
+            if (mergedList.length > existingList.length) {
+                await pool.query(
+                    "UPDATE customers SET shipping_addresses = $1::jsonb WHERE id = $2",
+                    [JSON.stringify(mergedList), cid]
+                );
+                updatedCustomersCount++;
+                totalAddressesCount += (mergedList.length - existingList.length);
+            }
+        }
+
+        res.json({
+            success: true,
+            message: `Đã đồng bộ thành công ${totalAddressesCount} địa chỉ giao hàng cho ${updatedCustomersCount} khách hàng từ các đơn hàng!`,
+            updated_customers_count: updatedCustomersCount,
+            extracted_addresses_count: totalAddressesCount
+        });
+    } catch (e) {
+        console.error('Error syncing shipping addresses from orders:', e);
+        res.status(500).json({ success: false, error: e.message });
+    }
+});
+
 // CẬP NHẬT HẠNG & HẠN MỨC CÔNG NỢ & ĐIỂM (CÔNG NỢ TỒN ĐỌNG TỰ ĐỘNG ĐỒNG BỘ TỪ ĐƠN HÀNG, KHÔNG SỬA TAY)
 router.put('/:id/tier', async (req, res) => {
     try {
