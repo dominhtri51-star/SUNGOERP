@@ -32,6 +32,81 @@
         -webkit-overflow-scrolling: touch;
         touch-action: pan-x;
     }
+
+    /* ĐẶC TRỊ GIAO DIỆN DI ĐỘNG KHI VÀO CHAT ZALO CRM */
+    @media (max-width: 767px) {
+        #zalo-crm-container {
+            margin: 0 !important;
+            width: 100% !important;
+            height: 100% !important;
+            max-width: 100% !important;
+            overflow: hidden !important;
+        }
+
+        /* Khi đang mở hội thoại chat: Ẩn Topbar tiêu đề & sub-tabs để dành trọn diện tích cho màn hình chat */
+        body.zcrm-chat-active #zalo-crm-container > header,
+        body.zcrm-chat-active #zalo-crm-container > nav {
+            display: none !important;
+        }
+
+        #zcrm-view-chat {
+            height: 100% !important;
+            min-height: 0 !important;
+            flex: 1 1 0% !important;
+            display: flex !important;
+            flex-direction: column !important;
+            width: 100% !important;
+            overflow: hidden !important;
+        }
+
+        #zcrm-conv-sidebar {
+            width: 100% !important;
+            height: 100% !important;
+            min-height: 0 !important;
+            flex: 1 1 0% !important;
+            border-right: none !important;
+        }
+
+        #zcrm-conv-list {
+            flex: 1 1 0% !important;
+            min-height: 0 !important;
+            overflow-y: auto !important;
+            -webkit-overflow-scrolling: touch !important;
+        }
+
+        #zcrm-chat-box:not(.hidden) {
+            display: flex !important;
+            flex-direction: column !important;
+            width: 100% !important;
+            height: 100% !important;
+            min-height: 0 !important;
+            flex: 1 1 0% !important;
+            overflow: hidden !important;
+        }
+
+        #zcrm-chat-panel:not(.hidden) {
+            display: flex !important;
+            flex-direction: column !important;
+            width: 100% !important;
+            height: 100% !important;
+            min-height: 0 !important;
+            flex: 1 1 0% !important;
+            overflow: hidden !important;
+        }
+
+        #zcrm-messages-list {
+            flex: 1 1 0% !important;
+            min-height: 0 !important;
+            overflow-y: auto !important;
+            -webkit-overflow-scrolling: touch !important;
+        }
+
+        #zcrm-chat-bottom-dock {
+            flex-shrink: 0 !important;
+            padding-bottom: max(0.625rem, calc(env(safe-area-inset-bottom, 0px) + 0.375rem)) !important;
+            background-color: #ffffff !important;
+        }
+    }
 </style>
 
 <div id="zalo-crm-container" class="h-full flex flex-col -m-2 sm:-m-3 md:-m-6 bg-slate-100 overflow-hidden select-text text-slate-800 font-sans">
@@ -185,7 +260,7 @@
                     </div>
 
                     <!-- BANNER CẢNH BÁO TRÙNG LẶP (CHỐNG DẪM CHÂN CHAT) -->
-                    <div id="zcrm-collision-banner" class="hidden bg-indigo-50 border-b border-indigo-100 px-4 py-1.5 text-xs text-indigo-700 flex items-center gap-2">
+                    <div id="zcrm-collision-banner" class="hidden bg-indigo-50 border-b border-indigo-100 px-4 py-1.5 text-xs text-indigo-700 flex items-center gap-2 shrink-0">
                         <i class="fas fa-eye text-indigo-500"></i>
                         <span id="zcrm-collision-text"></span>
                     </div>
@@ -196,7 +271,7 @@
                     </div>
 
                     <!-- THANH TIN NHẮN MẪU & KHUNG SOẠN THẢO TIN NHẮN -->
-                    <div class="p-2.5 sm:p-4 bg-white border-t border-slate-200 shrink-0 space-y-2">
+                    <div id="zcrm-chat-bottom-dock" class="p-2.5 sm:p-4 bg-white border-t border-slate-200 shrink-0 space-y-2">
                         <!-- Tin nhắn mẫu nhanh (Được đồng bộ động từ CSDL kèm nút Thêm/Sửa/Quản lý) -->
                         <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1 text-xs touch-pan-x zcrm-touch-scroll">
                             <button type="button" onclick="window.ZaloCRM.openCannedManagerModal()" class="px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold whitespace-nowrap cursor-pointer shrink-0 flex items-center gap-1 border border-blue-200 shadow-2xs transition" title="Quản lý, thêm, sửa mẫu chat nhanh">

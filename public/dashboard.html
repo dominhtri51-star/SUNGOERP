@@ -56,6 +56,7 @@
 
         body.device-modal-open #mobile-bottom-nav,
         body.order-detail-open #mobile-bottom-nav,
+        body.zcrm-chat-active #mobile-bottom-nav,
         body:has(#view-detail:not(.hidden)) #mobile-bottom-nav,
         body:has(#modal-device-manager:not(.hidden)) #mobile-bottom-nav,
         body:has(#modal-labor-manager:not(.hidden)) #mobile-bottom-nav {
@@ -101,6 +102,52 @@
                 overscroll-behavior-x: none !important;
             }
             body[data-module="workplace"].wp-chat-active #mobile-bottom-nav {
+                display: none !important;
+            }
+
+            /* Tối ưu hóa Zalo CRM Full Màn Hình trên Di Động (Giữ vùng an toàn Safe Area đỉnh máy) */
+            body[data-module="zalo-crm"] {
+                overflow: hidden !important;
+                overflow-x: hidden !important;
+                width: 100vw !important;
+                max-width: 100vw !important;
+                touch-action: pan-y !important;
+                overscroll-behavior-x: none !important;
+            }
+            body[data-module="zalo-crm"] #main-content {
+                padding-left: 0 !important;
+                padding-right: 0 !important;
+                padding-bottom: 0 !important;
+                padding-top: max(1rem, calc(env(safe-area-inset-top, 0px) + 0.25rem)) !important;
+                margin: 0 !important;
+                background-color: #ffffff !important;
+                overflow-x: hidden !important;
+                overflow-y: hidden !important;
+                width: 100vw !important;
+                max-width: 100vw !important;
+                height: calc(100dvh - 3.75rem) !important;
+                max-height: calc(100dvh - 3.75rem) !important;
+                display: flex !important;
+                flex-direction: column !important;
+                touch-action: pan-y !important;
+                overscroll-behavior-x: none !important;
+            }
+            body[data-module="zalo-crm"].zcrm-chat-active #main-content {
+                height: 100dvh !important;
+                max-height: 100dvh !important;
+                width: 100vw !important;
+                max-width: 100vw !important;
+                overflow-x: hidden !important;
+                overflow-y: hidden !important;
+                padding-top: max(0.75rem, calc(env(safe-area-inset-top, 0px) + 0.25rem)) !important;
+                padding-bottom: 0 !important;
+                padding-left: 0 !important;
+                padding-right: 0 !important;
+                margin: 0 !important;
+                touch-action: pan-y !important;
+                overscroll-behavior-x: none !important;
+            }
+            body[data-module="zalo-crm"].zcrm-chat-active #mobile-bottom-nav {
                 display: none !important;
             }
         }

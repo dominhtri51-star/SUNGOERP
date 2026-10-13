@@ -133,19 +133,46 @@
                 if (window.innerWidth >= 768) {
                     if (sidebar) sidebar.classList.remove('hidden');
                     if (chatBox) chatBox.classList.remove('hidden');
+                    document.body.classList.remove('zcrm-chat-active');
                 } else {
                     if (this.state.currentConv && this.state.currentConv.id) {
                         if (sidebar) sidebar.classList.add('hidden');
                         if (chatBox) chatBox.classList.remove('hidden');
+                        document.body.classList.add('zcrm-chat-active');
                     } else {
                         if (sidebar) sidebar.classList.remove('hidden');
                         if (chatBox) chatBox.classList.add('hidden');
+                        document.body.classList.remove('zcrm-chat-active');
                     }
                 }
                 if (window.innerWidth >= 1280 && backdrop) {
                     backdrop.classList.add('hidden');
                 }
             });
+
+            // Tự động gỡ zcrm-chat-active khi chuyển module khác hoặc nhấn Back trình duyệt
+            window.addEventListener('hashchange', () => {
+                if (!window.location.hash.startsWith('#zalo-crm')) {
+                    document.body.classList.remove('zcrm-chat-active');
+                }
+            });
+
+            window.addEventListener('popstate', () => {
+                if (document.body.classList.contains('zcrm-chat-active') && window.innerWidth < 768) {
+                    this.backToConversationsList();
+                }
+            });
+
+            // Tự động cuộn xuống tin nhắn mới nhất khi bàn phím ảo bật lên trên Mobile
+            const chatInput = document.getElementById('zcrm-chat-input');
+            if (chatInput) {
+                chatInput.addEventListener('focus', () => {
+                    setTimeout(() => {
+                        const msgBox = document.getElementById('zcrm-messages-list');
+                        if (msgBox) msgBox.scrollTop = msgBox.scrollHeight;
+                    }, 250);
+                });
+            }
 
             // Kiểm tra nếu có yêu cầu mở hội thoại từ CRM khác
             if (window.__zcrm_open_customer_id) {
@@ -230,6 +257,13 @@
 
         switchTab(tabId) {
             this.state.activeTab = tabId;
+            document.body.classList.remove('zcrm-chat-active');
+            if (window.innerWidth < 768 && tabId === 'chat' && !this.state.currentConv) {
+                const sidebar = document.getElementById('zcrm-conv-sidebar');
+                const chatBox = document.getElementById('zcrm-chat-box');
+                if (sidebar) sidebar.classList.remove('hidden');
+                if (chatBox) chatBox.classList.add('hidden');
+            }
             document.querySelectorAll('.zcrm-view').forEach(el => el.classList.add('hidden'));
             document.querySelectorAll('.zcrm-nav-btn').forEach(btn => {
                 btn.classList.remove('border-blue-600', 'text-blue-600', 'active');
@@ -626,11 +660,19 @@
         },
 
         backToConversationsList() {
+            this.state.currentConv = null;
             const sidebar = document.getElementById('zcrm-conv-sidebar');
             const chatBox = document.getElementById('zcrm-chat-box');
             if (sidebar) sidebar.classList.remove('hidden');
-            if (chatBox) chatBox.classList.add('hidden');
+            if (chatBox) {
+                if (window.innerWidth < 768) {
+                    chatBox.classList.add('hidden');
+                } else {
+                    chatBox.classList.remove('hidden');
+                }
+            }
             this.closeCustomerDrawer();
+            document.body.classList.remove('zcrm-chat-active');
         },
 
         async selectConversation(convId, customerId) {
@@ -640,8 +682,18 @@
             // Chuyển view sang khung chat trên Mobile
             const sidebar = document.getElementById('zcrm-conv-sidebar');
             const chatBox = document.getElementById('zcrm-chat-box');
-            if (sidebar) sidebar.classList.add('hidden');
-            if (chatBox) chatBox.classList.remove('hidden');
+            if (window.innerWidth < 768) {
+                if (sidebar) sidebar.classList.add('hidden');
+                if (chatBox) chatBox.classList.remove('hidden');
+                document.body.classList.add('zcrm-chat-active');
+                try {
+                    window.history.pushState({ zcrmChat: true, convId }, '');
+                } catch(e) {}
+            } else {
+                if (sidebar) sidebar.classList.remove('hidden');
+                if (chatBox) chatBox.classList.remove('hidden');
+                document.body.classList.remove('zcrm-chat-active');
+            }
 
             // Ẩn panel empty, hiện chat
             document.getElementById('zcrm-chat-empty')?.classList.add('hidden');
@@ -908,6 +960,9 @@
 
             msgBox.innerHTML = html;
             msgBox.scrollTop = msgBox.scrollHeight;
+            setTimeout(() => {
+                if (msgBox) msgBox.scrollTop = msgBox.scrollHeight;
+            }, 60);
         },
 
         onReceiveNewMessage(data) {
