@@ -47,8 +47,10 @@
             shareTargetTab: 'zalo',
             shareFilter: 'all',
             shareSearch: '',
-            shareConversations: [],
-            shareSelectedConvIds: new Set()
+            shareSelectedConvIds: new Set(),
+            soundEnabled: localStorage.getItem('zcrm_sound_enabled') !== 'false',
+            unreadSummary: { total_unread: 0, unread_convs: 0, unreplied_convs: 0, needs_action_convs: 0, unread_groups: 0 },
+            _audioCtx: null
         },
 
         esc(str) {
@@ -79,6 +81,204 @@
             const today = new Date().toDateString() === d.toDateString();
             const timeStr = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
             return today ? timeStr : `${d.getDate()}/${d.getMonth() + 1} ${timeStr}`;
+        },
+
+        /* ==================== ÂM THANH & THÔNG BÁO TIN NHẮN ==================== */
+        playNotificationSound() {
+            if (!this.state.soundEnabled) return;
+            try {
+                const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                if (!AudioCtx) return;
+                if (!this.state._audioCtx) {
+                    this.state._audioCtx = new AudioCtx();
+                }
+                if (this.state._audioCtx.state === 'suspended') {
+                    this.state._audioCtx.resume().catch(() => {});
+                }
+                const ctx = this.state._audioCtx;
+                const now = ctx.currentTime;
+
+                // Âm thanh thông báo 2 âm sắc trong trẻo, êm dịu (F5 -> A5):
+                const osc1 = ctx.createOscillator();
+                const gain1 = ctx.createGain();
+                osc1.type = 'sine';
+                osc1.frequency.setValueAtTime(698.46, now);
+                gain1.gain.setValueAtTime(0, now);
+                gain1.gain.linearRampToValueAtTime(0.25, now + 0.02);
+                gain1.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
+                osc1.connect(gain1);
+                gain1.connect(ctx.destination);
+                osc1.start(now);
+                osc1.stop(now + 0.25);
+
+                const osc2 = ctx.createOscillator();
+                const gain2 = ctx.createGain();
+                osc2.type = 'sine';
+                osc2.frequency.setValueAtTime(880.00, now + 0.08);
+                gain2.gain.setValueAtTime(0, now + 0.08);
+                gain2.gain.linearRampToValueAtTime(0.3, now + 0.1);
+                gain2.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
+                osc2.connect(gain2);
+                gain2.connect(ctx.destination);
+                osc2.start(now + 0.08);
+                osc2.stop(now + 0.45);
+            } catch(err) {
+                console.warn('[Zalo Sound Error]:', err);
+            }
+        },
+
+        toggleSound() {
+            this.state.soundEnabled = !this.state.soundEnabled;
+            localStorage.setItem('zcrm_sound_enabled', this.state.soundEnabled ? 'true' : 'false');
+            this.updateSoundButtonUI();
+            if (this.state.soundEnabled) {
+                this.playNotificationSound();
+                this.toastAuto('Đã BẬT chuông thông báo tin nhắn mới 🔔');
+            } else {
+                this.toastAuto('Đã TẮT chuông thông báo 🔕');
+            }
+        },
+
+        updateSoundButtonUI() {
+            const btn = document.getElementById('zcrm-sound-btn');
+            const icon = document.getElementById('zcrm-sound-icon');
+            const text = document.getElementById('zcrm-sound-text');
+            if (!btn || !icon) return;
+            if (this.state.soundEnabled) {
+                icon.className = 'fas fa-volume-high text-blue-600 text-sm';
+                if (text) text.innerText = 'Chuông: BẬT';
+                btn.classList.remove('bg-rose-50', 'border-rose-200', 'text-rose-700');
+                btn.classList.add('bg-slate-50', 'border-slate-200', 'text-slate-700');
+                btn.title = 'Chuông thông báo tin nhắn: Đang BẬT (Bấm để tắt)';
+            } else {
+                icon.className = 'fas fa-volume-xmark text-rose-500 text-sm';
+                if (text) text.innerText = 'Chuông: TẮT';
+                btn.classList.remove('bg-slate-50', 'border-slate-200', 'text-slate-700');
+                btn.classList.add('bg-rose-50', 'border-rose-200', 'text-rose-700');
+                btn.title = 'Chuông thông báo tin nhắn: Đang TẮT (Bấm để bật)';
+            }
+        },
+
+        requestDesktopNotification() {
+            if (!('Notification' in window)) {
+                this.toastAuto('Trình duyệt của bạn không hỗ trợ thông báo Desktop.');
+                return;
+            }
+            if (Notification.permission === 'granted') {
+                this.toastAuto('Thông báo Desktop đã được bật sẵn sàng! 🔔');
+                this.showDesktopNotification('Zalo CRM Pro', 'Hệ thống thông báo đẩy đã sẵn sàng!', null, null);
+                return;
+            }
+            Notification.requestPermission().then(permission => {
+                if (permission === 'granted') {
+                    this.toastAuto('Đã cấp quyền thông báo Desktop thành công! 🔔');
+                    this.showDesktopNotification('Zalo CRM Pro', 'Bạn sẽ nhận được thông báo khi có tin nhắn mới.', null, null);
+                } else {
+                    this.toastAuto('Bạn đã từ chối quyền thông báo trên trình duyệt.');
+                }
+            });
+        },
+
+        showDesktopNotification(title, body, convId, customerId) {
+            if (!('Notification' in window) || Notification.permission !== 'granted') return;
+            try {
+                const notif = new Notification(title, {
+                    body: body || 'Bạn có tin nhắn Zalo mới',
+                    icon: 'https://app.sungo.vn/favicon.ico',
+                    tag: 'zalo-msg-' + (convId || 'general'),
+                    renotify: true
+                });
+                notif.onclick = () => {
+                    window.focus();
+                    if (convId && window.ZaloCRM) {
+                        window.ZaloCRM.switchTab('chat');
+                        window.ZaloCRM.selectConversation(convId, customerId);
+                    }
+                    notif.close();
+                };
+                setTimeout(() => notif.close(), 6000);
+            } catch(e) {}
+        },
+
+        async loadConversationsSummary() {
+            try {
+                const qs = this.state.accountId !== 'all' ? `?zaloAccountId=${this.state.accountId}` : '';
+                const summary = await this.api('/conversations/summary' + qs);
+                if (summary) {
+                    this.state.unreadSummary = summary;
+                    this.updateBadgeUI();
+                }
+            } catch(e) {
+                console.warn('loadConversationsSummary error:', e.message);
+            }
+        },
+
+        updateBadgeUI() {
+            const s = this.state.unreadSummary || {};
+            const navUnread = document.getElementById('zcrm-nav-unread');
+            const unreadPill = document.getElementById('zcrm-unread-pill');
+            const needsActionPill = document.getElementById('zcrm-needs-action-pill');
+            const groupsPill = document.getElementById('zcrm-groups-unread-pill');
+
+            if (navUnread) {
+                const total = Number(s.total_unread || 0);
+                if (total > 0) {
+                    navUnread.innerText = total > 99 ? '99+' : total;
+                    navUnread.classList.remove('hidden');
+                } else {
+                    navUnread.classList.add('hidden');
+                }
+            }
+
+            if (needsActionPill) {
+                const cnt = Number(s.needs_action_convs || 0);
+                if (cnt > 0) {
+                    needsActionPill.innerText = cnt > 99 ? '99+' : cnt;
+                    needsActionPill.classList.remove('hidden');
+                } else {
+                    needsActionPill.classList.add('hidden');
+                }
+            }
+
+            if (unreadPill) {
+                const cnt = Number(s.unread_convs || 0);
+                if (cnt > 0) {
+                    unreadPill.innerText = cnt > 99 ? '99+' : cnt;
+                    unreadPill.classList.remove('hidden');
+                } else {
+                    unreadPill.classList.add('hidden');
+                }
+            }
+
+            if (groupsPill) {
+                const cnt = Number(s.unread_groups || 0);
+                if (cnt > 0) {
+                    groupsPill.innerText = cnt > 99 ? '99+' : cnt;
+                    groupsPill.classList.remove('hidden');
+                } else {
+                    groupsPill.classList.add('hidden');
+                }
+            }
+        },
+
+        async markCurrentConvUnread() {
+            if (!this.state.currentConv?.id) {
+                this.toastAuto('Chưa chọn hội thoại');
+                return;
+            }
+            try {
+                await this.api(`/conversations/${this.state.currentConv.id}/mark-unread`, { method: 'POST' });
+                this.toastAuto('Đã đánh dấu chưa đọc cho hội thoại này ✉️');
+                if (window.innerWidth < 768) {
+                    this.backToConversationsList();
+                }
+                await Promise.all([
+                    this.loadConversations(false),
+                    this.loadConversationsSummary()
+                ]);
+            } catch(err) {
+                this.toastAuto('Lỗi đánh dấu chưa đọc: ' + err.message);
+            }
         },
 
         async api(path, opts = {}) {
@@ -121,6 +321,28 @@
                 this.loadSettings(),
                 this.loadCannedResponses()
             ]);
+
+            // Khởi tạo trạng thái âm thanh & unlock AudioContext khi người dùng chạm/click lần đầu
+            const unlockAudio = () => {
+                if (!this.state._audioCtx) {
+                    try {
+                        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                        if (AudioCtx) this.state._audioCtx = new AudioCtx();
+                    } catch(e) {}
+                }
+                if (this.state._audioCtx && this.state._audioCtx.state === 'suspended') {
+                    this.state._audioCtx.resume().catch(() => {});
+                }
+                document.removeEventListener('click', unlockAudio);
+                document.removeEventListener('touchstart', unlockAudio);
+                document.removeEventListener('keydown', unlockAudio);
+            };
+            document.addEventListener('click', unlockAudio);
+            document.addEventListener('touchstart', unlockAudio);
+            document.addEventListener('keydown', unlockAudio);
+
+            this.updateSoundButtonUI();
+            this.loadConversationsSummary();
 
             // Mở tab mặc định
             this.switchTab('chat');
@@ -277,6 +499,7 @@
 
                 socket.on('conversation_updated', () => {
                     this.scheduleReloadConversations();
+                    this.loadConversationsSummary();
                 });
 
                 // Tin nhân viên vừa gửi nhưng worker không gửi được → gỡ tin tạm khỏi khung chat
@@ -290,6 +513,7 @@
                 // Sự kiện quá lớn nên chỉ báo làm mới
                 socket.on('zalo_refresh', () => {
                     this.scheduleReloadConversations();
+                    this.loadConversationsSummary();
                     const cid = this.state.currentConv?.id;
                     if (cid) this.api(`/conversations/${cid}/messages`).then(ms => {
                         if (this.state.currentConv?.id === cid) { this.state.messages = ms || []; this.renderMessages(); }
@@ -602,10 +826,11 @@
                 c.classList.add('bg-slate-100', 'text-slate-600', 'font-medium');
             });
             if (btn) {
-                btn.classList.remove('bg-slate-100', 'text-slate-600', 'font-medium');
+                btn.classList.remove('bg-slate-100', 'text-slate-600', 'font-medium', 'bg-amber-50', 'text-amber-800');
                 btn.classList.add('bg-blue-600', 'text-white', 'font-bold', 'active');
             }
             this.loadConversations();
+            this.loadConversationsSummary();
         },
 
         async loadTags() {
@@ -644,6 +869,7 @@
                 const data = await this.api('/conversations?' + qs.toString());
                 this.state.conversations = data || [];
                 this.renderConversationsList();
+                this.loadConversationsSummary();
             } catch(e) {
                 if (listEl) listEl.innerHTML = `<div class="p-6 text-center text-red-500 text-xs font-bold">Lỗi tải hội thoại: ${this.esc(e.message)}</div>`;
             }
@@ -657,34 +883,11 @@
         renderConversationsList() {
             const listEl = document.getElementById('zcrm-conv-list');
             const countEl = document.getElementById('zcrm-conv-count');
-            const unreadPill = document.getElementById('zcrm-unread-pill');
-            const navUnread = document.getElementById('zcrm-nav-unread');
 
             if (!listEl) return;
             if (countEl) countEl.innerText = this.state.conversations.length;
 
-            let totalUnread = 0;
-            this.state.conversations.forEach(c => {
-                totalUnread += (c.unread_count || 0);
-            });
-
-            if (unreadPill) {
-                if (totalUnread > 0) {
-                    unreadPill.innerText = totalUnread;
-                    unreadPill.classList.remove('hidden');
-                } else {
-                    unreadPill.classList.add('hidden');
-                }
-            }
-
-            if (navUnread) {
-                if (totalUnread > 0) {
-                    navUnread.innerText = totalUnread;
-                    navUnread.classList.remove('hidden');
-                } else {
-                    navUnread.classList.add('hidden');
-                }
-            }
+            this.updateBadgeUI();
 
             if (!this.state.conversations.length) {
                 listEl.innerHTML = `
@@ -701,7 +904,17 @@
             this.state.conversations.forEach(c => {
                 const isActive = this.state.currentConv && this.state.currentConv.id === c.conversation_id;
                 const hasUnread = (c.unread_count || 0) > 0;
-                const activeClass = isActive ? 'bg-blue-50/80 border-l-4 border-blue-600' : 'hover:bg-slate-50';
+                const isUnreplied = Number(c.is_replied) === 0;
+
+                let activeClass = 'hover:bg-slate-50';
+                if (isActive) {
+                    activeClass = 'bg-blue-50/90 border-l-4 border-blue-600 shadow-2xs';
+                } else if (hasUnread) {
+                    activeClass = 'bg-rose-50/50 hover:bg-rose-50/80 border-l-4 border-red-500';
+                } else if (isUnreplied) {
+                    activeClass = 'bg-amber-50/30 hover:bg-amber-50/60 border-l-4 border-amber-400';
+                }
+
                 const avatarSrc = c.customer_avatar || 'https://api.dicebear.com/7.x/initials/svg?seed=' + encodeURIComponent(c.customer_name);
 
                 let tagsBadges = '';
@@ -712,25 +925,27 @@
                 }
 
                 html += `
-                    <div onclick="window.ZaloCRM.selectConversation('${c.conversation_id}', '${c.customer_id}')" class="p-3.5 flex items-start gap-3 cursor-pointer transition ${activeClass}">
+                    <div onclick="window.ZaloCRM.selectConversation('${c.conversation_id}', '${c.customer_id}')" class="p-3 sm:p-3.5 flex items-start gap-3 cursor-pointer transition ${activeClass}">
                         <div class="relative shrink-0">
                             <img src="${avatarSrc}" class="w-11 h-11 rounded-full object-cover border border-slate-200" alt="">
-                            ${hasUnread ? `<span class="w-2.5 h-2.5 rounded-full bg-red-500 border-2 border-white absolute top-0 right-0"></span>` : ''}
+                            ${hasUnread ? `<span class="w-3 h-3 rounded-full bg-red-500 border-2 border-white absolute -top-0.5 -right-0.5 animate-pulse shadow-sm"></span>` : ''}
                         </div>
                         <div class="flex-1 min-w-0">
                             <div class="flex items-center justify-between gap-1 mb-0.5">
-                                <h4 class="font-bold text-xs truncate text-slate-900 ${hasUnread ? 'font-black' : ''}">${c.is_group ? '<i class="fas fa-users text-[10px] text-indigo-500 mr-1" title="Nhóm Zalo"></i>' : ''}${this.esc(c.customer_name)}${c.is_group && c.member_count ? ` <span class="font-medium text-slate-400 text-[10px]">(${Number(c.member_count)})</span>` : ''}</h4>
-                                <span class="text-[10px] text-slate-400 whitespace-nowrap shrink-0">${this.formatTime(c.last_message_time)}</span>
+                                <h4 class="text-xs truncate ${hasUnread ? 'font-black text-slate-950' : (isUnreplied ? 'font-bold text-slate-900' : 'font-semibold text-slate-800')}">${c.is_group ? '<i class="fas fa-users text-[10px] text-indigo-500 mr-1" title="Nhóm Zalo"></i>' : ''}${this.esc(c.customer_name)}${c.is_group && c.member_count ? ` <span class="font-medium text-slate-400 text-[10px]">(${Number(c.member_count)})</span>` : ''}</h4>
+                                <span class="text-[10px] ${hasUnread ? 'font-bold text-red-600' : 'text-slate-400'} whitespace-nowrap shrink-0">${this.formatTime(c.last_message_time)}</span>
                             </div>
-                            <p class="text-[11px] truncate text-slate-500 ${hasUnread ? 'font-bold text-slate-900' : ''}">${this.esc(c.last_message || 'Chưa có tin nhắn')}</p>
+                            <p class="text-[11px] truncate ${hasUnread ? 'font-bold text-slate-900' : 'text-slate-500'}">${this.esc(c.last_message || 'Chưa có tin nhắn')}</p>
                             
                             <div class="flex items-center justify-between gap-1 mt-1.5">
                                 <div class="flex items-center gap-1 overflow-hidden truncate">
+                                    ${c.is_group ? `<span class="px-1.5 py-0.2 rounded text-[9px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200"><i class="fas fa-users text-[8px] mr-0.5"></i>Nhóm</span>` : ''}
+                                    ${isUnreplied && !hasUnread ? `<span class="px-1.5 py-0.2 rounded text-[9px] font-bold bg-amber-100 text-amber-900 border border-amber-200"><i class="fas fa-clock text-[8px] mr-0.5"></i>Chờ trả lời</span>` : ''}
                                     ${c.erp_customer_code ? `<span class="px-1.5 py-0.2 rounded text-[9px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">ERP: ${this.esc(c.erp_customer_code)}</span>` : ''}
                                     ${tagsBadges}
                                     ${c.active_debts_count > 0 ? `<span class="px-1.5 py-0.2 rounded text-[9px] font-black bg-amber-100 text-amber-800"><i class="fas fa-coins text-[8px] mr-0.5"></i>Nợ: ${this.money(c.total_debt_amount)}</span>` : ''}
                                 </div>
-                                ${hasUnread ? `<span class="px-1.5 py-0.2 rounded-full bg-red-500 text-white font-black text-[9px] shrink-0">${c.unread_count}</span>` : ''}
+                                ${hasUnread ? `<span class="px-2 py-0.5 rounded-full bg-red-600 text-white font-black text-[10px] shrink-0 shadow-xs animate-pulse">${c.unread_count > 99 ? '99+' : c.unread_count}</span>` : ''}
                             </div>
                         </div>
                     </div>
@@ -803,12 +1018,17 @@
                 this.state.groupMembers = [];
             }
 
+            if (conv && conv.unread_count > 0) {
+                conv.unread_count = 0;
+            }
+
             await Promise.all([
                 this.loadMessages(convId),
                 this.loadCustomerDetails(customerId)
             ]);
 
             this.renderConversationsList();
+            this.loadConversationsSummary();
         },
 
         selectConversationByCustomerId(custId) {
@@ -1155,9 +1375,29 @@
         },
 
         onReceiveNewMessage(data) {
+            const incoming = data.message;
+            const isFromOther = incoming && (incoming.sender_type !== 'staff' && incoming.sender_id !== 'zalo-phone');
+
+            // 1. Phát chuông âm thanh nếu có tin nhắn mới từ khách hàng hoặc thành viên nhóm
+            if (isFromOther) {
+                this.playNotificationSound();
+
+                // 2. Hiện thông báo đẩy Desktop nếu tab đang ẩn hoặc đang xem hội thoại khác
+                const isViewingThisConv = this.state.currentConv && this.state.currentConv.id === data.conversationId;
+                if (document.hidden || !isViewingThisConv) {
+                    const senderTitle = incoming.sender_name ? `${incoming.sender_name}` : 'Khách Zalo';
+                    const previewText = incoming.content || (incoming.attachment_name ? `[Tệp] ${incoming.attachment_name}` : '[Tin nhắn]');
+                    this.showDesktopNotification(
+                        `🔔 Zalo: ${senderTitle}`,
+                        previewText.slice(0, 100),
+                        data.conversationId,
+                        data.customerId
+                    );
+                }
+            }
+
             // Nếu đang xem đúng hội thoại này -> render hoặc cập nhật tin nhắn
-            if (this.state.currentConv && this.state.currentConv.id === data.conversationId && data.message) {
-                const incoming = data.message;
+            if (this.state.currentConv && this.state.currentConv.id === data.conversationId && incoming) {
                 // Kiểm tra trùng: theo ID, theo zalo_msg_id, hoặc tin staff cùng nội dung/ảnh trong vòng 10 giây
                 const idx = this.state.messages.findIndex(m => {
                     if (m.id === incoming.id) return true;
@@ -1184,6 +1424,7 @@
                 this.renderMessages(); // Không force scroll, nếu đang xem lịch sử thì giữ nguyên vị trí
             }
             this.scheduleReloadConversations();
+            this.loadConversationsSummary();
         },
 
         onMessageRecalled(data) {

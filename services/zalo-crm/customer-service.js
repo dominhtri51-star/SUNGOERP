@@ -50,8 +50,12 @@ class CustomerService {
       q += ' AND c.unread_count > 0';
     } else if (filter === 'unreplied') {
       q += ' AND cv.is_replied = 0';
+    } else if (filter === 'needs_action') {
+      q += ' AND (c.unread_count > 0 OR cv.is_replied = 0)';
     } else if (filter === 'groups') {
       q += ' AND COALESCE(c.is_group, FALSE) = TRUE';
+    } else if (filter === 'groups_unread') {
+      q += ' AND COALESCE(c.is_group, FALSE) = TRUE AND c.unread_count > 0';
     } else if (filter === 'has_debt') {
       q += ' AND EXISTS (SELECT 1 FROM zalo_debts d WHERE d.customer_id = c.id AND d.remaining_amount > 0)';
     } else if (filter === 'my_assigned' && staffId) {
@@ -103,6 +107,28 @@ class CustomerService {
     }
 
     return list;
+  }
+
+  async getConversationsSummary({ zaloAccountId, staffId } = {}) {
+    let where = 'WHERE 1=1';
+    const params = [];
+    if (zaloAccountId) {
+      params.push(zaloAccountId);
+      where += ` AND c.zalo_account_id = $${params.length}`;
+    }
+    const sql = `
+      SELECT 
+        COALESCE(SUM(c.unread_count), 0)::int AS total_unread,
+        COUNT(CASE WHEN c.unread_count > 0 THEN 1 END)::int AS unread_convs,
+        COUNT(CASE WHEN cv.is_replied = 0 THEN 1 END)::int AS unreplied_convs,
+        COUNT(CASE WHEN (c.unread_count > 0 OR cv.is_replied = 0) THEN 1 END)::int AS needs_action_convs,
+        COUNT(CASE WHEN COALESCE(c.is_group, FALSE) = TRUE AND c.unread_count > 0 THEN 1 END)::int AS unread_groups
+      FROM zalo_customers c
+      JOIN zalo_conversations cv ON cv.customer_id = c.id
+      ${where}
+    `;
+    const { rows } = await pool.query(sql, params);
+    return rows[0] || { total_unread: 0, unread_convs: 0, unreplied_convs: 0, needs_action_convs: 0, unread_groups: 0 };
   }
 
   async getMessages(conversationId) {

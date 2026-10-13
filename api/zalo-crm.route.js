@@ -336,13 +336,22 @@ router.post('/accounts/:id/disconnect', requireRole(['admin']), wrap(async req =
 }));
 
 /* ============================ CONVERSATIONS ============================== */
+router.get('/conversations/summary', wrap(async req => {
+  const zaloAccountId = await scopeAccount(req);
+  if (zaloAccountId === null) return { total_unread: 0, unread_convs: 0, unreplied_convs: 0, needs_action_convs: 0, unread_groups: 0 };
+  return customerService.getConversationsSummary({
+    zaloAccountId,
+    staffId: req.staff.id
+  });
+}));
+
 router.get('/conversations', wrap(async req => {
   const q = req.query;
   const isSales = req.staff.role === 'sales';
   const zaloAccountId = await scopeAccount(req);
   if (zaloAccountId === null) return [];
   return customerService.getConversations({
-    filter: V.oneOf(q.filter, ['all', 'unread', 'unreplied', 'has_debt', 'my_assigned', 'groups'], 'all'),
+    filter: V.oneOf(q.filter, ['all', 'unread', 'unreplied', 'needs_action', 'has_debt', 'my_assigned', 'groups', 'groups_unread'], 'all'),
     tagId: q.tagId ? V.id(q.tagId, 'tagId') : '',
     search: typeof q.search === 'string' ? q.search.trim().slice(0, 100) : '',
     zaloAccountId,
@@ -356,6 +365,22 @@ router.get('/conversations/:id/messages', wrap(async req => {
   await customerService.markRead(customerId);
   zaloService.emitForCustomer(customerId, 'conversation_updated', { conversationId: req.params.id });
   return customerService.getMessages(req.params.id);
+}));
+
+router.post('/conversations/:id/mark-unread', wrap(async req => {
+  const customerId = await customerOfConversation(req, req.params.id, 'chat');
+  await pool.query('UPDATE zalo_customers SET unread_count = GREATEST(unread_count, 1), updated_at = NOW() WHERE id = $1', [customerId]);
+  await pool.query('UPDATE zalo_conversations SET is_replied = 0, updated_at = NOW() WHERE id = $1', [req.params.id]);
+  zaloService.emitForCustomer(customerId, 'conversation_updated', { conversationId: req.params.id });
+  return { ok: true };
+}));
+
+router.post('/conversations/:id/mark-read', wrap(async req => {
+  const customerId = await customerOfConversation(req, req.params.id, 'chat');
+  await customerService.markRead(customerId);
+  await pool.query('UPDATE zalo_conversations SET is_replied = 1, updated_at = NOW() WHERE id = $1', [req.params.id]);
+  zaloService.emitForCustomer(customerId, 'conversation_updated', { conversationId: req.params.id });
+  return { ok: true };
 }));
 
 router.post('/messages/send',

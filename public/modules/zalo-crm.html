@@ -167,6 +167,18 @@
                 <i class="fas fa-chevron-down absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 text-[9px] pointer-events-none"></i>
             </div>
 
+            <!-- Nút Bật/Tắt Chuông Âm Thanh Thông Báo -->
+            <button id="zcrm-sound-btn" onclick="window.ZaloCRM.toggleSound()" type="button" class="px-2.5 py-1.5 sm:py-2 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-700 font-bold text-xs shadow-2xs transition flex items-center gap-1.5 active:scale-95 cursor-pointer shrink-0" title="Bật/Tắt chuông thông báo khi có tin nhắn mới">
+                <i id="zcrm-sound-icon" class="fas fa-volume-high text-blue-600 text-sm"></i>
+                <span id="zcrm-sound-text" class="hidden md:inline text-[11px]">Chuông: BẬT</span>
+            </button>
+
+            <!-- Nút Bật Thông Báo Desktop Trình Duyệt -->
+            <button id="zcrm-notif-btn" onclick="window.ZaloCRM.requestDesktopNotification()" type="button" class="p-2 sm:py-2 sm:px-2.5 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-700 font-bold text-xs shadow-2xs transition flex items-center gap-1.5 active:scale-95 cursor-pointer shrink-0" title="Bật thông báo đẩy trên trình duyệt máy tính">
+                <i class="fas fa-bell text-amber-500 text-sm"></i>
+                <span class="hidden lg:inline text-[11px]">Thông báo</span>
+            </button>
+
             <button onclick="window.ZaloCRM.openQRModal()" class="px-3 py-1.5 sm:py-2 rounded-xl bg-gradient-to-r from-blue-600 to-cyan-600 hover:from-blue-700 hover:to-cyan-700 text-white font-bold text-xs shadow-md shadow-blue-500/20 transition flex items-center gap-1.5 active:scale-95 cursor-pointer shrink-0">
                 <i class="fas fa-qrcode"></i>
                 <span class="hidden sm:inline">Quét QR Kết Nối Zalo</span>
@@ -216,10 +228,17 @@
                     </div>
                     <div class="flex gap-1.5 overflow-x-auto no-scrollbar pb-1 text-xs touch-pan-x zcrm-touch-scroll">
                         <button onclick="window.ZaloCRM.setFilter('all', this)" class="zcrm-chip active px-3 py-1 rounded-lg bg-blue-600 text-white font-bold whitespace-nowrap cursor-pointer shrink-0">Tất cả</button>
-                        <button onclick="window.ZaloCRM.setFilter('unread', this)" class="zcrm-chip px-3 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 font-medium whitespace-nowrap cursor-pointer shrink-0">Chưa đọc <span id="zcrm-unread-pill" class="hidden text-red-500 font-bold ml-1">0</span></button>
+                        <button onclick="window.ZaloCRM.setFilter('needs_action', this)" class="zcrm-chip px-3 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-800 font-bold whitespace-nowrap cursor-pointer shrink-0 flex items-center gap-1">
+                            <i class="fas fa-bolt text-amber-500 text-[10px]"></i> Cần xử lý <span id="zcrm-needs-action-pill" class="hidden px-1.5 py-0.2 rounded-full bg-amber-500 text-slate-900 font-black text-[9px]">0</span>
+                        </button>
+                        <button onclick="window.ZaloCRM.setFilter('unread', this)" class="zcrm-chip px-3 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 font-medium whitespace-nowrap cursor-pointer shrink-0">
+                            Chưa đọc <span id="zcrm-unread-pill" class="hidden px-1.5 py-0.2 rounded-full bg-red-500 text-white font-black text-[9px] ml-1">0</span>
+                        </button>
+                        <button onclick="window.ZaloCRM.setFilter('groups', this)" class="zcrm-chip px-3 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 font-medium whitespace-nowrap cursor-pointer shrink-0">
+                            <i class="fas fa-users text-[10px] mr-1"></i>Nhóm <span id="zcrm-groups-unread-pill" class="hidden px-1.5 py-0.2 rounded-full bg-indigo-500 text-white font-black text-[9px] ml-1">0</span>
+                        </button>
                         <button onclick="window.ZaloCRM.setFilter('unreplied', this)" class="zcrm-chip px-3 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 font-medium whitespace-nowrap cursor-pointer shrink-0">Chưa trả lời</button>
                         <button onclick="window.ZaloCRM.setFilter('has_debt', this)" class="zcrm-chip px-3 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 font-medium whitespace-nowrap cursor-pointer shrink-0">Có nợ</button>
-                        <button onclick="window.ZaloCRM.setFilter('groups', this)" class="zcrm-chip px-3 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 font-medium whitespace-nowrap cursor-pointer shrink-0"><i class="fas fa-users text-[10px] mr-1"></i>Nhóm</button>
                     </div>
                     <div class="flex items-center gap-2">
                         <i class="fas fa-tag text-slate-400 text-xs"></i>
@@ -274,6 +293,10 @@
 
                         <!-- Các nút hành động Header -->
                         <div class="flex items-center gap-1 sm:gap-1.5 shrink-0">
+                            <!-- Nút Đánh dấu chưa đọc -->
+                            <button id="zcrm-btn-mark-unread" onclick="window.ZaloCRM.markCurrentConvUnread()" class="p-2 rounded-xl bg-slate-100 hover:bg-amber-100 text-slate-600 hover:text-amber-700 text-xs cursor-pointer transition active:scale-95" title="Đánh dấu chưa đọc (Để lát xử lý sau)">
+                                <i class="fas fa-envelope text-sm"></i>
+                            </button>
                             <button onclick="window.ZaloCRM.toggleCustomerDrawer()" class="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs cursor-pointer" title="Hồ sơ khách hàng & Sổ nợ ERP">
                                 <i class="fas fa-circle-info text-base sm:text-sm"></i>
                             </button>
