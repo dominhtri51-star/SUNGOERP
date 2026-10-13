@@ -739,20 +739,52 @@ class ZaloService {
     const msgAt = (Number.isFinite(zTs) && zTs > nowMs - 7 * 86400_000 && zTs <= nowMs + 5 * 60_000)
       ? new Date(zTs) : new Date(nowMs);
 
+    const { customer, conv } = await this.ensureCustomer(accountId, uid, isGroup ? '' : (m.isSelf ? '' : m.data.dName), isGroup);
+
     if (m.isSelf) {
+      // 1. Kiểm tra cache echoes trong bộ nhớ
       const key = `${accountId}:${uid}:${text}`;
-      const pendingId = this.echoes.get(key);
+      let pendingId = this.echoes.get(key);
+      if (!pendingId) {
+        // Thử tìm theo prefix tài khoản + đối tác (ví dụ gửi ảnh/media, text được biến đổi)
+        for (const [k, v] of this.echoes.entries()) {
+          if (k.startsWith(`${accountId}:${uid}:`)) {
+            pendingId = v;
+            this.echoes.delete(k);
+            break;
+          }
+        }
+      }
+
+      // 2. Nếu vẫn chưa có trong RAM, kiểm tra trong DB xem có tin nhắn nhân viên vừa gửi trong vòng 2 phút qua chưa có zalo_msg_id (hoặc khớp zalo_msg_id) không
+      if (!pendingId && conv) {
+        const { rows: pendingStaffRows } = await pool.query(`
+          SELECT id FROM zalo_messages
+          WHERE conversation_id = $1 AND sender_type = 'staff'
+            AND (zalo_msg_id IS NULL OR zalo_msg_id = $2)
+            AND created_at > NOW() - INTERVAL '2 minutes'
+          ORDER BY created_at DESC LIMIT 1
+        `, [conv.id, zMsgId]);
+
+        if (pendingStaffRows.length > 0) {
+          pendingId = pendingStaffRows[0].id;
+        }
+      }
+
       if (pendingId) {
-        this.echoes.delete(key);
+        if (key) this.echoes.delete(key);
         await pool.query(
-          'UPDATE zalo_messages SET zalo_msg_id = $1, zalo_cli_msg_id = $2, created_at = $4 WHERE id = $3',
+          'UPDATE zalo_messages SET zalo_msg_id = COALESCE($1, zalo_msg_id), zalo_cli_msg_id = COALESCE($2, zalo_cli_msg_id), created_at = COALESCE(created_at, $4) WHERE id = $3',
           [zMsgId, cliId, pendingId, msgAt]
         );
+        // Cập nhật lại tin nhắn cho client (để UI cập nhật zalo_msg_id nếu cần)
+        const { rows: updatedRows } = await pool.query('SELECT * FROM zalo_messages WHERE id = $1', [pendingId]);
+        if (updatedRows.length) {
+          this.emitForCustomer(customer.id, 'message_updated', { message: updatedRows[0] });
+        }
         return;
       }
     }
-
-    const { customer, conv } = await this.ensureCustomer(accountId, uid, isGroup ? '' : (m.isSelf ? '' : m.data.dName), isGroup);
     const memberName = isGroup && !m.isSelf ? (String(m.data.dName || '').trim() || 'Thành viên') : null;
     const msgId = 'msg-' + uuidv4();
     const isCloud = attachUrl && (attachUrl.startsWith('https://storage.googleapis.com/') || attachUrl.startsWith('/uploads/'));
@@ -938,7 +970,20 @@ class ZaloService {
       const result = await entry.queue.push(async () => {
         if (!this.live.has(conv.zalo_account_id)) throw new ZaloNotConnectedError();
         this.echoes.set(echoKey, msgId);
-        setTimeout(() => this.echoes.delete(echoKey), 60_000).unref();
+        if (messageType === 'image') {
+          this.echoes.set(`${conv.zalo_account_id}:${customer.zalo_user_id}:[Hình ảnh]`, msgId);
+        } else if (messageType === 'file') {
+          this.echoes.set(`${conv.zalo_account_id}:${customer.zalo_user_id}:[Tệp tin]`, msgId);
+          if (attachmentName) {
+            this.echoes.set(`${conv.zalo_account_id}:${customer.zalo_user_id}:${attachmentName}`, msgId);
+          }
+        }
+        setTimeout(() => {
+          this.echoes.delete(echoKey);
+          this.echoes.delete(`${conv.zalo_account_id}:${customer.zalo_user_id}:[Hình ảnh]`);
+          this.echoes.delete(`${conv.zalo_account_id}:${customer.zalo_user_id}:[Tệp tin]`);
+          if (attachmentName) this.echoes.delete(`${conv.zalo_account_id}:${customer.zalo_user_id}:${attachmentName}`);
+        }, 60_000).unref();
 
         // Tin do Cloud Run đã lưu sẵn (qua outbox) thì không lưu lần nữa → tránh hiện tin trùng
         if (!existingMessageId) await pool.query(`
@@ -967,6 +1012,9 @@ class ZaloService {
         } catch (err) {
           await pool.query('DELETE FROM zalo_messages WHERE id = $1', [msgId]);
           this.echoes.delete(echoKey);
+          this.echoes.delete(`${conv.zalo_account_id}:${customer.zalo_user_id}:[Hình ảnh]`);
+          this.echoes.delete(`${conv.zalo_account_id}:${customer.zalo_user_id}:[Tệp tin]`);
+          if (attachmentName) this.echoes.delete(`${conv.zalo_account_id}:${customer.zalo_user_id}:${attachmentName}`);
           throw userError('Zalo từ chối gửi tin: ' + (err?.message || 'lỗi không xác định'));
         }
       }, gap);

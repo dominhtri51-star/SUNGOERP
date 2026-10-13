@@ -164,13 +164,16 @@
                 }
             });
 
-            // Tự động cuộn xuống tin nhắn mới nhất khi bàn phím ảo bật lên trên Mobile
+            // Tự động cuộn xuống tin nhắn mới nhất khi bàn phím ảo bật lên trên Mobile (nếu người dùng đang ở đáy)
             const chatInput = document.getElementById('zcrm-chat-input');
             if (chatInput) {
                 chatInput.addEventListener('focus', () => {
                     setTimeout(() => {
                         const msgBox = document.getElementById('zcrm-messages-list');
-                        if (msgBox) msgBox.scrollTop = msgBox.scrollHeight;
+                        if (msgBox) {
+                            const isNearBottom = (msgBox.scrollHeight - msgBox.scrollTop - msgBox.clientHeight) <= 200;
+                            if (isNearBottom) msgBox.scrollTop = msgBox.scrollHeight;
+                        }
                     }, 250);
                 });
             }
@@ -781,7 +784,7 @@
                 // Người dùng đã chuyển sang hội thoại khác trong lúc chờ → bỏ kết quả cũ, tránh ghi đè nhầm
                 if (this.state.currentConv && this.state.currentConv.id !== convId) return;
                 this.state.messages = messages || [];
-                this.renderMessages();
+                this.renderMessages(true);
             } catch(e) {
                 if (msgBox) msgBox.innerHTML = `<div class="p-4 text-center text-red-500 text-xs">Lỗi: ${this.esc(e.message)}</div>`;
             }
@@ -842,9 +845,16 @@
             }, 3000);
         },
 
-        renderMessages() {
+        renderMessages(forceScrollToBottom = false) {
             const msgBox = document.getElementById('zcrm-messages-list');
             if (!msgBox) return;
+
+            // Lưu trạng thái cuộn hiện tại: nếu người dùng đang đọc lịch sử (không ở đáy), không giật về đáy
+            const isNearBottom = (msgBox.scrollHeight - msgBox.scrollTop - msgBox.clientHeight) <= 120;
+            const shouldScroll = forceScrollToBottom || isNearBottom;
+            const prevScrollTop = msgBox.scrollTop;
+            const prevScrollHeight = msgBox.scrollHeight;
+
             if (!this.state.messages.length) {
                 msgBox.innerHTML = '<div class="py-12 text-center text-slate-400 text-xs"><i class="far fa-comments text-2xl mb-1"></i><p>Chưa có tin nhắn trong hội thoại này</p></div>';
                 return;
@@ -1003,10 +1013,16 @@
             });
 
             msgBox.innerHTML = html;
-            msgBox.scrollTop = msgBox.scrollHeight;
-            setTimeout(() => {
-                if (msgBox) msgBox.scrollTop = msgBox.scrollHeight;
-            }, 60);
+            if (shouldScroll) {
+                msgBox.scrollTop = msgBox.scrollHeight;
+                setTimeout(() => {
+                    if (msgBox) msgBox.scrollTop = msgBox.scrollHeight;
+                }, 50);
+            } else {
+                // Đang xem lại lịch sử tin nhắn: Giữ nguyên vị trí cuộn của người dùng, KHÔNG giật về đáy
+                const heightDiff = msgBox.scrollHeight - prevScrollHeight;
+                msgBox.scrollTop = prevScrollTop + Math.max(0, heightDiff);
+            }
         },
 
         // Gom nhiều sự kiện dồn dập thành 1 lần tải danh sách
@@ -1016,13 +1032,33 @@
         },
 
         onReceiveNewMessage(data) {
-            // Nếu đang xem đúng hội thoại này -> render thêm tin nhắn và cuộn xuống
+            // Nếu đang xem đúng hội thoại này -> render hoặc cập nhật tin nhắn
             if (this.state.currentConv && this.state.currentConv.id === data.conversationId && data.message) {
-                // Tránh hiện trùng: tin của chính mình đã có sẵn sau khi gửi (cùng id) → thay thế thay vì thêm
-                const idx = this.state.messages.findIndex(m => m.id === data.message.id);
-                if (idx === -1) this.state.messages.push(data.message);
-                else this.state.messages[idx] = data.message;
-                this.renderMessages();
+                const incoming = data.message;
+                // Kiểm tra trùng: theo ID, theo zalo_msg_id, hoặc tin staff cùng nội dung/ảnh trong vòng 10 giây
+                const idx = this.state.messages.findIndex(m => {
+                    if (m.id === incoming.id) return true;
+                    if (m.zalo_msg_id && incoming.zalo_msg_id && String(m.zalo_msg_id) === String(incoming.zalo_msg_id)) return true;
+                    if (m.sender_type === 'staff' && incoming.sender_type === 'staff') {
+                        const tDiff = Math.abs(new Date(m.created_at || Date.now()) - new Date(incoming.created_at || Date.now()));
+                        if (tDiff < 10000) {
+                            if (m.content && incoming.content && m.content === incoming.content) return true;
+                            if (m.message_type === incoming.message_type && (incoming.content === '[Hình ảnh]' || incoming.content === '[Tệp tin]')) return true;
+                        }
+                    }
+                    return false;
+                });
+
+                if (idx === -1) {
+                    this.state.messages.push(incoming);
+                } else {
+                    this.state.messages[idx] = {
+                        ...this.state.messages[idx],
+                        ...incoming,
+                        sender_name: this.state.messages[idx].sender_name || incoming.sender_name
+                    };
+                }
+                this.renderMessages(); // Không force scroll, nếu đang xem lịch sử thì giữ nguyên vị trí
             }
             this.scheduleReloadConversations();
         },
@@ -1146,10 +1182,19 @@
 
         async sendMessage(e) {
             if (e && e.preventDefault) e.preventDefault();
+            if (this._isSendingMessage) return;
+
             const input = document.getElementById('zcrm-chat-input');
             const content = (input?.value || '').trim();
             if (!content) return;
             if (!this.state.currentConv) return;
+
+            // Xóa ngay input và đặt cờ gửi để tránh gửi lặp khi bấm/gõ nhanh
+            this._isSendingMessage = true;
+            if (input) {
+                input.value = '';
+                input.style.height = 'auto';
+            }
 
             const btn = document.getElementById('zcrm-btn-send');
             if (btn) btn.disabled = true;
@@ -1166,14 +1211,16 @@
                 const sm = sent && (sent.message || sent);
                 if (sm && sm.id && sm.conversation_id === this.state.currentConv.id && !this.state.messages.some(m => m.id === sm.id)) {
                     this.state.messages.push(sm);
-                    this.renderMessages();
+                    this.renderMessages(true);
                 }
-                if (input) input.value = '';
                 // Focus lại vào input
                 setTimeout(() => input?.focus(), 50);
             } catch(err) {
+                // Khôi phục lại nội dung nếu gửi lỗi
+                if (input && !input.value) input.value = content;
                 this.showToast('Không thể gửi tin nhắn Zalo: ' + err.message, 'error');
             } finally {
+                this._isSendingMessage = false;
                 if (btn) btn.disabled = false;
             }
         },
