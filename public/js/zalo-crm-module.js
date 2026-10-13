@@ -1629,145 +1629,108 @@
         },
 
         /* ==================== DEBTS ==================== */
-        filterDebts(filter, btn) {
-            this.state.debtFilter = filter;
-            document.querySelectorAll('.zcrm-debt-chip').forEach(c => {
-                c.classList.remove('bg-blue-600', 'text-white', 'font-bold', 'active');
-                c.classList.add('bg-slate-100', 'text-slate-700', 'font-semibold');
-            });
-            if (btn) {
-                btn.classList.remove('bg-slate-100', 'text-slate-700', 'font-semibold');
-                btn.classList.add('bg-blue-600', 'text-white', 'font-bold', 'active');
-            }
-            this.loadDebts();
+        /** Chuyển tab Tổng công nợ / Quá hạn / Sắp đến hạn */
+        filterDebts(filter) {
+            this.state.debtFilter = ['overdue', 'due_soon'].includes(filter) ? filter : 'all';
+            this.renderDebtKPIs();
+            this.renderDebtsTable();
         },
 
         async loadDebts() {
             try {
-                const qs = new URLSearchParams({
-                    filter: this.state.debtFilter,
-                    zaloAccountId: this.state.accountId
-                });
-
-                const [debts, stats] = await Promise.all([
-                    this.api('/debts?' + qs.toString()),
-                    this.api('/debts/stats?zaloAccountId=' + this.state.accountId)
-                ]);
-
-                this.state.debts = debts || [];
-                this.renderDebtKPIs(stats);
+                const qs = new URLSearchParams({ zaloAccountId: this.state.accountId });
+                this.state.erpBook = await this.api('/debts/erp-book?' + qs.toString());
+                this.renderDebtKPIs();
                 this.renderDebtsTable();
-            } catch(e) {
+            } catch (e) {
                 console.error('loadDebts error:', e);
+                const tb = document.getElementById('zcrm-debts-tbody');
+                if (tb) tb.innerHTML = `<tr><td colspan="6" class="p-8 text-center text-red-500">${this.esc(e.message)}</td></tr>`;
             }
         },
 
-        renderDebtKPIs(stats) {
-            const kpiBox = document.getElementById('zcrm-debt-kpis');
-            if (!kpiBox || !stats) return;
+        renderDebtKPIs() {
+            const box = document.getElementById('zcrm-debt-kpis');
+            const book = this.state.erpBook;
+            if (!box || !book) return;
+            const sm = book.summary || {};
+            const cur = this.state.debtFilter || 'all';
 
-            const overdueBadge = document.getElementById('zcrm-nav-overdue');
-            if (overdueBadge) {
-                if (stats.overdue_count > 0) {
-                    overdueBadge.innerText = stats.overdue_count;
-                    overdueBadge.classList.remove('hidden');
-                } else {
-                    overdueBadge.classList.add('hidden');
-                }
+            const badge = document.getElementById('zcrm-nav-overdue');
+            if (badge) {
+                const n = (sm.overdue_count || 0);
+                badge.innerText = n; badge.classList.toggle('hidden', n <= 0);
             }
 
-            kpiBox.innerHTML = `
-                <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs flex items-center justify-between">
-                    <div>
-                        <p class="text-xs text-slate-400 font-bold uppercase">Tổng công nợ</p>
-                        <h3 class="text-lg sm:text-xl font-black text-slate-900 mt-1">${this.money(stats.total_remaining_amount)}</h3>
-                        <p class="text-[10px] text-slate-500 mt-0.5">${stats.active_debts_count || 0} đơn đang theo dõi</p>
+            const card = (key, label, amount, count, sub, color, icon) => {
+                const on = cur === key;
+                return `
+                <button type="button" onclick="window.ZaloCRM.filterDebts('${key}')" class="text-left p-4 rounded-2xl border-2 shadow-xs flex items-center justify-between cursor-pointer transition ${on ? `bg-${color}-50 border-${color}-400 ring-2 ring-${color}-200` : `bg-white border-slate-200 hover:border-${color}-300`}">
+                    <div class="min-w-0">
+                        <p class="text-xs font-bold uppercase text-${color}-600">${label}</p>
+                        <h3 class="text-lg sm:text-xl font-black text-slate-900 mt-1">${this.money(amount)} đ</h3>
+                        <p class="text-[11px] text-slate-500 mt-0.5">${count} khách · ${sub}</p>
                     </div>
-                    <div class="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center text-lg"><i class="fas fa-coins"></i></div>
-                </div>
-
-                <div class="bg-white p-4 rounded-2xl border border-red-200 shadow-xs flex items-center justify-between">
-                    <div>
-                        <p class="text-xs text-red-500 font-bold uppercase">Nợ quá hạn</p>
-                        <h3 class="text-lg sm:text-xl font-black text-red-600 mt-1">${this.money(stats.overdue_amount)}</h3>
-                        <p class="text-[10px] text-red-500 mt-0.5">${stats.overdue_count || 0} đơn cần thu gấp</p>
-                    </div>
-                    <div class="w-10 h-10 rounded-xl bg-red-50 text-red-600 flex items-center justify-center text-lg"><i class="fas fa-exclamation-triangle"></i></div>
-                </div>
-
-                <div class="bg-white p-4 rounded-2xl border border-amber-200 shadow-xs flex items-center justify-between">
-                    <div>
-                        <p class="text-xs text-amber-600 font-bold uppercase">Sắp đến hạn</p>
-                        <h3 class="text-lg sm:text-xl font-black text-amber-700 mt-1">${this.money(stats.due_soon_amount)}</h3>
-                        <p class="text-[10px] text-amber-600 mt-0.5">Cần nhắc trước lịch hẹn</p>
-                    </div>
-                    <div class="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center text-lg"><i class="fas fa-clock"></i></div>
-                </div>
-
-                <div class="bg-white p-4 rounded-2xl border border-emerald-200 shadow-xs flex items-center justify-between">
-                    <div>
-                        <p class="text-xs text-emerald-600 font-bold uppercase">Đã thu hồi</p>
-                        <h3 class="text-lg sm:text-xl font-black text-emerald-700 mt-1">${this.money(stats.total_collected_amount)}</h3>
-                        <p class="text-[10px] text-emerald-600 mt-0.5">Tiền đã vào tài khoản</p>
-                    </div>
-                    <div class="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center text-lg"><i class="fas fa-circle-check"></i></div>
-                </div>
-            `;
+                    <div class="w-10 h-10 rounded-xl bg-${color}-100 text-${color}-600 flex items-center justify-center text-lg shrink-0"><i class="fas ${icon}"></i></div>
+                </button>`;
+            };
+            box.innerHTML =
+                card('all', 'Tổng công nợ', sm.total || 0, sm.total_count || 0, 'phải thu từ khách', 'blue', 'fa-coins') +
+                card('overdue', 'Quá hạn', sm.overdue || 0, sm.overdue_count || 0, 'cần thu gấp', 'red', 'fa-triangle-exclamation') +
+                card('due_soon', 'Sắp đến hạn', sm.due_soon || 0, sm.due_soon_count || 0, 'cần nhắc sớm', 'amber', 'fa-clock');
         },
 
         renderDebtsTable() {
             const tbody = document.getElementById('zcrm-debts-tbody');
-            if (!tbody) return;
+            const book = this.state.erpBook;
+            if (!tbody || !book) return;
+            const cur = this.state.debtFilter || 'all';
+            const q = (document.getElementById('zcrm-debt-search')?.value || '').toLowerCase().trim();
+            const rules = book.rules || {};
 
-            const search = (document.getElementById('zcrm-debt-search')?.value || '').toLowerCase().trim();
-            const list = this.state.debts.filter(d => {
-                if (!search) return true;
-                return (d.order_code && d.order_code.toLowerCase().includes(search)) ||
-                       (d.customer_name && d.customer_name.toLowerCase().includes(search));
-            });
+            const titles = { all: 'Tổng công nợ khách hàng', overdue: 'Khách nợ quá hạn', due_soon: 'Khách nợ sắp đến hạn' };
+            const t = document.getElementById('zcrm-debt-title');
+            if (t) t.textContent = titles[cur];
+            const r = document.getElementById('zcrm-debt-rules');
+            if (r) r.innerHTML = `<i class="fas fa-circle-info mr-1"></i>Số liệu lấy từ <b>Sổ nợ ERP</b>. <b>Quá hạn</b>: quá lịch hẹn trả, hoặc (nếu chưa hẹn) nợ cũ hơn ${rules.overdue_days || 30} ngày. <b>Sắp đến hạn</b>: hẹn trả trong ${rules.soon_days || 7} ngày tới, hoặc nợ sắp chạm mốc ${rules.overdue_days || 30} ngày.`;
 
+            let list = (book.items || []).filter(i => cur === 'all' || i.bucket === cur);
+            if (q) list = list.filter(i => `${i.name} ${i.code} ${i.phone}`.toLowerCase().includes(q));
             if (!list.length) {
-                tbody.innerHTML = `<tr><td colspan="10" class="p-8 text-center text-slate-400">Không có đơn nợ nào phù hợp.</td></tr>`;
+                tbody.innerHTML = `<tr><td colspan="6" class="p-10 text-center text-slate-400">${cur === 'all' ? 'Không có khách nào đang nợ.' : 'Không có khách nào trong nhóm này. 👍'}</td></tr>`;
                 return;
             }
+            const bk = {
+                overdue: ['bg-red-100 text-red-700 border-red-200', 'fa-triangle-exclamation', 'Quá hạn'],
+                due_soon: ['bg-amber-100 text-amber-800 border-amber-200', 'fa-clock', 'Sắp đến hạn'],
+                ok: ['bg-emerald-50 text-emerald-700 border-emerald-200', 'fa-check', 'Trong hạn']
+            };
+            tbody.innerHTML = list.map(i => {
+                const b = bk[i.bucket] || bk.ok;
+                const linked = !!(i.zalo_customer_id && i.conversation_id);
+                return `
+                <tr class="hover:bg-slate-50 transition">
+                    <td class="p-3.5">
+                        <p class="font-bold text-slate-900">${this.esc(i.name)}</p>
+                        <p class="text-[10px] text-slate-400 font-mono">${this.esc(i.code)}${i.phone ? ' · ' + this.esc(i.phone) : ''}</p>
+                    </td>
+                    <td class="p-3.5 text-slate-500 hidden md:table-cell">${linked ? this.esc(i.zalo_account_name || 'Zalo') : '<span class="text-slate-300">Chưa liên kết</span>'}</td>
+                    <td class="p-3.5 text-right font-black text-red-600 whitespace-nowrap">${this.money(i.net)} đ</td>
+                    <td class="p-3.5 text-center hidden sm:table-cell font-bold">${i.unpaid_orders || '-'}</td>
+                    <td class="p-3.5 text-center"><span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border text-[10px] font-black ${b[0]}" title="${this.esc(i.reason)}"><i class="fas ${b[1]} text-[9px]"></i>${b[2]}</span><div class="text-[10px] text-slate-400 mt-0.5">${this.esc(i.reason)}</div></td>
+                    <td class="p-3.5 text-right whitespace-nowrap space-x-1">
+                        ${linked ? `
+                            <button type="button" onclick="window.ZaloCRM.openChatFromDebt('${this.esc(i.conversation_id)}', '${this.esc(i.zalo_customer_id)}')" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs cursor-pointer" title="Mở chat với khách"><i class="fas fa-comment-dots"></i></button>
+                            <button type="button" onclick="window.ZaloCRM.sendDebtStatement('${this.esc(i.zalo_customer_id)}', '${this.esc(i.conversation_id)}')" class="px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-600 text-slate-900 font-bold text-xs cursor-pointer" title="Gửi bảng đối chiếu công nợ qua Zalo"><i class="fas fa-scale-balanced mr-1"></i>Đối chiếu</button>
+                        ` : '<span class="text-[10px] text-slate-300">—</span>'}
+                    </td>
+                </tr>`;
+            }).join('');
+        },
 
-            let html = '';
-            list.forEach(d => {
-                const isPaid = d.status === 'paid';
-                const isOverdue = d.status === 'overdue';
-
-                let statusBadge = '<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-100 text-slate-600">Đang chờ</span>';
-                if (isPaid) statusBadge = '<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-100 text-emerald-700">Đã thu xong</span>';
-                else if (isOverdue) statusBadge = '<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-red-100 text-red-700">Quá hạn</span>';
-
-                html += `
-                    <tr class="hover:bg-slate-50 transition">
-                        <td class="p-3.5 font-bold text-slate-900 font-mono">#${this.esc(d.order_code)}</td>
-                        <td class="p-3.5">
-                            <p class="font-bold text-slate-900">${this.esc(d.customer_name)}</p>
-                            <p class="text-[10px] text-slate-400 font-mono">${this.esc(d.customer_phone || '')}</p>
-                        </td>
-                        <td class="p-3.5 text-slate-500">${this.esc(d.zalo_account_name || 'Zalo')}</td>
-                        <td class="p-3.5 text-right font-semibold">${this.money(d.total_amount)}</td>
-                        <td class="p-3.5 text-right text-emerald-600 font-semibold">${this.money(d.paid_amount)}</td>
-                        <td class="p-3.5 text-right font-black ${isPaid ? 'text-slate-400' : 'text-red-600'}">${this.money(d.remaining_amount)}</td>
-                        <td class="p-3.5 text-center font-mono ${isOverdue ? 'text-red-600 font-bold' : ''}">${this.formatDate(d.due_date)}</td>
-                        <td class="p-3.5 text-center">${statusBadge}</td>
-                        <td class="p-3.5 text-center font-bold text-slate-700">${d.remind_count || 0}</td>
-                        <td class="p-3.5 text-right space-x-1">
-                            ${!isPaid ? `
-                                <button onclick="window.ZaloCRM.sendDebtReminder('${d.id}')" class="px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-600 text-slate-900 font-bold text-xs shadow-2xs transition cursor-pointer" title="Gửi tin Zalo nhắc nợ">
-                                    <i class="fas fa-bell mr-1"></i>Nhắc nợ
-                                </button>
-                                <button onclick="window.ZaloCRM.openPayModal('${d.id}', '${this.esc(d.order_code)}', ${d.remaining_amount})" class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-2xs transition cursor-pointer" title="Ghi nhận tiền khách trả">
-                                    <i class="fas fa-check mr-1"></i>Thu tiền
-                                </button>
-                            ` : '<span class="text-slate-400 text-xs font-bold">Xong</span>'}
-                        </td>
-                    </tr>
-                `;
-            });
-            tbody.innerHTML = html;
+        async openChatFromDebt(convId, customerId) {
+            this.switchTab('chat');
+            await this.selectConversation(convId, customerId);
         },
 
         quickRemindCurrentDebt() {
@@ -1795,8 +1758,9 @@
         },
 
         /** Gửi bảng đối chiếu công nợ (các đơn còn nợ gần nhất) cho khách qua Zalo — xem trước rồi mới gửi */
-        async sendDebtStatement() {
-            const cust = this.state.currentCustomer, conv = this.state.currentConv;
+        async sendDebtStatement(custId, convId) {
+            const cust = custId ? { id: custId } : this.state.currentCustomer;
+            const conv = convId ? { id: convId } : this.state.currentConv;
             if (!cust || !conv) return;
             try {
                 const body = { conversationId: conv.id };

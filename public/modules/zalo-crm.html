@@ -360,33 +360,19 @@
         <!-- ============================================================== -->
         <!-- TAB 2: SỔ CÔNG NỢ & TỰ ĐỘNG NHẮC NỢ                            -->
         <!-- ============================================================== -->
-        <section id="zcrm-view-debts" class="zcrm-view hidden h-full overflow-y-auto p-3 sm:p-6 space-y-4 sm:space-y-6">
-            <!-- 4 THẺ METRICS KPI -->
-            <div id="zcrm-debt-kpis" class="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4">
-                <!-- Render dynamic KPIs -->
-            </div>
+        <section id="zcrm-view-debts" class="zcrm-view hidden h-full overflow-y-auto p-3 sm:p-6 space-y-4 sm:space-y-5">
+            <!-- 3 TAB: TỔNG CÔNG NỢ / QUÁ HẠN / SẮP ĐẾN HẠN (lấy từ Sổ nợ ERP) -->
+            <div id="zcrm-debt-kpis" class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 sm:gap-4"></div>
 
-            <!-- BẢNG THEO DÕI NỢ -->
             <div class="bg-white rounded-2xl shadow-xs border border-slate-200 overflow-hidden">
-                <div class="p-3 sm:p-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2.5 sm:gap-3">
-                    <div class="flex gap-1.5 overflow-x-auto no-scrollbar pb-1 text-xs touch-pan-x zcrm-touch-scroll w-full sm:w-auto">
-                        <button onclick="window.ZaloCRM.filterDebts('all', this)" class="zcrm-debt-chip active px-3 py-1.5 rounded-xl bg-blue-600 text-white font-bold cursor-pointer shrink-0">Tất cả nợ</button>
-                        <button onclick="window.ZaloCRM.filterDebts('overdue', this)" class="zcrm-debt-chip px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold cursor-pointer shrink-0">Quá hạn</button>
-                        <button onclick="window.ZaloCRM.filterDebts('due_soon', this)" class="zcrm-debt-chip px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold cursor-pointer shrink-0">Sắp đến hạn</button>
-                        <button onclick="window.ZaloCRM.filterDebts('paid', this)" class="zcrm-debt-chip px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold cursor-pointer shrink-0">Đã thu xong</button>
-                    </div>
-
-                    <div class="flex items-center gap-1.5 sm:gap-2 flex-wrap sm:flex-nowrap w-full sm:w-auto">
+                <div class="p-3 sm:p-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2.5">
+                    <div id="zcrm-debt-title" class="text-sm font-black text-slate-800"></div>
+                    <div class="flex items-center gap-2 w-full sm:w-auto">
                         <div class="relative flex-1 sm:flex-none">
                             <i class="fas fa-search absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
-                            <input id="zcrm-debt-search" oninput="window.ZaloCRM.renderDebtsTable()" type="text" placeholder="Tìm mã đơn, tên khách..." class="w-full bg-slate-50 border border-slate-200 rounded-xl py-1.5 pl-8 pr-3 text-xs outline-none focus:border-blue-500">
+                            <input id="zcrm-debt-search" oninput="window.ZaloCRM.renderDebtsTable()" type="text" placeholder="Tìm tên khách, mã KH, SĐT..." class="w-full sm:w-64 bg-slate-50 border border-slate-200 rounded-xl pl-8 pr-3 py-2 text-xs outline-none focus:border-blue-500">
                         </div>
-                        <button onclick="window.ZaloCRM.triggerCronScan()" class="px-2.5 sm:px-3 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-900 font-bold text-xs shadow-xs transition flex items-center gap-1.5 cursor-pointer shrink-0">
-                            <i class="fas fa-bolt"></i> <span class="hidden sm:inline">Quét & Nhắc Toàn Bộ</span><span class="sm:hidden">Quét Nhắc</span>
-                        </button>
-                        <button onclick="window.ZaloCRM.openNewDebtModal()" class="px-2.5 sm:px-3 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs shadow-xs transition flex items-center gap-1.5 cursor-pointer shrink-0">
-                            <i class="fas fa-plus"></i> <span class="hidden sm:inline">Thêm Đơn Nợ</span><span class="sm:hidden">+ Đơn Nợ</span>
-                        </button>
+                        <a href="#debt-book" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-900 text-white font-bold text-xs shrink-0 flex items-center gap-1.5"><i class="fas fa-book"></i><span class="hidden sm:inline">Mở Sổ nợ ERP</span></a>
                     </div>
                 </div>
 
@@ -394,23 +380,18 @@
                     <table class="w-full text-left text-xs border-collapse">
                         <thead class="bg-slate-50 text-slate-500 uppercase font-black tracking-wider border-b border-slate-200">
                             <tr>
-                                <th class="p-3.5">Mã Đơn</th>
                                 <th class="p-3.5">Khách Hàng</th>
-                                <th class="p-3.5">Tài Khoản Zalo</th>
-                                <th class="p-3.5 text-right">Tổng Tiền</th>
-                                <th class="p-3.5 text-right">Đã Trả</th>
+                                <th class="p-3.5 hidden md:table-cell">Zalo</th>
                                 <th class="p-3.5 text-right">Còn Nợ</th>
-                                <th class="p-3.5 text-center">Hạn Trả</th>
-                                <th class="p-3.5 text-center">Trạng Thái</th>
-                                <th class="p-3.5 text-center">Số Lần Nhắc</th>
+                                <th class="p-3.5 text-center hidden sm:table-cell">Đơn Chưa Thu</th>
+                                <th class="p-3.5 text-center">Cảnh Báo</th>
                                 <th class="p-3.5 text-right">Thao Tác</th>
                             </tr>
                         </thead>
-                        <tbody id="zcrm-debts-tbody" class="divide-y divide-slate-100 text-slate-700 font-medium">
-                            <!-- Render rows -->
-                        </tbody>
+                        <tbody id="zcrm-debts-tbody" class="divide-y divide-slate-100 text-slate-700 font-medium"></tbody>
                     </table>
                 </div>
+                <div id="zcrm-debt-rules" class="px-4 py-2.5 bg-slate-50 border-t border-slate-100 text-[11px] text-slate-500"></div>
             </div>
         </section>
 

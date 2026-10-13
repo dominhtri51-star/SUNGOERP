@@ -1334,6 +1334,117 @@ router.post('/tags', requireRole(['admin', 'accountant', 'sales']), wrap(req => 
 }));
 
 /* =============================== DEBTS =================================== */
+/** Sổ công nợ lấy trực tiếp từ sổ nợ ERP (cùng công thức với module Sổ nợ), kèm cảnh báo quá hạn / sắp đến hạn */
+const DEBT_OVERDUE_DAYS = 30;   // nợ cũ hơn số ngày này (tính từ đơn còn nợ lâu nhất) = quá hạn
+const DEBT_SOON_DAYS = 7;       // còn ≤7 ngày nữa chạm mốc quá hạn / lịch hẹn trả trong 7 ngày tới = sắp đến hạn
+router.get('/debts/erp-book', wrap(async req => {
+  const acc = await scopeAccount(req);
+  if (acc === null) return { summary: { total: 0, total_count: 0, overdue: 0, overdue_count: 0, due_soon: 0, due_soon_count: 0 }, items: [] };
+  const privileged = ['admin', 'accountant'].includes(req.staff.role);
+
+  // Giới hạn phạm vi theo quyền: nhân viên chỉ thấy khách của các tài khoản Zalo được cấp
+  let restrictAccounts = null;
+  if (acc) restrictAccounts = [acc];
+  else if (!privileged) restrictAccounts = req.staff.role === 'admin' ? null : [...(await zaloAccessMap(req.staff)).keys()];
+
+  const { rows } = await pool.query(`
+    WITH po AS (
+      SELECT customer_id, COALESCE(SUM(total_amount),0) AS total_orders, COALESCE(SUM(paid_amount),0) AS total_order_paid
+      FROM orders
+      WHERE (status IN ('SHIPPING_CMD','PACKED','SHIPPED','COMPLETED') OR dispatched_at IS NOT NULL)
+        AND status NOT IN ('CANCELLED','RETURNED') AND customer_id IS NOT NULL
+      GROUP BY customer_id
+    ), ptx AS (
+      SELECT customer_id,
+             COALESCE(SUM(CASE WHEN transaction_type='RECEIVE' THEN amount ELSE 0 END),0) AS total_received,
+             COALESCE(SUM(CASE WHEN transaction_type='PAY' THEN amount ELSE 0 END),0) AS total_paid_out,
+             (ARRAY_AGG(reminder_date ORDER BY reminder_date DESC NULLS LAST))[1] AS reminder_date
+      FROM debt_transactions WHERE customer_id IS NOT NULL GROUP BY customer_id
+    ), zl AS (
+      SELECT DISTINCT ON (zc.erp_customer_id)
+             zc.erp_customer_id, zc.id AS zalo_customer_id, cv.id AS conversation_id, zc.zalo_account_id, za.name AS zalo_account_name
+      FROM zalo_customers zc
+      JOIN zalo_conversations cv ON cv.customer_id = zc.id
+      LEFT JOIN zalo_accounts za ON za.id = zc.zalo_account_id
+      WHERE zc.erp_customer_id IS NOT NULL
+        AND ($1::text[] IS NULL OR zc.zalo_account_id = ANY($1::text[]))
+      ORDER BY zc.erp_customer_id, COALESCE(zc.is_group, FALSE) ASC, zc.last_message_at DESC NULLS LAST
+    )
+    SELECT c.id, c.customer_code, COALESCE(NULLIF(c.full_name,''), NULLIF(c.name,''), 'Khách Hàng') AS name, c.phone,
+           COALESCE(po.total_orders,0) AS total_orders, COALESCE(po.total_order_paid,0) AS total_order_paid,
+           COALESCE(ptx.total_received,0) AS total_received, COALESCE(ptx.total_paid_out,0) AS total_paid_out,
+           ptx.reminder_date, zl.zalo_customer_id, zl.conversation_id, zl.zalo_account_name
+    FROM customers c
+    LEFT JOIN po ON po.customer_id = c.id
+    LEFT JOIN ptx ON ptx.customer_id = c.id
+    LEFT JOIN zl ON zl.erp_customer_id = c.id
+    WHERE ($1::text[] IS NULL OR zl.zalo_customer_id IS NOT NULL)
+  `, [restrictAccounts]);
+
+  const debtors = [];
+  for (const r of rows) {
+    const orders = Number(r.total_orders), received = Number(r.total_received), paidOut = Number(r.total_paid_out), orderPaid = Number(r.total_order_paid);
+    const net = Math.round((orders + paidOut) - (received + Math.max(0, orderPaid - received)));
+    if (net > 0) debtors.push({ r, net });
+  }
+
+  // Tuổi nợ: phần nợ ròng dồn vào các đơn mới nhất trước → đơn cũ nhất còn gánh nợ quyết định tuổi nợ
+  const ageByCust = new Map();
+  if (debtors.length) {
+    const ids = debtors.map(d => d.r.id);
+    const { rows: ords } = await pool.query(`
+      SELECT customer_id, created_at, total_amount FROM orders
+      WHERE customer_id = ANY($1::int[])
+        AND (status IN ('SHIPPING_CMD','PACKED','SHIPPED','COMPLETED') OR dispatched_at IS NOT NULL)
+        AND status NOT IN ('CANCELLED','RETURNED')
+      ORDER BY customer_id, created_at DESC`, [ids]);
+    const byCust = new Map();
+    for (const o of ords) { if (!byCust.has(o.customer_id)) byCust.set(o.customer_id, []); byCust.get(o.customer_id).push(o); }
+    for (const d of debtors) {
+      let left = d.net, n = 0, oldest = null;
+      for (const o of (byCust.get(d.r.id) || [])) {
+        if (left <= 0) break;
+        n++; oldest = o.created_at; left -= Math.round(Number(o.total_amount) || 0);
+      }
+      ageByCust.set(d.r.id, { n, oldest });
+    }
+  }
+
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const DAY = 86400000;
+  const items = debtors.map(({ r, net }) => {
+    const ag = ageByCust.get(r.id) || { n: 0, oldest: null };
+    const days = ag.oldest ? Math.max(0, Math.floor((Date.now() - new Date(ag.oldest).getTime()) / DAY)) : 0;
+    let bucket = 'ok', reason = '';
+    const rd = r.reminder_date ? new Date(r.reminder_date) : null;
+    if (rd && !isNaN(rd)) {
+      rd.setHours(0, 0, 0, 0);
+      const diff = Math.round((rd.getTime() - today.getTime()) / DAY);
+      if (diff < 0) { bucket = 'overdue'; reason = `Quá hẹn trả ${-diff} ngày`; }
+      else if (diff <= DEBT_SOON_DAYS) { bucket = 'due_soon'; reason = diff === 0 ? 'Hẹn trả hôm nay' : `Hẹn trả sau ${diff} ngày`; }
+      else reason = `Hẹn trả ${rd.toLocaleDateString('vi-VN')}`;
+    } else if (days > DEBT_OVERDUE_DAYS) { bucket = 'overdue'; reason = `Nợ ${days} ngày`; }
+    else if (days >= DEBT_OVERDUE_DAYS - DEBT_SOON_DAYS) { bucket = 'due_soon'; reason = `Nợ ${days} ngày, sắp quá hạn`; }
+    else reason = `Nợ ${days} ngày`;
+    return {
+      erp_customer_id: r.id, code: r.customer_code || `KH${r.id}`, name: r.name, phone: r.phone || '',
+      net, unpaid_orders: ag.n, oldest_days: days, reminder_date: r.reminder_date || null, bucket, reason,
+      zalo_customer_id: r.zalo_customer_id || null, conversation_id: r.conversation_id || null, zalo_account_name: r.zalo_account_name || ''
+    };
+  }).sort((a, b) => ({ overdue: 0, due_soon: 1, ok: 2 }[a.bucket] - { overdue: 0, due_soon: 1, ok: 2 }[b.bucket]) || b.net - a.net);
+
+  const sum = (f) => items.filter(f).reduce((t, i) => t + i.net, 0);
+  return {
+    summary: {
+      total: sum(() => true), total_count: items.length,
+      overdue: sum(i => i.bucket === 'overdue'), overdue_count: items.filter(i => i.bucket === 'overdue').length,
+      due_soon: sum(i => i.bucket === 'due_soon'), due_soon_count: items.filter(i => i.bucket === 'due_soon').length
+    },
+    rules: { overdue_days: DEBT_OVERDUE_DAYS, soon_days: DEBT_SOON_DAYS },
+    items
+  };
+}));
+
 router.get('/debts', wrap(async req => {
   const zaloAccountId = await scopeAccount(req);
   if (zaloAccountId === null) return [];
