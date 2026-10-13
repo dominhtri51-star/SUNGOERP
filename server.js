@@ -130,6 +130,7 @@ try { app.use('/api/vault', require('./api/vault.route')); } catch(e){}
 try { app.use('/api/warehouse-kpi', require('./api/warehouse-kpi.route')); } catch(e) {}
 try { app.use('/api/debt-book', require('./api/debt-book.route')); } catch(e) {}
 try { app.use('/api/notifications', require('./api/notifications.route')); } catch(e) {}
+try { app.use('/api/zalo', require('./api/zalo-crm.route')); } catch(e) {}
 
 // ==========================================
 // CỔNG DỊCH VỤ CÔNG KHAI (PORTAL ĐẶT HÀNG CHO APP.SUNGO.VN)
@@ -140,7 +141,7 @@ app.get(['/portal', '/shop', '/store', '/dat-hang', '/san-pham', '/khach-hang'],
 
 
 // ==========================================
-// CHỐNG SẬP GIAO DIỆN & TRÁNH LỖI LỒNG TRANG
+// CHỐNG SẬP GIAO DIỆN & TRÁNH LỒNG TRANG
 // ==========================================
 app.get('*', (req, res) => {
     if (req.originalUrl.startsWith('/modules/') || req.originalUrl.startsWith('/api/')) {
@@ -149,8 +150,100 @@ app.get('*', (req, res) => {
     res.sendFile(path.join(__dirname, 'public', 'index.html'));
 });
 
+// ==========================================
+// KHỞI TẠO HTTP SERVER VÀ SOCKET.IO
+// ==========================================
+const http = require('http');
+const { Server: SocketIOServer } = require('socket.io');
+
+const server = http.createServer(app);
+const io = new SocketIOServer(server, {
+    cors: { origin: '*' },
+    maxHttpBufferSize: 1e5
+});
+
+// ==========================================
+// KHỞI ĐỘNG PHÂN HỆ QUẢN LÝ ZALO CÁ NHÂN (ZALO CRM PRO)
+// ==========================================
+try {
+    const { initDatabase: initZaloDb, db: zaloDb } = require('./services/zalo-crm/db');
+    const { zaloService } = require('./services/zalo-crm/zalo-service');
+    const { cronService } = require('./services/zalo-crm/cron-service');
+    const { resolveSession: resolveZaloSession, canAccessCustomer: canAccessZaloCustomer, staffIdsForZalo } = require('./services/zalo-crm/auth-middleware');
+
+    // Khởi tạo bảng PostgreSQL và đồng bộ dữ liệu nếu có
+    initZaloDb().then(() => {
+        // Tự động khôi phục các phiên Zalo đã lưu (kết nối nền, không block server)
+        zaloService.restoreAll().catch(err => console.error('[Zalo CRM] Lỗi khôi phục phiên:', err.message));
+    }).catch(err => console.error('⚠️ [Zalo CRM] Khởi tạo CSDL thất bại:', err.message));
+
+    zaloService.setSocketIO(io);
+    cronService.setSocketIO(io);
+
+    // Socket.IO: Xác thực phiên đăng nhập (Hỗ trợ JWT SUNGO ERP)
+    const onlineCount = new Map();
+    io.use(async (socket, next) => {
+        try {
+            const token = socket.handshake.auth?.token || socket.handshake.query?.token;
+            const session = await resolveZaloSession(token);
+            if (!session) return next(new Error('unauthorized'));
+            socket.data.staff = { id: session.id, name: session.name, role: session.role };
+            next();
+        } catch (e) {
+            next(new Error('unauthorized'));
+        }
+    });
+
+    io.on('connection', socket => {
+        const staff = socket.data.staff;
+        socket.join(['authenticated', `role:${staff.role}`, `staff:${staff.id}`]);
+
+        onlineCount.set(staff.id, (onlineCount.get(staff.id) || 0) + 1);
+
+        // Chống dẫm chân hội thoại: chỉ báo cho những người có quyền xem khách này
+        socket.on('staff_active_chat', async payload => {
+            try {
+                const convId = payload?.conversationId;
+                if (typeof convId !== 'string' || convId.length > 64) return;
+                const { rows: convRows } = await zaloDb.query('SELECT customer_id FROM zalo_conversations WHERE id = $1', [convId]);
+                if (!convRows.length) return;
+                const custId = convRows[0].customer_id;
+                const hasAccess = await canAccessZaloCustomer(staff, custId);
+                if (!hasAccess) return;
+                const { rows: cRows } = await zaloDb.query('SELECT zalo_account_id FROM zalo_customers WHERE id = $1', [custId]);
+                if (!cRows.length) return;
+                let target = socket.to('role:admin');
+                const targetIds = await staffIdsForZalo(cRows[0].zalo_account_id);
+                for (const id of targetIds) target = target.to(`staff:${id}`);
+                target.emit('staff_chat_collision', { staff: { id: staff.id, name: staff.name }, conversationId: convId });
+            } catch (err) {
+                console.warn('[Zalo CRM Socket] Collision check error:', err.message);
+            }
+        });
+
+        socket.on('disconnect', () => {
+            const n = (onlineCount.get(staff.id) || 1) - 1;
+            if (n <= 0) {
+                onlineCount.delete(staff.id);
+            } else {
+                onlineCount.set(staff.id, n);
+            }
+        });
+    });
+
+    cronService.start();
+
+    // Hook ngắt kết nối an toàn khi tắt máy chủ
+    process.on('SIGINT', () => { zaloService.shutdown(); process.exit(0); });
+    process.on('SIGTERM', () => { zaloService.shutdown(); process.exit(0); });
+
+    console.log('📱 Phân hệ Zalo CRM Pro đã sẵn sàng kết nối Socket.IO');
+} catch (zaloErr) {
+    console.error('⚠️ [Zalo CRM] Khởi động thất bại:', zaloErr.message);
+}
+
 const PORT = process.env.PORT || 3000;
-app.listen(PORT, () => {
+server.listen(PORT, () => {
     console.log('====================================');
     console.log(`🚀 HỆ THỐNG ERP LÕI ĐÃ KHỞI ĐỘNG (CỔNG ${PORT})`);
     console.log('====================================');

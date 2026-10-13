@@ -1,0 +1,1194 @@
+<!-- =====================================================================
+     PHÂN HỆ ZALO CRM PRO - QUẢN LÝ ZALO CÁ NHÂN BÁN HÀNG & NHẮC NỢ
+     Tích hợp sâu trong hệ thống SUNGO ERP
+     ===================================================================== -->
+<style>
+    /* Chống tràn ngang & tối ưu giao diện chạm vuốt Mobile cho Zalo CRM */
+    #zalo-crm-container,
+    #zcrm-conv-sidebar,
+    #zcrm-chat-box,
+    #zcrm-chat-panel,
+    #zcrm-messages-list {
+        max-width: 100% !important;
+        box-sizing: border-box !important;
+    }
+    #zcrm-messages-list {
+        overflow-x: hidden !important;
+        overscroll-behavior-x: none !important;
+        touch-action: pan-y !important;
+        width: 100% !important;
+    }
+    /* Chống phóng to tự động ngoài ý muốn trên iOS Safari khi chạm vào ô nhập liệu */
+    #zcrm-chat-input {
+        font-size: 16px !important;
+    }
+    @media (min-width: 640px) {
+        #zcrm-chat-input {
+            font-size: 14px !important;
+        }
+    }
+    /* Thanh cuộn vuốt mượt mà */
+    .zcrm-touch-scroll {
+        -webkit-overflow-scrolling: touch;
+        touch-action: pan-x;
+    }
+</style>
+
+<div id="zalo-crm-container" class="h-full flex flex-col -m-2 sm:-m-3 md:-m-6 bg-slate-100 overflow-hidden select-text text-slate-800 font-sans">
+
+    <!-- TOPBAR: TIÊU ĐỀ & CHUYỂN ĐỔI TÀI KHOẢN ZALO & CÁC TAB -->
+    <header class="bg-white border-b border-slate-200 px-3 sm:px-6 py-2.5 sm:py-3 shrink-0 flex flex-wrap items-center justify-between gap-2 sm:gap-3 shadow-xs">
+        <div class="flex items-center gap-2.5 sm:gap-3 min-w-0">
+            <div class="w-9 h-9 sm:w-10 sm:h-10 rounded-2xl bg-gradient-to-tr from-blue-600 to-cyan-500 flex items-center justify-center text-white text-lg sm:text-xl shadow-md shadow-blue-500/20 shrink-0">
+                <i class="fas fa-comments"></i>
+            </div>
+            <div class="min-w-0">
+                <div class="flex items-center gap-1.5 sm:gap-2">
+                    <h2 class="text-sm sm:text-lg font-black text-slate-900 tracking-tight truncate">Zalo Bán Hàng & CSKH</h2>
+                    <span id="zcrm-live-badge" class="px-2 py-0.5 rounded-full text-[9px] sm:text-[10px] font-bold bg-emerald-100 text-emerald-700 flex items-center gap-1 shrink-0">
+                        <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span> <span class="hidden xs:inline">Socket Sẵn Sàng</span><span class="xs:hidden">Live</span>
+                    </span>
+                </div>
+                <p class="hidden sm:block text-[11px] text-slate-400 font-medium truncate">Đa tài khoản cá nhân · Trực chat đa thiết bị · Tự động nhắc công nợ</p>
+            </div>
+        </div>
+
+        <!-- SELECT TÀI KHOẢN ZALO & NÚT THAO TÁC NHANH -->
+        <div class="flex items-center gap-1.5 sm:gap-2 flex-wrap sm:flex-nowrap">
+            <div class="relative flex-1 sm:flex-none">
+                <i class="fas fa-mobile-screen absolute left-3 top-1/2 -translate-y-1/2 text-blue-600 text-xs pointer-events-none"></i>
+                <select id="zcrm-account-select" onchange="window.ZaloCRM.changeAccount(this.value)" class="w-full bg-slate-50 border border-slate-300 rounded-xl py-1.5 sm:py-2 pl-8 pr-7 text-xs font-bold text-slate-700 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 cursor-pointer sm:min-w-[190px] appearance-none shadow-2xs">
+                    <option value="all">🌐 Tất cả tài khoản Zalo</option>
+                </select>
+                <i class="fas fa-chevron-down absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 text-[9px] pointer-events-none"></i>
+            </div>
+
+            <button onclick="window.ZaloCRM.openQRModal()" class="px-3 py-1.5 sm:py-2 rounded-xl bg-gradient-to-r from-blue-600 to-cyan-600 hover:from-blue-700 hover:to-cyan-700 text-white font-bold text-xs shadow-md shadow-blue-500/20 transition flex items-center gap-1.5 active:scale-95 cursor-pointer shrink-0">
+                <i class="fas fa-qrcode"></i>
+                <span class="hidden sm:inline">Quét QR Kết Nối Zalo</span>
+                <span class="sm:hidden">Quét QR</span>
+            </button>
+        </div>
+    </header>
+
+    <!-- THANH ĐIỀU HƯỚNG SUB-TABS -->
+    <nav class="bg-white/80 backdrop-blur border-b border-slate-200 px-3 sm:px-6 flex gap-1 sm:gap-2 overflow-x-auto no-scrollbar shrink-0 touch-pan-x zcrm-touch-scroll">
+        <button id="zcrm-tab-chat" onclick="window.ZaloCRM.switchTab('chat')" class="zcrm-nav-btn active py-2 sm:py-2.5 px-3 sm:px-3.5 border-b-2 font-bold text-xs sm:text-sm flex items-center gap-1.5 sm:gap-2 transition cursor-pointer border-blue-600 text-blue-600 whitespace-nowrap">
+            <i class="fas fa-message"></i> <span>Hộp Thư Zalo</span>
+            <span id="zcrm-nav-unread" class="hidden px-1.5 py-0.2 rounded-full bg-red-500 text-white text-[10px] font-black">0</span>
+        </button>
+        <button id="zcrm-tab-debts" onclick="window.ZaloCRM.switchTab('debts')" class="zcrm-nav-btn py-2 sm:py-2.5 px-3 sm:px-3.5 border-b-2 font-bold text-xs sm:text-sm flex items-center gap-1.5 sm:gap-2 transition cursor-pointer border-transparent text-slate-500 hover:text-slate-800 whitespace-nowrap">
+            <i class="fas fa-file-invoice-dollar"></i> <span>Sổ Công Nợ & Nhắc Nợ</span>
+            <span id="zcrm-nav-overdue" class="hidden px-1.5 py-0.2 rounded-full bg-amber-500 text-slate-900 text-[10px] font-black">0</span>
+        </button>
+        <button id="zcrm-tab-accounts" onclick="window.ZaloCRM.switchTab('accounts')" class="zcrm-nav-btn py-2 sm:py-2.5 px-3 sm:px-3.5 border-b-2 font-bold text-xs sm:text-sm flex items-center gap-1.5 sm:gap-2 transition cursor-pointer border-transparent text-slate-500 hover:text-slate-800 whitespace-nowrap">
+            <i class="fas fa-users-gear"></i> <span>Tài Khoản Zalo</span>
+        </button>
+        <button id="zcrm-tab-settings" onclick="window.ZaloCRM.switchTab('settings')" class="zcrm-nav-btn py-2 sm:py-2.5 px-3 sm:px-3.5 border-b-2 font-bold text-xs sm:text-sm flex items-center gap-1.5 sm:gap-2 transition cursor-pointer border-transparent text-slate-500 hover:text-slate-800 whitespace-nowrap">
+            <i class="fas fa-sliders"></i> <span>Cài Đặt Nhắc Nợ & STK</span>
+        </button>
+        <button id="zcrm-tab-staff" onclick="window.ZaloCRM.switchTab('staff')" class="zcrm-nav-btn zcrm-admin-only py-2 sm:py-2.5 px-3 sm:px-3.5 border-b-2 font-bold text-xs sm:text-sm flex items-center gap-1.5 sm:gap-2 transition cursor-pointer border-transparent text-slate-500 hover:text-slate-800 whitespace-nowrap">
+            <i class="fas fa-user-shield"></i> <span>Phân Quyền Nhân Viên</span>
+        </button>
+        <button id="zcrm-tab-audit" onclick="window.ZaloCRM.switchTab('audit')" class="zcrm-nav-btn zcrm-admin-only py-2 sm:py-2.5 px-3 sm:px-3.5 border-b-2 font-bold text-xs sm:text-sm flex items-center gap-1.5 sm:gap-2 transition cursor-pointer border-transparent text-slate-500 hover:text-slate-800 whitespace-nowrap">
+            <i class="fas fa-shield-halved"></i> <span>Nhật Ký Bảo Mật</span>
+        </button>
+    </nav>
+
+    <!-- NỘI DUNG CHÍNH (DYNAMIC VIEWS) -->
+    <main class="flex-1 overflow-hidden relative">
+
+        <!-- ============================================================== -->
+        <!-- TAB 1: LIVE CHAT (HỘP THƯ ZALO)                               -->
+        <!-- ============================================================== -->
+        <section id="zcrm-view-chat" class="zcrm-view h-full flex">
+            <!-- CỘT TRÁI: DANH SÁCH HỘI THOẠI -->
+            <div id="zcrm-conv-sidebar" class="w-full md:w-80 lg:w-96 bg-white border-r border-slate-200 flex flex-col shrink-0">
+                <!-- THANH TÌM KIẾM & BỘ LỌC -->
+                <div class="p-3 sm:p-3.5 border-b border-slate-100 space-y-2 sm:space-y-2.5">
+                    <div class="relative">
+                        <i class="fas fa-search absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
+                        <input id="zcrm-chat-search" oninput="window.ZaloCRM.filterConversations()" type="text" placeholder="Tìm tên khách, tin nhắn..." class="w-full bg-slate-50 border border-slate-200 rounded-xl py-2 pl-8 pr-3 text-xs outline-none focus:border-blue-500 focus:bg-white transition">
+                    </div>
+                    <div class="flex gap-1.5 overflow-x-auto no-scrollbar pb-1 text-xs touch-pan-x zcrm-touch-scroll">
+                        <button onclick="window.ZaloCRM.setFilter('all', this)" class="zcrm-chip active px-3 py-1 rounded-lg bg-blue-600 text-white font-bold whitespace-nowrap cursor-pointer shrink-0">Tất cả</button>
+                        <button onclick="window.ZaloCRM.setFilter('unread', this)" class="zcrm-chip px-3 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 font-medium whitespace-nowrap cursor-pointer shrink-0">Chưa đọc <span id="zcrm-unread-pill" class="hidden text-red-500 font-bold ml-1">0</span></button>
+                        <button onclick="window.ZaloCRM.setFilter('unreplied', this)" class="zcrm-chip px-3 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 font-medium whitespace-nowrap cursor-pointer shrink-0">Chưa trả lời</button>
+                        <button onclick="window.ZaloCRM.setFilter('has_debt', this)" class="zcrm-chip px-3 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 font-medium whitespace-nowrap cursor-pointer shrink-0">Có nợ</button>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <i class="fas fa-tag text-slate-400 text-xs"></i>
+                        <select id="zcrm-tag-filter" onchange="window.ZaloCRM.filterConversations()" class="w-full bg-slate-50 border border-slate-200 rounded-lg py-1 px-2 text-xs font-semibold text-slate-600 outline-none cursor-pointer">
+                            <option value="">-- Lọc theo nhãn khách hàng --</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- DANH SÁCH CUỘN CÁC HỘI THOẠI -->
+                <div class="px-4 py-2 text-[10px] font-black uppercase tracking-wider text-slate-400 flex items-center justify-between border-b border-slate-50">
+                    <span>Hội thoại gần đây</span>
+                    <span id="zcrm-conv-count">0</span>
+                </div>
+                <div id="zcrm-conv-list" class="flex-1 overflow-y-auto divide-y divide-slate-100">
+                    <!-- Dynamic rendering -->
+                </div>
+            </div>
+
+            <!-- CỘT GIỮA: KHUNG CHAT CHI TIẾT -->
+            <div id="zcrm-chat-box" class="flex-1 hidden md:flex flex-col bg-slate-50 min-w-0 relative">
+                <!-- TRẠNG THÁI RỖNG (CHƯA CHỌN CHAT) -->
+                <div id="zcrm-chat-empty" class="flex-1 flex flex-col items-center justify-center text-center p-8">
+                    <div class="w-20 h-20 rounded-3xl bg-blue-50 text-blue-600 flex items-center justify-center text-3xl mb-4 shadow-inner">
+                        <i class="fas fa-comments"></i>
+                    </div>
+                    <h3 class="font-bold text-slate-700 text-base">Chọn một hội thoại để nhắn tin Zalo</h3>
+                    <p class="text-xs text-slate-400 mt-1 max-w-sm">Mọi tin nhắn đến từ điện thoại hoặc khách hàng sẽ được đồng bộ tức thì theo thời gian thực.</p>
+                </div>
+
+                <!-- KHUNG CHAT KHI ĐÃ CHỌN KHÁCH -->
+                <div id="zcrm-chat-panel" class="hidden flex-1 flex flex-col min-h-0 bg-white">
+                    <!-- CHAT HEADER -->
+                    <div class="h-16 shrink-0 bg-white border-b border-slate-200 px-3 sm:px-5 flex items-center justify-between gap-2 sm:gap-3 shadow-2xs">
+                        <div class="flex items-center gap-2 sm:gap-3 min-w-0">
+                            <!-- Nút Back trên Mobile để quay lại danh sách hội thoại -->
+                            <button id="zcrm-btn-back-to-list" type="button" onclick="window.ZaloCRM.backToConversationsList()" class="md:hidden p-2 -ml-1 rounded-xl text-slate-600 hover:bg-slate-100 hover:text-slate-900 cursor-pointer transition active:scale-95 shrink-0" title="Quay lại danh sách hội thoại">
+                                <i class="fas fa-arrow-left text-base text-slate-700"></i>
+                            </button>
+                            <div class="relative shrink-0">
+                                <img id="zcrm-chat-avatar" src="" class="w-9 h-9 sm:w-10 sm:h-10 rounded-full object-cover border border-slate-200" alt="">
+                                <span class="w-2.5 h-2.5 sm:w-3 sm:h-3 rounded-full bg-emerald-500 border-2 border-white absolute bottom-0 right-0"></span>
+                            </div>
+                            <div class="min-w-0">
+                                <div class="flex items-center gap-1.5 sm:gap-2">
+                                    <h3 id="zcrm-chat-name" class="font-bold text-slate-900 text-xs sm:text-sm truncate">Khách hàng</h3>
+                                    <span id="zcrm-chat-account-tag" class="hidden xs:inline-block px-1.5 sm:px-2 py-0.5 rounded text-[9px] sm:text-[10px] font-bold bg-blue-50 text-blue-600 truncate max-w-[100px] sm:max-w-[140px]">Zalo</span>
+                                </div>
+                                <p id="zcrm-chat-phone" class="text-[11px] sm:text-xs text-slate-500 truncate font-mono">0912.***.***</p>
+                            </div>
+                        </div>
+
+                        <!-- Các nút hành động Header -->
+                        <div class="flex items-center gap-1 sm:gap-1.5 shrink-0">
+                            <button onclick="window.ZaloCRM.openQuickDocsModal()" class="px-2 sm:px-3 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 text-xs font-bold transition flex items-center gap-1 cursor-pointer shadow-2xs" title="Kho chứng từ ERP: Báo giá, Giao hàng, Đơn hàng, Hợp đồng, Hóa đơn">
+                                <i class="fas fa-file-invoice text-indigo-600"></i> <span class="hidden lg:inline">Chứng Từ ERP</span>
+                            </button>
+                            <button onclick="window.ZaloCRM.quickRemindCurrentDebt()" class="px-2 sm:px-3 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs font-bold transition flex items-center gap-1 cursor-pointer" title="Nhắc nợ Zalo nhanh">
+                                <i class="fas fa-bell text-amber-500"></i> <span class="hidden lg:inline">Nhắc Nợ</span>
+                            </button>
+                            <button onclick="window.ZaloCRM.openNewDebtModal()" class="px-2 sm:px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-bold transition flex items-center gap-1 cursor-pointer" title="Ghi nhận nợ mới">
+                                <i class="fas fa-plus-circle text-emerald-500"></i> <span class="hidden lg:inline">Ghi Nợ</span>
+                            </button>
+                            <button onclick="window.ZaloCRM.toggleCustomerDrawer()" class="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs cursor-pointer" title="Hồ sơ khách hàng & Sổ nợ ERP">
+                                <i class="fas fa-circle-info text-base sm:text-sm"></i>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- BANNER CẢNH BÁO TRÙNG LẶP (CHỐNG DẪM CHÂN CHAT) -->
+                    <div id="zcrm-collision-banner" class="hidden bg-indigo-50 border-b border-indigo-100 px-4 py-1.5 text-xs text-indigo-700 flex items-center gap-2">
+                        <i class="fas fa-eye text-indigo-500"></i>
+                        <span id="zcrm-collision-text"></span>
+                    </div>
+
+                    <!-- VÙNG TIN NHẮN CUỘN -->
+                    <div id="zcrm-messages-list" class="flex-1 overflow-y-auto p-3 sm:p-6 space-y-3 bg-slate-50/60">
+                        <!-- Render dynamic messages -->
+                    </div>
+
+                    <!-- THANH TIN NHẮN MẪU & KHUNG SOẠN THẢO TIN NHẮN -->
+                    <div class="p-2.5 sm:p-4 bg-white border-t border-slate-200 shrink-0 space-y-2">
+                        <!-- Tin nhắn mẫu nhanh (Được đồng bộ động từ CSDL kèm nút Thêm/Sửa/Quản lý) -->
+                        <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1 text-xs touch-pan-x zcrm-touch-scroll">
+                            <button type="button" onclick="window.ZaloCRM.openCannedManagerModal()" class="px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold whitespace-nowrap cursor-pointer shrink-0 flex items-center gap-1 border border-blue-200 shadow-2xs transition" title="Quản lý, thêm, sửa mẫu chat nhanh">
+                                <i class="fas fa-bolt text-amber-500"></i>
+                                <span>Mẫu chat</span>
+                                <i class="fas fa-cog text-[10px] opacity-70 ml-0.5"></i>
+                            </button>
+                            <div id="zcrm-canned-list" class="flex items-center gap-1.5 overflow-x-auto no-scrollbar touch-pan-x">
+                                <span class="text-slate-400 text-[11px] italic">Đang tải mẫu chat...</span>
+                            </div>
+                        </div>
+
+                        <!-- THANH CÔNG CỤ CHAT NÂNG CAO (GỬI ẢNH, FILE, TÀI LIỆU KỸ THUẬT, BÁO GIÁ, ĐƠN HÀNG, HỢP ĐỒNG, WORKPLACE) -->
+                        <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-1 text-xs border-y border-slate-100 touch-pan-x zcrm-touch-scroll">
+                            <!-- Nút Gửi Hình Ảnh -->
+                            <input type="file" id="zcrm-file-img" accept="image/*" class="hidden" onchange="window.ZaloCRM.handleImageSelected(event)">
+                            <button type="button" onclick="document.getElementById('zcrm-file-img').click()" class="px-2.5 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-semibold transition flex items-center gap-1.5 shrink-0 border border-emerald-200 cursor-pointer shadow-2xs whitespace-nowrap" title="Gửi ảnh từ máy tính / điện thoại">
+                                <i class="fas fa-image text-emerald-600"></i>
+                                <span>Gửi ảnh</span>
+                            </button>
+
+                            <!-- Nút Gửi File / Tài liệu -->
+                            <input type="file" id="zcrm-file-doc" accept=".pdf,.doc,.docx,.xls,.xlsx,.zip,.rar,.txt,.csv" class="hidden" onchange="window.ZaloCRM.handleDocSelected(event)">
+                            <button type="button" onclick="document.getElementById('zcrm-file-doc').click()" class="px-2.5 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 font-semibold transition flex items-center gap-1.5 shrink-0 border border-blue-200 cursor-pointer shadow-2xs whitespace-nowrap" title="Gửi tập tin PDF, Word, Excel...">
+                                <i class="fas fa-paperclip text-blue-600"></i>
+                                <span>Gửi file</span>
+                            </button>
+
+                            <!-- Nút Kho Tài Liệu Kỹ Thuật (CO, CQ, Datasheet, HDSD, Catalog, Ảnh SP) -->
+                            <button type="button" onclick="window.ZaloCRM.openTechnicalDocsModal()" class="px-2.5 py-1.5 rounded-lg bg-teal-50 hover:bg-teal-100 text-teal-800 font-semibold transition flex items-center gap-1.5 shrink-0 border border-teal-200 cursor-pointer shadow-2xs whitespace-nowrap" title="Gửi CO, CQ, Datasheet, Catalog, HDSD, Hình ảnh sản phẩm Solar">
+                                <i class="fas fa-book-bookmark text-teal-600"></i>
+                                <span>Tài liệu & SP</span>
+                            </button>
+
+                            <!-- Nút Nhận Tài Liệu / Trao Đổi Từ Workplace -->
+                            <button type="button" onclick="window.ZaloCRM.openWorkplaceInboundModal()" class="px-2.5 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-800 font-semibold transition flex items-center gap-1.5 shrink-0 border border-indigo-200 cursor-pointer shadow-2xs whitespace-nowrap" title="Lấy bản vẽ, hình ảnh kho hoặc tư vấn từ kênh Workplace gửi cho khách Zalo">
+                                <i class="fas fa-share-nodes text-indigo-600"></i>
+                                <span>Từ Workplace</span>
+                            </button>
+
+                            <div class="h-4 w-[1px] bg-slate-200 shrink-0 mx-0.5"></div>
+
+                            <!-- Nút Gửi Báo Giá Solar -->
+                            <button type="button" onclick="window.ZaloCRM.openQuickDocsModal('quotations')" class="px-2.5 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 font-semibold transition flex items-center gap-1.5 shrink-0 border border-amber-200 cursor-pointer shadow-2xs whitespace-nowrap" title="Gửi bảng báo giá thiết bị Solar (BOQ)">
+                                <i class="fas fa-file-invoice-dollar text-amber-600"></i>
+                                <span>Báo giá Solar</span>
+                            </button>
+
+                            <!-- Nút Gửi Phiếu Giao Hàng & Xuất Kho -->
+                            <button type="button" onclick="window.ZaloCRM.openQuickDocsModal('deliveries')" class="px-2.5 py-1.5 rounded-lg bg-sky-50 hover:bg-sky-100 text-sky-800 font-semibold transition flex items-center gap-1.5 shrink-0 border border-sky-200 cursor-pointer shadow-2xs whitespace-nowrap" title="Gửi lệnh xuất kho & phiếu gửi hàng kèm tài xế/chành xe">
+                                <i class="fas fa-truck-fast text-sky-600"></i>
+                                <span>Phiếu gửi hàng</span>
+                            </button>
+
+                            <!-- Nút Gửi Đơn Hàng -->
+                            <button type="button" onclick="window.ZaloCRM.openQuickDocsModal('orders')" class="px-2.5 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-800 font-semibold transition flex items-center gap-1.5 shrink-0 border border-indigo-200 cursor-pointer shadow-2xs whitespace-nowrap" title="Gửi thông tin đơn hàng đang xử lý">
+                                <i class="fas fa-receipt text-indigo-600"></i>
+                                <span>Đơn hàng</span>
+                            </button>
+
+                            <!-- Nút Gửi Hợp Đồng -->
+                            <button type="button" onclick="window.ZaloCRM.openQuickDocsModal('contracts')" class="px-2.5 py-1.5 rounded-lg bg-purple-50 hover:bg-purple-100 text-purple-800 font-semibold transition flex items-center gap-1.5 shrink-0 border border-purple-200 cursor-pointer shadow-2xs whitespace-nowrap" title="Gửi hợp đồng & link ký duyệt điện tử online">
+                                <i class="fas fa-file-signature text-purple-600"></i>
+                                <span>Hợp đồng</span>
+                            </button>
+
+                            <!-- Nút Gửi Hóa Đơn VAT -->
+                            <button type="button" onclick="window.ZaloCRM.openQuickDocsModal('invoices')" class="px-2.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-800 font-semibold transition flex items-center gap-1.5 shrink-0 border border-rose-200 cursor-pointer shadow-2xs whitespace-nowrap" title="Gửi thông tin hóa đơn điện tử VAT">
+                                <i class="fas fa-file-lines text-rose-600"></i>
+                                <span>Hóa đơn VAT</span>
+                            </button>
+                        </div>
+
+                        <!-- Khung soạn thảo tin nhắn kèm nút Emoji Picker -->
+                        <form id="zcrm-chat-form" onsubmit="window.ZaloCRM.sendMessage(event)" class="relative flex items-end gap-1.5 sm:gap-2 bg-slate-50 border border-slate-300 rounded-2xl p-2 focus-within:border-blue-500 focus-within:ring-2 focus-within:ring-blue-100 transition">
+                            <!-- Floating Shortcut Suggestion Dropdown -->
+                            <div id="zcrm-shortcut-dropdown" class="hidden absolute bottom-full mb-2 left-0 right-0 z-50 bg-white border border-slate-200 rounded-2xl shadow-xl max-h-56 overflow-y-auto p-1.5 space-y-1"></div>
+
+                            <!-- Nút Emoji Picker -->
+                            <button type="button" id="zcrm-btn-emoji" onclick="window.ZaloCRM.toggleEmojiPicker(event)" class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl hover:bg-slate-200 text-slate-500 hover:text-amber-500 flex items-center justify-center transition shrink-0 cursor-pointer text-lg" title="Chèn biểu tượng cảm xúc (Emoji / Icon)">
+                                <i class="far fa-face-smile text-slate-500 hover:text-amber-500 text-lg"></i>
+                            </button>
+
+                            <textarea id="zcrm-chat-input" rows="1" maxlength="2000" placeholder="Nhập tin nhắn Zalo... (Gõ / để chọn mẫu nhanh)" class="flex-1 bg-transparent border-0 outline-none text-[16px] sm:text-sm p-1.5 resize-none max-h-32 text-slate-800" onkeydown="window.ZaloCRM.handleInputKeydown(event)" oninput="window.ZaloCRM.handleChatInput(event)"></textarea>
+                            
+                            <button type="submit" id="zcrm-btn-send" class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-blue-600 hover:bg-blue-700 text-white flex items-center justify-center transition shrink-0 shadow-md shadow-blue-500/20 active:scale-95 cursor-pointer" title="Gửi tin nhắn">
+                                <i class="fas fa-paper-plane text-xs"></i>
+                            </button>
+
+                            <!-- Floating Emoji Picker Popover -->
+                            <div id="zcrm-emoji-picker" class="hidden absolute bottom-14 left-0 sm:left-2 z-50 bg-white border border-slate-200 rounded-2xl shadow-2xl p-3 w-80 max-w-[92vw] select-none">
+                                <div class="flex items-center justify-between pb-2 border-b border-slate-100 mb-2">
+                                    <span class="text-xs font-bold text-slate-700 flex items-center gap-1.5">
+                                        <i class="far fa-face-smile text-amber-500"></i> Biểu Tượng Cảm Xúc & Icon
+                                    </span>
+                                    <button type="button" onclick="window.ZaloCRM.toggleEmojiPicker(event)" class="text-slate-400 hover:text-slate-600 text-xs p-1">
+                                        <i class="fas fa-times"></i>
+                                    </button>
+                                </div>
+                                <!-- Tabs nhóm emoji -->
+                                <div class="flex gap-1 overflow-x-auto no-scrollbar pb-2 text-[11px] font-semibold border-b border-slate-100">
+                                    <button type="button" onclick="window.ZaloCRM.switchEmojiCategory('faces')" class="zcrm-emoji-tab px-2 py-0.5 rounded-md bg-blue-50 text-blue-600 shrink-0" data-cat="faces">Cảm xúc</button>
+                                    <button type="button" onclick="window.ZaloCRM.switchEmojiCategory('solar')" class="zcrm-emoji-tab px-2 py-0.5 rounded-md text-slate-600 hover:bg-slate-100 shrink-0" data-cat="solar">⚡ Solar</button>
+                                    <button type="button" onclick="window.ZaloCRM.switchEmojiCategory('money')" class="zcrm-emoji-tab px-2 py-0.5 rounded-md text-slate-600 hover:bg-slate-100 shrink-0" data-cat="money">💰 Tiền tệ</button>
+                                    <button type="button" onclick="window.ZaloCRM.switchEmojiCategory('logistics')" class="zcrm-emoji-tab px-2 py-0.5 rounded-md text-slate-600 hover:bg-slate-100 shrink-0" data-cat="logistics">📦 Kho hàng</button>
+                                    <button type="button" onclick="window.ZaloCRM.switchEmojiCategory('symbols')" class="zcrm-emoji-tab px-2 py-0.5 rounded-md text-slate-600 hover:bg-slate-100 shrink-0" data-cat="symbols">✅ Ký hiệu</button>
+                                </div>
+                                <!-- Grid các icon -->
+                                <div id="zcrm-emoji-grid" class="grid grid-cols-7 gap-1 max-h-48 overflow-y-auto pt-2 text-xl text-center">
+                                    <!-- Rendered dynamically -->
+                                </div>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            </div>
+
+            <!-- LỚP PHỦ MỜ KHI MỞ DRAWER KHÁCH HÀNG TRÊN MOBILE / TABLET -->
+            <div id="zcrm-drawer-backdrop" onclick="window.ZaloCRM.closeCustomerDrawer()" class="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-40 hidden xl:hidden transition-opacity duration-200"></div>
+
+            <!-- CỘT PHẢI: DRAWER THÔNG TIN KHÁCH HÀNG & CÔNG NỢ CHI TIẾT -->
+            <aside id="zcrm-customer-drawer" class="fixed xl:static inset-y-0 right-0 z-50 w-full max-w-[340px] sm:max-w-sm xl:max-w-none xl:w-96 bg-white border-l border-slate-200 overflow-y-auto hidden xl:block shrink-0 p-4 space-y-4 shadow-2xl xl:shadow-none transition-all">
+                <!-- Header của Drawer chỉ hiện trên Mobile/Tablet -->
+                <div class="flex items-center justify-between pb-3 border-b border-slate-100 xl:hidden">
+                    <div class="flex items-center gap-2">
+                        <i class="fas fa-id-card text-blue-600"></i>
+                        <h3 class="font-bold text-slate-800 text-sm">Hồ Sơ & Sổ Nợ Khách Hàng</h3>
+                    </div>
+                    <button type="button" onclick="window.ZaloCRM.closeCustomerDrawer()" class="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-500 flex items-center justify-center cursor-pointer active:scale-95" title="Đóng">
+                        <i class="fas fa-times text-sm"></i>
+                    </button>
+                </div>
+                <div id="zcrm-drawer-body">
+                    <!-- Render dynamic customer info -->
+                </div>
+            </aside>
+        </section>
+
+        <!-- ============================================================== -->
+        <!-- TAB 2: SỔ CÔNG NỢ & TỰ ĐỘNG NHẮC NỢ                            -->
+        <!-- ============================================================== -->
+        <section id="zcrm-view-debts" class="zcrm-view hidden h-full overflow-y-auto p-3 sm:p-6 space-y-4 sm:space-y-6">
+            <!-- 4 THẺ METRICS KPI -->
+            <div id="zcrm-debt-kpis" class="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4">
+                <!-- Render dynamic KPIs -->
+            </div>
+
+            <!-- BẢNG THEO DÕI NỢ -->
+            <div class="bg-white rounded-2xl shadow-xs border border-slate-200 overflow-hidden">
+                <div class="p-3 sm:p-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2.5 sm:gap-3">
+                    <div class="flex gap-1.5 overflow-x-auto no-scrollbar pb-1 text-xs touch-pan-x zcrm-touch-scroll w-full sm:w-auto">
+                        <button onclick="window.ZaloCRM.filterDebts('all', this)" class="zcrm-debt-chip active px-3 py-1.5 rounded-xl bg-blue-600 text-white font-bold cursor-pointer shrink-0">Tất cả nợ</button>
+                        <button onclick="window.ZaloCRM.filterDebts('overdue', this)" class="zcrm-debt-chip px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold cursor-pointer shrink-0">Quá hạn</button>
+                        <button onclick="window.ZaloCRM.filterDebts('due_soon', this)" class="zcrm-debt-chip px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold cursor-pointer shrink-0">Sắp đến hạn</button>
+                        <button onclick="window.ZaloCRM.filterDebts('paid', this)" class="zcrm-debt-chip px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold cursor-pointer shrink-0">Đã thu xong</button>
+                    </div>
+
+                    <div class="flex items-center gap-1.5 sm:gap-2 flex-wrap sm:flex-nowrap w-full sm:w-auto">
+                        <div class="relative flex-1 sm:flex-none">
+                            <i class="fas fa-search absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
+                            <input id="zcrm-debt-search" oninput="window.ZaloCRM.renderDebtsTable()" type="text" placeholder="Tìm mã đơn, tên khách..." class="w-full bg-slate-50 border border-slate-200 rounded-xl py-1.5 pl-8 pr-3 text-xs outline-none focus:border-blue-500">
+                        </div>
+                        <button onclick="window.ZaloCRM.triggerCronScan()" class="px-2.5 sm:px-3 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-900 font-bold text-xs shadow-xs transition flex items-center gap-1.5 cursor-pointer shrink-0">
+                            <i class="fas fa-bolt"></i> <span class="hidden sm:inline">Quét & Nhắc Toàn Bộ</span><span class="sm:hidden">Quét Nhắc</span>
+                        </button>
+                        <button onclick="window.ZaloCRM.openNewDebtModal()" class="px-2.5 sm:px-3 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs shadow-xs transition flex items-center gap-1.5 cursor-pointer shrink-0">
+                            <i class="fas fa-plus"></i> <span class="hidden sm:inline">Thêm Đơn Nợ</span><span class="sm:hidden">+ Đơn Nợ</span>
+                        </button>
+                    </div>
+                </div>
+
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left text-xs border-collapse">
+                        <thead class="bg-slate-50 text-slate-500 uppercase font-black tracking-wider border-b border-slate-200">
+                            <tr>
+                                <th class="p-3.5">Mã Đơn</th>
+                                <th class="p-3.5">Khách Hàng</th>
+                                <th class="p-3.5">Tài Khoản Zalo</th>
+                                <th class="p-3.5 text-right">Tổng Tiền</th>
+                                <th class="p-3.5 text-right">Đã Trả</th>
+                                <th class="p-3.5 text-right">Còn Nợ</th>
+                                <th class="p-3.5 text-center">Hạn Trả</th>
+                                <th class="p-3.5 text-center">Trạng Thái</th>
+                                <th class="p-3.5 text-center">Số Lần Nhắc</th>
+                                <th class="p-3.5 text-right">Thao Tác</th>
+                            </tr>
+                        </thead>
+                        <tbody id="zcrm-debts-tbody" class="divide-y divide-slate-100 text-slate-700 font-medium">
+                            <!-- Render rows -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- ============================================================== -->
+        <!-- TAB 3: QUẢN LÝ ĐA TÀI KHOẢN ZALO                              -->
+        <!-- ============================================================== -->
+        <section id="zcrm-view-accounts" class="zcrm-view hidden h-full overflow-y-auto p-4 sm:p-6 space-y-6">
+            <div class="flex items-center justify-between">
+                <div>
+                    <h3 class="text-base font-black text-slate-900">Danh Sách Tài Khoản Zalo Cá Nhân</h3>
+                    <p class="text-xs text-slate-500">Mỗi tài khoản kết nối 1 lần qua QR, phiên được mã hóa an toàn và tự động khôi phục.</p>
+                </div>
+                <button onclick="window.ZaloCRM.openQRModal()" class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs shadow-md transition flex items-center gap-2 cursor-pointer">
+                    <i class="fas fa-plus"></i> Kết Nối Tài Khoản Mới
+                </button>
+            </div>
+
+            <div id="zcrm-accounts-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                <!-- Render cards -->
+            </div>
+        </section>
+
+        <!-- ============================================================== -->
+        <!-- TAB 4: CÀI ĐẶT NHẮC NỢ TỰ ĐỘNG & STK                           -->
+        <!-- ============================================================== -->
+        <section id="zcrm-view-settings" class="zcrm-view hidden h-full overflow-y-auto p-4 sm:p-6">
+            <div class="max-w-3xl mx-auto bg-white rounded-2xl shadow-xs border border-slate-200 p-6 space-y-6">
+                <div>
+                    <h3 class="text-base font-black text-slate-900">Cấu Hình Lịch Nhắc Nợ & Mẫu Tin Nhắn</h3>
+                    <p class="text-xs text-slate-500">Hệ thống tự động thay thế các biến: {ten_khach}, {ma_don}, {so_tien}, {han_tra}, {stk_ngan_hang}</p>
+                </div>
+
+                <form id="zcrm-settings-form" onsubmit="window.ZaloCRM.saveSettings(event)" class="space-y-4 text-xs font-semibold">
+                    <div class="flex items-center justify-between p-4 bg-slate-50 rounded-xl border border-slate-200">
+                        <div>
+                            <p class="text-slate-900 font-bold">Kích hoạt bộ nhắc nợ tự động</p>
+                            <p class="text-[11px] text-slate-500">Tự động quét và gửi tin nhắn nhắc nợ qua Zalo theo lịch</p>
+                        </div>
+                        <input type="checkbox" id="zcrm-set-auto" class="w-5 h-5 accent-blue-600 cursor-pointer">
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        <div>
+                            <label class="block text-slate-600 mb-1">Giờ nhắc nợ hàng ngày</label>
+                            <input type="time" id="zcrm-set-time" class="w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5 outline-none focus:border-blue-500 font-mono">
+                        </div>
+                        <div>
+                            <label class="block text-slate-600 mb-1">Nhắc trước hạn (ngày)</label>
+                            <input type="number" id="zcrm-set-before" min="0" max="30" class="w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5 outline-none focus:border-blue-500">
+                        </div>
+                        <div>
+                            <label class="block text-slate-600 mb-1">Chu kỳ lặp lại quá hạn (ngày)</label>
+                            <input type="number" id="zcrm-set-interval" min="1" max="30" class="w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5 outline-none focus:border-blue-500">
+                        </div>
+                    </div>
+
+                    <div>
+                        <label class="block text-slate-700 font-bold mb-1">Thông tin ngân hàng nhận thanh toán (STK)</label>
+                        <input type="text" id="zcrm-set-bank" placeholder="vd: Ngân hàng ACB - STK: 123456789 - Chủ TK: CONG TY CP NANG LUONG SUNGO" class="w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5 outline-none focus:border-blue-500 font-bold">
+                    </div>
+
+                    <div class="space-y-3 pt-2 border-t border-slate-100">
+                        <div>
+                            <label class="block text-slate-700 font-bold mb-1">1. Mẫu tin nhắn NHẮC TRƯỚC HẠN</label>
+                            <textarea id="zcrm-set-tpl-before" rows="3" class="w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5 outline-none focus:border-blue-500 font-sans"></textarea>
+                        </div>
+                        <div>
+                            <label class="block text-slate-700 font-bold mb-1">2. Mẫu tin nhắn ĐẾN HẠN HÔM NAY</label>
+                            <textarea id="zcrm-set-tpl-due" rows="3" class="w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5 outline-none focus:border-blue-500 font-sans"></textarea>
+                        </div>
+                        <div>
+                            <label class="block text-slate-700 font-bold mb-1 text-red-600">3. Mẫu tin nhắn ĐÃ QUÁ HẠN</label>
+                            <textarea id="zcrm-set-tpl-overdue" rows="3" class="w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5 outline-none focus:border-blue-500 font-sans"></textarea>
+                        </div>
+                    </div>
+
+                    <div class="pt-3 flex justify-end">
+                        <button type="submit" class="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-black shadow-md transition flex items-center gap-1.5 cursor-pointer">
+                            <i class="fas fa-save"></i> Lưu Cấu Hình Nhắc Nợ
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </section>
+
+        <!-- ============================================================== -->
+        <!-- TAB 5: PHÂN QUYỀN NHÂN VIÊN VÀ ZALO                            -->
+        <!-- ============================================================== -->
+        <section id="zcrm-view-staff" class="zcrm-view hidden h-full overflow-y-auto p-4 sm:p-6 space-y-6">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                    <div class="flex items-center gap-2">
+                        <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse"></span>
+                        <h3 class="text-base font-black text-slate-900">Phân Quyền Zalo & Nhân Viên SUNGO ERP</h3>
+                    </div>
+                    <p class="text-xs text-slate-500 mt-0.5">Danh sách nhân sự liên kết trực tiếp từ tài khoản thực tế của hệ thống SUNGO ERP. Admin phân quyền Zalo cá nhân chính (Owner) hoặc cấp thêm quyền Chat/Xem.</p>
+                </div>
+                <button onclick="window.ZaloCRM.syncStaffFromErp()" class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs shadow-md transition flex items-center gap-2 cursor-pointer active:scale-95">
+                    <i class="fas fa-sync-alt"></i> Đồng Bộ Nhân Viên ERP
+                </button>
+            </div>
+
+            <div class="bg-white rounded-2xl shadow-xs border border-slate-200 overflow-hidden">
+                <table class="w-full text-left text-xs border-collapse">
+                    <thead class="bg-slate-50 text-slate-500 uppercase font-black border-b border-slate-200">
+                        <tr>
+                            <th class="p-3.5">Nhân Viên ERP</th>
+                            <th class="p-3.5">Tên Đăng Nhập</th>
+                            <th class="p-3.5">Chức Vụ</th>
+                            <th class="p-3.5">Vai Trò Zalo</th>
+                            <th class="p-3.5">Zalo Chính (Owner)</th>
+                            <th class="p-3.5">Trạng Thái</th>
+                            <th class="p-3.5 text-right">Phân Quyền</th>
+                        </tr>
+                    </thead>
+                    <tbody id="zcrm-staff-tbody" class="divide-y divide-slate-100 font-medium text-slate-700">
+                        <!-- Render rows -->
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        <!-- ============================================================== -->
+        <!-- TAB 6: NHẬT KÝ BẢO MẬT AUDIT LOGS                             -->
+        <!-- ============================================================== -->
+        <section id="zcrm-view-audit" class="zcrm-view hidden h-full overflow-y-auto p-4 sm:p-6 space-y-4">
+            <div class="flex items-center justify-between">
+                <h3 class="text-base font-black text-slate-900">Nhật Ký Bảo Mật Hệ Thống (Audit Logs)</h3>
+                <button onclick="window.ZaloCRM.loadAuditLogs()" class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold text-xs flex items-center gap-1 cursor-pointer">
+                    <i class="fas fa-sync-alt"></i> Làm mới
+                </button>
+            </div>
+
+            <div class="bg-white rounded-2xl shadow-xs border border-slate-200 overflow-hidden">
+                <table class="w-full text-left text-xs border-collapse">
+                    <thead class="bg-slate-50 text-slate-500 uppercase font-black border-b border-slate-200">
+                        <tr>
+                            <th class="p-3">Thời Gian</th>
+                            <th class="p-3">Nhân Viên</th>
+                            <th class="p-3">Hành Động</th>
+                            <th class="p-3">Đối Tượng</th>
+                            <th class="p-3">Chi Tiết</th>
+                            <th class="p-3">Địa Chỉ IP</th>
+                        </tr>
+                    </thead>
+                    <tbody id="zcrm-audit-tbody" class="divide-y divide-slate-100 font-mono text-[11px] text-slate-700">
+                        <!-- Render audit logs -->
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- ============================================================== -->
+    <!-- MODAL: QUÉT MÃ QR KẾT NỐI TÀI KHOẢN ZALO                      -->
+    <!-- ============================================================== -->
+    <div id="zcrm-modal-qr" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 z-50 hidden select-none">
+        <div class="bg-white rounded-3xl max-w-md w-full shadow-2xl overflow-hidden border border-slate-200 animate-in fade-in zoom-in-95 duration-200 max-h-[92vh] overflow-y-auto">
+            <div class="bg-gradient-to-r from-blue-600 to-cyan-600 px-4 sm:px-5 py-3.5 sm:py-4 flex items-center justify-between text-white">
+                <div class="flex items-center gap-2">
+                    <i class="fas fa-qrcode text-lg"></i>
+                    <h3 class="font-black text-sm sm:text-base">Kết Nối Zalo Cá Nhân Bằng QR</h3>
+                </div>
+                <button onclick="window.ZaloCRM.closeQRModal()" class="text-white/80 hover:text-white cursor-pointer"><i class="fas fa-times text-lg"></i></button>
+            </div>
+            <div class="p-4 sm:p-6 text-center space-y-4">
+                <div class="space-y-1">
+                    <p class="text-xs font-bold text-slate-700">Mở ứng dụng Zalo trên điện thoại</p>
+                    <p class="text-[11px] text-slate-400">Vào mục Quét Mã QR để quét mã xác nhận đăng nhập bên dưới</p>
+                </div>
+
+                <div class="w-56 h-56 sm:w-64 sm:h-64 mx-auto rounded-2xl border-2 border-slate-200 bg-slate-50 flex items-center justify-center relative overflow-hidden shadow-inner">
+                    <div id="zcrm-qr-loading" class="flex flex-col items-center justify-center text-slate-400 space-y-2">
+                        <i class="fas fa-spinner fa-spin text-3xl text-blue-500"></i>
+                        <span class="text-xs font-semibold">Đang sinh mã QR kết nối...</span>
+                    </div>
+                    <img id="zcrm-qr-image" src="" alt="Zalo QR" class="hidden w-full h-full object-contain p-2">
+                </div>
+
+                <div id="zcrm-qr-status" class="text-xs font-bold text-slate-600 py-1 px-3 rounded-full bg-slate-100 inline-block">
+                    Đang chuẩn bị...
+                </div>
+
+                <div class="pt-2 flex justify-center gap-2">
+                    <button onclick="window.ZaloCRM.restartQR()" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition flex items-center gap-1 cursor-pointer">
+                        <i class="fas fa-arrows-rotate"></i> Tạo mã mới
+                    </button>
+                    <button onclick="window.ZaloCRM.closeQRModal()" class="px-5 py-2 rounded-xl bg-slate-800 text-white text-xs font-bold transition cursor-pointer">
+                        Đóng lại
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ============================================================== -->
+    <!-- MODAL: TẠO ĐƠN CÔNG NỢ MỚI                                    -->
+    <!-- ============================================================== -->
+    <div id="zcrm-modal-debt" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 z-50 hidden select-none">
+        <div class="bg-white rounded-3xl max-w-lg w-full shadow-2xl overflow-hidden border border-slate-200 animate-in fade-in zoom-in-95 duration-200 max-h-[92vh] overflow-y-auto">
+            <div class="bg-gradient-to-r from-blue-600 to-indigo-600 px-4 sm:px-5 py-3.5 flex items-center justify-between text-white">
+                <div class="flex items-center gap-2">
+                    <i class="fas fa-file-invoice-dollar"></i>
+                    <h3 class="font-black text-sm sm:text-base">Ghi Nhận Đơn Công Nợ Cho Khách Hàng</h3>
+                </div>
+                <button onclick="window.ZaloCRM.closeNewDebtModal()" class="text-white/80 hover:text-white cursor-pointer"><i class="fas fa-times"></i></button>
+            </div>
+            <form onsubmit="window.ZaloCRM.submitNewDebt(event)" class="p-4 sm:p-6 space-y-3 sm:space-y-4 text-xs font-semibold">
+                <div>
+                    <label class="block text-slate-600 mb-1">Khách hàng Zalo <span class="text-red-500">*</span></label>
+                    <select id="zcrm-newdebt-customer" required class="w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5 font-bold text-slate-800 outline-none focus:border-blue-500">
+                        <!-- Dynamic options -->
+                    </select>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-slate-600 mb-1">Mã đơn hàng / Hợp đồng <span class="text-red-500">*</span></label>
+                        <input type="text" id="zcrm-newdebt-code" required placeholder="vd: DH-2026-001" class="w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5 font-bold uppercase outline-none focus:border-blue-500">
+                    </div>
+                    <div>
+                        <label class="block text-slate-600 mb-1">Hạn thanh toán <span class="text-red-500">*</span></label>
+                        <input type="date" id="zcrm-newdebt-date" required class="w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5 font-bold outline-none focus:border-blue-500">
+                    </div>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-slate-600 mb-1">Tổng giá trị đơn hàng (VNĐ) <span class="text-red-500">*</span></label>
+                        <input type="number" id="zcrm-newdebt-total" required min="1000" step="1000" placeholder="0" class="w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5 font-bold text-blue-600 outline-none focus:border-blue-500">
+                    </div>
+                    <div>
+                        <label class="block text-slate-600 mb-1">Số tiền đã trả trước (nếu có)</label>
+                        <input type="number" id="zcrm-newdebt-paid" min="0" step="1000" value="0" class="w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5 font-bold outline-none focus:border-blue-500">
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-slate-600 mb-1">Ghi chú chi tiết thiết bị / thỏa thuận</label>
+                    <textarea id="zcrm-newdebt-notes" rows="2" placeholder="vd: Đơn 10 tấm pin Jinko 550W + Inverter Deye 5kW..." class="w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5 outline-none focus:border-blue-500"></textarea>
+                </div>
+                <div class="pt-3 flex justify-end gap-2">
+                    <button type="button" onclick="window.ZaloCRM.closeNewDebtModal()" class="px-4 py-2 rounded-xl text-slate-500 hover:bg-slate-100 font-bold transition">Hủy bỏ</button>
+                    <button type="submit" class="px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold shadow-md transition flex items-center gap-1.5 cursor-pointer">
+                        <i class="fas fa-check"></i> Lưu Khoản Nợ
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- ============================================================== -->
+    <!-- MODAL: GHI NHẬN THANH TOÁN TIỀN NỢ                            -->
+    <!-- ============================================================== -->
+    <div id="zcrm-modal-pay" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 z-50 hidden select-none">
+        <div class="bg-white rounded-3xl max-w-sm w-full shadow-2xl overflow-hidden border border-slate-200 animate-in fade-in zoom-in-95 duration-200 max-h-[92vh] overflow-y-auto">
+            <div class="bg-gradient-to-r from-emerald-600 to-teal-600 px-4 sm:px-5 py-3.5 flex items-center justify-between text-white">
+                <div class="flex items-center gap-2">
+                    <i class="fas fa-cash-register"></i>
+                    <h3 class="font-black text-sm">Thu Hồi Công Nợ</h3>
+                </div>
+                <button onclick="window.ZaloCRM.closePayModal()" class="text-white/80 hover:text-white cursor-pointer"><i class="fas fa-times"></i></button>
+            </div>
+            <form onsubmit="window.ZaloCRM.submitPayment(event)" class="p-4 sm:p-5 space-y-3 sm:space-y-3.5 text-xs font-semibold">
+                <input type="hidden" id="zcrm-pay-debt-id">
+                <div>
+                    <p class="text-slate-500 text-[11px]">Mã đơn hàng:</p>
+                    <p id="zcrm-pay-order-code" class="text-sm font-black text-slate-900"></p>
+                </div>
+                <div class="bg-slate-50 p-3 rounded-xl border border-slate-200 flex justify-between items-center">
+                    <span class="text-slate-500">Số tiền còn nợ:</span>
+                    <span id="zcrm-pay-remaining" class="text-sm font-black text-red-600">0 đ</span>
+                </div>
+                <div>
+                    <label class="block text-slate-700 mb-1">Số tiền khách vừa trả (VNĐ) <span class="text-red-500">*</span></label>
+                    <input type="number" id="zcrm-pay-amount" required min="1000" step="1000" class="w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5 font-bold text-emerald-600 outline-none focus:border-emerald-500 text-sm">
+                </div>
+                <div class="pt-2 flex justify-end gap-2">
+                    <button type="button" onclick="window.ZaloCRM.closePayModal()" class="px-4 py-2 rounded-xl text-slate-500 hover:bg-slate-100 font-bold">Hủy</button>
+                    <button type="submit" class="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold shadow-md flex items-center gap-1.5 cursor-pointer">
+                        <i class="fas fa-check"></i> Xác Nhận Thu
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- ============================================================== -->
+    <!-- MODAL: TÌM & LIÊN KẾT KHÁCH HÀNG SUNGO ERP CRM                 -->
+    <!-- ============================================================== -->
+    <div id="zcrm-modal-link-erp" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 z-50 hidden select-none">
+        <div class="bg-white rounded-3xl max-w-lg w-full shadow-2xl overflow-hidden border border-slate-200 animate-in fade-in zoom-in-95 duration-200 flex flex-col max-h-[92vh]">
+            <div class="bg-gradient-to-r from-blue-700 to-indigo-700 px-4 sm:px-5 py-3.5 flex items-center justify-between text-white shrink-0">
+                <div class="flex items-center gap-2">
+                    <i class="fas fa-link"></i>
+                    <h3 class="font-black text-sm">Gán Khách Hàng Zalo Với SUNGO ERP CRM</h3>
+                </div>
+                <button onclick="window.ZaloCRM.closeLinkErpModal()" class="text-white/80 hover:text-white cursor-pointer"><i class="fas fa-times"></i></button>
+            </div>
+
+            <!-- TAB LỰA CHỌN: TÌM KIẾM CÓ SẴN HOẶC TẠO MỚI -->
+            <div class="flex border-b border-slate-200 bg-slate-50 text-xs font-bold shrink-0">
+                <button id="zcrm-tab-erp-search" onclick="window.ZaloCRM.switchLinkErpTab('search')" class="flex-1 py-2.5 text-center border-b-2 border-blue-600 text-blue-700 bg-white cursor-pointer">
+                    <i class="fas fa-search mr-1"></i> Chọn Khách Có Sẵn
+                </button>
+                <button id="zcrm-tab-erp-create" onclick="window.ZaloCRM.switchLinkErpTab('create')" class="flex-1 py-2.5 text-center border-b-2 border-transparent text-slate-500 hover:text-slate-800 cursor-pointer">
+                    <i class="fas fa-user-plus mr-1"></i> Tạo Mới Khách ERP
+                </button>
+            </div>
+
+            <!-- NỘI DUNG TAB 1: TÌM KIẾM KHÁCH HÀNG CÓ SẴN -->
+            <div id="zcrm-view-link-search" class="p-3 sm:p-4 space-y-3 overflow-y-auto flex-1 text-xs">
+                <div class="relative">
+                    <i class="fas fa-search absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"></i>
+                    <input id="zcrm-erp-search-input" oninput="window.ZaloCRM.handleErpSearch(event)" type="text" placeholder="Tìm theo tên khách, SĐT, mã KH (VD: KH313, 098...)" class="w-full bg-slate-50 border border-slate-300 rounded-xl py-2 pl-9 pr-3 outline-none focus:border-blue-500 font-medium">
+                </div>
+
+                <div id="zcrm-erp-search-results" class="space-y-2 min-h-[200px] max-h-[360px] overflow-y-auto pr-1">
+                    <p class="text-center text-slate-400 py-10 italic">Nhập tên hoặc số điện thoại để tìm kiếm khách hàng ERP...</p>
+                </div>
+            </div>
+
+            <!-- NỘI DUNG TAB 2: TẠO MỚI KHÁCH HÀNG TRÊN ERP TỪ ZALO -->
+            <form id="zcrm-view-link-create" onsubmit="window.ZaloCRM.submitCreateErpCustomer(event)" class="hidden p-3 sm:p-4 space-y-3 overflow-y-auto flex-1 text-xs font-semibold">
+                <div>
+                    <label class="block text-slate-600 mb-1">Tên khách hàng / Công ty <span class="text-red-500">*</span></label>
+                    <input type="text" id="zcrm-create-erp-name" required class="w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5 outline-none focus:border-blue-500">
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-slate-600 mb-1">Số điện thoại <span class="text-red-500">*</span></label>
+                        <input type="text" id="zcrm-create-erp-phone" required class="w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5 outline-none focus:border-blue-500">
+                    </div>
+                    <div>
+                        <label class="block text-slate-600 mb-1">Phân loại hạng khách</label>
+                        <select id="zcrm-create-erp-tier" class="w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5 outline-none focus:border-blue-500 font-bold text-blue-700">
+                            <option value="1">Hạng 1: Khách Lẻ</option>
+                            <option value="2">Hạng 2: Chốt Sale</option>
+                            <option value="3" selected>Hạng 3: Đại Lý</option>
+                            <option value="4">Hạng 4: Sỉ C1</option>
+                            <option value="5">Hạng 5: Sỉ VIP</option>
+                            <option value="6">Hạng 6: NPP (Nhà Phân Phối)</option>
+                        </select>
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-slate-600 mb-1">Hạn mức công nợ cho phép (VNĐ)</label>
+                    <input type="number" id="zcrm-create-erp-limit" min="0" step="500000" value="0" placeholder="0" class="w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5 outline-none focus:border-blue-500">
+                </div>
+                <div>
+                    <label class="block text-slate-600 mb-1">Địa chỉ giao hàng / trụ sở</label>
+                    <input type="text" id="zcrm-create-erp-address" placeholder="vd: 123 Lê Duẩn, TP. Buôn Ma Thuột..." class="w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5 outline-none focus:border-blue-500">
+                </div>
+                <div class="pt-2 flex justify-end gap-2">
+                    <button type="button" onclick="window.ZaloCRM.closeLinkErpModal()" class="px-4 py-2 rounded-xl text-slate-500 hover:bg-slate-100 font-bold">Hủy bỏ</button>
+                    <button type="submit" class="px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold shadow-md flex items-center gap-1.5 cursor-pointer">
+                        <i class="fas fa-save"></i> Tạo & Liên Kết Ngay
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- ============================================================== -->
+    <!-- MODAL: GHI NHẬN THANH TOÁN ĐƠN HÀNG SUNGO ERP                  -->
+    <!-- ============================================================== -->
+    <div id="zcrm-modal-pay-erp" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 z-50 hidden select-none">
+        <div class="bg-white rounded-3xl max-w-sm w-full shadow-2xl overflow-hidden border border-slate-200 animate-in fade-in zoom-in-95 duration-200 max-h-[92vh] overflow-y-auto">
+            <div class="bg-gradient-to-r from-emerald-600 to-teal-700 px-4 sm:px-5 py-3.5 flex items-center justify-between text-white">
+                <div class="flex items-center gap-2">
+                    <i class="fas fa-hand-holding-usd"></i>
+                    <h3 class="font-black text-sm">Thu Tiền Đơn Hàng ERP</h3>
+                </div>
+                <button onclick="window.ZaloCRM.closePayErpModal()" class="text-white/80 hover:text-white cursor-pointer"><i class="fas fa-times"></i></button>
+            </div>
+            <form onsubmit="window.ZaloCRM.submitErpOrderPayment(event)" class="p-4 sm:p-5 space-y-3.5 text-xs font-semibold">
+                <input type="hidden" id="zcrm-payerp-order-id">
+                <div>
+                    <p class="text-slate-500 text-[11px]">Mã đơn hàng ERP:</p>
+                    <p id="zcrm-payerp-order-code" class="text-sm font-black text-blue-700"></p>
+                </div>
+                <div class="bg-slate-50 p-3 rounded-xl border border-slate-200 space-y-1">
+                    <div class="flex justify-between items-center text-[11px] text-slate-500">
+                        <span>Tổng giá trị đơn:</span>
+                        <span id="zcrm-payerp-total" class="font-bold text-slate-700">0 đ</span>
+                    </div>
+                    <div class="flex justify-between items-center">
+                        <span class="text-slate-600 font-bold">Số tiền còn nợ:</span>
+                        <span id="zcrm-payerp-remaining" class="text-sm font-black text-red-600">0 đ</span>
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-slate-700 mb-1">Số tiền khách thanh toán (VNĐ) <span class="text-red-500">*</span></label>
+                    <input type="number" id="zcrm-payerp-amount" required min="1000" step="1000" class="w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5 font-bold text-emerald-600 outline-none focus:border-emerald-500 text-sm">
+                </div>
+                <div class="grid grid-cols-2 gap-2">
+                    <div>
+                        <label class="block text-slate-600 mb-1">Phương thức</label>
+                        <select id="zcrm-payerp-method" class="w-full bg-slate-50 border border-slate-300 rounded-xl p-2 outline-none">
+                            <option value="Chuyển Khoản">Chuyển Khoản</option>
+                            <option value="Tiền Mặt">Tiền Mặt</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-slate-600 mb-1">Sổ Quỹ</label>
+                        <select id="zcrm-payerp-fund" class="w-full bg-slate-50 border border-slate-300 rounded-xl p-2 outline-none">
+                            <option value="TK_CONG_TY">TK Công Ty</option>
+                            <option value="TIEN_MAT_QUY">Tiền Mặt Quỹ</option>
+                        </select>
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-slate-600 mb-1">Ghi chú thu tiền</label>
+                    <input type="text" id="zcrm-payerp-notes" placeholder="vd: Khách chuyển khoản phần còn lại..." class="w-full bg-slate-50 border border-slate-300 rounded-xl p-2 outline-none">
+                </div>
+                <div class="pt-2 flex justify-end gap-2">
+                    <button type="button" onclick="window.ZaloCRM.closePayErpModal()" class="px-4 py-2 rounded-xl text-slate-500 hover:bg-slate-100 font-bold">Hủy</button>
+                    <button type="submit" class="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold shadow-md flex items-center gap-1.5 cursor-pointer">
+                        <i class="fas fa-check"></i> Xác Nhận & Cập Nhật Sổ Nợ
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- 6. MODAL GỬI NHANH CHỨNG TỪ ERP QUA ZALO -->
+    <div id="zcrm-modal-quick-docs" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 z-50 hidden select-none">
+        <div class="bg-white rounded-3xl max-w-3xl w-full p-4 sm:p-6 shadow-2xl space-y-3 sm:space-y-4 max-h-[92vh] flex flex-col animate-in fade-in zoom-in-95 duration-200">
+            <!-- Modal Header -->
+            <div class="flex justify-between items-start shrink-0 border-b border-slate-100 pb-3">
+                <div class="flex items-center gap-2.5 sm:gap-3 min-w-0">
+                    <div class="w-9 h-9 sm:w-10 sm:h-10 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center text-base sm:text-lg shadow-inner shrink-0">
+                        <i class="fas fa-folder-open"></i>
+                    </div>
+                    <div class="min-w-0">
+                        <h3 class="font-bold text-slate-800 text-sm sm:text-base flex items-center gap-1.5 sm:gap-2 flex-wrap">
+                            Kho Chứng Từ ERP & Đơn Hàng
+                            <span id="zcrm-qdocs-customer-tag" class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 text-blue-600 font-mono truncate max-w-[140px]">Khách hàng</span>
+                        </h3>
+                        <p class="text-[11px] sm:text-xs text-slate-400 truncate">Chọn chứng từ để gửi nhanh bản tóm tắt & link ký duyệt qua Zalo</p>
+                    </div>
+                </div>
+                <button type="button" onclick="window.ZaloCRM.closeQuickDocsModal()" class="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-500 flex items-center justify-center text-sm cursor-pointer transition shrink-0">
+                    <i class="fas fa-times"></i>
+                </button>
+            </div>
+
+            <!-- Tab Buttons -->
+            <div class="flex items-center justify-between gap-2 shrink-0 flex-wrap">
+                <div class="flex gap-1 bg-slate-100 p-1 rounded-2xl text-xs overflow-x-auto no-scrollbar w-full sm:w-auto touch-pan-x zcrm-touch-scroll">
+                    <button type="button" onclick="window.ZaloCRM.switchDocsTab('deliveries')" id="zcrm-tab-btn-deliveries" class="whitespace-nowrap px-2.5 sm:px-3 py-1.5 rounded-xl font-bold transition flex items-center gap-1.5 cursor-pointer bg-white text-sky-700 shadow-2xs shrink-0">
+                        <i class="fas fa-truck-fast"></i> Giao Hàng <span id="zcrm-badge-count-deliveries" class="px-1.5 py-0.2 rounded-full text-[10px] bg-sky-100 text-sky-700">0</span>
+                    </button>
+                    <button type="button" onclick="window.ZaloCRM.switchDocsTab('orders')" id="zcrm-tab-btn-orders" class="whitespace-nowrap px-2.5 sm:px-3 py-1.5 rounded-xl font-bold transition flex items-center gap-1.5 cursor-pointer text-slate-600 hover:text-slate-900 shrink-0">
+                        <i class="fas fa-receipt"></i> Đơn Hàng <span id="zcrm-badge-count-orders" class="px-1.5 py-0.2 rounded-full text-[10px] bg-slate-200 text-slate-700">0</span>
+                    </button>
+                    <button type="button" onclick="window.ZaloCRM.switchDocsTab('quotations')" id="zcrm-tab-btn-quotations" class="whitespace-nowrap px-2.5 sm:px-3 py-1.5 rounded-xl font-bold transition flex items-center gap-1.5 cursor-pointer text-slate-600 hover:text-slate-900 shrink-0">
+                        <i class="fas fa-file-invoice-dollar"></i> Báo Giá <span id="zcrm-badge-count-quotations" class="px-1.5 py-0.2 rounded-full text-[10px] bg-slate-200 text-slate-700">0</span>
+                    </button>
+                    <button type="button" onclick="window.ZaloCRM.switchDocsTab('contracts')" id="zcrm-tab-btn-contracts" class="whitespace-nowrap px-2.5 sm:px-3 py-1.5 rounded-xl font-bold transition flex items-center gap-1.5 cursor-pointer text-slate-600 hover:text-slate-900 shrink-0">
+                        <i class="fas fa-file-signature"></i> Hợp Đồng <span id="zcrm-badge-count-contracts" class="px-1.5 py-0.2 rounded-full text-[10px] bg-slate-200 text-slate-700">0</span>
+                    </button>
+                    <button type="button" onclick="window.ZaloCRM.switchDocsTab('invoices')" id="zcrm-tab-btn-invoices" class="whitespace-nowrap px-2.5 sm:px-3 py-1.5 rounded-xl font-bold transition flex items-center gap-1.5 cursor-pointer text-slate-600 hover:text-slate-900 shrink-0">
+                        <i class="fas fa-file-lines"></i> Hóa Đơn <span id="zcrm-badge-count-invoices" class="px-1.5 py-0.2 rounded-full text-[10px] bg-slate-200 text-slate-700">0</span>
+                    </button>
+                </div>
+
+                <!-- Scope toggle -->
+                <div class="flex items-center gap-1.5 text-xs text-slate-500 pt-1 sm:pt-0">
+                    <label class="cursor-pointer flex items-center gap-1">
+                        <input type="checkbox" id="zcrm-qdocs-scope-all" onchange="window.ZaloCRM.toggleDocsScope(this.checked)" class="rounded text-indigo-600 focus:ring-0">
+                        <span class="font-medium text-slate-700">Tất cả đơn hệ thống</span>
+                    </label>
+                </div>
+            </div>
+
+            <!-- Search input -->
+            <div class="relative shrink-0">
+                <i class="fas fa-search absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
+                <input type="text" id="zcrm-qdocs-search" oninput="window.ZaloCRM.filterDocsList(this.value)" placeholder="Tìm kiếm theo mã đơn, mã báo giá, tên sản phẩm..." class="w-full pl-9 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs outline-none focus:border-indigo-500 focus:bg-white transition">
+            </div>
+
+            <!-- Content Area (Scrollable) -->
+            <div id="zcrm-qdocs-content" class="flex-1 overflow-y-auto space-y-3 min-h-[260px] pr-1">
+                <!-- Dynamic cards rendered here -->
+            </div>
+
+            <!-- Modal Footer -->
+            <div class="shrink-0 pt-2 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-400">
+                <span class="text-center sm:text-left text-[11px] sm:text-xs">Nhấn <b>"Gửi Zalo"</b> để gửi ngay, hoặc <b>"Chèn vào chat"</b> để chỉnh sửa lời nhắn.</span>
+                <button type="button" onclick="window.ZaloCRM.closeQuickDocsModal()" class="w-full sm:w-auto px-4 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold transition">Đóng</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 7. MODAL XEM TRƯỚC VÀ GỬI HÌNH ẢNH / TẬP TIN -->
+    <div id="zcrm-modal-attachment-preview" class="fixed inset-0 bg-slate-900/70 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 z-50 hidden select-none">
+        <div class="bg-white rounded-3xl max-w-md w-full p-4 sm:p-6 shadow-2xl space-y-3 sm:space-y-4 animate-in fade-in zoom-in-95 duration-200 max-h-[92vh] overflow-y-auto">
+            <div class="flex justify-between items-center border-b border-slate-100 pb-3">
+                <h3 class="font-bold text-slate-800 text-sm flex items-center gap-2">
+                    <i class="fas fa-image text-emerald-600"></i> Xác Nhận Gửi Hình Ảnh Qua Zalo
+                </h3>
+                <button type="button" onclick="window.ZaloCRM.closeAttachmentPreviewModal()" class="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-500 flex items-center justify-center text-sm cursor-pointer">
+                    <i class="fas fa-times"></i>
+                </button>
+            </div>
+
+            <div id="zcrm-attach-preview-container" class="rounded-2xl overflow-hidden bg-slate-100 border border-slate-200 flex items-center justify-center min-h-[180px] max-h-[300px]">
+                <img id="zcrm-attach-preview-img" src="" class="max-h-[300px] w-auto object-contain" alt="">
+            </div>
+
+            <div class="space-y-1">
+                <div class="flex items-center justify-between text-[11px] text-slate-500">
+                    <span id="zcrm-attach-filename" class="font-bold truncate max-w-[200px] sm:max-w-[240px]">anh_chup.jpg</span>
+                    <span id="zcrm-attach-filesize">0 KB</span>
+                </div>
+                <textarea id="zcrm-attach-caption" rows="2" placeholder="Nhập chú thích hoặc lời nhắn gửi kèm (tùy chọn)..." class="w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5 text-xs outline-none focus:border-emerald-500 resize-none"></textarea>
+            </div>
+
+            <div class="flex justify-end gap-2 pt-2">
+                <button type="button" onclick="window.ZaloCRM.closeAttachmentPreviewModal()" class="px-4 py-2 rounded-xl text-slate-600 hover:bg-slate-100 font-bold text-xs">Hủy</button>
+                <button type="button" id="zcrm-btn-confirm-send-attach" onclick="window.ZaloCRM.submitSendAttachment()" class="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-md shadow-emerald-500/20 flex items-center gap-1.5 cursor-pointer">
+                    <i class="fas fa-paper-plane"></i> Gửi Ảnh Qua Zalo
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 8. MODAL LIGHTBOX XEM ẢNH FULL SIZE -->
+    <div id="zcrm-modal-lightbox" class="fixed inset-0 bg-black/90 backdrop-blur-md flex flex-col items-center justify-center p-3 sm:p-4 z-50 hidden select-none" onclick="window.ZaloCRM.closeLightbox()">
+        <div class="absolute top-4 right-4 flex items-center gap-3 z-10" onclick="event.stopPropagation()">
+            <a id="zcrm-lightbox-download" href="#" target="_blank" download class="p-2.5 rounded-full bg-white/20 hover:bg-white/30 text-white transition cursor-pointer" title="Tải ảnh">
+                <i class="fas fa-download"></i>
+            </a>
+            <button type="button" onclick="window.ZaloCRM.closeLightbox()" class="p-2.5 rounded-full bg-white/20 hover:bg-white/30 text-white transition cursor-pointer" title="Đóng">
+                <i class="fas fa-times text-lg"></i>
+            </button>
+        </div>
+        <div class="max-w-4xl max-h-[85vh] p-2 flex items-center justify-center" onclick="event.stopPropagation()">
+            <img id="zcrm-lightbox-img" src="" class="max-w-full max-h-[85vh] object-contain rounded-xl shadow-2xl border border-white/10" alt="">
+        </div>
+    <!-- 9. MODAL QUẢN LÝ MẪU TIN NHẮN NHANH (CANNED RESPONSES) -->
+    <div id="zcrm-modal-canned-mgr" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 z-50 hidden select-none">
+        <div class="bg-white rounded-3xl max-w-2xl w-full p-4 sm:p-6 shadow-2xl space-y-4 max-h-[90vh] flex flex-col animate-in fade-in zoom-in-95 duration-150">
+            <div class="flex items-center justify-between pb-3 border-b border-slate-100 shrink-0">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-9 h-9 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center text-base font-bold shadow-2xs">
+                        <i class="fas fa-bolt"></i>
+                    </div>
+                    <div>
+                        <h3 class="font-bold text-slate-800 text-sm sm:text-base">Quản Lý Mẫu Tin Nhắn Nhanh</h3>
+                        <p class="text-[11px] text-slate-400">Thêm mới, chỉnh sửa và sắp xếp câu trả lời mẫu cho tư vấn viên</p>
+                    </div>
+                </div>
+                <button type="button" onclick="window.ZaloCRM.closeCannedManagerModal()" class="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-500 flex items-center justify-center text-sm cursor-pointer">
+                    <i class="fas fa-times"></i>
+                </button>
+            </div>
+
+            <!-- Nút thêm mẫu mới & Bộ lọc danh mục -->
+            <div class="flex items-center justify-between gap-2 shrink-0 flex-wrap">
+                <div id="zcrm-canned-mgr-cats" class="flex gap-1 overflow-x-auto no-scrollbar py-1 text-xs">
+                    <button type="button" onclick="window.ZaloCRM.filterCannedCategory('all')" class="zcrm-canned-filter px-2.5 py-1 rounded-lg bg-blue-600 text-white font-bold shrink-0" data-cat="all">Tất cả</button>
+                </div>
+                <button id="zcrm-btn-add-canned" type="button" onclick="window.ZaloCRM.openCannedFormModal()" class="px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs flex items-center gap-1.5 shadow-md shadow-blue-500/20 cursor-pointer shrink-0">
+                    <i class="fas fa-plus"></i> <span>Thêm Mẫu Mới</span>
+                </button>
+            </div>
+
+            <!-- Danh sách mẫu -->
+            <div id="zcrm-canned-mgr-list" class="flex-1 overflow-y-auto space-y-2.5 pr-1 min-h-[220px]">
+                <!-- Dynamic templates rendered here -->
+            </div>
+
+            <!-- Form thêm / sửa mẫu tin nhắn nhanh (ẩn/hiện) -->
+            <div id="zcrm-canned-form-panel" class="hidden border-t border-slate-100 pt-3 space-y-3 shrink-0 bg-slate-50 p-3.5 rounded-2xl">
+                <div class="flex items-center justify-between">
+                    <h4 id="zcrm-canned-form-title" class="font-bold text-xs text-slate-700 flex items-center gap-1.5">
+                        <i class="fas fa-pen-to-square text-blue-600"></i> Thêm Mẫu Tin Nhắn
+                    </h4>
+                    <button type="button" onclick="window.ZaloCRM.closeCannedFormPanel()" class="text-slate-400 hover:text-slate-600 text-xs p-1">
+                        <i class="fas fa-times"></i>
+                    </button>
+                </div>
+                <input type="hidden" id="zcrm-canned-id">
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    <div>
+                        <label class="block text-[10px] font-bold text-slate-500 uppercase mb-1">Tiêu đề gợi nhớ *</label>
+                        <input type="text" id="zcrm-canned-inp-title" placeholder="VD: Báo giá Inverter, Lệnh xuất kho..." class="w-full bg-white border border-slate-300 rounded-xl px-3 py-1.5 text-xs outline-none focus:border-blue-500">
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-bold text-slate-500 uppercase mb-1">Phím tắt (Shortcut)</label>
+                        <input type="text" id="zcrm-canned-inp-shortcut" placeholder="/chao, /baogia..." class="w-full bg-white border border-slate-300 rounded-xl px-3 py-1.5 text-xs outline-none focus:border-blue-500 font-mono">
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-bold text-slate-500 uppercase mb-1">Danh mục *</label>
+                        <input type="text" id="zcrm-canned-inp-cat" list="zcrm-cat-datalist" placeholder="Chào hỏi, Báo giá, Giao hàng, Kỹ thuật..." class="w-full bg-white border border-slate-300 rounded-xl px-3 py-1.5 text-xs outline-none focus:border-blue-500">
+                        <datalist id="zcrm-cat-datalist">
+                            <option value="Chào hỏi">
+                            <option value="Báo giá">
+                            <option value="Giao hàng">
+                            <option value="Thanh toán">
+                            <option value="Tài liệu">
+                            <option value="Kỹ thuật">
+                            <option value="CSKH">
+                        </datalist>
+                    </div>
+                </div>
+                <div>
+                    <div class="flex items-center justify-between mb-1">
+                        <label class="block text-[10px] font-bold text-slate-500 uppercase">Nội dung tin nhắn đầy đủ *</label>
+                        <span class="text-[10px] text-slate-400">Hỗ trợ: {ten_khach}, {stk_ngan_hang}</span>
+                    </div>
+                    <textarea id="zcrm-canned-inp-content" rows="3" placeholder="Nhập nội dung tin nhắn sẽ gửi cho khách hàng qua Zalo..." class="w-full bg-white border border-slate-300 rounded-xl p-2.5 text-xs outline-none focus:border-blue-500 resize-none"></textarea>
+                </div>
+                <div class="flex justify-end gap-2">
+                    <button type="button" onclick="window.ZaloCRM.closeCannedFormPanel()" class="px-3 py-1.5 rounded-xl text-slate-600 hover:bg-slate-200 text-xs font-bold">Hủy</button>
+                    <button type="button" onclick="window.ZaloCRM.saveCannedResponse()" class="px-4 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-md shadow-blue-500/20 cursor-pointer flex items-center gap-1.5">
+                        <i class="fas fa-check"></i> Lưu Mẫu Tin
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 10. MODAL KHO TÀI LIỆU KỸ THUẬT, CO/CQ, DATASHEET & CATALOG SẢN PHẨM -->
+    <div id="zcrm-modal-tech-docs" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 z-50 hidden select-none">
+        <div class="bg-white rounded-3xl max-w-4xl w-full p-4 sm:p-6 shadow-2xl space-y-4 max-h-[90vh] flex flex-col animate-in fade-in zoom-in-95 duration-150">
+            <div class="flex items-center justify-between pb-3 border-b border-slate-100 shrink-0">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-10 h-10 rounded-2xl bg-teal-50 text-teal-600 flex items-center justify-center text-lg font-bold shadow-2xs">
+                        <i class="fas fa-book-bookmark"></i>
+                    </div>
+                    <div>
+                        <h3 class="font-bold text-slate-800 text-sm sm:text-base flex items-center gap-2">
+                            Kho Tài Liệu Kỹ Thuật, CO/CQ & Catalog Sản Phẩm
+                            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-teal-50 text-teal-700">SUNGO ERP</span>
+                        </h3>
+                        <p class="text-[11px] text-slate-400">Gửi nhanh Datasheet, CO/CQ chứng nhận, HDSD, Catalog và hình ảnh thực tế cho khách Zalo</p>
+                    </div>
+                </div>
+                <button type="button" onclick="window.ZaloCRM.closeTechnicalDocsModal()" class="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-500 flex items-center justify-center text-sm cursor-pointer">
+                    <i class="fas fa-times"></i>
+                </button>
+            </div>
+
+            <!-- Thanh tìm kiếm & bộ lọc sản phẩm -->
+            <div class="flex flex-col sm:flex-row gap-2 shrink-0">
+                <div class="relative flex-1">
+                    <i class="fas fa-search absolute left-3 top-3 text-slate-400 text-xs"></i>
+                    <input type="text" id="zcrm-tech-search" oninput="window.ZaloCRM.searchTechDocs()" placeholder="Tìm theo tên sản phẩm, SKU (VD: Senergy, Sungrow, Pin LFP, Biến tần...)" class="w-full bg-slate-50 border border-slate-200 rounded-xl pl-8 pr-3 py-2 text-xs outline-none focus:border-teal-500 focus:bg-white transition">
+                </div>
+                <div class="flex gap-1 overflow-x-auto no-scrollbar py-0.5 text-xs font-semibold">
+                    <button type="button" onclick="window.ZaloCRM.filterTechDocsCategory('all')" class="zcrm-tech-cat-btn px-2.5 py-1.5 rounded-xl bg-teal-600 text-white shrink-0" data-cat="all">Tất cả</button>
+                    <button type="button" onclick="window.ZaloCRM.filterTechDocsCategory('Biến tần')" class="zcrm-tech-cat-btn px-2.5 py-1.5 rounded-xl bg-slate-100 text-slate-600 hover:bg-slate-200 shrink-0" data-cat="Biến tần">Biến tần</button>
+                    <button type="button" onclick="window.ZaloCRM.filterTechDocsCategory('Pin lưu trữ')" class="zcrm-tech-cat-btn px-2.5 py-1.5 rounded-xl bg-slate-100 text-slate-600 hover:bg-slate-200 shrink-0" data-cat="Pin lưu trữ">Pin lưu trữ</button>
+                    <button type="button" onclick="window.ZaloCRM.filterTechDocsCategory('Tấm pin')" class="zcrm-tech-cat-btn px-2.5 py-1.5 rounded-xl bg-slate-100 text-slate-600 hover:bg-slate-200 shrink-0" data-cat="Tấm pin">Tấm pin</button>
+                    <button type="button" onclick="window.ZaloCRM.filterTechDocsCategory('Bơm DC')" class="zcrm-tech-cat-btn px-2.5 py-1.5 rounded-xl bg-slate-100 text-slate-600 hover:bg-slate-200 shrink-0" data-cat="Bơm DC">Bơm DC</button>
+                    <button type="button" onclick="window.ZaloCRM.filterTechDocsCategory('Phụ kiện')" class="zcrm-tech-cat-btn px-2.5 py-1.5 rounded-xl bg-slate-100 text-slate-600 hover:bg-slate-200 shrink-0" data-cat="Phụ kiện">Phụ kiện</button>
+                </div>
+            </div>
+
+            <!-- Danh sách card sản phẩm & tài liệu đính kèm -->
+            <div id="zcrm-tech-docs-list" class="flex-1 overflow-y-auto space-y-3 pr-1 min-h-[300px]">
+                <!-- Dynamic product cards -->
+            </div>
+        </div>
+    </div>
+
+    <!-- 11. MODAL CHIA SẺ TIN NHẮN / MEDIA QUA NỀN TẢNG WORKPLACE -->
+    <div id="zcrm-modal-share-workplace" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 z-50 hidden select-none">
+        <div class="bg-white rounded-3xl max-w-lg w-full p-4 sm:p-6 shadow-2xl space-y-4 max-h-[90vh] flex flex-col animate-in fade-in zoom-in-95 duration-150">
+            <div class="flex items-center justify-between pb-3 border-b border-slate-100 shrink-0">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-10 h-10 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center text-lg font-bold shadow-2xs">
+                        <i class="fas fa-share-nodes"></i>
+                    </div>
+                    <div>
+                        <h3 class="font-bold text-slate-800 text-sm sm:text-base">Chia Sẻ Sang Workplace</h3>
+                        <p class="text-[11px] text-slate-400">Điều phối công việc liên phòng ban (Kỹ thuật, Kho vận, Kế toán...)</p>
+                    </div>
+                </div>
+                <button type="button" onclick="window.ZaloCRM.closeShareToWorkplaceModal()" class="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-500 flex items-center justify-center text-sm cursor-pointer">
+                    <i class="fas fa-times"></i>
+                </button>
+            </div>
+
+            <input type="hidden" id="zcrm-share-msg-id">
+
+            <div class="space-y-3 flex-1 overflow-y-auto pr-1">
+                <!-- Chọn kênh Workplace tiếp nhận -->
+                <div>
+                    <label class="block text-[11px] font-bold text-slate-600 uppercase mb-1">Kênh / Phòng Ban Tiếp Nhận *</label>
+                    <select id="zcrm-share-channel-select" class="w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5 text-xs font-semibold text-slate-800 outline-none focus:border-indigo-500">
+                        <option value="">-- Đang nạp danh sách phòng ban... --</option>
+                    </select>
+                </div>
+
+                <!-- Mức độ ưu tiên -->
+                <div>
+                    <label class="block text-[11px] font-bold text-slate-600 uppercase mb-1">Mức Độ Ưu Tiên</label>
+                    <div class="flex gap-2">
+                        <label class="flex items-center gap-2 p-2 rounded-xl border border-slate-200 bg-white flex-1 cursor-pointer hover:bg-slate-50">
+                            <input type="radio" name="zcrm-share-priority" value="NORMAL" checked class="text-indigo-600">
+                            <span class="text-xs font-semibold text-slate-700">Bình thường</span>
+                        </label>
+                        <label class="flex items-center gap-2 p-2 rounded-xl border border-amber-300 bg-amber-50/50 flex-1 cursor-pointer hover:bg-amber-50">
+                            <input type="radio" name="zcrm-share-priority" value="URGENT" class="text-amber-600">
+                            <span class="text-xs font-bold text-amber-700 flex items-center gap-1"><i class="fas fa-bolt"></i> Khẩn cấp</span>
+                        </label>
+                    </div>
+                </div>
+
+                <!-- Ghi chú / Yêu cầu xử lý từ nhân viên Sale -->
+                <div>
+                    <label class="block text-[11px] font-bold text-slate-600 uppercase mb-1">Yêu Cầu & Ghi Chú Phối Hợp</label>
+                    <textarea id="zcrm-share-note" rows="2" placeholder="Ví dụ: Nhờ kỹ thuật kiểm tra sơ đồ đấu nối biến tần này gấp cho khách; hoặc nhờ kho kiểm tra serial sản phẩm..." class="w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5 text-xs outline-none focus:border-indigo-500 resize-none"></textarea>
+                </div>
+
+                <!-- Xem trước nội dung tin nhắn sẽ chia sẻ -->
+                <div>
+                    <label class="block text-[11px] font-bold text-slate-400 uppercase mb-1">Xem Trước Nội Dung Tin Nhắn</label>
+                    <div id="zcrm-share-preview-box" class="p-3 rounded-2xl bg-slate-100 border border-slate-200 text-xs text-slate-700 space-y-1.5 max-h-36 overflow-y-auto">
+                        <!-- Preview content & media thumbnail -->
+                    </div>
+                </div>
+            </div>
+
+            <div class="flex justify-end gap-2 pt-2 border-t border-slate-100 shrink-0">
+                <button type="button" onclick="window.ZaloCRM.closeShareToWorkplaceModal()" class="px-4 py-2 rounded-xl text-slate-600 hover:bg-slate-100 font-bold text-xs">Hủy</button>
+                <button type="button" id="zcrm-btn-confirm-share-wp" onclick="window.ZaloCRM.submitShareToWorkplace()" class="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs shadow-md shadow-indigo-500/20 flex items-center gap-1.5 cursor-pointer">
+                    <i class="fas fa-paper-plane"></i> Gửi Sang Workplace
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 12. MODAL NHẬN TÀI LIỆU / TIN NHẮN TỪ WORKPLACE GỬI QUA ZALO -->
+    <div id="zcrm-modal-workplace-inbound" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 z-50 hidden select-none">
+        <div class="bg-white rounded-3xl max-w-3xl w-full p-4 sm:p-6 shadow-2xl space-y-4 max-h-[90vh] flex flex-col animate-in fade-in zoom-in-95 duration-150">
+            <div class="flex items-center justify-between pb-3 border-b border-slate-100 shrink-0">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-10 h-10 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center text-lg font-bold shadow-2xs">
+                        <i class="fas fa-diagram-project"></i>
+                    </div>
+                    <div>
+                        <h3 class="font-bold text-slate-800 text-sm sm:text-base">Kho Tài Liệu & Phản Hồi Từ Workplace</h3>
+                        <p class="text-[11px] text-slate-400">Chọn bản vẽ kỹ thuật, ảnh kiểm kho thực tế hoặc hướng dẫn từ nội bộ để gửi cho khách Zalo</p>
+                    </div>
+                </div>
+                <button type="button" onclick="window.ZaloCRM.closeWorkplaceInboundModal()" class="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-500 flex items-center justify-center text-sm cursor-pointer">
+                    <i class="fas fa-times"></i>
+                </button>
+            </div>
+
+            <!-- Bộ lọc kênh Workplace -->
+            <div class="flex gap-1.5 overflow-x-auto no-scrollbar pb-1 text-xs shrink-0" id="zcrm-wp-inbound-channels">
+                <!-- Channel filter pills -->
+            </div>
+
+            <!-- Danh sách tin nhắn & tài liệu từ Workplace -->
+            <div id="zcrm-wp-inbound-messages" class="flex-1 overflow-y-auto space-y-2.5 pr-1 min-h-[260px]">
+                <!-- Dynamic Workplace messages -->
+            </div>
+        </div>
+    </div>
+
+    <!-- 13. MODAL XEM TRƯỚC TẬP TIN PDF TRỰC TIẾP TRONG APP -->
+    <div id="zcrm-modal-pdf-viewer" class="fixed inset-0 bg-slate-900/70 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4 z-50 hidden select-none">
+        <div class="bg-white rounded-3xl max-w-4xl w-full p-3 sm:p-5 shadow-2xl flex flex-col h-[90vh] animate-in fade-in zoom-in-95 duration-150">
+            <div class="flex items-center justify-between pb-3 border-b border-slate-100 shrink-0">
+                <div class="flex items-center gap-2.5 min-w-0">
+                    <div class="w-9 h-9 rounded-xl bg-red-50 text-red-600 flex items-center justify-center text-base font-bold shadow-2xs shrink-0">
+                        <i class="fas fa-file-pdf"></i>
+                    </div>
+                    <div class="min-w-0">
+                        <h3 id="zcrm-pdf-title" class="font-bold text-slate-800 text-xs sm:text-sm truncate">Tai_lieu.pdf</h3>
+                        <span id="zcrm-pdf-size" class="text-[10px] text-slate-400">PDF Document</span>
+                    </div>
+                </div>
+                <div class="flex items-center gap-2 shrink-0">
+                    <a id="zcrm-pdf-download-btn" href="#" target="_blank" download class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs flex items-center gap-1 transition" title="Tải xuống tập tin">
+                        <i class="fas fa-download"></i> <span class="hidden sm:inline">Tải về</span>
+                    </a>
+                    <a id="zcrm-pdf-tab-btn" href="#" target="_blank" class="px-3 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold text-xs flex items-center gap-1 transition" title="Mở tab mới">
+                        <i class="fas fa-arrow-up-right-from-square"></i> <span class="hidden sm:inline">Tab mới</span>
+                    </a>
+                    <button type="button" onclick="window.ZaloCRM.closePdfViewer()" class="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-500 flex items-center justify-center text-sm cursor-pointer">
+                        <i class="fas fa-times"></i>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Khung nhúng PDF -->
+            <div class="flex-1 bg-slate-100 rounded-2xl overflow-hidden mt-3 relative">
+                <iframe id="zcrm-pdf-frame" src="" class="w-full h-full border-0"></iframe>
+            </div>
+        </div>
+    </div>
+
+</div>
+
+<!-- NHÚNG SCRIPT SOCKET.IO CLIENT VÀ CONTROLLER LOGIC CỦA MODULE -->
+<script src="/socket.io/socket.io.js"></script>
+<script src="/js/zalo-crm-module.js?v=20261013_mobile1"></script>

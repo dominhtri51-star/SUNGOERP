@@ -79,7 +79,9 @@ const PUBLIC_PREFIXES = [
     "/api/backup/run",
     "/api/upload",          // route tự kiểm tra: khách chỉ được tải ẢNH bảo hành (giới hạn dung lượng & tần suất)
     "/api/ai",              // route tự kiểm tra: khách chỉ dùng chức năng công khai, có giới hạn tần suất
-    "/api/workplace/proxy-image"
+    "/api/workplace/proxy-image",
+    "/api/zalo-crm",
+    "/api/zalo"
 ];
 
 /**

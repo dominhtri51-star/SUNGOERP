@@ -190,8 +190,9 @@ const ALL_SYSTEM_GROUPS = [
     },
     { 
         group: 'Bán Hàng & CRM', 
-        roles: ['ADMIN', 'SALE', 'SALES', 'TRUONG_PHONG_KD', 'SALE_LEAD', 'SALE_ADMIN'], 
+        roles: ['ADMIN', 'SALE', 'SALES', 'TRUONG_PHONG_KD', 'SALE_LEAD', 'SALE_ADMIN', 'KE_TOAN', 'KE_TOAN_TRUONG'], 
         items: [ 
+            { id: 'zalo-crm', icon: 'fa-comments text-amber-400', title: 'Zalo Bán Hàng & CSKH', desc: 'Quản lý đa Zalo cá nhân, chat khách hàng & nhắc nợ tự động' },
             { id: 'sale-crm', icon: 'fa-users', title: 'Khách Hàng (CRM)', desc: 'Quản lý thông tin & lịch sử khách hàng' }, 
             { id: 'portal-accounts', icon: 'fa-user-check', title: 'Duyệt Tài Khoản Portal', desc: 'Duyệt khách đăng ký cổng giá sỉ & gắn hồ sơ CRM' }, 
             { id: 'portal-settings', icon: 'fa-sliders', title: 'Cấu Hình Cổng Khách Hàng', desc: 'Hotline, chân trang footer, VietQR & banner shop' },
@@ -292,6 +293,7 @@ const DEFAULT_ROLE_PERMISSIONS = {
     'SALE_ADMIN': {
         'admin-products': 'EDIT',
         'cost-price': 'EDIT',
+        'zalo-crm': 'EDIT',
         'sale-crm': 'EDIT',
         'portal-accounts': 'EDIT',
         'portal-settings': 'EDIT',
@@ -316,6 +318,7 @@ const DEFAULT_ROLE_PERMISSIONS = {
     'SALE': {
         'admin-products': 'VIEW', // Nhân viên kinh doanh: Chỉ Xem sản phẩm (không sửa/xóa được)
         'cost-price': 'NONE',     // Mặc định không xem giá vốn, trừ khi được Admin phân quyền riêng
+        'zalo-crm': 'EDIT',
         'sale-crm': 'EDIT',
         'sale-orders': 'EDIT',
         'order-history': 'EDIT',
@@ -334,6 +337,7 @@ const DEFAULT_ROLE_PERMISSIONS = {
     'SALES': {
         'admin-products': 'VIEW',
         'cost-price': 'NONE',
+        'zalo-crm': 'EDIT',
         'sale-crm': 'EDIT',
         'sale-orders': 'EDIT',
         'order-history': 'EDIT',
@@ -377,6 +381,7 @@ const DEFAULT_ROLE_PERMISSIONS = {
     'KE_TOAN_TRUONG': {
         'admin-products': 'VIEW',
         'cost-price': 'EDIT',
+        'zalo-crm': 'EDIT',
         'accounting-vault': 'EDIT',
         'accounting-cashbook': 'EDIT',
         'expense-book': 'EDIT',
@@ -397,6 +402,7 @@ const DEFAULT_ROLE_PERMISSIONS = {
     },
     'KE_TOAN': {
         'admin-products': 'VIEW',
+        'zalo-crm': 'EDIT',
         'accounting-vault': 'EDIT',
         'accounting-cashbook': 'EDIT',
         'expense-book': 'EDIT',
@@ -1585,6 +1591,21 @@ window.copyToClipboard = async function(text, label = 'nội dung') {
         console.error('Lỗi sao chép:', err);
         window.prompt('Nhấn Ctrl+C / Cmd+C để sao chép:', cleanText);
     }
+};
+
+window.openZaloChatForCustomer = async function(phone, name) {
+    if (!phone) {
+        alert('Khách hàng này chưa có số điện thoại!');
+        return;
+    }
+    try {
+        const res = await fetch('/api/zalo-crm/lookup-by-phone?phone=' + encodeURIComponent(phone));
+        const json = await res.json();
+        if (json.success && json.data && json.data.customer_id) {
+            window.__zcrm_open_customer_id = json.data.customer_id;
+        }
+    } catch(e) {}
+    loadModule('zalo-crm', 'Zalo Bán Hàng & CSKH');
 };
 
 window.addEventListener('hashchange', () => {
