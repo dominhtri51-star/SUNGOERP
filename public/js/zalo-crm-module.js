@@ -1268,7 +1268,7 @@
                             </div>
                             <div>
                                 <span class="text-slate-500 block text-[10px]">Hạn mức nợ:</span>
-                                <span class="font-bold text-slate-800">${this.money(erpCust.debt_limit)} đ</span>
+                                <span class="font-bold text-slate-800">${this.money(erpCust.debt_limit)}</span>
                             </div>
                         </div>
 
@@ -1276,7 +1276,7 @@
                         <div class="p-2.5 rounded-xl bg-white/90 border border-blue-100 space-y-1">
                             <div class="flex items-center justify-between text-xs">
                                 <span class="text-slate-600 font-bold">Sổ nợ ròng ERP:</span>
-                                <span class="font-black ${netBalColor}">${netBalPrefix}${this.money(Math.abs(netBal))} đ</span>
+                                <span class="font-black ${netBalColor}">${netBalPrefix}${this.money(Math.abs(netBal))}</span>
                             </div>
                             ${erpDebt && erpDebt.is_over_limit ? `
                                 <div class="text-[10px] text-red-600 font-bold bg-red-50 p-1.5 rounded-lg border border-red-200 flex items-center gap-1">
@@ -1284,7 +1284,7 @@
                                 </div>
                             ` : ''}
                             <div class="pt-1 flex justify-between items-center text-[10px]">
-                                <span class="text-slate-400">Doanh số: ${this.money(erpCust.total_sales)} đ</span>
+                                <span class="text-slate-400">Doanh số: ${this.money(erpCust.total_sales)}</span>
                                 <a href="#debt-book" class="text-blue-600 hover:underline font-bold flex items-center gap-0.5">Sổ nợ ERP &rarr;</a>
                             </div>
                         </div>
@@ -1307,7 +1307,7 @@
                                 </div>
                                 <div class="text-[11px]">
                                     <p class="font-black text-slate-900">${this.esc(suggestion.name)} (${this.esc(suggestion.customer_code)})</p>
-                                    <p class="text-slate-600 text-[10px]">Hạng: <b>${this.esc(suggestion.tier_name)}</b> | Nợ hiện tại: <b>${this.money(suggestion.current_debt)} đ</b></p>
+                                    <p class="text-slate-600 text-[10px]">Hạng: <b>${this.esc(suggestion.tier_name)}</b> | Nợ hiện tại: <b>${this.money(suggestion.current_debt)}</b></p>
                                 </div>
                                 <button onclick="window.ZaloCRM.quickLinkErpCustomer('${cust.id}', ${suggestion.id})" class="w-full py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs shadow-xs transition flex items-center justify-center gap-1 cursor-pointer">
                                     <i class="fas fa-link"></i> Gán với khách này ngay
@@ -1338,14 +1338,14 @@
                             <div class="flex items-center justify-between">
                                 <span class="font-bold text-slate-900">#${this.esc(o.order_code)}</span>
                                 <span class="font-black ${isPaid ? 'text-emerald-600' : 'text-red-600'}">
-                                    ${this.money(o.remaining_amount)} đ
+                                    ${this.money(o.remaining_amount)}
                                 </span>
                             </div>
                             <div class="flex items-center justify-between text-[11px] text-slate-500">
-                                <span>Tổng: ${this.money(o.total_amount)} đ</span>
+                                <span>Tổng: ${this.money(o.total_amount)}</span>
                                 <span>Ngày: ${this.formatDate(o.created_at)}</span>
                             </div>
-                            ${(o.offset_amount > 0 || o.is_partial) && !isPaid ? `<div class="text-[10px] text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-md px-1.5 py-0.5 inline-block">Đã gạch nợ ${this.money(o.paid_amount)} đ từ tiền khách chuyển</div>` : ''}
+                            ${(o.offset_amount > 0 || o.is_partial) && !isPaid ? `<div class="text-[10px] text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-md px-1.5 py-0.5 inline-block">Đã gạch nợ ${this.money(o.paid_amount)} từ tiền khách chuyển</div>` : ''}
 
                             <!-- TUỔI NỢ (công ty không bán nợ: >3 ngày là quá hạn) -->
                             ${!isPaid ? `<div class="pt-0.5">
@@ -1408,7 +1408,7 @@
             const receiptsHtml = recvList.length ? `
                     <div class="mt-2 rounded-xl border border-emerald-200 bg-emerald-50/60 p-2 space-y-1">
                         <div class="text-[11px] font-black text-emerald-800"><i class="fas fa-hand-holding-dollar mr-1"></i>Tiền khách đã chuyển (tự gạch vào đơn cũ nhất)</div>
-                        ${recvList.map(t => `<div class="flex items-start justify-between gap-2 text-[11px]"><span class="text-slate-500 shrink-0 font-mono">${this.formatDate(t.created_at)}</span><span class="flex-1 min-w-0 truncate text-slate-600" title="${this.esc(t.notes || '')}">${this.esc(t.notes || t.code || '')}</span><b class="text-emerald-700 whitespace-nowrap">${this.money(t.amount)} đ</b></div>`).join('')}
+                        ${recvList.map(t => `<div class="flex items-start justify-between gap-2 text-[11px]"><span class="text-slate-500 shrink-0 font-mono">${this.formatDate(t.created_at)}</span><span class="flex-1 min-w-0 truncate text-slate-600" title="${this.esc(t.notes || '')}">${this.esc(t.notes || t.code || '')}</span><b class="text-emerald-700 whitespace-nowrap">${this.money(t.amount)}</b></div>`).join('')}
                     </div>` : '';
             const unpaidCount = isLinked && erpData && Array.isArray(erpData.orders) ? erpData.orders.filter(o => !o.is_paid).length : (Array.isArray(cust.debts) ? cust.debts.filter(d => d.status !== 'paid' && d.remaining_amount > 0).length : 0);
             body.innerHTML = `
@@ -1676,7 +1676,7 @@
                 <button type="button" onclick="window.ZaloCRM.filterDebts('${key}')" class="text-left p-4 rounded-2xl border-2 shadow-xs flex items-center justify-between cursor-pointer transition ${on ? `bg-${color}-50 border-${color}-400 ring-2 ring-${color}-200` : `bg-white border-slate-200 hover:border-${color}-300`}">
                     <div class="min-w-0">
                         <p class="text-xs font-bold uppercase text-${color}-600">${label}</p>
-                        <h3 class="text-lg sm:text-xl font-black text-slate-900 mt-1">${this.money(amount)} đ</h3>
+                        <h3 class="text-lg sm:text-xl font-black text-slate-900 mt-1">${this.money(amount)}</h3>
                         <p class="text-[11px] text-slate-500 mt-0.5">${count} khách · ${sub}</p>
                     </div>
                     <div class="w-10 h-10 rounded-xl bg-${color}-100 text-${color}-600 flex items-center justify-center text-lg shrink-0"><i class="fas ${icon}"></i></div>
@@ -1723,7 +1723,7 @@
                         <p class="text-[10px] text-slate-400 font-mono">${this.esc(i.code)}${i.phone ? ' · ' + this.esc(i.phone) : ''}</p>
                     </td>
                     <td class="p-3.5 text-slate-500 hidden md:table-cell">${linked ? this.esc(i.zalo_account_name || 'Zalo') : '<span class="text-slate-300">Chưa liên kết</span>'}</td>
-                    <td class="p-3.5 text-right font-black text-red-600 whitespace-nowrap">${this.money(i.net)} đ</td>
+                    <td class="p-3.5 text-right font-black text-red-600 whitespace-nowrap">${this.money(i.net)}</td>
                     <td class="p-3.5 text-center hidden sm:table-cell font-bold">${i.unpaid_orders || '-'}</td>
                     <td class="p-3.5 text-center"><span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border text-[10px] font-black ${b[0]}" title="${this.esc(i.reason)}"><i class="fas ${b[1]} text-[9px]"></i>${b[2]}</span><div class="text-[10px] text-slate-400 mt-0.5">${this.esc(i.reason)}</div></td>
                     <td class="p-3.5 text-right whitespace-nowrap space-x-1">
@@ -1765,20 +1765,124 @@
             }
         },
 
-        /** Gửi bảng đối chiếu công nợ (các đơn còn nợ gần nhất) cho khách qua Zalo — xem trước rồi mới gửi */
+        /** Dựng các trang bảng đối chiếu (cùng mẫu bảng in bên Sổ nợ ERP, chỉ gồm đơn chưa thu) */
+        buildDebtStatementPages(data, sys, opts = {}) {
+            const e = v => this.esc(v);
+            const storeName = sys.delivery_store_name || sys.store_name || 'CÔNG TY TNHH ĐIỆN MẶT TRỜI SUNGO';
+            const storePhone = sys.delivery_store_phone || sys.store_phone || '';
+            const storeAddress = sys.delivery_store_address || sys.store_address || '';
+            const logo = (!opts.noImages && sys.store_logo) ? `<img src="${e(sys.store_logo)}" crossorigin="anonymous" style="max-height:44px;">` : `<b style="font-size:20px;color:#f59e0b;letter-spacing:2px;">SUNGO<span style="color:#0f172a">ERP</span></b>`;
+            const m = n => `${this.money(n)}`;
+            const fd = d => { const x = new Date(d); return isNaN(x) ? '' : `${x.getDate()}/${x.getMonth() + 1}/${x.getFullYear()}`; };
+            const today = new Date();
+            const td = 'border:1px solid #1e293b;padding:4px 5px;';
+            const thead = `<tr style="background:#f1f5f9;font-size:10px;text-transform:uppercase;">
+                <th style="${td}width:4%">STT</th><th style="${td}width:11%">Ngày</th><th style="${td}text-align:left">Tên hàng / diễn giải</th>
+                <th style="${td}width:5%">ĐVT</th><th style="${td}width:4%">SL</th><th style="${td}width:10%;text-align:right">Đơn giá</th>
+                <th style="${td}width:11%;text-align:right">Thành tiền</th><th style="${td}width:11%;text-align:right;color:#be123c">Tổng đơn</th>
+                <th style="${td}width:11%;text-align:right;color:#047857">Đã gạch nợ</th><th style="${td}width:11%;text-align:right;color:#be123c">Còn lại</th></tr>`;
+
+            // Chia trang theo số dòng hàng (mỗi đơn giữ nguyên trong một trang)
+            const MAXROWS = 24;
+            const pages = [[]]; let used = 0;
+            for (const o of data.orders) {
+                const n = Math.max(1, o.items.length);
+                if (used + n > MAXROWS && used > 0) { pages.push([]); used = 0; }
+                pages[pages.length - 1].push(o); used += n;
+            }
+            let stt = 1;
+            const rowsOf = o => {
+                const items = o.items.length ? o.items : [{ product_name: `Đơn hàng ${o.order_code}`, unit: 'Đơn', quantity: 1, price: o.total_amount, total: o.total_amount }];
+                return items.map((it, i) => `<tr style="font-size:10.5px;">
+                    <td style="${td}text-align:center;color:#475569">${stt++}</td>
+                    ${i === 0 ? `<td rowspan="${items.length}" style="${td}text-align:center;font-family:monospace;"><b>${fd(o.created_at)}</b><br><span style="color:#2563eb;font-size:9px;">${e(o.order_code)}</span></td>` : ''}
+                    <td style="${td}font-weight:700">${e(it.product_name)}</td>
+                    <td style="${td}text-align:center;color:#475569">${e(it.unit || 'Bộ')}</td>
+                    <td style="${td}text-align:center;font-weight:700">${Number(it.quantity) || 1}</td>
+                    <td style="${td}text-align:right;font-family:monospace;white-space:nowrap">${m(it.price)}</td>
+                    <td style="${td}text-align:right;font-family:monospace;font-weight:700;white-space:nowrap">${m(it.total)}</td>
+                    ${i === 0 ? `<td rowspan="${items.length}" style="${td}text-align:right;font-family:monospace;font-weight:800;color:#be123c;white-space:nowrap">${m(o.total_amount)}</td>
+                    <td rowspan="${items.length}" style="${td}text-align:right;font-family:monospace;font-weight:800;color:#047857;white-space:nowrap">${o.paid_amount > 0 ? m(o.paid_amount) : '-'}</td>
+                    <td rowspan="${items.length}" style="${td}text-align:right;font-family:monospace;font-weight:800;color:#be123c;white-space:nowrap">${m(o.remaining_amount)}</td>` : ''}
+                </tr>`).join('');
+            };
+
+            return pages.map((list, pi) => {
+                const first = pi === 0, last = pi === pages.length - 1;
+                return `<!DOCTYPE html><html><head><meta charset="utf-8"><style>
+                    *{box-sizing:border-box} body{margin:0;background:#fff;font-family:-apple-system,"Segoe UI",Roboto,Arial,sans-serif;color:#0f172a}
+                    #sheet{width:900px;padding:26px 30px;background:#fff} table{width:100%;border-collapse:collapse;table-layout:fixed}
+                </style></head><body><div id="sheet">
+                    ${first ? `<div style="display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid #1e293b;padding-bottom:10px;">
+                        <div>${logo}</div>
+                        <div style="text-align:right;font-size:11px;line-height:1.5;color:#475569"><b style="font-size:13px;color:#0f172a">${e(storeName)}</b>${storeAddress ? `<br>${e(storeAddress)}` : ''}${storePhone ? `<br>Điện thoại: <b>${e(storePhone)}</b>` : ''}</div>
+                    </div>
+                    <div style="text-align:center;margin:14px 0 10px;">
+                        <div style="font-size:17px;font-weight:900;text-transform:uppercase;">Bảng đối chiếu công nợ - ${e(data.customer.name)}</div>
+                        <div style="font-size:11px;color:#64748b;font-style:italic;margin-top:2px;">Ngày lập: ${fd(today)} · Các đơn hàng chưa thanh toán đủ (đã trừ các khoản khách đã chuyển)</div>
+                    </div>` : `<div style="font-size:11px;color:#64748b;margin-bottom:8px;">Bảng đối chiếu công nợ - ${e(data.customer.name)} · trang ${pi + 1}/${pages.length}</div>`}
+                    <table><thead>${thead}</thead><tbody>${list.map(rowsOf).join('')}</tbody>
+                    ${last ? `<tfoot><tr style="background:#fef3c7;font-weight:900;font-size:12px;">
+                        <td colspan="7" style="${td}text-align:right;text-transform:uppercase">Còn lại / phải thu (${data.orders.length} đơn)</td>
+                        <td style="${td}"></td><td style="${td}"></td>
+                        <td style="${td}text-align:right;color:#be123c;font-family:monospace;white-space:nowrap;font-size:11px;padding-right:10px">${m(data.total_remaining)}</td></tr></tfoot>` : ''}
+                    </table>
+                    ${last ? `<div style="display:flex;justify-content:space-around;margin-top:26px;text-align:center;font-size:12px;">
+                        <div><b style="text-transform:uppercase">Đại diện khách hàng / đại lý</b><div style="font-style:italic;color:#64748b;font-size:11px;">(Ký, ghi rõ họ tên và đóng dấu)</div><div style="height:70px"></div><b>${e(data.customer.name)}</b></div>
+                        <div><b style="text-transform:uppercase">Đại diện ${e(storeName)}</b><div style="font-style:italic;color:#64748b;font-size:11px;">(Người lập bảng &amp; Kế toán trưởng)</div><div style="height:70px"></div><b>Bộ phận Kế toán Tài chính</b></div>
+                    </div>` : ''}
+                </div></body></html>`;
+            });
+        },
+
+        async renderHtmlToBlob(html, rootId, width, quality = 0.82) {
+            const h2c = await this.ensureHtml2Canvas();
+            const iframe = document.createElement('iframe');
+            iframe.style.cssText = `position:fixed;left:-10000px;top:0;width:${width}px;height:1400px;border:0;opacity:0;pointer-events:none;`;
+            document.body.appendChild(iframe);
+            try {
+                const doc = iframe.contentWindow.document;
+                doc.open(); doc.write(html); doc.close();
+                await Promise.all(Array.from(doc.images).map(im => im.complete ? null : new Promise(r => { im.onload = im.onerror = r; })));
+                await new Promise(r => setTimeout(r, 120));
+                const canvas = await h2c(doc.getElementById(rootId), { scale: 1.6, useCORS: true, backgroundColor: '#ffffff', windowWidth: width });
+                const blob = await new Promise(r => canvas.toBlob(r, 'image/jpeg', quality));
+                if (!blob) throw new Error('Không tạo được ảnh');
+                return blob;
+            } finally { iframe.remove(); }
+        },
+
+        /** Gửi ảnh bảng đối chiếu công nợ (chỉ đơn chưa thu) cho khách qua Zalo — cùng mẫu bảng in của Sổ nợ ERP */
         async sendDebtStatement(custId, convId) {
             const cust = custId ? { id: custId } : this.state.currentCustomer;
             const conv = convId ? { id: convId } : this.state.currentConv;
             if (!cust || !conv) return;
+            const btn = (typeof event !== 'undefined' && event && event.currentTarget && event.currentTarget.tagName === 'BUTTON') ? event.currentTarget : null;
+            const orig = btn ? btn.innerHTML : '';
+            if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Đang lập bảng...'; }
             try {
-                const body = { conversationId: conv.id };
-                const pv = await this.api(`/customers/${cust.id}/send-debt-statement`, { method: 'POST', body: { ...body, preview: true } });
-                if (!confirm('Gửi bảng đối chiếu công nợ này cho khách qua Zalo?\n\n' + pv.content)) return;
-                await this.api(`/customers/${cust.id}/send-debt-statement`, { method: 'POST', body });
-                window.ZaloCRM.toastAuto('✅ Đã gửi bảng đối chiếu công nợ cho khách');
-                this.loadMessages(conv.id);
+                const data = await this.api(`/customers/${cust.id}/debt-statement-data`);
+                const sys = await this.getStoreSettings();
+                const render = async noImages => {
+                    const pages = this.buildDebtStatementPages(data, sys, { noImages });
+                    const blobs = [];
+                    for (const html of pages) blobs.push(await this.renderHtmlToBlob(html, 'sheet', 900));
+                    return blobs;
+                };
+                let blobs;
+                try { blobs = await render(false); } catch (err) { blobs = await render(true); }
+                const kb = Math.round(blobs.reduce((t, b) => t + b.size, 0) / 1024);
+                if (!confirm(`Gửi bảng đối chiếu công nợ cho khách qua Zalo?\n\n• ${data.orders.length} đơn chưa thu\n• Tổng còn nợ: ${this.money(data.total_remaining)}\n• ${blobs.length} ảnh (~${kb} KB)`)) return;
+                for (let i = 0; i < blobs.length; i++) {
+                    const file = new File([blobs[i]], `Doi_chieu_cong_no_${i + 1}.jpg`, { type: 'image/jpeg' });
+                    await this.uploadAndSendFile(file, i === 0 ? `📋 Bảng đối chiếu công nợ - còn lại ${this.money(data.total_remaining)}` : '', conv.id);
+                }
+                this.showToast('Đã gửi bảng đối chiếu công nợ cho khách', 'success');
+                if (this.state.currentConv && this.state.currentConv.id === conv.id) this.loadMessages(conv.id);
             } catch (e) {
-                window.ZaloCRM.toastAuto('Không gửi được: ' + e.message);
+                this.toastAuto('Không gửi được: ' + e.message);
+            } finally {
+                if (btn) { btn.disabled = false; btn.innerHTML = orig; }
             }
         },
 
@@ -2152,7 +2256,7 @@
                                 </div>
                                 <div class="flex items-center gap-2 text-[11px] text-slate-500">
                                     <span><i class="fas fa-phone-alt text-[9px] mr-1"></i>${this.esc(r.phone || 'Chưa có SĐT')}</span>
-                                    <span>• Nợ: <b class="${r.current_debt > 0 ? 'text-red-600' : 'text-slate-700'}">${this.money(r.current_debt)} đ</b></span>
+                                    <span>• Nợ: <b class="${r.current_debt > 0 ? 'text-red-600' : 'text-slate-700'}">${this.money(r.current_debt)}</b></span>
                                 </div>
                             </div>
                             <button onclick="window.ZaloCRM.linkErpCustomer(${r.id})" class="px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs shadow-xs transition flex items-center gap-1 cursor-pointer shrink-0">
@@ -2244,8 +2348,8 @@
             if (!modal) return;
             document.getElementById('zcrm-payerp-order-id').value = orderId;
             document.getElementById('zcrm-payerp-order-code').innerText = '#' + orderCode;
-            document.getElementById('zcrm-payerp-total').innerText = this.money(totalAmount) + ' đ';
-            document.getElementById('zcrm-payerp-remaining').innerText = this.money(remainingAmount) + ' đ';
+            document.getElementById('zcrm-payerp-total').innerText = this.money(totalAmount);
+            document.getElementById('zcrm-payerp-remaining').innerText = this.money(remainingAmount);
             document.getElementById('zcrm-payerp-amount').value = remainingAmount;
             modal.classList.remove('hidden');
         },
@@ -2275,7 +2379,7 @@
                     }
                 });
                 this.closePayErpModal();
-                window.ZaloCRM.toastAuto(`✅ Đã thu ${this.money(amount)} đ cho đơn #${res.order_code} và đồng bộ Sổ Nợ thành công!`);
+                window.ZaloCRM.toastAuto(`✅ Đã thu ${this.money(amount)} cho đơn #${res.order_code} và đồng bộ Sổ Nợ thành công!`);
                 if (cust) {
                     this.loadCustomerDetails(cust.id);
                 }
@@ -2298,8 +2402,8 @@
             const erpCust = erpData?.customer;
             const bank = this.state.settings?.bank_info || 'MB Bank - STK: 123456789 - CTK: SUNGO SOLAR';
 
-            const remaining = order ? this.money(order.remaining_amount) + ' đ' : '';
-            const total = order ? this.money(order.total_amount) + ' đ' : '';
+            const remaining = order ? this.money(order.remaining_amount) : '';
+            const total = order ? this.money(order.total_amount) : '';
             const days = order?.days_overdue || 0;
             const name = erpCust?.name || cust.name || 'Quý khách';
 
@@ -2413,11 +2517,11 @@
             }
         },
 
-        async uploadAndSendFile(file, caption = '') {
-            if (!file || !this.state.currentConv) {
+        async uploadAndSendFile(file, caption = '', targetConvId = null) {
+            if (!file || !(targetConvId || this.state.currentConv)) {
                 throw new Error('Chưa chọn cuộc hội thoại Zalo nào.');
             }
-            const convId = this.state.currentConv.id;
+            const convId = targetConvId || this.state.currentConv.id;
             const formData = new FormData();
             formData.append('conversationId', convId);
             formData.append('file', file);

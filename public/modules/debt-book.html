@@ -457,8 +457,9 @@
                     <span>đến</span>
                     <input type="date" id="debt-stmt-to-date" class="border border-slate-300 bg-white rounded-xl p-1.5 text-xs font-bold outline-none focus:border-emerald-500">
                     <button type="button" onclick="window.modDebtBook.reloadDebtStatement()" class="bg-slate-800 text-white px-3 py-1.5 rounded-xl font-bold hover:bg-slate-900 transition cursor-pointer">Lọc</button>
+                    <button type="button" onclick="document.getElementById('debt-stmt-from-date').value='';document.getElementById('debt-stmt-to-date').value='';window.modDebtBook.reloadDebtStatement()" class="bg-amber-100 text-amber-800 border border-amber-300 px-3 py-1.5 rounded-xl font-bold hover:bg-amber-200 transition cursor-pointer">Chỉ đơn chưa thanh toán</button>
                 </div>
-                <p class="text-[11px] text-slate-500 italic">* Khung in khổ A4 chuẩn, có sẵn chữ ký đại diện SUNGO và Khách hàng.</p>
+                <p class="text-[11px] text-slate-500 italic">* Mặc định chỉ hiện đơn chưa thanh toán &amp; giao dịch dư. Chọn ngày + Lọc để xem chi tiết hơn.</p>
             </div>
 
             <!-- Khu vực in A4 chuẩn -->
@@ -1938,18 +1939,12 @@ window.modDebtBook = {
         document.getElementById('debt-floating-bar')?.classList.add('hidden');
         document.getElementById('pwa-install-banner')?.classList.add('hidden');
 
-        // Mặc định khoảng ngày: Đầu năm hiện tại đến hôm nay
-        const now = new Date();
-        const curYear = now.getFullYear();
+        // Mặc định KHÔNG chọn ngày: chỉ tải đơn chưa thanh toán + giao dịch dư (nhẹ, nhanh).
+        // Muốn xem chi tiết hơn thì chọn khoảng ngày rồi bấm Lọc.
         const fromInp = document.getElementById('debt-stmt-from-date');
         const toInp = document.getElementById('debt-stmt-to-date');
-
-        if (fromInp && !fromInp.value) {
-            fromInp.value = `${curYear}-01-01`;
-        }
-        if (toInp && !toInp.value) {
-            toInp.value = now.toISOString().slice(0, 10);
-        }
+        if (fromInp) fromInp.value = '';
+        if (toInp) toInp.value = '';
 
         await window.modDebtBook.reloadDebtStatement();
     },
@@ -2006,9 +2001,14 @@ window.modDebtBook = {
 
         const dateRangeEl = document.getElementById('debt-stmt-date-range-text');
         if (dateRangeEl) {
-            const fromStr = dateRange.from_date ? new Date(dateRange.from_date).toLocaleDateString('vi-VN') : '--/--/----';
-            const toStr = dateRange.to_date ? new Date(dateRange.to_date).toLocaleDateString('vi-VN') : '--/--/----';
-            dateRangeEl.innerText = `Từ ngày: ${fromStr} Đến ngày: ${toStr}`;
+            if (data.mode === 'unpaid') {
+                const hid = data.hidden_paid_orders || 0;
+                dateRangeEl.innerText = `Các đơn chưa thanh toán đủ & giao dịch dư - tính đến ${new Date().toLocaleDateString('vi-VN')}` + (hid ? ` (đã ẩn ${hid} đơn thanh toán đủ)` : '');
+            } else {
+                const fromStr = dateRange.from_date ? new Date(dateRange.from_date).toLocaleDateString('vi-VN') : '--/--/----';
+                const toStr = dateRange.to_date ? new Date(dateRange.to_date).toLocaleDateString('vi-VN') : '--/--/----';
+                dateRangeEl.innerText = `Từ ngày: ${fromStr} Đến ngày: ${toStr}`;
+            }
         }
 
         const signCustEl = document.getElementById('debt-stmt-sign-customer-name');
@@ -2042,7 +2042,7 @@ window.modDebtBook = {
             if (item.type === 'ORDER') {
                 const ord = item.order;
                 const debit = parseFloat(ord.total_amount) || 0;
-                const hasSeparateTx = txOrderIds.has(ord.order_id || ord.id);
+                const hasSeparateTx = data.mode !== 'unpaid' && txOrderIds.has(ord.order_id || ord.id);
                 const credit = (!hasSeparateTx && parseFloat(ord.paid_amount) > 0) ? parseFloat(ord.paid_amount) : 0;
                 runningBalance += (debit - credit);
                 item.debit = debit;

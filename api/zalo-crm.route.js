@@ -1722,6 +1722,39 @@ router.put('/customers/:id/care-logs/:logId/status', wrap(async req => {
   return { status };
 }));
 
+/** Dữ liệu bảng đối chiếu (chỉ đơn còn nợ, đã bù trừ FIFO) để dựng ảnh gửi khách — chỉ đọc */
+router.get('/customers/:id/debt-statement-data', wrap(async req => {
+  const customerId = req.params.id;
+  await assertCustomer(req, customerId, 'chat');
+  const { rows } = await pool.query('SELECT erp_customer_id FROM zalo_customers WHERE id = $1', [customerId]);
+  if (!rows.length) throw new HttpError(404, 'Không tìm thấy khách hàng Zalo.');
+  if (!rows[0].erp_customer_id) throw new HttpError(400, 'Khách chưa liên kết ERP nên chưa có sổ công nợ để đối chiếu.');
+  const erp = await erpSyncService.getErpCustomerDetails(rows[0].erp_customer_id);
+  if (!erp) throw new HttpError(404, 'Không tìm thấy khách hàng trong ERP.');
+
+  const unpaid = (erp.orders || []).filter(o => !o.is_paid && o.remaining_amount > 0)
+    .sort((a, b) => new Date(a.created_at) - new Date(b.created_at) || a.id - b.id);
+  if (!unpaid.length) throw new HttpError(400, 'Khách hiện không còn đơn nào chưa thanh toán.');
+
+  const { rows: itemRows } = await pool.query(`
+    SELECT oi.order_id, COALESCE(NULLIF(oi.product_name, ''), p.product_name, 'Sản phẩm / Thiết bị') AS product_name,
+           COALESCE(p.unit, 'Bộ') AS unit, COALESCE(oi.quantity, 1) AS quantity, COALESCE(oi.price, 0) AS price,
+           COALESCE(oi.total, (COALESCE(oi.quantity, 1) * COALESCE(oi.price, 0))) AS total
+    FROM order_items oi LEFT JOIN products p ON oi.product_id = p.id
+    WHERE oi.order_id = ANY($1::int[]) ORDER BY oi.order_id, oi.id`, [unpaid.map(o => o.id)]);
+  const byOrder = new Map();
+  for (const it of itemRows) { if (!byOrder.has(it.order_id)) byOrder.set(it.order_id, []); byOrder.get(it.order_id).push({ product_name: it.product_name, unit: it.unit, quantity: Number(it.quantity) || 1, price: Math.round(Number(it.price) || 0), total: Math.round(Number(it.total) || 0) }); }
+
+  return {
+    customer: { name: erp.customer.name, code: erp.customer.customer_code, phone: erp.customer.phone },
+    orders: unpaid.map(o => ({
+      order_code: o.order_code, created_at: o.created_at, total_amount: o.total_amount, paid_amount: o.paid_amount,
+      remaining_amount: o.remaining_amount, days: o.days_overdue, items: byOrder.get(o.id) || []
+    })),
+    total_remaining: unpaid.reduce((t, o) => t + o.remaining_amount, 0)
+  };
+}));
+
 /** Bảng đối chiếu công nợ gần nhất gửi khách qua Zalo (chỉ đọc dữ liệu ERP, không sửa gì) */
 router.post('/customers/:id/send-debt-statement', rateLimiter({ name: 'debt-statement', max: 20 }), wrap(async req => {
   const customerId = req.params.id;
@@ -1742,7 +1775,6 @@ router.post('/customers/:id/send-debt-statement', rateLimiter({ name: 'debt-stat
   const unpaid = (erp.orders || []).filter(o => !o.is_paid && o.remaining_amount > 0);
   if (!unpaid.length) throw new HttpError(400, 'Khách hiện không còn đơn nào chưa thanh toán.');
   const total = unpaid.reduce((s, o) => s + o.remaining_amount, 0);
-  const receipts = (erp.transactions || []).filter(t => t.type === 'RECEIVE').slice(0, 3);
   const MAXN = 10;
   const shown = unpaid.slice(0, MAXN);
   const st = (await debtService.getSettings()) || {};
@@ -1752,11 +1784,10 @@ router.post('/customers/:id/send-debt-statement', rateLimiter({ name: 'debt-stat
     `Kính gửi ${erp.customer.name},`,
     'SUNGO xin gửi bảng đối chiếu công nợ gần nhất:',
     '',
-    ...shown.map(o => `• ${fmtDate(o.created_at)} · ${o.order_code}: còn ${fmtMoney(o.remaining_amount)}` + (o.paid_amount > 0 ? ` (đơn ${fmtMoney(o.total_amount)}, đã trả ${fmtMoney(o.paid_amount)})` : ` (đơn ${fmtMoney(o.total_amount)})`)),
+    ...shown.map(o => `• ${fmtDate(o.created_at)} · ${o.order_code}: còn ${fmtMoney(o.remaining_amount)}` + (o.paid_amount > 0 ? ` (giá trị đơn ${fmtMoney(o.total_amount)})` : '')),
     unpaid.length > MAXN ? `… và ${unpaid.length - MAXN} đơn khác` : '',
     '',
     `💰 TỔNG CÒN NỢ: ${fmtMoney(total)} (${unpaid.length} đơn)`,
-    receipts.length ? `\n✅ Các khoản đã nhận gần đây:\n${receipts.map(t => `• ${fmtDate(t.created_at)}: ${fmtMoney(t.amount)}`).join('\n')}` : '',
     String(st.bank_info || '').trim() ? `\n🏦 Thông tin chuyển khoản:\n${String(st.bank_info).trim()}` : '',
     '\nAnh/chị vui lòng kiểm tra và phản hồi giúp em nếu có chênh lệch. Cảm ơn anh/chị!'
   ].filter((l, i, arr) => !(l === '' && arr[i - 1] === '')).join('\n');

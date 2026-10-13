@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const pool = require('../config/database');
 const expenseClassifier = require('../services/expenseClassifier.service');
+const { erpSyncService } = require('../services/zalo-crm/erp-sync-service');
 
 // cost_type cho phiếu mới suy từ danh mục chuẩn (người dùng chọn rõ "Giá vốn / NCC" thì giữ nguyên)
 function resolveCostType(costType, category, type) {
@@ -956,11 +957,36 @@ router.get('/debt-statement', async (req, res) => {
         let totalPaidAmount = 0;
         let statementOrders = [];
 
+        // CHẾ ĐỘ MẶC ĐỊNH (không chọn ngày): chỉ đơn chưa thanh toán đủ + giao dịch dư.
+        // Bù trừ FIFO ảo khi đọc (không sửa dữ liệu) để tiền khách chuyển chung được gạch vào đơn cũ nhất.
+        const unpaidMode = !from_date && !to_date;
+        let fifo = null, hiddenPaidOrders = 0, leftoverCredit = 0;
+        if (unpaidMode) {
+            const rcv = await pool.query(`
+                SELECT COALESCE(SUM(dt.amount), 0) AS received
+                FROM debt_transactions dt
+                WHERE dt.transaction_type = 'RECEIVE' AND (
+                    ($1::int > 0 AND (dt.customer_id = $1 OR dt.customer_name IN (SELECT name FROM customers WHERE id = $1) OR dt.customer_name IN (SELECT full_name FROM customers WHERE id = $1)))
+                    OR ($2::text != '' AND (dt.customer_name = $2 OR dt.customer_name ILIKE $2))
+                )`, [cId, cName]);
+            const sumOrderPaid = ordersRes.rows.reduce((a, o) => a + (parseFloat(o.paid_amount) || 0), 0);
+            const settled = Math.max(sumOrderPaid, parseFloat(rcv.rows[0].received) || 0);
+            fifo = erpSyncService.allocateFifo(ordersRes.rows, settled);
+            let allocated = 0;
+            fifo.forEach(v => { allocated += v.paid; });
+            leftoverCredit = Math.max(0, Math.round(settled) - allocated);
+        }
+
         // 3. Lấy chi tiết từng mặt hàng trong từng đơn
         for (const ord of ordersRes.rows) {
-            const total = parseFloat(ord.total_amount || 0);
-            const paid = parseFloat(ord.paid_amount || 0);
-            const rem = parseFloat(ord.remaining || 0);
+            let total = parseFloat(ord.total_amount || 0);
+            let paid = parseFloat(ord.paid_amount || 0);
+            let rem = parseFloat(ord.remaining || 0);
+            if (fifo) {
+                const f = fifo.get(ord.id);
+                if (!f || f.remaining <= 0) { hiddenPaidOrders++; continue; }
+                paid = f.paid; rem = f.remaining;
+            }
             totalGrossAmount += total;
             totalPaidAmount += paid;
 
@@ -1061,7 +1087,7 @@ router.get('/debt-statement', async (req, res) => {
             cashSql += ` AND ct.created_at >= $${cashParams.length}`;
         }
         if (to_date) {
-            txParams.push(to_date + ' 23:59:59');
+            cashParams.push(to_date + ' 23:59:59');
             cashSql += ` AND ct.created_at <= $${cashParams.length}`;
         }
         cashSql += " ORDER BY ct.created_at ASC";
@@ -1108,6 +1134,22 @@ router.get('/debt-statement', async (req, res) => {
             });
         }
 
+        if (unpaidMode) {
+            // Chỉ giữ giao dịch "dư" (ghi nợ/đưa tiền, dư nợ đầu kỳ) từ sổ nợ; khoản thu đã được bù trừ vào đơn.
+            for (let i = transactions.length - 1; i >= 0; i--) {
+                const t = transactions[i];
+                if (t.transaction_type !== 'PAY' || String(t.id).startsWith('cash_')) transactions.splice(i, 1);
+            }
+            txOrderIds.clear();
+            if (leftoverCredit > 0) {
+                transactions.push({
+                    id: 'surplus', code: '', transaction_type: 'RECEIVE', amount: leftoverCredit,
+                    payment_method: 'Chuyển Khoản', source_fund: null, order_id: null, order_code: null,
+                    notes: 'Khách đã chuyển dư / ứng trước (chưa gạch vào đơn nào)', created_by: '',
+                    created_at: new Date(), date: new Date()
+                });
+            }
+        }
         transactions.sort((a, b) => new Date(a.date) - new Date(b.date));
 
         // 7. TÍNH TOÁN TỔNG CỘNG
@@ -1188,6 +1230,8 @@ router.get('/debt-statement', async (req, res) => {
                 website: "sungo.vn"
             },
             customer: custInfo,
+            mode: unpaidMode ? 'unpaid' : 'range',
+            hidden_paid_orders: hiddenPaidOrders,
             date_range: {
                 from_date: from_date || earliestDate,
                 to_date: to_date || latestDate
