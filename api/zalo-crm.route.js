@@ -896,9 +896,14 @@ router.post('/workplace-messages/:id/send-to-zalo', wrap(async req => {
     .filter(a => a && a.url && a.type !== 'order_card' && a.type !== 'print_slip');
 
   const isImg = a => /^image\//i.test(a.type || '') || /\.(jpg|jpeg|png|webp|gif|bmp|heic)(\?.*)?$/i.test(a.name || a.url || '');
-  const prefix = `🏢 [TÀI LIỆU/THÔNG TIN TỪ NỘI BỘ SUNGO - ${wp.channel_name}]\n`;
-  const body = String(wp.content || '').replace(/\*\*/g, '').trim();
-  const fullContent = (prefix + body).trim();
+  let fullContent = '';
+  if (typeof req.body?.customNote === 'string' && req.body.customNote.trim()) {
+    fullContent = req.body.customNote.trim();
+  } else if (wp.content) {
+    const prefix = req.body?.hideChannelPrefix ? '' : `🏢 [TÀI LIỆU/THÔNG TIN TỪ NỘI BỘ SUNGO - ${wp.channel_name}]\n`;
+    const body = String(wp.content || '').replace(/\*\*/g, '').trim();
+    fullContent = (prefix + body).trim();
+  }
   const senderStaff = { id: req.staff.id, name: req.staff.name };
 
   // Tin đầu tiên: văn bản + tệp đầu tiên; các tệp còn lại gửi lần lượt (hàng đợi chống khoá Zalo tự giãn cách)

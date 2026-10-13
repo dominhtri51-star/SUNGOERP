@@ -563,7 +563,10 @@
         <img id="wp-zoomed-image" src="" class="max-w-full max-h-[72vh] rounded-2xl shadow-2xl object-contain border border-slate-700">
         
         <!-- Thanh công cụ phóng to ảnh tối giản, hiện đại -->
-        <div class="mt-3 flex items-center justify-center gap-2 bg-slate-900/90 border border-slate-700/80 px-3 py-1.5 rounded-full shadow-2xl backdrop-blur-md text-white text-xs">
+        <div class="mt-3 flex items-center justify-center gap-2 bg-slate-900/90 border border-slate-700/80 px-3 py-1.5 rounded-full shadow-2xl backdrop-blur-md text-white text-xs flex-wrap">
+            <button type="button" onclick="window.modWorkplace.sendCurrentZoomedImageToZalo()" class="bg-gradient-to-r from-blue-600 to-cyan-600 hover:from-blue-500 hover:to-cyan-500 active:scale-95 text-white font-bold px-3.5 py-1.5 rounded-full flex items-center gap-1.5 transition cursor-pointer shadow-sm">
+                <i class="fas fa-comments text-xs"></i> <span>Gửi qua Zalo CRM</span>
+            </button>
             <button type="button" onclick="window.modWorkplace.shareCurrentZoomedImage()" class="bg-blue-600 hover:bg-blue-500 active:bg-blue-700 text-white font-bold px-3.5 py-1.5 rounded-full flex items-center gap-1.5 transition cursor-pointer shadow-sm">
                 <i class="fas fa-share-nodes text-xs"></i> <span>Chia sẻ ảnh</span>
             </button>
@@ -776,6 +779,63 @@
             <button type="button" onclick="window.modWorkplace.closeMessageActions()" class="w-full py-2 rounded-xl text-xs font-bold text-slate-600 bg-slate-200/70 hover:bg-slate-300 transition cursor-pointer">
                 Đóng
             </button>
+        </div>
+    </div>
+</div>
+
+<!-- ======================================================== -->
+<!-- MODAL: GỬI NHANH ẢNH / MEDIA TỪ WORKPLACE QUA ZALO CRM   -->
+<!-- ======================================================== -->
+<div id="wp-modal-send-to-zalo" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 z-50 hidden select-none">
+    <div class="bg-white rounded-3xl max-w-lg w-full shadow-2xl overflow-hidden border border-slate-200 flex flex-col max-h-[90vh] animate-in fade-in zoom-in-95 duration-150">
+        <!-- Header Modal -->
+        <div class="bg-gradient-to-r from-blue-600 via-sky-600 to-cyan-600 px-4 sm:px-6 py-3.5 sm:py-4 flex items-center justify-between gap-3 text-white shrink-0">
+            <div class="flex items-center gap-2.5 min-w-0">
+                <div class="w-10 h-10 rounded-2xl bg-white/20 flex items-center justify-center text-lg shrink-0 shadow-inner">
+                    <i class="fas fa-comments"></i>
+                </div>
+                <div class="min-w-0">
+                    <h3 class="font-black text-sm sm:text-base truncate">Gửi Sang Zalo Bán Hàng & CSKH</h3>
+                    <p class="text-[11px] text-blue-100 font-medium truncate">Chuyển tiếp ảnh/media nội bộ trực tiếp cho khách hàng Zalo</p>
+                </div>
+            </div>
+            <button type="button" onclick="window.modWorkplace.closeSendToZaloModal()" class="w-8 h-8 rounded-xl bg-white/10 hover:bg-white/25 text-white flex items-center justify-center text-sm cursor-pointer transition shrink-0">
+                <i class="fas fa-times"></i>
+            </button>
+        </div>
+
+        <!-- Nội dung xem trước ảnh / media -->
+        <div class="p-3.5 sm:p-4 bg-slate-50 border-b border-slate-200 shrink-0 space-y-2">
+            <div class="text-[10px] font-black uppercase text-slate-400 tracking-wider">Nội dung chuyển tiếp</div>
+            <div id="wp-zalo-preview-content" class="flex items-center gap-3 bg-white p-2.5 rounded-2xl border border-slate-200">
+                <!-- Render động: ảnh thumbnail hoặc file icon + text -->
+            </div>
+            <div>
+                <input type="text" id="wp-zalo-custom-note" placeholder="Lời nhắn gửi kèm khách (tùy chọn)..." class="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-200 transition">
+            </div>
+        </div>
+
+        <!-- Ô tìm kiếm khách hàng Zalo -->
+        <div class="p-3 sm:px-4 sm:py-2.5 border-b border-slate-100 shrink-0">
+            <div class="relative">
+                <i class="fas fa-search absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
+                <input type="text" id="wp-zalo-search-input" oninput="window.modWorkplace.filterZaloCustomers(this.value)" placeholder="Tìm tên khách hàng hoặc SĐT Zalo..." class="w-full bg-slate-50 border border-slate-200 rounded-xl pl-8 pr-3 py-2 text-xs outline-none focus:border-blue-500 focus:bg-white transition">
+            </div>
+        </div>
+
+        <!-- Danh sách khách hàng / hội thoại Zalo -->
+        <div class="px-4 py-1.5 text-[10px] font-black uppercase tracking-wider text-slate-400 flex items-center justify-between border-b border-slate-50 shrink-0">
+            <span>Chọn khách hàng nhận tin</span>
+            <span id="wp-zalo-conv-count">0</span>
+        </div>
+        <div id="wp-zalo-conv-list" class="flex-1 overflow-y-auto divide-y divide-slate-100 min-h-[220px] max-h-[340px]">
+            <!-- Render động danh sách hội thoại Zalo -->
+        </div>
+
+        <!-- Footer Modal -->
+        <div class="p-3 bg-slate-50 border-t border-slate-200 flex items-center justify-between text-xs shrink-0">
+            <span class="text-[11px] text-slate-400">⚡ Gửi trực tiếp qua tài khoản Zalo nhân viên</span>
+            <button type="button" onclick="window.modWorkplace.closeSendToZaloModal()" class="px-3.5 py-1.5 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-700 font-bold transition cursor-pointer">Hủy</button>
         </div>
     </div>
 </div>
@@ -2882,7 +2942,7 @@ window.modWorkplace = {
                     } else if (isImg) {
                         hasImages = true;
                         attachmentHtml += `
-                            <div class="max-w-xs sm:max-w-sm rounded-2xl overflow-hidden border border-slate-200/80 shadow-xs bg-slate-900/5 my-1.5 relative group cursor-pointer" onclick="window.modWorkplace.zoomImage('${att.url}')">
+                            <div class="max-w-xs sm:max-w-sm rounded-2xl overflow-hidden border border-slate-200/80 shadow-xs bg-slate-900/5 my-1.5 relative group cursor-pointer" onclick="window.modWorkplace.zoomImage('${att.url}', ${msg.id})">
                                 <img src="${att.url}" class="w-full max-h-64 object-cover transition transform duration-200 group-hover:scale-102" loading="lazy" alt="Ảnh đính kèm">
                                 <div class="absolute inset-0 bg-black/20 opacity-0 group-hover:opacity-100 flex items-center justify-center text-white text-xs font-bold transition">
                                     <span class="bg-black/50 backdrop-blur-xs px-2.5 py-1 rounded-full flex items-center gap-1.5 shadow-md">
@@ -3082,6 +3142,7 @@ window.modWorkplace = {
                                     <button type="button" onclick="window.modWorkplace.quickReaction(${msg.id}, '👍')" class="hover:text-amber-500 p-1 transition cursor-pointer text-xs" title="Thích">👍</button>
                                     <button type="button" onclick="window.modWorkplace.quickReaction(${msg.id}, '❤️')" class="hover:text-red-500 p-1 transition cursor-pointer text-xs" title="Thả tim">❤️</button>
                                     <button type="button" onclick="window.modWorkplace.openEmojiPickerForReaction(${msg.id}, event)" class="hover:text-amber-500 p-1 transition cursor-pointer text-xs" title="Thêm biểu cảm khác">➕</button>
+                                    ${hasImages ? `<button type="button" onclick="window.modWorkplace.openSendToZaloModal(${msg.id})" class="hover:text-sky-500 p-1 transition cursor-pointer text-xs" title="Gửi qua Zalo CRM"><i class="fas fa-comments"></i></button>` : ''}
                                     ${hasImages ? `<button type="button" onclick="window.modWorkplace.shareMessageImage(${msg.id})" class="hover:text-blue-600 p-1 transition cursor-pointer text-xs" title="Chia sẻ ảnh qua app khác"><i class="fas fa-share-nodes"></i></button>` : ''}
                                     <button type="button" onclick="window.modWorkplace.openMessageActions(${msg.id}, this)" class="hover:text-amber-600 p-1 transition cursor-pointer text-xs font-black" title="Xem thêm tác vụ"><i class="fas fa-ellipsis-h"></i></button>
                                 </div>
@@ -3164,6 +3225,7 @@ window.modWorkplace = {
                                             <button type="button" onclick="window.modWorkplace.quickReaction(${msg.id}, '👍')" class="hover:text-amber-500 p-1 transition cursor-pointer text-xs" title="Thích">👍</button>
                                             <button type="button" onclick="window.modWorkplace.quickReaction(${msg.id}, '❤️')" class="hover:text-red-500 p-1 transition cursor-pointer text-xs" title="Thả tim">❤️</button>
                                             <button type="button" onclick="window.modWorkplace.openEmojiPickerForReaction(${msg.id}, event)" class="hover:text-amber-500 p-1 transition cursor-pointer text-xs" title="Thêm biểu cảm khác">➕</button>
+                                            ${hasImages ? `<button type="button" onclick="window.modWorkplace.openSendToZaloModal(${msg.id})" class="hover:text-sky-500 p-1 transition cursor-pointer text-xs" title="Gửi qua Zalo CRM"><i class="fas fa-comments"></i></button>` : ''}
                                             ${hasImages ? `<button type="button" onclick="window.modWorkplace.shareMessageImage(${msg.id})" class="hover:text-blue-600 p-1 transition cursor-pointer text-xs" title="Chia sẻ ảnh qua app khác"><i class="fas fa-share-nodes"></i></button>` : ''}
                                             <button type="button" onclick="window.modWorkplace.openMessageActions(${msg.id}, this)" class="hover:text-amber-600 p-1 transition cursor-pointer text-xs font-black" title="Xem thêm tác vụ"><i class="fas fa-ellipsis-h"></i></button>
                                         </div>
@@ -3874,8 +3936,9 @@ window.modWorkplace = {
     },
 
     // Phóng to ảnh & tác vụ trên modal phóng to
-    zoomImage: function(src) {
+    zoomImage: function(src, msgId = null) {
         this.currentZoomedSrc = src;
+        this.currentZoomedMsgId = msgId;
         const img = document.getElementById('wp-zoomed-image');
         if (img) img.src = src;
         const modal = document.getElementById('wp-modal-image-zoom');
@@ -3885,6 +3948,26 @@ window.modWorkplace = {
     closeZoomModal: function() {
         const modal = document.getElementById('wp-modal-image-zoom');
         if (modal) modal.classList.add('hidden');
+    },
+
+    sendCurrentZoomedImageToZalo: function() {
+        if (this.currentZoomedMsgId) {
+            this.openSendToZaloModal(this.currentZoomedMsgId);
+            return;
+        }
+        // Tìm kiếm tin nhắn chứa ảnh hiện tại nếu msgId chưa được truyền
+        if (this.currentZoomedSrc && Array.isArray(this.messages)) {
+            const foundMsg = this.messages.find(m => {
+                const atts = Array.isArray(m.attachments) ? m.attachments : (typeof m.attachments === 'string' ? JSON.parse(m.attachments || '[]') : []);
+                return atts.some(a => a && a.url === this.currentZoomedSrc);
+            });
+            if (foundMsg) {
+                this.openSendToZaloModal(foundMsg.id);
+                return;
+            }
+        }
+        if (window.showToast) window.showToast('Không tìm thấy tin nhắn gốc để chuyển tiếp.', 'error');
+        else alert('Không tìm thấy tin nhắn gốc để chuyển tiếp.');
     },
 
     shareCurrentZoomedImage: function() {
@@ -3914,6 +3997,270 @@ window.modWorkplace = {
             document.body.appendChild(a);
             a.click();
             document.body.removeChild(a);
+        }
+    },
+
+    // ========================================================
+    // CHUYỂN TIẾP NHANH ẢNH / MEDIA TỪ WORKPLACE SANG ZALO CRM
+    // ========================================================
+    openSendToZaloModal: async function(msgId) {
+        const msg = this.messages ? this.messages.find(m => m.id === msgId) : null;
+        if (!msg) {
+            if (window.showToast) window.showToast('Không tìm thấy tin nhắn!', 'error');
+            return;
+        }
+
+        this.forwardZaloMsgId = msgId;
+        const modal = document.getElementById('wp-modal-send-to-zalo');
+        if (!modal) return;
+
+        // Reset note & search input
+        const noteInput = document.getElementById('wp-zalo-custom-note');
+        if (noteInput) noteInput.value = '';
+        const searchInput = document.getElementById('wp-zalo-search-input');
+        if (searchInput) searchInput.value = '';
+
+        // Render preview content
+        const previewContainer = document.getElementById('wp-zalo-preview-content');
+        if (previewContainer) {
+            const attachments = Array.isArray(msg.attachments) ? msg.attachments : (typeof msg.attachments === 'string' ? JSON.parse(msg.attachments || '[]') : []);
+            const fileAttachments = attachments.filter(a => a && a.url && a.type !== 'order_card' && a.type !== 'print_slip');
+            const imgAtt = fileAttachments.find(a => (a.type && a.type.startsWith('image')) || /\.(jpg|jpeg|png|webp|gif|heic|heif)$/i.test(a.name || a.url || ''));
+
+            let previewHtml = '';
+            if (imgAtt) {
+                previewHtml = `
+                    <img src="${imgAtt.url}" class="w-12 h-12 rounded-xl object-cover border border-slate-200 shrink-0 shadow-2xs">
+                    <div class="min-w-0 flex-1">
+                        <div class="text-xs font-bold text-slate-800 truncate">${this.esc(imgAtt.name || 'Hình ảnh')}</div>
+                        <div class="text-[11px] text-slate-500 truncate">${fileAttachments.length > 1 ? `+ ${fileAttachments.length - 1} tệp/ảnh đính kèm khác` : 'Ảnh sắc nét từ Workplace'}</div>
+                        ${msg.content ? `<div class="text-[10px] text-slate-400 truncate italic mt-0.5">"${this.esc(msg.content.slice(0, 60))}"</div>` : ''}
+                    </div>
+                `;
+            } else if (fileAttachments.length > 0) {
+                const first = fileAttachments[0];
+                previewHtml = `
+                    <div class="w-12 h-12 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center text-xl shrink-0 border border-amber-200 shadow-2xs">
+                        <i class="fas fa-file-alt"></i>
+                    </div>
+                    <div class="min-w-0 flex-1">
+                        <div class="text-xs font-bold text-slate-800 truncate">${this.esc(first.name || 'Tài liệu')}</div>
+                        <div class="text-[11px] text-slate-500 truncate">${fileAttachments.length > 1 ? `+ ${fileAttachments.length - 1} tài liệu khác` : 'Tài liệu đính kèm'}</div>
+                    </div>
+                `;
+            } else {
+                previewHtml = `
+                    <div class="w-12 h-12 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center text-xl shrink-0 border border-blue-200 shadow-2xs">
+                        <i class="fas fa-comment-dots"></i>
+                    </div>
+                    <div class="min-w-0 flex-1">
+                        <div class="text-xs font-bold text-slate-800 truncate">Nội dung tin nhắn</div>
+                        <div class="text-[11px] text-slate-500 truncate">${this.esc(msg.content || '')}</div>
+                    </div>
+                `;
+            }
+            previewContainer.innerHTML = previewHtml;
+        }
+
+        modal.classList.remove('hidden');
+
+        // Đóng modal zoom nếu đang mở
+        this.closeZoomModal();
+
+        // Tải danh sách hội thoại Zalo
+        await this.loadZaloConversationsForForward();
+    },
+
+    closeSendToZaloModal: function() {
+        const modal = document.getElementById('wp-modal-send-to-zalo');
+        if (modal) modal.classList.add('hidden');
+        this.forwardZaloMsgId = null;
+    },
+
+    loadZaloConversationsForForward: async function() {
+        const listEl = document.getElementById('wp-zalo-conv-list');
+        if (!listEl) return;
+
+        listEl.innerHTML = `
+            <div class="p-8 text-center text-slate-400">
+                <i class="fas fa-spinner fa-spin text-2xl mb-2 text-blue-500"></i>
+                <div class="text-xs font-semibold">Đang tải danh sách khách hàng Zalo...</div>
+            </div>
+        `;
+
+        try {
+            const res = await fetch('/api/zalo-crm/conversations', { credentials: 'same-origin' });
+            const data = await res.json();
+            if (data && data.success && Array.isArray(data.data)) {
+                this.zaloConversationsCache = data.data;
+            } else if (Array.isArray(data)) {
+                this.zaloConversationsCache = data;
+            } else {
+                this.zaloConversationsCache = [];
+            }
+            this.renderZaloConversationsForForward(this.zaloConversationsCache);
+        } catch (e) {
+            console.error('Lỗi tải danh sách hội thoại Zalo:', e);
+            listEl.innerHTML = `
+                <div class="p-8 text-center text-rose-500">
+                    <i class="fas fa-exclamation-triangle text-2xl mb-2"></i>
+                    <div class="text-xs font-semibold">Không thể kết nối Zalo CRM: ${this.esc(e.message)}</div>
+                </div>
+            `;
+        }
+    },
+
+    renderZaloConversationsForForward: function(convs) {
+        const listEl = document.getElementById('wp-zalo-conv-list');
+        const countEl = document.getElementById('wp-zalo-conv-count');
+        if (countEl) countEl.innerText = `${convs ? convs.length : 0} cuộc trò chuyện`;
+        if (!listEl) return;
+
+        if (!convs || convs.length === 0) {
+            listEl.innerHTML = `
+                <div class="p-8 text-center text-slate-400">
+                    <i class="fas fa-user-slash text-2xl mb-2 text-slate-300"></i>
+                    <div class="text-xs font-medium">Không tìm thấy khách hàng nào phù hợp</div>
+                </div>
+            `;
+            return;
+        }
+
+        listEl.innerHTML = convs.map(c => {
+            const avatar = c.customer_avatar ? `<img src="${this.esc(c.customer_avatar)}" class="w-10 h-10 rounded-2xl object-cover shrink-0 shadow-2xs border border-slate-200">` : `
+                <div class="w-10 h-10 rounded-2xl bg-gradient-to-tr from-blue-500 to-sky-600 text-white font-bold flex items-center justify-center text-xs shrink-0 shadow-2xs">
+                    ${this.esc((c.customer_name || 'K').slice(0, 2).toUpperCase())}
+                </div>
+            `;
+            const phone = c.customer_phone ? `<span class="text-[10px] text-slate-400 font-mono"><i class="fas fa-phone-alt text-[9px] mr-1 text-slate-300"></i>${this.esc(c.customer_phone)}</span>` : '';
+            const zaloAcc = c.zalo_account_name ? `<span class="text-[9px] px-1.5 py-0.5 rounded-full bg-blue-50 text-blue-700 font-bold border border-blue-100 max-w-[120px] truncate"><i class="fas fa-user-tag text-[8px] mr-0.5"></i>${this.esc(c.zalo_account_name)}</span>` : '';
+            const lastMsg = c.last_message ? `<div class="text-[11px] text-slate-500 truncate max-w-full mt-0.5">${this.esc(c.last_message)}</div>` : '';
+
+            return `
+                <div class="p-3 hover:bg-blue-50/60 transition flex items-center justify-between gap-3 cursor-pointer group" onclick="window.modWorkplace.executeSendToZalo('${this.esc(c.conversation_id)}', '${this.esc(c.customer_name || 'Khách Hàng')}', this)">
+                    <div class="flex items-center gap-3 min-w-0 flex-1">
+                        ${avatar}
+                        <div class="min-w-0 flex-1">
+                            <div class="flex items-center gap-1.5 flex-wrap">
+                                <span class="text-xs font-bold text-slate-800 truncate">${this.esc(c.customer_name || 'Khách Zalo')}</span>
+                                ${c.is_group ? `<span class="text-[9px] px-1.5 py-0.2 rounded bg-indigo-50 text-indigo-600 font-bold">Nhóm (${c.member_count || ''})</span>` : ''}
+                                ${zaloAcc}
+                            </div>
+                            <div class="flex items-center gap-2">
+                                ${phone}
+                            </div>
+                            ${lastMsg}
+                        </div>
+                    </div>
+                    <button type="button" class="px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs shrink-0 flex items-center gap-1.5 shadow-sm group-hover:scale-105 active:scale-95 transition cursor-pointer">
+                        <i class="fas fa-paper-plane text-[10px]"></i> <span>Gửi ngay</span>
+                    </button>
+                </div>
+            `;
+        }).join('');
+    },
+
+    filterZaloCustomers: function(query) {
+        if (!this.zaloConversationsCache) return;
+        const q = String(query || '').toLowerCase().trim();
+        if (!q) {
+            this.renderZaloConversationsForForward(this.zaloConversationsCache);
+            return;
+        }
+        const filtered = this.zaloConversationsCache.filter(c => {
+            const name = String(c.customer_name || '').toLowerCase();
+            const phone = String(c.customer_phone || '').toLowerCase();
+            const acc = String(c.zalo_account_name || '').toLowerCase();
+            return name.includes(q) || phone.includes(q) || acc.includes(q);
+        });
+        this.renderZaloConversationsForForward(filtered);
+    },
+
+    executeSendToZalo: async function(conversationId, customerName, triggerRow) {
+        if (!this.forwardZaloMsgId) return;
+
+        // Phản hồi giao diện ngay lập tức
+        const sendBtn = triggerRow ? triggerRow.querySelector('button') : null;
+        const originalBtnHtml = sendBtn ? sendBtn.innerHTML : '';
+        if (sendBtn) {
+            sendBtn.disabled = true;
+            sendBtn.innerHTML = '<i class="fas fa-spinner fa-spin text-xs"></i> <span>Đang gửi...</span>';
+        }
+
+        const customNote = (document.getElementById('wp-zalo-custom-note')?.value || '').trim();
+
+        try {
+            const res = await fetch(`/api/zalo-crm/workplace-messages/${this.forwardZaloMsgId}/send-to-zalo`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                credentials: 'same-origin',
+                body: JSON.stringify({
+                    conversationId: conversationId,
+                    customNote: customNote,
+                    hideChannelPrefix: true
+                })
+            });
+
+            const data = await res.json();
+            if (!res.ok || !data.success) {
+                throw new Error(data.error || 'Không thể gửi tin nhắn qua Zalo');
+            }
+
+            // Gửi thành công!
+            this.closeSendToZaloModal();
+
+            // Hiển thị thông báo Toast đẹp mắt
+            if (window.showToast) {
+                window.showToast(`✅ Đã gửi ảnh/media thành công cho ${customerName} trên Zalo!`, 'success');
+            }
+
+            // Tạo popup thông báo nhanh cho phép chuyển ngay sang xem hội thoại
+            const toastNotice = document.createElement('div');
+            toastNotice.className = 'fixed bottom-6 right-6 z-50 bg-slate-900 text-white px-4 py-3 rounded-2xl shadow-2xl flex items-center gap-3 border border-slate-700 animate-in fade-in slide-in-from-bottom-5 duration-200 select-none';
+            toastNotice.innerHTML = `
+                <div class="w-8 h-8 rounded-xl bg-blue-500/20 text-blue-400 flex items-center justify-center shrink-0">
+                    <i class="fas fa-paper-plane text-xs"></i>
+                </div>
+                <div class="text-xs">
+                    <div class="font-bold text-white">Đã chuyển tiếp qua Zalo</div>
+                    <div class="text-slate-400 text-[11px]">Khách hàng: <b>${this.esc(customerName)}</b></div>
+                </div>
+                <button type="button" class="ml-2 px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-500 active:scale-95 text-white font-bold text-xs transition cursor-pointer shrink-0">
+                    Mở Chat Zalo <i class="fas fa-arrow-right text-[10px] ml-1"></i>
+                </button>
+                <button type="button" class="text-slate-400 hover:text-white p-1 text-xs cursor-pointer ml-1">
+                    <i class="fas fa-times"></i>
+                </button>
+            `;
+
+            const openChatBtn = toastNotice.querySelector('button:first-of-type');
+            const closeBtn = toastNotice.querySelector('button:last-of-type');
+
+            openChatBtn.onclick = () => {
+                window.__zcrm_open_conv_id = conversationId;
+                if (window.ZaloCRMModule && window.location.hash.includes('zalo-crm')) {
+                    window.ZaloCRMModule.selectConversation(conversationId);
+                } else {
+                    window.location.hash = '#zalo-crm';
+                }
+                toastNotice.remove();
+            };
+            closeBtn.onclick = () => toastNotice.remove();
+
+            document.body.appendChild(toastNotice);
+            setTimeout(() => { if (toastNotice.parentNode) toastNotice.remove(); }, 8000);
+
+        } catch (err) {
+            console.error('Lỗi khi gửi sang Zalo:', err);
+            if (window.showToast) {
+                window.showToast(`❌ Lỗi gửi Zalo: ${err.message}`, 'error');
+            } else {
+                alert(`Lỗi gửi Zalo: ${err.message}`);
+            }
+            if (sendBtn) {
+                sendBtn.disabled = false;
+                sendBtn.innerHTML = originalBtnHtml;
+            }
         }
     },
 
@@ -5004,6 +5351,17 @@ window.modWorkplace = {
                 color: 'text-blue-600 bg-blue-50',
                 label: 'Sao chép',
                 run: () => this.copyMessage(msgId)
+            });
+        }
+
+        // Gửi qua Zalo CRM (Chuyển tiếp nhanh cho khách hàng Zalo)
+        if (hasImages || hasMedia) {
+            actions.push({
+                id: 'send_to_zalo_crm',
+                icon: 'fas fa-comments',
+                color: 'text-blue-600 bg-blue-50',
+                label: hasImages ? 'Gửi qua Zalo CRM' : 'Gửi tệp qua Zalo',
+                run: () => this.openSendToZaloModal(msgId)
             });
         }
 

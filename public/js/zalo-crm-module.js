@@ -175,8 +175,12 @@
                 });
             }
 
-            // Kiểm tra nếu có yêu cầu mở hội thoại từ CRM khác
-            if (window.__zcrm_open_customer_id) {
+            // Kiểm tra nếu có yêu cầu mở hội thoại từ CRM khác hoặc Workplace
+            if (window.__zcrm_open_conv_id) {
+                const targetConvId = window.__zcrm_open_conv_id;
+                delete window.__zcrm_open_conv_id;
+                setTimeout(() => this.selectConversation(targetConvId), 500);
+            } else if (window.__zcrm_open_customer_id) {
                 const targetId = window.__zcrm_open_customer_id;
                 delete window.__zcrm_open_customer_id;
                 setTimeout(() => this.selectConversationByCustomerId(targetId), 500);
