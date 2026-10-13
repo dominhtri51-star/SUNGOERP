@@ -20,7 +20,7 @@ class CustomerService {
     let q = `
       SELECT c.id AS customer_id, c.name AS customer_name, c.phone AS customer_phone, c.avatar AS customer_avatar,
              c.unread_count, c.last_message_at, c.assigned_user_id AS assigned_staff_id, u.full_name AS assigned_staff_name,
-             c.erp_customer_id, c.erp_customer_code,
+             c.erp_customer_id, c.erp_customer_code, COALESCE(c.is_group, FALSE) AS is_group, c.member_count,
              cv.id AS conversation_id, cv.is_replied, cv.last_message, cv.last_message_time, cv.pinned,
              a.id AS zalo_account_id, a.name AS zalo_account_name,
              (SELECT COUNT(*) FROM zalo_debts d WHERE d.customer_id = c.id AND d.remaining_amount > 0) AS active_debts_count,
@@ -50,6 +50,8 @@ class CustomerService {
       q += ' AND c.unread_count > 0';
     } else if (filter === 'unreplied') {
       q += ' AND cv.is_replied = 0';
+    } else if (filter === 'groups') {
+      q += ' AND COALESCE(c.is_group, FALSE) = TRUE';
     } else if (filter === 'has_debt') {
       q += ' AND EXISTS (SELECT 1 FROM zalo_debts d WHERE d.customer_id = c.id AND d.remaining_amount > 0)';
     } else if (filter === 'my_assigned' && staffId) {

@@ -342,7 +342,7 @@ router.get('/conversations', wrap(async req => {
   const zaloAccountId = await scopeAccount(req);
   if (zaloAccountId === null) return [];
   return customerService.getConversations({
-    filter: V.oneOf(q.filter, ['all', 'unread', 'unreplied', 'has_debt', 'my_assigned'], 'all'),
+    filter: V.oneOf(q.filter, ['all', 'unread', 'unreplied', 'has_debt', 'my_assigned', 'groups'], 'all'),
     tagId: q.tagId ? V.id(q.tagId, 'tagId') : '',
     search: typeof q.search === 'string' ? q.search.trim().slice(0, 100) : '',
     zaloAccountId,
@@ -1054,7 +1054,7 @@ router.get('/customers/:id/erp-documents', wrap(async req => {
       FROM orders o
       WHERE (${erpCustId ? 'o.customer_id = $1 OR ' : ''} o.customer_phone = $2 OR o.customer_phone = $3)
       ORDER BY o.id DESC LIMIT 25
-    `, erpCustId ? [erpCustId, phone, phone10] : [null, phone, phone10]);
+    `, erpCustId ? [erpCustId, phone || null, phone10 || null] : [null, phone || null, phone10 || null]);
     orders = ordersRes.rows;
 
     // 2. Báo giá Solar
@@ -1328,7 +1328,7 @@ CÔNG TY CỔ PHẦN NĂNG LƯỢNG SUNGO`;
 /* ================================ TAGS =================================== */
 router.get('/tags', wrap(() => customerService.getAllTags()));
 
-router.post('/tags', requireRole(['admin']), wrap(req => {
+router.post('/tags', requireRole(['admin', 'accountant', 'sales']), wrap(req => {
   const name = V.str(req.body?.name, 'Tên nhãn', { min: 1, max: 30 });
   return customerService.createTag(name, V.color(req.body?.color) || '#4f46e5', V.color(req.body?.bg_color) || '#e0e7ff');
 }));
@@ -1499,6 +1499,123 @@ router.post('/customers/:id/create-erp-customer', wrap(async req => {
   audit(req, 'CREATE_ERP_CUSTOMER', 'customer', req.params.id, `Tạo mới ERP KH #${result.customer.id} (${result.customer.customer_code})`);
   zaloService.emitForCustomer(req.params.id, 'conversation_updated', {});
   return result;
+}));
+
+/** Ảnh giao hàng do kho tải lên → bản nhẹ (≤1280px, ~100-200KB) gửi khách qua Zalo; cache để lần sau gửi lại không nén lại */
+const lightProofCache = new Map();
+function proofUrlsOf(raw) {
+  let arr = raw;
+  if (typeof arr === 'string') { try { arr = JSON.parse(arr); } catch (e) { arr = []; } }
+  if (!Array.isArray(arr)) return [];
+  return arr.map(p => (typeof p === 'string' ? p : p && p.url)).filter(u => typeof u === 'string' && u);
+}
+async function makeLightProof(url) {
+  if (lightProofCache.has(url)) return lightProofCache.get(url);
+  let buf;
+  if (/^https:\/\/storage\.googleapis\.com\//i.test(url)) {
+    const r = await fetch(url, { signal: AbortSignal.timeout(20000) });
+    if (!r.ok) throw new Error('Không tải được ảnh giao hàng');
+    buf = Buffer.from(await r.arrayBuffer());
+  } else if (url.startsWith('/uploads/')) {
+    const fsx = require('fs'), pathx = require('path');
+    const local = pathx.resolve(__dirname, '../public', url.replace(/^\//, ''));
+    if (!local.startsWith(pathx.resolve(__dirname, '../public')) || !fsx.existsSync(local)) throw new Error('Không tìm thấy ảnh giao hàng');
+    buf = fsx.readFileSync(local);
+  } else {
+    throw new Error('Nguồn ảnh giao hàng không được hỗ trợ');
+  }
+  const sharp = require('sharp');
+  const light = await sharp(buf, { failOnError: false }).rotate()
+    .resize({ width: 1280, height: 1280, fit: 'inside', withoutEnlargement: true })
+    .jpeg({ quality: 70, mozjpeg: true }).toBuffer();
+  const up = await googleDriveService.uploadFile({ buffer: light, originalname: `giao_hang_${Date.now()}.jpg`, mimetype: 'image/jpeg', subfolder: 'zalo/delivery' });
+  if (!up?.url) throw new Error('Không lưu được ảnh nhẹ');
+  const out = { url: up.url, size: up.size || light.length };
+  lightProofCache.set(url, out);
+  if (lightProofCache.size > 200) lightProofCache.delete(lightProofCache.keys().next().value);
+  return out;
+}
+
+router.post('/customers/:id/send-delivery-photos', rateLimiter({ name: 'delivery-photos', max: 20 }), wrap(async req => {
+  const customerId = req.params.id;
+  await assertCustomer(req, customerId, 'chat');
+  const { conversationId } = req.body || {};
+  const orderId = parseInt(req.body?.orderId, 10);
+  if (!conversationId) throw new HttpError(400, 'Thiếu conversationId');
+  if (!orderId) throw new HttpError(400, 'Thiếu mã đơn hàng');
+  await customerOfConversation(req, conversationId, 'chat');
+
+  const { rows } = await pool.query('SELECT order_code, delivery_proofs FROM orders WHERE id = $1', [orderId]);
+  if (!rows.length) throw new HttpError(404, 'Không tìm thấy đơn hàng');
+  const urls = proofUrlsOf(rows[0].delivery_proofs).slice(-6); // tối đa 6 ảnh mới nhất
+  if (!urls.length) throw new HttpError(400, `Đơn ${rows[0].order_code} chưa có ảnh giao hàng do kho tải lên.`);
+
+  const senderStaff = { id: req.staff.id, name: req.staff.name };
+  let sent = 0, last = null;
+  for (let i = 0; i < urls.length; i++) {
+    const light = await makeLightProof(urls[i]);
+    last = await zaloService.sendMessage({
+      conversationId,
+      senderStaff,
+      content: i === 0 ? `📦 Hình ảnh giao hàng đơn ${rows[0].order_code}` : '',
+      messageType: 'image',
+      attachmentUrl: light.url,
+      attachmentName: `giao_hang_${rows[0].order_code}_${i + 1}.jpg`,
+      attachmentSize: light.size
+    });
+    sent++;
+  }
+  audit(req, 'SEND_DELIVERY_PHOTOS', 'order', String(orderId), `${sent} ảnh giao hàng ${rows[0].order_code}`);
+  return { sent, message: last };
+}));
+
+/* -------- NHẬT KÝ CHĂM SÓC KHÁCH HÀNG (dùng chung bảng customer_logs với module CRM của ERP) -------- */
+const CARE_STATUSES = ['PENDING', 'PROCESSING', 'RESOLVED', 'NOTE'];
+async function erpIdOfZaloCustomer(req, customerId, level) {
+  await assertCustomer(req, customerId, level);
+  const { rows } = await pool.query('SELECT erp_customer_id FROM zalo_customers WHERE id = $1', [customerId]);
+  if (!rows.length) throw new HttpError(404, 'Không tìm thấy khách hàng Zalo.');
+  return rows[0].erp_customer_id || null;
+}
+
+router.get('/customers/:id/care-logs', wrap(async req => {
+  const erpId = await erpIdOfZaloCustomer(req, req.params.id);
+  if (!erpId) return { linked: false, items: [], open: 0 };
+  const { rows } = await pool.query(
+    `SELECT id, note, COALESCE(status, 'NOTE') AS status, handler, created_at, updated_at
+     FROM customer_logs WHERE customer_id = $1
+     ORDER BY (CASE WHEN COALESCE(status,'NOTE') IN ('PENDING','PROCESSING') THEN 0 ELSE 1 END), created_at DESC, id DESC LIMIT 60`,
+    [erpId]
+  );
+  return { linked: true, items: rows, open: rows.filter(r => r.status === 'PENDING' || r.status === 'PROCESSING').length };
+}));
+
+router.post('/customers/:id/care-logs', wrap(async req => {
+  const erpId = await erpIdOfZaloCustomer(req, req.params.id, 'chat');
+  if (!erpId) throw new HttpError(400, 'Khách chưa liên kết ERP nên chưa thể ghi nhật ký chăm sóc.');
+  const note = V.str(req.body?.note, 'Nội dung', { min: 1, max: 2000 });
+  const status = V.oneOf(String(req.body?.status || 'NOTE').toUpperCase(), CARE_STATUSES, 'NOTE');
+  const { rows } = await pool.query(
+    'INSERT INTO customer_logs (customer_id, note, status, handler) VALUES ($1, $2, $3, $4) RETURNING id, note, status, handler, created_at, updated_at',
+    [erpId, note, status, req.staff.name || req.staff.username || '']
+  );
+  audit(req, 'ADD_CARE_LOG', 'customer', String(req.params.id), `${status}: ${note.slice(0, 80)}`);
+  return rows[0];
+}));
+
+router.put('/customers/:id/care-logs/:logId/status', wrap(async req => {
+  const erpId = await erpIdOfZaloCustomer(req, req.params.id, 'chat');
+  if (!erpId) throw new HttpError(400, 'Khách chưa liên kết ERP.');
+  const logId = parseInt(req.params.logId, 10);
+  if (!logId) throw new HttpError(400, 'Mã nhật ký không hợp lệ.');
+  const status = V.oneOf(String(req.body?.status || '').toUpperCase(), CARE_STATUSES, 'RESOLVED');
+  const r = await pool.query(
+    "UPDATE customer_logs SET status = $1, handler = COALESCE(NULLIF($2, ''), handler), updated_at = NOW() WHERE id = $3 AND customer_id = $4",
+    [status, req.staff.name || '', logId, erpId]
+  );
+  if (!r.rowCount) throw new HttpError(404, 'Không tìm thấy nhật ký.');
+  audit(req, 'UPDATE_CARE_LOG', 'customer', String(req.params.id), `#${logId} → ${status}`);
+  return { status };
 }));
 
 /** Bảng đối chiếu công nợ gần nhất gửi khách qua Zalo (chỉ đọc dữ liệu ERP, không sửa gì) */

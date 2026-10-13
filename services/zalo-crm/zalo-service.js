@@ -495,7 +495,7 @@ class ZaloService {
   }
 
   /* --------------------------- Nhận tin từ Zalo --------------------------- */
-  async ensureCustomer(accountId, uid, displayName) {
+  async ensureCustomer(accountId, uid, displayName, isGroup = false) {
     const { rows: custRows } = await pool.query(
       'SELECT * FROM zalo_customers WHERE zalo_account_id = $1 AND zalo_user_id = $2',
       [accountId, uid]
@@ -509,10 +509,10 @@ class ZaloService {
     const id = 'cust-' + uuidv4().slice(0, 12);
     const convId = 'conv-' + uuidv4().slice(0, 12);
     await pool.query(`
-      INSERT INTO zalo_customers (id, zalo_account_id, zalo_user_id, name, phone, avatar, notes, unread_count, last_message_at, created_at, updated_at)
-      VALUES ($1, $2, $3, $4, '', '', '', 0, NOW(), NOW(), NOW())
+      INSERT INTO zalo_customers (id, zalo_account_id, zalo_user_id, name, phone, avatar, notes, unread_count, last_message_at, created_at, updated_at, is_group)
+      VALUES ($1, $2, $3, $4, '', '', '', 0, NOW(), NOW(), NOW(), $5)
       ON CONFLICT (id) DO NOTHING
-    `, [id, accountId, uid, displayName || 'Khách Zalo ' + uid.slice(-4)]);
+    `, [id, accountId, uid, isGroup ? (displayName || 'Nhóm Zalo ' + uid.slice(-4)) : (displayName || 'Khách Zalo ' + uid.slice(-4)), !!isGroup]);
 
     await pool.query(`
       INSERT INTO zalo_conversations (id, customer_id, zalo_account_id, is_replied, last_message, last_message_time, pinned, created_at, updated_at)
@@ -520,7 +520,7 @@ class ZaloService {
       ON CONFLICT (id) DO NOTHING
     `, [convId, id, accountId]);
 
-    this.refreshProfile(accountId, id, uid).catch(() => {});
+    (isGroup ? this.refreshGroupProfile(accountId, id, uid) : this.refreshProfile(accountId, id, uid)).catch(() => {});
 
     const { rows: newCust } = await pool.query('SELECT * FROM zalo_customers WHERE id = $1', [id]);
     const { rows: newConv } = await pool.query('SELECT * FROM zalo_conversations WHERE id = $1', [convId]);
@@ -545,6 +545,23 @@ class ZaloService {
       `, [p.displayName || p.zaloName || '', p.avatar || '', p.phoneNumber || '', customerId]);
       this.emitForCustomer(customerId, 'conversation_updated', {});
     } catch { /* thông tin hồ sơ là phụ, bỏ qua lỗi */ }
+  }
+
+  /** Tên, ảnh đại diện và số thành viên của nhóm Zalo */
+  async refreshGroupProfile(accountId, customerId, groupId) {
+    const e = this.live.get(accountId);
+    if (!e) return;
+    try {
+      const r = await e.api.getGroupInfo(groupId);
+      const g = r?.gridInfoMap?.[groupId] || Object.values(r?.gridInfoMap || {})[0];
+      if (!g) return;
+      await pool.query(`
+        UPDATE zalo_customers SET name = COALESCE(NULLIF($1, ''), name), avatar = COALESCE(NULLIF($2, ''), avatar),
+          member_count = COALESCE($3, member_count), updated_at = NOW()
+        WHERE id = $4
+      `, [g.name || '', g.avt || g.fullAvt || '', Number.isFinite(Number(g.totalMember)) ? Number(g.totalMember) : null, customerId]);
+      this.emitForCustomer(customerId, 'conversation_updated', {});
+    } catch { /* thông tin nhóm là phụ */ }
   }
 
   describeContent(content, msgType = '') {
@@ -699,7 +716,8 @@ class ZaloService {
   }
 
   async onMessage(accountId, m) {
-    if (m.type !== ThreadType.User) return;
+    const isGroup = m.type === ThreadType.Group;
+    if (m.type !== ThreadType.User && !isGroup) return;
     const uid = String(m.threadId);
     const zMsgId = String(m.data.msgId || '');
     const cliId = String(m.data.cliMsgId || '');
@@ -727,7 +745,8 @@ class ZaloService {
       }
     }
 
-    const { customer, conv } = await this.ensureCustomer(accountId, uid, m.isSelf ? '' : m.data.dName);
+    const { customer, conv } = await this.ensureCustomer(accountId, uid, isGroup ? '' : (m.isSelf ? '' : m.data.dName), isGroup);
+    const memberName = isGroup && !m.isSelf ? (String(m.data.dName || '').trim() || 'Thành viên') : null;
     const msgId = 'msg-' + uuidv4();
     const isCloud = attachUrl && (attachUrl.startsWith('https://storage.googleapis.com/') || attachUrl.startsWith('/uploads/'));
 
@@ -740,8 +759,8 @@ class ZaloService {
     `, [
       msgId, conv.id, accountId,
       m.isSelf ? 'staff' : 'customer',
-      m.isSelf ? 'zalo-phone' : customer.id,
-      m.isSelf ? 'Gửi từ điện thoại' : customer.name,
+      m.isSelf ? 'zalo-phone' : (isGroup ? String(m.data.uidFrom || customer.id) : customer.id),
+      m.isSelf ? 'Gửi từ điện thoại' : (memberName || customer.name),
       text, type, attachUrl, attachName, attachSize, isCloud ? 1 : 0, zMsgId, cliId
     ]);
 
@@ -749,7 +768,7 @@ class ZaloService {
       await pool.query(`UPDATE zalo_conversations SET last_message = $1, last_message_time = NOW(), is_replied = 1, updated_at = NOW() WHERE id = $2`, [text, conv.id]);
       await pool.query(`UPDATE zalo_customers SET unread_count = 0, last_message_at = NOW(), updated_at = NOW() WHERE id = $1`, [customer.id]);
     } else {
-      await pool.query(`UPDATE zalo_conversations SET last_message = $1, last_message_time = NOW(), is_replied = 0, updated_at = NOW() WHERE id = $2`, [text, conv.id]);
+      await pool.query(`UPDATE zalo_conversations SET last_message = $1, last_message_time = NOW(), is_replied = 0, updated_at = NOW() WHERE id = $2`, [memberName ? `${memberName}: ${text}` : text, conv.id]);
       await pool.query(`UPDATE zalo_customers SET unread_count = unread_count + 1, last_message_at = NOW(), updated_at = NOW() WHERE id = $1`, [customer.id]);
     }
 
@@ -937,7 +956,7 @@ class ZaloService {
           if (effectiveAttachments.length > 0) {
             payload.attachments = effectiveAttachments;
           }
-          return await entry.api.sendMessage(payload, customer.zalo_user_id, ThreadType.User);
+          return await entry.api.sendMessage(payload, customer.zalo_user_id, customer.is_group ? ThreadType.Group : ThreadType.User);
         } catch (err) {
           await pool.query('DELETE FROM zalo_messages WHERE id = $1', [msgId]);
           this.echoes.delete(echoKey);

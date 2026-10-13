@@ -257,6 +257,8 @@ async function initDatabase() {
 
   // Bổ sung cột cho DB đã tồn tại từ phiên bản cũ (chỉ thêm, không đổi/xoá dữ liệu)
   await pool.query(`
+    ALTER TABLE zalo_customers ADD COLUMN IF NOT EXISTS is_group BOOLEAN DEFAULT FALSE;
+    ALTER TABLE zalo_customers ADD COLUMN IF NOT EXISTS member_count INTEGER;
     ALTER TABLE zalo_accounts ADD COLUMN IF NOT EXISTS locked_by VARCHAR(128);
     ALTER TABLE zalo_accounts ADD COLUMN IF NOT EXISTS locked_at TIMESTAMPTZ;
     ALTER TABLE zalo_accounts ADD COLUMN IF NOT EXISTS heartbeat_at TIMESTAMPTZ;

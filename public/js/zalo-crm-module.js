@@ -82,6 +82,7 @@
             let json = {};
             try { json = await res.json(); } catch(e) {}
             if (!res.ok || !json.success) {
+                if (res.status === 404 && !json.error) throw new Error('Máy chủ chưa có chức năng này — cần khởi động lại / deploy bản mới nhất.');
                 throw new Error(json.error || 'Có lỗi xảy ra khi gọi API Zalo CRM');
             }
             return json.data;
@@ -666,7 +667,7 @@
                         </div>
                         <div class="flex-1 min-w-0">
                             <div class="flex items-center justify-between gap-1 mb-0.5">
-                                <h4 class="font-bold text-xs truncate text-slate-900 ${hasUnread ? 'font-black' : ''}">${this.esc(c.customer_name)}</h4>
+                                <h4 class="font-bold text-xs truncate text-slate-900 ${hasUnread ? 'font-black' : ''}">${c.is_group ? '<i class="fas fa-users text-[10px] text-indigo-500 mr-1" title="Nhóm Zalo"></i>' : ''}${this.esc(c.customer_name)}${c.is_group && c.member_count ? ` <span class="font-medium text-slate-400 text-[10px]">(${Number(c.member_count)})</span>` : ''}</h4>
                                 <span class="text-[10px] text-slate-400 whitespace-nowrap shrink-0">${this.formatTime(c.last_message_time)}</span>
                             </div>
                             <p class="text-[11px] truncate text-slate-500 ${hasUnread ? 'font-bold text-slate-900' : ''}">${this.esc(c.last_message || 'Chưa có tin nhắn')}</p>
@@ -729,7 +730,7 @@
             // Cập nhật header chat
             if (conv) {
                 document.getElementById('zcrm-chat-name').innerText = conv.customer_name;
-                document.getElementById('zcrm-chat-phone').innerText = conv.customer_phone || 'Chưa có SĐT';
+                document.getElementById('zcrm-chat-phone').innerText = conv.is_group ? ('Nhóm Zalo' + (conv.member_count ? ' · ' + conv.member_count + ' thành viên' : '') + (conv.erp_customer_code ? ' · ' + conv.erp_customer_code : '')) : (conv.customer_phone || 'Chưa có SĐT');
                 document.getElementById('zcrm-chat-avatar').src = conv.customer_avatar || 'https://api.dicebear.com/7.x/initials/svg?seed=' + encodeURIComponent(conv.customer_name);
                 document.getElementById('zcrm-chat-account-tag').innerText = conv.zalo_account_name || 'Zalo';
             }
@@ -1402,28 +1403,20 @@
                 });
             }
 
+            const unpaidCount = isLinked && erpData && Array.isArray(erpData.orders) ? erpData.orders.filter(o => !o.is_paid).length : (Array.isArray(cust.debts) ? cust.debts.filter(d => d.status !== 'paid' && d.remaining_amount > 0).length : 0);
             body.innerHTML = `
-                <div class="text-center space-y-1.5 pb-3 border-b border-slate-100">
-                    <img src="${avatarSrc}" class="w-16 h-16 rounded-2xl mx-auto object-cover border-2 border-slate-200 shadow-xs" alt="">
-                    <h4 class="font-black text-slate-900 text-sm">${this.esc(cust.name)}</h4>
-                    <p class="text-xs text-slate-500 font-mono">${this.esc(cust.phone || 'Chưa cập nhật SĐT')}</p>
-                    <p class="text-[10px] text-slate-400">Zalo UID: ${this.esc(cust.zalo_user_id || 'N/A')}</p>
-                </div>
-
                 <!-- KHỐI ĐỒNG BỘ ERP CRM -->
                 ${erpHtml}
 
                 ${isLinked ? `<button type="button" onclick="window.ZaloCRM.sendDebtStatement()" class="w-full py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-white font-black text-xs shadow-sm transition active:scale-95 cursor-pointer flex items-center justify-center gap-2"><i class="fas fa-scale-balanced"></i> Gửi đối chiếu công nợ gần nhất</button>` : ''}
 
-                <!-- KHỐI ĐƠN HÀNG & TUỔI NỢ -->
-                <div class="space-y-2 pt-1 border-t border-slate-100">
+                <!-- KHỐI NHẬT KÝ CHĂM SÓC (đồng bộ CRM) -->
+                <div class="space-y-2 pt-2 border-t border-slate-100">
                     <div class="flex items-center justify-between">
-                        <span class="text-xs font-bold text-slate-800">Đơn hàng & Tuổi nợ</span>
-                        ${!isLinked ? `<button onclick="window.ZaloCRM.openNewDebtModal('${cust.id}')" class="text-[11px] text-blue-600 font-bold hover:underline">+ Thêm nợ</button>` : ''}
+                        <span class="text-xs font-bold text-slate-800 flex items-center gap-1.5"><i class="fas fa-clipboard-list text-indigo-500"></i> Nhật ký chăm sóc <span id="zcrm-carelog-open" class="hidden px-1.5 py-0.5 rounded-full bg-rose-500 text-white text-[10px] font-black"></span></span>
+                        <span class="text-[10px] text-slate-400">đồng bộ CRM</span>
                     </div>
-                    <div class="space-y-2 max-h-80 overflow-y-auto pr-0.5">
-                        ${ordersHtml}
-                    </div>
+                    <div id="zcrm-carelog-box">${isLinked ? '<div class="text-[11px] text-slate-400 py-2"><i class="fas fa-spinner fa-spin mr-1"></i>Đang tải...</div>' : '<p class="text-[11px] text-slate-400 italic">Liên kết khách với ERP để ghi và xem nhật ký chăm sóc.</p>'}</div>
                 </div>
 
                 <!-- KHỐI NHÃN PHÂN LOẠI -->
@@ -1437,12 +1430,111 @@
                     </div>
                 </div>
 
-                <!-- KHỐI GHI CHÚ KHÁCH HÀNG -->
-                <div class="space-y-1.5 pt-2 border-t border-slate-100">
-                    <span class="text-xs font-bold text-slate-700">Ghi chú khách hàng</span>
-                    <textarea id="zcrm-drawer-notes" rows="2" onblur="window.ZaloCRM.saveNotes('${cust.id}', this.value)" placeholder="Nhập ghi chú cho khách..." class="w-full bg-slate-50 border border-slate-200 rounded-xl p-2.5 text-xs text-slate-800 outline-none focus:border-blue-500">${this.esc(cust.notes || '')}</textarea>
-                </div>
+                <!-- KHỐI ĐƠN HÀNG & TUỔI NỢ (thu gọn mặc định) -->
+                <details class="pt-2 border-t border-slate-100 group" ${this.state.ordersOpen ? 'open' : ''} ontoggle="window.ZaloCRM.state.ordersOpen = this.open">
+                    <summary class="flex items-center justify-between cursor-pointer list-none select-none py-1">
+                        <span class="text-xs font-bold text-slate-800"><i class="fas fa-chevron-right text-[9px] text-slate-400 mr-1.5 group-open:rotate-90 transition-transform"></i>Đơn hàng & Tuổi nợ${unpaidCount ? ` <span class="ml-1 px-1.5 py-0.5 rounded-full bg-red-100 text-red-700 text-[10px] font-black">${unpaidCount} chưa thu</span>` : ''}</span>
+                        ${!isLinked ? `<button type="button" onclick="event.preventDefault();window.ZaloCRM.openNewDebtModal('${cust.id}')" class="text-[11px] text-blue-600 font-bold hover:underline">+ Thêm nợ</button>` : ''}
+                    </summary>
+                    <div class="space-y-2 max-h-80 overflow-y-auto pr-0.5 mt-2">
+                        ${ordersHtml}
+                    </div>
+                </details>
             `;
+            if (isLinked) this.loadCareLogs();
+        },
+
+        /* ==================== NHẬT KÝ CHĂM SÓC KHÁCH HÀNG ==================== */
+        CARE_ST: {
+            PENDING:    { label: 'Chưa xử lý', cls: 'bg-rose-50 text-rose-700 border-rose-200', dot: 'bg-rose-500' },
+            PROCESSING: { label: 'Đang xử lý', cls: 'bg-amber-50 text-amber-800 border-amber-200', dot: 'bg-amber-500' },
+            RESOLVED:   { label: 'Đã xong', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200', dot: 'bg-emerald-500' },
+            NOTE:       { label: 'Ghi chú', cls: 'bg-slate-50 text-slate-600 border-slate-200', dot: 'bg-slate-400' }
+        },
+
+        async loadCareLogs() {
+            const cust = this.state.currentCustomer;
+            const box = document.getElementById('zcrm-carelog-box');
+            if (!cust || !box) return;
+            const cid = cust.id;
+            try {
+                const r = await this.api(`/customers/${cid}/care-logs`);
+                if (!this.state.currentCustomer || this.state.currentCustomer.id !== cid) return;
+                this.state.careLogs = r;
+                this.renderCareLogs();
+            } catch (e) {
+                box.innerHTML = `<p class="text-[11px] text-red-500">Không tải được nhật ký: ${this.esc(e.message)}</p>`;
+            }
+        },
+
+        renderCareLogs() {
+            const box = document.getElementById('zcrm-carelog-box');
+            const r = this.state.careLogs;
+            if (!box || !r) return;
+            const badge = document.getElementById('zcrm-carelog-open');
+            if (badge) { badge.textContent = r.open ? `${r.open} chưa xong` : ''; badge.classList.toggle('hidden', !r.open); }
+            const ST = this.CARE_ST;
+            const form = `
+                <div class="rounded-xl border border-slate-200 bg-white p-2 space-y-1.5">
+                    <textarea id="zcrm-carelog-note" rows="2" maxlength="2000" placeholder="Ghi vấn đề / yêu cầu của khách (VD: báo lỗi inverter, cần xuất VAT...)" class="w-full text-xs bg-slate-50 border border-slate-200 rounded-lg px-2 py-1.5 outline-none focus:border-indigo-400 resize-none"></textarea>
+                    <div class="flex items-center gap-1.5">
+                        <select id="zcrm-carelog-status" class="flex-1 min-w-0 text-[11px] font-bold bg-slate-50 border border-slate-200 rounded-lg px-1.5 py-1.5 outline-none">
+                            <option value="PENDING">🔴 Chưa xử lý</option>
+                            <option value="PROCESSING">🟡 Đang xử lý</option>
+                            <option value="RESOLVED">🟢 Đã xong</option>
+                            <option value="NOTE">📝 Ghi chú thường</option>
+                        </select>
+                        <button type="button" onclick="window.ZaloCRM.addCareLog(this)" class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-black cursor-pointer shrink-0"><i class="fas fa-plus mr-1"></i>Ghi</button>
+                    </div>
+                </div>`;
+            const items = (r.items || []).map(l => {
+                const st = ST[l.status] || ST.NOTE;
+                const open = l.status === 'PENDING' || l.status === 'PROCESSING';
+                const dt = l.created_at ? new Date(l.created_at).toLocaleString('vi-VN', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
+                const act = open
+                    ? `${l.status === 'PENDING' ? `<button type="button" onclick="window.ZaloCRM.setCareStatus(${Number(l.id)}, 'PROCESSING')" class="text-amber-700 hover:underline font-bold cursor-pointer">Đang xử lý</button>` : ''}<button type="button" onclick="window.ZaloCRM.setCareStatus(${Number(l.id)}, 'RESOLVED')" class="text-emerald-700 hover:underline font-bold cursor-pointer"><i class="fas fa-check mr-0.5"></i>Đã xong</button>`
+                    : (l.status === 'RESOLVED' ? `<button type="button" onclick="window.ZaloCRM.setCareStatus(${Number(l.id)}, 'PENDING')" class="text-slate-400 hover:text-rose-600 hover:underline cursor-pointer">Mở lại</button>` : '');
+                return `
+                <div class="rounded-xl border ${open ? 'border-' + (l.status === 'PENDING' ? 'rose' : 'amber') + '-200 bg-white' : 'border-slate-200 bg-slate-50/60'} p-2 text-xs space-y-1">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md border text-[10px] font-black ${st.cls}"><span class="w-1.5 h-1.5 rounded-full ${st.dot}"></span>${st.label}</span>
+                        <span class="text-[10px] text-slate-400 font-mono">${dt}</span>
+                    </div>
+                    <p class="text-slate-800 leading-relaxed whitespace-pre-wrap break-words ${open ? '' : 'opacity-70'}">${this.esc(l.note)}</p>
+                    <div class="flex items-center justify-between gap-2 text-[10px]">
+                        <span class="text-slate-400 truncate">${l.handler ? this.esc(l.handler) : ''}</span>
+                        <span class="flex items-center gap-2 shrink-0">${act}</span>
+                    </div>
+                </div>`;
+            }).join('');
+            box.innerHTML = form + `<div class="space-y-1.5 mt-2 max-h-[55vh] overflow-y-auto pr-0.5">${items || '<p class="text-[11px] text-slate-400 italic text-center py-2">Chưa có nhật ký nào.</p>'}</div>`;
+        },
+
+        async addCareLog(btn) {
+            const cust = this.state.currentCustomer;
+            const note = (document.getElementById('zcrm-carelog-note')?.value || '').trim();
+            const status = document.getElementById('zcrm-carelog-status')?.value || 'NOTE';
+            if (!cust) return;
+            if (!note) return this.toastAuto('Nhập nội dung nhật ký trước khi ghi.');
+            if (btn) btn.disabled = true;
+            try {
+                await this.api(`/customers/${cust.id}/care-logs`, { method: 'POST', body: { note, status } });
+                await this.loadCareLogs();
+            } catch (e) {
+                this.toastAuto('Không ghi được nhật ký: ' + e.message);
+                if (btn) btn.disabled = false;
+            }
+        },
+
+        async setCareStatus(logId, status) {
+            const cust = this.state.currentCustomer;
+            if (!cust) return;
+            try {
+                await this.api(`/customers/${cust.id}/care-logs/${logId}/status`, { method: 'PUT', body: { status } });
+                await this.loadCareLogs();
+            } catch (e) {
+                this.toastAuto('Không cập nhật được: ' + e.message);
+            }
         },
 
         async saveNotes(customerId, notes) {
@@ -1454,23 +1546,86 @@
             } catch(e) {}
         },
 
-        openTagEditorModal(customerId) {
-            const tagNames = this.state.tags.map(t => t.name).join(', ');
-            const chosen = prompt(`Nhập tên nhãn muốn gắn (ngăn cách bởi dấu phẩy):\nDanh sách nhãn có sẵn: ${tagNames}`);
-            if (chosen === null) return;
-            const names = chosen.split(',').map(s => s.trim().toLowerCase()).filter(Boolean);
-            const tagIds = [];
-            this.state.tags.forEach(t => {
-                if (names.includes(t.name.toLowerCase())) tagIds.push(t.id);
-            });
+        /** Bảng gắn nhãn: bấm nhãn để gắn/bỏ ngay, tạo nhãn mới tại chỗ */
+        TAG_COLORS: [
+            ['#4f46e5', '#e0e7ff'], ['#059669', '#d1fae5'], ['#d97706', '#fef3c7'], ['#dc2626', '#fee2e2'],
+            ['#0284c7', '#e0f2fe'], ['#9333ea', '#f3e8ff'], ['#db2777', '#fce7f3'], ['#475569', '#e2e8f0']
+        ],
 
-            this.api(`/customers/${customerId}/tags`, {
-                method: 'POST',
-                body: { tagIds }
-            }).then(() => {
-                this.loadCustomerDetails(customerId);
+        openTagEditorModal(customerId) {
+            this.closeTagEditor();
+            this._tagCust = customerId;
+            this._tagColor = 0;
+            const wrap = document.createElement('div');
+            wrap.id = 'zcrm-tag-editor';
+            wrap.className = 'fixed inset-0 z-[120] bg-slate-900/50 flex items-end sm:items-center justify-center p-0 sm:p-4';
+            wrap.onclick = e => { if (e.target === wrap) this.closeTagEditor(); };
+            wrap.innerHTML = `
+                <div class="bg-white w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl shadow-2xl max-h-[85vh] flex flex-col overflow-hidden">
+                    <div class="px-4 py-3 flex items-center justify-between border-b border-slate-100">
+                        <h3 class="font-black text-sm text-slate-800"><i class="fas fa-tags text-indigo-500 mr-1.5"></i>Gắn nhãn khách hàng</h3>
+                        <button type="button" onclick="window.ZaloCRM.closeTagEditor()" class="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-500 cursor-pointer"><i class="fas fa-times"></i></button>
+                    </div>
+                    <div class="p-4 overflow-y-auto space-y-3">
+                        <p class="text-[11px] text-slate-500">Bấm vào nhãn để <b>gắn / bỏ</b> — lưu ngay.</p>
+                        <div id="zcrm-tag-list" class="flex flex-wrap gap-2"></div>
+                        <div class="pt-3 border-t border-slate-100 space-y-2">
+                            <div class="text-[11px] font-bold text-slate-600">Tạo nhãn mới</div>
+                            <div class="flex items-center gap-2">
+                                <input id="zcrm-tag-new" maxlength="30" placeholder="Tên nhãn (VD: Đại lý, Khách VIP, Nợ xấu...)" class="flex-1 min-w-0 text-xs bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 outline-none focus:border-indigo-400" onkeydown="if(event.key==='Enter'){window.ZaloCRM.createTagInline();}">
+                                <button type="button" onclick="window.ZaloCRM.createTagInline()" class="px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-black cursor-pointer shrink-0">Tạo</button>
+                            </div>
+                            <div id="zcrm-tag-colors" class="flex gap-2"></div>
+                        </div>
+                    </div>
+                    <div class="px-4 py-3 border-t border-slate-100 text-right"><button type="button" onclick="window.ZaloCRM.closeTagEditor()" class="px-5 py-2 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-xs font-black cursor-pointer">Xong</button></div>
+                </div>`;
+            document.body.appendChild(wrap);
+            this.renderTagEditor();
+        },
+
+        closeTagEditor() {
+            document.getElementById('zcrm-tag-editor')?.remove();
+        },
+
+        renderTagEditor() {
+            const list = document.getElementById('zcrm-tag-list');
+            if (!list) return;
+            const mine = new Set(((this.state.currentCustomer || {}).tags || []).map(t => t.id));
+            list.innerHTML = (this.state.tags || []).map(t => {
+                const on = mine.has(t.id);
+                return `<button type="button" data-tid="${this.esc(t.id)}" onclick="window.ZaloCRM.toggleTag(this.dataset.tid)" class="px-3 py-1.5 rounded-full text-xs font-bold cursor-pointer transition border-2" style="background:${on ? this.esc(t.bg_color) : '#fff'};color:${this.esc(t.color)};border-color:${on ? this.esc(t.color) : '#e2e8f0'}">${on ? '<i class="fas fa-check mr-1"></i>' : ''}${this.esc(t.name)}</button>`;
+            }).join('') || '<span class="text-xs text-slate-400 italic">Chưa có nhãn nào — tạo nhãn đầu tiên bên dưới.</span>';
+            const colors = document.getElementById('zcrm-tag-colors');
+            if (colors) colors.innerHTML = this.TAG_COLORS.map((c, i) => `<button type="button" onclick="window.ZaloCRM._tagColor=${i};window.ZaloCRM.renderTagEditor()" class="w-7 h-7 rounded-full cursor-pointer border-2" style="background:${c[1]};border-color:${i === this._tagColor ? c[0] : 'transparent'};box-shadow:inset 0 0 0 4px ${c[1]}, inset 0 0 0 9px ${c[0]}"></button>`).join('');
+        },
+
+        async toggleTag(tagId) {
+            const cust = this.state.currentCustomer;
+            if (!cust) return;
+            const cur = new Set((cust.tags || []).map(t => t.id));
+            if (cur.has(tagId)) cur.delete(tagId); else cur.add(tagId);
+            try {
+                const updated = await this.api(`/customers/${cust.id}/tags`, { method: 'POST', body: { tagIds: [...cur] } });
+                cust.tags = updated.tags || (this.state.tags || []).filter(t => cur.has(t.id));
+                this.renderTagEditor();
+                this.renderCustomerDrawer();
                 this.loadConversations(false);
-            }).catch(e => window.ZaloCRM.toastAuto('Lỗi: ' + e.message));
+            } catch (e) { this.toastAuto('Không gắn được nhãn: ' + e.message); }
+        },
+
+        async createTagInline() {
+            const inp = document.getElementById('zcrm-tag-new');
+            const name = (inp?.value || '').trim();
+            if (!name) return this.toastAuto('Nhập tên nhãn.');
+            if ((this.state.tags || []).some(t => t.name.toLowerCase() === name.toLowerCase())) return this.toastAuto('Nhãn này đã tồn tại — bấm vào nhãn để gắn.');
+            const [color, bg_color] = this.TAG_COLORS[this._tagColor || 0];
+            try {
+                const tag = await this.api('/tags', { method: 'POST', body: { name, color, bg_color } });
+                this.state.tags = (this.state.tags || []).concat(tag);
+                if (inp) inp.value = '';
+                await this.toggleTag(tag.id); // tạo xong gắn luôn cho khách đang mở
+            } catch (e) { this.toastAuto('Không tạo được nhãn: ' + e.message); }
         },
 
         /* ==================== DEBTS ==================== */
@@ -2447,10 +2602,41 @@
                     <div class="pt-2 border-t border-slate-100 flex flex-wrap items-center gap-1.5">
                         <button type="button" onclick="window.ZaloCRM.sendSlipImage(${id}, 'card', this)" class="px-2.5 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-black text-[11px] sm:text-xs flex items-center gap-1.5 shadow-sm transition active:scale-95 cursor-pointer"><i class="fas fa-boxes-packing"></i> Gửi Thẻ Đơn Hàng</button>
                         ${slipBtn('sale')}${slipBtn('delivery')}${slipBtn('label')}
+                        ${this.photoBtn(o)}
                         <button type="button" onclick="window.ZaloCRM.previewSlipImage(${id}, 'sale', this)" class="px-2 py-1.5 rounded-xl bg-white hover:bg-slate-100 text-slate-500 hover:text-slate-800 font-bold text-[11px] border border-slate-200 ml-auto transition cursor-pointer" title="Xem trước ảnh phiếu báo giá"><i class="fas fa-eye"></i></button>
                     </div>
                 </div>`;
             }).join('');
+        },
+
+        /** Số ảnh giao hàng kho đã tải lên (null = chưa biết, vì danh sách hệ thống không kèm trường này) */
+        proofCount(o) {
+            let p = o && o.delivery_proofs;
+            if (p === undefined) return null;
+            if (typeof p === 'string') { try { p = JSON.parse(p); } catch (e) { p = []; } }
+            return Array.isArray(p) ? p.filter(x => x && (typeof x === 'string' || x.url)).length : 0;
+        },
+
+        photoBtn(o) {
+            const n = this.proofCount(o);
+            if (n === 0) return '';
+            const id = Number(o.id);
+            return `<button type="button" onclick="window.ZaloCRM.sendDeliveryPhotos(${id}, this)" class="px-2 py-1.5 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-700 font-bold text-[11px] border border-sky-200 flex items-center gap-1 cursor-pointer" title="Gửi ảnh giao hàng kho đã chụp (đã nén nhẹ)"><i class="fas fa-camera"></i> Ảnh giao${n ? ` <span class="px-1 rounded bg-sky-600 text-white text-[10px]">${n}</span>` : ''}</button>`;
+        },
+
+        async sendDeliveryPhotos(orderId, btn) {
+            const cust = this.state.currentCustomer, conv = this.state.currentConv;
+            if (!cust || !conv) return this.toastAuto('Vui lòng chọn một hội thoại khách hàng trước.');
+            const orig = btn ? btn.innerHTML : '';
+            if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fas fa-spinner fa-spin text-[10px]"></i> Đang gửi...'; }
+            try {
+                const r = await this.api(`/customers/${cust.id}/send-delivery-photos`, { method: 'POST', body: { conversationId: conv.id, orderId } });
+                this.showToast(`Đã gửi ${r.sent} ảnh giao hàng cho khách`, 'success');
+            } catch (e) {
+                this.toastAuto('Không gửi được ảnh giao hàng: ' + e.message);
+            } finally {
+                if (btn) { btn.disabled = false; btn.innerHTML = orig; }
+            }
         },
 
         findQuickDocOrder(orderId) {
