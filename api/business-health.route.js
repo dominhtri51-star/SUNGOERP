@@ -296,7 +296,7 @@ router.get('/summary', async (req, res) => {
         try {
             // Đồng bộ chuẩn với Quản lý Công nợ Nhà Cung Cấp (/api/payments/supplier-debts)
             const supRes = await pool.query("SELECT id, name, opening_debt FROM suppliers");
-            const purRes = await pool.query("SELECT supplier_id, supplier_name, items_amount, total_amount, status FROM purchases WHERE status != 'Đã Hủy'");
+            const purRes = await pool.query("SELECT supplier_id, supplier_name, items_amount, total_amount, status FROM purchases WHERE status = 'Hoàn Tất Nhập Kho'");
             const payRes = await pool.query("SELECT supplier_id, supplier_name, amount, status FROM supplier_payments WHERE status = 'Đã Thanh Toán'");
 
             supRes.rows.forEach(s => {

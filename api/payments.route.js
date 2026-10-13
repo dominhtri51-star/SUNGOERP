@@ -19,6 +19,9 @@ function writeJSON(file, data) {
     try { fs.writeFileSync(file, JSON.stringify(data, null, 2), 'utf8'); } catch(e) {}
 }
 
+// Chỉ ghi nhận nợ phải trả NCC (TK 331) khi hàng đã nhập kho (tồn kho tăng). PO chờ duyệt / đợi giao / đang vận chuyển / đã hủy chưa tính.
+const PO_COUNTED_STATUS = 'Hoàn Tất Nhập Kho';
+
 async function getSuppliersData() {
     try {
         if (pool && typeof pool.query === 'function') {
@@ -76,10 +79,10 @@ router.get('/supplier-debts', async (req, res) => {
 
         // Tính nợ cho từng Nhà Cung Cấp
         const supplierDebts = suppliers.map(s => {
-            // Tổng tiền hàng đã hoàn tất nhập kho hoặc đã duyệt
+            // Tổng tiền hàng của các PO đã hoàn tất nhập kho
             const supPurchases = purchases.filter(po => 
                 (Number(po.supplier_id) === Number(s.id) || (po.supplier_name && po.supplier_name.toLowerCase() === (s.name || '').toLowerCase())) &&
-                po.status !== 'Đã Hủy'
+                po.status === PO_COUNTED_STATUS
             );
             const totalPurchased = supPurchases.reduce((sum, po) => sum + parseFloat(po.items_amount || po.total_amount || 0), 0);
 
@@ -170,7 +173,7 @@ router.get('/supplier/:id/statement', async (req, res) => {
         );
 
         const rawOpeningDebt = parseFloat(supplier.opening_debt || 0);
-        let validPurchases = supPurchases.filter(po => po.status !== 'Đã Hủy');
+        let validPurchases = supPurchases.filter(po => po.status === PO_COUNTED_STATUS);
         let validPayments = supPayments.filter(p => p.status === 'Đã Thanh Toán');
 
         let periodOpeningDebt = rawOpeningDebt;
@@ -201,7 +204,7 @@ router.get('/supplier/:id/statement', async (req, res) => {
         const closingDebt = periodOpeningDebt + totalPurchasedPeriod - totalPaidPeriod;
 
         // Tổng toàn bộ thời gian (All-time)
-        const allPurchased = supPurchases.filter(po => po.status !== 'Đã Hủy').reduce((sum, po) => sum + parseFloat(po.items_amount || po.total_amount || 0), 0);
+        const allPurchased = supPurchases.filter(po => po.status === PO_COUNTED_STATUS).reduce((sum, po) => sum + parseFloat(po.items_amount || po.total_amount || 0), 0);
         const allPaid = supPayments.filter(p => p.status === 'Đã Thanh Toán').reduce((sum, p) => sum + parseFloat(p.amount || 0), 0);
         const allCurrentDebt = Math.max(0, rawOpeningDebt + allPurchased - allPaid);
 
