@@ -1692,7 +1692,7 @@
             const t = document.getElementById('zcrm-debt-title');
             if (t) t.textContent = titles[cur];
             const r = document.getElementById('zcrm-debt-rules');
-            if (r) r.innerHTML = `<i class="fas fa-circle-info mr-1"></i>Số liệu lấy từ <b>Sổ nợ ERP</b>. <b>Quá hạn</b>: quá lịch hẹn trả, hoặc (nếu chưa hẹn) nợ cũ hơn ${rules.overdue_days || 30} ngày. <b>Sắp đến hạn</b>: hẹn trả trong ${rules.soon_days || 7} ngày tới, hoặc nợ sắp chạm mốc ${rules.overdue_days || 30} ngày.`;
+            if (r) r.innerHTML = `<i class="fas fa-circle-info mr-1"></i>Phân loại theo <b>tuổi nợ</b> (từ đơn còn nợ cũ nhất): <b>Sắp đến hạn</b> khi nợ ≤${rules.due_days || 3} ngày · <b>Quá hạn</b> khi nợ quá ${rules.due_days || 3} ngày — cần đòi gấp.`;
 
             let list = (book.items || []).filter(i => cur === 'all' || i.bucket === cur);
             if (q) list = list.filter(i => `${i.name} ${i.code} ${i.phone}`.toLowerCase().includes(q));

@@ -1335,8 +1335,7 @@ router.post('/tags', requireRole(['admin', 'accountant', 'sales']), wrap(req => 
 
 /* =============================== DEBTS =================================== */
 /** Sổ công nợ lấy trực tiếp từ sổ nợ ERP (cùng công thức với module Sổ nợ), kèm cảnh báo quá hạn / sắp đến hạn */
-const DEBT_OVERDUE_DAYS = 30;   // nợ cũ hơn số ngày này (tính từ đơn còn nợ lâu nhất) = quá hạn
-const DEBT_SOON_DAYS = 7;       // còn ≤7 ngày nữa chạm mốc quá hạn / lịch hẹn trả trong 7 ngày tới = sắp đến hạn
+const DEBT_DUE_DAYS = 3;        // công ty không bán nợ: nợ trong 3 ngày đầu = sắp đến hạn, quá 3 ngày = quá hạn cần đòi gấp
 router.get('/debts/erp-book', wrap(async req => {
   const acc = await scopeAccount(req);
   if (acc === null) return { summary: { total: 0, total_count: 0, overdue: 0, overdue_count: 0, due_soon: 0, due_soon_count: 0 }, items: [] };
@@ -1415,20 +1414,12 @@ router.get('/debts/erp-book', wrap(async req => {
   const items = debtors.map(({ r, net }) => {
     const ag = ageByCust.get(r.id) || { n: 0, oldest: null };
     const days = ag.oldest ? Math.max(0, Math.floor((Date.now() - new Date(ag.oldest).getTime()) / DAY)) : 0;
-    let bucket = 'ok', reason = '';
-    const rd = r.reminder_date ? new Date(r.reminder_date) : null;
-    if (rd && !isNaN(rd)) {
-      rd.setHours(0, 0, 0, 0);
-      const diff = Math.round((rd.getTime() - today.getTime()) / DAY);
-      if (diff < 0) { bucket = 'overdue'; reason = `Quá hẹn trả ${-diff} ngày`; }
-      else if (diff <= DEBT_SOON_DAYS) { bucket = 'due_soon'; reason = diff === 0 ? 'Hẹn trả hôm nay' : `Hẹn trả sau ${diff} ngày`; }
-      else reason = `Hẹn trả ${rd.toLocaleDateString('vi-VN')}`;
-    } else if (days > DEBT_OVERDUE_DAYS) { bucket = 'overdue'; reason = `Nợ ${days} ngày`; }
-    else if (days >= DEBT_OVERDUE_DAYS - DEBT_SOON_DAYS) { bucket = 'due_soon'; reason = `Nợ ${days} ngày, sắp quá hạn`; }
-    else reason = `Nợ ${days} ngày`;
+    let bucket, reason;
+    if (days > DEBT_DUE_DAYS) { bucket = 'overdue'; reason = `Nợ ${days} ngày · quá ${days - DEBT_DUE_DAYS} ngày`; }
+    else { bucket = 'due_soon'; const left = DEBT_DUE_DAYS - days; reason = left === 0 ? `Nợ ${days} ngày · hết hạn hôm nay` : `Nợ ${days} ngày · còn ${left} ngày`; }
     return {
       erp_customer_id: r.id, code: r.customer_code || `KH${r.id}`, name: r.name, phone: r.phone || '',
-      net, unpaid_orders: ag.n, oldest_days: days, reminder_date: r.reminder_date || null, bucket, reason,
+      net, unpaid_orders: ag.n, oldest_days: days, bucket, reason,
       zalo_customer_id: r.zalo_customer_id || null, conversation_id: r.conversation_id || null, zalo_account_name: r.zalo_account_name || ''
     };
   }).sort((a, b) => ({ overdue: 0, due_soon: 1, ok: 2 }[a.bucket] - { overdue: 0, due_soon: 1, ok: 2 }[b.bucket]) || b.net - a.net);
@@ -1440,7 +1431,7 @@ router.get('/debts/erp-book', wrap(async req => {
       overdue: sum(i => i.bucket === 'overdue'), overdue_count: items.filter(i => i.bucket === 'overdue').length,
       due_soon: sum(i => i.bucket === 'due_soon'), due_soon_count: items.filter(i => i.bucket === 'due_soon').length
     },
-    rules: { overdue_days: DEBT_OVERDUE_DAYS, soon_days: DEBT_SOON_DAYS },
+    rules: { due_days: DEBT_DUE_DAYS },
     items
   };
 }));
