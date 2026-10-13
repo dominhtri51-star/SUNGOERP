@@ -364,7 +364,13 @@ router.post('/messages/send',
     const conversationId = req.body?.conversationId;
     await customerOfConversation(req, conversationId, 'chat');
     const content = V.str(req.body?.content, 'Nội dung tin nhắn', { min: 1, max: 2000 });
-    const message = await zaloService.sendMessage({ conversationId, senderStaff: { id: req.staff.id, name: req.staff.name }, content });
+    const replyToId = req.body?.replyToId || null;
+    const message = await zaloService.sendMessage({
+      conversationId,
+      senderStaff: { id: req.staff.id, name: req.staff.name },
+      content,
+      replyToId
+    });
     audit(req, 'SEND_MESSAGE', 'conversation', conversationId, content.slice(0, 60));
     return message;
   }));
@@ -441,6 +447,115 @@ router.post('/messages/:id/sync-media', wrap(async req => {
   if (!cloudUrl) throw new HttpError(500, 'Không thể tải tập tin từ Zalo CDN. Có thể liên kết phía Zalo đã hết hạn.');
   audit(req, 'SYNC_MEDIA', 'message', msg.id, `Đã đồng bộ vĩnh viễn: ${msg.attachment_name || 'media'}`);
   return { success: true, message: 'Đã lưu trữ vĩnh viễn tập tin vào bộ nhớ hệ thống!', attachment_url: cloudUrl };
+}));
+
+/* -------------------- THU HỒI TIN NHẮN (RECALL) -------------------- */
+router.post('/messages/:id/recall', wrap(async req => {
+  const messageId = req.params.id;
+  const { rows: msgRows } = await pool.query('SELECT * FROM zalo_messages WHERE id = $1', [messageId]);
+  if (!msgRows.length) throw new HttpError(404, 'Không tìm thấy tin nhắn.');
+  const msg = msgRows[0];
+  await customerOfConversation(req, msg.conversation_id, 'chat');
+
+  if (msg.sender_type !== 'staff') {
+    throw new HttpError(403, 'Chỉ có thể thu hồi tin nhắn do nhân viên gửi.');
+  }
+
+  const updated = await zaloService.recallMessage(messageId);
+  audit(req, 'RECALL_MESSAGE', 'message', messageId, 'Thu hồi tin nhắn');
+  return updated;
+}));
+
+/* -------------------- THẢ BIỂU CẢM (REACTIONS) -------------------- */
+router.post('/messages/:id/reactions', wrap(async req => {
+  const messageId = req.params.id;
+  const emoji = req.body?.emoji || '👍';
+  const { rows: msgRows } = await pool.query('SELECT conversation_id FROM zalo_messages WHERE id = $1', [messageId]);
+  if (!msgRows.length) throw new HttpError(404, 'Không tìm thấy tin nhắn.');
+  await customerOfConversation(req, msgRows[0].conversation_id, 'chat');
+
+  return await zaloService.toggleReaction(messageId, emoji, req.staff?.name || 'Nhân viên');
+}));
+
+/* -------------------- CHUYỂN TIẾP TIN NHẮN SANG NHÓM / KHÁCH ZALO -------------------- */
+router.post('/messages/:id/forward-to-zalo', wrap(async req => {
+  const messageId = req.params.id;
+  const targetConversationIds = req.body?.targetConversationIds || (req.body?.targetConversationId ? [req.body.targetConversationId] : []);
+  const note = (req.body?.note || '').trim();
+
+  if (!targetConversationIds.length) {
+    throw new HttpError(400, 'Vui lòng chọn ít nhất một nhóm Zalo hoặc hội thoại để chuyển tiếp.');
+  }
+
+  const { rows: msgRows } = await pool.query('SELECT * FROM zalo_messages WHERE id = $1', [messageId]);
+  if (!msgRows.length) throw new HttpError(404, 'Không tìm thấy tin nhắn nguồn.');
+  const srcMsg = msgRows[0];
+
+  const results = [];
+  for (const targetConvId of targetConversationIds) {
+    try {
+      await customerOfConversation(req, targetConvId, 'chat');
+      let contentToSend = srcMsg.content || '';
+      if (note) {
+        contentToSend = note + (contentToSend ? '\n' + contentToSend : '');
+      }
+
+      const sent = await zaloService.sendMessage({
+        conversationId: targetConvId,
+        senderStaff: { id: req.staff.id, name: req.staff.name },
+        content: contentToSend,
+        messageType: srcMsg.message_type || 'text',
+        attachmentUrl: srcMsg.attachment_url,
+        attachmentName: srcMsg.attachment_name,
+        attachmentSize: srcMsg.attachment_size
+      });
+      results.push({ targetConvId, success: true, messageId: sent?.id });
+    } catch (err) {
+      results.push({ targetConvId, success: false, error: err.message });
+    }
+  }
+
+  audit(req, 'FORWARD_MESSAGE', 'message', messageId, `Chuyển tiếp đến ${results.filter(r => r.success).length} hội thoại`);
+  return { results, successCount: results.filter(r => r.success).length };
+}));
+
+/* -------------------- LẤY THÀNH VIÊN TRONG HỘI THOẠI ĐỂ TAG TÊN (@MENTION) -------------------- */
+router.get('/conversations/:id/members', wrap(async req => {
+  const conversationId = req.params.id;
+  await customerOfConversation(req, conversationId, 'view');
+
+  // 1. Lấy danh sách thành viên từng gửi tin trong hội thoại này từ cơ sở dữ liệu
+  const { rows: msgMembers } = await pool.query(`
+    SELECT DISTINCT sender_id as id, sender_name as name
+    FROM zalo_messages
+    WHERE conversation_id = $1 AND sender_type = 'customer' AND sender_name IS NOT NULL AND sender_name != ''
+    ORDER BY sender_name ASC
+  `, [conversationId]);
+
+  const members = [...msgMembers];
+
+  // 2. Nếu là nhóm và tài khoản Zalo đang live, nạp thêm danh sách thành viên đầy đủ từ Zalo
+  const { rows: convRows } = await pool.query(`
+    SELECT c.zalo_account_id, cust.zalo_user_id, cust.is_group
+    FROM zalo_conversations c
+    JOIN zalo_customers cust ON cust.id = c.customer_id
+    WHERE c.id = $1
+  `, [conversationId]);
+
+  if (convRows.length && convRows[0].is_group) {
+    try {
+      const liveMembers = await zaloService.getGroupMembers(convRows[0].zalo_account_id, convRows[0].zalo_user_id);
+      for (const lm of liveMembers) {
+        if (!members.some(m => m.id === lm.id || m.name === lm.name)) {
+          members.push(lm);
+        }
+      }
+    } catch (e) {
+      console.warn('[Get Group Members live error]', e.message);
+    }
+  }
+
+  return members;
 }));
 
 // Route proxy/xem media an toàn có xác thực

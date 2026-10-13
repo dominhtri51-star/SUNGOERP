@@ -324,14 +324,35 @@
                             </button>
                         </div>
 
+                        <!-- Khung hiển thị trích dẫn trả lời tin nhắn (Reply quote preview) -->
+                        <div id="zcrm-reply-preview-bar" class="hidden flex items-center justify-between px-3 py-2 bg-blue-50/95 border border-blue-200 rounded-xl mb-1.5 text-xs text-slate-700 shadow-2xs animate-in slide-in-from-bottom duration-150">
+                            <div class="flex items-center gap-2 min-w-0 flex-1 mr-2">
+                                <div class="w-6 h-6 rounded-lg bg-blue-600 text-white flex items-center justify-center text-[10px] shrink-0 shadow-2xs">
+                                    <i class="fas fa-reply"></i>
+                                </div>
+                                <div class="min-w-0 flex-1">
+                                    <div class="font-bold text-blue-700 text-[11px] truncate flex items-center gap-1">
+                                        <span>Trả lời:</span> <span id="zcrm-reply-sender" class="text-slate-800"></span>
+                                    </div>
+                                    <div id="zcrm-reply-content" class="truncate text-slate-500 text-[11px]"></div>
+                                </div>
+                            </div>
+                            <button type="button" onclick="window.ZaloCRM.cancelReply()" class="w-6 h-6 rounded-full hover:bg-blue-200 text-slate-500 hover:text-slate-800 flex items-center justify-center shrink-0 cursor-pointer text-xs transition" title="Hủy trích dẫn">
+                                <i class="fas fa-times"></i>
+                            </button>
+                        </div>
+
                         <!-- Khung soạn thảo tin nhắn kèm nút Emoji Picker -->
                         <form id="zcrm-chat-form" onsubmit="window.ZaloCRM.sendMessage(event)" class="relative flex items-end gap-1.5 sm:gap-2 bg-slate-50 border border-slate-300 rounded-2xl p-2 focus-within:border-blue-500 focus-within:ring-2 focus-within:ring-blue-100 transition">
+                            <!-- Dropdown gợi ý @mention thành viên nhóm Zalo -->
+                            <div id="zcrm-mention-dropdown" class="hidden absolute bottom-full left-0 right-0 max-h-56 overflow-y-auto bg-white rounded-2xl border border-slate-200 shadow-2xl z-40 mb-2 divide-y divide-slate-100 select-none"></div>
+
                             <!-- Nút Emoji Picker -->
                             <button type="button" id="zcrm-btn-emoji" onclick="window.ZaloCRM.toggleEmojiPicker(event)" class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl hover:bg-slate-200 text-slate-500 hover:text-amber-500 flex items-center justify-center transition shrink-0 cursor-pointer text-lg" title="Chèn biểu tượng cảm xúc (Emoji / Icon)">
                                 <i class="far fa-face-smile text-slate-500 hover:text-amber-500 text-lg"></i>
                             </button>
 
-                            <textarea id="zcrm-chat-input" rows="1" maxlength="2000" placeholder="Nhập tin nhắn Zalo..." class="flex-1 bg-transparent border-0 outline-none text-[16px] sm:text-sm p-1.5 resize-none max-h-32 text-slate-800" onkeydown="window.ZaloCRM.handleInputKeydown(event)" oninput="window.ZaloCRM.handleChatInput(event)"></textarea>
+                            <textarea id="zcrm-chat-input" rows="1" maxlength="2000" placeholder="Nhập tin nhắn Zalo (@ để tag tên thành viên)..." class="flex-1 bg-transparent border-0 outline-none text-[16px] sm:text-sm p-1.5 resize-none max-h-32 text-slate-800" onkeydown="window.ZaloCRM.handleInputKeydown(event)" oninput="window.ZaloCRM.handleChatInput(event)"></textarea>
                             
                             <button type="submit" id="zcrm-btn-send" class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-blue-600 hover:bg-blue-700 text-white flex items-center justify-center transition shrink-0 shadow-md shadow-blue-500/20 active:scale-95 cursor-pointer" title="Gửi tin nhắn">
                                 <i class="fas fa-paper-plane text-xs"></i>
@@ -1007,27 +1028,73 @@
         </div>
     </div>
 
-    <!-- 11. MODAL CHIA SẺ TIN NHẮN / MEDIA QUA NỀN TẢNG WORKPLACE -->
+    <!-- 11. MODAL CHIA SẺ & CHUYỂN TIẾP TIN NHẮN (ZALO GROUPS & WORKPLACE) -->
     <div id="zcrm-modal-share-workplace" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 z-50 hidden select-none">
-        <div class="bg-white rounded-3xl max-w-lg w-full p-4 sm:p-6 shadow-2xl space-y-4 max-h-[90vh] flex flex-col animate-in fade-in zoom-in-95 duration-150">
-            <div class="flex items-center justify-between pb-3 border-b border-slate-100 shrink-0">
+        <div class="bg-white rounded-3xl max-w-lg w-full p-4 sm:p-6 shadow-2xl space-y-3.5 max-h-[92vh] flex flex-col animate-in fade-in zoom-in-95 duration-150">
+            <!-- Header -->
+            <div class="flex items-center justify-between pb-2.5 border-b border-slate-100 shrink-0">
                 <div class="flex items-center gap-2.5">
-                    <div class="w-10 h-10 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center text-lg font-bold shadow-2xs">
+                    <div class="w-10 h-10 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center text-lg font-bold shadow-2xs">
                         <i class="fas fa-share-nodes"></i>
                     </div>
                     <div>
-                        <h3 class="font-bold text-slate-800 text-sm sm:text-base">Chia Sẻ Sang Workplace</h3>
-                        <p class="text-[11px] text-slate-400">Điều phối công việc liên phòng ban (Kỹ thuật, Kho vận, Kế toán...)</p>
+                        <h3 class="font-bold text-slate-800 text-sm sm:text-base">Chia Sẻ & Chuyển Tiếp</h3>
+                        <p class="text-[11px] text-slate-400">Gửi đến các nhóm Zalo, khách hàng hoặc phòng ban Workplace</p>
                     </div>
                 </div>
-                <button type="button" onclick="window.ZaloCRM.closeShareToWorkplaceModal()" class="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-500 flex items-center justify-center text-sm cursor-pointer">
+                <button type="button" onclick="window.ZaloCRM.closeShareModal()" class="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-500 flex items-center justify-center text-sm cursor-pointer transition">
                     <i class="fas fa-times"></i>
                 </button>
             </div>
 
             <input type="hidden" id="zcrm-share-msg-id">
 
-            <div class="space-y-3 flex-1 overflow-y-auto pr-1">
+            <!-- Tabs chọn nơi chuyển tiếp: Nhóm & Khách Zalo vs Workplace -->
+            <div class="flex p-1 bg-slate-100 rounded-2xl shrink-0 text-xs font-bold text-slate-600">
+                <button type="button" id="zcrm-share-tab-btn-zalo" onclick="window.ZaloCRM.switchShareTab('zalo')" class="flex-1 py-1.5 rounded-xl bg-white text-blue-600 shadow-xs flex items-center justify-center gap-1.5 transition cursor-pointer">
+                    <i class="fab fa-weixin text-sm"></i> Nhóm & Khách Zalo
+                </button>
+                <button type="button" id="zcrm-share-tab-btn-wp" onclick="window.ZaloCRM.switchShareTab('workplace')" class="flex-1 py-1.5 rounded-xl text-slate-600 hover:text-slate-900 flex items-center justify-center gap-1.5 transition cursor-pointer">
+                    <i class="fas fa-diagram-project text-xs text-indigo-600"></i> Workplace Nội Bộ
+                </button>
+            </div>
+
+            <!-- Khung xem trước tin nhắn nguồn -->
+            <div class="shrink-0">
+                <label class="block text-[10px] font-bold text-slate-400 uppercase mb-1">Nội Dung Chuyển Tiếp</label>
+                <div id="zcrm-share-preview-box" class="p-2.5 rounded-2xl bg-slate-50 border border-slate-200 text-xs text-slate-700 space-y-1 max-h-28 overflow-y-auto">
+                    <!-- Preview content & media thumbnail -->
+                </div>
+            </div>
+
+            <!-- TAB 1: NHÓM & KHÁCH HÀNG ZALO -->
+            <div id="zcrm-share-panel-zalo" class="space-y-2.5 flex-1 overflow-y-auto pr-1 flex flex-col min-h-0">
+                <!-- Bộ lọc & Tìm kiếm -->
+                <div class="space-y-1.5 shrink-0">
+                    <div class="flex items-center gap-1.5 text-[11px] font-semibold">
+                        <button type="button" onclick="window.ZaloCRM.filterShareTargets('all')" class="zcrm-share-filter px-2 py-0.5 rounded-lg bg-blue-100 text-blue-700 transition" data-filter="all">Tất cả</button>
+                        <button type="button" onclick="window.ZaloCRM.filterShareTargets('groups')" class="zcrm-share-filter px-2 py-0.5 rounded-lg text-slate-500 hover:bg-slate-100 transition" data-filter="groups"><i class="fas fa-users text-[10px]"></i> Chỉ nhóm Zalo</button>
+                        <button type="button" onclick="window.ZaloCRM.filterShareTargets('direct')" class="zcrm-share-filter px-2 py-0.5 rounded-lg text-slate-500 hover:bg-slate-100 transition" data-filter="direct"><i class="fas fa-user text-[10px]"></i> Khách hàng</button>
+                    </div>
+                    <div class="relative">
+                        <i class="fas fa-search absolute left-3 top-2.5 text-slate-400 text-xs"></i>
+                        <input type="text" id="zcrm-share-search-input" oninput="window.ZaloCRM.searchShareTargets(this.value)" placeholder="Tìm kiếm nhóm Zalo, khách hàng..." class="w-full bg-slate-50 border border-slate-200 rounded-xl pl-8 pr-3 py-2 text-xs outline-none focus:border-blue-500 focus:bg-white transition">
+                    </div>
+                </div>
+
+                <!-- Danh sách đích nhận tin nhắn Zalo -->
+                <div class="flex-1 overflow-y-auto border border-slate-200 rounded-2xl p-1.5 min-h-[140px] max-h-48 space-y-1" id="zcrm-share-targets-list">
+                    <!-- Populated dynamically -->
+                </div>
+
+                <!-- Ghi chú chuyển tiếp Zalo -->
+                <div class="shrink-0">
+                    <textarea id="zcrm-share-zalo-note" rows="1" placeholder="Thêm lời nhắn gửi kèm (tùy chọn)..." class="w-full bg-slate-50 border border-slate-200 rounded-xl p-2 text-xs outline-none focus:border-blue-500 resize-none"></textarea>
+                </div>
+            </div>
+
+            <!-- TAB 2: WORKPLACE NỘI BỘ -->
+            <div id="zcrm-share-panel-workplace" class="space-y-3 flex-1 overflow-y-auto pr-1 hidden">
                 <!-- Chọn kênh Workplace tiếp nhận -->
                 <div>
                     <label class="block text-[11px] font-bold text-slate-600 uppercase mb-1">Kênh / Phòng Ban Tiếp Nhận *</label>
@@ -1056,24 +1123,28 @@
                     <label class="block text-[11px] font-bold text-slate-600 uppercase mb-1">Yêu Cầu & Ghi Chú Phối Hợp</label>
                     <textarea id="zcrm-share-note" rows="2" placeholder="Ví dụ: Nhờ kỹ thuật kiểm tra sơ đồ đấu nối biến tần này gấp cho khách; hoặc nhờ kho kiểm tra serial sản phẩm..." class="w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5 text-xs outline-none focus:border-indigo-500 resize-none"></textarea>
                 </div>
-
-                <!-- Xem trước nội dung tin nhắn sẽ chia sẻ -->
-                <div>
-                    <label class="block text-[11px] font-bold text-slate-400 uppercase mb-1">Xem Trước Nội Dung Tin Nhắn</label>
-                    <div id="zcrm-share-preview-box" class="p-3 rounded-2xl bg-slate-100 border border-slate-200 text-xs text-slate-700 space-y-1.5 max-h-36 overflow-y-auto">
-                        <!-- Preview content & media thumbnail -->
-                    </div>
-                </div>
             </div>
 
-            <div class="flex justify-end gap-2 pt-2 border-t border-slate-100 shrink-0">
-                <button type="button" onclick="window.ZaloCRM.closeShareToWorkplaceModal()" class="px-4 py-2 rounded-xl text-slate-600 hover:bg-slate-100 font-bold text-xs">Hủy</button>
-                <button type="button" id="zcrm-btn-confirm-share-wp" onclick="window.ZaloCRM.submitShareToWorkplace()" class="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs shadow-md shadow-indigo-500/20 flex items-center gap-1.5 cursor-pointer">
-                    <i class="fas fa-paper-plane"></i> Gửi Sang Workplace
-                </button>
+            <!-- Footer Action Buttons -->
+            <div class="flex justify-between items-center pt-2.5 border-t border-slate-100 shrink-0">
+                <span id="zcrm-share-selected-count" class="text-xs text-slate-500 font-medium">Đã chọn: <b id="zcrm-share-count-val" class="text-blue-600">0</b></span>
+                <div class="flex gap-2">
+                    <button type="button" onclick="window.ZaloCRM.closeShareModal()" class="px-3.5 py-1.5 rounded-xl text-slate-600 hover:bg-slate-100 font-bold text-xs transition">Hủy</button>
+                    <!-- Nút gửi Zalo -->
+                    <button type="button" id="zcrm-btn-confirm-forward-zalo" onclick="window.ZaloCRM.submitForwardToZalo()" class="px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs shadow-md shadow-blue-500/20 flex items-center gap-1.5 cursor-pointer transition">
+                        <i class="fas fa-paper-plane"></i> Chuyển Tiếp Ngay
+                    </button>
+                    <!-- Nút gửi Workplace -->
+                    <button type="button" id="zcrm-btn-confirm-share-wp" onclick="window.ZaloCRM.submitShareToWorkplace()" class="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs shadow-md shadow-indigo-500/20 hidden flex items-center gap-1.5 cursor-pointer transition">
+                        <i class="fas fa-paper-plane"></i> Gửi Sang Workplace
+                    </button>
+                </div>
             </div>
         </div>
     </div>
+
+    <!-- 11B. POPUP MENU TÁC VỤ TIN NHẮN (DESKTOP & MOBILE CONTEXT MENU) -->
+    <div id="zcrm-message-context-menu" class="hidden fixed z-50 bg-white/95 backdrop-blur-md border border-slate-200 rounded-2xl shadow-2xl p-1.5 min-w-[200px] space-y-0.5 text-xs select-none animate-in fade-in zoom-in-95 duration-100"></div>
 
     <!-- 12. MODAL NHẬN TÀI LIỆU / TIN NHẮN TỪ WORKPLACE GỬI QUA ZALO -->
     <div id="zcrm-modal-workplace-inbound" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 z-50 hidden select-none">

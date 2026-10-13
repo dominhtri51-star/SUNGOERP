@@ -38,7 +38,17 @@
                 money: ['💰', '💵', '💳', '🧾', '📑', '📄', '✍️', '📅', '⏰', '🎯', '🚀', '💎', '💸', '🏧', '🏦', '💹', '🪙', '💼', '📌', '🏷️'],
                 logistics: ['📦', '🚚', '🚛', '🛵', '📍', '🏢', '🏭', '🛢️', '⚓', '🚢', '✈️', '🛒', '🏷️', '📬', '📮', '⏳', '⌛', '⏱️', '🛎️'],
                 symbols: ['✅', '❌', '⚠️', 'ℹ️', '🔔', '📌', '📍', '💯', '⭐', '🌟', '📞', '☎️', '✉️', '📧', '🌐', '🔒', '🔑', '⏳', '➡️', '⬅️', '✔️', '➕', '➖']
-            }
+            },
+            replyTarget: null,
+            groupMembers: [],
+            _mentionList: [],
+            _mentionSelectedIndex: 0,
+            shareMsgId: null,
+            shareTargetTab: 'zalo',
+            shareFilter: 'all',
+            shareSearch: '',
+            shareConversations: [],
+            shareSelectedConvIds: new Set()
         },
 
         esc(str) {
@@ -115,13 +125,28 @@
             // Mở tab mặc định
             this.switchTab('chat');
 
-            // Đóng Emoji Picker khi click bên ngoài
+            // Đóng Emoji Picker, Dropdown Mention, và Menu tác vụ khi click bên ngoài
             document.addEventListener('click', (e) => {
                 const picker = document.getElementById('zcrm-emoji-picker');
                 const btn = document.getElementById('zcrm-btn-emoji');
                 if (picker && !picker.classList.contains('hidden')) {
                     if (!picker.contains(e.target) && !btn?.contains(e.target)) {
                         picker.classList.add('hidden');
+                    }
+                }
+
+                const mentionDropdown = document.getElementById('zcrm-mention-dropdown');
+                const chatInput = document.getElementById('zcrm-chat-input');
+                if (mentionDropdown && !mentionDropdown.classList.contains('hidden')) {
+                    if (!mentionDropdown.contains(e.target) && !chatInput?.contains(e.target)) {
+                        mentionDropdown.classList.add('hidden');
+                    }
+                }
+
+                const msgMenu = document.getElementById('zcrm-message-context-menu');
+                if (msgMenu && !msgMenu.classList.contains('hidden')) {
+                    if (!msgMenu.contains(e.target)) {
+                        msgMenu.classList.add('hidden');
                     }
                 }
             });
@@ -235,6 +260,16 @@
                         const idx = this.state.messages.findIndex(m => m.id === data.message.id);
                         if (idx !== -1) {
                             this.state.messages[idx] = data.message;
+                            this.renderMessages();
+                        }
+                    }
+                });
+
+                socket.on('message_reactions_updated', data => {
+                    if (this.state.currentConv && this.state.messages && data?.messageId) {
+                        const m = this.state.messages.find(x => x.id === data.messageId);
+                        if (m) {
+                            m.reactions = data.reactions;
                             this.renderMessages();
                         }
                     }
@@ -760,7 +795,14 @@
                 this.state.socket.emit('staff_active_chat', { conversationId: convId });
             }
 
-            // Tải tin nhắn & hồ sơ chi tiết
+            // Tải tin nhắn & hồ sơ chi tiết & danh sách thành viên nếu là nhóm
+            this.cancelReply();
+            if (conv?.is_group) {
+                this.loadGroupMembers(convId);
+            } else {
+                this.state.groupMembers = [];
+            }
+
             await Promise.all([
                 this.loadMessages(convId),
                 this.loadCustomerDetails(customerId)
@@ -773,6 +815,17 @@
             const found = this.state.conversations.find(c => c.customer_id === custId);
             if (found) {
                 this.selectConversation(found.conversation_id, custId);
+            }
+        },
+
+        async loadGroupMembers(convId) {
+            if (!convId) return;
+            try {
+                const members = await this.api(`/conversations/${convId}/members`);
+                this.state.groupMembers = members || [];
+            } catch (e) {
+                console.warn('Lỗi nạp thành viên nhóm:', e.message);
+                this.state.groupMembers = [];
             }
         },
 
@@ -793,12 +846,17 @@
         formatContent(content, isStaff = false) {
             if (!content) return '';
             const escaped = this.esc(content);
-            const linked = escaped.replace(/(https?:\/\/[^\s<]+)/g, (url) => {
+            let linked = escaped.replace(/(https?:\/\/[^\s<]+)/g, (url) => {
                 const linkClass = isStaff 
                     ? 'underline text-blue-200 hover:text-white font-bold break-all' 
                     : 'underline text-blue-600 hover:text-blue-800 font-bold break-all';
                 return `<a href="${url}" target="_blank" rel="noopener noreferrer" class="${linkClass}"><i class="fas fa-arrow-up-right-from-square text-[10px] mr-0.5"></i>${url}</a>`;
             });
+            // Định dạng tag tên (@mention hoặc @All)
+            const mentionClass = isStaff
+                ? 'bg-white/20 text-white font-bold px-1.5 py-0.5 rounded shadow-2xs'
+                : 'bg-blue-100 text-blue-700 font-bold px-1.5 py-0.5 rounded shadow-2xs';
+            linked = linked.replace(/(@[a-zA-Z0-9_\u00C0-\u1EF9]+(?:\s+[a-zA-Z0-9_\u00C0-\u1EF9]+)?|@All|@all)/g, `<span class="${mentionClass}">$1</span>`);
             return linked.replace(/\n/g, '<br>');
         },
 
@@ -976,37 +1034,102 @@
                     }
                 }
 
-                // Thanh hành động & metadata (thời gian, chia sẻ workplace)
-                const metaHtml = `
-                    <div class="flex items-center gap-1.5 ${isStaff ? 'justify-end mr-1' : 'justify-start ml-1'} text-[10px] text-slate-400 font-semibold flex-wrap">
-                        <span>${this.esc(m.sender_name || (isStaff ? 'Nhân viên' : 'Khách hàng'))} · ${this.formatTime(m.created_at)}</span>
+                // Khung trích dẫn trả lời (Reply quote preview)
+                let replyQuoteHtml = '';
+                if (m.reply_to_id || m.reply_to_content) {
+                    const rSender = this.esc(m.reply_to_sender || 'Tin nhắn');
+                    const rContent = this.esc(m.reply_to_content || '');
+                    replyQuoteHtml = `
+                        <div onclick="window.ZaloCRM.scrollToMessage('${this.esc(m.reply_to_id)}')" class="mb-1.5 p-2 rounded-xl text-xs cursor-pointer border-l-4 transition select-none max-w-full overflow-hidden ${isStaff ? 'bg-black/15 text-white/95 border-white/80 hover:bg-black/25' : 'bg-slate-100 text-slate-800 border-blue-500 hover:bg-slate-200/70'}" title="Bấm để cuộn tới tin nhắn được trả lời">
+                            <div class="font-bold flex items-center gap-1 text-[11px] opacity-95 truncate">
+                                <i class="fas fa-reply text-[10px] shrink-0"></i> <span class="truncate">${rSender}</span>
+                            </div>
+                            <div class="truncate text-[11px] opacity-85 mt-0.5">${rContent}</div>
+                        </div>
+                    `;
+                }
+
+                // Huy hiệu reactions (👍 ❤️ 😆 ...)
+                let reactionPillsHtml = '';
+                let reactions = m.reactions || {};
+                if (typeof reactions === 'string') {
+                    try { reactions = JSON.parse(reactions); } catch (e) { reactions = {}; }
+                }
+                const reactEntries = Object.entries(reactions).filter(([k, v]) => Array.isArray(v) && v.length > 0);
+                if (reactEntries.length > 0) {
+                    reactionPillsHtml = `
+                        <div class="flex items-center gap-1 flex-wrap">
+                            ${reactEntries.map(([emoji, users]) => `
+                                <button type="button" onclick="window.ZaloCRM.toggleReaction('${m.id}', '${emoji}')" class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-white border border-slate-200 shadow-2xs hover:bg-blue-50 hover:border-blue-300 transition cursor-pointer select-none" title="${this.esc(users.join(', '))}">
+                                    <span>${emoji}</span> <span class="text-[10px] text-slate-600 font-bold">${users.length}</span>
+                                </button>
+                            `).join('')}
+                        </div>
+                    `;
+                }
+
+                // Thanh tác vụ hover Desktop (Reply, Reaction, Share, Menu ⋯)
+                const hoverBarHtml = `
+                    <div class="hidden md:flex opacity-0 group-hover:opacity-100 items-center gap-0.5 bg-white/95 border border-slate-200/90 shadow-sm rounded-full px-1.5 py-0.5 transition-all duration-150 text-slate-500 mb-1 backdrop-blur-xs shrink-0 select-none">
+                        <button type="button" onclick="window.ZaloCRM.setReplyTarget('${m.id}')" class="hover:text-blue-600 p-1 transition cursor-pointer text-xs" title="Trả lời tin nhắn"><i class="fas fa-reply"></i></button>
+                        <button type="button" onclick="window.ZaloCRM.toggleReaction('${m.id}', '👍')" class="hover:text-amber-500 p-1 transition cursor-pointer text-xs" title="Thích">👍</button>
+                        <button type="button" onclick="window.ZaloCRM.toggleReaction('${m.id}', '❤️')" class="hover:text-red-500 p-1 transition cursor-pointer text-xs" title="Thả tim">❤️</button>
+                        <button type="button" onclick="window.ZaloCRM.toggleReaction('${m.id}', '😆')" class="hover:text-amber-500 p-1 transition cursor-pointer text-xs" title="Haha">😆</button>
+                        <button type="button" onclick="window.ZaloCRM.openShareModal('${m.id}')" class="hover:text-indigo-600 p-1 transition cursor-pointer text-xs" title="Chia sẻ qua nhóm Zalo / Workplace"><i class="fas fa-share-nodes"></i></button>
+                        <button type="button" onclick="window.ZaloCRM.openMessageMenu('${m.id}', this, event)" class="hover:text-slate-800 p-1 transition cursor-pointer text-xs font-black" title="Xem thêm tác vụ"><i class="fas fa-ellipsis-h"></i></button>
+                    </div>
+                `;
+
+                // Chân tin nhắn (Footer) - Nằm DƯỚI BONG BÓNG TIN NHẮN
+                const footerHtml = `
+                    <div class="flex items-center gap-1.5 mt-0.5 ${isStaff ? 'justify-end mr-1' : 'justify-start ml-1'} text-[10px] text-slate-400 font-semibold select-none flex-wrap">
+                        ${reactionPillsHtml}
                         ${m.workplace_shared_at ? `
-                            <span class="text-[9px] text-indigo-600 bg-indigo-50 border border-indigo-200 px-1.5 py-0.5 rounded font-bold flex items-center gap-0.5" title="Đã chia sẻ sang Workplace">
-                                <i class="fas fa-share-nodes text-[8px]"></i> Đã gửi Workplace
+                            <span class="text-[9px] text-indigo-600 bg-indigo-50 border border-indigo-200 px-1 py-0.2 rounded font-bold flex items-center gap-0.5" title="Đã chia sẻ sang Workplace">
+                                <i class="fas fa-share-nodes text-[8px]"></i> Workplace
                             </span>
                         ` : ''}
-                        <button type="button" onclick="window.ZaloCRM.openShareToWorkplaceModal('${m.id}')" title="Chia sẻ tin nhắn sang Workplace" class="p-1 text-slate-400 hover:text-indigo-600 transition text-[11px] cursor-pointer">
+                        <span>${this.formatTime(m.created_at)}</span>
+                        <button type="button" onclick="window.ZaloCRM.openShareModal('${m.id}')" class="p-0.5 text-slate-400 hover:text-indigo-600 transition text-[11px] cursor-pointer" title="Chia sẻ tin nhắn">
                             <i class="fas fa-share-nodes"></i>
+                        </button>
+                        <button type="button" onclick="window.ZaloCRM.openMessageMenu('${m.id}', this, event)" class="md:hidden p-0.5 text-slate-400 hover:text-slate-700 active:text-blue-600 transition text-[11px] cursor-pointer" title="Tác vụ">
+                            <i class="fas fa-ellipsis-h"></i>
                         </button>
                     </div>
                 `;
 
+                const isGroup = this.state.currentCustomer?.is_group;
+
                 if (isStaff) {
                     html += `
-                        <div class="flex flex-col items-end space-y-1">
-                            ${metaHtml}
-                            <div class="max-w-[85%] sm:max-w-md p-3 rounded-2xl rounded-tr-none ${bubbleClass} text-xs sm:text-sm shadow-xs break-words">
-                                ${bodyHtml}
+                        <div id="zcrm-msg-${m.id}" class="flex flex-col items-end group relative w-full space-y-0.5">
+                            <div class="flex items-end gap-1.5 max-w-[88%] sm:max-w-md relative min-w-0">
+                                ${hoverBarHtml}
+                                <div data-zcrm-msg-id="${m.id}" class="p-3 rounded-2xl rounded-tr-xs ${bubbleClass} text-xs sm:text-sm shadow-xs break-words max-w-full">
+                                    ${replyQuoteHtml}
+                                    ${bodyHtml}
+                                </div>
                             </div>
+                            ${footerHtml}
                         </div>
                     `;
                 } else {
                     html += `
-                        <div class="flex flex-col items-start space-y-1">
-                            ${metaHtml}
-                            <div class="max-w-[85%] sm:max-w-md p-3 rounded-2xl rounded-tl-none ${bubbleClass} text-xs sm:text-sm shadow-xs break-words">
-                                ${bodyHtml}
+                        <div id="zcrm-msg-${m.id}" class="flex flex-col items-start group relative w-full space-y-0.5">
+                            ${isGroup ? `
+                                <div class="text-[11px] font-bold text-slate-600 mb-0.5 ml-1 select-none flex items-center gap-1">
+                                    <i class="far fa-user text-[10px] text-slate-400"></i> ${this.esc(m.sender_name || 'Khách hàng')}
+                                </div>
+                            ` : ''}
+                            <div class="flex items-end gap-1.5 max-w-[88%] sm:max-w-md relative min-w-0">
+                                <div data-zcrm-msg-id="${m.id}" class="p-3 rounded-2xl rounded-tl-xs ${bubbleClass} text-xs sm:text-sm shadow-xs break-words max-w-full">
+                                    ${replyQuoteHtml}
+                                    ${bodyHtml}
+                                </div>
+                                ${hoverBarHtml}
                             </div>
+                            ${footerHtml}
                         </div>
                     `;
                 }
@@ -1072,6 +1195,37 @@
         },
 
         handleInputKeydown(e) {
+            const mentionDropdown = document.getElementById('zcrm-mention-dropdown');
+            const isMentionOpen = mentionDropdown && !mentionDropdown.classList.contains('hidden');
+
+            if (isMentionOpen) {
+                const items = mentionDropdown.querySelectorAll('.zcrm-mention-item');
+                if (e.key === 'ArrowDown') {
+                    e.preventDefault();
+                    this.state._mentionSelectedIndex = (this.state._mentionSelectedIndex + 1) % items.length;
+                    this.updateMentionHighlight();
+                    return;
+                }
+                if (e.key === 'ArrowUp') {
+                    e.preventDefault();
+                    this.state._mentionSelectedIndex = (this.state._mentionSelectedIndex - 1 + items.length) % items.length;
+                    this.updateMentionHighlight();
+                    return;
+                }
+                if (e.key === 'Tab' || e.key === 'Enter') {
+                    e.preventDefault();
+                    const selected = this.state._mentionList?.[this.state._mentionSelectedIndex];
+                    if (selected) {
+                        this.selectMention(selected.isAll ? 'All' : selected.name);
+                        return;
+                    }
+                }
+                if (e.key === 'Escape') {
+                    mentionDropdown.classList.add('hidden');
+                    return;
+                }
+            }
+
             const dropdown = document.getElementById('zcrm-shortcut-dropdown');
             const isDropdownOpen = dropdown && !dropdown.classList.contains('hidden');
 
@@ -1095,10 +1249,25 @@
             }
         },
 
+        updateMentionHighlight() {
+            const dropdown = document.getElementById('zcrm-mention-dropdown');
+            if (!dropdown) return;
+            const items = dropdown.querySelectorAll('.zcrm-mention-item');
+            items.forEach((item, idx) => {
+                if (idx === this.state._mentionSelectedIndex) {
+                    item.classList.add('bg-blue-50/80');
+                    item.scrollIntoView({ block: 'nearest' });
+                } else {
+                    item.classList.remove('bg-blue-50/80');
+                }
+            });
+        },
+
         handleChatInput(e) {
             const input = e.target;
             const val = input.value || '';
             const dropdown = document.getElementById('zcrm-shortcut-dropdown');
+            const mentionDropdown = document.getElementById('zcrm-mention-dropdown');
 
             // 1. Tự động mở rộng khi gõ xong phím tắt kèm dấu cách (VD: "/chao ")
             const matchSpace = val.match(/(^|\s)(\/[a-zA-Z0-9_-]+)\s$/);
@@ -1140,11 +1309,239 @@
                         </div>
                     `).join('');
                     dropdown.classList.remove('hidden');
+                    if (mentionDropdown) mentionDropdown.classList.add('hidden');
                     return;
                 }
             }
-
             if (dropdown) dropdown.classList.add('hidden');
+
+            // 3. Hiển thị gợi ý tag tên (@mention) cho hội thoại nhóm
+            const cursorPos = input.selectionStart || val.length;
+            const textBefore = val.slice(0, cursorPos);
+            const mentionMatch = textBefore.match(/(?:^|\s)@([a-zA-Z0-9_\u00C0-\u1EF9\s]*)$/);
+
+            if (mentionMatch && mentionDropdown) {
+                const query = mentionMatch[1].trim().toLowerCase();
+                const members = this.state.groupMembers || [];
+                const candidates = [
+                    { id: 'all', name: 'All (Tất cả thành viên)', isAll: true, avatar: '' },
+                    ...members.map(m => ({ id: m.id, name: m.name, isAll: false, avatar: m.avatar || '' }))
+                ];
+
+                const filtered = candidates.filter(c => !query || c.name.toLowerCase().includes(query) || (c.isAll && 'all'.includes(query)));
+                if (filtered.length > 0) {
+                    this.state._mentionList = filtered;
+                    this.state._mentionSelectedIndex = 0;
+                    mentionDropdown.innerHTML = `
+                        <div class="px-3 py-1.5 bg-slate-50 border-b border-slate-100 text-[10px] font-bold text-slate-500 flex items-center justify-between">
+                            <span><i class="fas fa-at text-blue-500 mr-1"></i> Nhắc tên thành viên</span>
+                            <span class="text-[9px] text-slate-400">Dùng ↑ ↓ và Enter/Tab để chọn</span>
+                        </div>
+                        <div class="max-h-48 overflow-y-auto divide-y divide-slate-50">
+                            ${filtered.map((c, idx) => `
+                                <div class="zcrm-mention-item px-3 py-2 hover:bg-blue-50 cursor-pointer flex items-center gap-2.5 transition ${idx === 0 ? 'bg-blue-50/80' : ''}" data-idx="${idx}" onclick="window.ZaloCRM.selectMention('${this.esc(c.isAll ? 'All' : c.name)}')">
+                                    <div class="w-6 h-6 rounded-full ${c.isAll ? 'bg-blue-600 text-white' : 'bg-slate-200 text-slate-700'} flex items-center justify-center text-[10px] font-bold shrink-0 overflow-hidden shadow-2xs">
+                                        ${c.avatar ? `<img src="${this.esc(c.avatar)}" class="w-full h-full object-cover">` : (c.isAll ? '<i class="fas fa-users text-[10px]"></i>' : this.esc(c.name.slice(0, 1).toUpperCase()))}
+                                    </div>
+                                    <div class="min-w-0 flex-1">
+                                        <div class="text-xs font-bold text-slate-800 truncate">${this.esc(c.name)}</div>
+                                        ${c.isAll ? '<div class="text-[10px] text-blue-600 font-medium">Thông báo đến toàn thể thành viên trong nhóm</div>' : ''}
+                                    </div>
+                                </div>
+                            `).join('')}
+                        </div>
+                    `;
+                    mentionDropdown.classList.remove('hidden');
+                    return;
+                }
+            }
+            if (mentionDropdown) mentionDropdown.classList.add('hidden');
+        },
+
+        selectMention(name) {
+            const input = document.getElementById('zcrm-chat-input');
+            const dropdown = document.getElementById('zcrm-mention-dropdown');
+            if (!input) return;
+            const val = input.value || '';
+            const cursorPos = input.selectionStart || val.length;
+            const textBefore = val.slice(0, cursorPos);
+            const textAfter = val.slice(cursorPos);
+            const match = textBefore.match(/(?:^|\s)@([a-zA-Z0-9_\u00C0-\u1EF9\s]*)$/);
+            if (match) {
+                const replaceStart = match.index + (match[0].startsWith(' ') ? 1 : 0);
+                const inserted = `@${name} `;
+                input.value = val.slice(0, replaceStart) + inserted + textAfter;
+                const newCursorPos = replaceStart + inserted.length;
+                input.setSelectionRange(newCursorPos, newCursorPos);
+            } else {
+                input.value = (val + ` @${name} `).trim();
+            }
+            input.focus();
+            if (dropdown) dropdown.classList.add('hidden');
+        },
+
+        /* ==================== TRÍCH DẪN TRẢ LỜI & PHẢN HỒI ==================== */
+        setReplyTarget(messageId) {
+            const m = this.state.messages.find(x => x.id === messageId);
+            if (!m) return;
+            this.state.replyTarget = m;
+            const bar = document.getElementById('zcrm-reply-preview-bar');
+            const sEl = document.getElementById('zcrm-reply-sender');
+            const cEl = document.getElementById('zcrm-reply-content');
+            if (bar && sEl && cEl) {
+                sEl.innerText = m.sender_name || (m.sender_type === 'staff' ? 'Nhân viên' : 'Khách hàng');
+                cEl.innerText = m.content || (m.attachment_name ? ('[Tập tin] ' + m.attachment_name) : '[Đính kèm]');
+                bar.classList.remove('hidden');
+            }
+            const input = document.getElementById('zcrm-chat-input');
+            if (input) input.focus();
+        },
+
+        cancelReply() {
+            this.state.replyTarget = null;
+            const bar = document.getElementById('zcrm-reply-preview-bar');
+            if (bar) bar.classList.add('hidden');
+        },
+
+        scrollToMessage(targetId) {
+            if (!targetId) return;
+            const el = document.getElementById('zcrm-msg-' + targetId) || document.querySelector(`[data-zcrm-msg-id="${targetId}"]`);
+            if (el) {
+                el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                el.classList.add('ring-2', 'ring-blue-500', 'ring-offset-2', 'transition-all');
+                setTimeout(() => {
+                    el.classList.remove('ring-2', 'ring-blue-500', 'ring-offset-2');
+                }, 1500);
+            } else {
+                this.showToast('Tin nhắn gốc nằm ở trang lịch sử trước đó', 'info');
+            }
+        },
+
+        async toggleReaction(messageId, emoji) {
+            let m = this.state.messages.find(x => x.id === messageId);
+            if (m) {
+                m.reactions = m.reactions || {};
+                if (typeof m.reactions === 'string') {
+                    try { reactions = JSON.parse(m.reactions); } catch (e) { m.reactions = {}; }
+                }
+                let users = Array.isArray(m.reactions[emoji]) ? [...m.reactions[emoji]] : [];
+                const staffName = 'Nhân viên';
+                const idx = users.indexOf(staffName);
+                if (idx !== -1) {
+                    users.splice(idx, 1);
+                    if (users.length === 0) delete m.reactions[emoji];
+                    else m.reactions[emoji] = users;
+                } else {
+                    users.push(staffName);
+                    m.reactions[emoji] = users;
+                }
+                this.renderMessages();
+            }
+
+            try {
+                const res = await this.api(`/messages/${messageId}/reactions`, {
+                    method: 'POST',
+                    body: { emoji }
+                });
+                if (res && res.reactions && m) {
+                    m.reactions = res.reactions;
+                    this.renderMessages();
+                }
+            } catch (e) {
+                console.warn('Lỗi gửi reaction:', e.message);
+            }
+        },
+
+        /* ==================== MENU TÁC VỤ TIN NHẮN (⋯) ==================== */
+        openMessageMenu(messageId, triggerEl, event) {
+            if (event) {
+                event.stopPropagation();
+                event.preventDefault();
+            }
+            const m = this.state.messages.find(x => x.id === messageId);
+            if (!m) return;
+
+            const menu = document.getElementById('zcrm-message-context-menu');
+            if (!menu) return;
+
+            const isStaff = m.sender_type === 'staff';
+            const isRecall = m.is_recalled === 1;
+
+            menu.innerHTML = `
+                <div class="px-2.5 py-1 border-b border-slate-100 text-[10px] font-bold text-slate-400 uppercase tracking-wider">Tác vụ tin nhắn</div>
+                <button type="button" onclick="window.ZaloCRM.setReplyTarget('${m.id}'); window.ZaloCRM.closeMessageMenu();" class="w-full text-left px-2.5 py-1.5 rounded-xl hover:bg-blue-50 text-slate-700 hover:text-blue-700 flex items-center gap-2 transition cursor-pointer font-semibold">
+                    <i class="fas fa-reply text-blue-500 w-4"></i> Trả lời trích dẫn
+                </button>
+                <button type="button" onclick="window.ZaloCRM.openShareModal('${m.id}'); window.ZaloCRM.closeMessageMenu();" class="w-full text-left px-2.5 py-1.5 rounded-xl hover:bg-indigo-50 text-slate-700 hover:text-indigo-700 flex items-center gap-2 transition cursor-pointer font-semibold">
+                    <i class="fas fa-share-nodes text-indigo-500 w-4"></i> Chuyển tiếp / Chia sẻ
+                </button>
+                ${m.content ? `
+                    <button type="button" onclick="window.ZaloCRM.copyMessage('${m.id}'); window.ZaloCRM.closeMessageMenu();" class="w-full text-left px-2.5 py-1.5 rounded-xl hover:bg-slate-100 text-slate-700 flex items-center gap-2 transition cursor-pointer font-semibold">
+                        <i class="far fa-copy text-slate-500 w-4"></i> Sao chép nội dung
+                    </button>
+                ` : ''}
+                ${m.attachment_url ? `
+                    <a href="${this.esc(m.attachment_url)}" target="_blank" download onclick="window.ZaloCRM.closeMessageMenu();" class="w-full text-left px-2.5 py-1.5 rounded-xl hover:bg-emerald-50 text-slate-700 hover:text-emerald-700 flex items-center gap-2 transition cursor-pointer font-semibold">
+                        <i class="fas fa-download text-emerald-500 w-4"></i> Tải xuống tập tin
+                    </a>
+                ` : ''}
+                ${isStaff && !isRecall ? `
+                    <div class="border-t border-slate-100 my-0.5"></div>
+                    <button type="button" onclick="window.ZaloCRM.recallMessage('${m.id}'); window.ZaloCRM.closeMessageMenu();" class="w-full text-left px-2.5 py-1.5 rounded-xl hover:bg-red-50 text-red-600 flex items-center gap-2 transition cursor-pointer font-semibold">
+                        <i class="fas fa-undo text-red-500 w-4"></i> Thu hồi tin nhắn
+                    </button>
+                ` : ''}
+            `;
+
+            menu.classList.remove('hidden');
+            const rect = triggerEl ? triggerEl.getBoundingClientRect() : { top: 100, left: 100, right: 100, bottom: 100 };
+            const menuWidth = 210;
+            const menuHeight = menu.offsetHeight || 160;
+
+            let left = rect.left;
+            if (left + menuWidth > window.innerWidth - 10) {
+                left = window.innerWidth - menuWidth - 10;
+            }
+            if (left < 10) left = 10;
+
+            let top = rect.bottom + 4;
+            if (top + menuHeight > window.innerHeight - 10) {
+                top = Math.max(10, rect.top - menuHeight - 4);
+            }
+
+            menu.style.top = `${top}px`;
+            menu.style.left = `${left}px`;
+        },
+
+        closeMessageMenu() {
+            const menu = document.getElementById('zcrm-message-context-menu');
+            if (menu) menu.classList.add('hidden');
+        },
+
+        copyMessage(messageId) {
+            const m = this.state.messages.find(x => x.id === messageId);
+            if (!m || !m.content) return;
+            navigator.clipboard.writeText(m.content).then(() => {
+                this.showToast('Đã sao chép nội dung tin nhắn!', 'success');
+            }).catch(() => {
+                this.showToast('Không thể sao chép vào bộ nhớ đệm', 'error');
+            });
+        },
+
+        async recallMessage(messageId) {
+            if (!confirm('Bạn có chắc chắn muốn thu hồi tin nhắn này trên cả Zalo thật và hệ thống không?')) return;
+            try {
+                this.showToast('Đang thu hồi tin nhắn...', 'info');
+                await this.api(`/messages/${messageId}/recall`, { method: 'POST' });
+                const m = this.state.messages.find(x => x.id === messageId);
+                if (m) {
+                    m.is_recalled = 1;
+                    this.renderMessages();
+                }
+                this.showToast('Đã thu hồi tin nhắn thành công!', 'success');
+            } catch (e) {
+                this.showToast('Lỗi thu hồi tin nhắn: ' + e.message, 'error');
+            }
         },
 
         applyShortcutCanned(id) {
@@ -1199,13 +1596,19 @@
             const btn = document.getElementById('zcrm-btn-send');
             if (btn) btn.disabled = true;
 
+            const replyToId = this.state.replyTarget ? this.state.replyTarget.id : null;
+            this.cancelReply();
+
             try {
+                const body = {
+                    conversationId: this.state.currentConv.id,
+                    content: content
+                };
+                if (replyToId) body.replyToId = replyToId;
+
                 const sent = await this.api('/messages/send', {
                     method: 'POST',
-                    body: {
-                        conversationId: this.state.currentConv.id,
-                        content: content
-                    }
+                    body
                 });
                 // Hiện tin ngay (không chờ sự kiện realtime); sự kiện đến sau sẽ thay thế theo id, không bị trùng
                 const sm = sent && (sent.message || sent);
@@ -3991,24 +4394,34 @@
         /* ============================================================== */
         /* TÍCH HỢP NỀN TẢNG WORKPLACE HAI CHIỀU                          */
         /* ============================================================== */
-        async openShareToWorkplaceModal(messageId) {
+        async openShareModal(messageId, defaultTab = 'zalo') {
             const m = this.state.messages.find(x => x.id === messageId);
-            if (!m) return window.ZaloCRM.toastAuto('Không tìm thấy tin nhắn cần chia sẻ!');
+            if (!m) return this.showToast('Không tìm thấy tin nhắn cần chia sẻ!', 'error');
+
+            this.state.shareMsgId = messageId;
+            this.state.shareTargetTab = defaultTab;
+            this.state.shareSelectedConvIds = new Set();
+            this.state.shareSearch = '';
+            this.state.shareFilter = 'all';
 
             const modal = document.getElementById('zcrm-modal-share-workplace');
             const inpId = document.getElementById('zcrm-share-msg-id');
             const previewBox = document.getElementById('zcrm-share-preview-box');
             const noteEl = document.getElementById('zcrm-share-note');
+            const zaloNoteEl = document.getElementById('zcrm-share-zalo-note');
+            const searchInp = document.getElementById('zcrm-share-search-input');
 
             if (!modal) return;
             inpId.value = messageId;
             if (noteEl) noteEl.value = '';
+            if (zaloNoteEl) zaloNoteEl.value = '';
+            if (searchInp) searchInp.value = '';
 
             const cust = this.state.currentCustomer || {};
             let attachThumb = '';
             if (m.attachment_url) {
                 if (/\.(jpg|jpeg|png|webp|gif)(\?.*)?$/i.test(m.attachment_url)) {
-                    attachThumb = `<div class="mt-1.5 rounded-lg overflow-hidden max-w-[120px]"><img src="${this.esc(m.attachment_url)}" class="w-full h-auto"></div>`;
+                    attachThumb = `<div class="mt-1 rounded-lg overflow-hidden max-w-[120px]"><img src="${this.esc(m.attachment_url)}" class="w-full h-auto"></div>`;
                 } else {
                     attachThumb = `<div class="mt-1 text-[11px] font-bold text-blue-600 flex items-center gap-1"><i class="fas fa-paperclip"></i> ${this.esc(m.attachment_name || 'Tập tin đính kèm')}</div>`;
                 }
@@ -4016,19 +4429,184 @@
 
             previewBox.innerHTML = `
                 <div class="font-bold text-slate-800 text-[11px] flex items-center gap-1">
-                    <i class="fab fa-weixin text-blue-600"></i> ${this.esc(m.sender_name || cust.name)} · <span class="font-normal text-slate-400">${this.formatTime(m.created_at)}</span>
+                    <i class="fab fa-weixin text-blue-600"></i> ${this.esc(m.sender_name || cust.name || 'Khách')} · <span class="font-normal text-slate-400">${this.formatTime(m.created_at)}</span>
                 </div>
                 <div class="text-xs text-slate-600 bg-white p-2 rounded-xl border border-slate-200 mt-1 whitespace-pre-wrap">${this.esc(m.content || '[Tập tin đính kèm]')}</div>
                 ${attachThumb}
             `;
 
-            await this.loadWorkplaceChannels();
+            this.switchShareTab(defaultTab);
             modal.classList.remove('hidden');
+
+            // Nạp song song cả kênh Workplace và danh sách nhóm/khách Zalo
+            await Promise.all([
+                this.loadWorkplaceChannels(),
+                this.loadShareTargets()
+            ]);
+        },
+
+        closeShareModal() {
+            const modal = document.getElementById('zcrm-modal-share-workplace');
+            if (modal) modal.classList.add('hidden');
+            this.state.shareMsgId = null;
+            this.state.shareSelectedConvIds.clear();
+        },
+
+        openShareToWorkplaceModal(messageId) {
+            this.openShareModal(messageId, 'workplace');
         },
 
         closeShareToWorkplaceModal() {
-            const modal = document.getElementById('zcrm-modal-share-workplace');
-            if (modal) modal.classList.add('hidden');
+            this.closeShareModal();
+        },
+
+        switchShareTab(tab) {
+            this.state.shareTargetTab = tab;
+            const btnZalo = document.getElementById('zcrm-share-tab-btn-zalo');
+            const btnWp = document.getElementById('zcrm-share-tab-btn-wp');
+            const panelZalo = document.getElementById('zcrm-share-panel-zalo');
+            const panelWp = document.getElementById('zcrm-share-panel-workplace');
+            const btnConfirmZalo = document.getElementById('zcrm-btn-confirm-forward-zalo');
+            const btnConfirmWp = document.getElementById('zcrm-btn-confirm-share-wp');
+            const countSpan = document.getElementById('zcrm-share-selected-count');
+
+            if (tab === 'zalo') {
+                btnZalo?.classList.add('bg-white', 'text-blue-600', 'shadow-xs');
+                btnZalo?.classList.remove('text-slate-600');
+                btnWp?.classList.remove('bg-white', 'text-blue-600', 'shadow-xs');
+                btnWp?.classList.add('text-slate-600');
+
+                panelZalo?.classList.remove('hidden');
+                panelWp?.classList.add('hidden');
+                btnConfirmZalo?.classList.remove('hidden');
+                btnConfirmWp?.classList.add('hidden');
+                if (countSpan) countSpan.style.visibility = 'visible';
+            } else {
+                btnWp?.classList.add('bg-white', 'text-blue-600', 'shadow-xs');
+                btnWp?.classList.remove('text-slate-600');
+                btnZalo?.classList.remove('bg-white', 'text-blue-600', 'shadow-xs');
+                btnZalo?.classList.add('text-slate-600');
+
+                panelWp?.classList.remove('hidden');
+                panelZalo?.classList.add('hidden');
+                btnConfirmWp?.classList.remove('hidden');
+                btnConfirmZalo?.classList.add('hidden');
+                if (countSpan) countSpan.style.visibility = 'hidden';
+            }
+        },
+
+        async loadShareTargets() {
+            try {
+                const convs = await this.api('/conversations?filter=all');
+                this.state.shareConversations = convs || [];
+                this.renderShareTargetsList();
+            } catch (e) {
+                console.warn('Lỗi nạp danh sách chia sẻ Zalo:', e.message);
+            }
+        },
+
+        filterShareTargets(filter) {
+            this.state.shareFilter = filter;
+            document.querySelectorAll('.zcrm-share-filter').forEach(btn => {
+                if (btn.getAttribute('data-filter') === filter) {
+                    btn.className = 'zcrm-share-filter px-2 py-0.5 rounded-lg bg-blue-100 text-blue-700 transition font-bold';
+                } else {
+                    btn.className = 'zcrm-share-filter px-2 py-0.5 rounded-lg text-slate-500 hover:bg-slate-100 transition';
+                }
+            });
+            this.renderShareTargetsList();
+        },
+
+        searchShareTargets(q) {
+            this.state.shareSearch = (q || '').trim().toLowerCase();
+            this.renderShareTargetsList();
+        },
+
+        renderShareTargetsList() {
+            const listEl = document.getElementById('zcrm-share-targets-list');
+            if (!listEl) return;
+
+            let items = this.state.shareConversations || [];
+            const filter = this.state.shareFilter || 'all';
+            const q = this.state.shareSearch || '';
+
+            if (filter === 'groups') {
+                items = items.filter(c => c.is_group);
+            } else if (filter === 'direct') {
+                items = items.filter(c => !c.is_group);
+            }
+
+            if (q) {
+                items = items.filter(c => (c.customer_name || '').toLowerCase().includes(q) || (c.customer_phone || '').includes(q));
+            }
+
+            if (!items.length) {
+                listEl.innerHTML = '<div class="p-6 text-center text-slate-400 text-xs">Không tìm thấy nhóm hoặc khách hàng Zalo nào phù hợp</div>';
+                return;
+            }
+
+            listEl.innerHTML = items.map(c => {
+                const isChecked = this.state.shareSelectedConvIds.has(c.conversation_id);
+                return `
+                    <div onclick="window.ZaloCRM.toggleShareTarget('${c.conversation_id}')" class="p-2 rounded-xl border ${isChecked ? 'border-blue-500 bg-blue-50/70' : 'border-slate-100 bg-white hover:bg-slate-50'} flex items-center justify-between transition cursor-pointer select-none">
+                        <div class="flex items-center gap-2.5 min-w-0 flex-1 mr-2">
+                            <div class="relative shrink-0">
+                                <img src="${c.customer_avatar || 'https://api.dicebear.com/7.x/initials/svg?seed=' + encodeURIComponent(c.customer_name)}" class="w-8 h-8 rounded-full object-cover border border-slate-200">
+                                ${c.is_group ? '<span class="absolute -bottom-1 -right-1 bg-amber-500 text-white text-[8px] px-1 rounded-full"><i class="fas fa-users"></i></span>' : ''}
+                            </div>
+                            <div class="min-w-0 flex-1">
+                                <div class="font-bold text-xs text-slate-800 truncate flex items-center gap-1.5">
+                                    <span class="truncate">${this.esc(c.customer_name)}</span>
+                                    ${c.is_group ? '<span class="px-1.5 py-0.2 rounded text-[9px] font-bold bg-amber-100 text-amber-800 shrink-0">Nhóm</span>' : ''}
+                                </div>
+                                <div class="text-[10px] text-slate-400 truncate">${c.is_group ? ('Thành viên: ' + (c.member_count || 'Nhiều người')) : (c.customer_phone || 'Khách hàng')}</div>
+                            </div>
+                        </div>
+                        <input type="checkbox" ${isChecked ? 'checked' : ''} class="w-4 h-4 text-blue-600 rounded pointer-events-none">
+                    </div>
+                `;
+            }).join('');
+
+            this.updateShareSelectedCount();
+        },
+
+        toggleShareTarget(convId) {
+            if (this.state.shareSelectedConvIds.has(convId)) {
+                this.state.shareSelectedConvIds.delete(convId);
+            } else {
+                this.state.shareSelectedConvIds.add(convId);
+            }
+            this.renderShareTargetsList();
+        },
+
+        updateShareSelectedCount() {
+            const valEl = document.getElementById('zcrm-share-count-val');
+            if (valEl) valEl.innerText = this.state.shareSelectedConvIds.size;
+        },
+
+        async submitForwardToZalo() {
+            const msgId = this.state.shareMsgId;
+            const selectedIds = Array.from(this.state.shareSelectedConvIds);
+            const note = (document.getElementById('zcrm-share-zalo-note')?.value || '').trim();
+
+            if (!msgId) return this.showToast('Không xác định được tin nhắn cần chuyển tiếp', 'error');
+            if (!selectedIds.length) return this.showToast('Vui lòng chọn ít nhất một nhóm Zalo hoặc khách hàng nhận tin!', 'warning');
+
+            try {
+                this.showToast(`Đang chuyển tiếp tin nhắn đến ${selectedIds.length} hội thoại...`, 'info');
+                const res = await this.api(`/messages/${msgId}/forward-to-zalo`, {
+                    method: 'POST',
+                    body: {
+                        targetConversationIds: selectedIds,
+                        note
+                    }
+                });
+                this.closeShareModal();
+                this.showToast(`Đã chuyển tiếp thành công đến ${res.successCount || selectedIds.length} hội thoại Zalo!`, 'success');
+                this.scheduleReloadConversations();
+            } catch (e) {
+                this.showToast('Lỗi chuyển tiếp tin nhắn: ' + e.message, 'error');
+            }
         },
 
         async loadWorkplaceChannels() {
@@ -4064,7 +4642,7 @@
                     method: 'POST',
                     body: { channelId, note, priority }
                 });
-                this.closeShareToWorkplaceModal();
+                this.closeShareModal();
                 this.showToast(`Đã chia sẻ thành công sang kênh "${res.channelName}"!`, 'success');
 
                 const m = this.state.messages.find(x => x.id === msgId);

@@ -155,11 +155,21 @@ async function initDatabase() {
       workplace_shared_at TIMESTAMPTZ,
       workplace_channel_id INTEGER,
       workplace_msg_id INTEGER,
+      reactions JSONB DEFAULT '{}'::jsonb,
+      reply_to_id VARCHAR(255),
+      reply_to_sender VARCHAR(255),
+      reply_to_content TEXT,
       created_at TIMESTAMPTZ DEFAULT NOW()
     );
     CREATE INDEX IF NOT EXISTS idx_zalo_msg_conv ON zalo_messages(conversation_id, created_at ASC);
     CREATE INDEX IF NOT EXISTS idx_zalo_msg_zmsg ON zalo_messages(zalo_account_id, zalo_msg_id);
     CREATE INDEX IF NOT EXISTS idx_zalo_msg_zcli ON zalo_messages(zalo_account_id, zalo_cli_msg_id);
+    
+    ALTER TABLE zalo_messages 
+      ADD COLUMN IF NOT EXISTS reactions JSONB DEFAULT '{}'::jsonb,
+      ADD COLUMN IF NOT EXISTS reply_to_id VARCHAR(255),
+      ADD COLUMN IF NOT EXISTS reply_to_sender VARCHAR(255),
+      ADD COLUMN IF NOT EXISTS reply_to_content TEXT;
   `);
 
   // 8. Debts

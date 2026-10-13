@@ -3,7 +3,7 @@ const path = require('path');
 const os = require('os');
 const crypto = require('crypto');
 const sharp = require('sharp');
-const { Zalo, ThreadType } = require('zca-js');
+const { Zalo, ThreadType, Reactions } = require('zca-js');
 const pool = require('../../config/database');
 const { v4: uuidv4 } = require('uuid');
 const { encryptData, decryptData, decryptDataEx } = require('./crypto-service');
@@ -867,23 +867,148 @@ class ZaloService {
     const { rows: updatedRows } = await pool.query('SELECT * FROM zalo_messages WHERE id = $1', [messageId]);
     const updated = updatedRows[0];
 
-    const { rows: convRows } = await pool.query('SELECT customer_id FROM zalo_conversations WHERE id = $1', [msg.conversation_id]);
+    const { rows: convRows } = await pool.query('SELECT customer_id, zalo_account_id FROM zalo_conversations WHERE id = $1', [msg.conversation_id]);
     if (convRows.length > 0) {
-      this.emitForCustomer(convRows[0].customer_id, 'message_recalled', {
+      const conv = convRows[0];
+      this.emitForCustomer(conv.customer_id, 'message_recalled', {
         messageId, conversationId: msg.conversation_id, recalledAt: updated.recalled_at, originalContent: msg.content
       });
+
+      // Gọi API thu hồi trực tiếp trên máy chủ Zalo nếu phiên đang kết nối và có zalo_msg_id
+      const entry = this.live.get(conv.zalo_account_id);
+      if (entry && msg.zalo_msg_id) {
+        try {
+          const { rows: custRows } = await pool.query('SELECT zalo_user_id, is_group FROM zalo_customers WHERE id = $1', [conv.customer_id]);
+          if (custRows.length > 0) {
+            const c = custRows[0];
+            await entry.api.undo({
+              msgId: String(msg.zalo_msg_id),
+              cliMsgId: String(msg.zalo_cli_msg_id || '0')
+            }, c.zalo_user_id, c.is_group ? ThreadType.Group : ThreadType.User);
+          }
+        } catch (undoErr) {
+          console.warn('[Zalo Recall Undo API]', undoErr?.message || undoErr);
+        }
+      }
     }
     return updated;
   }
 
+  /* ------------------- Thả biểu cảm / Reactions tin nhắn ------------------ */
+  async toggleReaction(messageId, emoji, staffName = 'Nhân viên') {
+    const { rows: msgRows } = await pool.query('SELECT * FROM zalo_messages WHERE id = $1', [messageId]);
+    if (!msgRows.length) throw userError('Tin nhắn không tồn tại');
+    const msg = msgRows[0];
+
+    let reactions = msg.reactions || {};
+    if (typeof reactions === 'string') {
+      try { reactions = JSON.parse(reactions); } catch (e) { reactions = {}; }
+    }
+    let userList = Array.isArray(reactions[emoji]) ? [...reactions[emoji]] : [];
+    const idx = userList.indexOf(staffName);
+    if (idx !== -1) {
+      userList.splice(idx, 1);
+      if (userList.length === 0) delete reactions[emoji];
+      else reactions[emoji] = userList;
+    } else {
+      userList.push(staffName);
+      reactions[emoji] = userList;
+    }
+
+    await pool.query('UPDATE zalo_messages SET reactions = $1 WHERE id = $2', [JSON.stringify(reactions), messageId]);
+
+    // Đồng bộ biểu cảm sang Zalo thật nếu phiên đang kết nối
+    const entry = this.live.get(msg.zalo_account_id);
+    if (entry && msg.zalo_msg_id) {
+      try {
+        const emojiMap = {
+          '👍': Reactions.LIKE,
+          '❤️': Reactions.HEART,
+          '😆': Reactions.HAHA,
+          '😮': Reactions.WOW,
+          '😢': Reactions.CRY,
+          '😡': Reactions.ANGRY
+        };
+        const zaloReaction = emojiMap[emoji];
+        if (zaloReaction) {
+          const { rows: custRows } = await pool.query('SELECT zalo_user_id, is_group FROM zalo_customers WHERE id = (SELECT customer_id FROM zalo_conversations WHERE id = $1)', [msg.conversation_id]);
+          if (custRows.length > 0) {
+            const c = custRows[0];
+            await entry.api.addReaction(zaloReaction, {
+              data: {
+                msgId: String(msg.zalo_msg_id),
+                cliMsgId: String(msg.zalo_cli_msg_id || '0')
+              },
+              threadId: c.zalo_user_id,
+              type: c.is_group ? ThreadType.Group : ThreadType.User
+            });
+          }
+        }
+      } catch (rErr) {
+        console.warn('[Zalo addReaction]', rErr?.message || rErr);
+      }
+    }
+
+    const { rows: convRows } = await pool.query('SELECT customer_id FROM zalo_conversations WHERE id = $1', [msg.conversation_id]);
+    if (convRows.length > 0) {
+      this.emitForCustomer(convRows[0].customer_id, 'message_reactions_updated', {
+        messageId, conversationId: msg.conversation_id, reactions
+      });
+    }
+
+    return { success: true, reactions };
+  }
+
+  /* ------------------- Lấy thành viên nhóm Zalo ------------------ */
+  async getGroupMembers(accountId, groupId) {
+    const entry = this.live.get(accountId);
+    if (!entry) return [];
+    try {
+      const info = await entry.api.getGroupInfo(groupId);
+      const g = info?.gridInfoMap?.[groupId] || Object.values(info?.gridInfoMap || {})[0];
+      const uids = g?.memVerList || [];
+      if (!uids.length) return [];
+      const subUids = uids.slice(0, 60);
+      const memRes = await entry.api.getGroupMembersInfo(subUids);
+      const profiles = memRes?.profiles || {};
+      return Object.entries(profiles).map(([uid, p]) => ({
+        id: uid,
+        name: p.displayName || p.zaloName || 'Thành viên',
+        avatar: p.avatar || ''
+      }));
+    } catch (err) {
+      console.warn('[Zalo getGroupMembers]', err?.message || err);
+      return [];
+    }
+  }
+
   /* ------------------------------ Gửi tin ------------------------------- */
-  async sendMessage({ conversationId, senderStaff, content, messageType = 'text', priority = 'manual', attachments = [], attachmentUrl = null, attachmentName = null, attachmentSize = null, existingMessageId = null }) {
+  async sendMessage({ conversationId, senderStaff, content, messageType = 'text', priority = 'manual', attachments = [], attachmentUrl = null, attachmentName = null, attachmentSize = null, existingMessageId = null, replyToId = null }) {
     const { rows: convRows } = await pool.query('SELECT * FROM zalo_conversations WHERE id = $1', [conversationId]);
     if (!convRows.length) throw userError('Hội thoại không tồn tại');
     const conv = convRows[0];
 
     const { rows: custRows } = await pool.query('SELECT * FROM zalo_customers WHERE id = $1', [conv.customer_id]);
     const customer = custRows[0];
+
+    // Lấy thông tin tin nhắn được trả lời (quote) nếu có
+    let replyMsg = null;
+    let effectiveReplyToId = replyToId;
+    if (!effectiveReplyToId && existingMessageId) {
+      const { rows: emRows } = await pool.query('SELECT reply_to_id FROM zalo_messages WHERE id = $1', [existingMessageId]);
+      if (emRows.length > 0 && emRows[0].reply_to_id) {
+        effectiveReplyToId = emRows[0].reply_to_id;
+      }
+    }
+    if (effectiveReplyToId) {
+      const { rows: rRows } = await pool.query(
+        'SELECT id, sender_name, content, message_type, zalo_msg_id, zalo_cli_msg_id, created_at, attachment_name FROM zalo_messages WHERE id = $1',
+        [effectiveReplyToId]
+      );
+      if (rRows.length > 0) replyMsg = rRows[0];
+    }
+    const replySender = replyMsg?.sender_name || null;
+    const replyContent = (replyMsg?.content || (replyMsg?.attachment_name ? `[Tập tin] ${replyMsg.attachment_name}` : '')) || null;
 
     const entry = this.live.get(conv.zalo_account_id);
     if (!entry) {
@@ -907,8 +1032,9 @@ class ZaloService {
         await pool.query(`
           INSERT INTO zalo_messages (
             id, conversation_id, zalo_account_id, sender_type, sender_id, sender_name,
-            content, message_type, attachment_url, attachment_name, attachment_size, is_synced, created_at
-          ) VALUES ($1, $2, $3, 'staff', $4, $5, $6, $7, $8, $9, $10, $11, NOW())
+            content, message_type, attachment_url, attachment_name, attachment_size, is_synced,
+            reply_to_id, reply_to_sender, reply_to_content, created_at
+          ) VALUES ($1, $2, $3, 'staff', $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, NOW())
         `, [
           msgId, conv.id, conv.zalo_account_id,
           senderStaff?.id || 'system',
@@ -918,7 +1044,10 @@ class ZaloService {
           attachmentUrl,
           attachmentName,
           attachmentSize,
-          attachmentUrl ? 1 : 0
+          attachmentUrl ? 1 : 0,
+          replyMsg?.id || null,
+          replySender,
+          replyContent
         ]);
 
         // 2. Lưu vào hàng đợi Outbox để VPS Worker gửi thật
@@ -957,6 +1086,9 @@ class ZaloService {
           attachment_url: attachmentUrl,
           attachment_name: attachmentName,
           sender_type: 'staff',
+          reply_to_id: replyMsg?.id || null,
+          reply_to_sender: replySender,
+          reply_to_content: replyContent,
           created_at: new Date().toISOString()
         };
       }
@@ -1025,8 +1157,9 @@ class ZaloService {
         if (!existingMessageId) await pool.query(`
           INSERT INTO zalo_messages (
             id, conversation_id, zalo_account_id, sender_type, sender_id, sender_name,
-            content, message_type, attachment_url, attachment_name, attachment_size, is_synced, created_at
-          ) VALUES ($1, $2, $3, 'staff', $4, $5, $6, $7, $8, $9, $10, $11, NOW())
+            content, message_type, attachment_url, attachment_name, attachment_size, is_synced,
+            reply_to_id, reply_to_sender, reply_to_content, created_at
+          ) VALUES ($1, $2, $3, 'staff', $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, NOW())
         `, [
           msgId, conv.id, conv.zalo_account_id,
           senderStaff?.id || 'system',
@@ -1036,7 +1169,10 @@ class ZaloService {
           attachmentUrl,
           attachmentName,
           attachmentSize,
-          attachmentUrl ? 1 : 0
+          attachmentUrl ? 1 : 0,
+          replyMsg?.id || null,
+          replySender,
+          replyContent
         ]);
 
         try {
@@ -1044,7 +1180,28 @@ class ZaloService {
           if (effectiveAttachments.length > 0) {
             payload.attachments = effectiveAttachments;
           }
-          return await entry.api.sendMessage(payload, customer.zalo_user_id, customer.is_group ? ThreadType.Group : ThreadType.User);
+          if (replyMsg && replyMsg.zalo_msg_id) {
+            payload.quote = {
+              msgId: Number(replyMsg.zalo_msg_id),
+              cliMsgId: Number(replyMsg.zalo_cli_msg_id || 0),
+              content: replyMsg.content || '',
+              msgType: 1,
+              uidFrom: customer.zalo_user_id,
+              ts: new Date(replyMsg.created_at).getTime(),
+              propertyExt: {},
+              ttl: 0
+            };
+          }
+          try {
+            return await entry.api.sendMessage(payload, customer.zalo_user_id, customer.is_group ? ThreadType.Group : ThreadType.User);
+          } catch (sendErr) {
+            if (payload.quote) {
+              console.warn('[Zalo Send] Lỗi kèm quote, thử lại không quote:', sendErr?.message);
+              delete payload.quote;
+              return await entry.api.sendMessage(payload, customer.zalo_user_id, customer.is_group ? ThreadType.Group : ThreadType.User);
+            }
+            throw sendErr;
+          }
         } catch (err) {
           await pool.query('DELETE FROM zalo_messages WHERE id = $1', [msgId]);
           this.echoes.delete(echoKey);
