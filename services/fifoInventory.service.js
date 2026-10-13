@@ -166,8 +166,8 @@ async function consumeInventoryFifo(clientOrPool, productId, quantitySold) {
         }
     }
 
-    // Sau khi trừ lô, cập nhật lại Giá Vốn hiện hành của sản phẩm theo lô cũ nhất còn tồn
-    await recalculateProductFifoCost(db, prodId);
+    // Ghi chú: Việc xuất kho bán hàng chỉ làm thay đổi số lượng tồn kho của các lô hàng.
+    // Tuyệt đối KHÔNG gọi hàm ghi đè lên giá vốn sản phẩm (products.import_price) trong danh mục!
 }
 
 /**
@@ -180,40 +180,59 @@ async function consumeInventoryFifo(clientOrPool, productId, quantitySold) {
 async function restoreInventoryFifo(clientOrPool, productId, quantityReturned) {
     const db = clientOrPool || pool;
     const prodId = parseInt(productId, 10);
-    const qtyToRestore = Math.max(0, parseFloat(quantityReturned) || 0);
+    let qtyToRestore = Math.max(0, parseFloat(quantityReturned) || 0);
     if (!prodId || qtyToRestore <= 0) return;
 
-    // Tìm lô hàng gần nhất để hoàn lại số lượng hoặc lô có initial_qty > remaining_qty
-    const batchRes = await db.query(`
+    // 1. Hoàn lại vào các lô đã bị xuất trước đó (remaining_qty < initial_qty) theo thứ tự LIFO (lô xuất sau cùng được bù trước)
+    const batchesRes = await db.query(`
         SELECT id, initial_qty, remaining_qty 
         FROM inventory_batches 
-        WHERE product_id = $1 
-        ORDER BY receive_date DESC, id DESC 
-        LIMIT 1
+        WHERE product_id = $1 AND remaining_qty < initial_qty 
+        ORDER BY receive_date DESC, id DESC
+        FOR UPDATE
     `, [prodId]);
 
-    if (batchRes.rows.length > 0) {
-        const batch = batchRes.rows[0];
-        await db.query("UPDATE inventory_batches SET remaining_qty = remaining_qty + $1 WHERE id = $2", [qtyToRestore, batch.id]);
-    } else {
-        // Nếu chưa có lô, tạo lô hoàn trả
-        const prodRes = await db.query("SELECT import_price FROM products WHERE id = $1", [prodId]);
-        const cost = parseFloat(prodRes.rows[0]?.import_price) || 0;
-        await db.query(`
-            INSERT INTO inventory_batches (
-                product_id, po_id, po_code, supplier_id, initial_qty, remaining_qty,
-                purchase_price, allotted_fee, unit_cost, receive_date, created_at
-            ) VALUES ($1, NULL, 'HOAN-TRA-BAN-HANG', NULL, $2, $2, $3, 0, $3, NOW(), NOW())
-        `, [prodId, qtyToRestore, cost]);
+    for (const batch of batchesRes.rows) {
+        if (qtyToRestore <= 0) break;
+        const initQ = parseFloat(batch.initial_qty) || 0;
+        const remQ = parseFloat(batch.remaining_qty) || 0;
+        const deficit = Math.max(0, initQ - remQ);
+        if (deficit > 0) {
+            const addBack = Math.min(qtyToRestore, deficit);
+            await db.query("UPDATE inventory_batches SET remaining_qty = remaining_qty + $1 WHERE id = $2", [addBack, batch.id]);
+            qtyToRestore -= addBack;
+        }
     }
 
-    await recalculateProductFifoCost(db, prodId);
+    // 2. Nếu vẫn còn số lượng hoàn lại (ví dụ trả vượt quá lượng đã xuất của các lô có sẵn)
+    if (qtyToRestore > 0) {
+        const latestBatchRes = await db.query(`
+            SELECT id FROM inventory_batches WHERE product_id = $1 ORDER BY receive_date DESC, id DESC LIMIT 1
+        `, [prodId]);
+        if (latestBatchRes.rows.length > 0) {
+            await db.query("UPDATE inventory_batches SET remaining_qty = remaining_qty + $1 WHERE id = $2", [qtyToRestore, latestBatchRes.rows[0].id]);
+        } else {
+            // Nếu chưa có bất kỳ lô nào, tạo lô hoàn trả dựa trên giá vốn hiện hành của sản phẩm
+            const prodRes = await db.query("SELECT import_price FROM products WHERE id = $1", [prodId]);
+            const cost = parseFloat(prodRes.rows[0]?.import_price) || 0;
+            await db.query(`
+                INSERT INTO inventory_batches (
+                    product_id, po_id, po_code, supplier_id, initial_qty, remaining_qty,
+                    purchase_price, allotted_fee, unit_cost, receive_date, created_at
+                ) VALUES ($1, NULL, 'HOAN-TRA-BAN-HANG', NULL, $2, $2, $3, 0, $3, NOW(), NOW())
+            `, [prodId, qtyToRestore, cost]);
+        }
+    }
+
+    // Ghi chú: Hoàn trả đơn hàng chỉ hoàn tồn kho các lô hàng.
+    // Tuyệt đối KHÔNG làm thay đổi giá vốn sản phẩm (products.import_price) trong danh mục!
 }
 
 /**
  * 5. Tự động tính lại Giá Vốn FIFO trong danh mục sản phẩm (products.import_price)
  * Nguyên tắc FIFO: Giá vốn hiển thị và áp dụng xuất kho là Giá vốn của Lô Hàng Cũ Nhất CÒN TỒN (remaining_qty > 0).
- * Khi lô cũ bán hết sạch -> Tự động chuyển sang Giá vốn của lô tiếp theo!
+ * CHÚ Ý BẢO VỆ DỮ LIỆU: Chỉ cập nhật bổ sung vào bảng products nếu sản phẩm CHƯA CÓ GIÁ VỐN (import_price IS NULL hoặc = 0).
+ * Tuyệt đối KHÔNG ghi đè lên giá vốn danh mục do Kế toán/Admin đã thiết lập trong #admin-products!
  * 
  * @param {object} clientOrPool - PostgreSQL client hoặc pool
  * @param {number} productId - ID sản phẩm
@@ -253,9 +272,14 @@ async function recalculateProductFifoCost(clientOrPool, productId) {
         }
     }
 
-    // 2. Cập nhật vào bảng products nếu giá vốn hợp lệ (> 0)
+    // 2. CHỈ cập nhật vào bảng products nếu sản phẩm CHƯA CÓ GIÁ VỐN (import_price IS NULL hoặc = 0)
+    // Tuyệt đối không ghi đè giá vốn danh mục đã có của Admin/Kế toán!
     if (effectiveCost > 0) {
-        await db.query("UPDATE products SET import_price = $1 WHERE id = $2", [effectiveCost, prodId]);
+        await db.query(`
+            UPDATE products 
+            SET import_price = $1 
+            WHERE id = $2 AND (import_price IS NULL OR import_price = 0)
+        `, [effectiveCost, prodId]);
     }
 
     return effectiveCost;
