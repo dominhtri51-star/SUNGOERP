@@ -254,6 +254,7 @@ router.get('/:id', async (req, res) => {
                    c.phone as customer_phone, 
                    c.address as customer_address, 
                    c.tier as customer_tier,
+                   COALESCE(c.shipping_addresses, '[]'::jsonb) as customer_shipping_addresses,
                    e.full_name as salesperson_name,
                    e.emp_code as salesperson_code,
                    wh.full_name as dispatched_by_name,

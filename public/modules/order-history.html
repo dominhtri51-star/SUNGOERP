@@ -420,9 +420,54 @@
                     <div class="grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-4">
                         <!-- Thông tin Chành Xe / Vận Chuyển -->
                         <div class="bg-white rounded-2xl shadow-2xs border border-slate-200 p-3 sm:p-4">
-                            <h3 class="font-black text-slate-800 text-xs uppercase mb-3 border-b border-slate-100 pb-2 text-emerald-600 flex items-center gap-1.5">
-                                <i class="fas fa-truck"></i> Thông Tin Chành Xe / Giao Hàng
+                            <h3 class="font-black text-slate-800 text-xs uppercase mb-2.5 border-b border-slate-100 pb-2 text-emerald-600 flex items-center justify-between">
+                                <span class="flex items-center gap-1.5"><i class="fas fa-truck"></i> Thông Tin Chành Xe / Giao Hàng</span>
+                                <span id="dt-saved-shipping-count-badge" class="text-[9.5px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">0 Đ/C đã lưu</span>
                             </h3>
+
+                            <!-- KHUNG CHỌN & LƯU ĐỊA CHỈ GIAO HÀNG GẮN VỚI CRM -->
+                            <div class="bg-gradient-to-r from-emerald-50/80 via-teal-50/50 to-blue-50/50 p-2.5 rounded-xl border border-emerald-200/90 mb-3 shadow-2xs">
+                                <div class="flex items-center justify-between gap-1 mb-1.5">
+                                    <label class="text-[10px] font-black uppercase text-emerald-900 flex items-center gap-1.5">
+                                        <i class="fas fa-bookmark text-emerald-600"></i> Địa chỉ giao hàng đã lưu (CRM)
+                                    </label>
+                                    <span class="text-[9px] text-slate-500 italic hidden sm:inline">
+                                        <i class="fas fa-magic text-emerald-500"></i> Chọn 1 trong các địa chỉ đã lưu
+                                    </span>
+                                </div>
+
+                                <div class="space-y-1.5">
+                                    <!-- Dropdown + nút Xóa -->
+                                    <div class="flex items-center gap-1.5">
+                                        <div class="relative flex-1">
+                                            <select id="dt-saved-shipping-select" onchange="window.modOrders.onSelectSavedShipping(this.value)" class="w-full bg-white border border-emerald-300 rounded-lg py-1.5 px-2.5 text-xs font-bold text-slate-800 outline-none focus:border-emerald-600 focus:ring-1 focus:ring-emerald-400 shadow-2xs pr-7 appearance-none cursor-pointer">
+                                                <option value="">-- Chưa chọn địa chỉ đã lưu --</option>
+                                            </select>
+                                            <i class="fas fa-chevron-down absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 text-[10px] pointer-events-none"></i>
+                                        </div>
+                                        <button type="button" id="btn-delete-shipping-profile" onclick="window.modOrders.deleteCurrentShippingProfile()" title="Xóa địa chỉ này khỏi CRM của khách hàng" class="hidden px-2.5 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-600 hover:text-rose-700 border border-rose-200 rounded-lg text-xs font-bold transition flex items-center justify-center shrink-0 shadow-2xs">
+                                            <i class="fas fa-trash-alt"></i>
+                                        </button>
+                                    </div>
+
+                                    <!-- Nút Cập nhật & Lưu mới -->
+                                    <div class="flex items-center gap-1.5 pt-0.5">
+                                        <button type="button" id="btn-update-shipping-profile" onclick="window.modOrders.updateCurrentShippingProfile()" class="hidden flex-1 py-1.5 px-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-[11px] font-bold shadow-2xs transition flex items-center justify-center gap-1">
+                                            <i class="fas fa-sync-alt text-[10px]"></i> Cập nhật vào CRM
+                                        </button>
+                                        <button type="button" id="btn-save-new-shipping-profile" onclick="window.modOrders.saveNewShippingProfile()" class="flex-1 py-1.5 px-2 bg-white hover:bg-emerald-50 text-emerald-700 border border-emerald-300 rounded-lg text-[11px] font-bold shadow-2xs transition flex items-center justify-center gap-1">
+                                            <i class="fas fa-plus-circle text-emerald-600 text-[10px]"></i> Lưu mới vào CRM
+                                        </button>
+                                    </div>
+
+                                    <!-- Chú thích an toàn (chống tạo ảo khi đổi Grab/Lalamove/tài xế) -->
+                                    <div class="text-[9.5px] text-slate-500 leading-tight pt-0.5 flex items-center gap-1">
+                                        <i class="fas fa-info-circle text-amber-500 shrink-0"></i>
+                                        <span>Biển số xe & SĐT tài xế nhập theo từng chuyến xe, không lưu cố định vào CRM.</span>
+                                    </div>
+                                </div>
+                            </div>
+
                             <div class="space-y-2.5 text-xs">
                                 <div>
                                     <label class="block text-[10px] font-bold text-slate-500 uppercase mb-1">Đơn vị VC / Tên Chành Xe</label>
@@ -2360,6 +2405,15 @@ window.modOrders = {
                 }
                 document.getElementById('dt-notes').value = o.notes || '';
 
+                // Nạp và đồng bộ danh sách địa chỉ giao hàng CRM của khách hàng
+                if (window.modOrders.loadCustomerShippingProfiles) {
+                    window.modOrders.loadCustomerShippingProfiles(
+                        o.customer_id, 
+                        o.customer_shipping_addresses, 
+                        o
+                    );
+                }
+
                 // Nạp chi phí và giảm trừ
                 document.getElementById('dt-discount-amount').value = fmt(o.discount_amount || 0);
                 document.getElementById('dt-points-discount').value = fmt(o.points_discount || 0);
@@ -2701,6 +2755,11 @@ window.modOrders = {
 
         const resultsDiv = document.getElementById('dt-customer-search-results');
         if (resultsDiv) resultsDiv.classList.add('hidden');
+
+        // Nạp và hiển thị danh sách địa chỉ giao hàng CRM
+        if (window.modOrders.loadCustomerShippingProfiles) {
+            window.modOrders.loadCustomerShippingProfiles(c.id, c.shipping_addresses, null);
+        }
     },
 
     // Xóa lựa chọn khách hàng
@@ -2724,11 +2783,338 @@ window.modOrders = {
 
         const resultsDiv = document.getElementById('dt-customer-search-results');
         if (resultsDiv) resultsDiv.classList.add('hidden');
+
+        if (window.modOrders.loadCustomerShippingProfiles) {
+            window.modOrders.loadCustomerShippingProfiles(null, [], null);
+        }
     },
 
     goToCrm: () => {
         location.hash = '#admin-crm';
         if (window.loadModule) window.loadModule('admin-crm');
+    },
+
+    // ==========================================
+    // QUẢN LÝ ĐỊA CHỈ GIAO HÀNG GẮN CRM
+    // ==========================================
+    currentCustomerShippingList: [],
+    selectedShippingProfileId: '',
+
+    loadCustomerShippingProfiles: async (customerId, initialAddresses, currentOrder) => {
+        window.modOrders.selectedShippingProfileId = '';
+        if (!customerId) {
+            window.modOrders.currentCustomerShippingList = [];
+            window.modOrders.renderSavedShippingDropdown();
+            return;
+        }
+
+        if (Array.isArray(initialAddresses) && initialAddresses.length > 0) {
+            window.modOrders.currentCustomerShippingList = initialAddresses;
+            window.modOrders.renderSavedShippingDropdown(currentOrder);
+            return;
+        }
+
+        try {
+            const res = await fetch(`/api/customers/${customerId}/shipping-addresses?t=${Date.now()}`);
+            const data = await res.json();
+            if (data.success && Array.isArray(data.data)) {
+                window.modOrders.currentCustomerShippingList = data.data;
+            } else {
+                window.modOrders.currentCustomerShippingList = [];
+            }
+        } catch (e) {
+            console.warn('Lỗi tải danh sách địa chỉ giao hàng:', e);
+            window.modOrders.currentCustomerShippingList = [];
+        }
+        window.modOrders.renderSavedShippingDropdown(currentOrder);
+    },
+
+    renderSavedShippingDropdown: (currentOrder) => {
+        const select = document.getElementById('dt-saved-shipping-select');
+        const badge = document.getElementById('dt-saved-shipping-count-badge');
+        const btnUpdate = document.getElementById('btn-update-shipping-profile');
+        const btnDelete = document.getElementById('btn-delete-shipping-profile');
+        const btnSaveNew = document.getElementById('btn-save-new-shipping-profile');
+
+        const list = window.modOrders.currentCustomerShippingList || [];
+        if (badge) {
+            badge.innerText = `${list.length} Đ/C đã lưu`;
+        }
+
+        if (!select) return;
+
+        let html = `<option value="">-- Chọn 1 trong ${list.length} địa chỉ đã lưu --</option>`;
+
+        let matchedId = '';
+        if (currentOrder && list.length > 0) {
+            const oDeliv = (currentOrder.delivery_company || '').trim().toLowerCase();
+            const oPlate = (currentOrder.license_plate || '').trim().toLowerCase();
+            const oCarrierAddr = (currentOrder.carrier_address || '').trim().toLowerCase();
+            const oRecipPhone = (currentOrder.recipient_phone || '').trim();
+
+            for (const item of list) {
+                const iDeliv = (item.delivery_company || '').trim().toLowerCase();
+                const iAddr = (item.address || '').trim().toLowerCase();
+                const iCarrierAddr = (item.carrier_address || '').trim().toLowerCase();
+                const iPhone = (item.recipient_phone || '').trim();
+
+                const matchScore = (oDeliv && iDeliv && oDeliv === iDeliv ? 1 : 0) +
+                                   (oPlate && iAddr && oPlate === iAddr ? 2 : 0) +
+                                   (oCarrierAddr && iCarrierAddr && oCarrierAddr === iCarrierAddr ? 1 : 0) +
+                                   (oRecipPhone && iPhone && oRecipPhone === iPhone ? 2 : 0);
+                if (matchScore >= 2) {
+                    matchedId = item.id;
+                    break;
+                }
+            }
+        }
+
+        list.forEach((item, idx) => {
+            const label = item.label || item.delivery_company || item.address || (`Địa chỉ ${idx + 1}`);
+            const preview = [
+                item.delivery_company ? `Chành: ${item.delivery_company}` : '',
+                item.recipient_name ? `Nhận: ${item.recipient_name}` : '',
+                item.address ? `Tại: ${item.address}` : ''
+            ].filter(Boolean).join(' • ');
+
+            const isSelected = (window.modOrders.selectedShippingProfileId === item.id) || (!window.modOrders.selectedShippingProfileId && matchedId === item.id);
+            html += `<option value="${item.id}" ${isSelected ? 'selected' : ''}>[${label}] ${preview ? '- ' + preview : ''}</option>`;
+            if (isSelected) {
+                window.modOrders.selectedShippingProfileId = item.id;
+            }
+        });
+
+        select.innerHTML = html;
+
+        const hasSelected = !!window.modOrders.selectedShippingProfileId;
+        if (btnUpdate) btnUpdate.classList.toggle('hidden', !hasSelected);
+        if (btnDelete) btnDelete.classList.toggle('hidden', !hasSelected);
+        if (btnSaveNew) btnSaveNew.classList.remove('hidden');
+    },
+
+    onSelectSavedShipping: (profileId) => {
+        window.modOrders.selectedShippingProfileId = profileId || '';
+        const btnUpdate = document.getElementById('btn-update-shipping-profile');
+        const btnDelete = document.getElementById('btn-delete-shipping-profile');
+
+        if (!profileId) {
+            if (btnUpdate) btnUpdate.classList.add('hidden');
+            if (btnDelete) btnDelete.classList.add('hidden');
+            return;
+        }
+
+        const profile = (window.modOrders.currentCustomerShippingList || []).find(p => p.id === profileId);
+        if (!profile) return;
+
+        // Điền các trường thông tin giao hàng cố định từ CRM
+        if (document.getElementById('dt-delivery')) {
+            document.getElementById('dt-delivery').value = profile.delivery_company || '';
+        }
+        if (document.getElementById('dt-carrier-address')) {
+            document.getElementById('dt-carrier-address').value = profile.carrier_address || '';
+        }
+        if (document.getElementById('dt-recipient-name')) {
+            document.getElementById('dt-recipient-name').value = profile.recipient_name || '';
+        }
+        if (document.getElementById('dt-recipient-phone')) {
+            document.getElementById('dt-recipient-phone').value = profile.recipient_phone || '';
+        }
+        if (document.getElementById('dt-plate')) {
+            document.getElementById('dt-plate').value = profile.address || '';
+        }
+        if (document.getElementById('dt-shipping-note') && profile.shipping_note) {
+            document.getElementById('dt-shipping-note').value = profile.shipping_note;
+        }
+
+        // Lưu ý: dt-driver và dt-vehicle-plate giữ nguyên cho từng cuốc xe (Grab/Lalamove/Tài xế), không bị ghi đè!
+        if (btnUpdate) btnUpdate.classList.remove('hidden');
+        if (btnDelete) btnDelete.classList.remove('hidden');
+
+        // Hiển thị thông báo nạp thành công
+        const toast = document.createElement('div');
+        toast.className = 'fixed bottom-6 right-6 bg-emerald-700 text-white px-4 py-2.5 rounded-xl shadow-2xl text-xs font-bold flex items-center gap-2 z-[9999] animate-bounce';
+        toast.innerHTML = `<i class="fas fa-check-circle"></i> Đã nạp địa chỉ: "${profile.label || profile.delivery_company || profile.address}"`;
+        document.body.appendChild(toast);
+        setTimeout(() => toast.remove(), 2500);
+    },
+
+    saveNewShippingProfile: async () => {
+        const custId = document.getElementById('dt-customer-id-input')?.value;
+        if (!custId) {
+            alert('⚠️ Vui lòng chọn hoặc liên kết Khách Hàng từ CRM ở trên trước khi lưu địa chỉ giao hàng!');
+            return;
+        }
+
+        const deliveryCompany = (document.getElementById('dt-delivery')?.value || '').trim();
+        const carrierAddress = (document.getElementById('dt-carrier-address')?.value || '').trim();
+        const recipientName = (document.getElementById('dt-recipient-name')?.value || '').trim();
+        const recipientPhone = (document.getElementById('dt-recipient-phone')?.value || '').trim();
+        const address = (document.getElementById('dt-plate')?.value || '').trim();
+        const shippingNote = (document.getElementById('dt-shipping-note')?.value || '').trim();
+
+        if (!deliveryCompany && !address && !carrierAddress) {
+            alert('⚠️ Vui lòng nhập ít nhất Tên Đơn Vị VC / Chành Xe hoặc Địa Chỉ Giao Hàng!');
+            return;
+        }
+
+        const defaultLabel = deliveryCompany ? (deliveryCompany + (address ? ' - ' + address.substring(0, 20) : '')) : (address ? address.substring(0, 30) : 'Kho Khách Hàng');
+        const userLabel = prompt('🏷️ Nhập Tên Gợi Nhớ cho địa chỉ giao hàng này (VD: Kho Miền Tây, Nhà riêng, Chành xe Tô Châu...):', defaultLabel);
+        if (userLabel === null) return; // Người dùng bấm Hủy (Cancel)
+
+        const label = userLabel.trim() || defaultLabel;
+
+        const btn = document.getElementById('btn-save-new-shipping-profile');
+        const origHtml = btn ? btn.innerHTML : '';
+        if (btn) {
+            btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Đang lưu...';
+            btn.disabled = true;
+        }
+
+        try {
+            const res = await fetch(`/api/customers/${custId}/shipping-addresses`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    label,
+                    delivery_company: deliveryCompany,
+                    carrier_address: carrierAddress,
+                    recipient_name: recipientName,
+                    recipient_phone: recipientPhone,
+                    address,
+                    shipping_note: shippingNote
+                })
+            });
+            const data = await res.json();
+            if (data.success) {
+                window.modOrders.currentCustomerShippingList = data.data || [];
+                window.modOrders.selectedShippingProfileId = data.profile ? data.profile.id : '';
+                window.modOrders.renderSavedShippingDropdown();
+
+                // Đồng bộ vào allCustomersList
+                const cust = (window.modOrders.allCustomersList || []).find(c => c.id == custId);
+                if (cust) cust.shipping_addresses = data.data;
+
+                alert(`✅ Đã lưu địa chỉ "${label}" vào danh bạ CRM của khách hàng thành công!`);
+            } else {
+                alert('❌ Lỗi: ' + (data.error || 'Không thể lưu địa chỉ'));
+            }
+        } catch (e) {
+            alert('❌ Lỗi kết nối máy chủ: ' + e.message);
+        } finally {
+            if (btn) {
+                btn.innerHTML = origHtml;
+                btn.disabled = false;
+            }
+        }
+    },
+
+    updateCurrentShippingProfile: async () => {
+        const custId = document.getElementById('dt-customer-id-input')?.value;
+        const profileId = window.modOrders.selectedShippingProfileId || document.getElementById('dt-saved-shipping-select')?.value;
+        if (!custId || !profileId) {
+            alert('⚠️ Vui lòng chọn một địa chỉ đã lưu từ danh sách để cập nhật!');
+            return;
+        }
+
+        const currentProfile = (window.modOrders.currentCustomerShippingList || []).find(p => p.id === profileId);
+        const curLabel = currentProfile ? currentProfile.label : 'Địa chỉ đã chọn';
+
+        const ok = confirm(`❓ Bạn có chắc chắn muốn CẬP NHẬT lại thông tin địa chỉ "${curLabel}" trong CRM theo các nội dung đang hiển thị trên biểu mẫu?`);
+        if (!ok) return;
+
+        const deliveryCompany = (document.getElementById('dt-delivery')?.value || '').trim();
+        const carrierAddress = (document.getElementById('dt-carrier-address')?.value || '').trim();
+        const recipientName = (document.getElementById('dt-recipient-name')?.value || '').trim();
+        const recipientPhone = (document.getElementById('dt-recipient-phone')?.value || '').trim();
+        const address = (document.getElementById('dt-plate')?.value || '').trim();
+        const shippingNote = (document.getElementById('dt-shipping-note')?.value || '').trim();
+
+        const btn = document.getElementById('btn-update-shipping-profile');
+        const origHtml = btn ? btn.innerHTML : '';
+        if (btn) {
+            btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Đang cập nhật...';
+            btn.disabled = true;
+        }
+
+        try {
+            const res = await fetch(`/api/customers/${custId}/shipping-addresses`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    id: profileId,
+                    label: curLabel,
+                    delivery_company: deliveryCompany,
+                    carrier_address: carrierAddress,
+                    recipient_name: recipientName,
+                    recipient_phone: recipientPhone,
+                    address,
+                    shipping_note: shippingNote
+                })
+            });
+            const data = await res.json();
+            if (data.success) {
+                window.modOrders.currentCustomerShippingList = data.data || [];
+                window.modOrders.selectedShippingProfileId = profileId;
+                window.modOrders.renderSavedShippingDropdown();
+
+                // Đồng bộ vào allCustomersList
+                const cust = (window.modOrders.allCustomersList || []).find(c => c.id == custId);
+                if (cust) cust.shipping_addresses = data.data;
+
+                alert(`✅ Đã cập nhật lại thông tin địa chỉ "${curLabel}" trong CRM thành công!`);
+            } else {
+                alert('❌ Lỗi: ' + (data.error || 'Không thể cập nhật địa chỉ'));
+            }
+        } catch (e) {
+            alert('❌ Lỗi kết nối máy chủ: ' + e.message);
+        } finally {
+            if (btn) {
+                btn.innerHTML = origHtml;
+                btn.disabled = false;
+            }
+        }
+    },
+
+    deleteCurrentShippingProfile: async () => {
+        const custId = document.getElementById('dt-customer-id-input')?.value;
+        const profileId = window.modOrders.selectedShippingProfileId || document.getElementById('dt-saved-shipping-select')?.value;
+        if (!custId || !profileId) {
+            alert('⚠️ Vui lòng chọn một địa chỉ đã lưu để xóa!');
+            return;
+        }
+
+        const currentProfile = (window.modOrders.currentCustomerShippingList || []).find(p => p.id === profileId);
+        const curLabel = currentProfile ? currentProfile.label : 'địa chỉ này';
+
+        const ok = confirm(`🗑️ Bạn có chắc muốn XÓA vĩnh viễn địa chỉ "${curLabel}" khỏi CRM của khách hàng?`);
+        if (!ok) return;
+
+        const btn = document.getElementById('btn-delete-shipping-profile');
+        if (btn) btn.disabled = true;
+
+        try {
+            const res = await fetch(`/api/customers/${custId}/shipping-addresses/${profileId}`, {
+                method: 'DELETE'
+            });
+            const data = await res.json();
+            if (data.success) {
+                window.modOrders.currentCustomerShippingList = data.data || [];
+                window.modOrders.selectedShippingProfileId = '';
+                window.modOrders.renderSavedShippingDropdown();
+
+                // Đồng bộ vào allCustomersList
+                const cust = (window.modOrders.allCustomersList || []).find(c => c.id == custId);
+                if (cust) cust.shipping_addresses = data.data;
+
+                alert(`🗑️ Đã xóa địa chỉ "${curLabel}" khỏi CRM!`);
+            } else {
+                alert('❌ Lỗi: ' + (data.error || 'Không thể xóa địa chỉ'));
+            }
+        } catch (e) {
+            alert('❌ Lỗi kết nối máy chủ: ' + e.message);
+        } finally {
+            if (btn) btn.disabled = false;
+        }
     },
 
     // Thêm thiết bị vào đơn hàng hiện tại

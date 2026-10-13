@@ -233,7 +233,8 @@ router.get('/search', async (req, res) => {
                    COALESCE(debt_limit, 0) as debt_limit,
                    COALESCE(tier, vip_level, 1) as customer_tier,
                    COALESCE(tier, vip_level, 1) as vip_level,
-                   COALESCE(tier, vip_level, 1) as tier
+                   COALESCE(tier, vip_level, 1) as tier,
+                   COALESCE(shipping_addresses, '[]'::jsonb) as shipping_addresses
             FROM customers 
             WHERE ${searchObj.clause}
             ORDER BY id DESC
@@ -259,7 +260,8 @@ router.get('/', async (req, res) => {
                        COALESCE(debt_limit, 0) as debt_limit,
                        COALESCE(tier, vip_level, 1) as customer_tier,
                        COALESCE(tier, vip_level, 1) as tier,
-                       COALESCE(tier, vip_level, 1) as vip_level
+                       COALESCE(tier, vip_level, 1) as vip_level,
+                       COALESCE(shipping_addresses, '[]'::jsonb) as shipping_addresses
                 FROM customers
                 ORDER BY id DESC
             `);
@@ -280,6 +282,7 @@ router.get('/', async (req, res) => {
                    COALESCE(c.tier, c.vip_level, 1) as customer_tier,
                    COALESCE(c.tier, c.vip_level, 1) as vip_level,
                    COALESCE(c.tier, c.vip_level, 1) as tier,
+                   COALESCE(c.shipping_addresses, '[]'::jsonb) as shipping_addresses,
                    COALESCE(g.total_gifts_count, 0)::int as total_gifts_count,
                    COALESCE(g.total_gifts_value, 0)::numeric as total_gifts_value,
                    g.last_gift_date,
@@ -365,6 +368,173 @@ router.put('/:id/profile', async (req, res) => {
         res.json({ success: true });
     } catch (e) {
         res.json({ success: false, error: e.message });
+    }
+});
+
+// QUẢN LÝ ĐỊA CHỈ GIAO HÀNG (CRM SHIPPING PROFILES)
+router.get('/:id/shipping-addresses', async (req, res) => {
+    try {
+        const { id } = req.params;
+        const { rows } = await pool.query(
+            "SELECT id, COALESCE(shipping_addresses, '[]'::jsonb) as shipping_addresses FROM customers WHERE id = $1",
+            [id]
+        );
+        if (rows.length === 0) {
+            return res.status(404).json({ success: false, error: 'Không tìm thấy khách hàng!' });
+        }
+        res.json({ success: true, data: rows[0].shipping_addresses || [] });
+    } catch (e) {
+        res.status(500).json({ success: false, error: e.message });
+    }
+});
+
+router.post('/:id/shipping-addresses', async (req, res) => {
+    try {
+        const { id } = req.params;
+        const {
+            id: addressId,
+            label,
+            delivery_company,
+            carrier_address,
+            recipient_name,
+            recipient_phone,
+            address,
+            shipping_note
+        } = req.body;
+
+        const { rows } = await pool.query(
+            "SELECT id, name, COALESCE(shipping_addresses, '[]'::jsonb) as shipping_addresses FROM customers WHERE id = $1",
+            [id]
+        );
+        if (rows.length === 0) {
+            return res.status(404).json({ success: false, error: 'Không tìm thấy khách hàng!' });
+        }
+
+        let list = rows[0].shipping_addresses;
+        if (!Array.isArray(list)) list = [];
+
+        let savedProfile = null;
+        const nowIso = new Date().toISOString();
+
+        if (addressId) {
+            // CẬP NHẬT ĐỊA CHỈ ĐÃ CÓ
+            const idx = list.findIndex(item => item && item.id === addressId);
+            if (idx >= 0) {
+                const existing = list[idx];
+                const finalLabel = label && label.trim() ? label.trim() : (existing.label || delivery_company || address || 'Địa chỉ giao hàng');
+                list[idx] = {
+                    ...existing,
+                    label: finalLabel,
+                    delivery_company: delivery_company !== undefined ? String(delivery_company).trim() : existing.delivery_company,
+                    carrier_address: carrier_address !== undefined ? String(carrier_address).trim() : existing.carrier_address,
+                    recipient_name: recipient_name !== undefined ? String(recipient_name).trim() : existing.recipient_name,
+                    recipient_phone: recipient_phone !== undefined ? String(recipient_phone).trim() : existing.recipient_phone,
+                    address: address !== undefined ? String(address).trim() : existing.address,
+                    shipping_note: shipping_note !== undefined ? String(shipping_note).trim() : existing.shipping_note,
+                    updated_at: nowIso
+                };
+                savedProfile = list[idx];
+            }
+        }
+
+        if (!savedProfile) {
+            // TẠO MỚI ĐỊA CHỈ
+            if (list.length >= 10) {
+                return res.status(400).json({
+                    success: false,
+                    error: 'Khách hàng này đã lưu tối đa 10 địa chỉ giao hàng. Vui lòng cập nhật hoặc xóa bớt địa chỉ cũ trước khi thêm mới!'
+                });
+            }
+
+            const cleanDelivery = delivery_company ? String(delivery_company).trim() : '';
+            const cleanAddress = address ? String(address).trim() : '';
+            const newId = 'addr_' + Date.now() + '_' + Math.random().toString(36).substring(2, 6);
+            const defaultLabel = cleanDelivery ? cleanDelivery : (cleanAddress ? cleanAddress.substring(0, 30) : ('Địa chỉ ' + (list.length + 1)));
+            const finalLabel = label && label.trim() ? label.trim() : defaultLabel;
+
+            savedProfile = {
+                id: newId,
+                label: finalLabel,
+                delivery_company: cleanDelivery,
+                carrier_address: carrier_address ? String(carrier_address).trim() : '',
+                recipient_name: recipient_name ? String(recipient_name).trim() : '',
+                recipient_phone: recipient_phone ? String(recipient_phone).trim() : '',
+                address: cleanAddress,
+                shipping_note: shipping_note ? String(shipping_note).trim() : '',
+                created_at: nowIso,
+                updated_at: nowIso
+            };
+            list.push(savedProfile);
+        }
+
+        await pool.query(
+            "UPDATE customers SET shipping_addresses = $1::jsonb WHERE id = $2",
+            [JSON.stringify(list), id]
+        );
+
+        res.json({
+            success: true,
+            message: addressId ? 'Đã cập nhật lại địa chỉ giao hàng trong CRM!' : 'Đã lưu địa chỉ giao hàng mới vào CRM thành công!',
+            data: list,
+            profile: savedProfile
+        });
+    } catch (e) {
+        console.error('Error saving shipping address:', e);
+        res.status(500).json({ success: false, error: e.message });
+    }
+});
+
+router.delete('/:id/shipping-addresses/:addressId', async (req, res) => {
+    try {
+        const { id, addressId } = req.params;
+        const { rows } = await pool.query(
+            "SELECT id, COALESCE(shipping_addresses, '[]'::jsonb) as shipping_addresses FROM customers WHERE id = $1",
+            [id]
+        );
+        if (rows.length === 0) {
+            return res.status(404).json({ success: false, error: 'Không tìm thấy khách hàng!' });
+        }
+
+        let list = rows[0].shipping_addresses;
+        if (!Array.isArray(list)) list = [];
+        const filtered = list.filter(item => item && item.id !== addressId);
+
+        await pool.query(
+            "UPDATE customers SET shipping_addresses = $1::jsonb WHERE id = $2",
+            [JSON.stringify(filtered), id]
+        );
+
+        res.json({
+            success: true,
+            message: 'Đã xóa địa chỉ giao hàng khỏi CRM!',
+            data: filtered
+        });
+    } catch (e) {
+        console.error('Error deleting shipping address:', e);
+        res.status(500).json({ success: false, error: e.message });
+    }
+});
+
+router.put('/:id/shipping-addresses', async (req, res) => {
+    try {
+        const { id } = req.params;
+        const { addresses } = req.body;
+        if (!Array.isArray(addresses)) {
+            return res.status(400).json({ success: false, error: 'Dữ liệu addresses phải là danh sách (mảng)!' });
+        }
+
+        await pool.query(
+            "UPDATE customers SET shipping_addresses = $1::jsonb WHERE id = $2",
+            [JSON.stringify(addresses), id]
+        );
+
+        res.json({
+            success: true,
+            message: 'Đã cập nhật danh sách địa chỉ giao hàng trong CRM!',
+            data: addresses
+        });
+    } catch (e) {
+        res.status(500).json({ success: false, error: e.message });
     }
 });
 

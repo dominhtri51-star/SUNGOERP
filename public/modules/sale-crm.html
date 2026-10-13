@@ -217,8 +217,22 @@
                 </div>
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div><label class="block text-[11px] font-bold text-slate-600 mb-1">Tên Gợi Nhớ (Nickname)</label><input type="text" id="p-nickname" placeholder="VD: Anh A Thợ Điện" class="w-full border p-2.5 rounded-xl outline-none font-bold text-slate-800 focus:border-amber-500 text-base sm:text-sm"></div>
-                    <div><label class="block text-[11px] font-bold text-slate-600 mb-1">Địa Chỉ Nhận Hàng</label><input type="text" id="p-address" placeholder="Lưu để làm báo giá/giao hàng..." class="w-full border p-2.5 rounded-xl outline-none font-bold text-slate-800 focus:border-amber-500 text-base sm:text-sm"></div>
+                    <div><label class="block text-[11px] font-bold text-slate-600 mb-1">Địa Chỉ Nhận Hàng Mặc Định</label><input type="text" id="p-address" placeholder="Lưu để làm báo giá/giao hàng..." class="w-full border p-2.5 rounded-xl outline-none font-bold text-slate-800 focus:border-amber-500 text-base sm:text-sm"></div>
                 </div>
+
+                <!-- DANH SÁCH ĐỊA CHỈ GIAO HÀNG & CHÀNH XE ĐÃ LƯU (CRM) -->
+                <div class="bg-white p-3.5 sm:p-4 rounded-xl border border-slate-200 shadow-2xs space-y-2 mt-2">
+                    <div class="flex items-center justify-between border-b pb-2">
+                        <h4 class="font-black text-xs text-emerald-700 uppercase flex items-center gap-1.5">
+                            <i class="fas fa-truck text-emerald-600"></i> Địa Chỉ Giao Hàng & Chành Xe Đã Lưu (<span id="crm-shipping-count">0</span>)
+                        </h4>
+                        <span class="text-[10px] text-slate-400 italic">Được liên kết khi lên đơn</span>
+                    </div>
+                    <div id="crm-shipping-list" class="space-y-2 max-h-48 overflow-y-auto pos-scroll pr-1 text-xs">
+                        <div class="text-slate-400 italic text-center py-2 text-[11px]">Chưa có địa chỉ giao hàng nào được lưu.</div>
+                    </div>
+                </div>
+
                 <div class="bg-white p-3.5 sm:p-4 rounded-xl border border-slate-200 shadow-2xs space-y-3 mt-2">
                     <h4 class="font-black text-xs text-blue-600 uppercase border-b pb-2"><i class="fas fa-file-invoice mr-1"></i> Dữ Liệu Xuất Hóa Đơn (VAT)</h4>
                     <div><label class="block text-[11px] font-bold text-slate-600 mb-1">Tên Pháp Nhân (Công ty)</label><input type="text" id="p-vat-company" class="w-full border p-2 rounded-xl outline-none font-bold text-xs sm:text-sm focus:border-blue-500"></div>
@@ -1540,6 +1554,7 @@
                 window.modCRM.loadCustomerTransactions(id);
                 window.modCRM.loadLogs(id);
                 window.modCRM.loadGifts(id);
+                window.modCRM.renderCustomerShippingAddresses(c.shipping_addresses, id);
 
                 // Check Admin permissions for Tab 2 (Tier & Debt Limit)
                 const isAdmin = window.modCRM.isAdminUser();
@@ -1586,7 +1601,62 @@
                 const drDebtDisplay = document.getElementById('dr-debt-display');
                 if (drDebtDisplay) drDebtDisplay.value = '0 VNĐ';
                 
+                window.modCRM.renderCustomerShippingAddresses([], null);
                 window.modCRM.switchTab('profile');
+            }
+        },
+
+        renderCustomerShippingAddresses: (addresses, customerId) => {
+            const container = document.getElementById('crm-shipping-list');
+            const countEl = document.getElementById('crm-shipping-count');
+            if (!container) return;
+            const list = Array.isArray(addresses) ? addresses : [];
+            if (countEl) countEl.innerText = list.length;
+            if (list.length === 0) {
+                container.innerHTML = '<div class="text-slate-400 italic text-center py-2 text-[11px]">Chưa có địa chỉ giao hàng nào được lưu. (Địa chỉ sẽ được tự động lưu hoặc cập nhật từ màn hình Chi Tiết Đơn Hàng).</div>';
+                return;
+            }
+            let html = '';
+            list.forEach((item, idx) => {
+                const label = item.label || item.delivery_company || (`Địa chỉ ${idx + 1}`);
+                html += `
+                    <div class="p-2.5 rounded-lg border border-slate-200 bg-slate-50/60 hover:bg-emerald-50/40 transition flex items-start justify-between gap-2">
+                        <div class="min-w-0 flex-1">
+                            <div class="flex items-center gap-1.5 flex-wrap">
+                                <span class="font-bold text-slate-800 text-xs text-emerald-800">${label}</span>
+                                ${item.delivery_company ? `<span class="px-1.5 py-0.2 rounded text-[9px] font-bold bg-white text-emerald-700 border border-emerald-200">${item.delivery_company}</span>` : ''}
+                            </div>
+                            ${item.address ? `<div class="text-[11px] text-slate-600 mt-0.5 break-words"><i class="fas fa-map-marker-alt text-rose-500 mr-1"></i>${item.address}</div>` : ''}
+                            ${item.carrier_address ? `<div class="text-[10px] text-slate-500 mt-0.5 break-words"><i class="fas fa-warehouse text-amber-600 mr-1"></i>Kho/Bãi: ${item.carrier_address}</div>` : ''}
+                            ${(item.recipient_name || item.recipient_phone) ? `<div class="text-[10px] text-blue-700 font-bold mt-0.5"><i class="fas fa-user-check text-blue-500 mr-1"></i>Người nhận: ${item.recipient_name || ''} ${item.recipient_phone ? ' - ' + item.recipient_phone : ''}</div>` : ''}
+                            ${item.shipping_note ? `<div class="text-[10px] text-rose-600 italic mt-0.5"><i class="fas fa-tag text-rose-500 mr-1"></i>Ghi chú: ${item.shipping_note}</div>` : ''}
+                        </div>
+                        ${customerId ? `
+                        <button type="button" onclick="window.modCRM.deleteShippingAddress(${customerId}, '${item.id}')" title="Xóa địa chỉ này" class="p-1 text-slate-400 hover:text-rose-600 rounded transition shrink-0">
+                            <i class="fas fa-trash-alt text-xs"></i>
+                        </button>
+                        ` : ''}
+                    </div>
+                `;
+            });
+            container.innerHTML = html;
+        },
+
+        deleteShippingAddress: async (customerId, addressId) => {
+            if (!customerId || !addressId) return;
+            if (!confirm('Bạn có chắc muốn xóa địa chỉ giao hàng này khỏi CRM?')) return;
+            try {
+                const res = await fetch(`/api/customers/${customerId}/shipping-addresses/${addressId}`, { method: 'DELETE' });
+                const data = await res.json();
+                if (data.success) {
+                    const c = (window.modCRM.data || []).find(item => item.id == customerId);
+                    if (c) c.shipping_addresses = data.data;
+                    window.modCRM.renderCustomerShippingAddresses(data.data, customerId);
+                } else {
+                    alert('Lỗi: ' + data.error);
+                }
+            } catch (e) {
+                alert('Lỗi kết nối máy chủ!');
             }
         },
         closeDrawer: () => {
