@@ -322,7 +322,7 @@
 <div id="ar-statement-modal" class="fixed inset-0 bg-slate-900/70 backdrop-blur-sm hidden items-center justify-center z-[9999] p-2 sm:p-4">
     <div class="bg-white rounded-2xl w-full max-w-5xl shadow-2xl overflow-hidden border border-slate-200 flex flex-col max-h-[95vh]">
         <!-- Action Bar in Modal (Ẩn khi in) -->
-        <div class="p-3.5 bg-slate-900 text-white flex flex-wrap items-center justify-between gap-3 shrink-0 print:hidden">
+        <div class="p-3 sm:p-3.5 bg-slate-900 text-white flex flex-wrap items-center justify-between gap-2.5 shrink-0 print:hidden">
             <div class="flex items-center gap-2">
                 <i class="fas fa-file-invoice text-amber-400 text-lg"></i>
                 <h3 class="text-xs sm:text-sm font-bold uppercase tracking-wider text-amber-400" id="statement-modal-title">
@@ -331,30 +331,36 @@
             </div>
 
             <div class="flex items-center gap-2">
-                <button onclick="window.modCash.printStatement()" class="bg-blue-600 hover:bg-blue-700 text-white font-bold py-1.5 px-3 rounded-lg text-xs transition shadow flex items-center gap-1.5 cursor-pointer">
-                    <i class="fas fa-print"></i> <span>In Bảng Đối Chiếu / Xuất PDF</span>
+                <button type="button" onclick="window.modCash.printStatement()" class="bg-blue-600 hover:bg-blue-700 text-white font-bold py-1.5 px-2.5 sm:px-3 rounded-lg text-xs transition shadow flex items-center gap-1.5 cursor-pointer">
+                    <i class="fas fa-print"></i> <span class="hidden sm:inline">In Bảng Đối Chiếu / </span><span>Xuất PDF</span>
                 </button>
-                <button onclick="window.modCash.exportStatementExcel()" class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-1.5 px-3 rounded-lg text-xs transition shadow flex items-center gap-1.5 cursor-pointer">
+                <button type="button" onclick="window.modCash.exportStatementExcel()" class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-1.5 px-2.5 sm:px-3 rounded-lg text-xs transition shadow flex items-center gap-1.5 cursor-pointer">
                     <i class="fas fa-file-excel"></i> <span>Tải Excel</span>
                 </button>
-                <button onclick="window.modCash.closeStatementModal()" class="bg-slate-700 hover:bg-slate-600 text-white py-1.5 px-3 rounded-lg text-xs transition"><i class="fas fa-times"></i> Đóng</button>
+                <button type="button" onclick="window.modCash.closeStatementModal()" class="bg-slate-700 hover:bg-slate-600 text-white py-1.5 px-3 rounded-lg text-xs transition cursor-pointer flex items-center gap-1">
+                    <i class="fas fa-times"></i> <span>Đóng</span>
+                </button>
             </div>
         </div>
 
         <!-- Form Lọc Kỳ Đối Chiếu -->
-        <div class="bg-slate-50 p-3 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs shrink-0 print:hidden">
-            <div class="flex items-center gap-2 font-bold text-slate-700">
-                <span>Khoảng thời gian:</span>
-                <input type="date" id="stmt-from-date" class="border border-slate-300 bg-white rounded p-1 text-xs">
-                <span>đến</span>
-                <input type="date" id="stmt-to-date" class="border border-slate-300 bg-white rounded p-1 text-xs">
-                <button onclick="window.modCash.reloadStatement()" class="bg-slate-800 text-white px-2.5 py-1 rounded font-bold hover:bg-slate-900 transition">Lọc</button>
+        <div class="bg-slate-50 p-2.5 sm:p-3 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs shrink-0 print:hidden">
+            <div class="flex flex-wrap items-center gap-2 font-bold text-slate-700">
+                <span class="text-xs text-slate-600 whitespace-nowrap">Khoảng thời gian:</span>
+                <div class="flex items-center gap-1">
+                    <input type="date" id="stmt-from-date" class="border border-slate-300 bg-white rounded-lg p-1.5 text-xs font-bold outline-none focus:border-emerald-500">
+                    <span class="text-slate-500 text-xs">đến</span>
+                    <input type="date" id="stmt-to-date" class="border border-slate-300 bg-white rounded-lg p-1.5 text-xs font-bold outline-none focus:border-emerald-500">
+                </div>
+                <button type="button" onclick="window.modCash.reloadStatement()" class="bg-slate-800 hover:bg-slate-900 text-white px-3 py-1.5 rounded-lg font-bold transition cursor-pointer shadow-xs flex items-center gap-1">
+                    <i class="fas fa-filter text-[10px]"></i> Lọc
+                </button>
             </div>
-            <p class="text-[11px] text-slate-500 italic">* Khung in khổ A4 chuẩn, có sẵn chữ ký đại diện SUNGO và Khách hàng.</p>
+            <p class="text-[11px] text-slate-500 italic sm:text-right">* Khung in khổ A4 chuẩn, có sẵn chữ ký đại diện SUNGO và Khách hàng.</p>
         </div>
 
         <!-- KHU VỰC IN VÀ XEM TRƯỚC (CHUẨN FORM MẪU SUNGO) -->
-        <div class="flex-1 overflow-y-auto p-4 sm:p-8 bg-white font-sans text-slate-900" id="statement-print-area">
+        <div class="flex-1 overflow-y-auto p-3 sm:p-8 bg-white font-sans text-slate-900" id="statement-print-area">
             <!-- Header Công Ty & Logo -->
             <div class="flex justify-between items-start pb-4 border-b-2 border-slate-800">
                 <div class="flex items-center gap-3">
@@ -371,27 +377,35 @@
             </div>
 
             <!-- Tiêu Đề Bảng Đối Chiếu -->
-            <div class="text-center my-5">
+            <div class="text-center my-4 sm:my-5">
                 <h1 class="text-base sm:text-lg font-black uppercase text-slate-900 tracking-wide" id="stmt-header-title">
                     ĐIỆN MẶT TRỜI SUNGO - KHÁCH HÀNG
                 </h1>
                 <p class="text-xs text-slate-600 italic mt-0.5" id="stmt-date-range-text">Từ ngày: --/--/---- Đến ngày: --/--/----</p>
             </div>
 
+            <!-- Gợi ý vuốt ngang trên điện thoại -->
+            <div class="sm:hidden flex items-center justify-between bg-blue-50 border border-blue-200 text-blue-800 text-[11px] font-semibold px-2.5 py-1.5 rounded-lg mb-2 print:hidden">
+                <span class="flex items-center gap-1.5">
+                    <i class="fas fa-arrows-left-right text-blue-600 animate-pulse"></i> Vuốt ngang bảng để xem đủ 10 cột chi tiết
+                </span>
+                <span class="text-[10px] text-blue-700 bg-blue-100 px-1.5 py-0.5 rounded font-mono font-bold">10 cột</span>
+            </div>
+
             <!-- BẢNG ĐỐI CHIẾU CHI TIẾT TỪNG MẶT HÀNG TRONG ĐƠN (10 CỘT CHUẨN 100% A4 PORTRAIT) -->
-            <div class="overflow-x-auto">
-                <table class="w-full text-left text-xs border border-slate-800 border-collapse table-fixed">
+            <div class="overflow-x-auto w-full -mx-1 sm:mx-0" style="-webkit-overflow-scrolling: touch;">
+                <table class="w-full min-w-[850px] text-left text-xs border border-slate-800 border-collapse table-fixed print:min-w-0 print:w-full">
                     <colgroup>
-                        <col style="width: 4.5%;">
-                        <col style="width: 10.0%;">
-                        <col style="width: 22.0%;">
-                        <col style="width: 4.0%;">
-                        <col style="width: 4.0%;">
-                        <col style="width: 9.5%;">
-                        <col style="width: 11.0%;">
-                        <col style="width: 11.0%;">
-                        <col style="width: 11.5%;">
-                        <col style="width: 12.5%;">
+                        <col style="width: 4%;">     <!-- 1. STT -->
+                        <col style="width: 10%;">    <!-- 2. NGÀY & MÃ -->
+                        <col style="width: 22%;">    <!-- 3. TÊN HÀNG / DIỄN GIẢI -->
+                        <col style="width: 4%;">     <!-- 4. ĐVT -->
+                        <col style="width: 4%;">     <!-- 5. SL -->
+                        <col style="width: 10%;">    <!-- 6. ĐƠN GIÁ -->
+                        <col style="width: 11%;">    <!-- 7. THÀNH TIỀN -->
+                        <col style="width: 11.5%;">  <!-- 8. TỔNG ĐƠN -->
+                        <col style="width: 11.5%;">  <!-- 9. ĐÃ T.TOÁN -->
+                        <col style="width: 12%;">    <!-- 10. CÒN LẠI / PHẢI THU -->
                     </colgroup>
                     <thead class="bg-slate-100 text-slate-900 text-center uppercase font-bold text-[9px] border-b-2 border-slate-800">
                         <tr>

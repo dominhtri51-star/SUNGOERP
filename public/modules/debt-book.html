@@ -437,10 +437,10 @@
                     </h3>
                 </div>
                 <div class="flex items-center gap-2">
-                    <button type="button" onclick="window.modDebtBook.printStatement()" class="bg-blue-600 hover:bg-blue-700 text-white font-bold py-1.5 px-3 rounded-xl text-xs transition shadow-sm flex items-center gap-1.5 cursor-pointer">
-                        <i class="fas fa-print"></i> <span>In Bảng Đối Chiếu / Xuất PDF</span>
+                    <button type="button" onclick="window.modDebtBook.printStatement()" class="bg-blue-600 hover:bg-blue-700 text-white font-bold py-1.5 px-2.5 sm:px-3 rounded-xl text-xs transition shadow-sm flex items-center gap-1.5 cursor-pointer">
+                        <i class="fas fa-print"></i> <span class="hidden sm:inline">In Bảng Đối Chiếu / </span><span>Xuất PDF</span>
                     </button>
-                    <button type="button" onclick="window.modDebtBook.exportStatementExcel()" class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-1.5 px-3 rounded-xl text-xs transition shadow-sm flex items-center gap-1.5 cursor-pointer">
+                    <button type="button" onclick="window.modDebtBook.exportStatementExcel()" class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-1.5 px-2.5 sm:px-3 rounded-xl text-xs transition shadow-sm flex items-center gap-1.5 cursor-pointer">
                         <i class="fas fa-file-excel"></i> <span>Tải Excel</span>
                     </button>
                     <button type="button" onclick="window.modDebtBook.closeDebtStatementModal()" class="w-8 h-8 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white flex items-center justify-center text-xs transition cursor-pointer">
@@ -450,20 +450,28 @@
             </div>
 
             <!-- Thanh lọc thời gian -->
-            <div class="bg-slate-50 p-3 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs shrink-0 print:hidden">
-                <div class="flex items-center gap-2 font-bold text-slate-700">
-                    <span>Khoảng thời gian:</span>
-                    <input type="date" id="debt-stmt-from-date" class="border border-slate-300 bg-white rounded-xl p-1.5 text-xs font-bold outline-none focus:border-emerald-500">
-                    <span>đến</span>
-                    <input type="date" id="debt-stmt-to-date" class="border border-slate-300 bg-white rounded-xl p-1.5 text-xs font-bold outline-none focus:border-emerald-500">
-                    <button type="button" onclick="window.modDebtBook.reloadDebtStatement()" class="bg-slate-800 text-white px-3 py-1.5 rounded-xl font-bold hover:bg-slate-900 transition cursor-pointer">Lọc</button>
-                    <button type="button" onclick="document.getElementById('debt-stmt-from-date').value='';document.getElementById('debt-stmt-to-date').value='';window.modDebtBook.reloadDebtStatement()" class="bg-amber-100 text-amber-800 border border-amber-300 px-3 py-1.5 rounded-xl font-bold hover:bg-amber-200 transition cursor-pointer">Chỉ đơn chưa thanh toán</button>
+            <div class="bg-slate-50 p-2.5 sm:p-3 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs shrink-0 print:hidden">
+                <div class="flex flex-wrap items-center gap-1.5 font-bold text-slate-700">
+                    <span class="text-xs text-slate-600 whitespace-nowrap">Khoảng thời gian:</span>
+                    <div class="flex items-center gap-1">
+                        <input type="date" id="debt-stmt-from-date" class="border border-slate-300 bg-white rounded-xl p-1.5 text-xs font-bold outline-none focus:border-emerald-500">
+                        <span class="text-slate-500 text-xs">đến</span>
+                        <input type="date" id="debt-stmt-to-date" class="border border-slate-300 bg-white rounded-xl p-1.5 text-xs font-bold outline-none focus:border-emerald-500">
+                    </div>
+                    <div class="flex items-center gap-1">
+                        <button type="button" onclick="window.modDebtBook.reloadDebtStatement()" class="bg-slate-800 text-white px-3 py-1.5 rounded-xl font-bold hover:bg-slate-900 transition cursor-pointer flex items-center gap-1 shadow-xs">
+                            <i class="fas fa-filter text-[10px]"></i> Lọc
+                        </button>
+                        <button type="button" onclick="document.getElementById('debt-stmt-from-date').value='';document.getElementById('debt-stmt-to-date').value='';window.modDebtBook.reloadDebtStatement()" class="bg-amber-100 text-amber-800 border border-amber-300 px-2.5 py-1.5 rounded-xl font-bold hover:bg-amber-200 transition cursor-pointer whitespace-nowrap">
+                            Chỉ đơn chưa thanh toán
+                        </button>
+                    </div>
                 </div>
-                <p class="text-[11px] text-slate-500 italic">* Mặc định chỉ hiện đơn chưa thanh toán &amp; giao dịch dư. Chọn ngày + Lọc để xem chi tiết hơn.</p>
+                <p class="text-[11px] text-slate-500 italic sm:text-right">* Mặc định chỉ hiện đơn chưa thanh toán &amp; giao dịch dư. Chọn ngày + Lọc để xem chi tiết hơn.</p>
             </div>
 
             <!-- Khu vực in A4 chuẩn -->
-            <div class="flex-1 overflow-y-auto p-4 sm:p-8 bg-white font-sans text-slate-900" id="debt-statement-print-area">
+            <div class="flex-1 overflow-y-auto p-3 sm:p-8 bg-white font-sans text-slate-900" id="debt-statement-print-area">
                 <!-- Header Công Ty & Logo -->
                 <div class="flex justify-between items-start pb-4 border-b-2 border-slate-800">
                     <div class="flex items-center gap-3">
@@ -480,27 +488,35 @@
                 </div>
 
                 <!-- Tiêu đề Bảng Đối Chiếu -->
-                <div class="text-center my-5">
+                <div class="text-center my-4 sm:my-5">
                     <h1 class="text-base sm:text-lg font-black uppercase text-slate-900 tracking-wide" id="debt-stmt-header-title">
                         ĐIỆN MẶT TRỜI SUNGO - KHÁCH HÀNG
                     </h1>
                     <p class="text-xs text-slate-600 italic mt-0.5" id="debt-stmt-date-range-text">Từ ngày: --/--/---- Đến ngày: --/--/----</p>
                 </div>
 
+                <!-- Gợi ý vuốt ngang trên điện thoại -->
+                <div class="sm:hidden flex items-center justify-between bg-blue-50 border border-blue-200 text-blue-800 text-[11px] font-semibold px-2.5 py-1.5 rounded-lg mb-2 print:hidden">
+                    <span class="flex items-center gap-1.5">
+                        <i class="fas fa-arrows-left-right text-blue-600 animate-pulse"></i> Vuốt ngang bảng để xem đủ 10 cột chi tiết
+                    </span>
+                    <span class="text-[10px] text-blue-700 bg-blue-100 px-1.5 py-0.5 rounded font-mono font-bold">10 cột</span>
+                </div>
+
                 <!-- Bảng 10 cột chuẩn 100% A4 Portrait (Tối ưu chống rớt dòng số tiền) -->
-                <div class="overflow-x-auto">
-                    <table class="w-full text-left text-xs border border-slate-800 border-collapse table-fixed">
+                <div class="overflow-x-auto w-full -mx-1 sm:mx-0" style="-webkit-overflow-scrolling: touch;">
+                    <table class="w-full min-w-[850px] text-left text-xs border border-slate-800 border-collapse table-fixed print:min-w-0 print:w-full">
                         <colgroup>
-                            <col style="width: 4.5%;">   <!-- 1. STT -->
-                            <col style="width: 10%;">    <!-- 2. NGÀY -->
+                            <col style="width: 4%;">     <!-- 1. STT -->
+                            <col style="width: 10%;">    <!-- 2. NGÀY & MÃ -->
                             <col style="width: 22%;">    <!-- 3. TÊN HÀNG / DIỄN GIẢI -->
                             <col style="width: 4%;">     <!-- 4. ĐVT -->
                             <col style="width: 4%;">     <!-- 5. SL -->
-                            <col style="width: 9.5%;">   <!-- 6. ĐƠN GIÁ -->
+                            <col style="width: 10%;">    <!-- 6. ĐƠN GIÁ -->
                             <col style="width: 11%;">    <!-- 7. THÀNH TIỀN -->
-                            <col style="width: 11%;">    <!-- 8. TỔNG ĐƠN -->
+                            <col style="width: 11.5%;">  <!-- 8. TỔNG ĐƠN -->
                             <col style="width: 11.5%;">  <!-- 9. ĐÃ T.TOÁN -->
-                            <col style="width: 12.5%;">  <!-- 10. CÒN LẠI / PHẢI THU -->
+                            <col style="width: 12%;">    <!-- 10. CÒN LẠI / PHẢI THU -->
                         </colgroup>
                         <thead class="bg-slate-100 text-slate-900 text-center uppercase font-bold text-[9px] border-b-2 border-slate-800">
                             <tr>
@@ -635,9 +651,17 @@
                     </div>
                 </div>
 
+                <!-- Gợi ý vuốt ngang trên điện thoại -->
+                <div class="sm:hidden flex items-center justify-between bg-blue-50 border border-blue-200 text-blue-800 text-[11px] font-semibold px-2.5 py-1.5 rounded-lg mb-2 print:hidden">
+                    <span class="flex items-center gap-1.5">
+                        <i class="fas fa-arrows-left-right text-blue-600 animate-pulse"></i> Vuốt ngang bảng để xem đầy đủ cột
+                    </span>
+                    <span class="text-[10px] text-blue-700 bg-blue-100 px-1.5 py-0.5 rounded font-mono font-bold">7 cột</span>
+                </div>
+
                 <!-- Bảng danh sách đơn hàng nợ (100% Khổ A4 Portrait) -->
-                <div class="overflow-x-auto mb-6">
-                    <table class="w-full text-left text-xs border border-slate-800 border-collapse table-fixed">
+                <div class="overflow-x-auto mb-6 w-full -mx-1 sm:mx-0" style="-webkit-overflow-scrolling: touch;">
+                    <table class="w-full min-w-[680px] text-left text-xs border border-slate-800 border-collapse table-fixed print:min-w-0 print:w-full">
                         <colgroup>
                             <col style="width: 5%;">
                             <col style="width: 15%;">
@@ -2090,7 +2114,7 @@ window.modDebtBook = {
                         <tr class="hover:bg-slate-50 transition border-b border-slate-200">
                             <td class="border border-slate-800 py-1 px-0.5 text-center font-bold text-slate-600 whitespace-nowrap">${rowStt}</td>
                             ${isFirst ? `
-                            <td rowspan="${itemRowspan}" class="border border-slate-800 py-1 px-0.5 text-center font-mono text-[9.5px] align-middle whitespace-nowrap">
+                            <td rowspan="${itemRowspan}" class="border border-slate-800 py-1 px-0.5 text-center font-mono text-[9.5px] align-middle whitespace-nowrap bg-white">
                                 <div class="font-bold text-slate-900">${dateStr}</div>
                                 <div class="text-[9px] text-blue-600 font-mono font-medium">${ord.order_code || ''}</div>
                             </td>` : ''}
