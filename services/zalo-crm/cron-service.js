@@ -43,10 +43,11 @@ class CronService {
       else if (diffDays < 0 && (force || Math.abs(diffDays) % st.overdue_interval_days === 0)) type = 'overdue';
       if (!type) continue;
 
-      if (!zaloService.isConnected(debt.zalo_account_id)) { skippedOffline++; continue; }
-      const n = perAccount.get(debt.zalo_account_id) || 0;
+      const effectiveAccountId = st.reminder_zalo_account_id || debt.zalo_account_id;
+      if (!zaloService.isConnected(effectiveAccountId)) { skippedOffline++; continue; }
+      const n = perAccount.get(effectiveAccountId) || 0;
       if (n >= CONFIG.ZALO_AUTO_MAX_PER_RUN) continue;
-      perAccount.set(debt.zalo_account_id, n + 1);
+      perAccount.set(effectiveAccountId, n + 1);
       jobs.push({ debt, type });
     }
     return { jobs, skippedOffline };

@@ -2710,9 +2710,21 @@
                 const setBefore = document.getElementById('zcrm-set-before');
                 const setInterval = document.getElementById('zcrm-set-interval');
                 const setBank = document.getElementById('zcrm-set-bank');
+                const setAccount = document.getElementById('zcrm-set-account-id');
                 const tplBefore = document.getElementById('zcrm-set-tpl-before');
                 const tplDue = document.getElementById('zcrm-set-tpl-due');
                 const tplOverdue = document.getElementById('zcrm-set-tpl-overdue');
+
+                // Nạp danh sách tài khoản Zalo vào bộ chọn nick chuyên trách nhắc nợ
+                if (setAccount) {
+                    let accHtml = '<option value="">🔄 Tự động (Gửi theo nick Zalo đang phụ trách khách hàng)</option>';
+                    (this.state.accounts || []).forEach(a => {
+                        const statusTag = a.status === 'connected' ? ' (Đang kết nối)' : ' (Ngoại tuyến)';
+                        accHtml += `<option value="${a.id}">💼 ${this.esc(a.name || a.phone || a.id)}${statusTag}</option>`;
+                    });
+                    setAccount.innerHTML = accHtml;
+                    setAccount.value = s.reminder_zalo_account_id || '';
+                }
 
                 if (setAuto) setAuto.checked = s.is_auto_enabled === 1;
                 if (setTime) setTime.value = s.remind_time || '09:00';
@@ -2728,6 +2740,7 @@
         async saveSettings(e) {
             e.preventDefault();
             try {
+                const setAccount = document.getElementById('zcrm-set-account-id');
                 await this.api('/debts/settings', {
                     method: 'POST',
                     body: {
@@ -2738,10 +2751,11 @@
                         bank_info: document.getElementById('zcrm-set-bank').value.trim(),
                         template_before: document.getElementById('zcrm-set-tpl-before').value.trim(),
                         template_due: document.getElementById('zcrm-set-tpl-due').value.trim(),
-                        template_overdue: document.getElementById('zcrm-set-tpl-overdue').value.trim()
+                        template_overdue: document.getElementById('zcrm-set-tpl-overdue').value.trim(),
+                        reminder_zalo_account_id: setAccount ? (setAccount.value || null) : null
                     }
                 });
-                window.ZaloCRM.toastAuto('✅ Đã lưu cấu hình nhắc nợ tự động và STK thành công!');
+                window.ZaloCRM.toastAuto('✅ Đã lưu cấu hình nhắc nợ tự động và chỉ định nick Zalo thành công!');
             } catch(err) {
                 window.ZaloCRM.toastAuto('Lỗi lưu cấu hình: ' + err.message);
             }

@@ -1657,7 +1657,8 @@ router.post('/debts/settings', requireRole(['admin']), wrap(async req => {
     template_before: V.str(b.template_before, 'Mẫu nhắc trước hạn', { min: 5, max: 1000 }),
     template_due: V.str(b.template_due, 'Mẫu nhắc đúng hạn', { min: 5, max: 1000 }),
     template_overdue: V.str(b.template_overdue, 'Mẫu nhắc quá hạn', { min: 5, max: 1000 }),
-    bank_info: V.str(b.bank_info, 'Thông tin ngân hàng', { min: 5, max: 200 })
+    bank_info: V.str(b.bank_info, 'Thông tin ngân hàng', { min: 5, max: 200 }),
+    reminder_zalo_account_id: b.reminder_zalo_account_id ? V.id(b.reminder_zalo_account_id) : null
   });
   audit(req, 'UPDATE_REMINDER_SETTINGS', 'settings', '1', 'Cập nhật kịch bản nhắc nợ & STK');
   return updated;

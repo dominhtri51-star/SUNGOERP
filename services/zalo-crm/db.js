@@ -205,8 +205,10 @@ async function initDatabase() {
       template_due TEXT,
       template_overdue TEXT,
       bank_info TEXT,
+      reminder_zalo_account_id VARCHAR(255) DEFAULT NULL,
       updated_at TIMESTAMPTZ DEFAULT NOW()
     );
+    ALTER TABLE zalo_reminder_settings ADD COLUMN IF NOT EXISTS reminder_zalo_account_id VARCHAR(255) DEFAULT NULL;
   `);
 
   // 10. Canned Responses

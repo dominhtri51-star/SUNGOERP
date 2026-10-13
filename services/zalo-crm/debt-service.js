@@ -8,7 +8,7 @@ function localDate(d = new Date()) {
 }
 
 const DEBT_SELECT = `
-  SELECT d.*, c.name AS customer_name, c.phone AS customer_phone, c.avatar AS customer_avatar,
+  SELECT d.*, c.name AS customer_name, c.phone AS customer_phone, c.avatar AS customer_avatar, c.zalo_user_id,
          cv.id AS conversation_id, a.name AS zalo_account_name
   FROM zalo_debts d
   JOIN zalo_customers c ON d.customer_id = c.id
@@ -165,11 +165,13 @@ class DebtService {
     await pool.query(`
       UPDATE zalo_reminder_settings
       SET is_auto_enabled = $1, remind_time = $2, remind_before_days = $3, overdue_interval_days = $4,
-          template_before = $5, template_due = $6, template_overdue = $7, bank_info = $8, updated_at = NOW()
+          template_before = $5, template_due = $6, template_overdue = $7, bank_info = $8,
+          reminder_zalo_account_id = $9, updated_at = NOW()
       WHERE id = 1
     `, [
       s.is_auto_enabled ? 1 : 0, s.remind_time, s.remind_before_days, s.overdue_interval_days,
-      s.template_before, s.template_due, s.template_overdue, s.bank_info
+      s.template_before, s.template_due, s.template_overdue, s.bank_info,
+      s.reminder_zalo_account_id || null
     ]);
     return this.getSettings();
   }
@@ -205,9 +207,41 @@ class DebtService {
     }
 
     const content = await this.buildReminderMessage(debt, templateType);
+
+    // Xác định hội thoại và tài khoản gửi tin:
+    // Nếu có chỉ định tài khoản Zalo chuyên trách nhắc nợ (ví dụ Nick Kế Toán):
+    let targetConvId = debt.conversation_id;
+    if (st?.reminder_zalo_account_id && st.reminder_zalo_account_id !== debt.zalo_account_id) {
+      const { rows: targetRows } = await pool.query(`
+        SELECT cv.id AS conversation_id
+        FROM zalo_customers c
+        JOIN zalo_conversations cv ON cv.customer_id = c.id
+        WHERE c.zalo_account_id = $1 
+          AND (
+            (c.phone != '' AND c.phone IS NOT NULL AND c.phone = $2)
+            OR (c.zalo_user_id != '' AND c.zalo_user_id IS NOT NULL AND c.zalo_user_id = $3)
+          )
+        LIMIT 1
+      `, [st.reminder_zalo_account_id, debt.customer_phone || '', debt.zalo_user_id || '']);
+
+      if (targetRows.length > 0 && targetRows[0].conversation_id) {
+        targetConvId = targetRows[0].conversation_id;
+      } else if (debt.zalo_user_id) {
+        // Tạo hội thoại trên tài khoản chuyên trách nhắc nợ nếu chưa có
+        try {
+          const ensured = await zaloService.ensureCustomer(st.reminder_zalo_account_id, debt.zalo_user_id, debt.customer_name);
+          if (ensured?.conv?.id) {
+            targetConvId = ensured.conv.id;
+          }
+        } catch (e) {
+          console.warn('[Reminder send from designated account fallback]:', e.message);
+        }
+      }
+    }
+
     const message = await zaloService.sendMessage({
-      conversationId: debt.conversation_id,
-      senderStaff: staff || { id: 'auto-bot', name: 'Bot nhắc nợ' },
+      conversationId: targetConvId,
+      senderStaff: staff || { id: 'auto-bot', name: 'Kế toán công nợ' },
       content,
       messageType: 'debt_reminder',
       priority
