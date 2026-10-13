@@ -207,14 +207,14 @@
     <!-- ==================================================================== -->
     <form id="view-detail" onsubmit="event.preventDefault(); window.modOrders.saveDetail();" autocomplete="off" data-form-type="other" class="w-full flex-1 flex flex-col bg-slate-50 min-h-full hidden">
         
-        <!-- THANH HEADER CHI TIẾT (RESPONSIVE CỰC ĐẸP TRÊN CẢ MOBILE & DESKTOP) -->
-        <div class="bg-white border-b border-slate-200 px-3 sm:px-4 pb-2.5 sm:pb-3.5 pt-safe flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2 shadow-xs shrink-0">
-            <!-- Hàng 1: Nút Quay lại + Mã Đơn Hàng + Badge trạng thái -->
+        <!-- THANH HEADER CHI TIẾT (STICKY TRÊN CÙNG, TIỆN LỢI TRÊN CẢ MOBILE & DESKTOP) -->
+        <div class="bg-white/95 backdrop-blur-md border-b border-slate-200 px-3 sm:px-4 py-2 sm:py-3 pt-safe flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2 shadow-xs shrink-0 sticky top-0 z-30">
+            <!-- Hàng 1: Nút Quay lại + Mã Đơn Hàng + Badge trạng thái + NÚT LƯU ĐƠN NHANH TRÊN MOBILE -->
             <div class="flex items-center justify-between w-full sm:w-auto gap-2">
                 <button type="button" onclick="window.modOrders.showList()" class="text-slate-600 hover:text-blue-600 font-bold text-xs flex items-center gap-1.5 bg-slate-100 active:bg-slate-200 px-3 py-1.5 sm:py-2 rounded-xl transition cursor-pointer shrink-0">
                     <i class="fas fa-arrow-left"></i> <span>Quay Lại</span>
                 </button>
-                <div class="flex items-center gap-1.5 min-w-0">
+                <div class="flex items-center gap-1.5 min-w-0 flex-1 sm:flex-initial">
                     <h2 class="font-black text-slate-800 text-xs sm:text-sm tracking-tight truncate flex items-center gap-1">
                         ĐƠN: <span id="dt-order-code" class="text-amber-600 font-mono">---</span>
                         <button type="button" onclick="window.copyToClipboard(document.getElementById('dt-order-code').innerText, 'Mã đơn hàng')" class="text-slate-400 hover:text-amber-600 p-1 transition cursor-pointer" title="Sao chép mã đơn hàng">
@@ -223,9 +223,13 @@
                     </h2>
                     <span id="dt-header-status-badge" class="px-2 py-0.5 rounded-md text-[9px] font-black uppercase bg-slate-100 text-slate-700 border border-slate-200 shrink-0">---</span>
                 </div>
+                <!-- NÚT LƯU ĐƠN HÀNG NGAY TRÊN HEADER MOBILE (KHÔNG CẦN TÌM KIẾM HAY CUỘN NGANG) -->
+                <button type="button" onclick="window.modOrders.saveDetail()" class="btn-save-order-trigger sm:hidden bg-gradient-to-r from-emerald-600 via-teal-600 to-blue-600 active:scale-95 text-white px-3.5 py-1.5 rounded-xl text-xs font-black shadow-md flex items-center gap-1.5 cursor-pointer shrink-0 border border-emerald-400/40">
+                    <i class="fas fa-save text-xs"></i> <span>LƯU ĐƠN</span>
+                </button>
             </div>
 
-            <!-- Hàng 2: Các nút In Ấn & Nút Lưu Đơn -->
+            <!-- Hàng 2: Các nút In Ấn & Nút Lưu Đơn Desktop -->
             <div class="flex flex-wrap sm:flex-nowrap items-center gap-1.5 w-full sm:w-auto overflow-x-auto no-scrollbar py-0.5">
                 <button type="button" onclick="window.modOrders.printDeliveryNote()" title="In phiếu xuất kho kiêm biên bản giao hàng" class="flex-1 sm:flex-initial bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 text-white px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-xl text-[11px] font-bold shadow-2xs transition flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap">
                     <i class="fas fa-truck-loading text-xs"></i> <span>Xuất Kho</span>
@@ -242,8 +246,8 @@
                 <button type="button" onclick="window.modOrders.openQuoteSettingsModal()" title="Cài đặt mẫu in báo giá / hóa đơn đơn hàng" class="flex-1 sm:flex-initial bg-slate-700 hover:bg-slate-800 active:bg-slate-900 text-white px-2 sm:px-2.5 py-1.5 sm:py-2 rounded-xl text-[11px] font-bold shadow-2xs transition flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap">
                     <i class="fas fa-cog text-amber-400 text-xs"></i> <span class="hidden sm:inline">Mẫu In</span>
                 </button>
-                <button type="button" id="btn-save-order" onclick="window.modOrders.saveDetail()" class="flex-1 sm:flex-initial bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white px-3 sm:px-4 py-1.5 sm:py-2 rounded-xl text-xs font-black shadow-md transition flex items-center justify-center gap-1 cursor-pointer shrink-0 whitespace-nowrap">
-                    <i class="fas fa-save text-xs"></i> <span>LƯU ĐƠN</span>
+                <button type="button" id="btn-save-order" onclick="window.modOrders.saveDetail()" class="btn-save-order-trigger hidden sm:flex bg-gradient-to-r from-emerald-600 via-teal-600 to-blue-600 hover:from-emerald-700 hover:to-blue-700 active:scale-95 text-white px-4 py-2 rounded-xl text-xs font-black shadow-md transition items-center justify-center gap-1.5 cursor-pointer shrink-0 whitespace-nowrap border border-emerald-400/30">
+                    <i class="fas fa-save text-xs"></i> <span>LƯU ĐƠN HÀNG</span>
                 </button>
             </div>
         </div>
@@ -720,20 +724,45 @@
                         
                         <!-- QUICK ACTION ZONE BÊN TRONG CHI TIẾT -->
                         <div id="quick-action-zone"></div>
+
+                        <!-- NÚT LƯU CUỐI BẢNG TRẠNG THÁI (TRỰC QUAN KHI CUỘN ĐẾN CUỐI FORM) -->
+                        <button type="button" onclick="window.modOrders.saveDetail()" class="btn-save-order-trigger w-full mt-3.5 bg-gradient-to-r from-emerald-600 via-teal-600 to-blue-600 hover:from-emerald-700 hover:to-blue-700 active:scale-98 text-white py-3 px-4 rounded-xl font-black text-xs sm:text-sm shadow-md flex items-center justify-center gap-2 cursor-pointer transition border border-emerald-400/30">
+                            <i class="fas fa-save text-sm sm:text-base"></i> <span>LƯU TOÀN BỘ THAY ĐỔI ĐƠN HÀNG</span>
+                        </button>
                     </div>
                 </div>
             </div>
         </div>
 
-        <!-- FLOATING MOBILE BOTTOM BAR (TIỆN ÍCH LƯU ĐƠN NHANH TRÊN ĐIỆN THOẠI) -->
-        <div class="md:hidden fixed bottom-0 left-0 right-0 z-30 bg-slate-900/95 text-white px-3.5 py-2.5 border-t border-slate-800 backdrop-blur-md flex items-center justify-between shadow-2xl">
-            <div class="min-w-0 pr-2">
-                <p class="text-[10px] font-bold text-slate-400 truncate">Phải thu: <strong id="m-float-total" class="text-amber-400 font-black">0 đ</strong></p>
-                <p class="text-[10px] font-bold text-slate-400 truncate">Còn nợ: <strong id="m-float-debt" class="text-red-400 font-black">0 đ</strong></p>
+        <!-- FLOATING STICKY ACTION BAR (THANH LƯU ĐƠN HÀNG NỔI LUÔN BÁM ĐÁY MÀN HÌNH - CỰC KỲ TIỆN DỤNG TRÊN MOBILE) -->
+        <div id="dt-floating-save-bar" class="fixed bottom-2 sm:bottom-4 left-2 right-2 sm:left-1/2 sm:-translate-x-1/2 z-[60] bg-slate-950/95 text-white px-3 sm:px-5 py-2.5 sm:py-3 rounded-2xl border border-slate-700/80 backdrop-blur-xl flex items-center justify-between gap-2.5 sm:gap-4 shadow-[0_12px_40px_rgba(0,0,0,0.65)] max-w-4xl" style="padding-bottom: max(10px, env(safe-area-inset-bottom, 10px));">
+            <!-- Thông tin tóm tắt Đơn Hàng & Tiền -->
+            <div class="flex items-center gap-2.5 sm:gap-4 min-w-0 flex-1">
+                <div class="hidden xs:flex items-center gap-1.5 text-xs font-bold text-slate-300 shrink-0">
+                    <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+                    <span id="dt-floating-order-code" class="font-mono text-amber-400 font-bold text-[11px] sm:text-xs">---</span>
+                </div>
+                <div class="flex items-center gap-2 sm:gap-4 text-xs min-w-0">
+                    <div class="truncate">
+                        <span class="text-[9px] sm:text-[10px] text-slate-400 block font-bold uppercase leading-none">Phải thu:</span>
+                        <strong id="m-float-total" class="text-amber-400 font-black text-xs sm:text-sm">0 đ</strong>
+                    </div>
+                    <div class="truncate border-l border-slate-700/80 pl-2 sm:pl-3">
+                        <span class="text-[9px] sm:text-[10px] text-slate-400 block font-bold uppercase leading-none">Còn nợ:</span>
+                        <strong id="m-float-debt" class="text-red-400 font-black text-xs sm:text-sm">0 đ</strong>
+                    </div>
+                </div>
             </div>
-            <button type="button" onclick="window.modOrders.saveDetail()" class="bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 text-white font-black text-xs px-4 py-2 rounded-xl shadow-lg flex items-center gap-1.5 shrink-0 cursor-pointer">
-                <i class="fas fa-save"></i> <span>LƯU ĐƠN</span>
-            </button>
+
+            <!-- Nút Hành Động: Lưu Đơn Hàng Nổi Bật -->
+            <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+                <button type="button" onclick="window.modOrders.showList()" class="hidden md:flex items-center gap-1 text-slate-300 hover:text-white bg-slate-800/80 active:bg-slate-700 px-3 py-2 rounded-xl text-xs font-bold transition cursor-pointer border border-slate-700">
+                    <i class="fas fa-times text-xs"></i> <span>Quay Lại</span>
+                </button>
+                <button type="button" id="btn-save-order-float" onclick="window.modOrders.saveDetail()" class="btn-save-order-trigger bg-gradient-to-r from-emerald-500 via-teal-500 to-blue-600 hover:from-emerald-600 hover:to-blue-700 active:scale-95 text-white font-black text-xs sm:text-sm px-4 sm:px-6 py-2.5 sm:py-3 rounded-xl shadow-xl flex items-center justify-center gap-1.5 sm:gap-2 cursor-pointer transition ring-2 ring-emerald-400/50 hover:ring-emerald-400 shrink-0">
+                    <i class="fas fa-save text-sm sm:text-base text-emerald-200"></i> <span>LƯU ĐƠN HÀNG</span>
+                </button>
+            </div>
         </div>
     </form>
 </div>
@@ -2418,6 +2447,10 @@ window.modOrders = {
 
                 document.getElementById('view-list').classList.add('hidden');
                 document.getElementById('view-detail').classList.remove('hidden');
+                document.body.classList.add('order-detail-open');
+                document.getElementById('mobile-bottom-nav')?.classList.add('hidden');
+                const floatCode = document.getElementById('dt-floating-order-code');
+                if (floatCode) floatCode.innerText = o.order_code || '---';
                 const mainEl = document.getElementById('main-content');
                 if (mainEl) mainEl.scrollTo({ top: 0, behavior: 'smooth' });
             }
@@ -3226,11 +3259,12 @@ window.modOrders = {
         const id = window.modOrders.currentDetailId;
         if (!id) return;
         
-        const btn = document.getElementById('btn-save-order');
-        if (btn) {
-            btn.innerHTML = '<i class="fas fa-spinner fa-spin mr-1"></i> ĐANG LƯU...';
-            btn.classList.add('opacity-50', 'pointer-events-none');
-        }
+        const saveBtns = document.querySelectorAll('.btn-save-order-trigger');
+        saveBtns.forEach(b => {
+            b.setAttribute('data-orig-html', b.innerHTML);
+            b.innerHTML = '<i class="fas fa-spinner fa-spin mr-1"></i> ĐANG LƯU...';
+            b.classList.add('opacity-50', 'pointer-events-none');
+        });
         
         const parseMoney = window.modOrders.parseMoney;
 
@@ -3306,10 +3340,11 @@ window.modOrders = {
         } catch (e) {
             alert("❌ Lỗi kết nối máy chủ!");
         } finally {
-            if (btn) {
-                btn.innerHTML = '<i class="fas fa-save text-xs"></i> <span>LƯU ĐƠN</span>';
-                btn.classList.remove('opacity-50', 'pointer-events-none');
-            }
+            saveBtns.forEach(b => {
+                const orig = b.getAttribute('data-orig-html');
+                if (orig) b.innerHTML = orig;
+                b.classList.remove('opacity-50', 'pointer-events-none');
+            });
         }
     },
 
@@ -4968,6 +5003,8 @@ window.modOrders = {
     },
 
     showList: () => {
+        document.body.classList.remove('order-detail-open');
+        document.getElementById('mobile-bottom-nav')?.classList.remove('hidden');
         document.getElementById('view-detail').classList.add('hidden');
         document.getElementById('view-list').classList.remove('hidden');
         const mainEl = document.getElementById('main-content');
