@@ -255,6 +255,16 @@ async function initDatabase() {
     CREATE INDEX IF NOT EXISTS idx_zalo_outbox_pending ON zalo_outbox(status, created_at ASC);
   `);
 
+  // Bổ sung cột cho DB đã tồn tại từ phiên bản cũ (chỉ thêm, không đổi/xoá dữ liệu)
+  await pool.query(`
+    ALTER TABLE zalo_accounts ADD COLUMN IF NOT EXISTS locked_by VARCHAR(128);
+    ALTER TABLE zalo_accounts ADD COLUMN IF NOT EXISTS locked_at TIMESTAMPTZ;
+    ALTER TABLE zalo_accounts ADD COLUMN IF NOT EXISTS heartbeat_at TIMESTAMPTZ;
+    ALTER TABLE zalo_outbox ADD COLUMN IF NOT EXISTS message_id VARCHAR(64);
+    ALTER TABLE zalo_outbox ADD COLUMN IF NOT EXISTS attempts INTEGER DEFAULT 0;
+    ALTER TABLE zalo_outbox ADD COLUMN IF NOT EXISTS claimed_at TIMESTAMPTZ;
+  `);
+
   // Migration from SQLite if exists
   await migrateFromSqliteIfNeeded();
 

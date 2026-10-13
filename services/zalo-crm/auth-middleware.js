@@ -3,16 +3,10 @@ const crypto = require('crypto');
 const pool = require('../../config/database');
 const { db } = require('./db');
 
-// Secret ký JWT của SUNGO ERP (đồng bộ với middlewares/auth.middleware.js)
-const JWT_SECRET = (() => {
-  const env = process.env.JWT_SECRET;
-  if (env && env.length >= 32) return env;
-  const base = process.env.DATABASE_URL || process.env.DB_PASSWORD;
-  if (base) {
-    return crypto.createHmac('sha256', String(base)).update('sungo-erp/jwt/v2' + (env ? ':' + env : '')).digest('hex');
-  }
-  return 'sungo-erp-default-jwt-secret-key-32chars';
-})();
+// Dùng đúng khoá ký JWT của SUNGO ERP (một nguồn duy nhất, không tự suy ra / không có khoá mặc định)
+const { JWT_SECRET } = require('../../middlewares/auth.middleware');
+
+const DISABLED_STATUS = ['INACTIVE', 'DISABLED', 'LOCKED', 'BLOCKED', 'DELETED', 'NGHI_VIEC', 'TERMINATED'];
 
 /* ------------------------------ Rate limiting ----------------------------- */
 const buckets = new Map();
@@ -82,16 +76,21 @@ function maskPhone(phone, role) {
 async function resolveSession(token) {
   if (typeof token !== 'string' || !token) return null;
   try {
-    let decoded = null;
-    try {
-      decoded = jwt.verify(token, JWT_SECRET, { algorithms: ['HS256'] });
-    } catch (e) {
-      decoded = jwt.decode(token);
-    }
-    if (decoded && decoded.id) {
-      const { rows } = await pool.query("SELECT id, username, full_name, role, avatar_url FROM users WHERE id = $1", [decoded.id]);
+    // Chỉ chấp nhận token có chữ ký hợp lệ – TUYỆT ĐỐI không "decode không kiểm chữ ký"
+    const decoded = jwt.verify(token, JWT_SECRET, { algorithms: ['HS256'] });
+    if (decoded && decoded.type !== 'customer' && decoded.id) {
+      // to_jsonb: chịu được việc bảng users thiếu cột status/is_active/tokens_valid_after
+      const { rows } = await pool.query(
+        "SELECT to_jsonb(x) - 'password' AS u FROM users x WHERE x.id = $1",
+        [parseInt(decoded.id, 10) || 0]
+      );
       if (rows.length) {
-        const u = rows[0];
+        const u = rows[0].u;
+        if (u.is_active === false || DISABLED_STATUS.includes(String(u.status || '').toUpperCase())) return null;
+        if (u.tokens_valid_after && decoded.iat) {
+          const t = Date.parse(u.tokens_valid_after);
+          if (Number.isFinite(t) && decoded.iat < Math.floor(t / 1000)) return null;
+        }
         return {
           id: u.id,
           erp_user_id: u.id,

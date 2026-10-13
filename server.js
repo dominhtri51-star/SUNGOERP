@@ -174,11 +174,18 @@ try {
     // Khởi tạo bảng PostgreSQL và đồng bộ dữ liệu nếu có
     initZaloDb().then(() => {
         // Tự động khôi phục các phiên Zalo đã lưu (kết nối nền, không block server)
-        zaloService.restoreAll().catch(err => console.error('[Zalo CRM] Lỗi khôi phục phiên:', err.message));
+        // ZALO_LISTENER=off: Cloud Run chỉ làm giao diện, việc nghe/gửi Zalo do Worker (VPS) đảm nhiệm
+        if (process.env.ZALO_LISTENER !== 'off') {
+            zaloService.restoreAll().catch(err => console.error('[Zalo CRM] Lỗi khôi phục phiên:', err.message));
+        } else {
+            console.log('[Zalo CRM] ZALO_LISTENER=off – không giữ kết nối Zalo trên máy chủ web');
+        }
     }).catch(err => console.error('⚠️ [Zalo CRM] Khởi tạo CSDL thất bại:', err.message));
 
     zaloService.setSocketIO(io);
     cronService.setSocketIO(io);
+    // Nhận sự kiện thời gian thực do Worker phát (tin nhắn mới, trạng thái tài khoản...) rồi chuyển cho trình duyệt
+    try { require('./services/zalo-crm/event-bridge').startReceiver(io); } catch (e) { console.error('[Zalo CRM] event-bridge:', e.message); }
 
     // Socket.IO: Xác thực phiên đăng nhập (Hỗ trợ JWT SUNGO ERP)
     const onlineCount = new Map();

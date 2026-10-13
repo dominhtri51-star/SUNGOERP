@@ -193,6 +193,15 @@
                 this.state.socket = socket;
 
                 socket.on('connect', () => {
+                    // Kết nối lại sau khi rớt mạng: đồng bộ lại để không sót tin trong lúc mất kết nối
+                    if (this._socketWasDown) {
+                        this._socketWasDown = false;
+                        this.scheduleReloadConversations();
+                        const cid = this.state.currentConv?.id;
+                        if (cid) this.api(`/conversations/${cid}/messages`).then(ms => {
+                            if (this.state.currentConv?.id === cid) { this.state.messages = ms || []; this.renderMessages(); }
+                        }).catch(() => {});
+                    }
                     const badge = document.getElementById('zcrm-live-badge');
                     if (badge) {
                         badge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span> Realtime Đã Kết Nối';
@@ -201,6 +210,7 @@
                 });
 
                 socket.on('disconnect', () => {
+                    this._socketWasDown = true;
                     const badge = document.getElementById('zcrm-live-badge');
                     if (badge) {
                         badge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-slate-400"></span> Ngoại Tuyến';
@@ -223,7 +233,24 @@
                 });
 
                 socket.on('conversation_updated', () => {
-                    this.loadConversations(false);
+                    this.scheduleReloadConversations();
+                });
+
+                // Tin nhân viên vừa gửi nhưng worker không gửi được → gỡ tin tạm khỏi khung chat
+                socket.on('message_failed', data => {
+                    if (!data?.messageId || !this.state.messages) return;
+                    const before = this.state.messages.length;
+                    this.state.messages = this.state.messages.filter(m => m.id !== data.messageId);
+                    if (this.state.messages.length !== before) this.renderMessages();
+                });
+
+                // Sự kiện quá lớn nên chỉ báo làm mới
+                socket.on('zalo_refresh', () => {
+                    this.scheduleReloadConversations();
+                    const cid = this.state.currentConv?.id;
+                    if (cid) this.api(`/conversations/${cid}/messages`).then(ms => {
+                        if (this.state.currentConv?.id === cid) { this.state.messages = ms || []; this.renderMessages(); }
+                    }).catch(() => {});
                 });
 
                 socket.on('message_recalled', data => {
@@ -414,7 +441,7 @@
                 this.state.activeQrAccountId = accId;
                 this.startQRPoll(accId);
             } catch(e) {
-                alert('Lỗi tạo mã QR: ' + e.message);
+                window.ZaloCRM.toastAuto('Lỗi tạo mã QR: ' + e.message);
                 this.closeQRModal();
             }
         },
@@ -453,7 +480,7 @@
                         setTimeout(() => {
                             this.closeQRModal();
                             this.loadAccounts();
-                            alert('✅ Kết nối tài khoản Zalo thành công!');
+                            window.ZaloCRM.toastAuto('✅ Kết nối tài khoản Zalo thành công!');
                         }, 1200);
                         return;
                     }
@@ -500,7 +527,7 @@
                 });
                 this.loadAccounts();
             } catch(e) {
-                alert('Lỗi: ' + e.message);
+                window.ZaloCRM.toastAuto('Lỗi: ' + e.message);
             }
         },
 
@@ -510,7 +537,7 @@
                 await this.api(`/accounts/${accountId}/disconnect`, { method: 'POST' });
                 this.loadAccounts();
             } catch(e) {
-                alert('Lỗi: ' + e.message);
+                window.ZaloCRM.toastAuto('Lỗi: ' + e.message);
             }
         },
 
@@ -565,7 +592,7 @@
                 this.state.conversations = data || [];
                 this.renderConversationsList();
             } catch(e) {
-                if (listEl) listEl.innerHTML = `<div class="p-6 text-center text-red-500 text-xs font-bold">Lỗi tải hội thoại: ${e.message}</div>`;
+                if (listEl) listEl.innerHTML = `<div class="p-6 text-center text-red-500 text-xs font-bold">Lỗi tải hội thoại: ${this.esc(e.message)}</div>`;
             }
         },
 
@@ -736,10 +763,12 @@
             if (msgBox) msgBox.innerHTML = '<div class="py-12 text-center text-slate-400 text-xs"><i class="fas fa-spinner fa-spin mr-1"></i>Đang tải tin nhắn...</div>';
             try {
                 const messages = await this.api(`/conversations/${convId}/messages`);
+                // Người dùng đã chuyển sang hội thoại khác trong lúc chờ → bỏ kết quả cũ, tránh ghi đè nhầm
+                if (this.state.currentConv && this.state.currentConv.id !== convId) return;
                 this.state.messages = messages || [];
                 this.renderMessages();
             } catch(e) {
-                if (msgBox) msgBox.innerHTML = `<div class="p-4 text-center text-red-500 text-xs">Lỗi: ${e.message}</div>`;
+                if (msgBox) msgBox.innerHTML = `<div class="p-4 text-center text-red-500 text-xs">Lỗi: ${this.esc(e.message)}</div>`;
             }
         },
 
@@ -771,6 +800,13 @@
             if (b < 1024) return b + ' B';
             if (b < 1024 * 1024) return (b / 1024).toFixed(1) + ' KB';
             return (b / (1024 * 1024)).toFixed(1) + ' MB';
+        },
+
+        // Thay thế alert() chặn màn hình bằng thông báo nổi tự tắt; tự nhận loại theo nội dung
+        toastAuto(msg) {
+            const text = String(msg == null ? '' : msg);
+            const type = /^\s*(✅|✓)/.test(text) ? 'success' : (/lỗi|không thể|thất bại|không có quyền|hết hạn/i.test(text) ? 'error' : 'info');
+            this.showToast(text.replace(/^\s*(✅|✓)\s*/, ''), type);
         },
 
         showToast(msg, type = 'info') {
@@ -965,14 +1001,22 @@
             }, 60);
         },
 
+        // Gom nhiều sự kiện dồn dập thành 1 lần tải danh sách
+        scheduleReloadConversations() {
+            clearTimeout(this._reloadConvTimer);
+            this._reloadConvTimer = setTimeout(() => this.loadConversations(false), 400);
+        },
+
         onReceiveNewMessage(data) {
             // Nếu đang xem đúng hội thoại này -> render thêm tin nhắn và cuộn xuống
-            if (this.state.currentConv && this.state.currentConv.id === data.conversationId) {
-                this.state.messages.push(data.message);
+            if (this.state.currentConv && this.state.currentConv.id === data.conversationId && data.message) {
+                // Tránh hiện trùng: tin của chính mình đã có sẵn sau khi gửi (cùng id) → thay thế thay vì thêm
+                const idx = this.state.messages.findIndex(m => m.id === data.message.id);
+                if (idx === -1) this.state.messages.push(data.message);
+                else this.state.messages[idx] = data.message;
                 this.renderMessages();
             }
-            // Tải lại danh sách hội thoại
-            this.loadConversations(false);
+            this.scheduleReloadConversations();
         },
 
         onMessageRecalled(data) {
@@ -1103,18 +1147,24 @@
             if (btn) btn.disabled = true;
 
             try {
-                await this.api('/messages/send', {
+                const sent = await this.api('/messages/send', {
                     method: 'POST',
                     body: {
                         conversationId: this.state.currentConv.id,
                         content: content
                     }
                 });
+                // Hiện tin ngay (không chờ sự kiện realtime); sự kiện đến sau sẽ thay thế theo id, không bị trùng
+                const sm = sent && (sent.message || sent);
+                if (sm && sm.id && sm.conversation_id === this.state.currentConv.id && !this.state.messages.some(m => m.id === sm.id)) {
+                    this.state.messages.push(sm);
+                    this.renderMessages();
+                }
                 if (input) input.value = '';
                 // Focus lại vào input
                 setTimeout(() => input?.focus(), 50);
             } catch(err) {
-                alert('Không thể gửi tin nhắn Zalo: ' + err.message);
+                this.showToast('Không thể gửi tin nhắn Zalo: ' + err.message, 'error');
             } finally {
                 if (btn) btn.disabled = false;
             }
@@ -1425,7 +1475,7 @@
             }).then(() => {
                 this.loadCustomerDetails(customerId);
                 this.loadConversations(false);
-            }).catch(e => alert('Lỗi: ' + e.message));
+            }).catch(e => window.ZaloCRM.toastAuto('Lỗi: ' + e.message));
         },
 
         /* ==================== DEBTS ==================== */
@@ -1574,7 +1624,7 @@
             if (!this.state.currentCustomer || !Array.isArray(this.state.currentCustomer.debts)) return;
             const activeDebt = this.state.currentCustomer.debts.find(d => d.remaining_amount > 0);
             if (!activeDebt) {
-                alert('Khách hàng này hiện không có khoản nợ nào chưa thanh toán.');
+                window.ZaloCRM.toastAuto('Khách hàng này hiện không có khoản nợ nào chưa thanh toán.');
                 return;
             }
             this.sendDebtReminder(activeDebt.id);
@@ -1584,13 +1634,13 @@
             if (!confirm('Bạn có chắc muốn gửi tin nhắn Zalo nhắc nợ cho khách này?')) return;
             try {
                 const res = await this.api(`/debts/${debtId}/remind`, { method: 'POST' });
-                alert('✅ Đã gửi tin nhắn nhắc nợ thành công qua Zalo!');
+                window.ZaloCRM.toastAuto('✅ Đã gửi tin nhắn nhắc nợ thành công qua Zalo!');
                 this.loadDebts();
                 if (this.state.currentConv) {
                     this.loadMessages(this.state.currentConv.id);
                 }
             } catch(e) {
-                alert('Lỗi gửi nhắc nợ: ' + e.message);
+                window.ZaloCRM.toastAuto('Lỗi gửi nhắc nợ: ' + e.message);
             }
         },
 
@@ -1598,10 +1648,10 @@
             if (!confirm('Kích hoạt quét toàn bộ hệ thống và tự động gửi tin nhắn Zalo cho các đơn đến hạn & quá hạn?')) return;
             try {
                 const res = await this.api('/debts/trigger-cron', { method: 'POST' });
-                alert(`✅ Đã kích hoạt quét tự động! Số tin nhắc đã xếp hàng: ${res.remindedCount || 0}`);
+                window.ZaloCRM.toastAuto(`✅ Đã kích hoạt quét tự động! Số tin nhắc đã xếp hàng: ${res.remindedCount || 0}`);
                 this.loadDebts();
             } catch(e) {
-                alert('Lỗi: ' + e.message);
+                window.ZaloCRM.toastAuto('Lỗi: ' + e.message);
             }
         },
 
@@ -1653,13 +1703,13 @@
                     body: { customerId, orderCode, dueDate, totalAmount, paidAmount, notes }
                 });
                 this.closeNewDebtModal();
-                alert('✅ Đã ghi nhận đơn nợ thành công!');
+                window.ZaloCRM.toastAuto('✅ Đã ghi nhận đơn nợ thành công!');
                 this.loadDebts();
                 if (this.state.currentCustomer && this.state.currentCustomer.id === customerId) {
                     this.loadCustomerDetails(customerId);
                 }
             } catch(err) {
-                alert('Lỗi tạo đơn nợ: ' + err.message);
+                window.ZaloCRM.toastAuto('Lỗi tạo đơn nợ: ' + err.message);
             }
         },
 
@@ -1689,13 +1739,13 @@
                     body: { amount }
                 });
                 this.closePayModal();
-                alert('✅ Đã ghi nhận thu nợ thành công!');
+                window.ZaloCRM.toastAuto('✅ Đã ghi nhận thu nợ thành công!');
                 this.loadDebts();
                 if (this.state.currentCustomer) {
                     this.loadCustomerDetails(this.state.currentCustomer.id);
                 }
             } catch(err) {
-                alert('Lỗi: ' + err.message);
+                window.ZaloCRM.toastAuto('Lỗi: ' + err.message);
             }
         },
 
@@ -1742,9 +1792,9 @@
                         template_overdue: document.getElementById('zcrm-set-tpl-overdue').value.trim()
                     }
                 });
-                alert('✅ Đã lưu cấu hình nhắc nợ tự động và STK thành công!');
+                window.ZaloCRM.toastAuto('✅ Đã lưu cấu hình nhắc nợ tự động và STK thành công!');
             } catch(err) {
-                alert('Lỗi lưu cấu hình: ' + err.message);
+                window.ZaloCRM.toastAuto('Lỗi lưu cấu hình: ' + err.message);
             }
         },
 
@@ -1752,10 +1802,10 @@
         async syncStaffFromErp() {
             try {
                 const res = await this.api('/staff/sync-erp', { method: 'POST' });
-                alert(`✅ Đã đồng bộ thành công ${res.count} tài khoản nhân viên thật từ SUNGO ERP!`);
+                window.ZaloCRM.toastAuto(`✅ Đã đồng bộ thành công ${res.count} tài khoản nhân viên thật từ SUNGO ERP!`);
                 this.loadStaff();
             } catch(e) {
-                alert('Lỗi đồng bộ: ' + e.message);
+                window.ZaloCRM.toastAuto('Lỗi đồng bộ: ' + e.message);
             }
         },
 
@@ -1806,7 +1856,7 @@
                 });
                 tbody.innerHTML = html;
             } catch(e) {
-                tbody.innerHTML = `<tr><td colspan="7" class="p-4 text-center text-red-500">Lỗi: ${e.message}</td></tr>`;
+                tbody.innerHTML = `<tr><td colspan="7" class="p-4 text-center text-red-500">Lỗi: ${this.esc(e.message)}</td></tr>`;
             }
         },
 
@@ -1840,10 +1890,10 @@
                         extra
                     }
                 });
-                alert('✅ Đã cập nhật phân quyền Zalo cho nhân viên!');
+                window.ZaloCRM.toastAuto('✅ Đã cập nhật phân quyền Zalo cho nhân viên!');
                 this.loadStaff();
             } catch(e) {
-                alert('Lỗi: ' + e.message);
+                window.ZaloCRM.toastAuto('Lỗi: ' + e.message);
             }
         },
 
@@ -1868,7 +1918,7 @@
                 });
                 tbody.innerHTML = html || '<tr><td colspan="6" class="p-6 text-center text-slate-400">Chưa có nhật ký nào.</td></tr>';
             } catch(e) {
-                tbody.innerHTML = `<tr><td colspan="6" class="p-4 text-center text-red-500">Lỗi: ${e.message}</td></tr>`;
+                tbody.innerHTML = `<tr><td colspan="6" class="p-4 text-center text-red-500">Lỗi: ${this.esc(e.message)}</td></tr>`;
             }
         },
 
@@ -1975,7 +2025,7 @@
                 });
                 container.innerHTML = html;
             } catch(e) {
-                container.innerHTML = `<div class="p-4 text-center text-red-500 font-bold">Lỗi tìm kiếm: ${e.message}</div>`;
+                container.innerHTML = `<div class="p-4 text-center text-red-500 font-bold">Lỗi tìm kiếm: ${this.esc(e.message)}</div>`;
             }
         },
 
@@ -1989,11 +2039,11 @@
                     body: { erpCustomerId }
                 });
                 this.closeLinkErpModal();
-                alert('✅ Đã gán khách hàng Zalo với SUNGO ERP CRM thành công!');
+                window.ZaloCRM.toastAuto('✅ Đã gán khách hàng Zalo với SUNGO ERP CRM thành công!');
                 this.loadCustomerDetails(cust.id);
                 this.loadConversations(false);
             } catch(e) {
-                alert('Lỗi liên kết: ' + e.message);
+                window.ZaloCRM.toastAuto('Lỗi liên kết: ' + e.message);
             }
         },
 
@@ -2003,11 +2053,11 @@
                     method: 'POST',
                     body: { erpCustomerId }
                 });
-                alert('✅ Đã gán khách hàng Zalo với SUNGO ERP CRM thành công!');
+                window.ZaloCRM.toastAuto('✅ Đã gán khách hàng Zalo với SUNGO ERP CRM thành công!');
                 this.loadCustomerDetails(zaloCustomerId);
                 this.loadConversations(false);
             } catch(e) {
-                alert('Lỗi liên kết: ' + e.message);
+                window.ZaloCRM.toastAuto('Lỗi liên kết: ' + e.message);
             }
         },
 
@@ -2015,11 +2065,11 @@
             if (!confirm('Bạn có chắc chắn muốn hủy liên kết khách hàng Zalo này với SUNGO ERP?')) return;
             try {
                 await this.api(`/customers/${zaloCustomerId}/unlink-erp`, { method: 'POST' });
-                alert('Đã hủy liên kết ERP.');
+                window.ZaloCRM.toastAuto('Đã hủy liên kết ERP.');
                 this.loadCustomerDetails(zaloCustomerId);
                 this.loadConversations(false);
             } catch(e) {
-                alert('Lỗi: ' + e.message);
+                window.ZaloCRM.toastAuto('Lỗi: ' + e.message);
             }
         },
 
@@ -2042,11 +2092,11 @@
                     }
                 });
                 this.closeLinkErpModal();
-                alert('✅ Đã tạo mới khách hàng trong SUNGO ERP và liên kết thành công!');
+                window.ZaloCRM.toastAuto('✅ Đã tạo mới khách hàng trong SUNGO ERP và liên kết thành công!');
                 this.loadCustomerDetails(cust.id);
                 this.loadConversations(false);
             } catch(e) {
-                alert('Lỗi tạo khách hàng ERP: ' + e.message);
+                window.ZaloCRM.toastAuto('Lỗi tạo khách hàng ERP: ' + e.message);
             }
         },
 
@@ -2087,12 +2137,12 @@
                     }
                 });
                 this.closePayErpModal();
-                alert(`✅ Đã thu ${this.money(amount)} đ cho đơn #${res.order_code} và đồng bộ Sổ Nợ thành công!`);
+                window.ZaloCRM.toastAuto(`✅ Đã thu ${this.money(amount)} đ cho đơn #${res.order_code} và đồng bộ Sổ Nợ thành công!`);
                 if (cust) {
                     this.loadCustomerDetails(cust.id);
                 }
             } catch(e) {
-                alert('Lỗi thu tiền: ' + e.message);
+                window.ZaloCRM.toastAuto('Lỗi thu tiền: ' + e.message);
             }
         },
 
@@ -2101,7 +2151,7 @@
             const cust = this.state.currentCustomer;
             const conv = this.state.currentConv;
             if (!cust || !conv) {
-                alert('Vui lòng mở hội thoại Zalo của khách hàng trước.');
+                window.ZaloCRM.toastAuto('Vui lòng mở hội thoại Zalo của khách hàng trước.');
                 return;
             }
 
@@ -2138,9 +2188,9 @@
                         input.value = '';
                         input.style.height = 'auto';
                     }
-                    alert('✅ Đã gửi tin nhắn nhắc nợ Zalo thành công!');
+                    window.ZaloCRM.toastAuto('✅ Đã gửi tin nhắn nhắc nợ Zalo thành công!');
                 } catch(err) {
-                    alert('Không thể gửi tin nhắn: ' + err.message);
+                    window.ZaloCRM.toastAuto('Không thể gửi tin nhắn: ' + err.message);
                 }
             }
         },
@@ -2198,7 +2248,7 @@
                 this.closeAttachmentPreviewModal();
                 this.showToast('✅ Đã gửi hình ảnh thành công!', 'success');
             } catch (err) {
-                alert('Lỗi gửi ảnh qua Zalo: ' + err.message);
+                window.ZaloCRM.toastAuto('Lỗi gửi ảnh qua Zalo: ' + err.message);
             } finally {
                 if (btn) {
                     btn.disabled = false;
@@ -2221,7 +2271,7 @@
                 await this.uploadAndSendFile(file);
                 this.showToast(`✅ Đã gửi tập tin "${file.name}" thành công!`, 'success');
             } catch (err) {
-                alert('Lỗi gửi tập tin: ' + err.message);
+                window.ZaloCRM.toastAuto('Lỗi gửi tập tin: ' + err.message);
             }
         },
 
@@ -2268,7 +2318,7 @@
         /* ==================== KHO CHỨNG TỪ ERP & GỬI NHANH ==================== */
         async openQuickDocsModal(defaultTab = 'quotations') {
             if (!this.state.currentConv || !this.state.currentCustomer) {
-                alert('Vui lòng chọn một cuộc hội thoại khách hàng trước khi mở kho chứng từ ERP.');
+                window.ZaloCRM.toastAuto('Vui lòng chọn một cuộc hội thoại khách hàng trước khi mở kho chứng từ ERP.');
                 return;
             }
 
@@ -2620,7 +2670,7 @@
                 this.closeQuickDocsModal();
                 this.showToast(`✅ Đã gửi ${label} thành công qua Zalo!`, 'success');
             } catch (err) {
-                alert('Không thể gửi chứng từ qua Zalo: ' + err.message);
+                window.ZaloCRM.toastAuto('Không thể gửi chứng từ qua Zalo: ' + err.message);
             }
         },
 
@@ -2675,7 +2725,7 @@
                     this.showToast('Đã chèn nội dung chứng từ vào khung soạn thảo!', 'success');
                 }
             } catch (err) {
-                alert('Lỗi tạo mẫu chứng từ: ' + err.message);
+                window.ZaloCRM.toastAuto('Lỗi tạo mẫu chứng từ: ' + err.message);
             }
         },
 
@@ -2882,7 +2932,7 @@
                 const found = this.state.cannedResponses.find(c => c.id === id);
                 if (!found) return;
                 if (found.is_company_wide && !this.state.isAdmin) {
-                    return alert('Chỉ Quản trị viên/Ban giám đốc mới có quyền chỉnh sửa mẫu tin nhắn chung của công ty.');
+                    return window.ZaloCRM.toastAuto('Chỉ Quản trị viên/Ban giám đốc mới có quyền chỉnh sửa mẫu tin nhắn chung của công ty.');
                 }
                 titleEl.innerHTML = '<i class="fas fa-pen-to-square text-blue-600"></i> Chỉnh Sửa Mẫu Tin Nhắn';
                 inpId.value = found.id;
@@ -2892,7 +2942,7 @@
                 inpContent.value = found.content || '';
             } else {
                 if (!this.state.isAdmin) {
-                    return alert('Chỉ Quản trị viên/Ban giám đốc mới có quyền tạo mẫu tin nhắn mới.');
+                    return window.ZaloCRM.toastAuto('Chỉ Quản trị viên/Ban giám đốc mới có quyền tạo mẫu tin nhắn mới.');
                 }
                 titleEl.innerHTML = '<i class="fas fa-plus text-blue-600"></i> Thêm Mẫu Tin Nhắn Mới';
                 inpId.value = '';
@@ -2917,8 +2967,8 @@
             const category = (document.getElementById('zcrm-canned-inp-cat')?.value || 'Chung').trim();
             const content = (document.getElementById('zcrm-canned-inp-content')?.value || '').trim();
 
-            if (!title) return alert('Vui lòng nhập tiêu đề gợi nhớ cho mẫu tin nhắn!');
-            if (!content) return alert('Vui lòng nhập nội dung tin nhắn!');
+            if (!title) return window.ZaloCRM.toastAuto('Vui lòng nhập tiêu đề gợi nhớ cho mẫu tin nhắn!');
+            if (!content) return window.ZaloCRM.toastAuto('Vui lòng nhập nội dung tin nhắn!');
 
             try {
                 if (id) {
@@ -2939,14 +2989,14 @@
                 this.renderCannedCategories();
                 this.renderCannedManagerList(this.state.currentCannedCategory || 'all');
             } catch (err) {
-                alert('Lỗi lưu mẫu: ' + err.message);
+                window.ZaloCRM.toastAuto('Lỗi lưu mẫu: ' + err.message);
             }
         },
 
         async deleteCannedResponse(id) {
             const found = this.state.cannedResponses.find(c => c.id === id);
             if (found && found.is_company_wide && !this.state.isAdmin) {
-                return alert('Chỉ Quản trị viên/Ban giám đốc mới có quyền xóa mẫu tin nhắn chung của công ty.');
+                return window.ZaloCRM.toastAuto('Chỉ Quản trị viên/Ban giám đốc mới có quyền xóa mẫu tin nhắn chung của công ty.');
             }
             if (!confirm('Bạn có chắc chắn muốn xóa mẫu tin nhắn này?')) return;
             try {
@@ -2956,7 +3006,7 @@
                 this.renderCannedCategories();
                 this.renderCannedManagerList(this.state.currentCannedCategory || 'all');
             } catch (err) {
-                alert('Lỗi xóa mẫu: ' + err.message);
+                window.ZaloCRM.toastAuto('Lỗi xóa mẫu: ' + err.message);
             }
         },
 
@@ -2986,7 +3036,7 @@
                 this.state.techDocs = items || [];
                 this.renderTechDocsList();
             } catch (err) {
-                if (box) box.innerHTML = `<div class="p-8 text-center text-red-500 text-xs">Lỗi: ${err.message}</div>`;
+                if (box) box.innerHTML = `<div class="p-8 text-center text-red-500 text-xs">Lỗi: ${this.esc(err.message)}</div>`;
             }
         },
 
@@ -3097,7 +3147,7 @@
 
         async sendTechnicalDoc(productId, docType) {
             const conv = this.state.currentConv;
-            if (!conv) return alert('Vui lòng chọn một hội thoại khách hàng trước khi gửi tài liệu!');
+            if (!conv) return window.ZaloCRM.toastAuto('Vui lòng chọn một hội thoại khách hàng trước khi gửi tài liệu!');
             const cust = this.state.currentCustomer || {};
 
             if (!confirm(`Bạn có chắc muốn gửi tài liệu ${docType.toUpperCase()} của sản phẩm này đến khách hàng ${cust.name}?`)) return;
@@ -3115,7 +3165,7 @@
                 this.closeTechnicalDocsModal();
                 this.showToast('Đã gửi tài liệu kỹ thuật thành công!', 'success');
             } catch (err) {
-                alert('Lỗi gửi tài liệu: ' + err.message);
+                window.ZaloCRM.toastAuto('Lỗi gửi tài liệu: ' + err.message);
             }
         },
 
@@ -3171,7 +3221,7 @@
                     this.renderMessages();
                 }
             } catch (err) {
-                alert('Lỗi lưu trữ media: ' + err.message);
+                window.ZaloCRM.toastAuto('Lỗi lưu trữ media: ' + err.message);
             }
         },
 
@@ -3180,7 +3230,7 @@
         /* ============================================================== */
         async openShareToWorkplaceModal(messageId) {
             const m = this.state.messages.find(x => x.id === messageId);
-            if (!m) return alert('Không tìm thấy tin nhắn cần chia sẻ!');
+            if (!m) return window.ZaloCRM.toastAuto('Không tìm thấy tin nhắn cần chia sẻ!');
 
             const modal = document.getElementById('zcrm-modal-share-workplace');
             const inpId = document.getElementById('zcrm-share-msg-id');
@@ -3243,7 +3293,7 @@
             const note = (document.getElementById('zcrm-share-note')?.value || '').trim();
             const priority = document.querySelector('input[name="zcrm-share-priority"]:checked')?.value || 'NORMAL';
 
-            if (!channelId) return alert('Vui lòng chọn Kênh / Phòng ban Workplace tiếp nhận!');
+            if (!channelId) return window.ZaloCRM.toastAuto('Vui lòng chọn Kênh / Phòng ban Workplace tiếp nhận!');
 
             try {
                 this.showToast('Đang chia sẻ sang Workplace...', 'info');
@@ -3260,7 +3310,7 @@
                     this.renderMessages();
                 }
             } catch (err) {
-                alert('Lỗi chia sẻ Workplace: ' + err.message);
+                window.ZaloCRM.toastAuto('Lỗi chia sẻ Workplace: ' + err.message);
             }
         },
 
@@ -3345,13 +3395,13 @@
                     `;
                 }).join('');
             } catch (err) {
-                if (box) box.innerHTML = `<div class="p-8 text-center text-red-500 text-xs">Lỗi: ${err.message}</div>`;
+                if (box) box.innerHTML = `<div class="p-8 text-center text-red-500 text-xs">Lỗi: ${this.esc(err.message)}</div>`;
             }
         },
 
         async sendWorkplaceMessageToZalo(wpMsgId) {
             const conv = this.state.currentConv;
-            if (!conv) return alert('Vui lòng chọn một hội thoại khách hàng trước khi chuyển tiếp!');
+            if (!conv) return window.ZaloCRM.toastAuto('Vui lòng chọn một hội thoại khách hàng trước khi chuyển tiếp!');
             const cust = this.state.currentCustomer || {};
 
             if (!confirm(`Bạn có chắc muốn chuyển tiếp nội dung/tài liệu này từ Workplace đến khách hàng ${cust.name}?`)) return;
@@ -3365,7 +3415,7 @@
                 this.closeWorkplaceInboundModal();
                 this.showToast('Đã gửi tài liệu Workplace sang Zalo thành công!', 'success');
             } catch (err) {
-                alert('Lỗi gửi sang Zalo: ' + err.message);
+                window.ZaloCRM.toastAuto('Lỗi gửi sang Zalo: ' + err.message);
             }
         }
     };

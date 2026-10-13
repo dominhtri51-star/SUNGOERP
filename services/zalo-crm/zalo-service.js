@@ -6,7 +6,7 @@ const sharp = require('sharp');
 const { Zalo, ThreadType } = require('zca-js');
 const pool = require('../../config/database');
 const { v4: uuidv4 } = require('uuid');
-const { encryptData, decryptData } = require('./crypto-service');
+const { encryptData, decryptData, decryptDataEx } = require('./crypto-service');
 const { CONFIG } = require('./config');
 const { staffIdsForZalo, zaloAccessMap } = require('./auth-middleware');
 const googleDriveService = require('../googleDrive.service');
@@ -312,6 +312,22 @@ class ZaloService {
       throw userError(`Tài khoản Zalo này đã được liên kết trong hệ thống (${dupRows[0].name}).`);
     }
 
+    // Máy chủ web không giữ kết nối nghe Zalo (ZALO_LISTENER=off): lưu hồ sơ rồi giao cho Worker nhận phiên
+    if (process.env.ZALO_LISTENER === 'off') {
+      let prof = {};
+      try { prof = (await api.fetchAccountInfo())?.profile || {}; } catch { /* ignore */ }
+      await pool.query(`
+        UPDATE zalo_accounts SET zalo_uid = $1,
+          name = CASE WHEN $2 = 1 AND $3 != '' THEN $3 ELSE name END,
+          phone = COALESCE(NULLIF($4, ''), phone), avatar = COALESCE(NULLIF($5, ''), avatar),
+          updated_at = NOW()
+        WHERE id = $6
+      `, [ownId, fresh ? 1 : 0, prof.displayName || '', prof.phoneNumber || '', prof.avatar || '', accountId]);
+      try { api.listener.stop(); } catch { /* ignore */ }
+      await this.setStatus(accountId, 'connecting', 'Đang chuyển cho máy chủ nền kết nối...');
+      return;
+    }
+
     // Nhận lock trước khi chạy listener
     const locked = await this.acquireLock(accountId);
     if (!locked) {
@@ -409,13 +425,37 @@ class ZaloService {
   }
 
   async restoreAll() {
-    const { rows } = await pool.query('SELECT id, session_data FROM zalo_accounts WHERE status = $1', ['connected']);
-    await pool.query("UPDATE zalo_accounts SET status = 'disconnected' WHERE session_data IS NULL");
-    for (const { id, session_data } of rows) {
-      if (!session_data) continue;
+    const { rows } = await pool.query(
+      "SELECT id, session_data FROM zalo_accounts WHERE session_data IS NOT NULL AND status NOT IN ('kicked', 'expired')"
+    );
+    await pool.query("UPDATE zalo_accounts SET status = 'disconnected' WHERE session_data IS NULL AND status <> 'disconnected'");
+    for (const { id } of rows) {
+      if (this.live.has(id)) continue;
       await this.setStatus(id, 'connecting');
       await this.restore(id);
       await sleep(rand(2000, 5000));
+    }
+  }
+
+  /** Worker gọi định kỳ: nhận lại các tài khoản có phiên nhưng chưa có ai giữ kết nối (vừa quét QR trên web, hoặc instance khác chết) */
+  async adoptOrphans() {
+    if (this.adopting) return;
+    this.adopting = true;
+    try {
+      const { rows } = await pool.query(`
+        SELECT id FROM zalo_accounts
+        WHERE session_data IS NOT NULL AND status NOT IN ('kicked', 'expired')
+          AND (locked_by IS NULL OR heartbeat_at < NOW() - INTERVAL '45 seconds')
+      `);
+      for (const { id } of rows) {
+        if (this.live.has(id)) continue;
+        await this.restore(id);
+        await sleep(rand(2000, 5000));
+      }
+    } catch (e) {
+      console.warn('[Zalo] adoptOrphans lỗi:', e.message);
+    } finally {
+      this.adopting = false;
     }
   }
 
@@ -425,7 +465,11 @@ class ZaloService {
 
   async loadSession(accountId) {
     const { rows } = await pool.query('SELECT session_data FROM zalo_accounts WHERE id = $1', [accountId]);
-    return rows[0]?.session_data ? decryptData(rows[0].session_data) : null;
+    if (!rows[0]?.session_data) return null;
+    const { text, legacy } = decryptDataEx(rows[0].session_data);
+    // Dữ liệu còn mã hoá bằng khoá cũ → mã hoá lại bằng khoá hiện tại
+    if (text && legacy) this.saveSession(accountId, text).catch(() => {});
+    return text;
   }
 
   async disconnectAccount(accountId) {
@@ -690,7 +734,7 @@ class ZaloService {
   }
 
   /* ------------------------------ Gửi tin ------------------------------- */
-  async sendMessage({ conversationId, senderStaff, content, messageType = 'text', priority = 'manual', attachments = [], attachmentUrl = null, attachmentName = null, attachmentSize = null }) {
+  async sendMessage({ conversationId, senderStaff, content, messageType = 'text', priority = 'manual', attachments = [], attachmentUrl = null, attachmentName = null, attachmentSize = null, existingMessageId = null }) {
     const { rows: convRows } = await pool.query('SELECT * FROM zalo_conversations WHERE id = $1', [conversationId]);
     if (!convRows.length) throw userError('Hội thoại không tồn tại');
     const conv = convRows[0];
@@ -729,17 +773,18 @@ class ZaloService {
         await pool.query(`
           INSERT INTO zalo_outbox (
             id, account_id, conversation_id, sender_staff_id, sender_staff_name,
-            content, message_type, attachment_url, attachment_name, attachment_size, status, created_at
-          ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'pending', NOW())
+            content, message_type, attachment_url, attachment_name, attachment_size, status, created_at, message_id
+          ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'pending', NOW(), $11)
         `, [
           outboxId, conv.zalo_account_id, conv.id,
-          senderStaff?.id || null,
+          Number.isInteger(Number(senderStaff?.id)) ? Number(senderStaff.id) : null,
           senderStaff?.name || 'Hệ thống',
           effectiveContent,
           messageType,
           attachmentUrl,
           attachmentName,
-          attachmentSize
+          attachmentSize,
+          msgId
         ]);
 
         // 3. Thông báo cho VPS Worker qua PostgreSQL NOTIFY
@@ -772,7 +817,7 @@ class ZaloService {
       ? [CONFIG.ZALO_AUTO_GAP_MIN_MS, CONFIG.ZALO_AUTO_GAP_MAX_MS]
       : [CONFIG.ZALO_MANUAL_GAP_MIN_MS, CONFIG.ZALO_MANUAL_GAP_MAX_MS];
 
-    const msgId = 'msg-' + uuidv4();
+    const msgId = existingMessageId || ('msg-' + uuidv4());
     const effectiveContent = (content || (attachmentName ? `[Tập tin] ${attachmentName}` : '')).trim();
     const echoKey = `${conv.zalo_account_id}:${customer.zalo_user_id}:${effectiveContent}`;
 
@@ -809,7 +854,8 @@ class ZaloService {
         this.echoes.set(echoKey, msgId);
         setTimeout(() => this.echoes.delete(echoKey), 60_000).unref();
 
-        await pool.query(`
+        // Tin do Cloud Run đã lưu sẵn (qua outbox) thì không lưu lần nữa → tránh hiện tin trùng
+        if (!existingMessageId) await pool.query(`
           INSERT INTO zalo_messages (
             id, conversation_id, zalo_account_id, sender_type, sender_id, sender_name,
             content, message_type, attachment_url, attachment_name, attachment_size, is_synced, created_at

@@ -1,15 +1,12 @@
 const crypto = require('crypto');
-const { CONFIG } = require('./config');
+const { CONFIG, legacySecrets } = require('./config');
 
 // Khoá AES-256 dẫn xuất từ secret ngẫu nhiên của từng máy chủ
 const ENCRYPTION_KEY = crypto.createHash('sha256').update('zcrm-enc:' + CONFIG.APP_SECRET).digest();
 
-const FALLBACK_KEYS = [
-  // Khóa cũ từ file data/.app_secret nếu trước đó đã mã hóa
-  crypto.createHash('sha256').update('zcrm-enc:a6bb532f5b8f86021fe86755149288f58727e7c8c1a4bcbd2394b421e3e56f5229a0ae84d1ad5ff90ccfccfb41523e59').digest(),
-  // Khóa suy ra từ DATABASE_URL sungo_erp_prod
-  crypto.createHash('sha256').update('zcrm-enc:fbf29fa5375bcecc5e740e7067bb80593ebef9985e2793808aeb2ef0ada03aac').digest()
-];
+// Khoá cũ (chỉ để giải mã dữ liệu cũ) – lấy từ biến môi trường ZALO_SECRET_OLD, KHÔNG ghi cứng trong mã nguồn
+const keyOf = secret => crypto.createHash('sha256').update('zcrm-enc:' + secret).digest();
+const getFallbackKeys = () => legacySecrets().filter(x => x !== CONFIG.APP_SECRET).map(keyOf);
 
 /** Mã hoá dữ liệu nhạy cảm (session/cookie Zalo) bằng AES-256-GCM */
 function encryptData(text) {
@@ -35,15 +32,20 @@ function tryDecryptWithKey(payload, key) {
   }
 }
 
-function decryptData(payload) {
-  if (!payload) return null;
+/** Giải mã; trả về { text, legacy } – legacy=true nghĩa là phải dùng khoá cũ (nên mã hoá lại bằng khoá hiện tại) */
+function decryptDataEx(payload) {
+  if (!payload) return { text: null, legacy: false };
   const primary = tryDecryptWithKey(payload, ENCRYPTION_KEY);
-  if (primary !== null) return primary;
-  for (const k of FALLBACK_KEYS) {
+  if (primary !== null) return { text: primary, legacy: false };
+  for (const k of getFallbackKeys()) {
     const fb = tryDecryptWithKey(payload, k);
-    if (fb !== null) return fb;
+    if (fb !== null) return { text: fb, legacy: true };
   }
-  return null;
+  return { text: null, legacy: false };
+}
+
+function decryptData(payload) {
+  return decryptDataEx(payload).text;
 }
 
 /** Băm mật khẩu PBKDF2-SHA256, 100.000 vòng, salt ngẫu nhiên */
@@ -99,6 +101,7 @@ function maskPhone(phone, role) {
 module.exports = {
   encryptData,
   decryptData,
+  decryptDataEx,
   hashPassword,
   verifyPassword,
   DUMMY_CREDENTIAL,
