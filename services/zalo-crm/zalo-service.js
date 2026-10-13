@@ -732,14 +732,21 @@ class ZaloService {
 
     const { text, type, url: attachUrl, name: attachName, size: attachSize } = this.describeContent(m.data.content, m.data.msgType);
 
+    // Giờ thật của tin nhắn theo Zalo (ms). Tin được Zalo gửi bù sau khi worker khởi động lại/deploy
+    // sẽ giữ đúng giờ gốc thay vì bị đóng dấu giờ nhận. Giá trị bất thường → dùng giờ hiện tại.
+    const zTs = Number(m.data.ts);
+    const nowMs = Date.now();
+    const msgAt = (Number.isFinite(zTs) && zTs > nowMs - 7 * 86400_000 && zTs <= nowMs + 5 * 60_000)
+      ? new Date(zTs) : new Date(nowMs);
+
     if (m.isSelf) {
       const key = `${accountId}:${uid}:${text}`;
       const pendingId = this.echoes.get(key);
       if (pendingId) {
         this.echoes.delete(key);
         await pool.query(
-          'UPDATE zalo_messages SET zalo_msg_id = $1, zalo_cli_msg_id = $2 WHERE id = $3',
-          [zMsgId, cliId, pendingId]
+          'UPDATE zalo_messages SET zalo_msg_id = $1, zalo_cli_msg_id = $2, created_at = $4 WHERE id = $3',
+          [zMsgId, cliId, pendingId, msgAt]
         );
         return;
       }
@@ -755,21 +762,21 @@ class ZaloService {
         id, conversation_id, zalo_account_id, sender_type, sender_id, sender_name,
         content, message_type, attachment_url, attachment_name, attachment_size,
         is_synced, zalo_msg_id, zalo_cli_msg_id, created_at
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, NOW())
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
     `, [
       msgId, conv.id, accountId,
       m.isSelf ? 'staff' : 'customer',
       m.isSelf ? 'zalo-phone' : (isGroup ? String(m.data.uidFrom || customer.id) : customer.id),
       m.isSelf ? 'Gửi từ điện thoại' : (memberName || customer.name),
-      text, type, attachUrl, attachName, attachSize, isCloud ? 1 : 0, zMsgId, cliId
+      text, type, attachUrl, attachName, attachSize, isCloud ? 1 : 0, zMsgId, cliId, msgAt
     ]);
 
     if (m.isSelf) {
-      await pool.query(`UPDATE zalo_conversations SET last_message = $1, last_message_time = NOW(), is_replied = 1, updated_at = NOW() WHERE id = $2`, [text, conv.id]);
-      await pool.query(`UPDATE zalo_customers SET unread_count = 0, last_message_at = NOW(), updated_at = NOW() WHERE id = $1`, [customer.id]);
+      await pool.query(`UPDATE zalo_conversations SET last_message = $1, last_message_time = $3, is_replied = 1, updated_at = NOW() WHERE id = $2 AND ($3::timestamptz >= last_message_time OR last_message_time IS NULL)`, [text, conv.id, msgAt]);
+      await pool.query(`UPDATE zalo_customers SET unread_count = 0, last_message_at = GREATEST(last_message_at, $2::timestamptz), updated_at = NOW() WHERE id = $1`, [customer.id, msgAt]);
     } else {
-      await pool.query(`UPDATE zalo_conversations SET last_message = $1, last_message_time = NOW(), is_replied = 0, updated_at = NOW() WHERE id = $2`, [memberName ? `${memberName}: ${text}` : text, conv.id]);
-      await pool.query(`UPDATE zalo_customers SET unread_count = unread_count + 1, last_message_at = NOW(), updated_at = NOW() WHERE id = $1`, [customer.id]);
+      await pool.query(`UPDATE zalo_conversations SET last_message = $1, last_message_time = $3, is_replied = 0, updated_at = NOW() WHERE id = $2 AND ($3::timestamptz >= last_message_time OR last_message_time IS NULL)`, [memberName ? `${memberName}: ${text}` : text, conv.id, msgAt]);
+      await pool.query(`UPDATE zalo_customers SET unread_count = unread_count + 1, last_message_at = GREATEST(last_message_at, $2::timestamptz), updated_at = NOW() WHERE id = $1`, [customer.id, msgAt]);
     }
 
     // Tự động tải về và đồng bộ vĩnh viễn media/tập tin vào GCS

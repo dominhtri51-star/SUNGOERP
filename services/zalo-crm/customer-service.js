@@ -107,7 +107,7 @@ class CustomerService {
 
   async getMessages(conversationId) {
     const { rows } = await pool.query(
-      'SELECT * FROM zalo_messages WHERE conversation_id = $1 ORDER BY created_at ASC',
+      'SELECT * FROM zalo_messages WHERE conversation_id = $1 ORDER BY created_at ASC, ctid ASC',
       [conversationId]
     );
     return rows;
