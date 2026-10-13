@@ -1397,11 +1397,12 @@
                     ordersHtml += `
                         <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs space-y-1.5 hover:border-blue-300 transition">
                             <div class="flex items-center justify-between">
-                                <span class="font-bold text-slate-900">#${this.esc(o.order_code)}</span>
+                                <span class="font-bold text-slate-900">${o.is_tx ? '<span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-bold mr-1">Phiếu nợ</span>' : '#'}${this.esc(o.order_code)}</span>
                                 <span class="font-black ${isPaid ? 'text-emerald-600' : 'text-red-600'}">
                                     ${this.money(o.remaining_amount)}
                                 </span>
                             </div>
+                            ${o.notes ? `<div class="text-[10px] text-slate-500 italic truncate" title="${this.esc(o.notes)}">${this.esc(o.notes)}</div>` : ''}
                             <div class="flex items-center justify-between text-[11px] text-slate-500">
                                 <span>Tổng: ${this.money(o.total_amount)}</span>
                                 <span>Ngày: ${this.formatDate(o.created_at)}</span>
@@ -1417,12 +1418,13 @@
 
                             <div class="pt-1 flex items-center justify-between border-t border-slate-200/60 text-[11px]">
                                 ${!isPaid ? `
-                                    <button onclick="window.ZaloCRM.promptSendOrderReminder(${o.id}, '${o.order_code}')" class="text-blue-600 hover:text-blue-800 font-bold flex items-center gap-1 cursor-pointer">
+                                    <button onclick="window.ZaloCRM.promptSendOrderReminder('${this.esc(o.id)}', '${this.esc(o.order_code)}', ${!!o.is_tx})" class="text-blue-600 hover:text-blue-800 font-bold flex items-center gap-1 cursor-pointer">
                                         <i class="fas fa-bell text-[10px]"></i> Nhắc nợ Zalo
                                     </button>
-                                    <button onclick="window.ZaloCRM.openPayErpModal(${o.id}, '${o.order_code}', ${o.total_amount}, ${o.remaining_amount})" class="text-emerald-600 hover:text-emerald-800 font-bold flex items-center gap-1 cursor-pointer">
+                                    ${!o.is_tx ? `
+                                    <button onclick="window.ZaloCRM.openPayErpModal(${o.raw_id || o.id}, '${this.esc(o.order_code)}', ${o.total_amount}, ${o.remaining_amount})" class="text-emerald-600 hover:text-emerald-800 font-bold flex items-center gap-1 cursor-pointer">
                                         <i class="fas fa-hand-holding-usd text-[10px]"></i> Thu tiền
-                                    </button>
+                                    </button>` : ''}
                                 ` : `
                                     <span class="text-emerald-600 font-bold flex items-center gap-1">
                                         <i class="fas fa-check-circle"></i> Đã thanh toán
@@ -1433,7 +1435,7 @@
                     `;
                 });
             } else if (isLinked) {
-                ordersHtml = '<p class="text-xs text-slate-400 italic">Khách hàng chưa có đơn hàng nào trong ERP.</p>';
+                ordersHtml = '<p class="text-xs text-slate-400 italic">Khách hàng chưa có đơn hàng hoặc phiếu nợ nào trong ERP.</p>';
             } else {
                 // Nếu chưa liên kết ERP, hiển thị danh sách nợ nhập tay nếu có
                 if (Array.isArray(cust.debts) && cust.debts.length > 0) {
@@ -2449,8 +2451,8 @@
             }
         },
 
-        /* NHẮC NỢ ZALO THEO ĐƠN HÀNG ERP */
-        async promptSendOrderReminder(orderId, orderCode) {
+        /* NHẮC NỢ ZALO THEO ĐƠN HÀNG / PHIẾU NỢ ERP */
+        async promptSendOrderReminder(orderId, orderCode, isTx = false) {
             const cust = this.state.currentCustomer;
             const conv = this.state.currentConv;
             if (!cust || !conv) {
@@ -2459,7 +2461,7 @@
             }
 
             const erpData = this.state.currentCustomerErp?.erp;
-            const order = erpData?.orders?.find(o => o.id === orderId);
+            const order = erpData?.orders?.find(o => String(o.id) === String(orderId) || String(o.item_key) === String(orderId) || String(o.raw_id) === String(orderId));
             const erpCust = erpData?.customer;
             const bank = this.state.settings?.bank_info || 'MB Bank - STK: 123456789 - CTK: SUNGO SOLAR';
 
@@ -2467,8 +2469,11 @@
             const total = order ? this.money(order.total_amount) : '';
             const days = order?.days_overdue || 0;
             const name = erpCust?.name || cust.name || 'Quý khách';
+            const isDebtTx = isTx || !!order?.is_tx;
+            const itemLabel = isDebtTx ? `khoản nợ / phiếu #${orderCode}` : `đơn hàng #${orderCode}`;
+            const totalLabel = isDebtTx ? 'Tổng tiền ghi nợ' : 'Tổng tiền đơn';
 
-            const reminderText = `Dạ em chào anh/chị ${name} ạ,\nSUNGO xin phép gửi thông tin đối soát đơn hàng #${orderCode}:\n- Tổng tiền đơn: ${total}\n- Số tiền còn lại: ${remaining} (Tuổi nợ: ${days} ngày)\n\nThông tin chuyển khoản:\n${bank}\nNội dung CK: ${orderCode} thanh toan\n\nNhờ anh/chị thu xếp thanh toán sớm giúp bên em nhé. Em xin cảm ơn ạ!`;
+            const reminderText = `Dạ em chào anh/chị ${name} ạ,\nSUNGO xin phép gửi thông tin đối soát ${itemLabel}:\n- ${totalLabel}: ${total}\n- Số tiền còn lại: ${remaining} (Tuổi nợ: ${days} ngày)\n\nThông tin chuyển khoản:\n${bank}\nNội dung CK: ${orderCode} thanh toan\n\nNhờ anh/chị thu xếp thanh toán sớm giúp bên em nhé. Em xin cảm ơn ạ!`;
 
             const input = document.getElementById('zcrm-chat-input');
             if (input) {
@@ -2478,7 +2483,7 @@
                 input.style.height = Math.min(input.scrollHeight, 120) + 'px';
             }
 
-            if (confirm(`Đã soạn sẵn nội dung nhắc nợ đơn #${orderCode} vào khung chat.\n\nBấm "OK" để GỬI NGAY tin nhắn này qua Zalo cho khách hàng, hoặc "Hủy" để tự chỉnh sửa lại nội dung trước khi gửi.`)) {
+            if (confirm(`Đã soạn sẵn nội dung nhắc nợ ${itemLabel} vào khung chat.\n\nBấm "OK" để GỬI NGAY tin nhắn này qua Zalo cho khách hàng, hoặc "Hủy" để tự chỉnh sửa lại nội dung trước khi gửi.`)) {
                 try {
                     await this.api('/messages/send', {
                         method: 'POST',

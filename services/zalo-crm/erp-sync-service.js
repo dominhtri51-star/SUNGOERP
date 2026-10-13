@@ -73,17 +73,20 @@ class ErpSyncService {
   allocateFifo(ordersAsc, settled) {
     let directSum = 0;
     const rows = ordersAsc.map(o => {
+      const key = o.item_key !== undefined ? o.item_key : o.id;
       const total = Math.round(parseFloat(o.total_amount || 0));
       const direct = Math.min(total, Math.max(0, Math.round(parseFloat(o.paid_amount || 0))));
       directSum += direct;
-      return { id: o.id, total, direct, rem: total - direct };
+      return { id: o.id, key, total, direct, rem: total - direct };
     });
     let pool = Math.max(0, Math.round(settled) - directSum);
     const out = new Map();
     for (const r of rows) {
       const use = Math.min(pool, r.rem);
       pool -= use;
-      out.set(r.id, { paid: r.direct + use, remaining: r.rem - use, direct: r.direct, offset: use, total: r.total });
+      const res = { paid: r.direct + use, remaining: r.rem - use, direct: r.direct, offset: use, total: r.total };
+      out.set(r.key, res);
+      if (r.key !== r.id) out.set(r.id, res);
     }
     return out;
   }
@@ -202,7 +205,7 @@ class ErpSyncService {
     // 1. Tính số dư nợ ròng thực tế
     const netBalance = await this.calculatePartnerBalance(pool, erpCustomerId);
 
-    // 2. Lấy danh sách đơn hàng thực tế và tính tuổi nợ (Debt Aging)
+    // 2. Lấy danh sách đơn hàng thực tế & phiếu ghi nợ và tính tuổi nợ (Debt Aging)
     const ordersRes = await pool.query(`
       SELECT id, order_code, created_at, status, total_amount, paid_amount,
              (total_amount - COALESCE(paid_amount, 0)) as remaining,
@@ -215,16 +218,30 @@ class ErpSyncService {
       ORDER BY created_at DESC
     `, [erpCustomerId]);
 
+    const txPayRes = await pool.query(`
+      SELECT id, code AS order_code, created_at, 'PAY_TX' AS status, amount AS total_amount, 0 AS paid_amount,
+             amount AS remaining, NULL AS dispatched_at, notes, '' AS shipping_address, TRUE AS is_tx
+      FROM debt_transactions
+      WHERE customer_id = $1 AND transaction_type = 'PAY'
+      ORDER BY created_at DESC
+    `, [erpCustomerId]);
+
+    const rawList = [
+      ...ordersRes.rows.map(o => ({ ...o, item_key: 'ord_' + o.id, is_tx: false })),
+      ...txPayRes.rows.map(t => ({ ...t, item_key: 'tx_' + t.id, is_tx: true }))
+    ];
+
     const now = Date.now();
     let totalUnpaidOrdersCount = 0;
     let totalRemainingFromOrders = 0;
 
     // Khách thường chuyển khoản chung, không đúng số tiền từng đơn → bù trừ FIFO ảo vào đơn cũ nhất
     const settled = await this.partnerSettled(pool, erpCustomerId);
-    const fifo = this.allocateFifo([...ordersRes.rows].sort((x, y) => new Date(x.created_at) - new Date(y.created_at) || x.id - y.id), settled);
+    const sortedAsc = [...rawList].sort((x, y) => new Date(x.created_at) - new Date(y.created_at) || String(x.item_key).localeCompare(String(y.item_key)));
+    const fifo = this.allocateFifo(sortedAsc, settled);
 
-    const orders = ordersRes.rows.map(o => {
-      const al = fifo.get(o.id) || { paid: 0, remaining: Math.round(parseFloat(o.total_amount || 0)), direct: 0, offset: 0 };
+    const orders = rawList.sort((x, y) => new Date(y.created_at) - new Date(x.created_at)).map(o => {
+      const al = fifo.get(o.item_key) || fifo.get(o.id) || { paid: 0, remaining: Math.round(parseFloat(o.total_amount || 0)), direct: 0, offset: 0 };
       const totalAmount = Math.round(parseFloat(o.total_amount || 0));
       const paidAmount = al.paid;
       const remaining = Math.max(0, al.remaining);
@@ -235,7 +252,7 @@ class ErpSyncService {
         totalRemainingFromOrders += remaining;
       }
 
-      // Tính tuổi nợ (Số ngày tính từ ngày lập đơn hàng)
+      // Tính tuổi nợ (Số ngày tính từ ngày lập đơn hàng / phát sinh nợ)
       const orderDate = o.created_at ? new Date(o.created_at).getTime() : now;
       const daysOverdue = Math.max(0, Math.floor((now - orderDate) / (1000 * 60 * 60 * 24)));
 
@@ -283,7 +300,10 @@ class ErpSyncService {
       }
 
       return {
-        id: o.id,
+        id: o.is_tx ? ('tx_' + o.id) : o.id,
+        raw_id: o.id,
+        is_tx: !!o.is_tx,
+        item_key: o.item_key,
         order_code: o.order_code,
         created_at: o.created_at,
         dispatched_at: o.dispatched_at,

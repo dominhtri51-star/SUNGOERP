@@ -137,7 +137,7 @@ class ZaloService {
       try {
         await pool.query(`
           UPDATE zalo_accounts
-          SET heartbeat_at = NOW()
+          SET heartbeat_at = NOW(), status = 'connected'
           WHERE id = $1 AND locked_by = $2
         `, [accountId, this.instanceId]);
       } catch (e) {
@@ -150,7 +150,9 @@ class ZaloService {
   async getAccounts(staff) {
     const access = await zaloAccessMap(staff);
     const { rows } = await pool.query(`
-      SELECT a.id, a.name, a.phone, a.avatar, a.status, a.last_error, a.locked_by, a.created_at,
+      SELECT a.id, a.name, a.phone, a.avatar,
+        CASE WHEN a.locked_by IS NOT NULL AND a.heartbeat_at > NOW() - INTERVAL '45 seconds' THEN 'connected' ELSE a.status END AS status,
+        a.last_error, a.locked_by, a.created_at,
         o.user_id AS owner_staff_id, u.full_name AS owner_name,
         (SELECT COUNT(*) FROM zalo_customers c WHERE c.zalo_account_id = a.id) AS customer_count,
         (SELECT COUNT(*) FROM zalo_customers c WHERE c.zalo_account_id = a.id AND c.unread_count > 0) AS unread_chats
@@ -172,6 +174,13 @@ class ZaloService {
   }
 
   async setStatus(accountId, status, lastError = null) {
+    // Nếu đang ở chế độ Web-only và tài khoản đang có Worker giữ kết nối với heartbeat gần nhất -> không ghi đè disconnected
+    if (this.isWebOnly() && (status === 'disconnected' || status === 'connecting')) {
+      const { rows } = await pool.query('SELECT locked_by, heartbeat_at FROM zalo_accounts WHERE id = $1', [accountId]);
+      if (rows.length && rows[0].locked_by && rows[0].heartbeat_at && new Date(rows[0].heartbeat_at) > new Date(Date.now() - 45_000)) {
+        return;
+      }
+    }
     await pool.query(
       `UPDATE zalo_accounts SET status = $1, last_error = $2, updated_at = NOW() WHERE id = $3`,
       [status, lastError, accountId]

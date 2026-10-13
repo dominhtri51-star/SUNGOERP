@@ -1353,7 +1353,8 @@ router.get('/debts/erp-book', wrap(async req => {
 
   const { rows } = await pool.query(`
     WITH po AS (
-      SELECT customer_id, COALESCE(SUM(total_amount),0) AS total_orders, COALESCE(SUM(paid_amount),0) AS total_order_paid
+      SELECT customer_id, COALESCE(SUM(total_amount),0) AS total_orders, COALESCE(SUM(paid_amount),0) AS total_order_paid,
+             MIN(created_at) as oldest_order_date
       FROM orders
       WHERE (status IN ('SHIPPING_CMD','PACKED','SHIPPED','COMPLETED') OR dispatched_at IS NOT NULL)
         AND status NOT IN ('CANCELLED','RETURNED') AND customer_id IS NOT NULL
@@ -1362,6 +1363,7 @@ router.get('/debts/erp-book', wrap(async req => {
       SELECT customer_id,
              COALESCE(SUM(CASE WHEN transaction_type='RECEIVE' THEN amount ELSE 0 END),0) AS total_received,
              COALESCE(SUM(CASE WHEN transaction_type='PAY' THEN amount ELSE 0 END),0) AS total_paid_out,
+             MIN(created_at) as oldest_tx_date,
              (ARRAY_AGG(reminder_date ORDER BY reminder_date DESC NULLS LAST))[1] AS reminder_date
       FROM debt_transactions WHERE customer_id IS NOT NULL GROUP BY customer_id
     ), zl AS (
@@ -1377,7 +1379,7 @@ router.get('/debts/erp-book', wrap(async req => {
     SELECT c.id, c.customer_code, COALESCE(NULLIF(c.full_name,''), NULLIF(c.name,''), 'Khách Hàng') AS name, c.phone,
            COALESCE(po.total_orders,0) AS total_orders, COALESCE(po.total_order_paid,0) AS total_order_paid,
            COALESCE(ptx.total_received,0) AS total_received, COALESCE(ptx.total_paid_out,0) AS total_paid_out,
-           ptx.reminder_date, zl.zalo_customer_id, zl.conversation_id, zl.zalo_account_name
+           po.oldest_order_date, ptx.oldest_tx_date, ptx.reminder_date, zl.zalo_customer_id, zl.conversation_id, zl.zalo_account_name
     FROM customers c
     LEFT JOIN po ON po.customer_id = c.id
     LEFT JOIN ptx ON ptx.customer_id = c.id
@@ -1392,7 +1394,7 @@ router.get('/debts/erp-book', wrap(async req => {
     if (net > 0) debtors.push({ r, net });
   }
 
-  // Tuổi nợ: bù trừ FIFO ảo (tiền khách trả gạch vào đơn cũ nhất trước) → đơn cũ nhất còn nợ quyết định tuổi nợ
+  // Tuổi nợ: bù trừ FIFO ảo (tiền khách trả gạch vào đơn cũ nhất trước) → đơn/phiếu cũ nhất còn nợ quyết định tuổi nợ
   const ageByCust = new Map();
   if (debtors.length) {
     const ids = debtors.map(d => d.r.id);
@@ -1402,31 +1404,73 @@ router.get('/debts/erp-book', wrap(async req => {
         AND (status IN ('SHIPPING_CMD','PACKED','SHIPPED','COMPLETED') OR dispatched_at IS NOT NULL)
         AND status NOT IN ('CANCELLED','RETURNED')
       ORDER BY customer_id, created_at ASC, id ASC`, [ids]);
+
+    const { rows: txs } = await pool.query(`
+      SELECT id, customer_id, created_at, amount AS total_amount, 0 AS paid_amount, code, notes
+      FROM debt_transactions
+      WHERE customer_id = ANY($1::int[]) AND transaction_type = 'PAY'
+      ORDER BY customer_id, created_at ASC, id ASC`, [ids]);
+
     const byCust = new Map();
-    for (const o of ords) { if (!byCust.has(o.customer_id)) byCust.set(o.customer_id, []); byCust.get(o.customer_id).push(o); }
+    for (const o of ords) {
+      if (!byCust.has(o.customer_id)) byCust.set(o.customer_id, []);
+      byCust.get(o.customer_id).push({
+        id: 'ord_' + o.id,
+        raw_id: o.id,
+        created_at: o.created_at,
+        total_amount: o.total_amount,
+        paid_amount: o.paid_amount,
+        is_tx: false
+      });
+    }
+    for (const t of txs) {
+      if (!byCust.has(t.customer_id)) byCust.set(t.customer_id, []);
+      byCust.get(t.customer_id).push({
+        id: 'tx_' + t.id,
+        raw_id: t.id,
+        created_at: t.created_at,
+        total_amount: t.total_amount,
+        paid_amount: 0,
+        notes: t.notes,
+        code: t.code,
+        is_tx: true
+      });
+    }
+
     for (const d of debtors) {
-      const list = byCust.get(d.r.id) || [];
+      const list = (byCust.get(d.r.id) || []).sort((a, b) => new Date(a.created_at) - new Date(b.created_at) || String(a.id).localeCompare(String(b.id)));
       const settled = Math.max(Number(d.r.total_order_paid) || 0, Number(d.r.total_received) || 0);
       const fifo = erpSyncService.allocateFifo(list, settled);
-      let n = 0, oldest = null;
-      for (const o of list) {
-        if ((fifo.get(o.id)?.remaining || 0) > 0) { n++; if (!oldest) oldest = o.created_at; }
+      let n = 0, oldest = null, ordCount = 0, txCount = 0;
+      for (const item of list) {
+        if ((fifo.get(item.id)?.remaining || 0) > 0) {
+          n++;
+          if (item.is_tx) txCount++; else ordCount++;
+          if (!oldest) oldest = item.created_at;
+        }
       }
-      ageByCust.set(d.r.id, { n, oldest });
+      ageByCust.set(d.r.id, { n, oldest, ordCount, txCount });
     }
   }
 
   const today = new Date(); today.setHours(0, 0, 0, 0);
   const DAY = 86400000;
   const items = debtors.map(({ r, net }) => {
-    const ag = ageByCust.get(r.id) || { n: 0, oldest: null };
-    const days = ag.oldest ? Math.max(0, Math.floor((Date.now() - new Date(ag.oldest).getTime()) / DAY)) : 0;
+    const ag = ageByCust.get(r.id) || { n: 0, oldest: null, ordCount: 0, txCount: 0 };
+    const oldestDate = ag.oldest || r.oldest_tx_date || r.oldest_order_date;
+    const days = oldestDate ? Math.max(0, Math.floor((Date.now() - new Date(oldestDate).getTime()) / DAY)) : 0;
     let bucket, reason;
     if (days > DEBT_DUE_DAYS) { bucket = 'overdue'; reason = `Nợ ${days} ngày · quá ${days - DEBT_DUE_DAYS} ngày`; }
     else { bucket = 'due_soon'; const left = DEBT_DUE_DAYS - days; reason = left === 0 ? `Nợ ${days} ngày · hết hạn hôm nay` : `Nợ ${days} ngày · còn ${left} ngày`; }
+
+    let unpaidOrdersLabel = '-';
+    if (ag.ordCount > 0 && ag.txCount > 0) unpaidOrdersLabel = `${ag.ordCount} đơn + ${ag.txCount} phiếu nợ`;
+    else if (ag.ordCount > 0) unpaidOrdersLabel = `${ag.ordCount}`;
+    else if (ag.txCount > 0) unpaidOrdersLabel = `${ag.txCount} phiếu nợ (đầu kỳ)`;
+
     return {
       erp_customer_id: r.id, code: r.customer_code || `KH${r.id}`, name: r.name, phone: r.phone || '',
-      net, unpaid_orders: ag.n, oldest_days: days, bucket, reason,
+      net, unpaid_orders: unpaidOrdersLabel, oldest_days: days, bucket, reason,
       zalo_customer_id: r.zalo_customer_id || null, conversation_id: r.conversation_id || null, zalo_account_name: r.zalo_account_name || ''
     };
   }).sort((a, b) => ({ overdue: 0, due_soon: 1, ok: 2 }[a.bucket] - { overdue: 0, due_soon: 1, ok: 2 }[b.bucket]) || b.net - a.net);
@@ -1727,7 +1771,7 @@ router.put('/customers/:id/care-logs/:logId/status', wrap(async req => {
   return { status };
 }));
 
-/** Dữ liệu bảng đối chiếu (chỉ đơn còn nợ, đã bù trừ FIFO) để dựng ảnh gửi khách — chỉ đọc */
+/** Dữ liệu bảng đối chiếu (chỉ đơn/phiếu còn nợ, đã bù trừ FIFO) để dựng ảnh gửi khách — chỉ đọc */
 router.get('/customers/:id/debt-statement-data', wrap(async req => {
   const customerId = req.params.id;
   await assertCustomer(req, customerId, 'chat');
@@ -1738,24 +1782,49 @@ router.get('/customers/:id/debt-statement-data', wrap(async req => {
   if (!erp) throw new HttpError(404, 'Không tìm thấy khách hàng trong ERP.');
 
   const unpaid = (erp.orders || []).filter(o => !o.is_paid && o.remaining_amount > 0)
-    .sort((a, b) => new Date(a.created_at) - new Date(b.created_at) || a.id - b.id);
-  if (!unpaid.length) throw new HttpError(400, 'Khách hiện không còn đơn nào chưa thanh toán.');
+    .sort((a, b) => new Date(a.created_at) - new Date(b.created_at) || String(a.id).localeCompare(String(b.id)));
+  if (!unpaid.length) throw new HttpError(400, 'Khách hiện không còn khoản nợ nào chưa thanh toán.');
 
-  const { rows: itemRows } = await pool.query(`
-    SELECT oi.order_id, COALESCE(NULLIF(oi.product_name, ''), p.product_name, 'Sản phẩm / Thiết bị') AS product_name,
-           COALESCE(p.unit, 'Bộ') AS unit, COALESCE(oi.quantity, 1) AS quantity, COALESCE(oi.price, 0) AS price,
-           COALESCE(oi.total, (COALESCE(oi.quantity, 1) * COALESCE(oi.price, 0))) AS total
-    FROM order_items oi LEFT JOIN products p ON oi.product_id = p.id
-    WHERE oi.order_id = ANY($1::int[]) ORDER BY oi.order_id, oi.id`, [unpaid.map(o => o.id)]);
+  const orderIds = unpaid.filter(o => !o.is_tx).map(o => o.raw_id || o.id);
+  let itemRows = [];
+  if (orderIds.length) {
+    const res = await pool.query(`
+      SELECT oi.order_id, COALESCE(NULLIF(oi.product_name, ''), p.product_name, 'Sản phẩm / Thiết bị') AS product_name,
+             COALESCE(p.unit, 'Bộ') AS unit, COALESCE(oi.quantity, 1) AS quantity, COALESCE(oi.price, 0) AS price,
+             COALESCE(oi.total, (COALESCE(oi.quantity, 1) * COALESCE(oi.price, 0))) AS total
+      FROM order_items oi LEFT JOIN products p ON oi.product_id = p.id
+      WHERE oi.order_id = ANY($1::int[]) ORDER BY oi.order_id, oi.id`, [orderIds]);
+    itemRows = res.rows;
+  }
+
   const byOrder = new Map();
-  for (const it of itemRows) { if (!byOrder.has(it.order_id)) byOrder.set(it.order_id, []); byOrder.get(it.order_id).push({ product_name: it.product_name, unit: it.unit, quantity: Number(it.quantity) || 1, price: Math.round(Number(it.price) || 0), total: Math.round(Number(it.total) || 0) }); }
+  for (const it of itemRows) {
+    if (!byOrder.has(it.order_id)) byOrder.set(it.order_id, []);
+    byOrder.get(it.order_id).push({
+      product_name: it.product_name,
+      unit: it.unit,
+      quantity: Number(it.quantity) || 1,
+      price: Math.round(Number(it.price) || 0),
+      total: Math.round(Number(it.total) || 0)
+    });
+  }
 
   return {
     customer: { name: erp.customer.name, code: erp.customer.customer_code, phone: erp.customer.phone },
-    orders: unpaid.map(o => ({
-      order_code: o.order_code, created_at: o.created_at, total_amount: o.total_amount, paid_amount: o.paid_amount,
-      remaining_amount: o.remaining_amount, days: o.days_overdue, items: byOrder.get(o.id) || []
-    })),
+    orders: unpaid.map(o => {
+      const items = o.is_tx
+        ? [{ product_name: o.notes || 'Dư nợ đầu kỳ / Phiếu nợ', unit: 'Khoản', quantity: 1, price: o.total_amount, total: o.total_amount }]
+        : (byOrder.get(o.raw_id || o.id) || []);
+      return {
+        order_code: o.order_code,
+        created_at: o.created_at,
+        total_amount: o.total_amount,
+        paid_amount: o.paid_amount,
+        remaining_amount: o.remaining_amount,
+        days: o.days_overdue,
+        items
+      };
+    }),
     total_remaining: unpaid.reduce((t, o) => t + o.remaining_amount, 0)
   };
 }));
@@ -1778,7 +1847,7 @@ router.post('/customers/:id/send-debt-statement', rateLimiter({ name: 'debt-stat
   const fmtMoney = n => Math.round(Number(n) || 0).toLocaleString('vi-VN') + 'đ';
   const fmtDate = d => { const x = new Date(d); return isNaN(x) ? '' : `${String(x.getDate()).padStart(2, '0')}/${String(x.getMonth() + 1).padStart(2, '0')}/${x.getFullYear()}`; };
   const unpaid = (erp.orders || []).filter(o => !o.is_paid && o.remaining_amount > 0);
-  if (!unpaid.length) throw new HttpError(400, 'Khách hiện không còn đơn nào chưa thanh toán.');
+  if (!unpaid.length) throw new HttpError(400, 'Khách hiện không còn khoản nợ nào chưa thanh toán.');
   const total = unpaid.reduce((s, o) => s + o.remaining_amount, 0);
   const MAXN = 10;
   const shown = unpaid.slice(0, MAXN);
@@ -1789,10 +1858,10 @@ router.post('/customers/:id/send-debt-statement', rateLimiter({ name: 'debt-stat
     `Kính gửi ${erp.customer.name},`,
     'SUNGO xin gửi bảng đối chiếu công nợ gần nhất:',
     '',
-    ...shown.map(o => `• ${fmtDate(o.created_at)} · ${o.order_code}: còn ${fmtMoney(o.remaining_amount)}` + (o.paid_amount > 0 ? ` (giá trị đơn ${fmtMoney(o.total_amount)})` : '')),
-    unpaid.length > MAXN ? `… và ${unpaid.length - MAXN} đơn khác` : '',
+    ...shown.map(o => `• ${fmtDate(o.created_at)} · ${o.order_code}: còn ${fmtMoney(o.remaining_amount)}` + (o.paid_amount > 0 ? ` (giá trị ${o.is_tx ? 'khoản nợ' : 'đơn'} ${fmtMoney(o.total_amount)})` : '')),
+    unpaid.length > MAXN ? `… và ${unpaid.length - MAXN} khoản khác` : '',
     '',
-    `💰 TỔNG CÒN NỢ: ${fmtMoney(total)} (${unpaid.length} đơn)`,
+    `💰 TỔNG CÒN NỢ: ${fmtMoney(total)} (${unpaid.length} ${unpaid.every(x => x.is_tx) ? 'khoản nợ' : 'đơn hàng / khoản nợ'})`,
     String(st.bank_info || '').trim() ? `\n🏦 Thông tin chuyển khoản:\n${String(st.bank_info).trim()}` : '',
     '\nAnh/chị vui lòng kiểm tra và phản hồi giúp em nếu có chênh lệch. Cảm ơn anh/chị!'
   ].filter((l, i, arr) => !(l === '' && arr[i - 1] === '')).join('\n');
