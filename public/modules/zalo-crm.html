@@ -33,6 +33,18 @@
         touch-action: pan-x;
     }
 
+    /* QUY TẮC HIỂN THỊ CÁC TAB ZALO CRM (BẢO ĐẢM DISPLAY: NONE KHI CÓ CLASS HIDDEN) */
+    .zcrm-view.hidden,
+    #zcrm-view-chat.hidden,
+    #zcrm-view-debts.hidden,
+    #zcrm-view-accounts.hidden,
+    #zcrm-view-settings.hidden,
+    #zcrm-view-staff.hidden,
+    #zcrm-view-audit.hidden,
+    .hidden {
+        display: none !important;
+    }
+
     /* ĐẶC TRỊ GIAO DIỆN DI ĐỘNG KHI VÀO CHAT ZALO CRM */
     @media (max-width: 767px) {
         #zalo-crm-container {
@@ -49,7 +61,7 @@
             display: none !important;
         }
 
-        #zcrm-view-chat {
+        #zcrm-view-chat:not(.hidden) {
             height: 100% !important;
             min-height: 0 !important;
             flex: 1 1 0% !important;
@@ -59,12 +71,29 @@
             overflow: hidden !important;
         }
 
-        #zcrm-conv-sidebar {
+        #zcrm-view-chat.hidden {
+            display: none !important;
+        }
+
+        #zcrm-conv-sidebar:not(.hidden) {
             width: 100% !important;
             height: 100% !important;
             min-height: 0 !important;
             flex: 1 1 0% !important;
+            display: flex !important;
+            flex-direction: column !important;
             border-right: none !important;
+        }
+
+        #zcrm-conv-sidebar.hidden {
+            display: none !important;
+        }
+
+        .zcrm-view:not(.hidden) {
+            height: 100% !important;
+            min-height: 0 !important;
+            width: 100% !important;
+            flex: 1 1 0% !important;
         }
 
         #zcrm-conv-list {

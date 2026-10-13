@@ -286,11 +286,17 @@
         switchTab(tabId) {
             this.state.activeTab = tabId;
             document.body.classList.remove('zcrm-chat-active');
-            if (window.innerWidth < 768 && tabId === 'chat' && !this.state.currentConv) {
+            if (window.innerWidth < 768 && tabId === 'chat') {
                 const sidebar = document.getElementById('zcrm-conv-sidebar');
                 const chatBox = document.getElementById('zcrm-chat-box');
-                if (sidebar) sidebar.classList.remove('hidden');
-                if (chatBox) chatBox.classList.add('hidden');
+                if (this.state.currentConv && this.state.currentConv.id) {
+                    if (sidebar) sidebar.classList.add('hidden');
+                    if (chatBox) chatBox.classList.remove('hidden');
+                    document.body.classList.add('zcrm-chat-active');
+                } else {
+                    if (sidebar) sidebar.classList.remove('hidden');
+                    if (chatBox) chatBox.classList.add('hidden');
+                }
             }
             document.querySelectorAll('.zcrm-view').forEach(el => el.classList.add('hidden'));
             document.querySelectorAll('.zcrm-nav-btn').forEach(btn => {
@@ -302,8 +308,10 @@
             if (activeBtn) {
                 activeBtn.classList.remove('border-transparent', 'text-slate-500');
                 activeBtn.classList.add('border-blue-600', 'text-blue-600', 'active');
-                if (typeof activeBtn.scrollIntoView === 'function') {
-                    activeBtn.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+                const navEl = activeBtn.parentElement;
+                if (navEl && navEl.tagName === 'NAV') {
+                    const offset = activeBtn.offsetLeft - (navEl.clientWidth / 2) + (activeBtn.clientWidth / 2);
+                    navEl.scrollTo({ left: Math.max(0, offset), behavior: 'smooth' });
                 }
             }
 
@@ -315,7 +323,9 @@
             } else if (tabId === 'debts') {
                 this.loadDebts();
             } else if (tabId === 'accounts') {
-                this.renderAccountsGrid();
+                this.loadAccounts();
+            } else if (tabId === 'settings') {
+                this.loadSettings();
             } else if (tabId === 'staff') {
                 this.loadStaff();
             } else if (tabId === 'audit') {
