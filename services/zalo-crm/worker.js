@@ -7,6 +7,7 @@ const { makeShimIo } = require('./event-bridge');
 
 // Worker không có socket.io → mọi sự kiện đẩy qua PostgreSQL NOTIFY để máy chủ web phát lại cho trình duyệt
 const shimIo = makeShimIo();
+zaloService.isWorkerMode = true;
 zaloService.setSocketIO(shimIo);
 cronService.setSocketIO(shimIo);
 

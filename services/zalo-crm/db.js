@@ -415,6 +415,12 @@ async function migrateFromSqliteIfNeeded() {
 
     // 7. Messages
     try {
+      const parseSqliteTz = (ts) => {
+        if (!ts) return null;
+        const s = String(ts).trim();
+        if (/Z|[+-]\d{2}/.test(s)) return s;
+        return s.replace(' ', 'T') + '+07:00';
+      };
       const msgs = sdb.prepare('SELECT * FROM messages').all();
       for (const m of msgs) {
         await pool.query(`
@@ -430,9 +436,9 @@ async function migrateFromSqliteIfNeeded() {
           ON CONFLICT (id) DO NOTHING
         `, [
           m.id, m.conversation_id, m.zalo_account_id, m.sender_type, m.sender_id, m.sender_name,
-          m.content, m.message_type, m.is_recalled, m.recalled_at, m.zalo_msg_id, m.zalo_cli_msg_id,
-          m.attachment_url, m.attachment_name, m.attachment_size, m.is_synced, m.workplace_shared_at,
-          m.workplace_channel_id, m.workplace_msg_id, m.created_at
+          m.content, m.message_type, m.is_recalled, parseSqliteTz(m.recalled_at), m.zalo_msg_id, m.zalo_cli_msg_id,
+          m.attachment_url, m.attachment_name, m.attachment_size, m.is_synced, parseSqliteTz(m.workplace_shared_at),
+          m.workplace_channel_id, m.workplace_msg_id, parseSqliteTz(m.created_at)
         ]);
       }
       if (msgs.length > 0) {

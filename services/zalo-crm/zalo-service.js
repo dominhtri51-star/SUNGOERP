@@ -733,10 +733,10 @@ class ZaloService {
     const { text, type, url: attachUrl, name: attachName, size: attachSize } = this.describeContent(m.data.content, m.data.msgType);
 
     // Giờ thật của tin nhắn theo Zalo (ms). Tin được Zalo gửi bù sau khi worker khởi động lại/deploy
-    // sẽ giữ đúng giờ gốc thay vì bị đóng dấu giờ nhận. Giá trị bất thường → dùng giờ hiện tại.
+    // sẽ giữ đúng giờ gốc thay vì bị đóng dấu giờ nhận. Giá trị bất thường hoặc vượt tương lai → dùng giờ hiện tại.
     const zTs = Number(m.data.ts);
     const nowMs = Date.now();
-    const msgAt = (Number.isFinite(zTs) && zTs > nowMs - 7 * 86400_000 && zTs <= nowMs + 5 * 60_000)
+    const msgAt = (Number.isFinite(zTs) && zTs > nowMs - 7 * 86400_000 && zTs <= nowMs + 10_000)
       ? new Date(zTs) : new Date(nowMs);
 
     const { customer, conv } = await this.ensureCustomer(accountId, uid, isGroup ? '' : (m.isSelf ? '' : m.data.dName), isGroup);
@@ -860,9 +860,18 @@ class ZaloService {
 
     const entry = this.live.get(conv.zalo_account_id);
     if (!entry) {
-      // Kiểm tra xem tài khoản có đang được kết nối bởi VPS Worker không
-      const { rows: accRows } = await pool.query('SELECT status, locked_by FROM zalo_accounts WHERE id = $1', [conv.zalo_account_id]);
-      if (accRows.length && (accRows[0].status === 'connected' || accRows[0].locked_by)) {
+      // 1. Chống vòng lặp vô tận: Nếu đang chạy trong Worker hoặc tin này đã từ outbox sang (existingMessageId) -> KHÔNG BAO GIỜ đẩy lại vào outbox
+      if (this.isWorkerMode || existingMessageId || process.env.IS_ZALO_WORKER === 'true') {
+        throw new ZaloNotConnectedError();
+      }
+
+      // 2. Kiểm tra xem tài khoản có đang được kết nối bởi VPS Worker không
+      const { rows: accRows } = await pool.query('SELECT status, locked_by, locked_at FROM zalo_accounts WHERE id = $1', [conv.zalo_account_id]);
+      const isWorkerActive = accRows.length && (
+        accRows[0].status === 'connected' ||
+        (accRows[0].locked_by && accRows[0].locked_at && new Date(accRows[0].locked_at) > new Date(Date.now() - 3 * 60_000))
+      );
+      if (isWorkerActive) {
         const outboxId = 'out-' + uuidv4();
         const effectiveContent = (content || (attachmentName ? `[Tập tin] ${attachmentName}` : '')).trim();
         const msgId = 'msg-' + uuidv4();

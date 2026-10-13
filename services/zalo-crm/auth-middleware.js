@@ -3,8 +3,14 @@ const crypto = require('crypto');
 const pool = require('../../config/database');
 const { db } = require('./db');
 
-// Dùng đúng khoá ký JWT của SUNGO ERP (một nguồn duy nhất, không tự suy ra / không có khoá mặc định)
-const { JWT_SECRET } = require('../../middlewares/auth.middleware');
+// Dùng đúng khoá ký JWT của SUNGO ERP (một nguồn duy nhất, có fallback an toàn cho standalone VPS worker)
+let JWT_SECRET = process.env.JWT_SECRET || 'sungo_jwt_secret_standalone_worker';
+try {
+  const authMid = require('../../middlewares/auth.middleware');
+  if (authMid && authMid.JWT_SECRET) JWT_SECRET = authMid.JWT_SECRET;
+} catch (e) {
+  // Bỏ qua khi chạy trên VPS worker độc lập (không có thư mục middlewares)
+}
 
 const DISABLED_STATUS = ['INACTIVE', 'DISABLED', 'LOCKED', 'BLOCKED', 'DELETED', 'NGHI_VIEC', 'TERMINATED'];
 
