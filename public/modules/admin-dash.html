@@ -623,6 +623,8 @@
                 return;
             }
 
+            window.modDash.displayedProducts = items;
+
             tbody.innerHTML = items.map((p, idx) => {
                 const isZero = p.is_zero_cost;
                 const margin = p.margin_pct || 0;
@@ -638,7 +640,7 @@
                                     <span class="font-bold text-slate-900 hover:text-blue-600 transition" title="${p.product_name}">${p.product_name}</span>
                                     ${isZero ? `
                                         <span class="inline-flex items-center gap-1 text-[10px] font-black px-2 py-0.5 rounded-md bg-red-100 text-red-700 border border-red-200 shadow-xs" title="Chưa có giá vốn!">
-                                            <i class="fas fa-exclamation-triangle"></i> Giá vốn 0đ (Lời ảo)
+                                             <i class="fas fa-exclamation-triangle"></i> Giá vốn 0đ (Lời ảo)
                                         </span>
                                     ` : ''}
                                 </div>
@@ -679,7 +681,7 @@
                             `}
                         </td>
                         <td class="py-3 px-3 text-center">
-                            <button onclick="window.modDash.openQuickCostModal(${p.id}, '${(p.product_name || '').replace(/'/g, "\\'")}', '${p.sku || ''}', ${p.unit_cost})" class="px-2.5 py-1 rounded-lg ${isZero ? 'bg-red-600 text-white hover:bg-red-700 shadow-xs font-black' : 'bg-amber-50 hover:bg-amber-600 text-amber-700 hover:text-white border border-amber-200 font-bold'} text-xs transition flex items-center justify-center gap-1 mx-auto cursor-pointer" title="Cập nhật giá vốn chính xác cho thiết bị này">
+                            <button onclick="window.modDash.openQuickCostModalByIndex(${idx})" class="px-2.5 py-1 rounded-lg ${isZero ? 'bg-red-600 text-white hover:bg-red-700 shadow-xs font-black' : 'bg-amber-50 hover:bg-amber-600 text-amber-700 hover:text-white border border-amber-200 font-bold'} text-xs transition flex items-center justify-center gap-1 mx-auto cursor-pointer" title="Cập nhật giá vốn chính xác cho thiết bị này">
                                 <i class="fas fa-edit"></i> Sửa Vốn
                             </button>
                         </td>
@@ -688,8 +690,33 @@
             }).join('');
         },
 
+        openQuickCostModalByIndex: (idx) => {
+            const p = (window.modDash.displayedProducts || [])[idx];
+            if (!p) return;
+            window.modDash.editingProductId = p.id;
+            window.modDash.editingProductData = p;
+            document.getElementById('qc-product-name').innerText = p.product_name || 'Thiết bị';
+            document.getElementById('qc-sku').innerText = p.sku || '--';
+            document.getElementById('qc-current-cost').innerText = new Intl.NumberFormat('vi-VN').format(p.unit_cost || 0) + ' đ';
+            
+            const costInput = document.getElementById('qc-input-cost');
+            costInput.value = (p.unit_cost && p.unit_cost > 0) ? new Intl.NumberFormat('vi-VN').format(p.unit_cost) : '';
+            
+            const modal = document.getElementById('modal-quick-cost');
+            if (modal) {
+                if (modal.parentElement !== document.body) {
+                    modal.classList.add('teleported-module-modal');
+                    document.body.appendChild(modal);
+                }
+                modal.classList.remove('hidden');
+                modal.classList.add('flex');
+                setTimeout(() => costInput.focus(), 100);
+            }
+        },
+
         openQuickCostModal: (productId, productName, sku, currentCost) => {
             window.modDash.editingProductId = productId;
+            window.modDash.editingProductData = { id: productId, product_name: productName, sku: sku, unit_cost: currentCost };
             document.getElementById('qc-product-name').innerText = productName || 'Thiết bị';
             document.getElementById('qc-sku').innerText = sku || '--';
             document.getElementById('qc-current-cost').innerText = new Intl.NumberFormat('vi-VN').format(currentCost || 0) + ' đ';
@@ -716,6 +743,7 @@
                 modal.classList.add('hidden');
             }
             window.modDash.editingProductId = null;
+            window.modDash.editingProductData = null;
         },
 
         onCostInputFormatted: (input) => {
@@ -728,8 +756,8 @@
         },
 
         saveQuickCost: async () => {
-            const prodId = window.modDash.editingProductId;
-            if (!prodId) return;
+            const p = window.modDash.editingProductData || {};
+            const prodId = window.modDash.editingProductId || p.id || 0;
 
             const costInput = document.getElementById('qc-input-cost');
             const rawVal = costInput.value.replace(/\D/g, '');
@@ -746,7 +774,11 @@
                 const res = await fetch(`/api/products/${prodId}/cost`, {
                     method: 'PUT',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ import_price: numVal })
+                    body: JSON.stringify({ 
+                        import_price: numVal,
+                        sku: p.sku || document.getElementById('qc-sku')?.innerText,
+                        product_name: p.product_name || document.getElementById('qc-product-name')?.innerText
+                    })
                 });
                 const json = await res.json();
                 if (json.success) {
@@ -754,7 +786,7 @@
                     window.modDash.closeQuickCostModal();
                     window.modDash.reloadCurrent();
                 } else {
-                    alert("Lỗi: " + json.error);
+                    alert("Lỗi: " + (json.error || 'Không thể lưu giá vốn!'));
                 }
             } catch (err) {
                 alert("Lỗi kết nối khi cập nhật giá vốn!");

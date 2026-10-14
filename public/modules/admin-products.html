@@ -1712,16 +1712,33 @@
 
             // 2. Lọc theo Tìm kiếm
             if (term) {
-                filtered = filtered.filter(p => 
-                    window.smartSearchMatch ? window.smartSearchMatch([p.product_name, p.sku, p.category, p.description, p.bin_location], term) :
-                    (
-                        String(p.product_name || '').toLowerCase().includes(term) ||
-                        String(p.sku || '').toLowerCase().includes(term) ||
-                        String(p.category || '').toLowerCase().includes(term) ||
-                        String(p.description || '').toLowerCase().includes(term) ||
-                        String(p.bin_location || '').toLowerCase().includes(term)
-                    )
-                );
+                filtered = filtered.filter(p => {
+                    // Ưu tiên 1: Tên thiết bị, Mã SKU, Danh mục, Vị trí kho
+                    if (window.smartSearchMatch([p.product_name, p.sku, p.category, p.bin_location], term)) {
+                        return true;
+                    }
+                    // Ưu tiên 2: Khớp cụm từ trong mô tả kỹ thuật
+                    if (p.description && window.smartSearchMatch(p.description, term)) {
+                        return true;
+                    }
+                    return false;
+                });
+
+                // Xếp hạng độ liên quan: sản phẩm có TÊN hoặc SKU khớp trực tiếp từ khóa sẽ nổi lên hàng đầu!
+                const cleanTerm = window.removeVietnameseTones ? window.removeVietnameseTones(term) : term.toLowerCase();
+                filtered.sort((a, b) => {
+                    const aName = (a.product_name || '').toLowerCase();
+                    const bName = (b.product_name || '').toLowerCase();
+                    const aCleanName = window.removeVietnameseTones ? window.removeVietnameseTones(aName) : aName;
+                    const bCleanName = window.removeVietnameseTones ? window.removeVietnameseTones(bName) : bName;
+
+                    const aMatchName = aName.includes(term.toLowerCase()) || aCleanName.includes(cleanTerm);
+                    const bMatchName = bName.includes(term.toLowerCase()) || bCleanName.includes(cleanTerm);
+
+                    if (aMatchName && !bMatchName) return -1;
+                    if (!aMatchName && bMatchName) return 1;
+                    return b.id - a.id;
+                });
             }
 
             // 3. Lọc theo Tồn Kho
@@ -1733,12 +1750,14 @@
                 filtered = filtered.filter(p => (parseInt(p.virtual_stock) || 0) > 0);
             }
 
-            // 4. Sắp xếp
-            if (sortBy === 'ID_DESC') filtered.sort((a, b) => b.id - a.id);
-            else if (sortBy === 'NAME_ASC') filtered.sort((a, b) => (a.product_name || '').localeCompare(b.product_name || ''));
-            else if (sortBy === 'PRICE_DESC') filtered.sort((a, b) => (parseFloat(b.retail_price) || 0) - (parseFloat(a.retail_price) || 0));
-            else if (sortBy === 'PRICE_ASC') filtered.sort((a, b) => (parseFloat(a.retail_price) || 0) - (parseFloat(b.retail_price) || 0));
-            else if (sortBy === 'STOCK_DESC') filtered.sort((a, b) => (parseInt(b.stock_qty) || 0) - (parseInt(a.stock_qty) || 0));
+            // 4. Sắp xếp (nếu không có từ khóa tìm kiếm hoặc người dùng chủ động chọn sắp xếp khác ID_DESC)
+            if (!term || sortBy !== 'ID_DESC') {
+                if (sortBy === 'ID_DESC') filtered.sort((a, b) => b.id - a.id);
+                else if (sortBy === 'NAME_ASC') filtered.sort((a, b) => (a.product_name || '').localeCompare(b.product_name || ''));
+                else if (sortBy === 'PRICE_DESC') filtered.sort((a, b) => (parseFloat(b.retail_price) || 0) - (parseFloat(a.retail_price) || 0));
+                else if (sortBy === 'PRICE_ASC') filtered.sort((a, b) => (parseFloat(a.retail_price) || 0) - (parseFloat(b.retail_price) || 0));
+                else if (sortBy === 'STOCK_DESC') filtered.sort((a, b) => (parseInt(b.stock_qty) || 0) - (parseInt(a.stock_qty) || 0));
+            }
 
             // Cập nhật Thống kê nhanh
             window.modProducts.filteredTotal = filtered.length;

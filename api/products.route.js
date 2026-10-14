@@ -491,17 +491,85 @@ router.put('/:id/stock', async (req, res) => {
 // Endpoint cập nhật nhanh giá vốn (Hỗ trợ Dashboard & Kế toán sửa nhanh khi phát hiện giá vốn = 0 hoặc sai sót)
 router.put('/:id/cost', async (req, res) => {
     try {
-        const { import_price } = req.body;
+        const { import_price, sku, product_name } = req.body;
         if (import_price === undefined || isNaN(import_price)) {
             return res.status(400).json({ success: false, error: 'Giá vốn không hợp lệ' });
         }
         const numPrice = Math.max(0, parseFloat(import_price) || 0);
-        await pool.query('UPDATE products SET import_price = $1 WHERE id = $2', [numPrice, req.params.id]);
+        const reqId = parseInt(req.params.id, 10);
+        let actualProdId = !isNaN(reqId) && reqId > 0 ? reqId : null;
+
+        // 1. Kiểm tra xem sản phẩm đã tồn tại theo ID chưa
+        let pFound = null;
+        if (actualProdId) {
+            const pRes = await pool.query('SELECT id, sku, product_name FROM products WHERE id = $1', [actualProdId]);
+            if (pRes.rows.length > 0) pFound = pRes.rows[0];
+        }
+
+        // 2. Nếu không tìm thấy theo ID, tìm theo SKU hoặc Tên sản phẩm
+        if (!pFound && (sku || product_name)) {
+            const cleanSku = String(sku || '').trim();
+            const cleanName = String(product_name || '').trim();
+            const matchRes = await pool.query(`
+                SELECT id, sku, product_name 
+                FROM products 
+                WHERE (sku IS NOT NULL AND sku != '' AND sku != '--' AND UPPER(sku) = UPPER($1))
+                   OR (product_name IS NOT NULL AND product_name = $2)
+                LIMIT 1
+            `, [cleanSku, cleanName]);
+            if (matchRes.rows.length > 0) {
+                pFound = matchRes.rows[0];
+                actualProdId = pFound.id;
+            }
+        }
+
+        // 3. Nếu vẫn chưa có sản phẩm trong DB (sản phẩm cũ từ đơn hàng hoặc bị xóa)
+        if (!pFound) {
+            const cleanSku = String(sku || ('SP' + (actualProdId || Date.now().toString().slice(-4)))).trim();
+            const cleanName = String(product_name || 'Thiết bị chưa phân loại').trim();
+            
+            if (actualProdId) {
+                const insRes = await pool.query(`
+                    INSERT INTO products (id, sku, product_name, import_price, retail_price, category)
+                    VALUES ($1, $2, $3, $4, 0, 'Khác')
+                    ON CONFLICT (id) DO UPDATE SET import_price = $4
+                    RETURNING id
+                `, [actualProdId, cleanSku, cleanName, numPrice]);
+                actualProdId = insRes.rows[0].id;
+                // Đồng bộ sequence
+                await pool.query("SELECT setval('products_id_seq', (SELECT GREATEST(MAX(id), 1000) FROM products))");
+            } else {
+                const insRes = await pool.query(`
+                    INSERT INTO products (sku, product_name, import_price, retail_price, category)
+                    VALUES ($1, $2, $3, 0, 'Khác')
+                    RETURNING id
+                `, [cleanSku, cleanName, numPrice]);
+                actualProdId = insRes.rows[0].id;
+            }
+        } else {
+            // Cập nhật giá vốn cho sản phẩm đã tìm thấy
+            await pool.query('UPDATE products SET import_price = $1 WHERE id = $2', [numPrice, actualProdId]);
+        }
+
+        // 4. Đồng bộ lại product_id cho các order_items chưa được gán hoặc bị lệch
+        if (actualProdId) {
+            if (req.params.id && req.params.id !== String(actualProdId)) {
+                await pool.query('UPDATE order_items SET product_id = $1 WHERE product_id = $2', [actualProdId, req.params.id]);
+            }
+            if (sku && sku !== '--') {
+                await pool.query('UPDATE order_items SET product_id = $1 WHERE product_id IS NULL AND UPPER(sku) = UPPER($2)', [actualProdId, sku]);
+            }
+            if (product_name) {
+                await pool.query('UPDATE order_items SET product_id = $1 WHERE product_id IS NULL AND product_name = $2', [actualProdId, product_name]);
+            }
+        }
         
-        // Tự động cập nhật lại Giá vốn & Lợi nhuận chuẩn xác cho toàn bộ đơn hàng có chứa thiết bị này
+        // 5. Tự động cập nhật lại Giá vốn & Lợi nhuận chuẩn xác cho toàn bộ đơn hàng có chứa thiết bị này
         let updatedOrders = [];
         try {
-            updatedOrders = await recalculateOrdersByProduct(req.params.id);
+            if (actualProdId) {
+                updatedOrders = await recalculateOrdersByProduct(actualProdId);
+            }
         } catch (recalcErr) {
             console.warn('Cảnh báo tự động tính lại lợi nhuận sau khi sửa giá vốn:', recalcErr.message);
         }
@@ -511,6 +579,7 @@ router.put('/:id/cost', async (req, res) => {
             success: true, 
             message: 'Đã cập nhật giá vốn và chuẩn hóa lại lợi nhuận các đơn hàng thành công!', 
             import_price: numPrice,
+            product_id: actualProdId,
             updated_orders_count: updatedOrders.length
         });
     } catch (err) {

@@ -92,11 +92,19 @@ window.smartSearchMatch = function(targets, query) {
         return true;
     }
 
-    // 2. Khớp đa từ (token-based): MỌI từ trong query đều phải có mặt trong chuỗi đích
-    const tokens = cleanQuery.split(/\s+/).filter(Boolean);
-    if (tokens.length === 0) return true;
+    // 2. Khớp đa từ (token-based):
+    // Phân biệt có dấu hay không dấu: nếu người dùng gõ có dấu (ví dụ: 'tủ điện'),
+    // thì phải so khớp theo chuỗi gốc có dấu để tránh 'tủ' khớp nhầm với 'từ' hay 'tự'.
+    const isAccented = rawQuery !== cleanQuery;
+    const tokens = (isAccented ? rawQuery : cleanQuery).split(/\s+/).filter(Boolean);
+    const targetText = isAccented ? combinedRaw : combinedClean;
 
-    return tokens.every(tok => combinedClean.includes(tok) || combinedRaw.includes(tok));
+    // Mỗi token phải khớp ở đầu từ (word boundary) trong chuỗi đích, tránh khớp lung tung giữa các từ
+    return tokens.every(tok => {
+        const escaped = tok.replace(/[-\/\\^$*+?.()|[\]{}]/g, '\\$&');
+        const re = new RegExp('(^|[^a-z0-9àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ])' + escaped, 'i');
+        return re.test(targetText);
+    });
 };
 
 // ==========================================
