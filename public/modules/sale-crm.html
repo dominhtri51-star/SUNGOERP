@@ -208,6 +208,7 @@
             <button type="button" onclick="window.modCRM.switchTab('profile')" id="tab-btn-profile" class="shrink-0 px-3.5 py-2.5 sm:py-3 border-b-2 border-amber-500 text-amber-600 bg-white whitespace-nowrap"><i class="fas fa-id-card mr-1"></i> Hồ Sơ</button>
             <button type="button" onclick="window.modCRM.switchTab('tier')" id="tab-btn-tier" class="shrink-0 px-3.5 py-2.5 sm:py-3 border-b-2 border-transparent hover:text-slate-800 whitespace-nowrap"><i class="fas fa-shield-alt mr-1"></i> Hạng & Hạn Mức</button>
             <button type="button" onclick="window.modCRM.switchTab('orders')" id="tab-btn-orders" class="shrink-0 px-3.5 py-2.5 sm:py-3 border-b-2 border-transparent hover:text-slate-800 whitespace-nowrap"><i class="fas fa-file-invoice-dollar mr-1"></i> Đơn & Sổ Nợ</button>
+            <button type="button" onclick="window.modCRM.switchTab('docs')" id="tab-btn-docs" class="shrink-0 px-3.5 py-2.5 sm:py-3 border-b-2 border-transparent hover:text-slate-800 whitespace-nowrap"><i class="fas fa-folder-open mr-1 text-blue-500"></i> Chứng Từ (<span id="dr-docs-badge">0</span>)</button>
             <button type="button" onclick="window.modCRM.switchTab('gifts')" id="tab-btn-gifts" class="shrink-0 px-3.5 py-2.5 sm:py-3 border-b-2 border-transparent hover:text-slate-800 whitespace-nowrap"><i class="fas fa-gift mr-1"></i> Điểm & Quà</button>
             <button type="button" onclick="window.modCRM.switchTab('logs')" id="tab-btn-logs" class="shrink-0 px-3.5 py-2.5 sm:py-3 border-b-2 border-transparent hover:text-slate-800 whitespace-nowrap"><i class="fas fa-history mr-1"></i> Nhật Ký</button>
         </div>
@@ -412,6 +413,114 @@
                 </div>
             </div>
 
+            <!-- TAB: LƯU TRỮ CHỨNG TỪ KHÁCH HÀNG CRM -->
+            <div id="tab-docs" class="p-3.5 sm:p-6 hidden flex-col space-y-4">
+                <!-- 4 THẺ THỐNG KÊ 4 NHÓM CHỨNG TỪ (CLICK ĐỂ LỌC NHANH) -->
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                    <!-- 1. Hợp Đồng Đã Ký -->
+                    <div onclick="window.modCRM.filterDocsByType('HOP_DONG')" class="bg-white p-3 rounded-xl border border-indigo-200 bg-indigo-50/20 shadow-2xs hover:border-indigo-400 hover:shadow-xs cursor-pointer transition select-none">
+                        <div class="flex items-center justify-between">
+                            <span class="text-[10px] uppercase font-black text-indigo-700">Hợp Đồng Đã Ký</span>
+                            <i class="fas fa-file-signature text-indigo-500 text-sm"></i>
+                        </div>
+                        <strong class="font-black text-indigo-900 text-lg sm:text-xl block mt-1" id="doc-stat-hop-dong">0</strong>
+                        <span class="text-[10px] text-slate-400 font-medium">Bản scan / Ký số</span>
+                    </div>
+
+                    <!-- 2. Báo Giá Kiêm Bảo Hành -->
+                    <div onclick="window.modCRM.filterDocsByType('BAO_GIA_BAO_HANH')" class="bg-white p-3 rounded-xl border border-amber-200 bg-amber-50/20 shadow-2xs hover:border-amber-400 hover:shadow-xs cursor-pointer transition select-none">
+                        <div class="flex items-center justify-between">
+                            <span class="text-[10px] uppercase font-black text-amber-700">Báo Giá Kiêm BH</span>
+                            <i class="fas fa-file-invoice-dollar text-amber-500 text-sm"></i>
+                        </div>
+                        <strong class="font-black text-amber-900 text-lg sm:text-xl block mt-1" id="doc-stat-bao-gia">0</strong>
+                        <span class="text-[10px] text-slate-400 font-medium">Báo giá & Cam kết BH</span>
+                    </div>
+
+                    <!-- 3. Phiếu Xuất Kho -->
+                    <div onclick="window.modCRM.filterDocsByType('PHIEU_XUAT_KHO')" class="bg-white p-3 rounded-xl border border-emerald-200 bg-emerald-50/20 shadow-2xs hover:border-emerald-400 hover:shadow-xs cursor-pointer transition select-none">
+                        <div class="flex items-center justify-between">
+                            <span class="text-[10px] uppercase font-black text-emerald-700">Phiếu Xuất Kho</span>
+                            <i class="fas fa-truck-ramp-box text-emerald-500 text-sm"></i>
+                        </div>
+                        <strong class="font-black text-emerald-900 text-lg sm:text-xl block mt-1" id="doc-stat-xuat-kho">0</strong>
+                        <span class="text-[10px] text-slate-400 font-medium">Biên bản bàn giao kho</span>
+                    </div>
+
+                    <!-- 4. Hóa Đơn VAT Đã Ký -->
+                    <div onclick="window.modCRM.filterDocsByType('HOA_DON_VAT')" class="bg-white p-3 rounded-xl border border-rose-200 bg-rose-50/20 shadow-2xs hover:border-rose-400 hover:shadow-xs cursor-pointer transition select-none">
+                        <div class="flex items-center justify-between">
+                            <span class="text-[10px] uppercase font-black text-rose-700">Hóa Đơn VAT Đã Ký</span>
+                            <i class="fas fa-receipt text-rose-500 text-sm"></i>
+                        </div>
+                        <strong class="font-black text-rose-900 text-lg sm:text-xl block mt-1" id="doc-stat-vat">0</strong>
+                        <span class="text-[10px] text-slate-400 font-medium">HĐ điện tử / VAT đã ký</span>
+                    </div>
+                </div>
+
+                <!-- HỘP THÔNG MINH GỢI Ý ĐỒNG BỘ CHỨNG TỪ TỪ HỆ THỐNG -->
+                <div id="crm-doc-suggested-box" class="hidden bg-gradient-to-r from-blue-50 to-indigo-50 border border-blue-200 rounded-2xl p-3.5 space-y-2.5 shadow-2xs">
+                    <div class="flex items-center justify-between gap-2 flex-wrap">
+                        <div class="flex items-center gap-2">
+                            <span class="w-6 h-6 rounded-full bg-blue-600 text-white flex items-center justify-center text-xs shadow-xs"><i class="fas fa-magic"></i></span>
+                            <span class="font-black text-xs text-blue-900">Tìm thấy <span id="crm-doc-suggested-count">0</span> chứng từ liên quan có sẵn trên hệ thống (Hợp đồng / Đơn hàng):</span>
+                        </div>
+                        <button type="button" onclick="window.modCRM.importAllSuggestedDocs()" class="bg-blue-600 hover:bg-blue-700 text-white px-3 py-1 rounded-xl text-xs font-black shadow-xs transition flex items-center gap-1.5 cursor-pointer">
+                            <i class="fas fa-link"></i> Đồng Bộ Tất Cả Vào Hồ Sơ
+                        </button>
+                    </div>
+                    <div id="crm-doc-suggested-list" class="space-y-1.5 max-h-40 overflow-y-auto pr-1 text-xs"></div>
+                </div>
+
+                <!-- BỘ LỌC, TÌM KIẾM & NÚT THAO TÁC -->
+                <div class="bg-white p-3 sm:p-3.5 rounded-2xl border border-slate-200 shadow-2xs space-y-2.5">
+                    <div class="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5">
+                        <!-- Các nút lọc nhóm chứng từ -->
+                        <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1 sm:pb-0">
+                            <button type="button" onclick="window.modCRM.filterDocsByType('ALL')" id="doc-pill-ALL" class="doc-filter-pill px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-900 text-white shadow-xs whitespace-nowrap cursor-pointer">
+                                Tất Cả (<span id="doc-pill-count-all">0</span>)
+                            </button>
+                            <button type="button" onclick="window.modCRM.filterDocsByType('HOP_DONG')" id="doc-pill-HOP_DONG" class="doc-filter-pill px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 whitespace-nowrap cursor-pointer">
+                                📄 Hợp Đồng Đã Ký
+                            </button>
+                            <button type="button" onclick="window.modCRM.filterDocsByType('BAO_GIA_BAO_HANH')" id="doc-pill-BAO_GIA_BAO_HANH" class="doc-filter-pill px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 whitespace-nowrap cursor-pointer">
+                                📜 Báo Giá & BH
+                            </button>
+                            <button type="button" onclick="window.modCRM.filterDocsByType('PHIEU_XUAT_KHO')" id="doc-pill-PHIEU_XUAT_KHO" class="doc-filter-pill px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 whitespace-nowrap cursor-pointer">
+                                📦 Phiếu Xuất Kho
+                            </button>
+                            <button type="button" onclick="window.modCRM.filterDocsByType('HOA_DON_VAT')" id="doc-pill-HOA_DON_VAT" class="doc-filter-pill px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 whitespace-nowrap cursor-pointer">
+                                🧾 Hóa Đơn VAT
+                            </button>
+                        </div>
+
+                        <!-- Ô tìm kiếm & Nút Tải Lên -->
+                        <div class="flex items-center gap-2">
+                            <div class="relative flex-1 sm:w-56">
+                                <i class="fas fa-search absolute left-3 top-2.5 text-slate-400 text-xs"></i>
+                                <input type="text" id="doc-search-input" oninput="window.modCRM.renderDocsList()" placeholder="Tìm số hiệu, tiêu đề, mã đơn..." class="w-full pl-8 pr-3 py-1.5 border border-slate-200 rounded-xl text-xs font-medium outline-none focus:border-blue-500 bg-slate-50">
+                            </div>
+                            <button type="button" onclick="window.modCRM.openUploadDocModal()" class="shrink-0 bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white px-3.5 py-1.5 rounded-xl font-black text-xs shadow-sm flex items-center gap-1.5 transition cursor-pointer">
+                                <i class="fas fa-cloud-arrow-up"></i> + TẢI LÊN CHỨNG TỪ
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- DANH SÁCH CHỨNG TỪ ĐÃ LƯU TRỮ -->
+                <div class="bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden">
+                    <div class="p-3 border-b bg-slate-50 flex justify-between items-center">
+                        <h5 class="font-black text-xs uppercase text-slate-700 flex items-center gap-1.5">
+                            <i class="fas fa-folder-open text-blue-500"></i> Kho Hồ Sơ & Chứng Từ Lưu Trữ
+                        </h5>
+                        <span class="text-[10px] text-slate-400 font-bold" id="doc-list-count-badge">0 chứng từ</span>
+                    </div>
+                    <div id="crm-docs-container" class="divide-y divide-slate-100 max-h-[500px] overflow-y-auto">
+                        <!-- Rendered by JS -->
+                    </div>
+                </div>
+            </div>
+
             <!-- TAB 3: ĐIỂM & QUÀ TẶNG TRI ÂN NÂNG CAO -->
             <div id="tab-gifts" class="p-4 sm:p-6 hidden flex-col space-y-4">
                 <!-- THẺ TỔNG KẾT QUỸ ĐIỂM & NGÂN SÁCH TRI ÂN -->
@@ -566,6 +675,260 @@
                 <!-- Danh sách nhật ký -->
                 <div class="flex-1 overflow-y-auto space-y-3 custom-scrollbar" id="log-list">
                     <!-- Rendered by JS -->
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ======================================================== -->
+<!-- MODAL 1: TẢI LÊN CHỨNG TỪ KHÁCH HÀNG CRM -->
+<!-- ======================================================== -->
+<div id="modal-crm-upload-doc" onclick="if(event.target === this) window.modCRM.closeUploadDocModal()" class="fixed inset-0 bg-slate-950/70 backdrop-blur-sm hidden items-center justify-center z-[105] p-3 sm:p-4 overflow-y-auto">
+    <div class="bg-white rounded-2xl w-full max-w-xl shadow-2xl overflow-hidden border border-slate-200 flex flex-col my-auto">
+        <!-- Header -->
+        <div class="bg-gradient-to-r from-slate-900 via-slate-800 to-slate-900 p-4 text-white flex justify-between items-center shrink-0 border-b border-slate-700">
+            <div class="flex items-center gap-2.5">
+                <div class="w-9 h-9 rounded-xl bg-blue-600/30 border border-blue-400/40 flex items-center justify-center text-blue-400 text-lg">
+                    <i class="fas fa-cloud-arrow-up"></i>
+                </div>
+                <div>
+                    <h3 class="font-black text-sm sm:text-base text-white uppercase tracking-wide">Tải Lên Chứng Từ Khách Hàng</h3>
+                    <p class="text-[11px] text-slate-400">Lưu trữ Hợp đồng, Báo giá BH, Phiếu xuất kho, Hóa đơn VAT</p>
+                </div>
+            </div>
+            <button type="button" onclick="window.modCRM.closeUploadDocModal()" class="w-8 h-8 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white flex items-center justify-center transition cursor-pointer">
+                <i class="fas fa-times"></i>
+            </button>
+        </div>
+
+        <!-- Body Form -->
+        <form id="form-crm-upload-doc" onsubmit="window.modCRM.submitDocUpload(event)" class="p-4 sm:p-5 space-y-3.5 text-xs">
+            <!-- 1. Chọn nhóm chứng từ (4 Loại chuẩn) -->
+            <div>
+                <label class="block font-black text-slate-700 uppercase mb-1.5 text-[11px]">
+                    1. Phân Loại Chứng Từ <span class="text-rose-500">*</span>
+                </label>
+                <div class="grid grid-cols-2 gap-2">
+                    <label class="flex items-center gap-2 p-2.5 rounded-xl border-2 border-slate-200 hover:border-indigo-400 cursor-pointer transition has-[:checked]:border-indigo-600 has-[:checked]:bg-indigo-50/50">
+                        <input type="radio" name="doc_type" value="HOP_DONG" checked class="text-indigo-600 accent-indigo-600">
+                        <div>
+                            <span class="font-bold text-slate-800 block text-xs">📄 Hợp Đồng Đã Ký</span>
+                            <span class="text-[10px] text-slate-400 block">HĐ kinh tế / Ký số</span>
+                        </div>
+                    </label>
+                    <label class="flex items-center gap-2 p-2.5 rounded-xl border-2 border-slate-200 hover:border-amber-400 cursor-pointer transition has-[:checked]:border-amber-600 has-[:checked]:bg-amber-50/50">
+                        <input type="radio" name="doc_type" value="BAO_GIA_BAO_HANH" class="text-amber-600 accent-amber-600">
+                        <div>
+                            <span class="font-bold text-slate-800 block text-xs">📜 Báo Giá & BH</span>
+                            <span class="text-[10px] text-slate-400 block">Báo giá kiêm BH</span>
+                        </div>
+                    </label>
+                    <label class="flex items-center gap-2 p-2.5 rounded-xl border-2 border-slate-200 hover:border-emerald-400 cursor-pointer transition has-[:checked]:border-emerald-600 has-[:checked]:bg-emerald-50/50">
+                        <input type="radio" name="doc_type" value="PHIEU_XUAT_KHO" class="text-emerald-600 accent-emerald-600">
+                        <div>
+                            <span class="font-bold text-slate-800 block text-xs">📦 Phiếu Xuất Kho</span>
+                            <span class="text-[10px] text-slate-400 block">Biên bản giao kho</span>
+                        </div>
+                    </label>
+                    <label class="flex items-center gap-2 p-2.5 rounded-xl border-2 border-slate-200 hover:border-rose-400 cursor-pointer transition has-[:checked]:border-rose-600 has-[:checked]:bg-rose-50/50">
+                        <input type="radio" name="doc_type" value="HOA_DON_VAT" class="text-rose-600 accent-rose-600">
+                        <div>
+                            <span class="font-bold text-slate-800 block text-xs">🧾 Hóa Đơn VAT</span>
+                            <span class="text-[10px] text-slate-400 block">HĐ điện tử đã ký</span>
+                        </div>
+                    </label>
+                </div>
+            </div>
+
+            <!-- 2. Tiêu đề chứng từ -->
+            <div>
+                <label class="block font-black text-slate-700 uppercase mb-1 text-[11px]">
+                    2. Tiêu Đề Chứng Từ <span class="text-rose-500">*</span>
+                </label>
+                <input type="text" id="doc-upload-title" required placeholder="VD: Hợp đồng cung cấp tấm pin & Inverter Deye - Cty Mặt Trời Việt" class="w-full border-2 border-slate-200 p-2.5 rounded-xl font-bold text-xs sm:text-sm text-slate-800 outline-none focus:border-blue-500 bg-slate-50">
+            </div>
+
+            <!-- 3. Số chứng từ & Ngày chứng từ -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                    <label class="block font-black text-slate-700 uppercase mb-1 text-[11px]">Số Chứng Từ / Số Hiệu</label>
+                    <input type="text" id="doc-upload-number" placeholder="VD: HĐ-01/2026, PXK-042..." class="w-full border-2 border-slate-200 p-2 rounded-xl font-mono font-bold text-xs text-slate-800 outline-none focus:border-blue-500 bg-slate-50">
+                </div>
+                <div>
+                    <label class="block font-black text-slate-700 uppercase mb-1 text-[11px]">Ngày Chứng Từ / Ngày Ký</label>
+                    <input type="date" id="doc-upload-date" class="w-full border-2 border-slate-200 p-2 rounded-xl font-bold text-xs text-slate-800 outline-none focus:border-blue-500 bg-slate-50">
+                </div>
+            </div>
+
+            <!-- 4. Liên kết đơn hàng (Nếu có) -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                    <label class="block font-black text-slate-700 uppercase mb-1 text-[11px]">Chọn Đơn Hàng Của Khách</label>
+                    <select id="doc-upload-order-select" onchange="window.modCRM.onDocOrderSelected(this.value)" class="w-full border-2 border-slate-200 p-2 rounded-xl font-bold text-xs text-slate-700 outline-none focus:border-blue-500 bg-slate-50">
+                        <option value="">-- Không liên kết đơn --</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block font-black text-slate-700 uppercase mb-1 text-[11px]">Mã Tham Chiếu / Mã Đơn</label>
+                    <input type="text" id="doc-upload-ref" placeholder="VD: SO-2026-..., CT-2026-..." class="w-full border-2 border-slate-200 p-2 rounded-xl font-mono font-bold text-xs text-slate-800 outline-none focus:border-blue-500 bg-slate-50">
+                </div>
+            </div>
+
+            <!-- 5. Tệp đính kèm (Dropzone) -->
+            <div>
+                <label class="block font-black text-slate-700 uppercase mb-1 text-[11px]">
+                    5. Tệp Đính Kèm (PDF, Ảnh Scan, Word, Excel) <span class="text-rose-500">*</span>
+                </label>
+                <div onclick="document.getElementById('doc-upload-file-input').click()" class="border-2 border-dashed border-slate-300 hover:border-blue-500 bg-slate-50 hover:bg-blue-50/30 rounded-2xl p-4 text-center cursor-pointer transition select-none">
+                    <input type="file" id="doc-upload-file-input" onchange="window.modCRM.onDocFileSelected(this)" accept=".pdf,image/*,.doc,.docx,.xls,.xlsx" class="hidden">
+                    <div id="doc-upload-dropzone-empty" class="space-y-1">
+                        <i class="fas fa-cloud-arrow-up text-2xl text-blue-500"></i>
+                        <p class="font-bold text-slate-700 text-xs">Bấm vào đây để chọn tệp hoặc kéo thả file vào</p>
+                        <p class="text-[10px] text-slate-400">Hỗ trợ PDF, PNG, JPG, JPEG, WEBP, DOCX, XLSX (Tối đa 50MB)</p>
+                    </div>
+                    <div id="doc-upload-dropzone-selected" class="hidden items-center justify-between bg-white p-2.5 rounded-xl border border-blue-200 shadow-2xs text-left">
+                        <div class="flex items-center gap-2.5 min-w-0 flex-1">
+                            <span id="doc-upload-selected-icon" class="text-2xl text-red-500"><i class="fas fa-file-pdf"></i></span>
+                            <div class="min-w-0 flex-1">
+                                <p id="doc-upload-selected-name" class="font-bold text-xs text-slate-800 truncate"></p>
+                                <p id="doc-upload-selected-size" class="text-[10px] text-slate-400 font-mono"></p>
+                            </div>
+                        </div>
+                        <button type="button" onclick="event.stopPropagation(); window.modCRM.clearDocFileSelected()" class="text-slate-400 hover:text-red-500 px-2 py-1"><i class="fas fa-times"></i></button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 6. Ghi chú diễn giải -->
+            <div>
+                <label class="block font-black text-slate-700 uppercase mb-1 text-[11px]">Ghi Chú / Diễn Giải</label>
+                <textarea id="doc-upload-notes" rows="2" placeholder="Ghi chú thêm về điều khoản, người bàn giao, ghi chú bảo hành..." class="w-full border-2 border-slate-200 p-2.5 rounded-xl text-xs font-medium text-slate-800 outline-none focus:border-blue-500 bg-slate-50"></textarea>
+            </div>
+
+            <!-- Footer Buttons -->
+            <div class="flex justify-end items-center gap-2 pt-2 border-t">
+                <button type="button" onclick="window.modCRM.closeUploadDocModal()" class="px-4 py-2.5 rounded-xl border border-slate-300 font-bold text-slate-600 hover:bg-slate-100 transition cursor-pointer">
+                    Hủy
+                </button>
+                <button type="submit" id="btn-submit-doc-upload" class="px-6 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white font-black shadow-md transition flex items-center gap-2 cursor-pointer">
+                    <i class="fas fa-cloud-arrow-up"></i> Lưu Lên Đám Mây (Cloud Storage)
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- ======================================================== -->
+<!-- MODAL 2: SỬA THÔNG TIN CHỨNG TỪ CRM -->
+<!-- ======================================================== -->
+<div id="modal-crm-edit-doc" onclick="if(event.target === this) window.modCRM.closeEditDocModal()" class="fixed inset-0 bg-slate-950/70 backdrop-blur-sm hidden items-center justify-center z-[105] p-3 sm:p-4 overflow-y-auto">
+    <div class="bg-white rounded-2xl w-full max-w-lg shadow-2xl overflow-hidden border border-slate-200 flex flex-col my-auto">
+        <div class="bg-slate-900 p-4 text-white flex justify-between items-center shrink-0 border-b border-slate-700">
+            <h3 class="font-black text-sm sm:text-base uppercase flex items-center gap-2">
+                <i class="fas fa-edit text-blue-400"></i> Cập Nhật Thông Tin Chứng Từ
+            </h3>
+            <button type="button" onclick="window.modCRM.closeEditDocModal()" class="w-8 h-8 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white flex items-center justify-center transition cursor-pointer">
+                <i class="fas fa-times"></i>
+            </button>
+        </div>
+        <form id="form-crm-edit-doc" onsubmit="window.modCRM.submitDocEdit(event)" class="p-4 sm:p-5 space-y-3 text-xs">
+            <input type="hidden" id="doc-edit-id">
+            <div>
+                <label class="block font-black text-slate-700 uppercase mb-1">Loại Chứng Từ <span class="text-rose-500">*</span></label>
+                <select id="doc-edit-type" class="w-full border-2 border-slate-200 p-2.5 rounded-xl font-bold text-xs bg-slate-50 outline-none focus:border-blue-500">
+                    <option value="HOP_DONG">📄 1. Hợp đồng đã ký</option>
+                    <option value="BAO_GIA_BAO_HANH">📜 2. Báo giá kiêm bảo hành</option>
+                    <option value="PHIEU_XUAT_KHO">📦 3. Phiếu xuất kho</option>
+                    <option value="HOA_DON_VAT">🧾 4. Hóa đơn VAT đã ký</option>
+                </select>
+            </div>
+            <div>
+                <label class="block font-black text-slate-700 uppercase mb-1">Tiêu Đề Chứng Từ <span class="text-rose-500">*</span></label>
+                <input type="text" id="doc-edit-title" required class="w-full border-2 border-slate-200 p-2.5 rounded-xl font-bold text-xs text-slate-800 outline-none focus:border-blue-500 bg-slate-50">
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+                <div>
+                    <label class="block font-black text-slate-700 uppercase mb-1">Số Hiệu</label>
+                    <input type="text" id="doc-edit-number" class="w-full border-2 border-slate-200 p-2 rounded-xl font-mono font-bold text-xs text-slate-800 outline-none focus:border-blue-500 bg-slate-50">
+                </div>
+                <div>
+                    <label class="block font-black text-slate-700 uppercase mb-1">Ngày Chứng Từ</label>
+                    <input type="date" id="doc-edit-date" class="w-full border-2 border-slate-200 p-2 rounded-xl font-bold text-xs text-slate-800 outline-none focus:border-blue-500 bg-slate-50">
+                </div>
+            </div>
+            <div>
+                <label class="block font-black text-slate-700 uppercase mb-1">Mã Tham Chiếu / Đơn Hàng</label>
+                <input type="text" id="doc-edit-ref" class="w-full border-2 border-slate-200 p-2 rounded-xl font-mono font-bold text-xs text-slate-800 outline-none focus:border-blue-500 bg-slate-50">
+            </div>
+            <div>
+                <label class="block font-black text-slate-700 uppercase mb-1">Ghi Chú</label>
+                <textarea id="doc-edit-notes" rows="2" class="w-full border-2 border-slate-200 p-2 rounded-xl text-xs font-medium text-slate-800 outline-none focus:border-blue-500 bg-slate-50"></textarea>
+            </div>
+            <div class="flex justify-end gap-2 pt-2 border-t">
+                <button type="button" onclick="window.modCRM.closeEditDocModal()" class="px-4 py-2 rounded-xl border border-slate-300 font-bold text-slate-600 hover:bg-slate-100 transition cursor-pointer">Hủy</button>
+                <button type="submit" class="px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-black shadow-md transition flex items-center gap-1.5 cursor-pointer"><i class="fas fa-save"></i> Cập Nhật</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- ======================================================== -->
+<!-- MODAL 3: XEM NHANH CHỨNG TỪ (PREVIEW VIEWER MODAL) -->
+<!-- ======================================================== -->
+<div id="modal-crm-preview-doc" onclick="if(event.target === this) window.modCRM.closePreviewModal()" class="fixed inset-0 bg-slate-950/85 backdrop-blur-sm hidden items-center justify-center z-[115] p-2 sm:p-4 overflow-hidden">
+    <div class="bg-white rounded-2xl w-full max-w-5xl shadow-2xl overflow-hidden border border-slate-300 flex flex-col h-[92vh] my-auto">
+        <!-- Header -->
+        <div class="bg-slate-900 p-3 sm:p-4 text-white flex justify-between items-center shrink-0 border-b border-slate-800">
+            <div class="min-w-0 pr-3">
+                <div class="flex items-center gap-2">
+                    <span id="doc-preview-badge" class="px-2 py-0.5 rounded text-[10px] font-black uppercase border">HỢP ĐỒNG</span>
+                    <h3 id="doc-preview-title" class="font-black text-xs sm:text-sm text-white truncate">Xem Chứng Từ</h3>
+                </div>
+                <p id="doc-preview-filename" class="text-[11px] text-slate-400 font-mono truncate mt-0.5"></p>
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0">
+                <a id="doc-preview-download-btn" href="#" download target="_blank" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold transition flex items-center gap-1 border border-slate-700" title="Tải file về máy">
+                    <i class="fas fa-download"></i> <span class="hidden sm:inline">Tải Về</span>
+                </a>
+                <a id="doc-preview-external-btn" href="#" target="_blank" class="px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition flex items-center gap-1 shadow-xs" title="Mở tab mới">
+                    <i class="fas fa-up-right-from-square"></i> <span class="hidden sm:inline">Mở Tab Mới</span>
+                </a>
+                <button type="button" onclick="window.modCRM.closePreviewModal()" class="w-8 h-8 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white flex items-center justify-center transition cursor-pointer ml-1" title="Đóng">
+                    <i class="fas fa-times text-base"></i>
+                </button>
+            </div>
+        </div>
+
+        <!-- Viewer Content Area -->
+        <div class="flex-1 bg-slate-100 overflow-auto relative flex items-center justify-center">
+            <!-- Loading indicator -->
+            <div id="doc-preview-loading" class="absolute inset-0 flex items-center justify-center bg-white/70 backdrop-blur-xs z-10 hidden">
+                <div class="text-center space-y-2">
+                    <i class="fas fa-circle-notch fa-spin text-3xl text-blue-600"></i>
+                    <p class="text-xs font-bold text-slate-600">Đang tải tài liệu...</p>
+                </div>
+            </div>
+
+            <!-- PDF Viewer Iframe -->
+            <iframe id="doc-preview-iframe" class="w-full h-full border-0 hidden"></iframe>
+
+            <!-- Image Viewer -->
+            <div id="doc-preview-img-box" class="w-full h-full flex items-center justify-center p-4 overflow-auto hidden">
+                <img id="doc-preview-img" src="" alt="Chứng từ" class="max-w-full max-h-full object-contain rounded-lg shadow-md border border-slate-200">
+            </div>
+
+            <!-- Fallback for Word/Excel/other -->
+            <div id="doc-preview-fallback" class="p-8 text-center space-y-3 hidden max-w-md">
+                <div class="w-16 h-16 rounded-2xl bg-blue-50 border border-blue-200 text-blue-600 flex items-center justify-center text-3xl mx-auto shadow-xs">
+                    <i class="fas fa-file-lines" id="doc-preview-fallback-icon"></i>
+                </div>
+                <h4 class="font-black text-slate-800 text-sm" id="doc-preview-fallback-name">File tài liệu</h4>
+                <p class="text-xs text-slate-500">Định dạng file này cần mở bằng ứng dụng trên máy hoặc trình xem trực tuyến của Google Drive.</p>
+                <div class="pt-2 flex justify-center gap-2">
+                    <a id="doc-preview-fallback-btn" href="#" target="_blank" class="px-5 py-2.5 rounded-xl bg-blue-600 text-white font-bold text-xs shadow-md hover:bg-blue-700 transition flex items-center gap-2">
+                        <i class="fas fa-download"></i> Tải Xuống / Mở Xem
+                    </a>
                 </div>
             </div>
         </div>
@@ -1483,7 +1846,7 @@
             if (mobileContainer) mobileContainer.innerHTML = mobileHtml;
         },
         switchTab: (id) => {
-            const tabs = ['profile', 'tier', 'orders', 'gifts', 'logs'];
+            const tabs = ['profile', 'tier', 'orders', 'docs', 'gifts', 'logs'];
             tabs.forEach(t => {
                 const tabEl = document.getElementById('tab-' + t);
                 const btnEl = document.getElementById('tab-btn-' + t);
@@ -1500,7 +1863,7 @@
             const targetBtn = document.getElementById('tab-btn-' + id);
             if (target) {
                 target.classList.remove('hidden');
-                if (id === 'gifts' || id === 'logs' || id === 'orders') {
+                if (id === 'gifts' || id === 'logs' || id === 'orders' || id === 'docs') {
                     target.classList.add('flex');
                 } else {
                     target.classList.add('block');
@@ -1509,6 +1872,10 @@
             if (targetBtn) {
                 targetBtn.classList.remove('border-transparent', 'text-slate-500');
                 targetBtn.classList.add('border-amber-500', 'text-amber-600', 'bg-white');
+            }
+            if (id === 'docs') {
+                const custId = document.getElementById('dr-id').value;
+                if (custId) window.modCRM.loadDocuments(custId);
             }
         },
         openDrawer: (id = null) => {
@@ -1557,6 +1924,7 @@
                 window.modCRM.loadCustomerTransactions(id);
                 window.modCRM.loadLogs(id);
                 window.modCRM.loadGifts(id);
+                window.modCRM.loadDocuments(id);
                 window.modCRM.renderCustomerShippingAddresses(c.shipping_addresses, id);
 
                 // Check Admin permissions for Tab 2 (Tier & Debt Limit)
@@ -2338,6 +2706,649 @@
                 }
             } catch (e) {
                 alert('❌ Lỗi kết nối máy chủ!');
+            }
+        },
+
+        // =========================================================================
+        // QUẢN LÝ LƯU TRỮ CHỨNG TỪ KHÁCH HÀNG CRM (DOCUMENTS VAULT)
+        // 4 Nhóm chuẩn theo yêu cầu:
+        // 1. HOP_DONG: Hợp đồng đã ký
+        // 2. BAO_GIA_BAO_HANH: Báo giá kiêm bảo hành
+        // 3. PHIEU_XUAT_KHO: Phiếu xuất kho
+        // 4. HOA_DON_VAT: Hóa đơn VAT đã ký
+        // =========================================================================
+        currentDocs: [],
+        currentDocFilter: 'ALL',
+        currentSuggestedDocs: [],
+        selectedDocFile: null,
+
+        // Tải danh sách chứng từ từ Backend API
+        loadDocuments: async (customerId) => {
+            if (!customerId) return;
+            const container = document.getElementById('crm-docs-container');
+            const badgeEl = document.getElementById('dr-docs-badge');
+            const countBadge = document.getElementById('doc-list-count-badge');
+            
+            if (container) {
+                container.innerHTML = `
+                    <div class="p-8 text-center text-slate-400">
+                        <i class="fas fa-circle-notch fa-spin text-2xl text-blue-500 mb-2"></i>
+                        <p class="text-xs font-bold">Đang tải kho chứng từ...</p>
+                    </div>`;
+            }
+
+            try {
+                const res = await fetch(`/api/customers/${customerId}/documents`);
+                const data = await res.json();
+                if (!data.success) {
+                    if (container) container.innerHTML = `<div class="p-6 text-center text-rose-500 text-xs font-bold">❌ Lỗi: ${data.error || 'Không thể tải chứng từ'}</div>`;
+                    return;
+                }
+
+                window.modCRM.currentDocs = data.data || [];
+                window.modCRM.currentSuggestedDocs = data.suggested || [];
+
+                // Cập nhật số liệu thống kê
+                const stats = data.stats || {};
+                const totalCount = stats.total || 0;
+                if (badgeEl) badgeEl.innerText = totalCount;
+                if (countBadge) countBadge.innerText = `${totalCount} chứng từ`;
+                
+                const statHd = document.getElementById('doc-stat-hop-dong');
+                const statBg = document.getElementById('doc-stat-bao-gia');
+                const statXk = document.getElementById('doc-stat-xuat-kho');
+                const statVat = document.getElementById('doc-stat-vat');
+                const pillAll = document.getElementById('doc-pill-count-all');
+
+                if (statHd) statHd.innerText = stats.count_hop_dong || 0;
+                if (statBg) statBg.innerText = stats.count_bao_gia_bao_hanh || 0;
+                if (statXk) statXk.innerText = stats.count_phieu_xuat_kho || 0;
+                if (statVat) statVat.innerText = stats.count_hoa_don_vat || 0;
+                if (pillAll) pillAll.innerText = totalCount;
+
+                // Xử lý hộp gợi ý từ hệ thống
+                window.modCRM.renderSuggestedDocs();
+
+                // Render danh sách chứng từ
+                window.modCRM.renderDocsList();
+            } catch (err) {
+                console.error('Error loadDocuments:', err);
+                if (container) container.innerHTML = `<div class="p-6 text-center text-rose-500 text-xs font-bold">❌ Lỗi kết nối máy chủ khi tải chứng từ!</div>`;
+            }
+        },
+
+        // Hiển thị gợi ý chứng từ từ đơn hàng & hợp đồng đã có trên hệ thống
+        renderSuggestedDocs: () => {
+            const box = document.getElementById('crm-doc-suggested-box');
+            const countEl = document.getElementById('crm-doc-suggested-count');
+            const listEl = document.getElementById('crm-doc-suggested-list');
+            if (!box || !listEl) return;
+
+            const list = window.modCRM.currentSuggestedDocs || [];
+            if (list.length === 0) {
+                box.classList.add('hidden');
+                return;
+            }
+
+            box.classList.remove('hidden');
+            if (countEl) countEl.innerText = list.length;
+
+            let html = '';
+            list.forEach((item, idx) => {
+                const typeInfo = window.modCRM.getDocTypeBadge(item.doc_type);
+                html += `
+                    <div class="flex items-center justify-between p-2 rounded-xl bg-white border border-blue-200/80 shadow-2xs gap-2">
+                        <div class="flex items-center gap-2 min-w-0 flex-1">
+                            <span class="${typeInfo.bg} px-2 py-0.5 rounded text-[9px] font-black uppercase shrink-0">${typeInfo.label}</span>
+                            <div class="min-w-0 flex-1">
+                                <p class="font-bold text-slate-800 text-xs truncate">${item.title}</p>
+                                <p class="text-[10px] text-slate-400 truncate">${item.doc_number ? `Số: ${item.doc_number} | ` : ''}${item.file_name || 'Tệp đính kèm'}</p>
+                            </div>
+                        </div>
+                        <div class="flex items-center gap-1 shrink-0">
+                            <button type="button" onclick="window.modCRM.previewDoc('${item.file_url}', '${item.title.replace(/'/g, "\\'")}', '${item.file_name || ''}')" class="px-2 py-1 rounded-lg text-slate-600 hover:text-blue-600 hover:bg-slate-100 text-xs transition" title="Xem trước">
+                                <i class="fas fa-eye"></i>
+                            </button>
+                            <button type="button" onclick="window.modCRM.importSingleSuggestedDoc(${idx})" class="px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition flex items-center gap-1 shadow-xs cursor-pointer">
+                                <i class="fas fa-plus"></i> Thêm Vào Hồ Sơ
+                            </button>
+                        </div>
+                    </div>`;
+            });
+            listEl.innerHTML = html;
+        },
+
+        // Nhập 1 chứng từ gợi ý vào hồ sơ khách
+        importSingleSuggestedDoc: async (idx) => {
+            const customerId = document.getElementById('dr-id').value;
+            const item = (window.modCRM.currentSuggestedDocs || [])[idx];
+            if (!customerId || !item) return;
+
+            try {
+                const res = await fetch(`/api/customers/${customerId}/documents/import-suggested`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(item)
+                });
+                const data = await res.json();
+                if (data.success) {
+                    window.modCRM.loadDocuments(customerId);
+                } else {
+                    alert('❌ Không thể lưu chứng từ: ' + (data.error || ''));
+                }
+            } catch (e) {
+                alert('❌ Lỗi kết nối khi lưu chứng từ gợi ý!');
+            }
+        },
+
+        // Đồng bộ toàn bộ chứng từ gợi ý vào hồ sơ
+        importAllSuggestedDocs: async () => {
+            const customerId = document.getElementById('dr-id').value;
+            const list = window.modCRM.currentSuggestedDocs || [];
+            if (!customerId || list.length === 0) return;
+
+            for (const item of list) {
+                try {
+                    await fetch(`/api/customers/${customerId}/documents/import-suggested`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(item)
+                    });
+                } catch(e) {}
+            }
+            window.modCRM.loadDocuments(customerId);
+        },
+
+        // Lọc danh sách chứng từ theo nhóm loại
+        filterDocsByType: (type) => {
+            window.modCRM.currentDocFilter = type;
+            const pills = document.querySelectorAll('.doc-filter-pill');
+            pills.forEach(p => {
+                p.classList.remove('bg-slate-900', 'text-white');
+                p.classList.add('bg-slate-100', 'text-slate-700');
+            });
+            const activePill = document.getElementById(`doc-pill-${type}`);
+            if (activePill) {
+                activePill.classList.remove('bg-slate-100', 'text-slate-700');
+                activePill.classList.add('bg-slate-900', 'text-white');
+            }
+            window.modCRM.renderDocsList();
+        },
+
+        // Trả về badge & icon đại diện cho 4 loại chứng từ
+        getDocTypeBadge: (type) => {
+            switch (type) {
+                case 'HOP_DONG':
+                    return { label: 'Hợp Đồng Đã Ký', icon: 'fa-file-signature', bg: 'bg-indigo-50 border border-indigo-200 text-indigo-700' };
+                case 'BAO_GIA_BAO_HANH':
+                    return { label: 'Báo Giá Kiêm BH', icon: 'fa-file-invoice-dollar', bg: 'bg-amber-50 border border-amber-200 text-amber-700' };
+                case 'PHIEU_XUAT_KHO':
+                    return { label: 'Phiếu Xuất Kho', icon: 'fa-truck-ramp-box', bg: 'bg-emerald-50 border border-emerald-200 text-emerald-700' };
+                case 'HOA_DON_VAT':
+                    return { label: 'Hóa Đơn VAT Đã Ký', icon: 'fa-receipt', bg: 'bg-rose-50 border border-rose-200 text-rose-700' };
+                default:
+                    return { label: 'Chứng Từ', icon: 'fa-file', bg: 'bg-slate-100 border border-slate-200 text-slate-700' };
+            }
+        },
+
+        // Trả về icon cho đuôi tệp
+        getFileIcon: (filename, mime) => {
+            const ext = String(filename || '').split('.').pop().toLowerCase();
+            if (ext === 'pdf' || (mime && mime.includes('pdf'))) {
+                return { icon: 'fa-file-pdf', color: 'text-red-500' };
+            }
+            if (['jpg', 'jpeg', 'png', 'webp', 'gif'].includes(ext) || (mime && mime.includes('image'))) {
+                return { icon: 'fa-file-image', color: 'text-blue-500' };
+            }
+            if (['doc', 'docx'].includes(ext) || (mime && mime.includes('word'))) {
+                return { icon: 'fa-file-word', color: 'text-blue-700' };
+            }
+            if (['xls', 'xlsx', 'csv'].includes(ext) || (mime && (mime.includes('excel') || mime.includes('spreadsheet')))) {
+                return { icon: 'fa-file-excel', color: 'text-emerald-600' };
+            }
+            return { icon: 'fa-file-lines', color: 'text-slate-500' };
+        },
+
+        formatBytes: (bytes) => {
+            if (!bytes || isNaN(bytes) || bytes <= 0) return '';
+            if (bytes < 1024) return bytes + ' B';
+            if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
+            return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
+        },
+
+        // Render danh sách chứng từ ra container
+        renderDocsList: () => {
+            const container = document.getElementById('crm-docs-container');
+            const countBadge = document.getElementById('doc-list-count-badge');
+            if (!container) return;
+
+            const allDocs = window.modCRM.currentDocs || [];
+            const filterType = window.modCRM.currentDocFilter || 'ALL';
+            const searchInput = document.getElementById('doc-search-input');
+            const term = (searchInput ? searchInput.value : '').toLowerCase().trim();
+
+            let filtered = allDocs.filter(d => {
+                if (filterType !== 'ALL' && d.doc_type !== filterType) return false;
+                if (!term) return true;
+                const matchStr = `${d.title || ''} ${d.doc_number || ''} ${d.ref_code || ''} ${d.file_name || ''} ${d.notes || ''}`.toLowerCase();
+                return matchStr.includes(term);
+            });
+
+            if (countBadge) countBadge.innerText = `${filtered.length} / ${allDocs.length} chứng từ`;
+
+            if (filtered.length === 0) {
+                container.innerHTML = `
+                    <div class="py-12 px-4 text-center">
+                        <div class="w-16 h-16 rounded-full bg-slate-100 flex items-center justify-center text-slate-400 text-2xl mx-auto mb-3">
+                            <i class="fas fa-folder-open"></i>
+                        </div>
+                        <h4 class="font-bold text-slate-700 text-sm">Chưa có chứng từ nào</h4>
+                        <p class="text-xs text-slate-400 mt-1 max-w-sm mx-auto">
+                            ${term || filterType !== 'ALL' ? 'Không tìm thấy chứng từ khớp với bộ lọc hiện tại.' : 'Nhấn nút "+ TẢI LÊN CHỨNG TỪ" để lưu Hợp đồng đã ký, Báo giá kiêm BH, Phiếu xuất kho hoặc Hóa đơn VAT.'}
+                        </p>
+                    </div>`;
+                return;
+            }
+
+            let html = '';
+            filtered.forEach(d => {
+                const typeInfo = window.modCRM.getDocTypeBadge(d.doc_type);
+                const fileIcon = window.modCRM.getFileIcon(d.file_name, d.mime_type);
+                const sizeStr = window.modCRM.formatBytes(d.file_size);
+                const docDateStr = d.doc_date || '';
+                const escapedTitle = (d.title || '').replace(/'/g, "\\'").replace(/"/g, '&quot;');
+
+                html += `
+                    <div class="p-3.5 sm:p-4 hover:bg-slate-50/80 transition flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs">
+                        <!-- Thông tin chính chứng từ -->
+                        <div class="min-w-0 flex-1 space-y-1">
+                            <div class="flex items-center gap-2 flex-wrap">
+                                <span class="${typeInfo.bg} px-2.5 py-0.5 rounded-lg text-[10px] font-black uppercase flex items-center gap-1 shadow-2xs">
+                                    <i class="fas ${typeInfo.icon}"></i> ${typeInfo.label}
+                                </span>
+                                ${d.doc_number ? `<span class="bg-slate-100 text-slate-700 px-2 py-0.5 rounded text-[10px] font-mono font-bold border border-slate-200">Số: ${d.doc_number}</span>` : ''}
+                                ${d.ref_code ? `<span class="bg-blue-50 text-blue-700 px-2 py-0.5 rounded text-[10px] font-mono font-bold border border-blue-200"><i class="fas fa-link mr-0.5"></i>${d.ref_code}</span>` : ''}
+                                ${docDateStr ? `<span class="text-slate-400 text-[11px]"><i class="far fa-calendar-alt mr-1"></i>${docDateStr}</span>` : ''}
+                            </div>
+                            
+                            <h4 class="font-black text-slate-800 text-sm hover:text-blue-600 transition cursor-pointer flex items-center gap-1.5" onclick="window.modCRM.previewDoc('${d.file_url}', '${escapedTitle}', '${d.file_name || ''}')">
+                                <span>${d.title}</span>
+                            </h4>
+
+                            <!-- Chi tiết file & ghi chú -->
+                            <div class="flex items-center gap-3 text-[11px] text-slate-500 flex-wrap">
+                                <span class="flex items-center gap-1 font-mono">
+                                    <i class="fas ${fileIcon.icon} ${fileIcon.color}"></i>
+                                    <span class="truncate max-w-[200px] sm:max-w-xs" title="${d.file_name || ''}">${d.file_name || 'Tài liệu'}</span>
+                                    ${sizeStr ? `<span class="text-slate-400">(${sizeStr})</span>` : ''}
+                                </span>
+                                ${d.uploaded_by ? `<span class="text-slate-400"><i class="fas fa-user-edit mr-0.5"></i>${d.uploaded_by}</span>` : ''}
+                                ${d.created_at ? `<span class="text-slate-400"><i class="far fa-clock mr-0.5"></i>${d.created_at}</span>` : ''}
+                            </div>
+
+                            ${d.notes ? `<p class="text-[11px] text-slate-600 italic bg-amber-50/60 border border-amber-100 px-2 py-1 rounded-lg inline-block mt-0.5"><i class="far fa-comment-dots text-amber-500 mr-1"></i>${d.notes}</p>` : ''}
+                        </div>
+
+                        <!-- Các nút thao tác -->
+                        <div class="flex items-center gap-1.5 shrink-0 self-end sm:self-center">
+                            <!-- Nút Xem Nhanh -->
+                            <button type="button" onclick="window.modCRM.previewDoc('${d.file_url}', '${escapedTitle}', '${d.file_name || ''}')" class="px-2.5 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-600 hover:text-white text-blue-700 font-bold transition shadow-2xs flex items-center gap-1 cursor-pointer" title="Xem nhanh tài liệu">
+                                <i class="fas fa-eye"></i> <span class="hidden sm:inline">Xem</span>
+                            </button>
+
+                            <!-- Nút Tải Về -->
+                            <a href="${d.file_url}" download target="_blank" class="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold transition shadow-2xs flex items-center gap-1" title="Tải file về máy">
+                                <i class="fas fa-download"></i>
+                            </a>
+
+                            <!-- Nút Copy Link -->
+                            <button type="button" onclick="window.modCRM.copyDocLink('${d.file_url}')" class="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold transition shadow-2xs" title="Sao chép link tải">
+                                <i class="fas fa-link"></i>
+                            </button>
+
+                            <!-- Nút Sửa -->
+                            <button type="button" onclick="window.modCRM.openEditDocModal(${d.id})" class="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-amber-500 hover:text-white text-slate-700 font-bold transition shadow-2xs" title="Chỉnh sửa thông tin">
+                                <i class="fas fa-pen"></i>
+                            </button>
+
+                            <!-- Nút Xóa -->
+                            <button type="button" onclick="window.modCRM.deleteDoc(${d.id})" class="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-rose-600 hover:text-white text-slate-400 font-bold transition shadow-2xs cursor-pointer" title="Xóa chứng từ">
+                                <i class="fas fa-trash-alt"></i>
+                            </button>
+                        </div>
+                    </div>`;
+            });
+            container.innerHTML = html;
+        },
+
+        // Mở Modal Upload Chứng Từ Mới
+        openUploadDocModal: () => {
+            const modal = document.getElementById('modal-crm-upload-doc');
+            if (!modal) return;
+
+            // Reset form
+            document.getElementById('form-crm-upload-doc').reset();
+            window.modCRM.clearDocFileSelected();
+
+            // Đặt ngày mặc định hôm nay YYYY-MM-DD
+            const dateInput = document.getElementById('doc-upload-date');
+            if (dateInput) {
+                const now = new Date();
+                const y = now.getFullYear();
+                const m = String(now.getMonth() + 1).padStart(2, '0');
+                const d = String(now.getDate()).padStart(2, '0');
+                dateInput.value = `${y}-${m}-${d}`;
+            }
+
+            // Điền danh sách đơn hàng của khách vào dropdown để tiện liên kết
+            const orderSelect = document.getElementById('doc-upload-order-select');
+            if (orderSelect) {
+                const orders = window.modCRM.currentCustomerOrders || [];
+                let optHtml = '<option value="">-- Không liên kết đơn --</option>';
+                orders.forEach(o => {
+                    optHtml += `<option value="${o.order_code}">Đơn #${o.order_code} - ${new Intl.NumberFormat('vi-VN').format(o.total_amount || 0)} đ</option>`;
+                });
+                orderSelect.innerHTML = optHtml;
+            }
+
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            setTimeout(() => {
+                const titleInput = document.getElementById('doc-upload-title');
+                if (titleInput) titleInput.focus();
+            }, 100);
+        },
+
+        closeUploadDocModal: () => {
+            const modal = document.getElementById('modal-crm-upload-doc');
+            if (modal) {
+                modal.classList.add('hidden');
+                modal.classList.remove('flex');
+            }
+        },
+
+        onDocOrderSelected: (orderCode) => {
+            const refInput = document.getElementById('doc-upload-ref');
+            if (refInput && orderCode) {
+                refInput.value = orderCode;
+            }
+        },
+
+        onDocFileSelected: (input) => {
+            if (!input || !input.files || input.files.length === 0) return;
+            const file = input.files[0];
+            window.modCRM.selectedDocFile = file;
+
+            const emptyBox = document.getElementById('doc-upload-dropzone-empty');
+            const selectedBox = document.getElementById('doc-upload-dropzone-selected');
+            const nameEl = document.getElementById('doc-upload-selected-name');
+            const sizeEl = document.getElementById('doc-upload-selected-size');
+            const iconEl = document.getElementById('doc-upload-selected-icon');
+
+            if (emptyBox) emptyBox.classList.add('hidden');
+            if (selectedBox) {
+                selectedBox.classList.remove('hidden');
+                selectedBox.classList.add('flex');
+            }
+            if (nameEl) nameEl.innerText = file.name;
+            if (sizeEl) sizeEl.innerText = window.modCRM.formatBytes(file.size);
+
+            const fileIcon = window.modCRM.getFileIcon(file.name, file.type);
+            if (iconEl) iconEl.innerHTML = `<i class="fas ${fileIcon.icon} ${fileIcon.color}"></i>`;
+
+            // Nếu ô tiêu đề chưa nhập gì, tự động lấy tên file làm gợi ý
+            const titleInput = document.getElementById('doc-upload-title');
+            if (titleInput && !titleInput.value.trim()) {
+                const nameWithoutExt = file.name.substring(0, file.name.lastIndexOf('.')) || file.name;
+                titleInput.value = nameWithoutExt.replace(/[-_]/g, ' ');
+            }
+        },
+
+        clearDocFileSelected: () => {
+            window.modCRM.selectedDocFile = null;
+            const fileInput = document.getElementById('doc-upload-file-input');
+            if (fileInput) fileInput.value = '';
+
+            const emptyBox = document.getElementById('doc-upload-dropzone-empty');
+            const selectedBox = document.getElementById('doc-upload-dropzone-selected');
+            if (emptyBox) emptyBox.classList.remove('hidden');
+            if (selectedBox) {
+                selectedBox.classList.add('hidden');
+                selectedBox.classList.remove('flex');
+            }
+        },
+
+        submitDocUpload: async (event) => {
+            event.preventDefault();
+            const customerId = document.getElementById('dr-id').value;
+            if (!customerId) return alert('❌ Không xác định được mã khách hàng!');
+
+            const docTypeEl = document.querySelector('input[name="doc_type"]:checked');
+            const docType = docTypeEl ? docTypeEl.value : 'HOP_DONG';
+            const title = document.getElementById('doc-upload-title').value.trim();
+            const docNumber = document.getElementById('doc-upload-number').value.trim();
+            const docDate = document.getElementById('doc-upload-date').value;
+            const refCode = document.getElementById('doc-upload-ref').value.trim();
+            const notes = document.getElementById('doc-upload-notes').value.trim();
+            const file = window.modCRM.selectedDocFile;
+
+            if (!title) return alert('⚠️ Vui lòng nhập tiêu đề chứng từ!');
+            if (!file) return alert('⚠️ Vui lòng chọn tệp chứng từ đính kèm (PDF, Ảnh Scan, Word, Excel)!');
+
+            const btnSubmit = document.getElementById('btn-submit-doc-upload');
+            const originalBtnHtml = btnSubmit ? btnSubmit.innerHTML : '';
+            if (btnSubmit) {
+                btnSubmit.disabled = true;
+                btnSubmit.innerHTML = '<i class="fas fa-circle-notch fa-spin mr-1"></i> Đang tải lên đám mây...';
+            }
+
+            try {
+                const formData = new FormData();
+                formData.append('doc_type', docType);
+                formData.append('title', title);
+                formData.append('doc_number', docNumber);
+                formData.append('doc_date', docDate);
+                formData.append('ref_code', refCode);
+                formData.append('notes', notes);
+                formData.append('file', file);
+
+                const res = await fetch(`/api/customers/${customerId}/documents`, {
+                    method: 'POST',
+                    body: formData
+                });
+                const data = await res.json();
+
+                if (data.success) {
+                    window.modCRM.closeUploadDocModal();
+                    window.modCRM.loadDocuments(customerId);
+                    // Tải lại nhật ký để thấy log vừa lưu
+                    window.modCRM.loadLogs(customerId);
+                } else {
+                    alert('❌ Lỗi tải lên: ' + (data.error || 'Vui lòng thử lại'));
+                }
+            } catch (err) {
+                console.error('Error submitDocUpload:', err);
+                alert('❌ Lỗi kết nối khi tải chứng từ lên máy chủ!');
+            } finally {
+                if (btnSubmit) {
+                    btnSubmit.disabled = false;
+                    btnSubmit.innerHTML = originalBtnHtml;
+                }
+            }
+        },
+
+        openEditDocModal: (docId) => {
+            const doc = (window.modCRM.currentDocs || []).find(d => d.id == docId);
+            if (!doc) return;
+
+            document.getElementById('doc-edit-id').value = doc.id;
+            document.getElementById('doc-edit-type').value = doc.doc_type;
+            document.getElementById('doc-edit-title').value = doc.title || '';
+            document.getElementById('doc-edit-number').value = doc.doc_number || '';
+            document.getElementById('doc-edit-date').value = doc.doc_date || '';
+            document.getElementById('doc-edit-ref').value = doc.ref_code || '';
+            document.getElementById('doc-edit-notes').value = doc.notes || '';
+
+            const modal = document.getElementById('modal-crm-edit-doc');
+            if (modal) {
+                modal.classList.remove('hidden');
+                modal.classList.add('flex');
+            }
+        },
+
+        closeEditDocModal: () => {
+            const modal = document.getElementById('modal-crm-edit-doc');
+            if (modal) {
+                modal.classList.add('hidden');
+                modal.classList.remove('flex');
+            }
+        },
+
+        submitDocEdit: async (event) => {
+            event.preventDefault();
+            const customerId = document.getElementById('dr-id').value;
+            const docId = document.getElementById('doc-edit-id').value;
+            if (!customerId || !docId) return;
+
+            const docType = document.getElementById('doc-edit-type').value;
+            const title = document.getElementById('doc-edit-title').value.trim();
+            const docNumber = document.getElementById('doc-edit-number').value.trim();
+            const docDate = document.getElementById('doc-edit-date').value;
+            const refCode = document.getElementById('doc-edit-ref').value.trim();
+            const notes = document.getElementById('doc-edit-notes').value.trim();
+
+            try {
+                const res = await fetch(`/api/customers/${customerId}/documents/${docId}`, {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        doc_type: docType,
+                        title,
+                        doc_number: docNumber,
+                        doc_date: docDate,
+                        ref_code: refCode,
+                        notes
+                    })
+                });
+                const data = await res.json();
+                if (data.success) {
+                    window.modCRM.closeEditDocModal();
+                    window.modCRM.loadDocuments(customerId);
+                } else {
+                    alert('❌ Lỗi cập nhật: ' + (data.error || ''));
+                }
+            } catch (err) {
+                alert('❌ Lỗi kết nối khi cập nhật chứng từ!');
+            }
+        },
+
+        deleteDoc: async (docId) => {
+            const customerId = document.getElementById('dr-id').value;
+            if (!customerId || !docId) return;
+
+            const doc = (window.modCRM.currentDocs || []).find(d => d.id == docId);
+            const docTitle = doc ? doc.title : 'chứng từ này';
+
+            if (!confirm(`⚠️ Bạn có chắc chắn muốn xóa "${docTitle}" khỏi hồ sơ khách hàng?`)) return;
+
+            try {
+                const res = await fetch(`/api/customers/${customerId}/documents/${docId}`, {
+                    method: 'DELETE'
+                });
+                const data = await res.json();
+                if (data.success) {
+                    window.modCRM.loadDocuments(customerId);
+                    window.modCRM.loadLogs(customerId);
+                } else {
+                    alert('❌ Không thể xóa chứng từ: ' + (data.error || ''));
+                }
+            } catch (err) {
+                alert('❌ Lỗi kết nối khi xóa chứng từ!');
+            }
+        },
+
+        previewDoc: (fileUrl, title, filename) => {
+            if (!fileUrl) return alert('⚠️ File không tồn tại hoặc đường dẫn không hợp lệ!');
+
+            const modal = document.getElementById('modal-crm-preview-doc');
+            const titleEl = document.getElementById('doc-preview-title');
+            const filenameEl = document.getElementById('doc-preview-filename');
+            const badgeEl = document.getElementById('doc-preview-badge');
+            const downloadBtn = document.getElementById('doc-preview-download-btn');
+            const externalBtn = document.getElementById('doc-preview-external-btn');
+
+            const iframe = document.getElementById('doc-preview-iframe');
+            const imgBox = document.getElementById('doc-preview-img-box');
+            const img = document.getElementById('doc-preview-img');
+            const fallback = document.getElementById('doc-preview-fallback');
+            const fallbackBtn = document.getElementById('doc-preview-fallback-btn');
+            const fallbackName = document.getElementById('doc-preview-fallback-name');
+            const fallbackIcon = document.getElementById('doc-preview-fallback-icon');
+
+            if (titleEl) titleEl.innerText = title || 'Xem Chứng Từ';
+            if (filenameEl) filenameEl.innerText = filename || fileUrl;
+            if (downloadBtn) {
+                downloadBtn.href = fileUrl;
+                downloadBtn.setAttribute('download', filename || 'chung_tu');
+            }
+            if (externalBtn) externalBtn.href = fileUrl;
+
+            // Reset viewers
+            if (iframe) { iframe.src = ''; iframe.classList.add('hidden'); }
+            if (imgBox) { imgBox.classList.add('hidden'); }
+            if (img) { img.src = ''; }
+            if (fallback) { fallback.classList.add('hidden'); }
+
+            const ext = String(filename || fileUrl).split('.').pop().toLowerCase().split('?')[0];
+
+            if (['jpg', 'jpeg', 'png', 'webp', 'gif', 'svg'].includes(ext)) {
+                if (img) img.src = fileUrl;
+                if (imgBox) imgBox.classList.remove('hidden');
+                if (badgeEl) { badgeEl.innerText = 'HÌNH ẢNH SCAN'; badgeEl.className = 'px-2 py-0.5 rounded text-[10px] font-black uppercase border bg-blue-900 text-blue-200 border-blue-700'; }
+            } else if (ext === 'pdf') {
+                if (iframe) {
+                    iframe.src = fileUrl;
+                    iframe.classList.remove('hidden');
+                }
+                if (badgeEl) { badgeEl.innerText = 'TÀI LIỆU PDF'; badgeEl.className = 'px-2 py-0.5 rounded text-[10px] font-black uppercase border bg-red-900 text-red-200 border-red-700'; }
+            } else {
+                if (fallback) {
+                    fallback.classList.remove('hidden');
+                    if (fallbackName) fallbackName.innerText = filename || 'Tài liệu đính kèm';
+                    if (fallbackBtn) fallbackBtn.href = fileUrl;
+                    const fIcon = window.modCRM.getFileIcon(filename, '');
+                    if (fallbackIcon) fallbackIcon.className = `fas ${fIcon.icon}`;
+                }
+                if (badgeEl) { badgeEl.innerText = 'FILE ĐÍNH KÈM'; badgeEl.className = 'px-2 py-0.5 rounded text-[10px] font-black uppercase border bg-slate-800 text-slate-300 border-slate-700'; }
+            }
+
+            if (modal) {
+                modal.classList.remove('hidden');
+                modal.classList.add('flex');
+            }
+        },
+
+        closePreviewModal: () => {
+            const modal = document.getElementById('modal-crm-preview-doc');
+            const iframe = document.getElementById('doc-preview-iframe');
+            if (iframe) iframe.src = '';
+            if (modal) {
+                modal.classList.add('hidden');
+                modal.classList.remove('flex');
+            }
+        },
+
+        copyDocLink: (url) => {
+            if (!url) return;
+            const fullUrl = url.startsWith('http') ? url : (window.location.origin + url);
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(fullUrl).then(() => {
+                    alert('📋 Đã sao chép đường dẫn chứng từ vào bộ nhớ tạm!');
+                }).catch(() => {
+                    prompt('Sao chép đường dẫn chứng từ:', fullUrl);
+                });
+            } else {
+                prompt('Sao chép đường dẫn chứng từ:', fullUrl);
             }
         },
 

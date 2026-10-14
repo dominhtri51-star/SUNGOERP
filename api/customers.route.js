@@ -2,6 +2,14 @@ const express = require('express');
 const router = express.Router();
 const pool = require('../config/database');
 const { buildSqlUnaccentSearch } = require('../services/smartSearch.service');
+const multer = require('multer');
+const path = require('path');
+const googleDriveService = require('../services/googleDrive.service');
+
+const uploadDoc = multer({
+    storage: multer.memoryStorage(),
+    limits: { fileSize: 50 * 1024 * 1024 } // 50MB
+});
 
 function isAuthorizedAdmin(req) {
     // Bảo mật: Đọc role từ req.user đã được giải mã và xác thực qua JWT
@@ -80,9 +88,29 @@ async function syncCustomerBalance(clientOrPool, customerId) {
             ALTER TABLE customer_logs ADD COLUMN IF NOT EXISTS status VARCHAR(50) DEFAULT 'NOTE';
             ALTER TABLE customer_logs ADD COLUMN IF NOT EXISTS handler VARCHAR(255);
             ALTER TABLE customer_logs ADD COLUMN IF NOT EXISTS updated_at TIMESTAMP DEFAULT NOW();
+
+            CREATE TABLE IF NOT EXISTS customer_documents (
+                id SERIAL PRIMARY KEY,
+                customer_id INT NOT NULL REFERENCES customers(id) ON DELETE CASCADE,
+                doc_type VARCHAR(50) NOT NULL,
+                title VARCHAR(255) NOT NULL,
+                doc_number VARCHAR(100),
+                doc_date DATE DEFAULT CURRENT_DATE,
+                ref_code VARCHAR(100),
+                file_url TEXT NOT NULL,
+                file_name VARCHAR(255),
+                file_size BIGINT,
+                mime_type VARCHAR(100),
+                notes TEXT,
+                uploaded_by VARCHAR(100),
+                created_at TIMESTAMP DEFAULT NOW(),
+                updated_at TIMESTAMP DEFAULT NOW()
+            );
+            CREATE INDEX IF NOT EXISTS idx_customer_docs_cust_id ON customer_documents(customer_id);
+            CREATE INDEX IF NOT EXISTS idx_customer_docs_doc_type ON customer_documents(doc_type);
         `);
     } catch (e) {
-        console.warn("Init customers & customer_logs schema warning:", e.message);
+        console.warn("Init customers & customer_documents schema warning:", e.message);
     }
 })();
 
@@ -1238,6 +1266,361 @@ router.delete('/:id/gifts/:giftId', async (req, res) => {
         res.json({ success: true });
     } catch (e) {
         res.json({ success: false, error: e.message });
+    }
+});
+
+// =========================================================================
+// QUẢN LÝ LƯU TRỮ CHỨNG TỪ KHÁCH HÀNG CRM (CUSTOMER DOCUMENTS VAULT)
+// 4 Nhóm chuẩn:
+// 1. HOP_DONG: Hợp đồng đã ký
+// 2. BAO_GIA_BAO_HANH: Báo giá kiêm bảo hành
+// 3. PHIEU_XUAT_KHO: Phiếu xuất kho
+// 4. HOA_DON_VAT: Hóa đơn VAT đã ký
+// =========================================================================
+
+// 1. Lấy danh sách chứng từ của khách hàng (kèm thống kê & gợi ý từ hệ thống)
+router.get('/:id/documents', async (req, res) => {
+    try {
+        const customerId = parseInt(req.params.id);
+        if (!customerId) return res.status(400).json({ success: false, error: 'Mã khách hàng không hợp lệ' });
+
+        const { type, q } = req.query;
+        let whereClauses = ['customer_id = $1'];
+        let params = [customerId];
+        let pIdx = 2;
+
+        if (type && type !== 'ALL') {
+            whereClauses.push(`doc_type = $${pIdx++}`);
+            params.push(type.toUpperCase());
+        }
+
+        if (q && q.trim()) {
+            whereClauses.push(`(title ILIKE $${pIdx} OR doc_number ILIKE $${pIdx} OR ref_code ILIKE $${pIdx} OR notes ILIKE $${pIdx} OR file_name ILIKE $${pIdx})`);
+            params.push(`%${q.trim()}%`);
+            pIdx++;
+        }
+
+        const querySql = `
+            SELECT id, customer_id, doc_type, title, doc_number, 
+                   to_char(doc_date, 'YYYY-MM-DD') as doc_date, 
+                   ref_code, file_url, file_name, file_size, mime_type, 
+                   notes, uploaded_by, 
+                   to_char(created_at, 'YYYY-MM-DD HH24:MI') as created_at,
+                   to_char(updated_at, 'YYYY-MM-DD HH24:MI') as updated_at
+            FROM customer_documents
+            WHERE ${whereClauses.join(' AND ')}
+            ORDER BY doc_date DESC NULLS LAST, id DESC
+        `;
+        const { rows } = await pool.query(querySql, params);
+
+        // Thống kê số lượng từng loại cho khách hàng này
+        const statRes = await pool.query(`
+            SELECT 
+                COUNT(*)::int as total,
+                COUNT(*) FILTER (WHERE doc_type = 'HOP_DONG')::int as count_hop_dong,
+                COUNT(*) FILTER (WHERE doc_type = 'BAO_GIA_BAO_HANH')::int as count_bao_gia_bao_hanh,
+                COUNT(*) FILTER (WHERE doc_type = 'PHIEU_XUAT_KHO')::int as count_phieu_xuat_kho,
+                COUNT(*) FILTER (WHERE doc_type = 'HOA_DON_VAT')::int as count_hoa_don_vat
+            FROM customer_documents
+            WHERE customer_id = $1
+        `, [customerId]);
+
+        const stats = statRes.rows[0] || {
+            total: 0,
+            count_hop_dong: 0,
+            count_bao_gia_bao_hanh: 0,
+            count_phieu_xuat_kho: 0,
+            count_hoa_don_vat: 0
+        };
+
+        // Gợi ý chứng từ có sẵn trong hệ thống (Hợp đồng, Đơn hàng có phiếu giao/xuất kho)
+        let suggested = [];
+        try {
+            // A. Hợp đồng đã có file ký trong bảng contracts mà chưa có trong customer_documents
+            const contractDocs = await pool.query(`
+                SELECT c.id as ref_id, 'HOP_DONG' as doc_type, 
+                       CONCAT('Hợp đồng ', c.contract_code, COALESCE(' - ' || c.contract_type, '')) as title,
+                       c.contract_code as doc_number, c.order_code as ref_code,
+                       to_char(c.created_at, 'YYYY-MM-DD') as doc_date,
+                       c.signed_file_url as file_url, c.signed_file_name as file_name,
+                       'Hợp đồng ký điện tử/bản scan từ phân hệ Hợp Đồng' as notes
+                FROM contracts c
+                WHERE c.customer_id = $1 
+                  AND c.signed_file_url IS NOT NULL 
+                  AND c.signed_file_url <> ''
+                  AND NOT EXISTS (
+                      SELECT 1 FROM customer_documents cd 
+                      WHERE cd.customer_id = $1 AND cd.file_url = c.signed_file_url
+                  )
+                LIMIT 5
+            `, [customerId]);
+
+            // B. Đơn hàng có phiếu giao hàng/xuất kho delivery_proofs
+            const orderDocs = await pool.query(`
+                SELECT o.id as ref_id, 'PHIEU_XUAT_KHO' as doc_type,
+                       CONCAT('Phiếu xuất/giao hàng đơn ', o.order_code) as title,
+                       o.order_code as doc_number, o.order_code as ref_code,
+                       to_char(o.created_at, 'YYYY-MM-DD') as doc_date,
+                       o.delivery_proofs,
+                       'Phiếu xuất/giao hàng lưu trữ từ đơn hàng' as notes
+                FROM orders o
+                WHERE o.customer_id = $1 
+                  AND o.delivery_proofs IS NOT NULL 
+                  AND jsonb_array_length(CASE WHEN jsonb_typeof(o.delivery_proofs) = 'array' THEN o.delivery_proofs ELSE '[]'::jsonb END) > 0
+                LIMIT 5
+            `, [customerId]);
+
+            const formattedOrderProofs = [];
+            for (const o of orderDocs.rows) {
+                const proofs = Array.isArray(o.delivery_proofs) ? o.delivery_proofs : [];
+                proofs.forEach((pUrl, idx) => {
+                    if (typeof pUrl === 'string' && pUrl.trim()) {
+                        formattedOrderProofs.push({
+                            ref_id: o.ref_id,
+                            doc_type: 'PHIEU_XUAT_KHO',
+                            title: proofs.length > 1 ? `${o.title} (Ảnh ${idx + 1})` : o.title,
+                            doc_number: o.doc_number,
+                            ref_code: o.ref_code,
+                            doc_date: o.doc_date,
+                            file_url: pUrl,
+                            file_name: path.basename(pUrl),
+                            notes: o.notes
+                        });
+                    }
+                });
+            }
+
+            suggested = [...contractDocs.rows, ...formattedOrderProofs];
+        } catch (sugErr) {
+            console.warn('Lỗi lấy suggested customer documents:', sugErr.message);
+        }
+
+        res.json({
+            success: true,
+            data: rows,
+            stats,
+            suggested
+        });
+    } catch (e) {
+        res.status(500).json({ success: false, error: e.message });
+    }
+});
+
+// 2. Tải lên chứng từ mới cho khách hàng (Hỗ trợ upload file trực tiếp hoặc gắn URL)
+router.post('/:id/documents', uploadDoc.single('file'), async (req, res) => {
+    try {
+        const customerId = parseInt(req.params.id);
+        if (!customerId) return res.status(400).json({ success: false, error: 'Mã khách hàng không hợp lệ' });
+
+        let { doc_type, title, doc_number, doc_date, ref_code, notes, file_url, file_name } = req.body;
+
+        const validTypes = ['HOP_DONG', 'BAO_GIA_BAO_HANH', 'PHIEU_XUAT_KHO', 'HOA_DON_VAT'];
+        doc_type = String(doc_type || '').toUpperCase().trim();
+        if (!validTypes.includes(doc_type)) {
+            return res.status(400).json({ 
+                success: false, 
+                error: 'Loại chứng từ không hợp lệ! Vui lòng chọn: Hợp đồng đã ký, Báo giá kiêm bảo hành, Phiếu xuất kho, hoặc Hóa đơn VAT đã ký.' 
+            });
+        }
+
+        if (!title || !title.trim()) {
+            return res.status(400).json({ success: false, error: 'Vui lòng nhập tiêu đề chứng từ!' });
+        }
+
+        let finalUrl = file_url || '';
+        let finalFileName = file_name || '';
+        let finalSize = 0;
+        let finalMime = '';
+
+        if (req.file) {
+            finalFileName = req.file.originalname;
+            finalSize = req.file.size;
+            finalMime = req.file.mimetype;
+
+            const uploadRes = await googleDriveService.uploadFile({
+                buffer: req.file.buffer,
+                originalname: req.file.originalname,
+                mimetype: req.file.mimetype,
+                subfolder: 'customer_documents'
+            });
+
+            if (!uploadRes || !uploadRes.url) {
+                return res.status(500).json({ success: false, error: 'Tải file lên đám mây thất bại. Vui lòng thử lại!' });
+            }
+            finalUrl = uploadRes.url;
+        }
+
+        if (!finalUrl) {
+            return res.status(400).json({ success: false, error: 'Vui lòng chọn file chứng từ đính kèm (PDF, Ảnh scan, Word, Excel)!' });
+        }
+
+        const uploaderName = (req.user && (req.user.name || req.user.full_name || req.user.username)) || req.body.uploaded_by || 'Nhân viên';
+        const finalDocDate = doc_date ? new Date(doc_date) : new Date();
+
+        const insertQuery = `
+            INSERT INTO customer_documents (
+                customer_id, doc_type, title, doc_number, doc_date,
+                ref_code, file_url, file_name, file_size, mime_type,
+                notes, uploaded_by, created_at, updated_at
+            ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, NOW(), NOW())
+            RETURNING *
+        `;
+
+        const result = await pool.query(insertQuery, [
+            customerId, doc_type, title.trim(), (doc_number || '').trim(),
+            finalDocDate, (ref_code || '').trim(), finalUrl, finalFileName,
+            finalSize, finalMime, (notes || '').trim(), uploaderName
+        ]);
+
+        const newDoc = result.rows[0];
+
+        // Ghi nhận vào nhật ký chăm sóc khách hàng (customer_logs)
+        try {
+            const typeLabels = {
+                'HOP_DONG': 'Hợp đồng đã ký',
+                'BAO_GIA_BAO_HANH': 'Báo giá kiêm bảo hành',
+                'PHIEU_XUAT_KHO': 'Phiếu xuất kho',
+                'HOA_DON_VAT': 'Hóa đơn VAT đã ký'
+            };
+            const typeLabel = typeLabels[doc_type] || doc_type;
+            const logNote = `📁 [CHỨNG TỪ] Đã lưu ${typeLabel}: "${title.trim()}"${doc_number ? ` (Số: ${doc_number.trim()})` : ''}${ref_code ? ` - Mã LK: ${ref_code.trim()}` : ''}`;
+            await pool.query(
+                'INSERT INTO customer_logs (customer_id, note, status, handler, created_at, updated_at) VALUES ($1, $2, $3, $4, NOW(), NOW())',
+                [customerId, logNote, 'RESOLVED', uploaderName]
+            );
+        } catch (logErr) {
+            console.warn('Lỗi ghi log chứng từ:', logErr.message);
+        }
+
+        res.json({
+            success: true,
+            data: newDoc,
+            message: 'Đã lưu chứng từ thành công!'
+        });
+    } catch (e) {
+        res.status(500).json({ success: false, error: e.message });
+    }
+});
+
+// 3. Nhập nhanh chứng từ từ gợi ý hệ thống (Hợp đồng / Phiếu xuất đơn hàng)
+router.post('/:id/documents/import-suggested', async (req, res) => {
+    try {
+        const customerId = parseInt(req.params.id);
+        if (!customerId) return res.status(400).json({ success: false, error: 'Mã khách hàng không hợp lệ' });
+
+        const { doc_type, title, doc_number, doc_date, ref_code, file_url, file_name, notes } = req.body;
+        if (!file_url || !title) {
+            return res.status(400).json({ success: false, error: 'Thiếu thông tin chứng từ để lưu!' });
+        }
+
+        const uploaderName = (req.user && (req.user.name || req.user.full_name || req.user.username)) || 'Hệ thống';
+        const finalDocDate = doc_date ? new Date(doc_date) : new Date();
+
+        const insertQuery = `
+            INSERT INTO customer_documents (
+                customer_id, doc_type, title, doc_number, doc_date,
+                ref_code, file_url, file_name, file_size, mime_type,
+                notes, uploaded_by, created_at, updated_at
+            ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 0, '', $9, $10, NOW(), NOW())
+            RETURNING *
+        `;
+
+        const result = await pool.query(insertQuery, [
+            customerId, doc_type, title.trim(), (doc_number || '').trim(),
+            finalDocDate, (ref_code || '').trim(), file_url, file_name || '',
+            (notes || '').trim(), uploaderName
+        ]);
+
+        res.json({
+            success: true,
+            data: result.rows[0],
+            message: 'Đã liên kết chứng từ vào hồ sơ khách hàng!'
+        });
+    } catch (e) {
+        res.status(500).json({ success: false, error: e.message });
+    }
+});
+
+// 4. Cập nhật thông tin chứng từ
+router.put('/:id/documents/:docId', async (req, res) => {
+    try {
+        const customerId = parseInt(req.params.id);
+        const docId = parseInt(req.params.docId);
+        if (!customerId || !docId) return res.status(400).json({ success: false, error: 'Thông tin không hợp lệ' });
+
+        const { doc_type, title, doc_number, doc_date, ref_code, notes } = req.body;
+        if (!title || !title.trim()) {
+            return res.status(400).json({ success: false, error: 'Tiêu đề không được để trống' });
+        }
+
+        const validTypes = ['HOP_DONG', 'BAO_GIA_BAO_HANH', 'PHIEU_XUAT_KHO', 'HOA_DON_VAT'];
+        if (doc_type && !validTypes.includes(doc_type.toUpperCase())) {
+            return res.status(400).json({ success: false, error: 'Loại chứng từ không hợp lệ' });
+        }
+
+        const updateRes = await pool.query(`
+            UPDATE customer_documents
+            SET doc_type = COALESCE($1, doc_type),
+                title = $2,
+                doc_number = $3,
+                doc_date = COALESCE($4, doc_date),
+                ref_code = $5,
+                notes = $6,
+                updated_at = NOW()
+            WHERE id = $7 AND customer_id = $8
+            RETURNING *
+        `, [
+            doc_type ? doc_type.toUpperCase() : null,
+            title.trim(),
+            (doc_number || '').trim(),
+            doc_date ? new Date(doc_date) : null,
+            (ref_code || '').trim(),
+            (notes || '').trim(),
+            docId,
+            customerId
+        ]);
+
+        if (updateRes.rows.length === 0) {
+            return res.status(404).json({ success: false, error: 'Không tìm thấy chứng từ' });
+        }
+
+        res.json({
+            success: true,
+            data: updateRes.rows[0],
+            message: 'Đã cập nhật chứng từ thành công!'
+        });
+    } catch (e) {
+        res.status(500).json({ success: false, error: e.message });
+    }
+});
+
+// 5. Xóa chứng từ
+router.delete('/:id/documents/:docId', async (req, res) => {
+    try {
+        const customerId = parseInt(req.params.id);
+        const docId = parseInt(req.params.docId);
+        if (!customerId || !docId) return res.status(400).json({ success: false, error: 'Thông tin không hợp lệ' });
+
+        const findRes = await pool.query('SELECT title, doc_type, doc_number FROM customer_documents WHERE id = $1 AND customer_id = $2', [docId, customerId]);
+        if (findRes.rows.length === 0) {
+            return res.status(404).json({ success: false, error: 'Không tìm thấy chứng từ' });
+        }
+        const doc = findRes.rows[0];
+
+        await pool.query('DELETE FROM customer_documents WHERE id = $1 AND customer_id = $2', [docId, customerId]);
+
+        // Ghi log
+        try {
+            const uploaderName = (req.user && (req.user.name || req.user.full_name || req.user.username)) || 'Nhân viên';
+            await pool.query(
+                'INSERT INTO customer_logs (customer_id, note, status, handler, created_at, updated_at) VALUES ($1, $2, $3, $4, NOW(), NOW())',
+                [customerId, `🗑️ [CHỨNG TỪ] Đã xóa chứng từ "${doc.title}"`, 'RESOLVED', uploaderName]
+            );
+        } catch (logErr) {}
+
+        res.json({ success: true, message: 'Đã xóa chứng từ thành công!' });
+    } catch (e) {
+        res.status(500).json({ success: false, error: e.message });
     }
 });
 
