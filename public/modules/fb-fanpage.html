@@ -1041,7 +1041,7 @@
     </div>
 
     <!-- ==================== TAB 5: BẢNG ĐIỀU KHIỂN & KẾT NỐI FACEBOOK 2 CHIỀU CHUẨN TÀI LIỆU (st-f1/st-p6/st-s2 & st-f1/st-p5) ==================== -->
-    <div id="fbfp-view-connect" class="flex-1 overflow-y-auto fbfp-scroll px-4 py-6 sm:px-6 sm:py-8">
+    <div id="fbfp-view-connect" class="flex-1 overflow-y-auto fbfp-scroll px-4 py-6 sm:px-6 sm:py-8 hidden">
         <div class="max-w-4xl mx-auto space-y-7">
 
             <!-- TRẠNG THÁI KẾT NỐI: một dòng cho biết tin nhắn có đang về hay không -->
@@ -3224,117 +3224,111 @@
 
         if (filtered.length === 0) {
             const emptyLabels = {
-                ACTIVE: 'Chưa có Trang nào đang hoạt động. Hãy kiểm tra tab "Trang chờ kích hoạt" hoặc bấm "+ Kết Nối Với Facebook (6 Bước Chuẩn)"!',
-                PINNED: 'Chưa có Trang nào được ghim. Hãy bấm nút "📌 Ghim" trên trang bạn thường xuyên quản lý!',
-                PENDING_ACTIVATION: 'Không có Trang nào đang chờ kích hoạt. Tất cả các Trang đã được kích hoạt hoạt động 2 chiều!',
-                HIDDEN: 'Không có Trang nào đang bị ẩn khỏi Bảng điều khiển.'
+                ACTIVE: 'Chưa có trang nào đang nhận tin. Bấm "Chọn trang" ở trên để thêm.',
+                PINNED: 'Chưa ghim trang nào. Ghim trang bạn hay dùng để nó luôn ở đầu danh sách.',
+                PENDING_ACTIVATION: 'Không có trang nào đang chờ. Tất cả đã được kích hoạt.',
+                HIDDEN: 'Không có trang nào bị ẩn.'
             };
             container.innerHTML = `
-                <div class="bg-slate-50 rounded-2xl border-2 border-dashed border-slate-200 p-8 text-center space-y-2">
-                    <div class="w-11 h-11 rounded-2xl bg-blue-50 text-[#1877f2] flex items-center justify-center text-lg mx-auto">
-                        <i class="fa-brands fa-facebook"></i>
-                    </div>
-                    <h4 class="text-xs font-extrabold text-slate-700">${emptyLabels[currentDashboardTab] || 'Không tìm thấy trang phù hợp'}</h4>
-                </div>
-            `;
+                <div class="py-12 text-center">
+                    <p class="text-[12.5px] text-slate-500">${escHtml(emptyLabels[currentDashboardTab] || 'Không tìm thấy trang nào khớp.')}</p>
+                </div>`;
             loadOAuthAppConfigBadge();
             return;
         }
 
+        // Nút phụ: cùng một kiểu chữ nhạt, chỉ hành động xoá mới đổi sang đỏ khi rê chuột
+        const quietBtn = 'px-2 py-1.5 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 text-[11.5px] font-medium transition cursor-pointer';
+
         container.innerHTML = filtered.map(p => {
             const actStatus = getActStatus(p);
             const hasGraphToken = !!p.has_token;
-            const isBridge = p.status === 'ADMIN_BRIDGE' || p.status === 'CONNECTED';
-            const badgeClass = actStatus === 'ACTIVE'
-                ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+            const dotClass = actStatus === 'ACTIVE' ? 'bg-emerald-500'
+                : actStatus === 'PENDING_ACTIVATION' ? 'bg-amber-500' : 'bg-slate-300';
+
+            const convText = `${p.total_conversations || 0} hội thoại`
+                + ((p.unread_total || 0) > 0 ? ` · ${p.unread_total} chưa đọc` : '');
+            const statusText = actStatus === 'ACTIVE'
+                ? `Đang nhận tin · ${convText}${hasGraphToken ? '' : ' · qua Meta Business Suite'}`
                 : actStatus === 'PENDING_ACTIVATION'
-                    ? 'bg-amber-50 text-amber-700 border border-amber-200'
-                    : 'bg-slate-100 text-slate-600 border border-slate-200';
-            const badgeText = actStatus === 'ACTIVE'
-                ? (hasGraphToken
-                    ? '🟢 Đang hoạt động 2 chiều (Graph API + Webhook)'
-                    : `🟢 Đang hoạt động 2 chiều (Meta Business Suite · ${p.total_conversations || 0} hội thoại thật)`)
-                : actStatus === 'PENDING_ACTIVATION'
-                    ? '⏳ Trang chờ kích hoạt (Bấm "Kích hoạt" để đồng bộ 14 ngày)'
-                    : '👁️ Trang đã ẩn khỏi Bảng điều khiển';
+                    ? `Chờ kích hoạt · ${convText}`
+                    : `Đã ẩn khỏi danh sách · ${convText}`;
 
             return `
-            <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm space-y-3 hover:border-blue-300 transition">
-                <div class="flex flex-wrap items-center justify-between gap-2">
-                    <div class="flex items-center gap-3">
-                        <img src="${escHtml(p.avatar_url)}" class="w-11 h-11 rounded-xl object-cover border border-slate-200" alt="" />
-                        <div>
-                            <div class="flex flex-wrap items-center gap-2">
-                                <span style="background:${escHtml(p.page_color || '#1877f2')};" class="w-3 h-3 rounded-full"></span>
-                                <h4 class="text-sm font-extrabold text-slate-800 cursor-pointer hover:text-[#1877f2]"
-                                    onclick="window.fbfpApp.openSinglePageInbox('${escHtml(p.page_id)}')">${escHtml(p.page_name)}</h4>
-                                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${badgeClass}">
-                                    ${badgeText}
-                                </span>
+            <div class="bg-white rounded-2xl border border-slate-200/80 hover:border-slate-300 transition overflow-hidden">
+                <div class="flex" >
+                    <span style="background:${escHtml(p.page_color || '#1877f2')};" class="w-1 shrink-0"></span>
+                    <div class="flex-1 min-w-0 p-4 space-y-3">
+                        <div class="flex flex-wrap items-center justify-between gap-3">
+                            <div class="flex items-center gap-3 min-w-0">
+                                <img src="${escHtml(p.avatar_url)}" class="w-10 h-10 rounded-xl object-cover border border-slate-200 shrink-0" alt="" />
+                                <div class="min-w-0">
+                                    <h4 class="text-[13.5px] font-semibold text-slate-900 truncate cursor-pointer hover:text-[#1877f2] transition"
+                                        onclick="window.fbfpApp.openSinglePageInbox('${escHtml(p.page_id)}')">${escHtml(p.page_name)}</h4>
+                                    <p class="text-[11.5px] text-slate-500 flex items-center gap-1.5 mt-0.5">
+                                        <span class="w-1.5 h-1.5 rounded-full ${dotClass} shrink-0"></span>
+                                        <span class="truncate">${escHtml(statusText)}</span>
+                                    </p>
+                                </div>
                             </div>
-                            <p class="text-[11px] text-slate-500 mt-0.5">
-                                ID Trang: <code class="font-mono font-bold text-slate-700">${escHtml(p.page_id)}</code> · <strong>${p.total_conversations || 0}</strong> hội thoại (${p.unread_total || 0} chưa đọc) · Quản trị viên: <strong>${escHtml(p.round_robin_config?.admin_user_name || 'Trí Đỗ Minh')}</strong>
-                            </p>
+
+                            <div class="flex items-center gap-0.5 shrink-0">
+                                ${actStatus === 'ACTIVE' ? `
+                                    <button onclick="window.fbfpApp.openSinglePageInbox('${escHtml(p.page_id)}')"
+                                        class="px-3.5 py-2 rounded-xl bg-[#1877f2] hover:bg-blue-700 text-white text-[11.5px] font-semibold shadow-2xs transition cursor-pointer mr-1">
+                                        Mở hộp thư
+                                    </button>
+                                    <button onclick="window.fbfpApp.runPageLifecycleAction('${escHtml(p.page_id)}', '${p.is_pinned ? 'UNPIN' : 'PIN'}')"
+                                        class="${quietBtn} ${p.is_pinned ? 'text-[#1877f2]' : ''}" title="${p.is_pinned ? 'Bỏ ghim trang' : 'Ghim trang lên đầu danh sách'}">
+                                        <i class="fa-solid fa-thumbtack"></i>
+                                    </button>
+                                    <button onclick="window.fbfpApp.syncPageFromFacebook(${p.id})"
+                                        class="${quietBtn}" title="Đồng bộ hội thoại 14 ngày gần đây">
+                                        <i class="fa-solid fa-rotate"></i>
+                                    </button>
+                                    <button onclick="window.fbfpApp.runPageLifecycleAction('${escHtml(p.page_id)}', 'HIDE')"
+                                        class="${quietBtn}" title="Ẩn trang khỏi danh sách (vẫn tiếp tục nhận tin)">
+                                        <i class="fa-regular fa-eye-slash"></i>
+                                    </button>
+                                    <button onclick="window.fbfpApp.runPageLifecycleAction('${escHtml(p.page_id)}', 'DEACTIVATE')"
+                                        class="${quietBtn}" title="Ngừng nhận tin từ trang này">
+                                        <i class="fa-regular fa-circle-pause"></i>
+                                    </button>
+                                ` : `
+                                    <button onclick="window.fbfpApp.runPageLifecycleAction('${escHtml(p.page_id)}', 'ACTIVATE')"
+                                        class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-[11.5px] font-semibold shadow-2xs transition cursor-pointer mr-1">
+                                        Bật nhận tin
+                                    </button>
+                                `}
+                                <button onclick="window.fbfpApp.deletePage(${p.id})"
+                                    class="px-2 py-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 text-[11.5px] transition cursor-pointer"
+                                    title="Gỡ trang khỏi hệ thống">
+                                    <i class="fa-solid fa-trash-can"></i>
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="flex flex-wrap gap-x-6 gap-y-2 pt-3 border-t border-slate-100 text-[11.5px]">
+                            <label class="flex items-center gap-2 cursor-pointer text-slate-600 hover:text-slate-900 transition">
+                                <input type="checkbox" ${p.auto_hide_phone ? 'checked' : ''}
+                                    onchange="window.fbfpApp.updatePageField(${p.id}, 'auto_hide_phone', this.checked)"
+                                    class="rounded border-slate-300 text-[#1877f2] focus:ring-0" />
+                                <span>Ẩn bình luận có số điện thoại</span>
+                            </label>
+                            <label class="flex items-center gap-2 cursor-pointer text-slate-600 hover:text-slate-900 transition">
+                                <input type="checkbox" ${p.auto_reply_comment ? 'checked' : ''}
+                                    onchange="window.fbfpApp.updatePageField(${p.id}, 'auto_reply_comment', this.checked)"
+                                    class="rounded border-slate-300 text-[#1877f2] focus:ring-0" />
+                                <span>Tự trả lời bình luận mới</span>
+                            </label>
+                            <label class="flex items-center gap-2 cursor-pointer text-slate-600 hover:text-slate-900 transition">
+                                <input type="checkbox" ${p.auto_create_crm_lead ? 'checked' : ''}
+                                    onchange="window.fbfpApp.updatePageField(${p.id}, 'auto_create_crm_lead', this.checked)"
+                                    class="rounded border-slate-300 text-[#1877f2] focus:ring-0" />
+                                <span>Tạo khách hàng trong CRM</span>
+                            </label>
                         </div>
                     </div>
-
-                    <div class="flex flex-wrap items-center gap-1.5">
-                        ${actStatus === 'ACTIVE' ? `
-                            <button onclick="window.fbfpApp.openSinglePageInbox('${escHtml(p.page_id)}')"
-                                class="px-3 py-1.5 rounded-xl bg-[#1877f2] hover:bg-blue-700 text-white text-xs font-extrabold flex items-center gap-1 shadow-2xs cursor-pointer"
-                                title="Truy cập quản lý hội thoại 2 chiều của trang này">
-                                <i class="fa-brands fa-facebook-messenger"></i> Truy cập Hộp thư
-                            </button>
-                            <button onclick="window.fbfpApp.runPageLifecycleAction('${escHtml(p.page_id)}', '${p.is_pinned ? 'UNPIN' : 'PIN'}')"
-                                class="px-2.5 py-1.5 rounded-xl border text-xs font-bold cursor-pointer ${p.is_pinned ? 'bg-blue-50 text-[#1877f2] border-blue-200' : 'bg-slate-50 text-slate-600 border-slate-200'}"
-                                title="Ghim trang lên đầu danh sách">
-                                <i class="fa-solid fa-thumbtack"></i> ${p.is_pinned ? 'Đã ghim' : 'Ghim'}
-                            </button>
-                            <button onclick="window.fbfpApp.syncPageFromFacebook(${p.id})"
-                                class="px-2.5 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-xs font-bold flex items-center gap-1 cursor-pointer"
-                                title="Đồng bộ hội thoại 14 ngày gần đây">
-                                <i class="fa-solid fa-rotate"></i> Đồng bộ
-                            </button>
-                            <button onclick="window.fbfpApp.runPageLifecycleAction('${escHtml(p.page_id)}', 'HIDE')"
-                                class="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold cursor-pointer"
-                                title="Ẩn trang khỏi bảng điều khiển cá nhân (KHÁC với Huỷ kích hoạt trang)">
-                                <i class="fa-regular fa-eye-slash"></i> Ẩn trang
-                            </button>
-                            <button onclick="window.fbfpApp.runPageLifecycleAction('${escHtml(p.page_id)}', 'DEACTIVATE')"
-                                class="px-2.5 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs font-bold cursor-pointer"
-                                title="Huỷ kích hoạt trang (Chuyển về tab Trang chờ kích hoạt)">
-                                Huỷ kích hoạt
-                            </button>
-                        ` : `
-                            <button onclick="window.fbfpApp.runPageLifecycleAction('${escHtml(p.page_id)}', 'ACTIVATE')"
-                                class="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold flex items-center gap-1.5 shadow-sm cursor-pointer">
-                                <i class="fa-solid fa-bolt"></i> Kích hoạt trang (Đồng bộ 14 ngày)
-                            </button>
-                        `}
-                        <button onclick="window.fbfpApp.deletePage(${p.id})"
-                            class="px-2 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 text-xs font-bold cursor-pointer"
-                            title="Gỡ kết nối Fanpage">
-                            <i class="fa-solid fa-trash-can"></i>
-                        </button>
-                    </div>
-                </div>
-
-                <div class="grid grid-cols-1 md:grid-cols-3 gap-2 pt-2 border-t border-slate-100 text-xs">
-                    <label class="flex items-center gap-2 p-2 rounded-xl bg-slate-50 border border-slate-200 cursor-pointer font-semibold text-slate-700">
-                        <input type="checkbox" ${p.auto_hide_phone ? 'checked' : ''}
-                            onchange="window.fbfpApp.updatePageField(${p.id}, 'auto_hide_phone', this.checked)" class="rounded text-[#1877f2]" />
-                        <span>🛡️ Tự ẩn bình luận chứa SĐT</span>
-                    </label>
-                    <label class="flex items-center gap-2 p-2 rounded-xl bg-slate-50 border border-slate-200 cursor-pointer font-semibold text-slate-700">
-                        <input type="checkbox" ${p.auto_reply_comment ? 'checked' : ''}
-                            onchange="window.fbfpApp.updatePageField(${p.id}, 'auto_reply_comment', this.checked)" class="rounded text-[#1877f2]" />
-                        <span>💬 Tự trả lời bình luận mới</span>
-                    </label>
-                    <label class="flex items-center gap-2 p-2 rounded-xl bg-slate-50 border border-slate-200 cursor-pointer font-semibold text-slate-700">
-                        <input type="checkbox" ${p.auto_create_crm_lead ? 'checked' : ''}
-                            onchange="window.fbfpApp.updatePageField(${p.id}, 'auto_create_crm_lead', this.checked)" class="rounded text-[#1877f2]" />
-                        <span>✅ Tự tạo Lead Khách Hàng CRM</span>
-                    </label>
                 </div>
             </div>
             `;
