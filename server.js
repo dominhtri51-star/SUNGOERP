@@ -33,23 +33,65 @@ app.get(['/sign', '/ky-hop-dong'], (req, res) => {
 });
 
 // ==========================================
-// PHỤC VỤ CỔNG BÁN HÀNG THEO TÊN MIỀN RIÊNG (shop.sungo.vn / store.*)
-// Giữ nguyên https://shop.sungo.vn/ trên thanh địa chỉ, không redirect sang app.sungo.vn
-// Phải đặt TRƯỚC express.static để tránh bị index.html mặc định của ERP chặn lại
+// CÔ LẬP BẢO MẬT TUYỆT ĐỐI TÊN MIỀN BÁN HÀNG (shop.sungo.vn / store.*)
+// Chỉ cho phép truy cập Cổng Đặt Hàng (portal.html), Tra cứu bảo hành và API Portal công khai.
+// CHẶN TUYỆT ĐỐI mọi truy cập vào index.html, dashboard.html, modules/*, js/* và các API nội bộ ERP!
 // ==========================================
 app.use((req, res, next) => {
     const host = (req.headers['x-forwarded-host'] || req.headers.host || req.hostname || '').toLowerCase();
     if (host.startsWith('shop.') || host.startsWith('store.') || host.includes('shop.sungo.vn') || host.includes('store.sungo.vn')) {
-        // Cho phép các request API, uploads, assets, css, js và file tĩnh có đuôi mở rộng đi tiếp
-        if (req.path.startsWith('/api/') || req.path.startsWith('/uploads/') || req.path.startsWith('/assets/') || req.path.startsWith('/css/') || req.path.startsWith('/js/') || req.path.includes('.')) {
+        const p = req.path || '/';
+        const pLower = p.toLowerCase();
+
+        // 1. Kiểm soát chặt chẽ API trên domain shop.sungo.vn: CHỈ mở /api/portal/* và /api/warranties/public/*
+        if (pLower.startsWith('/api/')) {
+            if (pLower === '/api/portal' || pLower.startsWith('/api/portal/') || pLower.startsWith('/api/warranties/public/')) {
+                return next();
+            }
+            return res.status(403).json({
+                success: false,
+                error: 'FORBIDDEN_DOMAIN',
+                message: '⛔ Tên miền shop.sungo.vn chỉ phục vụ Cổng Đặt Hàng trực tuyến. Mọi truy cập API quản trị ERP nội bộ đều bị khóa bảo mật!'
+            });
+        }
+
+        // 2. Chặn tuyệt đối các thư mục mã nguồn giao diện ERP nội bộ & Socket.IO trên shop.sungo.vn
+        if (
+            pLower.startsWith('/modules/') ||
+            pLower.startsWith('/js/') ||
+            pLower.startsWith('/css/') ||
+            pLower.startsWith('/socket.io/') ||
+            pLower.startsWith('/uploads/backups')
+        ) {
+            return res.status(404).end();
+        }
+
+        // 3. Cho phép tải ảnh sản phẩm, logo, icon tĩnh cần thiết cho trang Shop
+        if (
+            pLower.startsWith('/uploads/') ||
+            pLower.startsWith('/assets/') ||
+            pLower.startsWith('/icons/') ||
+            pLower === '/favicon.ico' ||
+            pLower === '/robots.txt' ||
+            pLower === '/manifest.json'
+        ) {
             return next();
         }
-        // Nếu vào /portal trên domain shop.sungo.vn thì chuyển về / để thanh địa chỉ luôn sạch gọn là https://shop.sungo.vn/
-        if (req.path === '/portal' || req.path === '/portal/') {
+
+        // 4. Cho phép trang tra cứu bảo hành công khai (hoặc điều hướng sang cổng bảo hành)
+        if (['/warranty', '/warranty.html', '/baohanh', '/baohanh.html', '/tra-cuu-bao-hanh', '/bao-hanh'].includes(pLower)) {
+            res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+            return res.sendFile(path.join(__dirname, 'public', 'warranty.html'));
+        }
+
+        // 5. Nếu truy cập bất kỳ đường dẫn nào khác (kể cả /index.html, /dashboard.html, /portal, /portal.html, /login...)
+        // -> Chuyển hướng 302 ngay về trang gốc https://shop.sungo.vn/ để không bao giờ lộ giao diện ERP!
+        if (p !== '/') {
             const query = req.url.includes('?') ? req.url.slice(req.url.indexOf('?')) : '';
             return res.redirect(302, `/${query}`);
         }
-        // Phục vụ trực tiếp Cổng Đặt Hàng Portal ngay tại domain shop.sungo.vn (HTTP 200)
+
+        // 6. Phục vụ duy nhất Cổng Đặt Hàng Portal tại https://shop.sungo.vn/
         res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
         res.setHeader('Pragma', 'no-cache');
         res.setHeader('Expires', '0');
@@ -194,6 +236,11 @@ try {
     const onlineCount = new Map();
     io.use(async (socket, next) => {
         try {
+            const sHost = String(socket.handshake.headers['x-forwarded-host'] || socket.handshake.headers.host || '').toLowerCase();
+            const sOrigin = String(socket.handshake.headers.origin || '').toLowerCase();
+            if (sHost.startsWith('shop.') || sHost.startsWith('store.') || sHost.includes('shop.sungo.vn') || sOrigin.includes('shop.sungo.vn')) {
+                return next(new Error('forbidden_domain'));
+            }
             const token = socket.handshake.auth?.token || socket.handshake.query?.token;
             const session = await resolveZaloSession(token);
             if (!session) return next(new Error('unauthorized'));
@@ -222,9 +269,10 @@ try {
                 if (!hasAccess) return;
                 const { rows: cRows } = await zaloDb.query('SELECT zalo_account_id FROM zalo_customers WHERE id = $1', [custId]);
                 if (!cRows.length) return;
-                let target = socket.to('role:admin');
-                const targetIds = await staffIdsForZalo(cRows[0].zalo_account_id);
-                for (const id of targetIds) target = target.to(`staff:${id}`);
+                const targetIds = (await staffIdsForZalo(cRows[0].zalo_account_id)).filter(id => String(id) !== String(staff.id));
+                if (!targetIds.length) return;
+                let target = socket.to(`staff:${targetIds[0]}`);
+                for (const id of targetIds.slice(1)) target = target.to(`staff:${id}`);
                 target.emit('staff_chat_collision', { staff: { id: staff.id, name: staff.name }, conversationId: convId });
             } catch (err) {
                 console.warn('[Zalo CRM Socket] Collision check error:', err.message);
