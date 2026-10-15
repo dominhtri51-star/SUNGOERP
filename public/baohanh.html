@@ -744,7 +744,7 @@
             resultBox.innerHTML = '';
 
             try {
-                const res = await fetch(`/api/warranties/public/check/${encodeURIComponent(serial)}`);
+                const res = await fetch(`/api/warranties/public/check/${encodeURIComponent(serial)}?_t=${Date.now()}`, { cache: 'no-store' });
                 const data = await res.json();
                 loading.classList.add('hidden');
 

@@ -58,6 +58,50 @@ const { buildSqlUnaccentSearch } = require('../services/smartSearch.service');
     }
 })();
 
+// Helper: Tách chuỗi nhiều mã Serial (hỗ trợ khoảng trắng, dấu phẩy, xuống dòng, dấu gạch ngang nối nhiều serial)
+function splitSerialNumbers(rawStr) {
+    if (!rawStr) return [];
+    const tokens = String(rawStr)
+        .split(/[\s,;\n/|]+/)
+        .map(s => s.trim())
+        .filter(Boolean);
+    const result = [];
+    for (const token of tokens) {
+        if (token.includes('-')) {
+            const parts = token.split('-').map(p => p.trim()).filter(Boolean);
+            if (parts.length > 1 && parts.every(p => p.length >= 6 && (p.match(/\d/g) || []).length >= 3)) {
+                result.push(...parts);
+                continue;
+            }
+        }
+        result.push(token);
+    }
+    return [...new Set(result)];
+}
+
+// Helper: Xác định chính xác số tháng bảo hành từ tên sản phẩm (VD: BH 18T, BH 12T) hoặc cấu hình dòng hàng
+function resolveWarrantyMonths(productName, itemWarrantyMonths, warType) {
+    if (warType === 'NO_WARRANTY') return 0;
+    const name = String(productName || '');
+    const mMonth = name.match(/\b(?:BH|BẢO\s*HÀNH)\s*(\d+)\s*(?:T|THÁNG|THANG)\b/i);
+    if (mMonth && mMonth[1]) {
+        const parsed = parseInt(mMonth[1], 10);
+        if (parsed > 0) return parsed;
+    }
+    const mYear = name.match(/\b(?:BH|BẢO\s*HÀNH)\s*(\d+)\s*(?:NĂM|NAM)\b/i);
+    if (mYear && mYear[1]) {
+        const parsed = parseInt(mYear[1], 10);
+        if (parsed > 0) return parsed * 12;
+    }
+    const itemMonths = parseInt(itemWarrantyMonths, 10);
+    if (itemMonths > 0) return itemMonths;
+    const lower = name.toLowerCase();
+    if (lower.includes('tấm pin') || lower.includes('solar panel') || lower.includes('mono')) return 120;
+    if (lower.includes('pin lưu trữ') || lower.includes('lithium') || lower.includes('lifepo4')) return 60;
+    if (lower.includes('bơm') || lower.includes('pump')) return 24;
+    return 24;
+}
+
 const parseSafeNum = (val) => {
     if (val === null || val === undefined || val === '') return 0;
     if (typeof val === 'number') return isNaN(val) ? 0 : val;
@@ -115,6 +159,186 @@ async function syncCustomerBalance(clientOrPool, customerId) {
     } catch(err) {
         console.warn('Lỗi syncCustomerBalance:', err.message);
     }
+}
+
+/**
+ * So khớp ánh xạ công nợ FIFO ảo từ Sổ Nợ (debt_transactions) sang danh sách đơn hàng.
+ * TUYỆT ĐỐI KHÔNG sửa cột orders.paid_amount trong DB (tránh nhân đôi phiếu đối chiếu công nợ),
+ * chỉ tính toán và đính kèm:
+ * - direct_paid_amount: tiền thanh toán trực tiếp gắn tại đơn (orders.paid_amount)
+ * - fifo_offset_amount: tiền được khấu trừ tự động từ Sổ Nợ theo thứ tự đơn cũ -> đơn mới (FIFO)
+ * - effective_paid_amount: tổng tiền đã thu thực tế cho đơn này (direct + fifo_offset)
+ * - effective_debt_amount: số tiền còn nợ thực tế của đơn này
+ * - payment_status: 'PAID' | 'PARTIAL' | 'UNPAID' | 'CANCELLED'
+ * - is_fifo_settled: true nếu có khấu trừ từ Sổ Nợ
+ */
+async function attachFifoPaymentStatus(clientOrPool, orders) {
+    if (!Array.isArray(orders) || orders.length === 0) return orders;
+    try {
+        const customerIds = Array.from(new Set(
+            orders.map(o => o.customer_id ? parseInt(o.customer_id, 10) : null).filter(Boolean)
+        ));
+
+        const fifoMap = new Map();
+
+        if (customerIds.length > 0) {
+            const [allCustOrdersRes, allCustTxRes] = await Promise.all([
+                clientOrPool.query(`
+                    SELECT id, customer_id, order_code, total_amount, paid_amount, status, dispatched_at, created_at
+                    FROM orders
+                    WHERE customer_id = ANY($1::int[])
+                      AND status NOT IN ('CANCELLED', 'RETURNED')
+                    ORDER BY created_at ASC, id ASC
+                `, [customerIds]),
+                clientOrPool.query(`
+                    SELECT id, customer_id, code, transaction_type, amount, order_id, created_at
+                    FROM debt_transactions
+                    WHERE customer_id = ANY($1::int[])
+                    ORDER BY created_at ASC, id ASC
+                `, [customerIds])
+            ]);
+
+            const ordersByCust = new Map();
+            for (const row of allCustOrdersRes.rows) {
+                const cid = parseInt(row.customer_id, 10);
+                if (!ordersByCust.has(cid)) ordersByCust.set(cid, []);
+                ordersByCust.get(cid).push(row);
+            }
+
+            const txByCust = new Map();
+            for (const tx of allCustTxRes.rows) {
+                const cid = parseInt(tx.customer_id, 10);
+                if (!txByCust.has(cid)) txByCust.set(cid, []);
+                txByCust.get(cid).push(tx);
+            }
+
+            for (const cid of customerIds) {
+                const custOrders = ordersByCust.get(cid) || [];
+                const custTx = txByCust.get(cid) || [];
+
+                const dispatchedOrders = [];
+                const pendingOrders = [];
+
+                for (const r of custOrders) {
+                    const isDispatched = ['SHIPPING_CMD', 'PACKED', 'SHIPPED', 'COMPLETED'].includes(r.status) || r.dispatched_at !== null;
+                    if (isDispatched) dispatchedOrders.push(r);
+                    else pendingOrders.push(r);
+                }
+
+                const dispatchedDirectSum = dispatchedOrders.reduce((s, r) => {
+                    const tot = Math.round(parseSafeNum(r.total_amount));
+                    const dir = Math.min(tot, Math.max(0, Math.round(parseSafeNum(r.paid_amount))));
+                    return s + dir;
+                }, 0);
+
+                const pendingDirectSum = pendingOrders.reduce((s, r) => {
+                    const tot = Math.round(parseSafeNum(r.total_amount));
+                    const dir = Math.min(tot, Math.max(0, Math.round(parseSafeNum(r.paid_amount))));
+                    return s + dir;
+                }, 0);
+
+                const totalDirectSum = dispatchedDirectSum + pendingDirectSum;
+
+                const totalReceived = custTx
+                    .filter(t => t.transaction_type === 'RECEIVE')
+                    .reduce((s, t) => s + Math.round(parseSafeNum(t.amount)), 0);
+
+                const totalSettled = Math.max(totalDirectSum, totalReceived);
+                let excessPool = Math.max(0, totalSettled - totalDirectSum);
+
+                // 1. Khấu trừ FIFO ưu tiên cho các đơn đã xuất kho/hoàn thành và các khoản chi PAY theo đúng thứ tự thời gian
+                const activeLedgerItems = [
+                    ...dispatchedOrders.map(r => {
+                        const tot = Math.round(parseSafeNum(r.total_amount));
+                        const dir = Math.min(tot, Math.max(0, Math.round(parseSafeNum(r.paid_amount))));
+                        return {
+                            id: r.id,
+                            item_key: 'ord_' + r.id,
+                            is_tx: false,
+                            created_at: r.created_at,
+                            total: tot,
+                            direct: dir,
+                            rem: Math.max(0, tot - dir)
+                        };
+                    }),
+                    ...custTx.filter(t => t.transaction_type === 'PAY').map(t => {
+                        const tot = Math.round(parseSafeNum(t.amount));
+                        return {
+                            id: t.id,
+                            item_key: 'tx_' + t.id,
+                            is_tx: true,
+                            created_at: t.created_at,
+                            total: tot,
+                            direct: 0,
+                            rem: Math.max(0, tot)
+                        };
+                    })
+                ].sort((a, b) => new Date(a.created_at) - new Date(b.created_at) || String(a.item_key).localeCompare(String(b.item_key)));
+
+                for (const item of activeLedgerItems) {
+                    const use = Math.min(excessPool, item.rem);
+                    excessPool -= use;
+                    if (!item.is_tx) {
+                        fifoMap.set(item.id, {
+                            direct: item.direct,
+                            offset: use,
+                            paid: item.direct + use,
+                            remaining: item.rem - use,
+                            total: item.total
+                        });
+                    }
+                }
+
+                // 2. Các đơn đang chờ xử lý (PENDING / PROCESSING): giữ nguyên tiền cọc trực tiếp (hoặc khấu trừ nếu khách còn dư tiền ứng trước)
+                for (const r of pendingOrders) {
+                    const tot = Math.round(parseSafeNum(r.total_amount));
+                    const dir = Math.min(tot, Math.max(0, Math.round(parseSafeNum(r.paid_amount))));
+                    const rem = Math.max(0, tot - dir);
+                    const use = Math.min(excessPool, rem);
+                    excessPool -= use;
+                    fifoMap.set(r.id, {
+                        direct: dir,
+                        offset: use,
+                        paid: dir + use,
+                        remaining: rem - use,
+                        total: tot
+                    });
+                }
+            }
+        }
+
+        for (const o of orders) {
+            const tot = Math.round(parseSafeNum(o.total_amount));
+            const dir = Math.min(tot, Math.max(0, Math.round(parseSafeNum(o.paid_amount))));
+            if (o.status === 'CANCELLED' || o.status === 'RETURNED') {
+                o.direct_paid_amount = dir;
+                o.fifo_offset_amount = 0;
+                o.effective_paid_amount = dir;
+                o.effective_debt_amount = 0;
+                o.payment_status = 'CANCELLED';
+                o.is_fifo_settled = false;
+            } else if (fifoMap.has(o.id)) {
+                const al = fifoMap.get(o.id);
+                o.direct_paid_amount = al.direct;
+                o.fifo_offset_amount = al.offset;
+                o.effective_paid_amount = al.paid;
+                o.effective_debt_amount = al.remaining;
+                o.payment_status = al.remaining <= 0 ? 'PAID' : (al.paid > 0 ? 'PARTIAL' : 'UNPAID');
+                o.is_fifo_settled = al.offset > 0;
+            } else {
+                const rem = Math.max(0, tot - dir);
+                o.direct_paid_amount = dir;
+                o.fifo_offset_amount = 0;
+                o.effective_paid_amount = dir;
+                o.effective_debt_amount = rem;
+                o.payment_status = rem <= 0 ? 'PAID' : (dir > 0 ? 'PARTIAL' : 'UNPAID');
+                o.is_fifo_settled = false;
+            }
+        }
+    } catch (err) {
+        console.warn('Lỗi attachFifoPaymentStatus:', err.message);
+    }
+    return orders;
 }
 
 // GET: LẤY DANH SÁCH ĐƠN HÀNG (Sạch biến rác, Kèm Customer Tier & Nhân viên bán hàng, Hỗ trợ lọc ngày & Siêu tốc)
@@ -190,26 +414,29 @@ router.get('/', async (req, res) => {
         const orders = result.rows;
         if (orders.length > 0) {
             const orderIds = orders.map(o => o.id);
-            // Tối ưu hóa: Lấy thông tin thiết bị kèm giá vốn để kiểm tra cảnh báo lời ảo
-            const itemsRes = await pool.query(`
-                SELECT oi.id, oi.order_id, COALESCE(oi.product_name, p.product_name, 'Thiết bị') as product_name, 
-                       COALESCE(oi.sku, p.sku, 'N/A') as sku, 
-                       COALESCE(p.unit, 'Bộ') as unit,
-                       COALESCE(p.vat_rate, 8)::numeric as vat_rate,
-                       p.accounting_code,
-                       p.accounting_name,
-                       oi.price, COALESCE(oi.quantity, 1) as quantity, oi.product_id,
-                       COALESCE(p.import_price, 0)::numeric as import_price,
-                       oi.serial_number,
-                       oi.note,
-                       oi.warehouse_id,
-                       oi.warehouse_name,
-                       COALESCE(oi.warranty_type, 'STANDARD') as warranty_type,
-                       COALESCE(oi.warranty_months, 24) as warranty_months
-                FROM order_items oi 
-                LEFT JOIN products p ON oi.product_id = p.id 
-                WHERE oi.order_id = ANY($1)
-            `, [orderIds]);
+            // Tối ưu hóa: Lấy thông tin thiết bị kèm giá vốn để kiểm tra cảnh báo lời ảo & tính FIFO công nợ song song
+            const [itemsRes] = await Promise.all([
+                pool.query(`
+                    SELECT oi.id, oi.order_id, COALESCE(oi.product_name, p.product_name, 'Thiết bị') as product_name, 
+                           COALESCE(oi.sku, p.sku, 'N/A') as sku, 
+                           COALESCE(p.unit, 'Bộ') as unit,
+                           COALESCE(p.vat_rate, 8)::numeric as vat_rate,
+                           p.accounting_code,
+                           p.accounting_name,
+                           oi.price, COALESCE(oi.quantity, 1) as quantity, oi.product_id,
+                           COALESCE(p.import_price, 0)::numeric as import_price,
+                           oi.serial_number,
+                           oi.note,
+                           oi.warehouse_id,
+                           oi.warehouse_name,
+                           COALESCE(oi.warranty_type, 'STANDARD') as warranty_type,
+                           COALESCE(oi.warranty_months, 24) as warranty_months
+                    FROM order_items oi 
+                    LEFT JOIN products p ON oi.product_id = p.id 
+                    WHERE oi.order_id = ANY($1)
+                `, [orderIds]),
+                attachFifoPaymentStatus(pool, orders)
+            ]);
             orders.forEach(o => { 
                 o.items = itemsRes.rows.filter(i => i.order_id === o.id);
                 // Đánh dấu nếu đơn hàng có bất kỳ sản phẩm nào chưa nhập giá vốn
@@ -267,35 +494,38 @@ router.get('/:id', async (req, res) => {
         `, [id]);
         if(orderRes.rows.length === 0) return res.status(404).json({ success: false, error: 'Không tìm thấy đơn hàng' });
         
-        const itemsRes = await pool.query(`
-            SELECT oi.id, 
-                   oi.order_id, 
-                   oi.product_id, 
-                   oi.quantity, 
-                   oi.price, 
-                   oi.total, 
-                   oi.serial_number,
-                   oi.note,
-                   oi.warehouse_id,
-                   oi.warehouse_name,
-                   COALESCE(oi.warranty_type, 'STANDARD') as warranty_type,
-                   COALESCE(oi.warranty_months, 24) as warranty_months,
-                   COALESCE(oi.product_name, p.product_name, 'Thiết bị') as product_name, 
-                   COALESCE(oi.sku, p.sku, 'N/A') as sku,
-                   COALESCE(p.unit, 'Bộ') as unit,
-                   COALESCE(p.vat_rate, 8)::numeric as vat_rate,
-                   p.accounting_code,
-                   p.accounting_name,
-                   COALESCE(p.import_price, 0) as import_price,
-                   p.stocks,
-                   COALESCE(p.stock_qty, 0) as stock_qty 
-            FROM order_items oi 
-            LEFT JOIN products p ON oi.product_id = p.id 
-            WHERE oi.order_id = $1
-            ORDER BY oi.id ASC
-        `, [id]);
-        const docsRes = await pool.query('SELECT * FROM order_docs WHERE order_id = $1 ORDER BY id DESC', [id]);
-        const expensesRes = await pool.query('SELECT * FROM cash_transactions WHERE order_id = $1 ORDER BY id ASC', [id]);
+        const [itemsRes, docsRes, expensesRes] = await Promise.all([
+            pool.query(`
+                SELECT oi.id, 
+                       oi.order_id, 
+                       oi.product_id, 
+                       oi.quantity, 
+                       oi.price, 
+                       oi.total, 
+                       oi.serial_number,
+                       oi.note,
+                       oi.warehouse_id,
+                       oi.warehouse_name,
+                       COALESCE(oi.warranty_type, 'STANDARD') as warranty_type,
+                       COALESCE(oi.warranty_months, 24) as warranty_months,
+                       COALESCE(oi.product_name, p.product_name, 'Thiết bị') as product_name, 
+                       COALESCE(oi.sku, p.sku, 'N/A') as sku,
+                       COALESCE(p.unit, 'Bộ') as unit,
+                       COALESCE(p.vat_rate, 8)::numeric as vat_rate,
+                       p.accounting_code,
+                       p.accounting_name,
+                       COALESCE(p.import_price, 0) as import_price,
+                       p.stocks,
+                       COALESCE(p.stock_qty, 0) as stock_qty 
+                FROM order_items oi 
+                LEFT JOIN products p ON oi.product_id = p.id 
+                WHERE oi.order_id = $1
+                ORDER BY oi.id ASC
+            `, [id]),
+            pool.query('SELECT * FROM order_docs WHERE order_id = $1 ORDER BY id DESC', [id]),
+            pool.query('SELECT * FROM cash_transactions WHERE order_id = $1 ORDER BY id ASC', [id]),
+            attachFifoPaymentStatus(pool, orderRes.rows)
+        ]);
 
         res.json({ 
             success: true, 
@@ -565,7 +795,7 @@ router.post('/', async (req, res) => {
                 const whId = item.warehouse_id || 'W_1787251248452';
                 const whName = item.warehouse_name || (whId === 'W_1787251173853' ? 'Kho Biên Hoà' : (whId === 'W_1787299591212' ? 'Kho Bình Dương' : 'Kho Thủ Đức'));
                 const warType = (item.warranty_type === 'NO_WARRANTY') ? 'NO_WARRANTY' : 'STANDARD';
-                const warMonths = (warType === 'NO_WARRANTY') ? 0 : (parseInt(item.warranty_months, 10) || 24);
+                const warMonths = resolveWarrantyMonths(prodName, item.warranty_months, warType);
                 itemValues.push(`($${pIdx}, $${pIdx+1}, $${pIdx+2}, $${pIdx+3}, $${pIdx+4}, $${pIdx+5}, $${pIdx+6}, $${pIdx+7}, $${pIdx+8}, $${pIdx+9}, $${pIdx+10}, $${pIdx+11}, $${pIdx+12})`);
                 itemParams.push(orderId, item.product_id, qty, price, itemTotal, serial, note, sku, prodName, whId, whName, warType, warMonths);
                 pIdx += 13;
@@ -575,33 +805,36 @@ router.post('/', async (req, res) => {
                 itemParams
             );
 
-            // Ghi nhận Serial vào hệ thống bảo hành (Chốt chặn ngay cả với bán sỉ không bảo hành)
+            // Ghi nhận Serial vào hệ thống bảo hành (Tự động kích hoạt ngay ngày bán hàng)
             for (let item of items) {
                 const serialStr = (item.serial_number || '').trim();
                 const warType = (item.warranty_type === 'NO_WARRANTY') ? 'NO_WARRANTY' : 'STANDARD';
+                const warMonths = resolveWarrantyMonths(item.product_name, item.warranty_months, warType);
                 if (serialStr) {
-                    const rawSerials = serialStr.split(/[\n,;]+/).map(s => s.trim()).filter(Boolean);
+                    const rawSerials = splitSerialNumbers(serialStr);
                     for (const sn of rawSerials) {
                         try {
                             if (warType === 'NO_WARRANTY') {
                                 await client.query(`
-                                    INSERT INTO warranties (serial_number, sku, customer_name, warranty_months, activated_at, product_id, status, notes, order_id, order_code)
-                                    VALUES ($1, (SELECT sku FROM products WHERE id = $2), $3, 0, NOW(), $2, 'NO_WARRANTY', 'Bán giá sỉ không bảo hành - Đại lý tự chịu trách nhiệm kỹ thuật và bảo hành với khách lẻ', $4, $5)
+                                    INSERT INTO warranties (serial_number, sku, customer_name, customer_phone, warranty_months, activated_at, product_id, status, notes, order_id, order_code)
+                                    VALUES ($1, (SELECT sku FROM products WHERE id = $2), $3, $4, 0, NOW(), $2, 'NO_WARRANTY', 'Bán giá sỉ không bảo hành - Đại lý tự chịu trách nhiệm kỹ thuật và bảo hành với khách lẻ', $5, $6)
                                     ON CONFLICT (serial_number) DO UPDATE
-                                    SET status = 'NO_WARRANTY', warranty_months = 0, notes = 'Bán giá sỉ không bảo hành - Đại lý tự chịu trách nhiệm kỹ thuật và bảo hành với khách lẻ', order_id = EXCLUDED.order_id, order_code = EXCLUDED.order_code, customer_name = COALESCE(EXCLUDED.customer_name, warranties.customer_name)
-                                `, [sn, item.product_id, customer_name || 'Khách Lẻ', orderId, order_code]);
+                                    SET status = 'NO_WARRANTY', warranty_months = 0, notes = 'Bán giá sỉ không bảo hành - Đại lý tự chịu trách nhiệm kỹ thuật và bảo hành với khách lẻ', order_id = EXCLUDED.order_id, order_code = EXCLUDED.order_code, customer_name = COALESCE(EXCLUDED.customer_name, warranties.customer_name), customer_phone = COALESCE(NULLIF(EXCLUDED.customer_phone, ''), warranties.customer_phone)
+                                `, [sn, item.product_id, customer_name || 'Khách Lẻ', req.body.customer_phone || '', orderId, order_code]);
                             } else {
                                 await client.query(`
-                                    INSERT INTO warranties (serial_number, sku, customer_name, warranty_months, activated_at, product_id, status, order_id, order_code)
-                                    VALUES ($1, (SELECT sku FROM products WHERE id = $2), $3, '120', NOW(), $2, 'ACTIVE', $4, $5)
+                                    INSERT INTO warranties (serial_number, sku, customer_name, customer_phone, warranty_months, activated_at, product_id, status, order_id, order_code)
+                                    VALUES ($1, (SELECT sku FROM products WHERE id = $2), $3, $4, $5, NOW(), $2, 'ACTIVE', $6, $7)
                                     ON CONFLICT (serial_number) DO UPDATE
                                     SET customer_name = COALESCE(EXCLUDED.customer_name, warranties.customer_name),
+                                        customer_phone = COALESCE(NULLIF(EXCLUDED.customer_phone, ''), warranties.customer_phone),
                                         sku = COALESCE(EXCLUDED.sku, warranties.sku),
                                         product_id = COALESCE(EXCLUDED.product_id, warranties.product_id),
+                                        warranty_months = EXCLUDED.warranty_months,
                                         status = COALESCE(warranties.status, 'ACTIVE'),
                                         order_id = COALESCE(EXCLUDED.order_id, warranties.order_id),
                                         order_code = COALESCE(EXCLUDED.order_code, warranties.order_code)
-                                `, [sn, item.product_id, customer_name || 'Khách Lẻ', orderId, order_code]);
+                                `, [sn, item.product_id, customer_name || 'Khách Lẻ', req.body.customer_phone || '', warMonths, orderId, order_code]);
                             }
                         } catch(wErr) {
                             console.warn(`[Warranties] Lỗi ghi nhận serial ${sn}:`, wErr.message);
@@ -750,6 +983,23 @@ router.put('/:id', async (req, res) => {
         const custId = oldOrder.customer_id;
         const orderCode = oldOrder.order_code;
 
+        // CHẶN CHỈNH SỬA ĐƠN HÀNG ĐÃ HOÀN THÀNH (COMPLETED) ĐỂ TRÁNH CHỒNG CHÉO CÔNG NỢ & KHO
+        if (oldStatus === 'COMPLETED') {
+            if (status === 'RETURNED') {
+                await client.query("UPDATE orders SET status = 'RETURNED' WHERE id = $1", [parseInt(req.params.id, 10)]);
+                await client.query("DELETE FROM sales_commissions WHERE ref_type IN ('ORDER', 'ORDER_MANAGER') AND ref_id = $1", [String(req.params.id)]);
+                if (custId) await syncCustomerBalance(client, custId);
+                await client.query('COMMIT');
+                return res.json({ success: true, message: 'Đã chuyển đơn hàng sang trạng thái Trả Hàng (QC).' });
+            }
+            await client.query('ROLLBACK');
+            return res.status(403).json({
+                success: false,
+                code: 'ORDER_COMPLETED_LOCKED',
+                error: '⛔ ĐƠN HÀNG ĐÃ HOÀN THÀNH: Đơn hàng này đã chốt hoàn thành nên bị khóa chỉnh sửa (không thể thêm/sửa thiết bị, giá bán, chi phí hoặc số tiền thanh toán) để tránh chồng chéo công nợ! Mọi khoản thu công nợ vui lòng nhập bên Sổ Nợ Kế Toán.'
+            });
+        }
+
         const shipFee = shipping_fee !== undefined ? parseSafeNum(shipping_fee) : parseSafeNum(oldOrder.shipping_fee);
         const stnFee = station_fee !== undefined ? parseSafeNum(station_fee) : parseSafeNum(oldOrder.station_fee);
         const packFee = packaging_fee !== undefined ? parseSafeNum(packaging_fee) : parseSafeNum(oldOrder.packaging_fee);
@@ -852,64 +1102,72 @@ router.put('/:id', async (req, res) => {
                 newCogs += qty * impPrice;
 
                 const warType = (i.warranty_type === 'NO_WARRANTY') ? 'NO_WARRANTY' : 'STANDARD';
-                const warMonths = (warType === 'NO_WARRANTY') ? 0 : (parseInt(i.warranty_months, 10) || 24);
+                const warMonths = resolveWarrantyMonths(i.product_name, i.warranty_months, warType);
 
                 await client.query(
                     "INSERT INTO order_items (order_id, product_id, quantity, price, total, serial_number, note, sku, product_name, warranty_type, warranty_months) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)", 
                     [orderIdInt, i.product_id, qty, price, itemTotal, i.serial_number || '', (i.note || '').trim(), i.sku || null, i.product_name || null, warType, warMonths]
                 );
 
-                // Tự động đồng bộ bảo hành theo gói (Chính hãng hoặc Bán sỉ không bảo hành)
+                // Tự động đồng bộ bảo hành theo gói (Chính hãng hoặc Bán sỉ không bảo hành), ngày kích hoạt chuẩn theo ngày lên đơn
                 if (i.serial_number && String(i.serial_number).trim() !== '') {
-                    const rawSerials = String(i.serial_number).split(/[\n,;]+/).map(s => s.trim()).filter(Boolean);
+                    const rawSerials = splitSerialNumbers(i.serial_number);
+                    const orderSaleDate = oldOrder.created_at || new Date();
                     for (const sn of rawSerials) {
                         if (warType === 'NO_WARRANTY') {
                             await client.query(`
-                                INSERT INTO warranties (serial_number, sku, customer_name, warranty_months, activated_at, product_id, status, notes, order_id, order_code) 
+                                INSERT INTO warranties (serial_number, sku, customer_name, customer_phone, warranty_months, activated_at, product_id, status, notes, order_id, order_code) 
                                 VALUES (
                                     $1, 
                                     (SELECT sku FROM products WHERE id = $2), 
                                     $3, 
-                                    '0', 
-                                    CURRENT_TIMESTAMP, 
+                                    $4,
+                                    0, 
+                                    $5, 
                                     $2, 
                                     'NO_WARRANTY',
                                     'Bán giá sỉ không bảo hành - Đại lý tự chịu trách nhiệm kỹ thuật và bảo hành với khách lẻ',
-                                    $4,
-                                    $5
+                                    $6,
+                                    $7
                                 )
                                 ON CONFLICT (serial_number) DO UPDATE
                                 SET customer_name = COALESCE(EXCLUDED.customer_name, warranties.customer_name),
+                                    customer_phone = COALESCE(NULLIF(EXCLUDED.customer_phone, ''), warranties.customer_phone),
                                     sku = COALESCE(EXCLUDED.sku, warranties.sku),
                                     product_id = COALESCE(EXCLUDED.product_id, warranties.product_id),
+                                    activated_at = EXCLUDED.activated_at,
                                     status = 'NO_WARRANTY',
                                     warranty_months = 0,
                                     notes = 'Bán giá sỉ không bảo hành - Đại lý tự chịu trách nhiệm kỹ thuật và bảo hành với khách lẻ',
                                     order_id = EXCLUDED.order_id,
                                     order_code = EXCLUDED.order_code
-                            `, [sn, i.product_id, finalCustomerName, orderIdInt, oldOrder.order_code]);
+                            `, [sn, i.product_id, finalCustomerName, finalCustomerPhone, orderSaleDate, orderIdInt, oldOrder.order_code]);
                         } else {
                             await client.query(`
-                                INSERT INTO warranties (serial_number, sku, customer_name, warranty_months, activated_at, product_id, status, order_id, order_code) 
+                                INSERT INTO warranties (serial_number, sku, customer_name, customer_phone, warranty_months, activated_at, product_id, status, order_id, order_code) 
                                 VALUES (
                                     $1, 
                                     (SELECT sku FROM products WHERE id = $2), 
                                     $3, 
-                                    '120', 
-                                    CURRENT_TIMESTAMP, 
+                                    $4,
+                                    $5, 
+                                    $6, 
                                     $2, 
                                     'ACTIVE',
-                                    $4,
-                                    $5
+                                    $7,
+                                    $8
                                 )
                                 ON CONFLICT (serial_number) DO UPDATE
                                 SET customer_name = COALESCE(EXCLUDED.customer_name, warranties.customer_name),
+                                    customer_phone = COALESCE(NULLIF(EXCLUDED.customer_phone, ''), warranties.customer_phone),
                                     sku = COALESCE(EXCLUDED.sku, warranties.sku),
                                     product_id = COALESCE(EXCLUDED.product_id, warranties.product_id),
+                                    activated_at = EXCLUDED.activated_at,
+                                    warranty_months = EXCLUDED.warranty_months,
                                     status = COALESCE(warranties.status, 'ACTIVE'),
                                     order_id = COALESCE(EXCLUDED.order_id, warranties.order_id),
                                     order_code = COALESCE(EXCLUDED.order_code, warranties.order_code)
-                            `, [sn, i.product_id, finalCustomerName, orderIdInt, oldOrder.order_code]);
+                            `, [sn, i.product_id, finalCustomerName, finalCustomerPhone, warMonths, orderSaleDate, orderIdInt, oldOrder.order_code]);
                         }
                     }
                 }
@@ -986,37 +1244,42 @@ router.put('/:id', async (req, res) => {
             await client.query("DELETE FROM cash_transactions WHERE order_id = $1 OR order_code = $2 OR notes LIKE $3", [parseInt(req.params.id, 10), orderCode, '%' + orderCode + '%']);
             await client.query("DELETE FROM debt_transactions WHERE code = $1 OR order_id = $2 OR order_code = $3", ['TT-' + orderCode, parseInt(req.params.id, 10), orderCode]);
         } else {
-            // Cập nhật giao dịch cọc/thanh toán trên đơn hàng vào Sổ Nợ (debt_transactions)
-            const pMethod = (fundSource === 'TIEN_MAT_QUY' || fundSource === 'Tiền Mặt') ? 'Tiền Mặt' : 'Chuyển Khoản';
-            if (finalPaidAmount > 0) {
-                try {
-                    await client.query(`
-                        INSERT INTO debt_transactions 
-                        (code, customer_id, customer_name, transaction_type, amount, payment_method, source_fund, notes, order_id, order_code, created_by, created_at)
-                        VALUES ($1, $2, $3, 'RECEIVE', $4, $5, $6, $7, $8, $9, $10, NOW())
-                        ON CONFLICT (code) DO UPDATE 
-                        SET amount = EXCLUDED.amount,
-                            customer_id = EXCLUDED.customer_id,
-                            customer_name = EXCLUDED.customer_name,
-                            payment_method = EXCLUDED.payment_method,
-                            notes = EXCLUDED.notes
-                    `, [
-                        'TT-' + orderCode,
-                        finalCustomerId || null,
-                        finalCustomerName || 'Khách Lẻ',
-                        finalPaidAmount,
-                        pMethod,
-                        fundSource || 'TK_CONG_TY',
-                        `Thanh toán / Cọc đơn hàng ${orderCode}`,
-                        parseInt(req.params.id, 10),
-                        orderCode,
-                        req.user?.full_name || req.user?.username || 'Hệ Thống'
-                    ]);
-                } catch (dtErr) {
-                    console.warn('Lỗi ghi nhận debt_transactions khi cập nhật đơn:', dtErr.message);
+            // Chỉ cập nhật giao dịch TT-<orderCode> trong debt_transactions khi số tiền thanh toán trực tiếp tại đơn thực sự thay đổi
+            const oldPaidAmount = parseSafeNum(oldOrder.paid_amount);
+            const paidChanged = (paid_amount !== undefined && finalPaidAmount !== oldPaidAmount) || (finalCustomerId !== custId && finalPaidAmount > 0);
+            if (paidChanged) {
+                const pMethod = (fundSource === 'TIEN_MAT_QUY' || fundSource === 'Tiền Mặt') ? 'Tiền Mặt' : 'Chuyển Khoản';
+                if (finalPaidAmount > 0) {
+                    try {
+                        await client.query(`
+                            INSERT INTO debt_transactions 
+                            (code, customer_id, customer_name, transaction_type, amount, payment_method, source_fund, notes, order_id, order_code, created_by, created_at)
+                            VALUES ($1, $2, $3, 'RECEIVE', $4, $5, $6, $7, $8, $9, $10, COALESCE($11, NOW()))
+                            ON CONFLICT (code) DO UPDATE 
+                            SET amount = EXCLUDED.amount,
+                                customer_id = EXCLUDED.customer_id,
+                                customer_name = EXCLUDED.customer_name,
+                                payment_method = EXCLUDED.payment_method,
+                                notes = EXCLUDED.notes
+                        `, [
+                            'TT-' + orderCode,
+                            finalCustomerId || null,
+                            finalCustomerName || 'Khách Lẻ',
+                            finalPaidAmount,
+                            pMethod,
+                            fundSource || 'TK_CONG_TY',
+                            `Thanh toán / Cọc đơn hàng ${orderCode}`,
+                            parseInt(req.params.id, 10),
+                            orderCode,
+                            req.user?.full_name || req.user?.username || 'Hệ Thống',
+                            oldOrder.created_at
+                        ]);
+                    } catch (dtErr) {
+                        console.warn('Lỗi ghi nhận debt_transactions khi cập nhật đơn:', dtErr.message);
+                    }
+                } else {
+                    await client.query("DELETE FROM debt_transactions WHERE code = $1", ['TT-' + orderCode]);
                 }
-            } else {
-                await client.query("DELETE FROM debt_transactions WHERE code = $1", ['TT-' + orderCode]);
             }
         }
         
@@ -1139,6 +1402,14 @@ router.put('/:id/status', async (req, res) => {
         const custId = ordData.customer_id;
         const orderCode = ordData.order_code;
 
+        if (oldStatus === 'COMPLETED' && status !== 'RETURNED' && status !== 'COMPLETED') {
+            return res.status(403).json({
+                success: false,
+                code: 'ORDER_COMPLETED_LOCKED',
+                error: '⛔ Đơn hàng đã HOÀN THÀNH nên đã khóa trạng thái, không thể mở lại để chỉnh sửa!'
+            });
+        }
+
         // 1. Nếu chuyển sang trạng thái xuất kho (PACKED, SHIPPING_CMD, SHIPPED, COMPLETED)
         let finalDispatchedBy = dispatched_by ? parseInt(dispatched_by, 10) : null;
         const isDispatchedStatus = ['PACKED', 'SHIPPING_CMD', 'SHIPPED', 'COMPLETED'].includes(status);
@@ -1242,18 +1513,39 @@ router.put('/:id/status', async (req, res) => {
     } catch(e) {}
 })();
 
-// API TẢI TÀI LIỆU
+// API TẢI TÀI LIỆU (Hỗ trợ PDF, Ảnh, Word, Excel - đẩy lên Google Cloud Storage)
 router.post('/:id/docs', async (req, res) => { 
     try {
         const { file_name, file_data, doc_name, doc_url, doc_type } = req.body;
         const name = file_name || doc_name || 'Tài liệu';
-        const url = file_data || doc_url || '';
+        let url = file_data || doc_url || '';
         const type = doc_type || file_name || 'DOCUMENT';
+
+        if (url && typeof url === 'string' && url.startsWith('data:')) {
+            const matches = url.match(/^data:([^;]+);base64,(.+)$/);
+            if (matches) {
+                let mimeType = matches[1];
+                if (/\.pdf$/i.test(name) && (!mimeType || mimeType === 'application/octet-stream')) {
+                    mimeType = 'application/pdf';
+                }
+                const buffer = Buffer.from(matches[2], 'base64');
+                const uploadResult = await googleDriveService.uploadFile({
+                    buffer,
+                    originalname: name,
+                    mimetype: mimeType,
+                    subfolder: 'order_docs'
+                });
+                if (uploadResult && uploadResult.url) {
+                    url = uploadResult.url;
+                }
+            }
+        }
+
         await pool.query(
             "INSERT INTO order_docs (order_id, doc_type, file_url, doc_name, doc_url) VALUES ($1, $2, $3, $4, $5)", 
             [req.params.id, type, url, name, url]
         );
-        res.json({ success: true });
+        res.json({ success: true, file_url: url });
     } catch(e) { 
         console.error("Lỗi tải tài liệu đơn hàng:", e.message);
         res.status(500).json({ success: false, error: e.message }); 
@@ -1847,16 +2139,19 @@ router.put('/:id/wms-out', async (req, res) => {
             }
         }
 
-        // Lấy tên khách hàng trước khi chạy vòng lặp
-        const custNameRes = await client.query('SELECT customer_name FROM orders WHERE id=$1', [id]);
+        // Lấy thông tin khách hàng, mã đơn và ngày bán hàng trước khi chạy vòng lặp
+        const custNameRes = await client.query('SELECT customer_name, customer_phone, order_code, created_at FROM orders WHERE id=$1', [id]);
         const warrantyCustomer = custNameRes.rows[0]?.customer_name || 'Khách Lẻ';
+        const warrantyPhone = custNameRes.rows[0]?.customer_phone || '';
+        const orderCode = custNameRes.rows[0]?.order_code || '';
+        const orderSaleDate = custNameRes.rows[0]?.created_at || new Date();
 
         // Update Serial & Warehouse Xuất Hàng
         if (items && items.length > 0) {
             for (let i of items) {
                 // Lấy thông tin order_item hiện tại để kiểm tra kho xuất cũ vs kho mới và chính sách bảo hành
                 const curOiRes = await client.query(
-                    "SELECT id, warehouse_id, quantity, warranty_type FROM order_items WHERE product_id = $1 AND order_id = $2 LIMIT 1",
+                    "SELECT oi.id, oi.warehouse_id, oi.quantity, oi.warranty_type, oi.warranty_months, COALESCE(oi.product_name, p.product_name) as product_name FROM order_items oi LEFT JOIN products p ON oi.product_id = p.id WHERE oi.product_id = $1 AND oi.order_id = $2 LIMIT 1",
                     [i.product_id, id]
                 );
                 const curOi = curOiRes.rows[0];
@@ -1865,6 +2160,7 @@ router.put('/:id/wms-out', async (req, res) => {
                 const newWhName = i.warehouse_name || (newWhId === 'W_1787251173853' ? 'Kho Biên Hoà' : (newWhId === 'W_1787299591212' ? 'Kho Bình Dương' : 'Kho Thủ Đức'));
                 const itemQty = parseFloat(curOi?.quantity) || 1;
                 const warType = curOi?.warranty_type || 'STANDARD';
+                const warMonths = resolveWarrantyMonths(curOi?.product_name || i.product_name, curOi?.warranty_months || i.warranty_months, warType);
 
                 await client.query(`
                     UPDATE order_items 
@@ -1883,28 +2179,30 @@ router.put('/:id/wms-out', async (req, res) => {
                     }
                 }
 
-                // Tự động kích hoạt/đồng bộ bảo hành theo gói bán hàng
+                // Tự động kích hoạt/đồng bộ bảo hành theo đúng ngày bán đơn hàng
                 if (i.serial_number && String(i.serial_number).trim() !== '') {
-                    const rawSerials = String(i.serial_number).split(/[\n,;]+/).map(s => s.trim()).filter(Boolean);
+                    const rawSerials = splitSerialNumbers(i.serial_number);
                     for (const sn of rawSerials) {
                         if (warType === 'NO_WARRANTY') {
                             await client.query(`
-                                INSERT INTO warranties (serial_number, sku, customer_name, warranty_months, activated_at, product_id, status, notes, order_id, order_code) 
+                                INSERT INTO warranties (serial_number, sku, customer_name, customer_phone, warranty_months, activated_at, product_id, status, notes, order_id, order_code) 
                                 VALUES (
                                     $1, 
                                     (SELECT sku FROM products WHERE id = $2), 
                                     $3, 
-                                    '0', 
-                                    NOW(),
+                                    $4,
+                                    0, 
+                                    $5,
                                     $2,
                                     'NO_WARRANTY',
                                     'Bán giá sỉ không bảo hành - Đại lý tự chịu trách nhiệm kỹ thuật và bảo hành với khách lẻ',
-                                    $4,
-                                    $5
+                                    $6,
+                                    $7
                                 )
                                 ON CONFLICT (serial_number) DO UPDATE 
-                                SET activated_at = COALESCE(warranties.activated_at, NOW()), 
+                                SET activated_at = EXCLUDED.activated_at, 
                                     customer_name = COALESCE(EXCLUDED.customer_name, warranties.customer_name),
+                                    customer_phone = COALESCE(NULLIF(EXCLUDED.customer_phone, ''), warranties.customer_phone),
                                     sku = COALESCE(EXCLUDED.sku, warranties.sku),
                                     product_id = COALESCE(EXCLUDED.product_id, warranties.product_id),
                                     status = 'NO_WARRANTY',
@@ -1912,30 +2210,33 @@ router.put('/:id/wms-out', async (req, res) => {
                                     notes = 'Bán giá sỉ không bảo hành - Đại lý tự chịu trách nhiệm kỹ thuật và bảo hành với khách lẻ',
                                     order_id = EXCLUDED.order_id,
                                     order_code = EXCLUDED.order_code
-                            `, [sn, i.product_id, warrantyCustomer, id, orderCode]);
+                            `, [sn, i.product_id, warrantyCustomer, warrantyPhone, orderSaleDate, id, orderCode]);
                         } else {
                             await client.query(`
-                                INSERT INTO warranties (serial_number, sku, customer_name, warranty_months, activated_at, product_id, status, order_id, order_code) 
+                                INSERT INTO warranties (serial_number, sku, customer_name, customer_phone, warranty_months, activated_at, product_id, status, order_id, order_code) 
                                 VALUES (
                                     $1, 
                                     (SELECT sku FROM products WHERE id = $2), 
                                     $3, 
-                                    '120', 
-                                    NOW(),
+                                    $4,
+                                    $5, 
+                                    $6,
                                     $2,
                                     'ACTIVE',
-                                    $4,
-                                    $5
+                                    $7,
+                                    $8
                                 )
                                 ON CONFLICT (serial_number) DO UPDATE 
-                                SET activated_at = COALESCE(warranties.activated_at, NOW()), 
+                                SET activated_at = EXCLUDED.activated_at, 
                                     customer_name = COALESCE(EXCLUDED.customer_name, warranties.customer_name),
+                                    customer_phone = COALESCE(NULLIF(EXCLUDED.customer_phone, ''), warranties.customer_phone),
                                     sku = COALESCE(EXCLUDED.sku, warranties.sku),
                                     product_id = COALESCE(EXCLUDED.product_id, warranties.product_id),
+                                    warranty_months = EXCLUDED.warranty_months,
                                     status = COALESCE(warranties.status, 'ACTIVE'),
                                     order_id = COALESCE(EXCLUDED.order_id, warranties.order_id),
                                     order_code = COALESCE(EXCLUDED.order_code, warranties.order_code)
-                            `, [sn, i.product_id, warrantyCustomer, id, orderCode]);
+                            `, [sn, i.product_id, warrantyCustomer, warrantyPhone, warMonths, orderSaleDate, id, orderCode]);
                         }
                     }
                 }

@@ -38,11 +38,56 @@ const pool = require('../config/database.js');
     }
 })();
 
+// Helper: Tách chuỗi nhiều mã Serial (hỗ trợ khoảng trắng, dấu phẩy, xuống dòng, dấu gạch ngang nối nhiều serial)
+function splitSerialNumbers(rawStr) {
+    if (!rawStr) return [];
+    const tokens = String(rawStr)
+        .split(/[\s,;\n/|]+/)
+        .map(s => s.trim())
+        .filter(Boolean);
+    const result = [];
+    for (const token of tokens) {
+        if (token.includes('-')) {
+            const parts = token.split('-').map(p => p.trim()).filter(Boolean);
+            if (parts.length > 1 && parts.every(p => p.length >= 6 && (p.match(/\d/g) || []).length >= 3)) {
+                result.push(...parts);
+                continue;
+            }
+        }
+        result.push(token);
+    }
+    return [...new Set(result)];
+}
+
+// Helper: Xác định chính xác số tháng bảo hành từ tên sản phẩm (VD: BH 18T, BH 12T) hoặc cấu hình dòng hàng
+function resolveWarrantyMonths(productName, itemWarrantyMonths, warType) {
+    if (warType === 'NO_WARRANTY') return 0;
+    const name = String(productName || '');
+    const mMonth = name.match(/\b(?:BH|BẢO\s*HÀNH)\s*(\d+)\s*(?:T|THÁNG|THANG)\b/i);
+    if (mMonth && mMonth[1]) {
+        const parsed = parseInt(mMonth[1], 10);
+        if (parsed > 0) return parsed;
+    }
+    const mYear = name.match(/\b(?:BH|BẢO\s*HÀNH)\s*(\d+)\s*(?:NĂM|NAM)\b/i);
+    if (mYear && mYear[1]) {
+        const parsed = parseInt(mYear[1], 10);
+        if (parsed > 0) return parsed * 12;
+    }
+    const itemMonths = parseInt(itemWarrantyMonths, 10);
+    if (itemMonths > 0) return itemMonths;
+    const lower = name.toLowerCase();
+    if (lower.includes('tấm pin') || lower.includes('solar panel') || lower.includes('mono')) return 120;
+    if (lower.includes('pin lưu trữ') || lower.includes('lithium') || lower.includes('lifepo4')) return 60;
+    if (lower.includes('bơm') || lower.includes('pump')) return 24;
+    return 24;
+}
+
 // Helper function để tính toán thông tin bảo hành (ngày hết hạn, số ngày còn lại, % đã dùng)
 function calculateWarrantyMetrics(warranty) {
+    const baseActivatedAt = warranty.resolved_order_date || warranty.activated_at || Date.now();
     if (warranty.status === 'NO_WARRANTY' || warranty.warranty_type === 'NO_WARRANTY' || parseInt(warranty.warranty_months, 10) === 0) {
         return {
-            activated_at: warranty.activated_at,
+            activated_at: baseActivatedAt,
             expiry_date: null,
             warranty_months: 0,
             is_valid: false,
@@ -53,16 +98,11 @@ function calculateWarrantyMetrics(warranty) {
         };
     }
 
-    const activatedAt = new Date(warranty.activated_at || Date.now());
-    const months = parseInt(warranty.warranty_months, 10) || 60;
+    const activatedAt = new Date(baseActivatedAt);
+    const months = resolveWarrantyMonths(warranty.product_name, warranty.warranty_months, warranty.status);
     
-    let expiryDate;
-    if (warranty.expiry_date) {
-        expiryDate = new Date(warranty.expiry_date);
-    } else {
-        expiryDate = new Date(activatedAt);
-        expiryDate.setMonth(expiryDate.getMonth() + months);
-    }
+    const expiryDate = new Date(activatedAt);
+    expiryDate.setMonth(expiryDate.getMonth() + months);
 
     const now = new Date();
     const isValid = now <= expiryDate;
@@ -104,6 +144,7 @@ router.get('/public/check/:serial', async (req, res) => {
                    p.retail_price, p.unit,
                    COALESCE(w.order_code, o.order_code) as resolved_order_code,
                    COALESCE(o.customer_name, w.customer_name) as resolved_customer_name,
+                   COALESCE(NULLIF(o.customer_phone, ''), w.customer_phone) as resolved_customer_phone,
                    COALESCE(o.created_at, w.activated_at) as resolved_order_date
             FROM warranties w 
             LEFT JOIN products p ON (LOWER(w.sku) = LOWER(p.sku) OR w.product_id = p.id)
@@ -141,38 +182,51 @@ router.get('/public/check/:serial', async (req, res) => {
                     is_no_warranty: isNoWarranty,
                     order_code: w.resolved_order_code || w.order_code,
                     customer_name: w.resolved_customer_name || w.customer_name,
+                    customer_phone: w.resolved_customer_phone || w.customer_phone,
                     order_date: w.resolved_order_date || w.activated_at,
                     issues: issuesResult.rows
                 }
             });
         }
 
-        // 1.2 Nếu chưa kích hoạt, kiểm tra xem Serial có trong Đơn Hàng / Kho không
+        // 1.2 Kiểm tra xem Serial có trong Đơn Hàng xuất bán không -> Nếu có, TỰ ĐỘNG KÍCH HOẠT NGAY NGÀY BÁN ĐƠN HÀNG!
         const orderItemResult = await pool.query(`
-            SELECT oi.serial_number, oi.warranty_type, oi.note, p.id as product_id, p.sku, p.product_name, p.category, p.image_url,
-                   p.doc_datasheet, p.doc_cocq, p.doc_catalog, p.doc_manual,
-                   o.id as order_id, o.order_code, o.customer_name, o.created_at AS order_date
+            SELECT oi.serial_number, oi.warranty_type, oi.warranty_months, oi.note,
+                   p.id as product_id, COALESCE(oi.sku, p.sku) as sku, COALESCE(oi.product_name, p.product_name, 'Thiết Bị Năng Lượng Mặt Trời') as product_name,
+                   p.category, p.image_url, p.doc_datasheet, p.doc_cocq, p.doc_catalog, p.doc_manual,
+                   p.retail_price, p.unit,
+                   o.id as order_id, o.order_code, o.customer_name, o.customer_phone, o.created_at AS order_date
             FROM order_items oi
-            JOIN products p ON oi.product_id = p.id
+            LEFT JOIN products p ON oi.product_id = p.id
             LEFT JOIN orders o ON oi.order_id = o.id
-            WHERE LOWER(TRIM(oi.serial_number)) = LOWER(TRIM($1))
-               OR LOWER(TRIM(oi.serial_number)) LIKE '%' || LOWER(TRIM($1)) || '%'
-            LIMIT 1
+            WHERE (LOWER(TRIM(oi.serial_number)) = LOWER(TRIM($1))
+               OR LOWER(TRIM(oi.serial_number)) LIKE '%' || LOWER(TRIM($1)) || '%')
+              AND COALESCE(o.status, '') NOT IN ('CANCELLED', 'RETURNED')
+            ORDER BY o.created_at DESC NULLS LAST
+            LIMIT 5
         `, [rawSerial]);
 
-        if (orderItemResult.rows.length > 0) {
-            const item = orderItemResult.rows[0];
+        // Tìm đúng dòng order_item chứa chính xác mã Serial này (hỗ trợ trường hợp nhập nhiều serial cách nhau bởi dấu cách / gạch ngang / dấu phẩy)
+        const matchedItem = orderItemResult.rows.find(row => {
+            const serialsInRow = splitSerialNumbers(row.serial_number).map(s => s.toLowerCase());
+            return serialsInRow.includes(rawSerial.toLowerCase()) || String(row.serial_number || '').trim().toLowerCase() === rawSerial.toLowerCase();
+        }) || orderItemResult.rows[0];
+
+        if (matchedItem) {
+            const item = matchedItem;
             const isNoWarranty = (item.warranty_type === 'NO_WARRANTY');
+            const saleDate = item.order_date ? new Date(item.order_date) : new Date();
+            const custName = item.customer_name || 'Khách hàng SUNGO';
+            const custPhone = item.customer_phone || '';
 
             if (isNoWarranty) {
-                // Tự động đồng bộ chốt chặn vào warranties
                 try {
                     await pool.query(`
-                        INSERT INTO warranties (serial_number, sku, customer_name, warranty_months, activated_at, product_id, status, notes, order_id, order_code)
-                        VALUES ($1, $2, $3, 0, $4, $5, 'NO_WARRANTY', 'Bán giá sỉ không bảo hành - Đại lý tự chịu trách nhiệm kỹ thuật và bảo hành với khách lẻ', $6, $7)
+                        INSERT INTO warranties (serial_number, sku, customer_name, customer_phone, warranty_months, activated_at, product_id, status, notes, order_id, order_code)
+                        VALUES ($1, $2, $3, $4, 0, $5, $6, 'NO_WARRANTY', 'Bán giá sỉ không bảo hành - Đại lý tự chịu trách nhiệm kỹ thuật và bảo hành với khách lẻ', $7, $8)
                         ON CONFLICT (serial_number) DO UPDATE
-                        SET status = 'NO_WARRANTY', warranty_months = 0, notes = 'Bán giá sỉ không bảo hành - Đại lý tự chịu trách nhiệm kỹ thuật và bảo hành với khách lẻ', order_id = EXCLUDED.order_id, order_code = EXCLUDED.order_code, customer_name = COALESCE(EXCLUDED.customer_name, warranties.customer_name)
-                    `, [rawSerial, item.sku, item.customer_name || 'Khách Sỉ / Đại Lý', item.order_date || new Date(), item.product_id, item.order_id, item.order_code]);
+                        SET status = 'NO_WARRANTY', warranty_months = 0, activated_at = EXCLUDED.activated_at, notes = 'Bán giá sỉ không bảo hành - Đại lý tự chịu trách nhiệm kỹ thuật và bảo hành với khách lẻ', order_id = EXCLUDED.order_id, order_code = EXCLUDED.order_code, customer_name = COALESCE(EXCLUDED.customer_name, warranties.customer_name), customer_phone = COALESCE(NULLIF(EXCLUDED.customer_phone, ''), warranties.customer_phone)
+                    `, [rawSerial, item.sku, custName, custPhone, saleDate, item.product_id, item.order_id, item.order_code]);
                 } catch(insErr) {}
 
                 return res.json({
@@ -190,20 +244,85 @@ router.get('/public/check/:serial', async (req, res) => {
                         is_valid: false,
                         is_no_warranty: true,
                         order_code: item.order_code,
-                        customer_name: item.customer_name,
-                        order_date: item.order_date,
+                        customer_name: custName,
+                        customer_phone: custPhone,
+                        order_date: saleDate,
                         issues: []
                     }
                 });
             }
 
+            // TỰ ĐỘNG KÍCH HOẠT BẢO HÀNH NGAY NGÀY BÁN HÀNG (orders.created_at)
+            const warMonths = resolveWarrantyMonths(item.product_name, item.warranty_months, 'STANDARD');
+            let insertedWarranty = null;
+            try {
+                const upRes = await pool.query(`
+                    INSERT INTO warranties (serial_number, sku, customer_name, customer_phone, warranty_months, activated_at, product_id, status, order_id, order_code)
+                    VALUES ($1, $2, $3, $4, $5, $6, $7, 'ACTIVE', $8, $9)
+                    ON CONFLICT (serial_number) DO UPDATE
+                    SET customer_name = COALESCE(EXCLUDED.customer_name, warranties.customer_name),
+                        customer_phone = COALESCE(NULLIF(EXCLUDED.customer_phone, ''), warranties.customer_phone),
+                        sku = COALESCE(EXCLUDED.sku, warranties.sku),
+                        product_id = COALESCE(EXCLUDED.product_id, warranties.product_id),
+                        warranty_months = EXCLUDED.warranty_months,
+                        activated_at = EXCLUDED.activated_at,
+                        status = 'ACTIVE',
+                        order_id = COALESCE(EXCLUDED.order_id, warranties.order_id),
+                        order_code = COALESCE(EXCLUDED.order_code, warranties.order_code)
+                    RETURNING *
+                `, [rawSerial, item.sku, custName, custPhone, warMonths, saleDate, item.product_id, item.order_id, item.order_code]);
+                insertedWarranty = upRes.rows[0];
+            } catch (autoErr) {
+                console.warn('[Auto-Activate Warranty] Warning:', autoErr.message);
+            }
+
+            const wObj = {
+                ...(insertedWarranty || {}),
+                serial_number: rawSerial,
+                sku: item.sku,
+                product_id: item.product_id,
+                product_name: item.product_name,
+                category: item.category,
+                image_url: item.image_url,
+                doc_datasheet: item.doc_datasheet,
+                doc_cocq: item.doc_cocq,
+                doc_catalog: item.doc_catalog,
+                doc_manual: item.doc_manual,
+                retail_price: item.retail_price,
+                unit: item.unit,
+                customer_name: custName,
+                customer_phone: custPhone,
+                order_id: item.order_id,
+                order_code: item.order_code,
+                activated_at: saleDate,
+                resolved_order_date: saleDate,
+                warranty_months: warMonths,
+                status: 'ACTIVE'
+            };
+            const metrics = calculateWarrantyMetrics(wObj);
+
+            const issuesResult = await pool.query(`
+                SELECT id, request_code, serial_number, customer_name, customer_phone, 
+                       detail, issue_type, error_code, images, priority, service_type, 
+                       status, technician_notes, created_at, updated_at
+                FROM warranty_issues 
+                WHERE LOWER(TRIM(serial_number)) = LOWER(TRIM($1))
+                ORDER BY created_at DESC
+            `, [rawSerial]);
+
             return res.json({
                 success: true,
                 found: true,
-                is_activated: false,
+                is_activated: true,
                 is_no_warranty: false,
-                message: 'Thiết bị chính hãng SUNGO hợp lệ! Thiết bị chưa kích hoạt bảo hành điện tử.',
-                product: item
+                message: 'Thiết bị chính hãng SUNGO đã được kích hoạt bảo hành điện tử.',
+                data: {
+                    ...wObj,
+                    ...metrics,
+                    is_no_warranty: false,
+                    order_date: saleDate,
+                    issues: issuesResult.rows
+                }
             });
         }
 
@@ -234,15 +353,21 @@ router.get('/public/by-phone/:phone', async (req, res) => {
             SELECT w.*, 
                    COALESCE(w.custom_product_name, p.product_name, w.sku, 'Thiết Bị Năng Lượng Mặt Trời') AS product_name,
                    p.category, p.image_url,
+                   COALESCE(o.customer_name, w.customer_name) AS resolved_customer_name,
+                   COALESCE(NULLIF(o.customer_phone, ''), w.customer_phone) AS resolved_customer_phone,
+                   COALESCE(o.created_at, w.activated_at) AS resolved_order_date,
                    (SELECT COUNT(*) FROM warranty_issues i WHERE LOWER(TRIM(i.serial_number)) = LOWER(TRIM(w.serial_number))) AS issue_count
             FROM warranties w 
             LEFT JOIN products p ON (LOWER(w.sku) = LOWER(p.sku) OR w.product_id = p.id)
-            WHERE REPLACE(REPLACE(REPLACE(COALESCE(w.customer_phone, ''), ' ', ''), '.', ''), '-', '') LIKE '%' || $1 || '%'
-            ORDER BY w.activated_at DESC
+            LEFT JOIN orders o ON (w.order_id = o.id OR (w.order_code IS NOT NULL AND w.order_code = o.order_code))
+            WHERE REPLACE(REPLACE(REPLACE(COALESCE(NULLIF(w.customer_phone, ''), o.customer_phone, ''), ' ', ''), '.', ''), '-', '') LIKE '%' || $1 || '%'
+            ORDER BY COALESCE(o.created_at, w.activated_at) DESC
         `, [rawPhone]);
 
         const list = result.rows.map(w => ({
             ...w,
+            customer_name: w.resolved_customer_name || w.customer_name,
+            customer_phone: w.resolved_customer_phone || w.customer_phone,
             ...calculateWarrantyMetrics(w)
         }));
 
@@ -613,6 +738,9 @@ router.get('/', async (req, res) => {
             SELECT w.*, 
                    COALESCE(w.custom_product_name, p.product_name, w.sku, 'Thiết Bị Năng Lượng Mặt Trời') AS product_name,
                    p.category, p.image_url,
+                   COALESCE(o.customer_name, w.customer_name) AS resolved_customer_name,
+                   COALESCE(NULLIF(o.customer_phone, ''), w.customer_phone) AS resolved_customer_phone,
+                   COALESCE(o.created_at, w.activated_at) AS resolved_order_date,
                    COALESCE(
                        (SELECT json_agg(
                            json_build_object(
@@ -630,11 +758,14 @@ router.get('/', async (req, res) => {
                    ) AS issues
             FROM warranties w 
             LEFT JOIN products p ON (w.sku = p.sku OR w.product_id = p.id)
-            ORDER BY w.activated_at DESC
+            LEFT JOIN orders o ON (w.order_id = o.id OR (w.order_code IS NOT NULL AND w.order_code = o.order_code))
+            ORDER BY COALESCE(o.created_at, w.activated_at) DESC
         `);
 
         const formatted = result.rows.map(w => ({
             ...w,
+            customer_name: w.resolved_customer_name || w.customer_name,
+            customer_phone: w.resolved_customer_phone || w.customer_phone,
             ...calculateWarrantyMetrics(w)
         }));
 
@@ -653,6 +784,9 @@ router.get('/:serial', async (req, res) => {
              SELECT w.*, 
                     COALESCE(w.custom_product_name, p.product_name, w.sku, 'Thiết Bị Năng Lượng Mặt Trời') AS product_name,
                     p.category, p.image_url,
+                    COALESCE(o.customer_name, w.customer_name) AS resolved_customer_name,
+                    COALESCE(NULLIF(o.customer_phone, ''), w.customer_phone) AS resolved_customer_phone,
+                    COALESCE(o.created_at, w.activated_at) AS resolved_order_date,
                     COALESCE(
                         (SELECT json_agg(
                             json_build_object(
@@ -670,6 +804,7 @@ router.get('/:serial', async (req, res) => {
                     ) AS issues
              FROM warranties w 
              LEFT JOIN products p ON (w.sku = p.sku OR w.product_id = p.id)
+             LEFT JOIN orders o ON (w.order_id = o.id OR (w.order_code IS NOT NULL AND w.order_code = o.order_code))
              WHERE LOWER(TRIM(w.serial_number)) = LOWER(TRIM($1))
             `,
             [req.params.serial]
@@ -678,7 +813,16 @@ router.get('/:serial', async (req, res) => {
             return res.json({ success: true, found: false });
         }
         const w = result.rows[0];
-        res.json({ success: true, found: true, data: { ...w, ...calculateWarrantyMetrics(w) } });
+        res.json({
+            success: true,
+            found: true,
+            data: {
+                ...w,
+                customer_name: w.resolved_customer_name || w.customer_name,
+                customer_phone: w.resolved_customer_phone || w.customer_phone,
+                ...calculateWarrantyMetrics(w)
+            }
+        });
     } catch (err) { 
         res.status(500).json({ success: false, error: err.message }); 
     }
