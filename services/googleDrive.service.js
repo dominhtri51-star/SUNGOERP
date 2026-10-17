@@ -186,17 +186,26 @@ class GoogleDriveService {
      * Upload file/buffer với cơ chế TỰ ĐỘNG NÉN và ĐẨY LÊN CLOUD STORAGE VĨNH VIỄN
      */
     async uploadFile({ buffer, originalname, mimetype, subfolder = 'general', customFolderId = null, isPrivate = false }) {
-        if (!buffer || !Buffer.isBuffer(buffer)) {
-            throw new Error('File buffer không hợp lệ hoặc rỗng!');
+        if (!buffer || !Buffer.isBuffer(buffer) || buffer.length === 0) {
+            throw new Error('File buffer không hợp lệ hoặc rỗng (0 byte)!');
         }
 
         // 1. TỰ ĐỘNG NÉN HÌNH ẢNH (TIẾT KIỆM 90% DUNG LƯỢNG)
         const optimized = await fileOptimizer.optimizeImage(buffer, mimetype);
         const finalBuffer = optimized.buffer;
-        const finalMime = optimized.mimetype;
+        let finalMime = optimized.mimetype || mimetype || '';
 
-        const ext = path.extname(originalname || '') || (finalMime && finalMime.includes('png') ? '.png' : '.jpg');
-        const cleanName = path.basename(originalname || 'file', ext).replace(/[^a-zA-Z0-9_-]/g, '_');
+        let ext = path.extname(originalname || '');
+        if (!ext) {
+            if (finalMime.includes('pdf')) ext = '.pdf';
+            else if (finalMime.includes('png')) ext = '.png';
+            else if (finalMime.includes('webp')) ext = '.webp';
+            else ext = '.jpg';
+        }
+        if (ext.toLowerCase() === '.pdf' && (!finalMime || finalMime === 'application/octet-stream')) {
+            finalMime = 'application/pdf';
+        }
+        const cleanName = path.basename(originalname || 'file', ext).replace(/[^a-zA-Z0-9_-]/g, '_') || 'document';
         const uniqueFileName = `${Date.now()}_${cleanName}${ext}`;
         const cleanSubfolder = String(subfolder || 'general').replace(/[^a-zA-Z0-9_-]/g, '') || 'general';
 

@@ -61,6 +61,11 @@
         </div>
 
         <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
+            <!-- Nút Kho Tài Liệu Chung Theo Danh Mục / Thương Hiệu (Bảng giá, Wifi, HDSD chung) -->
+            <button id="btn-open-cat-docs" onclick="window.modProducts.openCategoryDocsModal()" class="bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 active:scale-95 text-white font-black py-1.5 px-2.5 sm:px-3.5 rounded-lg text-xs transition shadow-md shadow-amber-500/20 flex items-center gap-1.5 cursor-pointer" title="Quản lý Bảng giá chung, Hướng dẫn cài đặt Wifi/App, HDSD chung theo Thương hiệu & Danh mục">
+                <i class="fas fa-book-bookmark"></i> <span>Kho Tài Liệu Hãng / Danh Mục</span>
+            </button>
+
             <!-- Nút Upload Nhanh Excel (Nổi bật) -->
             <button id="btn-quick-upload-excel" onclick="window.modProducts.openUploadModal()" class="bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 active:scale-95 text-white font-black py-1.5 px-2.5 sm:px-3.5 rounded-lg text-xs transition shadow-md shadow-emerald-600/20 flex items-center gap-1 cursor-pointer" title="Nhập danh sách hàng trăm sản phẩm cùng lúc từ file Excel">
                 <i class="fas fa-file-excel"></i> <span class="hidden xs:inline">Upload </span><span>Excel</span>
@@ -505,150 +510,274 @@
 
             <div>
                 <div class="flex items-center justify-between mb-1">
-                    <label class="block font-bold text-slate-700">Hình Ảnh Thiết Bị (Tải file hoặc Dán Link Google Drive / Web)</label>
-                    <span id="p-img-drive-badge" class="hidden text-[10px] font-bold text-emerald-700 bg-emerald-100 border border-emerald-300 px-2 py-0.5 rounded-full">
-                        <i class="fab fa-google-drive mr-1"></i> Tự động nhận diện Google Drive
-                    </span>
+                    <label class="block font-bold text-slate-700">Hình Ảnh Thiết Bị (Hỗ trợ chọn tải nhiều ảnh cùng lúc hoặc Dán Link)</label>
+                    <div class="flex items-center gap-1.5">
+                        <span id="p-device-img-count" class="text-[10px] font-black text-blue-700 bg-blue-100 border border-blue-200 px-2 py-0.5 rounded-full">0 ảnh</span>
+                        <span id="p-img-drive-badge" class="hidden text-[10px] font-bold text-emerald-700 bg-emerald-100 border border-emerald-300 px-2 py-0.5 rounded-full">
+                            <i class="fab fa-google-drive mr-1"></i> Tự động nhận diện Google Drive
+                        </span>
+                    </div>
                 </div>
                 <div class="flex gap-2">
                     <div class="relative flex-1">
-                        <input type="text" id="p-image" oninput="window.modProducts.onImageInput(this.value)" placeholder="Dán link ảnh từ Google Drive / Web hoặc bấm Tải Ảnh..." class="w-full border border-slate-300 p-2 rounded-lg outline-none focus:border-blue-500 font-medium text-xs pr-7">
+                        <input type="text" id="p-image" oninput="window.modProducts.onImageInput(this.value)" onkeydown="if(event.key==='Enter'){event.preventDefault();window.modProducts.addDeviceImageFromInput();}" placeholder="Dán link ảnh đại diện hoặc bấm + Thêm / Tải Nhiều Ảnh..." class="w-full border border-slate-300 p-2 rounded-lg outline-none focus:border-blue-500 font-medium text-xs pr-7">
                         <button type="button" id="p-btn-clear-img" onclick="window.modProducts.clearImage()" class="hidden absolute right-2 top-2.5 text-slate-400 hover:text-red-500 text-xs transition" title="Xóa link ảnh">
                             <i class="fas fa-times-circle"></i>
                         </button>
                     </div>
+                    <button type="button" onclick="window.modProducts.addDeviceImageFromInput()" class="bg-slate-200 hover:bg-slate-300 text-slate-800 font-bold py-2 px-2.5 rounded-lg whitespace-nowrap transition text-xs cursor-pointer" title="Thêm link ảnh này vào danh sách ảnh thiết bị">
+                        + Thêm Link
+                    </button>
                     <button type="button" id="p-btn-import-url" onclick="window.modProducts.importFromUrl()" class="hidden bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-2 px-3 rounded-lg whitespace-nowrap shadow transition items-center gap-1 text-xs" title="Tải ảnh từ liên kết này và lưu trữ vĩnh viễn trên Google Cloud Storage của SUNGO">
                         <i class="fas fa-cloud-arrow-down"></i> Lưu Vào Cloud
                     </button>
                     <label id="p-btn-upload-label" class="bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-3.5 rounded-lg cursor-pointer whitespace-nowrap shadow transition flex items-center gap-1.5 text-xs select-none">
                         <i id="p-btn-upload-icon" class="fas fa-upload"></i>
-                        <span id="p-btn-upload-text">Tải Ảnh</span>
-                        <input type="file" id="p-image-upload" accept="image/*" class="hidden" onchange="window.modProducts.uploadImage(this)">
+                        <span id="p-btn-upload-text">Tải Nhiều Ảnh</span>
+                        <input type="file" id="p-image-upload" accept="image/*" multiple class="hidden" onchange="window.modProducts.uploadImage(this)">
                     </label>
                 </div>
+                <div id="p-device-images-strip" class="hidden mt-2 p-2 bg-slate-50 rounded-xl border border-slate-200"></div>
                 <div class="mt-1 flex items-center justify-between text-[10px] text-slate-500">
-                    <span><i class="fas fa-shield-halved text-emerald-600 mr-1"></i>Lưu trữ vĩnh viễn trên Google Cloud Storage (không mất khi server khởi động lại)</span>
-                    <span class="text-blue-600 font-semibold cursor-pointer hover:underline" onclick="document.getElementById('p-image-upload').click()"><i class="fas fa-folder-open mr-0.5"></i> Chọn file từ máy</span>
+                    <span><i class="fas fa-shield-halved text-emerald-600 mr-1"></i>Chọn tải 1 hoặc nhiều ảnh thiết bị cùng lúc — Lưu trữ vĩnh viễn trên Google Cloud Storage</span>
+                    <span class="text-blue-600 font-semibold cursor-pointer hover:underline" onclick="document.getElementById('p-image-upload').click()"><i class="fas fa-folder-open mr-0.5"></i> Chọn nhiều ảnh từ máy</span>
                 </div>
             </div>
 
             <!-- KHO TÀI LIỆU KỸ THUẬT -->
             <div class="bg-amber-50/60 p-3.5 rounded-xl border border-amber-200 space-y-2.5">
                 <div class="flex items-center justify-between flex-wrap gap-1">
-                    <h4 class="font-black text-[11px] text-amber-900 uppercase flex items-center gap-1.5"><i class="fas fa-folder-open text-amber-600"></i> Kho Tài Liệu Kỹ Thuật (Sales & Hồ Sơ Thầu)</h4>
+                    <h4 class="font-black text-[11px] text-amber-900 uppercase flex items-center gap-1.5"><i class="fas fa-folder-open text-amber-600"></i> Kho Tài Liệu Kỹ Thuật (Sales & Hồ Sơ Thầu — Mỗi Mục Hỗ Trợ Tải Nhiều File)</h4>
                     <span class="text-[10px] text-emerald-700 font-bold bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-md flex items-center gap-1">
-                        <i class="fas fa-cloud-arrow-up"></i> Tải File Trực Tiếp Lên Hệ Thống
+                        <i class="fas fa-cloud-arrow-up"></i> Chọn Tải Nhiều File Cùng Lúc Lên Hệ Thống
                     </span>
                 </div>
                 
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                     <!-- 1. CO / CQ -->
-                    <div class="space-y-1 bg-white/90 p-2.5 rounded-xl border border-amber-200/80 shadow-2xs">
-                        <div class="flex items-center justify-between">
-                            <label class="block text-[10px] font-bold text-slate-700">1. Chứng Chỉ CO / CQ</label>
-                            <span id="p-doc-cocq-status" class="hidden text-[9px] font-bold text-emerald-700 bg-emerald-100 px-1.5 py-0.2 rounded-md">
-                                <i class="fas fa-cloud-check"></i> Đã lưu Cloud
-                            </span>
+                    <div class="space-y-1.5 bg-white/95 p-2.5 rounded-xl border border-amber-200/80 shadow-2xs flex flex-col justify-between">
+                        <div class="space-y-1.5">
+                            <div class="flex items-center justify-between">
+                                <label class="block text-[10px] font-black text-slate-800">1. Chứng Chỉ CO / CQ</label>
+                                <div class="flex items-center gap-1">
+                                    <span id="p-doc-cocq-count" class="text-[9px] font-black bg-amber-100 text-amber-800 px-1.5 py-0.2 rounded-full">0 file</span>
+                                    <span id="p-doc-cocq-status" class="hidden text-[9px] font-bold text-emerald-700 bg-emerald-100 px-1.5 py-0.2 rounded-md">
+                                        <i class="fas fa-cloud-check"></i> Đã lưu Cloud
+                                    </span>
+                                </div>
+                            </div>
+                            <div id="p-doc-list-cocq" class="space-y-1 max-h-28 overflow-y-auto p-1 bg-slate-50 rounded-lg border border-dashed border-slate-200"></div>
                         </div>
-                        <div class="flex gap-1.5">
+                        <div class="flex gap-1 pt-0.5">
                             <div class="relative flex-1">
-                                <input type="text" id="p-doc-cocq" oninput="window.modProducts.onDocInput('cocq', this.value)" placeholder="Dán link hoặc bấm Tải File..." class="w-full border border-slate-300 p-1.5 rounded-lg bg-white font-medium text-xs outline-none focus:border-amber-500 pr-6">
-                                <button type="button" id="p-doc-cocq-clear" onclick="window.modProducts.clearDoc('cocq')" class="hidden absolute right-1.5 top-2 text-slate-400 hover:text-red-500 text-xs transition" title="Xóa tài liệu">
+                                <input type="text" id="p-doc-cocq" oninput="window.modProducts.onDocInput('cocq', this.value)" onkeydown="if(event.key==='Enter'){event.preventDefault();window.modProducts.addDocUrl('cocq');}" placeholder="Dán link hoặc bấm Tải Nhiều File..." class="w-full border border-slate-300 p-1.5 rounded-lg bg-white font-medium text-xs outline-none focus:border-amber-500 pr-6">
+                                <button type="button" id="p-doc-cocq-clear" onclick="window.modProducts.clearDoc('cocq')" class="hidden absolute right-1.5 top-2 text-slate-400 hover:text-red-500 text-xs transition" title="Xóa ô nhập">
                                     <i class="fas fa-times-circle"></i>
                                 </button>
                             </div>
+                            <button type="button" onclick="window.modProducts.addDocUrl('cocq')" class="px-2 py-1.5 bg-slate-200 hover:bg-slate-300 text-slate-700 rounded-lg text-[10px] font-bold cursor-pointer shrink-0" title="Thêm link vào danh sách CO/CQ">+ Link</button>
                             <a id="p-doc-cocq-view" href="javascript:void(0)" target="_blank" class="hidden px-2 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 rounded-lg text-xs font-bold transition items-center gap-1 shrink-0" title="Mở xem tài liệu">
                                 <i class="fas fa-eye text-blue-600"></i>
                             </a>
-                            <label id="p-btn-upload-cocq-label" class="px-2.5 py-1.5 bg-amber-600 hover:bg-amber-700 active:scale-95 text-white font-bold rounded-lg cursor-pointer text-xs transition flex items-center gap-1 shrink-0 select-none shadow-xs" title="Tải file trực tiếp từ máy lên hệ thống (PDF, DOCX, XLSX...)">
+                            <label id="p-btn-upload-cocq-label" class="px-2.5 py-1.5 bg-amber-600 hover:bg-amber-700 active:scale-95 text-white font-bold rounded-lg cursor-pointer text-xs transition flex items-center gap-1 shrink-0 select-none shadow-xs" title="Chọn 1 hoặc nhiều file CO/CQ từ máy tải lên hệ thống">
                                 <i id="p-btn-upload-cocq-icon" class="fas fa-file-arrow-up"></i>
                                 <span id="p-btn-upload-cocq-text">Tải File</span>
-                                <input type="file" id="p-upload-cocq" accept=".pdf,.doc,.docx,.xls,.xlsx,.zip,image/*" class="hidden" onchange="window.modProducts.uploadDocument('cocq', this)">
+                                <input type="file" id="p-upload-cocq" accept=".pdf,.doc,.docx,.xls,.xlsx,.zip,image/*" multiple class="hidden" onchange="window.modProducts.uploadDocument('cocq', this)">
                             </label>
                         </div>
                     </div>
 
                     <!-- 2. Datasheet -->
-                    <div class="space-y-1 bg-white/90 p-2.5 rounded-xl border border-amber-200/80 shadow-2xs">
-                        <div class="flex items-center justify-between">
-                            <label class="block text-[10px] font-bold text-slate-700">2. Bản Thông Số Datasheet</label>
-                            <span id="p-doc-ds-status" class="hidden text-[9px] font-bold text-emerald-700 bg-emerald-100 px-1.5 py-0.2 rounded-md">
-                                <i class="fas fa-cloud-check"></i> Đã lưu Cloud
-                            </span>
+                    <div class="space-y-1.5 bg-white/95 p-2.5 rounded-xl border border-amber-200/80 shadow-2xs flex flex-col justify-between">
+                        <div class="space-y-1.5">
+                            <div class="flex items-center justify-between">
+                                <label class="block text-[10px] font-black text-slate-800">2. Bản Thông Số Datasheet</label>
+                                <div class="flex items-center gap-1">
+                                    <span id="p-doc-ds-count" class="text-[9px] font-black bg-blue-100 text-blue-800 px-1.5 py-0.2 rounded-full">0 file</span>
+                                    <span id="p-doc-ds-status" class="hidden text-[9px] font-bold text-emerald-700 bg-emerald-100 px-1.5 py-0.2 rounded-md">
+                                        <i class="fas fa-cloud-check"></i> Đã lưu Cloud
+                                    </span>
+                                </div>
+                            </div>
+                            <div id="p-doc-list-ds" class="space-y-1 max-h-28 overflow-y-auto p-1 bg-slate-50 rounded-lg border border-dashed border-slate-200"></div>
                         </div>
-                        <div class="flex gap-1.5">
+                        <div class="flex gap-1 pt-0.5">
                             <div class="relative flex-1">
-                                <input type="text" id="p-doc-ds" oninput="window.modProducts.onDocInput('ds', this.value)" placeholder="Dán link hoặc bấm Tải File..." class="w-full border border-slate-300 p-1.5 rounded-lg bg-white font-medium text-xs outline-none focus:border-amber-500 pr-6">
-                                <button type="button" id="p-doc-ds-clear" onclick="window.modProducts.clearDoc('ds')" class="hidden absolute right-1.5 top-2 text-slate-400 hover:text-red-500 text-xs transition" title="Xóa tài liệu">
+                                <input type="text" id="p-doc-ds" oninput="window.modProducts.onDocInput('ds', this.value)" onkeydown="if(event.key==='Enter'){event.preventDefault();window.modProducts.addDocUrl('ds');}" placeholder="Dán link hoặc bấm Tải Nhiều File..." class="w-full border border-slate-300 p-1.5 rounded-lg bg-white font-medium text-xs outline-none focus:border-amber-500 pr-6">
+                                <button type="button" id="p-doc-ds-clear" onclick="window.modProducts.clearDoc('ds')" class="hidden absolute right-1.5 top-2 text-slate-400 hover:text-red-500 text-xs transition" title="Xóa ô nhập">
                                     <i class="fas fa-times-circle"></i>
                                 </button>
                             </div>
+                            <button type="button" onclick="window.modProducts.addDocUrl('ds')" class="px-2 py-1.5 bg-slate-200 hover:bg-slate-300 text-slate-700 rounded-lg text-[10px] font-bold cursor-pointer shrink-0" title="Thêm link vào danh sách Datasheet">+ Link</button>
                             <a id="p-doc-ds-view" href="javascript:void(0)" target="_blank" class="hidden px-2 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 rounded-lg text-xs font-bold transition items-center gap-1 shrink-0" title="Mở xem tài liệu">
                                 <i class="fas fa-eye text-blue-600"></i>
                             </a>
-                            <label id="p-btn-upload-ds-label" class="px-2.5 py-1.5 bg-blue-600 hover:bg-blue-700 active:scale-95 text-white font-bold rounded-lg cursor-pointer text-xs transition flex items-center gap-1 shrink-0 select-none shadow-xs" title="Tải file trực tiếp từ máy lên hệ thống (PDF, DOCX, XLSX...)">
+                            <label id="p-btn-upload-ds-label" class="px-2.5 py-1.5 bg-blue-600 hover:bg-blue-700 active:scale-95 text-white font-bold rounded-lg cursor-pointer text-xs transition flex items-center gap-1 shrink-0 select-none shadow-xs" title="Chọn 1 hoặc nhiều file Datasheet từ máy tải lên hệ thống">
                                 <i id="p-btn-upload-ds-icon" class="fas fa-file-arrow-up"></i>
                                 <span id="p-btn-upload-ds-text">Tải File</span>
-                                <input type="file" id="p-upload-ds" accept=".pdf,.doc,.docx,.xls,.xlsx,.zip,image/*" class="hidden" onchange="window.modProducts.uploadDocument('ds', this)">
+                                <input type="file" id="p-upload-ds" accept=".pdf,.doc,.docx,.xls,.xlsx,.zip,image/*" multiple class="hidden" onchange="window.modProducts.uploadDocument('ds', this)">
                             </label>
                         </div>
                     </div>
 
                     <!-- 3. Catalog -->
-                    <div class="space-y-1 bg-white/90 p-2.5 rounded-xl border border-amber-200/80 shadow-2xs">
-                        <div class="flex items-center justify-between">
-                            <label class="block text-[10px] font-bold text-slate-700">3. Tài Liệu Catalog</label>
-                            <span id="p-doc-cat-status" class="hidden text-[9px] font-bold text-emerald-700 bg-emerald-100 px-1.5 py-0.2 rounded-md">
-                                <i class="fas fa-cloud-check"></i> Đã lưu Cloud
-                            </span>
+                    <div class="space-y-1.5 bg-white/95 p-2.5 rounded-xl border border-amber-200/80 shadow-2xs flex flex-col justify-between">
+                        <div class="space-y-1.5">
+                            <div class="flex items-center justify-between">
+                                <label class="block text-[10px] font-black text-slate-800">3. Tài Liệu Catalog</label>
+                                <div class="flex items-center gap-1">
+                                    <span id="p-doc-cat-count" class="text-[9px] font-black bg-purple-100 text-purple-800 px-1.5 py-0.2 rounded-full">0 file</span>
+                                    <span id="p-doc-cat-status" class="hidden text-[9px] font-bold text-emerald-700 bg-emerald-100 px-1.5 py-0.2 rounded-md">
+                                        <i class="fas fa-cloud-check"></i> Đã lưu Cloud
+                                    </span>
+                                </div>
+                            </div>
+                            <div id="p-doc-list-cat" class="space-y-1 max-h-28 overflow-y-auto p-1 bg-slate-50 rounded-lg border border-dashed border-slate-200"></div>
                         </div>
-                        <div class="flex gap-1.5">
+                        <div class="flex gap-1 pt-0.5">
                             <div class="relative flex-1">
-                                <input type="text" id="p-doc-cat" oninput="window.modProducts.onDocInput('cat', this.value)" placeholder="Dán link hoặc bấm Tải File..." class="w-full border border-slate-300 p-1.5 rounded-lg bg-white font-medium text-xs outline-none focus:border-amber-500 pr-6">
-                                <button type="button" id="p-doc-cat-clear" onclick="window.modProducts.clearDoc('cat')" class="hidden absolute right-1.5 top-2 text-slate-400 hover:text-red-500 text-xs transition" title="Xóa tài liệu">
+                                <input type="text" id="p-doc-cat" oninput="window.modProducts.onDocInput('cat', this.value)" onkeydown="if(event.key==='Enter'){event.preventDefault();window.modProducts.addDocUrl('cat');}" placeholder="Dán link hoặc bấm Tải Nhiều File..." class="w-full border border-slate-300 p-1.5 rounded-lg bg-white font-medium text-xs outline-none focus:border-amber-500 pr-6">
+                                <button type="button" id="p-doc-cat-clear" onclick="window.modProducts.clearDoc('cat')" class="hidden absolute right-1.5 top-2 text-slate-400 hover:text-red-500 text-xs transition" title="Xóa ô nhập">
                                     <i class="fas fa-times-circle"></i>
                                 </button>
                             </div>
+                            <button type="button" onclick="window.modProducts.addDocUrl('cat')" class="px-2 py-1.5 bg-slate-200 hover:bg-slate-300 text-slate-700 rounded-lg text-[10px] font-bold cursor-pointer shrink-0" title="Thêm link vào danh sách Catalog">+ Link</button>
                             <a id="p-doc-cat-view" href="javascript:void(0)" target="_blank" class="hidden px-2 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 rounded-lg text-xs font-bold transition items-center gap-1 shrink-0" title="Mở xem tài liệu">
                                 <i class="fas fa-eye text-blue-600"></i>
                             </a>
-                            <label id="p-btn-upload-cat-label" class="px-2.5 py-1.5 bg-purple-600 hover:bg-purple-700 active:scale-95 text-white font-bold rounded-lg cursor-pointer text-xs transition flex items-center gap-1 shrink-0 select-none shadow-xs" title="Tải file trực tiếp từ máy lên hệ thống (PDF, DOCX, XLSX...)">
+                            <label id="p-btn-upload-cat-label" class="px-2.5 py-1.5 bg-purple-600 hover:bg-purple-700 active:scale-95 text-white font-bold rounded-lg cursor-pointer text-xs transition flex items-center gap-1 shrink-0 select-none shadow-xs" title="Chọn 1 hoặc nhiều file Catalog từ máy tải lên hệ thống">
                                 <i id="p-btn-upload-cat-icon" class="fas fa-file-arrow-up"></i>
                                 <span id="p-btn-upload-cat-text">Tải File</span>
-                                <input type="file" id="p-upload-cat" accept=".pdf,.doc,.docx,.xls,.xlsx,.zip,image/*" class="hidden" onchange="window.modProducts.uploadDocument('cat', this)">
+                                <input type="file" id="p-upload-cat" accept=".pdf,.doc,.docx,.xls,.xlsx,.zip,image/*" multiple class="hidden" onchange="window.modProducts.uploadDocument('cat', this)">
                             </label>
                         </div>
                     </div>
 
                     <!-- 4. Manual -->
-                    <div class="space-y-1 bg-white/90 p-2.5 rounded-xl border border-amber-200/80 shadow-2xs">
-                        <div class="flex items-center justify-between">
-                            <label class="block text-[10px] font-bold text-slate-700">4. Hướng Dẫn Kỹ Thuật (Manual)</label>
-                            <span id="p-doc-man-status" class="hidden text-[9px] font-bold text-emerald-700 bg-emerald-100 px-1.5 py-0.2 rounded-md">
-                                <i class="fas fa-cloud-check"></i> Đã lưu Cloud
-                            </span>
+                    <div class="space-y-1.5 bg-white/95 p-2.5 rounded-xl border border-amber-200/80 shadow-2xs flex flex-col justify-between">
+                        <div class="space-y-1.5">
+                            <div class="flex items-center justify-between">
+                                <label class="block text-[10px] font-black text-slate-800">4. Hướng Dẫn Kỹ Thuật (Manual)</label>
+                                <div class="flex items-center gap-1">
+                                    <span id="p-doc-man-count" class="text-[9px] font-black bg-slate-200 text-slate-800 px-1.5 py-0.2 rounded-full">0 file</span>
+                                    <span id="p-doc-man-status" class="hidden text-[9px] font-bold text-emerald-700 bg-emerald-100 px-1.5 py-0.2 rounded-md">
+                                        <i class="fas fa-cloud-check"></i> Đã lưu Cloud
+                                    </span>
+                                </div>
+                            </div>
+                            <div id="p-doc-list-man" class="space-y-1 max-h-28 overflow-y-auto p-1 bg-slate-50 rounded-lg border border-dashed border-slate-200"></div>
                         </div>
-                        <div class="flex gap-1.5">
+                        <div class="flex gap-1 pt-0.5">
                             <div class="relative flex-1">
-                                <input type="text" id="p-doc-man" oninput="window.modProducts.onDocInput('man', this.value)" placeholder="Dán link hoặc bấm Tải File..." class="w-full border border-slate-300 p-1.5 rounded-lg bg-white font-medium text-xs outline-none focus:border-amber-500 pr-6">
-                                <button type="button" id="p-doc-man-clear" onclick="window.modProducts.clearDoc('man')" class="hidden absolute right-1.5 top-2 text-slate-400 hover:text-red-500 text-xs transition" title="Xóa tài liệu">
+                                <input type="text" id="p-doc-man" oninput="window.modProducts.onDocInput('man', this.value)" onkeydown="if(event.key==='Enter'){event.preventDefault();window.modProducts.addDocUrl('man');}" placeholder="Dán link hoặc bấm Tải Nhiều File..." class="w-full border border-slate-300 p-1.5 rounded-lg bg-white font-medium text-xs outline-none focus:border-amber-500 pr-6">
+                                <button type="button" id="p-doc-man-clear" onclick="window.modProducts.clearDoc('man')" class="hidden absolute right-1.5 top-2 text-slate-400 hover:text-red-500 text-xs transition" title="Xóa ô nhập">
                                     <i class="fas fa-times-circle"></i>
                                 </button>
                             </div>
+                            <button type="button" onclick="window.modProducts.addDocUrl('man')" class="px-2 py-1.5 bg-slate-200 hover:bg-slate-300 text-slate-700 rounded-lg text-[10px] font-bold cursor-pointer shrink-0" title="Thêm link vào danh sách Manual">+ Link</button>
                             <a id="p-doc-man-view" href="javascript:void(0)" target="_blank" class="hidden px-2 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 rounded-lg text-xs font-bold transition items-center gap-1 shrink-0" title="Mở xem tài liệu">
                                 <i class="fas fa-eye text-blue-600"></i>
                             </a>
-                            <label id="p-btn-upload-man-label" class="px-2.5 py-1.5 bg-slate-700 hover:bg-slate-800 active:scale-95 text-white font-bold rounded-lg cursor-pointer text-xs transition flex items-center gap-1 shrink-0 select-none shadow-xs" title="Tải file trực tiếp từ máy lên hệ thống (PDF, DOCX, XLSX...)">
+                            <label id="p-btn-upload-man-label" class="px-2.5 py-1.5 bg-slate-700 hover:bg-slate-800 active:scale-95 text-white font-bold rounded-lg cursor-pointer text-xs transition flex items-center gap-1 shrink-0 select-none shadow-xs" title="Chọn 1 hoặc nhiều file Manual từ máy tải lên hệ thống">
                                 <i id="p-btn-upload-man-icon" class="fas fa-file-arrow-up"></i>
                                 <span id="p-btn-upload-man-text">Tải File</span>
-                                <input type="file" id="p-upload-man" accept=".pdf,.doc,.docx,.xls,.xlsx,.zip,image/*" class="hidden" onchange="window.modProducts.uploadDocument('man', this)">
+                                <input type="file" id="p-upload-man" accept=".pdf,.doc,.docx,.xls,.xlsx,.zip,image/*" multiple class="hidden" onchange="window.modProducts.uploadDocument('man', this)">
                             </label>
                         </div>
                     </div>
                 </div>
-                <div class="text-[10px] text-amber-800 flex items-center gap-1.5 font-medium pt-1 border-t border-amber-200/60">
-                    <i class="fas fa-shield-halved text-emerald-600"></i>
-                    <span>Tải trực tiếp hồ sơ PDF, DOCX từ máy tính/điện thoại — Lưu vĩnh viễn trên máy chủ, tiện xuất hồ sơ thầu cho Sales & Khách hàng.</span>
+                <!-- KHO HÌNH ẢNH MỞ RỘNG CỦA SẢN PHẨM: MÔ TẢ CHI TIẾT • HƯỚNG DẪN ĐẤU NỐI • CÔNG TRÌNH THỰC TẾ -->
+                <div class="pt-2.5 border-t border-amber-200/80 space-y-2.5">
+                    <div class="flex items-center justify-between">
+                        <h5 class="font-black text-[10px] text-amber-950 uppercase flex items-center gap-1.5">
+                            <i class="fas fa-images text-amber-600"></i> Thư Viện Hình Ảnh Mở Rộng (Gửi Nhanh Trên Zalo Bán Hàng)
+                        </h5>
+                        <span class="text-[10px] text-amber-800 font-semibold">Hỗ trợ chọn tải nhiều ảnh cùng lúc</span>
+                    </div>
+
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+                        <!-- 5. Hình ảnh mô tả sản phẩm -->
+                        <div class="bg-white/95 p-2.5 rounded-xl border border-amber-200 shadow-2xs flex flex-col justify-between space-y-2">
+                            <div>
+                                <div class="flex items-center justify-between mb-1">
+                                    <label class="text-[10px] font-black text-slate-800 flex items-center gap-1">
+                                        <span class="text-xs">📸</span> 5. Ảnh Mô Tả Sản Phẩm
+                                    </label>
+                                    <span id="p-gallery-count-desc_images" class="text-[9px] font-black bg-blue-100 text-blue-700 px-1.5 py-0.2 rounded-full">0 ảnh</span>
+                                </div>
+                                <p class="text-[9px] text-slate-500 leading-tight mb-2">Góc chụp thực tế, tem thông số, cổng kết nối, phụ kiện đi kèm.</p>
+                                <div id="p-gallery-grid-desc_images" class="grid grid-cols-4 gap-1.5 min-h-[44px] max-h-32 overflow-y-auto p-1 bg-slate-50 rounded-lg border border-dashed border-slate-200"></div>
+                            </div>
+                            <div class="space-y-1 pt-1">
+                                <div class="flex gap-1">
+                                    <input type="text" id="p-gallery-url-desc_images" placeholder="Dán link ảnh..." class="flex-1 border border-slate-300 px-2 py-1 rounded-lg text-[10px] outline-none focus:border-blue-500">
+                                    <button type="button" onclick="window.modProducts.addGalleryUrl('desc_images')" class="px-2 py-1 bg-slate-200 hover:bg-slate-300 text-slate-700 rounded-lg text-[10px] font-bold cursor-pointer shrink-0">+ Link</button>
+                                </div>
+                                <label id="p-btn-gallery-desc_images" class="w-full py-1.5 px-2 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-lg cursor-pointer text-[10px] transition flex items-center justify-center gap-1 shadow-2xs select-none">
+                                    <i class="fas fa-cloud-arrow-up"></i> <span>Tải Nhiều Ảnh Mô Tả</span>
+                                    <input type="file" accept="image/*" multiple class="hidden" onchange="window.modProducts.uploadGalleryImages('desc_images', this)">
+                                </label>
+                            </div>
+                        </div>
+
+                        <!-- 6. Hình ảnh hướng dẫn sử dụng / đấu nối -->
+                        <div class="bg-white/95 p-2.5 rounded-xl border border-amber-200 shadow-2xs flex flex-col justify-between space-y-2">
+                            <div>
+                                <div class="flex items-center justify-between mb-1">
+                                    <label class="text-[10px] font-black text-slate-800 flex items-center gap-1">
+                                        <span class="text-xs">📐</span> 6. Ảnh Hướng Dẫn / Đấu Nối
+                                    </label>
+                                    <span id="p-gallery-count-guide_images" class="text-[9px] font-black bg-emerald-100 text-emerald-700 px-1.5 py-0.2 rounded-full">0 ảnh</span>
+                                </div>
+                                <p class="text-[9px] text-slate-500 leading-tight mb-2">Sơ đồ chân đấu nối, hướng dẫn cài đặt nhanh, DIP switch, mã lỗi.</p>
+                                <div id="p-gallery-grid-guide_images" class="grid grid-cols-4 gap-1.5 min-h-[44px] max-h-32 overflow-y-auto p-1 bg-slate-50 rounded-lg border border-dashed border-slate-200"></div>
+                            </div>
+                            <div class="space-y-1 pt-1">
+                                <div class="flex gap-1">
+                                    <input type="text" id="p-gallery-url-guide_images" placeholder="Dán link ảnh/tài liệu..." class="flex-1 border border-slate-300 px-2 py-1 rounded-lg text-[10px] outline-none focus:border-emerald-500">
+                                    <button type="button" onclick="window.modProducts.addGalleryUrl('guide_images')" class="px-2 py-1 bg-slate-200 hover:bg-slate-300 text-slate-700 rounded-lg text-[10px] font-bold cursor-pointer shrink-0">+ Link</button>
+                                </div>
+                                <label id="p-btn-gallery-guide_images" class="w-full py-1.5 px-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-lg cursor-pointer text-[10px] transition flex items-center justify-center gap-1 shadow-2xs select-none">
+                                    <i class="fas fa-cloud-arrow-up"></i> <span>Tải Ảnh Hướng Dẫn</span>
+                                    <input type="file" accept="image/*,.pdf" multiple class="hidden" onchange="window.modProducts.uploadGalleryImages('guide_images', this)">
+                                </label>
+                            </div>
+                        </div>
+
+                        <!-- 7. Hình ảnh công trình thực tế -->
+                        <div class="bg-white/95 p-2.5 rounded-xl border border-amber-200 shadow-2xs flex flex-col justify-between space-y-2">
+                            <div>
+                                <div class="flex items-center justify-between mb-1">
+                                    <label class="text-[10px] font-black text-slate-800 flex items-center gap-1">
+                                        <span class="text-xs">🏗️</span> 7. Ảnh Công Trình Thực Tế
+                                    </label>
+                                    <span id="p-gallery-count-project_images" class="text-[9px] font-black bg-amber-100 text-amber-800 px-1.5 py-0.2 rounded-full">0 ảnh</span>
+                                </div>
+                                <p class="text-[9px] text-slate-500 leading-tight mb-2">Hình ảnh lắp đặt thực tế tại nhà khách/dự án giúp tăng uy tín chốt sale.</p>
+                                <div id="p-gallery-grid-project_images" class="grid grid-cols-4 gap-1.5 min-h-[44px] max-h-32 overflow-y-auto p-1 bg-slate-50 rounded-lg border border-dashed border-slate-200"></div>
+                            </div>
+                            <div class="space-y-1 pt-1">
+                                <div class="flex gap-1">
+                                    <input type="text" id="p-gallery-url-project_images" placeholder="Dán link ảnh công trình..." class="flex-1 border border-slate-300 px-2 py-1 rounded-lg text-[10px] outline-none focus:border-amber-500">
+                                    <button type="button" onclick="window.modProducts.addGalleryUrl('project_images')" class="px-2 py-1 bg-slate-200 hover:bg-slate-300 text-slate-700 rounded-lg text-[10px] font-bold cursor-pointer shrink-0">+ Link</button>
+                                </div>
+                                <label id="p-btn-gallery-project_images" class="w-full py-1.5 px-2 bg-amber-600 hover:bg-amber-700 text-white font-bold rounded-lg cursor-pointer text-[10px] transition flex items-center justify-center gap-1 shadow-2xs select-none">
+                                    <i class="fas fa-cloud-arrow-up"></i> <span>Tải Ảnh Công Trình</span>
+                                    <input type="file" accept="image/*" multiple class="hidden" onchange="window.modProducts.uploadGalleryImages('project_images', this)">
+                                </label>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="text-[10px] text-amber-800 flex items-center justify-between gap-1.5 font-medium pt-1 border-t border-amber-200/60 flex-wrap">
+                    <div class="flex items-center gap-1.5">
+                        <i class="fas fa-shield-halved text-emerald-600"></i>
+                        <span>Tải trực tiếp hồ sơ PDF, hình ảnh từ máy tính/điện thoại — Nhân viên bán hàng bấm 1 chạm gửi ngay trên Zalo!</span>
+                    </div>
+                    <button type="button" onclick="window.modProducts.openCategoryDocsModal()" class="text-[10px] font-black text-amber-900 bg-amber-200/80 hover:bg-amber-300 px-2 py-0.5 rounded-md transition cursor-pointer">
+                        <i class="fas fa-book-bookmark mr-1"></i>Mở Kho Tài Liệu Chung Theo Hãng/Danh Mục →
+                    </button>
                 </div>
             </div>
 
@@ -701,6 +830,133 @@
             <button id="btn-save-product" onclick="window.modProducts.save()" class="px-5 sm:px-6 py-2.5 bg-blue-600 hover:bg-blue-700 active:scale-95 text-white rounded-xl font-black shadow-lg transition text-xs flex items-center gap-1.5 cursor-pointer">
                 <i class="fas fa-save"></i> <span>Lưu Thiết Bị</span>
             </button>
+        </div>
+    </div>
+</div>
+
+<!-- MODAL KHO TÀI LIỆU DÙNG CHUNG THEO HÃNG / DANH MỤC (BẢNG GIÁ, KẾT NỐI WIFI, HDSD CHUNG, CÔNG TRÌNH) -->
+<div id="category-docs-modal" class="fixed inset-0 bg-slate-950/80 backdrop-blur-md hidden items-center justify-center z-[99999] p-2 sm:p-4 overflow-hidden">
+    <div class="bg-white rounded-2xl sm:rounded-3xl w-full max-w-5xl shadow-2xl overflow-hidden border border-slate-200 flex flex-col h-[92vh] my-auto">
+        <!-- Header -->
+        <div class="bg-gradient-to-r from-slate-900 via-slate-800 to-amber-950 p-4 text-white flex justify-between items-center shrink-0 border-b border-slate-700">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-gradient-to-tr from-amber-500 to-orange-500 text-white flex items-center justify-center text-lg shadow-md shrink-0">
+                    <i class="fas fa-book-bookmark"></i>
+                </div>
+                <div>
+                    <h3 class="font-black text-sm sm:text-base text-white flex items-center gap-2">
+                        Kho Tài Liệu Chung Theo Danh Mục & Thương Hiệu
+                        <span class="text-[10px] bg-amber-500/20 text-amber-300 border border-amber-400/30 px-2 py-0.5 rounded-full font-bold">Đồng bộ Zalo Bán Hàng</span>
+                    </h3>
+                    <p class="text-[11px] text-slate-300">Lưu trữ khoa học Bảng giá chung, Hướng dẫn cài đặt Wifi/App, Sơ đồ đấu nối chung & Bộ ảnh công trình theo từng Hãng/Nhóm SP.</p>
+                </div>
+            </div>
+            <button onclick="window.modProducts.closeCategoryDocsModal()" class="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white flex items-center justify-center transition cursor-pointer">
+                <i class="fas fa-times text-base"></i>
+            </button>
+        </div>
+
+        <!-- Body 2 cột: Form thêm/sửa bên trái + Danh sách tài liệu bên phải -->
+        <div class="flex-1 flex flex-col lg:flex-row min-h-0 overflow-hidden bg-slate-50">
+            <!-- Cột Trái: Form Thêm / Cập nhật Tài liệu chung -->
+            <div class="w-full lg:w-96 bg-white border-b lg:border-b-0 lg:border-r border-slate-200 p-4 overflow-y-auto custom-scrollbar space-y-3 text-xs shrink-0">
+                <div class="flex items-center justify-between border-b border-slate-100 pb-2">
+                    <h4 id="cat-doc-form-title" class="font-black text-slate-800 uppercase text-xs flex items-center gap-1.5">
+                        <i class="fas fa-plus-circle text-amber-500"></i> Thêm Tài Liệu Danh Mục Mới
+                    </h4>
+                    <button type="button" id="cat-doc-btn-reset" onclick="window.modProducts.resetCategoryDocForm()" class="hidden text-[10px] font-bold text-blue-600 hover:underline cursor-pointer">
+                        + Tạo mới
+                    </button>
+                </div>
+
+                <input type="hidden" id="cat-doc-edit-id" value="">
+
+                <div>
+                    <label class="block font-bold text-slate-700 mb-1">1. Phân Loại Tài Liệu <span class="text-red-500">*</span></label>
+                    <select id="cat-doc-group" class="w-full border border-slate-300 rounded-lg p-2 bg-amber-50/40 font-bold text-slate-800 outline-none focus:border-amber-500">
+                        <option value="PRICE_LIST">💰 Bảng Giá & Chính Sách Chiết Khấu</option>
+                        <option value="WIFI_APP">📶 Hướng Dẫn Kết Nối Wifi & Cài App Giám Sát</option>
+                        <option value="USER_MANUAL">📖 Hướng Dẫn Sử Dụng & Sơ Đồ Đấu Nối Chung</option>
+                        <option value="CATALOG_BROCHURE">📘 Catalog / Brochure Tổng Hợp Hãng</option>
+                        <option value="WARRANTY_CERT">🛡️ Chính Sách Bảo Hành & Chứng Nhận Đại Lý</option>
+                        <option value="PROJECT_MEDIA">🏗️ Bộ Hình Ảnh Công Trình Thực Tế Của Dòng SP</option>
+                    </select>
+                </div>
+
+                <div>
+                    <label class="block font-bold text-slate-700 mb-1">2. Thuộc Thương Hiệu / Danh Mục Chính <span class="text-red-500">*</span></label>
+                    <input type="text" id="cat-doc-category" list="cat-doc-category-datalist" placeholder="VD: Biến Tần Bơm Năng Lượng, Senergy, Sungrow, Deye..." class="w-full border border-slate-300 rounded-lg p-2 font-bold text-blue-800 outline-none focus:border-blue-500" value="Tất cả / Dùng chung">
+                    <datalist id="cat-doc-category-datalist"></datalist>
+                    <div class="flex flex-wrap gap-1 mt-1.5" id="cat-doc-quick-cats"></div>
+                </div>
+
+                <div>
+                    <label class="block font-bold text-slate-700 mb-1">3. Áp Dụng Thêm Cho Các Danh Mục/Hãng Phụ (Cách nhau dấu phẩy)</label>
+                    <input type="text" id="cat-doc-extra-cats" placeholder="VD: Voltique, Bơm Hỏa Tiễn Năng Lượng, Bơm Năng Lượng DC" class="w-full border border-slate-300 rounded-lg p-1.5 text-slate-700 outline-none focus:border-blue-500 text-[11px]">
+                </div>
+
+                <div>
+                    <label class="block font-bold text-slate-700 mb-1">4. Tên Tài Liệu Hiển Thị Khi Gửi Sale <span class="text-red-500">*</span></label>
+                    <input type="text" id="cat-doc-title" placeholder="VD: Bảng giá Biến tần bơm Voltique 2026 / Hướng dẫn Wifi Senergy..." class="w-full border border-slate-300 rounded-lg p-2 font-bold text-slate-900 outline-none focus:border-blue-500">
+                </div>
+
+                <div class="bg-slate-50 p-2.5 rounded-xl border border-slate-200 space-y-2">
+                    <div class="flex items-center justify-between">
+                        <label class="font-bold text-slate-700">5. Tệp Tài Liệu / Bộ Ảnh Đính Kèm <span class="text-red-500">*</span></label>
+                        <span id="cat-doc-media-count" class="text-[10px] font-black bg-emerald-100 text-emerald-700 px-2 py-0.5 rounded-full">0 tệp</span>
+                    </div>
+                    <div id="cat-doc-media-preview" class="space-y-1 max-h-32 overflow-y-auto"></div>
+                    <div class="flex gap-1.5">
+                        <input type="text" id="cat-doc-url-input" placeholder="Dán link PDF, Ảnh, Google Drive..." class="flex-1 border border-slate-300 rounded-lg p-1.5 bg-white text-[11px] outline-none focus:border-blue-500">
+                        <button type="button" onclick="window.modProducts.addCategoryDocUrl()" class="px-2.5 py-1.5 bg-slate-200 hover:bg-slate-300 text-slate-800 rounded-lg font-bold text-[11px] cursor-pointer shrink-0">+ Link</button>
+                    </div>
+                    <label id="cat-doc-upload-label" class="w-full py-2 px-3 bg-slate-800 hover:bg-slate-900 text-white font-bold rounded-xl cursor-pointer text-xs transition flex items-center justify-center gap-1.5 shadow-xs select-none">
+                        <i id="cat-doc-upload-icon" class="fas fa-cloud-arrow-up text-amber-400"></i>
+                        <span id="cat-doc-upload-text">Tải File PDF / Word / Excel / Nhiều Ảnh</span>
+                        <input type="file" id="cat-doc-file-input" accept=".pdf,.doc,.docx,.xls,.xlsx,.zip,image/*" multiple class="hidden" onchange="window.modProducts.uploadCategoryDocFiles(this)">
+                    </label>
+                </div>
+
+                <div>
+                    <label class="block font-bold text-slate-700 mb-1">6. Ghi Chú / Lời Nhắn Mẫu Kèm Theo Khi Gửi Zalo</label>
+                    <textarea id="cat-doc-desc" rows="2" placeholder="VD: Bảng giá đã bao gồm VAT, bảo hành chính hãng 24 tháng..." class="w-full border border-slate-300 rounded-lg p-2 text-slate-700 outline-none focus:border-blue-500"></textarea>
+                </div>
+
+                <label class="flex items-center gap-2 cursor-pointer select-none pt-1">
+                    <input type="checkbox" id="cat-doc-pinned" checked class="rounded text-amber-600 focus:ring-amber-500 w-4 h-4">
+                    <span class="font-bold text-slate-800 text-xs">📌 Ghim ưu tiên lên đầu kho tài liệu Zalo</span>
+                </label>
+
+                <button type="button" id="cat-doc-save-btn" onclick="window.modProducts.saveCategoryDoc()" class="w-full py-2.5 px-4 bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-white font-black rounded-xl shadow-md transition flex items-center justify-center gap-2 cursor-pointer text-xs">
+                    <i class="fas fa-save"></i> <span>Lưu Vào Kho Tài Liệu Danh Mục</span>
+                </button>
+            </div>
+
+            <!-- Cột Phải: Danh Sách Tài Liệu Đã Lưu Khoa Học Theo Hãng / Loại -->
+            <div class="flex-1 flex flex-col min-w-0 overflow-hidden">
+                <!-- Thanh bộ lọc -->
+                <div class="p-3 bg-white border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 shrink-0">
+                    <div class="flex items-center gap-1.5 flex-wrap" id="cat-docs-group-tabs">
+                        <button type="button" onclick="window.modProducts.filterCategoryDocsGroup('ALL')" data-grp="ALL" class="cat-doc-grp-btn px-2.5 py-1 rounded-lg text-[11px] font-black bg-slate-900 text-white cursor-pointer">Tất cả</button>
+                        <button type="button" onclick="window.modProducts.filterCategoryDocsGroup('PRICE_LIST')" data-grp="PRICE_LIST" class="cat-doc-grp-btn px-2.5 py-1 rounded-lg text-[11px] font-bold bg-slate-100 text-slate-700 hover:bg-amber-50 cursor-pointer">💰 Bảng giá</button>
+                        <button type="button" onclick="window.modProducts.filterCategoryDocsGroup('WIFI_APP')" data-grp="WIFI_APP" class="cat-doc-grp-btn px-2.5 py-1 rounded-lg text-[11px] font-bold bg-slate-100 text-slate-700 hover:bg-amber-50 cursor-pointer">📶 Wifi & App</button>
+                        <button type="button" onclick="window.modProducts.filterCategoryDocsGroup('USER_MANUAL')" data-grp="USER_MANUAL" class="cat-doc-grp-btn px-2.5 py-1 rounded-lg text-[11px] font-bold bg-slate-100 text-slate-700 hover:bg-amber-50 cursor-pointer">📖 HDSD chung</button>
+                        <button type="button" onclick="window.modProducts.filterCategoryDocsGroup('CATALOG_BROCHURE')" data-grp="CATALOG_BROCHURE" class="cat-doc-grp-btn px-2.5 py-1 rounded-lg text-[11px] font-bold bg-slate-100 text-slate-700 hover:bg-amber-50 cursor-pointer">📘 Catalog hãng</button>
+                        <button type="button" onclick="window.modProducts.filterCategoryDocsGroup('PROJECT_MEDIA')" data-grp="PROJECT_MEDIA" class="cat-doc-grp-btn px-2.5 py-1 rounded-lg text-[11px] font-bold bg-slate-100 text-slate-700 hover:bg-amber-50 cursor-pointer">🏗️ Ảnh công trình</button>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <select id="cat-docs-filter-cat" onchange="window.modProducts.renderCategoryDocsList()" class="border border-slate-300 rounded-lg px-2 py-1 text-xs font-bold text-slate-700 bg-white outline-none">
+                            <option value="ALL">📂 Tất cả Hãng / Danh mục</option>
+                        </select>
+                        <input type="text" id="cat-docs-search" oninput="window.modProducts.renderCategoryDocsList()" placeholder="Tìm tên bảng giá, wifi..." class="border border-slate-300 rounded-lg px-2.5 py-1 text-xs outline-none focus:border-amber-500 w-44">
+                    </div>
+                </div>
+
+                <!-- Danh sách tài liệu -->
+                <div id="cat-docs-list-container" class="flex-1 overflow-y-auto p-3.5 space-y-2.5 custom-scrollbar">
+                    <div class="text-center py-10 text-slate-400 text-xs">Đang tải kho tài liệu danh mục...</div>
+                </div>
+            </div>
         </div>
     </div>
 </div>
@@ -1799,7 +2055,18 @@
             if (tbody) {
                 tbody.innerHTML = paginatedItems.map(p => {
                     const totalStock = (parseInt(p.stock_qty) || 0) + (parseInt(p.virtual_stock) || 0);
-                    const hasDocs = p.doc_cocq || p.doc_datasheet || p.doc_catalog || p.doc_manual;
+                    const cocqCnt = Array.isArray(p.cocq_files) && p.cocq_files.length > 0 ? p.cocq_files.length : (p.doc_cocq ? 1 : 0);
+                    const dsCnt = Array.isArray(p.datasheet_files) && p.datasheet_files.length > 0 ? p.datasheet_files.length : (p.doc_datasheet ? 1 : 0);
+                    const catCnt = Array.isArray(p.catalog_files) && p.catalog_files.length > 0 ? p.catalog_files.length : (p.doc_catalog ? 1 : 0);
+                    const manCnt = Array.isArray(p.manual_files) && p.manual_files.length > 0 ? p.manual_files.length : (p.doc_manual ? 1 : 0);
+                    const cocqUrl = (Array.isArray(p.cocq_files) && p.cocq_files[0]) || p.doc_cocq || '';
+                    const dsUrl = (Array.isArray(p.datasheet_files) && p.datasheet_files[0]) || p.doc_datasheet || '';
+                    const catUrl = (Array.isArray(p.catalog_files) && p.catalog_files[0]) || p.doc_catalog || '';
+                    const manUrl = (Array.isArray(p.manual_files) && p.manual_files[0]) || p.doc_manual || '';
+                    const descCnt = Array.isArray(p.desc_images) ? p.desc_images.length : 0;
+                    const guideCnt = Array.isArray(p.guide_images) ? p.guide_images.length : 0;
+                    const projCnt = Array.isArray(p.project_images) ? p.project_images.length : 0;
+                    const hasDocs = cocqCnt > 0 || dsCnt > 0 || catCnt > 0 || manCnt > 0 || descCnt > 0 || guideCnt > 0 || projCnt > 0;
                     const formattedImg = window.modProducts.formatImageUrl(p.image_url);
                     const safeImgUrl = (formattedImg || '').replace(/'/g, "\\'");
                     const safeName = (p.product_name || 'Chưa đặt tên').replace(/'/g, "\\'");
@@ -1868,11 +2135,14 @@
                                     </div>
 
                                     ${hasDocs ? `
-                                        <div class="flex gap-1.5 mt-1">
-                                            ${p.doc_cocq ? `<a href="${p.doc_cocq}" target="_blank" class="text-[9px] font-bold text-emerald-600 hover:underline"><i class="fas fa-file-check mr-0.5"></i>CO/CQ</a>` : ''}
-                                            ${p.doc_datasheet ? `<a href="${p.doc_datasheet}" target="_blank" class="text-[9px] font-bold text-blue-600 hover:underline"><i class="fas fa-file-pdf mr-0.5"></i>Datasheet</a>` : ''}
-                                            ${p.doc_catalog ? `<a href="${p.doc_catalog}" target="_blank" class="text-[9px] font-bold text-purple-600 hover:underline"><i class="fas fa-book mr-0.5"></i>Catalog</a>` : ''}
-                                            ${p.doc_manual ? `<a href="${p.doc_manual}" target="_blank" class="text-[9px] font-bold text-amber-600 hover:underline"><i class="fas fa-wrench mr-0.5"></i>Manual</a>` : ''}
+                                        <div class="flex gap-1.5 mt-1 flex-wrap">
+                                            ${cocqCnt > 0 ? `<a href="${cocqUrl}" target="_blank" class="text-[9px] font-bold text-emerald-600 hover:underline"><i class="fas fa-file-check mr-0.5"></i>CO/CQ${cocqCnt > 1 ? ` (${cocqCnt})` : ''}</a>` : ''}
+                                            ${dsCnt > 0 ? `<a href="${dsUrl}" target="_blank" class="text-[9px] font-bold text-blue-600 hover:underline"><i class="fas fa-file-pdf mr-0.5"></i>Datasheet${dsCnt > 1 ? ` (${dsCnt})` : ''}</a>` : ''}
+                                            ${catCnt > 0 ? `<a href="${catUrl}" target="_blank" class="text-[9px] font-bold text-purple-600 hover:underline"><i class="fas fa-book mr-0.5"></i>Catalog${catCnt > 1 ? ` (${catCnt})` : ''}</a>` : ''}
+                                            ${manCnt > 0 ? `<a href="${manUrl}" target="_blank" class="text-[9px] font-bold text-amber-600 hover:underline"><i class="fas fa-wrench mr-0.5"></i>Manual${manCnt > 1 ? ` (${manCnt})` : ''}</a>` : ''}
+                                            ${descCnt > 0 ? `<span class="text-[9px] font-bold text-blue-700 bg-blue-50 px-1 rounded border border-blue-200">📸 Mô tả (${descCnt})</span>` : ''}
+                                            ${guideCnt > 0 ? `<span class="text-[9px] font-bold text-emerald-700 bg-emerald-50 px-1 rounded border border-emerald-200">📐 Hướng dẫn (${guideCnt})</span>` : ''}
+                                            ${projCnt > 0 ? `<span class="text-[9px] font-bold text-amber-800 bg-amber-50 px-1 rounded border border-amber-200">🏗️ Công trình (${projCnt})</span>` : ''}
                                         </div>
                                     ` : ''}
                                 </div>
@@ -1960,7 +2230,18 @@
             if (mobileCards) {
                 mobileCards.innerHTML = paginatedItems.map(p => {
                     const totalStock = (parseInt(p.stock_qty) || 0) + (parseInt(p.virtual_stock) || 0);
-                    const hasDocs = p.doc_cocq || p.doc_datasheet || p.doc_catalog || p.doc_manual;
+                    const cocqCnt = Array.isArray(p.cocq_files) && p.cocq_files.length > 0 ? p.cocq_files.length : (p.doc_cocq ? 1 : 0);
+                    const dsCnt = Array.isArray(p.datasheet_files) && p.datasheet_files.length > 0 ? p.datasheet_files.length : (p.doc_datasheet ? 1 : 0);
+                    const catCnt = Array.isArray(p.catalog_files) && p.catalog_files.length > 0 ? p.catalog_files.length : (p.doc_catalog ? 1 : 0);
+                    const manCnt = Array.isArray(p.manual_files) && p.manual_files.length > 0 ? p.manual_files.length : (p.doc_manual ? 1 : 0);
+                    const cocqUrl = (Array.isArray(p.cocq_files) && p.cocq_files[0]) || p.doc_cocq || '';
+                    const dsUrl = (Array.isArray(p.datasheet_files) && p.datasheet_files[0]) || p.doc_datasheet || '';
+                    const catUrl = (Array.isArray(p.catalog_files) && p.catalog_files[0]) || p.doc_catalog || '';
+                    const manUrl = (Array.isArray(p.manual_files) && p.manual_files[0]) || p.doc_manual || '';
+                    const descCnt = Array.isArray(p.desc_images) ? p.desc_images.length : 0;
+                    const guideCnt = Array.isArray(p.guide_images) ? p.guide_images.length : 0;
+                    const projCnt = Array.isArray(p.project_images) ? p.project_images.length : 0;
+                    const hasDocs = cocqCnt > 0 || dsCnt > 0 || catCnt > 0 || manCnt > 0 || descCnt > 0 || guideCnt > 0 || projCnt > 0;
                     const formattedImg = window.modProducts.formatImageUrl(p.image_url);
                     const safeImgUrl = (formattedImg || '').replace(/'/g, "\\'");
                     const safeName = (p.product_name || 'Chưa đặt tên').replace(/'/g, "\\'");
@@ -2032,10 +2313,13 @@
                                 </div>
                                 ${hasDocs ? `
                                     <div class="flex gap-2 mt-1.5 flex-wrap">
-                                        ${p.doc_cocq ? `<a href="${p.doc_cocq}" target="_blank" class="text-[10px] font-bold text-emerald-600 hover:underline flex items-center gap-0.5"><i class="fas fa-file-check"></i> CO/CQ</a>` : ''}
-                                        ${p.doc_datasheet ? `<a href="${p.doc_datasheet}" target="_blank" class="text-[10px] font-bold text-blue-600 hover:underline flex items-center gap-0.5"><i class="fas fa-file-pdf"></i> Datasheet</a>` : ''}
-                                        ${p.doc_catalog ? `<a href="${p.doc_catalog}" target="_blank" class="text-[10px] font-bold text-purple-600 hover:underline flex items-center gap-0.5"><i class="fas fa-book"></i> Catalog</a>` : ''}
-                                        ${p.doc_manual ? `<a href="${p.doc_manual}" target="_blank" class="text-[10px] font-bold text-amber-600 hover:underline flex items-center gap-0.5"><i class="fas fa-wrench"></i> Manual</a>` : ''}
+                                        ${cocqCnt > 0 ? `<a href="${cocqUrl}" target="_blank" class="text-[10px] font-bold text-emerald-600 hover:underline flex items-center gap-0.5"><i class="fas fa-file-check"></i> CO/CQ${cocqCnt > 1 ? ` (${cocqCnt})` : ''}</a>` : ''}
+                                        ${dsCnt > 0 ? `<a href="${dsUrl}" target="_blank" class="text-[10px] font-bold text-blue-600 hover:underline flex items-center gap-0.5"><i class="fas fa-file-pdf"></i> Datasheet${dsCnt > 1 ? ` (${dsCnt})` : ''}</a>` : ''}
+                                        ${catCnt > 0 ? `<a href="${catUrl}" target="_blank" class="text-[10px] font-bold text-purple-600 hover:underline flex items-center gap-0.5"><i class="fas fa-book"></i> Catalog${catCnt > 1 ? ` (${catCnt})` : ''}</a>` : ''}
+                                        ${manCnt > 0 ? `<a href="${manUrl}" target="_blank" class="text-[10px] font-bold text-amber-600 hover:underline flex items-center gap-0.5"><i class="fas fa-wrench"></i> Manual${manCnt > 1 ? ` (${manCnt})` : ''}</a>` : ''}
+                                        ${descCnt > 0 ? `<span class="text-[10px] font-bold text-blue-700 bg-blue-50 px-1.5 rounded border border-blue-200">📸 Mô tả (${descCnt})</span>` : ''}
+                                        ${guideCnt > 0 ? `<span class="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-1.5 rounded border border-emerald-200">📐 Hướng dẫn (${guideCnt})</span>` : ''}
+                                        ${projCnt > 0 ? `<span class="text-[10px] font-bold text-amber-800 bg-amber-50 px-1.5 rounded border border-amber-200">🏗️ Công trình (${projCnt})</span>` : ''}
                                     </div>
                                 ` : ''}
                             </div>
@@ -2181,10 +2465,12 @@
             return url;
         },
 
+        primaryImageUrl: '',
+
         previewImage: (url) => {
             const img = document.getElementById('p-img-preview');
             const icon = document.getElementById('p-img-icon');
-            const cleanUrl = window.modProducts.formatImageUrl(url);
+            const cleanUrl = window.modProducts.formatImageUrl(url || window.modProducts.primaryImageUrl || '');
             if (cleanUrl) {
                 img.src = cleanUrl;
                 img.onload = () => {
@@ -2237,13 +2523,100 @@
                 }
             }
 
-            window.modProducts.previewImage(val);
+            window.modProducts.previewImage(val || window.modProducts.primaryImageUrl);
         },
 
         clearImage: () => {
             const imgInput = document.getElementById('p-image');
             if (imgInput) imgInput.value = '';
             window.modProducts.onImageInput('');
+        },
+
+        getAllDeviceImages: () => {
+            const list = [];
+            const primary = window.modProducts.formatImageUrl(window.modProducts.primaryImageUrl || '');
+            if (primary) list.push(primary);
+            const desc = (window.modProducts.galleryState && Array.isArray(window.modProducts.galleryState.desc_images))
+                ? window.modProducts.galleryState.desc_images
+                : [];
+            desc.forEach(u => {
+                const clean = window.modProducts.formatImageUrl(u);
+                if (clean && !list.includes(clean)) list.push(clean);
+            });
+            return list;
+        },
+
+        renderDeviceImagesStrip: () => {
+            const strip = document.getElementById('p-device-images-strip');
+            const countBadge = document.getElementById('p-device-img-count');
+            const allImgs = window.modProducts.getAllDeviceImages();
+            if (countBadge) countBadge.innerText = `${allImgs.length} ảnh`;
+            if (!strip) return;
+            if (allImgs.length === 0) {
+                strip.innerHTML = `<span class="text-[10px] text-slate-400 italic py-1">Chưa có ảnh thiết bị nào (Tải nhiều ảnh hoặc dán link bấm "+ Thêm Link")</span>`;
+                return;
+            }
+            const primary = window.modProducts.formatImageUrl(window.modProducts.primaryImageUrl || '') || allImgs[0];
+            strip.innerHTML = allImgs.map((url, idx) => {
+                const isPrimary = url === primary;
+                const safeUrl = url.replace(/'/g, "\\'");
+                return `
+                <div class="relative group/dimg w-12 h-12 rounded-lg border ${isPrimary ? 'border-blue-600 ring-2 ring-blue-300' : 'border-slate-200'} overflow-hidden bg-white shadow-2xs shrink-0">
+                    <img src="${url}" onclick="window.modProducts.setPrimaryDeviceImage('${safeUrl}')" class="w-full h-full object-cover cursor-pointer" title="${isPrimary ? 'Ảnh đại diện chính (Bấm để xem)' : 'Bấm để đặt làm ảnh đại diện chính'}" onerror="this.src='https://placehold.co/80x80?text=IMG'">
+                    ${isPrimary ? `<span class="absolute bottom-0 inset-x-0 bg-blue-600/90 text-white text-[7px] font-black text-center leading-tight py-0.5 pointer-events-none">★ CHÍNH</span>` : ''}
+                    ${!window.modProducts.galleryReadonly ? `
+                    <button type="button" onclick="window.modProducts.removeDeviceImage('${safeUrl}')" class="absolute top-0.5 right-0.5 w-4 h-4 rounded-full bg-red-600/90 text-white text-[9px] flex items-center justify-center opacity-90 hover:bg-red-700 cursor-pointer shadow" title="Xóa ảnh này">×</button>
+                    ` : ''}
+                </div>`;
+            }).join('');
+        },
+
+        setPrimaryDeviceImage: (url) => {
+            const clean = window.modProducts.formatImageUrl(url);
+            if (!clean) return;
+            window.modProducts.primaryImageUrl = clean;
+            const inp = document.getElementById('p-image');
+            if (inp) inp.value = clean;
+            window.modProducts.previewImage(clean);
+            window.modProducts.renderDeviceImagesStrip();
+        },
+
+        addDeviceImageFromInput: () => {
+            const inp = document.getElementById('p-image');
+            if (!inp) return;
+            const clean = window.modProducts.formatImageUrl(inp.value.trim());
+            if (!clean) return;
+            if (!window.modProducts.primaryImageUrl) {
+                window.modProducts.primaryImageUrl = clean;
+            }
+            if (!window.modProducts.galleryState.desc_images) {
+                window.modProducts.galleryState.desc_images = [];
+            }
+            if (!window.modProducts.galleryState.desc_images.includes(clean)) {
+                window.modProducts.galleryState.desc_images.push(clean);
+            }
+            inp.value = '';
+            window.modProducts.onImageInput('');
+            window.modProducts.previewImage(window.modProducts.primaryImageUrl);
+            window.modProducts.renderGalleryGrid('desc_images');
+            window.modProducts.renderDeviceImagesStrip();
+        },
+
+        removeDeviceImage: (url) => {
+            const clean = window.modProducts.formatImageUrl(url);
+            if (window.modProducts.galleryState && Array.isArray(window.modProducts.galleryState.desc_images)) {
+                window.modProducts.galleryState.desc_images = window.modProducts.galleryState.desc_images.filter(u => window.modProducts.formatImageUrl(u) !== clean);
+            }
+            if (window.modProducts.formatImageUrl(window.modProducts.primaryImageUrl) === clean) {
+                window.modProducts.primaryImageUrl = (window.modProducts.galleryState.desc_images || [])[0] || '';
+            }
+            const inp = document.getElementById('p-image');
+            if (inp && window.modProducts.formatImageUrl(inp.value.trim()) === clean) {
+                inp.value = window.modProducts.primaryImageUrl || '';
+            }
+            window.modProducts.previewImage(window.modProducts.primaryImageUrl);
+            window.modProducts.renderGalleryGrid('desc_images');
+            window.modProducts.renderDeviceImagesStrip();
         },
 
         importFromUrl: async () => {
@@ -2264,8 +2637,16 @@
                 });
                 const data = await res.json();
                 if (data.success && data.url) {
-                    urlInput.value = data.url;
-                    window.modProducts.onImageInput(data.url);
+                    if (!window.modProducts.primaryImageUrl) window.modProducts.primaryImageUrl = data.url;
+                    if (!window.modProducts.galleryState.desc_images) window.modProducts.galleryState.desc_images = [];
+                    if (!window.modProducts.galleryState.desc_images.includes(data.url)) {
+                        window.modProducts.galleryState.desc_images.push(data.url);
+                    }
+                    urlInput.value = '';
+                    window.modProducts.onImageInput('');
+                    window.modProducts.previewImage(window.modProducts.primaryImageUrl);
+                    window.modProducts.renderGalleryGrid('desc_images');
+                    window.modProducts.renderDeviceImagesStrip();
                     if (window.showToast) window.showToast('success', 'Đã lưu trữ ảnh thành công vào Google Cloud Storage vĩnh viễn!');
                     else alert('Đã lưu trữ ảnh thành công vào Cloud Storage!');
                 } else {
@@ -2283,9 +2664,9 @@
 
         uploadImage: async (input) => {
             if (!input.files || input.files.length === 0) return;
-            const file = input.files[0];
+            const files = Array.from(input.files);
             const formData = new FormData();
-            formData.append('image', file);
+            files.forEach(f => formData.append('files', f));
             formData.append('subfolder', 'products');
 
             const btnLabel = document.getElementById('p-btn-upload-label');
@@ -2293,15 +2674,34 @@
             const btnText = document.getElementById('p-btn-upload-text');
             if (btnLabel) btnLabel.classList.add('opacity-75', 'pointer-events-none');
             if (btnIcon) btnIcon.className = 'fas fa-spinner fa-spin';
-            if (btnText) btnText.innerText = 'Đang tải...';
+            if (btnText) btnText.innerText = `Đang tải (${files.length})...`;
 
             try {
-                const res = await fetch('/api/upload', { method: 'POST', body: formData });
+                const res = await fetch('/api/upload/multiple', { method: 'POST', body: formData });
                 const data = await res.json();
-                if (data.success) {
-                    document.getElementById('p-image').value = data.url;
-                    window.modProducts.onImageInput(data.url);
-                    if (window.showToast) window.showToast('success', 'Tải ảnh lên Google Cloud Storage thành công!');
+                if (data.success && Array.isArray(data.files) && data.files.length > 0) {
+                    if (!window.modProducts.galleryState.desc_images) window.modProducts.galleryState.desc_images = [];
+                    // Bảo toàn ảnh đại diện cũ trong danh sách nếu đã có
+                    const oldPrimary = window.modProducts.formatImageUrl(window.modProducts.primaryImageUrl || document.getElementById('p-image')?.value || '');
+                    if (oldPrimary && !window.modProducts.galleryState.desc_images.includes(oldPrimary)) {
+                        window.modProducts.galleryState.desc_images.unshift(oldPrimary);
+                    }
+                    data.files.forEach((f, i) => {
+                        if (!f.url) return;
+                        if (!window.modProducts.primaryImageUrl && i === 0) {
+                            window.modProducts.primaryImageUrl = f.url;
+                        }
+                        if (!window.modProducts.galleryState.desc_images.includes(f.url)) {
+                            window.modProducts.galleryState.desc_images.push(f.url);
+                        }
+                    });
+                    const inp = document.getElementById('p-image');
+                    if (inp) inp.value = '';
+                    window.modProducts.onImageInput('');
+                    window.modProducts.previewImage(window.modProducts.primaryImageUrl);
+                    window.modProducts.renderGalleryGrid('desc_images');
+                    window.modProducts.renderDeviceImagesStrip();
+                    if (window.showToast) window.showToast('success', `Đã tải lên ${data.files.length} ảnh thiết bị thành công!`);
                 } else {
                     alert("Lỗi tải ảnh: " + (data.error || 'Vui lòng thử lại'));
                 }
@@ -2310,9 +2710,121 @@
             } finally {
                 if (btnLabel) btnLabel.classList.remove('opacity-75', 'pointer-events-none');
                 if (btnIcon) btnIcon.className = 'fas fa-upload';
-                if (btnText) btnText.innerText = 'Tải Ảnh';
+                if (btnText) btnText.innerText = 'Tải Nhiều Ảnh';
                 input.value = '';
             }
+        },
+
+        // QUẢN LÝ ĐA FILE HỒ SƠ KỸ THUẬT MỤC 1, 2, 3, 4 (cocq, ds, cat, man)
+        docFilesState: {
+            cocq: [],
+            ds: [],
+            cat: [],
+            man: []
+        },
+
+        initDocFiles: (prod, isReadonly = false) => {
+            const norm = (arr, single) => {
+                const list = [];
+                if (Array.isArray(arr)) {
+                    arr.forEach(item => {
+                        const u = typeof item === 'string' ? item.trim() : (item?.url || '').trim();
+                        if (u && !list.includes(u)) list.push(u);
+                    });
+                }
+                if (single && typeof single === 'string' && single.trim() && !list.includes(single.trim())) {
+                    list.unshift(single.trim());
+                }
+                return list;
+            };
+            window.modProducts.docFilesState = {
+                cocq: norm(prod?.cocq_files, prod?.doc_cocq),
+                ds: norm(prod?.datasheet_files, prod?.doc_datasheet),
+                cat: norm(prod?.catalog_files, prod?.doc_catalog),
+                man: norm(prod?.manual_files, prod?.doc_manual)
+            };
+            ['cocq', 'ds', 'cat', 'man'].forEach(type => {
+                const inp = document.getElementById(`p-doc-${type}`);
+                if (inp) inp.value = '';
+                window.modProducts.renderDocFilesList(type);
+            });
+        },
+
+        getReadableFileName: (url, index) => {
+            try {
+                const cleanPath = decodeURIComponent(String(url || '').split('?')[0]);
+                let base = cleanPath.split('/').pop() || `Tài liệu #${index + 1}`;
+                // Bỏ tiền tố timestamp_random (vd: 1760590000000-abc123_tenfile.pdf)
+                base = base.replace(/^\d{10,14}-[a-z0-9]+[-_]/i, '');
+                if (base.length > 42) base = base.slice(0, 26) + '...' + base.slice(-12);
+                return base || `File #${index + 1}`;
+            } catch (_) {
+                return `Tài liệu #${index + 1}`;
+            }
+        },
+
+        renderDocFilesList: (type) => {
+            const listEl = document.getElementById(`p-doc-list-${type}`);
+            const countBadge = document.getElementById(`p-doc-${type}-count`);
+            const statusBadge = document.getElementById(`p-doc-${type}-status`);
+            const files = (window.modProducts.docFilesState && window.modProducts.docFilesState[type]) || [];
+
+            if (countBadge) countBadge.innerText = `${files.length} file`;
+            if (statusBadge) {
+                if (files.length > 0) statusBadge.classList.remove('hidden');
+                else statusBadge.classList.add('hidden');
+            }
+            if (!listEl) return;
+
+            if (files.length === 0) {
+                listEl.innerHTML = `<div class="text-[10px] text-slate-400 italic py-0.5">Chưa có file đính kèm (Có thể chọn tải nhiều file cùng lúc)</div>`;
+                return;
+            }
+
+            listEl.innerHTML = files.map((url, idx) => {
+                const lower = String(url).toLowerCase().split('?')[0];
+                let iconHtml = `<i class="fas fa-file-alt text-slate-500"></i>`;
+                if (lower.endsWith('.pdf')) iconHtml = `<i class="fas fa-file-pdf text-red-500"></i>`;
+                else if (lower.endsWith('.doc') || lower.endsWith('.docx')) iconHtml = `<i class="fas fa-file-word text-blue-600"></i>`;
+                else if (lower.endsWith('.xls') || lower.endsWith('.xlsx') || lower.endsWith('.csv')) iconHtml = `<i class="fas fa-file-excel text-emerald-600"></i>`;
+                else if (/\.(jpg|jpeg|png|webp|gif|svg)$/.test(lower)) iconHtml = `<i class="fas fa-file-image text-purple-600"></i>`;
+                const fileName = window.modProducts.getReadableFileName(url, idx);
+                return `
+                <div class="flex items-center justify-between gap-1.5 bg-slate-50 hover:bg-blue-50/60 border border-slate-200 rounded-md px-2 py-1 text-[11px] group/dfile transition">
+                    <a href="${url}" target="_blank" class="flex items-center gap-1.5 min-w-0 flex-1 font-semibold text-slate-700 hover:text-blue-600 truncate" title="Bấm để mở xem: ${url}">
+                        ${iconHtml}
+                        <span class="truncate">${idx + 1}. ${fileName}</span>
+                    </a>
+                    <div class="flex items-center gap-1 shrink-0">
+                        <a href="${url}" target="_blank" class="w-5 h-5 rounded bg-blue-100 hover:bg-blue-600 text-blue-600 hover:text-white flex items-center justify-center text-[9px] transition" title="Xem file">
+                            <i class="fas fa-eye"></i>
+                        </a>
+                        ${!window.modProducts.galleryReadonly ? `
+                        <button type="button" onclick="window.modProducts.removeDocFile('${type}', ${idx})" class="w-5 h-5 rounded bg-red-100 hover:bg-red-600 text-red-600 hover:text-white flex items-center justify-center text-[10px] font-bold transition cursor-pointer" title="Xóa file này">
+                            ×
+                        </button>` : ''}
+                    </div>
+                </div>`;
+            }).join('');
+        },
+
+        addDocUrl: (type) => {
+            const inp = document.getElementById(`p-doc-${type}`);
+            if (!inp) return;
+            const val = (inp.value || '').trim();
+            if (!val) return;
+            if (!window.modProducts.docFilesState[type]) window.modProducts.docFilesState[type] = [];
+            if (!window.modProducts.docFilesState[type].includes(val)) {
+                window.modProducts.docFilesState[type].push(val);
+            }
+            inp.value = '';
+            window.modProducts.renderDocFilesList(type);
+        },
+
+        removeDocFile: (type, idx) => {
+            if (!window.modProducts.docFilesState[type]) return;
+            window.modProducts.docFilesState[type].splice(idx, 1);
+            window.modProducts.renderDocFilesList(type);
         },
 
         onDocInput: (type, rawVal) => {
@@ -2321,85 +2833,59 @@
             if (inputEl && inputEl.value !== val) {
                 inputEl.value = val;
             }
-            const clearBtn = document.getElementById(`p-doc-${type}-clear`);
-            const viewLink = document.getElementById(`p-doc-${type}-view`);
-            const statusBadge = document.getElementById(`p-doc-${type}-status`);
-
-            // Nút xóa nhanh
-            if (clearBtn) {
-                if (val) clearBtn.classList.remove('hidden');
-                else clearBtn.classList.add('hidden');
-            }
-
-            // Nút mở xem trước tài liệu
-            if (viewLink) {
-                if (val) {
-                    viewLink.href = val;
-                    viewLink.classList.remove('hidden');
-                    viewLink.classList.add('flex');
-                } else {
-                    viewLink.href = 'javascript:void(0)';
-                    viewLink.classList.add('hidden');
-                    viewLink.classList.remove('flex');
-                }
-            }
-
-            // Huy hiệu trạng thái đã lưu trữ trên Cloud Storage
-            if (statusBadge) {
-                if (val && (val.includes('storage.googleapis.com') || val.includes('/uploads/'))) {
-                    statusBadge.classList.remove('hidden');
-                } else {
-                    statusBadge.classList.add('hidden');
-                }
-            }
         },
 
         clearDoc: (type) => {
             const inputEl = document.getElementById(`p-doc-${type}`);
             if (inputEl) inputEl.value = '';
-            window.modProducts.onDocInput(type, '');
         },
 
         uploadDocument: async (type, input) => {
             if (!input.files || input.files.length === 0) return;
-            const file = input.files[0];
+            const files = Array.from(input.files);
             
-            // Kiểm tra dung lượng tối đa 50MB
-            if (file.size > 50 * 1024 * 1024) {
-                alert('Dung lượng file vượt quá giới hạn cho phép (Tối đa 50MB)!');
-                input.value = '';
-                return;
+            // Kiểm tra dung lượng tối đa 50MB mỗi file
+            for (const f of files) {
+                if (f.size > 50 * 1024 * 1024) {
+                    alert(`File "${f.name}" vượt quá giới hạn cho phép (Tối đa 50MB/file)!`);
+                    input.value = '';
+                    return;
+                }
             }
 
             const formData = new FormData();
-            formData.append('file', file);
+            files.forEach(f => formData.append('files', f));
             formData.append('subfolder', 'products_docs');
 
             const btnLabel = document.getElementById(`p-btn-upload-${type}-label`);
             const btnIcon = document.getElementById(`p-btn-upload-${type}-icon`);
             const btnText = document.getElementById(`p-btn-upload-${type}-text`);
 
-            const originalText = btnText ? btnText.innerText : 'Tải File';
+            const originalText = btnText ? btnText.innerText : 'Tải Nhiều File';
             const originalIconClass = btnIcon ? btnIcon.className : 'fas fa-file-arrow-up';
 
             if (btnLabel) btnLabel.classList.add('opacity-75', 'pointer-events-none');
             if (btnIcon) btnIcon.className = 'fas fa-spinner fa-spin';
-            if (btnText) btnText.innerText = 'Đang tải...';
+            if (btnText) btnText.innerText = `Đang tải (${files.length})...`;
 
             try {
-                const res = await fetch('/api/upload', {
+                const res = await fetch('/api/upload/multiple', {
                     method: 'POST',
                     body: formData
                 });
                 const data = await res.json();
-                if (data.success && data.url) {
-                    const inputEl = document.getElementById(`p-doc-${type}`);
-                    if (inputEl) inputEl.value = data.url;
-                    window.modProducts.onDocInput(type, data.url);
+                if (data.success && Array.isArray(data.files) && data.files.length > 0) {
+                    if (!window.modProducts.docFilesState[type]) window.modProducts.docFilesState[type] = [];
+                    data.files.forEach(f => {
+                        if (f.url && !window.modProducts.docFilesState[type].includes(f.url)) {
+                            window.modProducts.docFilesState[type].push(f.url);
+                        }
+                    });
+                    window.modProducts.renderDocFilesList(type);
                     if (window.showToast) {
-                        window.showToast('success', `Đã tải hồ sơ "${file.name}" lên hệ thống đám mây thành công!`);
+                        window.showToast('success', `✅ Đã tải lên ${data.files.length} hồ sơ vào mục này thành công!`);
                     } else {
-                        alert('Đã tải hồ sơ lên hệ thống thành công!');
+                        alert(`Đã tải lên ${data.files.length} hồ sơ thành công!`);
                     }
                 } else {
                     alert('Lỗi tải hồ sơ: ' + (data.error || 'Vui lòng thử lại'));
@@ -2656,11 +3142,8 @@
 
                 document.getElementById('p-desc').value = p.description || '';
                 document.getElementById('p-bin-location').value = p.bin_location || '';
-                document.getElementById('p-image').value = p.image_url || '';
-                document.getElementById('p-doc-cocq').value = p.doc_cocq || '';
-                document.getElementById('p-doc-ds').value = p.doc_datasheet || '';
-                document.getElementById('p-doc-cat').value = p.doc_catalog || '';
-                document.getElementById('p-doc-man').value = p.doc_manual || '';
+                window.modProducts.primaryImageUrl = window.modProducts.formatImageUrl(p.image_url || '');
+                document.getElementById('p-image').value = '';
                 document.getElementById('p-virtual-stock').value = p.virtual_stock || 0;
                 document.getElementById('p-retail').value = p.retail_price || 0;
                 document.getElementById('p-price2').value = p.price_2 || 0;
@@ -2668,11 +3151,10 @@
                 document.getElementById('p-price4').value = p.price_4 || 0;
                 document.getElementById('p-price5').value = p.price_5 || 0;
                 document.getElementById('p-price6').value = p.price_6 || 0;
-                window.modProducts.onImageInput(p.image_url || '');
-                window.modProducts.onDocInput('cocq', p.doc_cocq || '');
-                window.modProducts.onDocInput('ds', p.doc_datasheet || '');
-                window.modProducts.onDocInput('cat', p.doc_catalog || '');
-                window.modProducts.onDocInput('man', p.doc_manual || '');
+                window.modProducts.initGalleries(p, isReadonly);
+                window.modProducts.initDocFiles(p, isReadonly);
+                window.modProducts.onImageInput('');
+                window.modProducts.renderDeviceImagesStrip();
 
                 const realStockQty = parseInt(p.stock_qty) || 0;
                 let totalActualStock = 0;
@@ -2712,6 +3194,7 @@
                     const el = document.getElementById(fid);
                     if (el) el.value = '';
                 });
+                window.modProducts.primaryImageUrl = '';
                 document.getElementById('p-unit').value = 'Bộ';
                 document.getElementById('p-vat-rate').value = '8';
                 document.getElementById('p-total-stock').value = '0';
@@ -2724,10 +3207,10 @@
                 } else {
                     document.getElementById('p-cat-select').value = '';
                 }
+                window.modProducts.initGalleries(null, isReadonly);
+                window.modProducts.initDocFiles(null, isReadonly);
                 window.modProducts.onImageInput('');
-                ['cocq', 'ds', 'cat', 'man'].forEach(type => {
-                    window.modProducts.onDocInput(type, '');
-                });
+                window.modProducts.renderDeviceImagesStrip();
             }
 
             // Quản lý trạng thái và quyền Xem & Sửa Giá Vốn (#p-import)
@@ -2820,6 +3303,444 @@
 
         closeModal: () => document.getElementById('product-modal').classList.replace('flex', 'hidden'),
 
+        // QUẢN LÝ 3 VÙNG HÌNH ẢNH MỞ RỘNG CỦA SẢN PHẨM (desc_images, guide_images, project_images)
+        galleryState: {
+            desc_images: [],
+            guide_images: [],
+            project_images: []
+        },
+        galleryReadonly: false,
+
+        initGalleries: (prod, isReadonly = false) => {
+            window.modProducts.galleryReadonly = isReadonly;
+            const parseList = (raw) => {
+                if (!raw) return [];
+                const arr = Array.isArray(raw) ? raw : [];
+                return arr.map(item => (typeof item === 'string' ? item : (item?.url || ''))).filter(Boolean);
+            };
+            window.modProducts.galleryState = {
+                desc_images: parseList(prod?.desc_images),
+                guide_images: parseList(prod?.guide_images),
+                project_images: parseList(prod?.project_images)
+            };
+            ['desc_images', 'guide_images', 'project_images'].forEach(key => {
+                window.modProducts.renderGalleryGrid(key);
+                const btnLbl = document.getElementById(`p-btn-gallery-${key}`);
+                if (btnLbl) {
+                    if (isReadonly) btnLbl.classList.add('hidden');
+                    else btnLbl.classList.remove('hidden');
+                }
+            });
+        },
+
+        renderGalleryGrid: (key) => {
+            const grid = document.getElementById(`p-gallery-grid-${key}`);
+            const badge = document.getElementById(`p-gallery-count-${key}`);
+            const list = window.modProducts.galleryState[key] || [];
+            if (badge) badge.innerText = `${list.length} ảnh`;
+            if (key === 'desc_images' && typeof window.modProducts.renderDeviceImagesStrip === 'function') {
+                window.modProducts.renderDeviceImagesStrip();
+            }
+            if (!grid) return;
+            if (list.length === 0) {
+                grid.innerHTML = `<div class="col-span-full text-[9px] text-slate-400 text-center py-2 italic">Chưa có hình ảnh nào</div>`;
+                return;
+            }
+            grid.innerHTML = list.map((url, idx) => {
+                const cleanUrl = window.modProducts.formatImageUrl(url);
+                const isPdf = cleanUrl.toLowerCase().split('?')[0].endsWith('.pdf');
+                return `
+                <div class="relative group/gitem w-full aspect-square rounded-md border border-slate-200 overflow-hidden bg-white shadow-2xs">
+                    <a href="${cleanUrl}" target="_blank" title="Bấm mở xem">
+                        ${isPdf
+                            ? `<div class="w-full h-full flex flex-col items-center justify-center bg-red-50 text-red-600 text-[9px] font-bold"><i class="fas fa-file-pdf text-sm"></i><span>PDF</span></div>`
+                            : `<img src="${cleanUrl}" class="w-full h-full object-cover" onerror="this.src='https://placehold.co/80x80?text=IMG'">`
+                        }
+                    </a>
+                    ${!window.modProducts.galleryReadonly ? `
+                    <button type="button" onclick="window.modProducts.removeGalleryImage('${key}', ${idx})" class="absolute top-0.5 right-0.5 w-4 h-4 rounded-full bg-red-600/90 text-white text-[9px] flex items-center justify-center opacity-90 hover:bg-red-700 cursor-pointer shadow" title="Xóa ảnh này">
+                        ×
+                    </button>` : ''}
+                </div>`;
+            }).join('');
+        },
+
+        addGalleryUrl: (key) => {
+            const inp = document.getElementById(`p-gallery-url-${key}`);
+            if (!inp) return;
+            const url = window.modProducts.formatImageUrl(inp.value.trim());
+            if (!url) return;
+            if (!window.modProducts.galleryState[key]) window.modProducts.galleryState[key] = [];
+            window.modProducts.galleryState[key].push(url);
+            inp.value = '';
+            window.modProducts.renderGalleryGrid(key);
+        },
+
+        removeGalleryImage: (key, idx) => {
+            if (!window.modProducts.galleryState[key]) return;
+            window.modProducts.galleryState[key].splice(idx, 1);
+            window.modProducts.renderGalleryGrid(key);
+        },
+
+        uploadGalleryImages: async (key, input) => {
+            if (!input.files || input.files.length === 0) return;
+            const formData = new FormData();
+            Array.from(input.files).forEach(f => formData.append('files', f));
+            formData.append('subfolder', 'products_gallery');
+
+            const btn = document.getElementById(`p-btn-gallery-${key}`);
+            const oldHtml = btn ? btn.innerHTML : '';
+            if (btn) {
+                btn.classList.add('opacity-70', 'pointer-events-none');
+                btn.innerHTML = `<i class="fas fa-spinner fa-spin"></i> <span>Đang tải ${input.files.length} ảnh...</span>`;
+            }
+            try {
+                const res = await fetch('/api/upload/multiple', { method: 'POST', body: formData });
+                const data = await res.json();
+                if (data.success && Array.isArray(data.files)) {
+                    if (!window.modProducts.galleryState[key]) window.modProducts.galleryState[key] = [];
+                    data.files.forEach(f => {
+                        if (f.url) window.modProducts.galleryState[key].push(f.url);
+                    });
+                    window.modProducts.renderGalleryGrid(key);
+                    if (window.showToast) window.showToast('success', `✅ Đã tải lên ${data.files.length} hình ảnh thành công!`);
+                } else {
+                    alert('Lỗi tải ảnh: ' + (data.error || 'Vui lòng thử lại'));
+                }
+            } catch (err) {
+                alert('Lỗi kết nối khi tải nhiều ảnh: ' + err.message);
+            } finally {
+                if (btn) {
+                    btn.classList.remove('opacity-70', 'pointer-events-none');
+                    btn.innerHTML = oldHtml;
+                }
+                input.value = '';
+            }
+        },
+
+        // QUẢN LÝ KHO TÀI LIỆU DÙNG CHUNG THEO HÃNG / DANH MỤC (product_category_docs)
+        categoryDocsList: [],
+        categoryDocsGroupFilter: 'ALL',
+        catDocStagedUrls: [],
+
+        openCategoryDocsModal: async (presetCategory = null) => {
+            const modal = document.getElementById('category-docs-modal');
+            if (!modal) return;
+            if (modal.parentElement !== document.body) {
+                modal.classList.add('teleported-module-modal');
+                document.body.appendChild(modal);
+            }
+            modal.classList.replace('hidden', 'flex');
+
+            // Nạp danh sách gợi ý Danh mục / Thương hiệu từ danh sách sản phẩm hiện có
+            const catSet = new Set(['Tất cả / Dùng chung', 'Biến Tần Bơm Năng Lượng', 'Voltique', 'Senergy', 'Sungrow', 'Deye', 'Solis', 'Lumentree', 'Pin Apess', 'Jinko', 'EBOX']);
+            (window.modProducts.list || []).forEach(p => {
+                if (p.category && p.category.trim()) catSet.add(p.category.trim());
+            });
+            const allCats = Array.from(catSet);
+
+            const datalist = document.getElementById('cat-doc-category-datalist');
+            if (datalist) {
+                datalist.innerHTML = allCats.map(c => `<option value="${c.replace(/"/g, '&quot;')}"></option>`).join('');
+            }
+
+            const filterSel = document.getElementById('cat-docs-filter-cat');
+            if (filterSel) {
+                const curVal = filterSel.value || 'ALL';
+                filterSel.innerHTML = `<option value="ALL">📂 Tất cả Hãng / Danh mục</option>` +
+                    allCats.map(c => `<option value="${c.replace(/"/g, '&quot;')}">${c}</option>`).join('');
+                filterSel.value = presetCategory || curVal;
+            }
+
+            const quickCats = document.getElementById('cat-doc-quick-cats');
+            if (quickCats) {
+                const topChips = ['Tất cả / Dùng chung', 'Biến Tần Bơm Năng Lượng', 'Voltique', 'Senergy', 'Sungrow', 'Deye', 'Solis', 'Lumentree', 'Pin Apess'];
+                quickCats.innerHTML = topChips.map(c => `
+                    <button type="button" onclick="document.getElementById('cat-doc-category').value='${c.replace(/'/g, "\\'")}'" class="px-1.5 py-0.5 rounded bg-slate-100 hover:bg-amber-100 text-slate-700 hover:text-amber-900 border border-slate-200 text-[10px] font-bold transition cursor-pointer">${c}</button>
+                `).join('');
+            }
+
+            window.modProducts.resetCategoryDocForm();
+            if (presetCategory) {
+                const catInp = document.getElementById('cat-doc-category');
+                if (catInp) catInp.value = presetCategory;
+            } else if (window.modProducts.currentCatName && window.modProducts.currentCatId !== 'ALL') {
+                const catInp = document.getElementById('cat-doc-category');
+                if (catInp) catInp.value = window.modProducts.currentCatName;
+            }
+
+            await window.modProducts.loadCategoryDocs();
+        },
+
+        closeCategoryDocsModal: () => {
+            const modal = document.getElementById('category-docs-modal');
+            if (modal) modal.classList.replace('flex', 'hidden');
+        },
+
+        resetCategoryDocForm: () => {
+            document.getElementById('cat-doc-edit-id').value = '';
+            document.getElementById('cat-doc-form-title').innerHTML = `<i class="fas fa-plus-circle text-amber-500"></i> Thêm Tài Liệu Danh Mục Mới`;
+            document.getElementById('cat-doc-btn-reset').classList.add('hidden');
+            document.getElementById('cat-doc-group').value = 'PRICE_LIST';
+            document.getElementById('cat-doc-category').value = 'Tất cả / Dùng chung';
+            document.getElementById('cat-doc-extra-cats').value = '';
+            document.getElementById('cat-doc-title').value = '';
+            document.getElementById('cat-doc-desc').value = '';
+            document.getElementById('cat-doc-pinned').checked = true;
+            window.modProducts.catDocStagedUrls = [];
+            window.modProducts.renderCategoryDocStagedMedia();
+        },
+
+        renderCategoryDocStagedMedia: () => {
+            const box = document.getElementById('cat-doc-media-preview');
+            const cnt = document.getElementById('cat-doc-media-count');
+            const urls = window.modProducts.catDocStagedUrls || [];
+            if (cnt) cnt.innerText = `${urls.length} tệp`;
+            if (!box) return;
+            if (urls.length === 0) {
+                box.innerHTML = `<div class="text-[10px] text-slate-400 italic py-1">Chưa có tệp nào được đính kèm.</div>`;
+                return;
+            }
+            box.innerHTML = urls.map((u, idx) => {
+                const shortName = decodeURIComponent(u.split('/').pop().split('?')[0]).slice(-40);
+                return `
+                <div class="flex items-center justify-between bg-white px-2 py-1 rounded-lg border border-slate-200 text-[10px]">
+                    <a href="${u}" target="_blank" class="text-blue-600 font-bold hover:underline truncate max-w-[220px]" title="${u}">
+                        <i class="fas fa-paperclip mr-1"></i>${shortName || ('Tệp ' + (idx + 1))}
+                    </a>
+                    <button type="button" onclick="window.modProducts.removeCategoryDocMedia(${idx})" class="text-red-500 hover:text-red-700 font-bold ml-2 cursor-pointer">×</button>
+                </div>`;
+            }).join('');
+        },
+
+        addCategoryDocUrl: () => {
+            const inp = document.getElementById('cat-doc-url-input');
+            if (!inp) return;
+            const u = inp.value.trim();
+            if (!u) return;
+            window.modProducts.catDocStagedUrls.push(u);
+            inp.value = '';
+            window.modProducts.renderCategoryDocStagedMedia();
+        },
+
+        removeCategoryDocMedia: (idx) => {
+            window.modProducts.catDocStagedUrls.splice(idx, 1);
+            window.modProducts.renderCategoryDocStagedMedia();
+        },
+
+        uploadCategoryDocFiles: async (input) => {
+            if (!input.files || input.files.length === 0) return;
+            const formData = new FormData();
+            Array.from(input.files).forEach(f => formData.append('files', f));
+            formData.append('subfolder', 'category_docs');
+
+            const lbl = document.getElementById('cat-doc-upload-label');
+            const txt = document.getElementById('cat-doc-upload-text');
+            const oldTxt = txt ? txt.innerText : '';
+            if (lbl) lbl.classList.add('opacity-70', 'pointer-events-none');
+            if (txt) txt.innerText = `Đang tải ${input.files.length} tệp lên Cloud...`;
+
+            try {
+                const res = await fetch('/api/upload/multiple', { method: 'POST', body: formData });
+                const data = await res.json();
+                if (data.success && Array.isArray(data.files)) {
+                    data.files.forEach(f => {
+                        if (f.url) window.modProducts.catDocStagedUrls.push(f.url);
+                    });
+                    const titleInp = document.getElementById('cat-doc-title');
+                    if (titleInp && !titleInp.value.trim() && input.files[0]) {
+                        titleInp.value = input.files[0].name.replace(/\.[^/.]+$/, '').replace(/[_-]+/g, ' ');
+                    }
+                    window.modProducts.renderCategoryDocStagedMedia();
+                    if (window.showToast) window.showToast('success', `✅ Đã tải lên ${data.files.length} tệp thành công!`);
+                } else {
+                    alert('Lỗi tải tệp: ' + (data.error || 'Vui lòng thử lại'));
+                }
+            } catch (err) {
+                alert('Lỗi kết nối khi tải tệp: ' + err.message);
+            } finally {
+                if (lbl) lbl.classList.remove('opacity-70', 'pointer-events-none');
+                if (txt) txt.innerText = oldTxt;
+                input.value = '';
+            }
+        },
+
+        loadCategoryDocs: async () => {
+            try {
+                const res = await fetch('/api/products/category-docs');
+                const data = await res.json();
+                window.modProducts.categoryDocsList = data.success && Array.isArray(data.data) ? data.data : [];
+                window.modProducts.renderCategoryDocsList();
+            } catch (err) {
+                console.error('Lỗi tải kho tài liệu danh mục:', err);
+            }
+        },
+
+        filterCategoryDocsGroup: (grp) => {
+            window.modProducts.categoryDocsGroupFilter = grp;
+            document.querySelectorAll('.cat-doc-grp-btn').forEach(btn => {
+                if (btn.getAttribute('data-grp') === grp) {
+                    btn.className = 'cat-doc-grp-btn px-2.5 py-1 rounded-lg text-[11px] font-black bg-slate-900 text-white cursor-pointer';
+                } else {
+                    btn.className = 'cat-doc-grp-btn px-2.5 py-1 rounded-lg text-[11px] font-bold bg-slate-100 text-slate-700 hover:bg-amber-50 cursor-pointer';
+                }
+            });
+            window.modProducts.renderCategoryDocsList();
+        },
+
+        renderCategoryDocsList: () => {
+            const container = document.getElementById('cat-docs-list-container');
+            if (!container) return;
+            const grp = window.modProducts.categoryDocsGroupFilter || 'ALL';
+            const catFilter = document.getElementById('cat-docs-filter-cat')?.value || 'ALL';
+            const q = (document.getElementById('cat-docs-search')?.value || '').trim().toLowerCase();
+
+            const GROUP_META = {
+                PRICE_LIST:       { icon: '💰', label: 'Bảng giá & Chiết khấu', cls: 'bg-amber-100 text-amber-900 border-amber-300' },
+                WIFI_APP:         { icon: '📶', label: 'Kết nối Wifi & Cài App', cls: 'bg-blue-100 text-blue-900 border-blue-300' },
+                USER_MANUAL:      { icon: '📖', label: 'HDSD & Đấu nối chung', cls: 'bg-emerald-100 text-emerald-900 border-emerald-300' },
+                CATALOG_BROCHURE: { icon: '📘', label: 'Catalog Thương hiệu', cls: 'bg-purple-100 text-purple-900 border-purple-300' },
+                WARRANTY_CERT:    { icon: '🛡️', label: 'Bảo hành & Chứng nhận', cls: 'bg-teal-100 text-teal-900 border-teal-300' },
+                PROJECT_MEDIA:    { icon: '🏗️', label: 'Hình ảnh công trình', cls: 'bg-orange-100 text-orange-900 border-orange-300' }
+            };
+
+            const filtered = (window.modProducts.categoryDocsList || []).filter(item => {
+                if (grp !== 'ALL' && item.doc_group !== grp) return false;
+                if (catFilter !== 'ALL') {
+                    const extras = Array.isArray(item.extra_categories) ? item.extra_categories : [];
+                    const matchCat = item.category === catFilter || item.category === 'Tất cả / Dùng chung' || extras.includes(catFilter);
+                    if (!matchCat) return false;
+                }
+                if (q) {
+                    const hay = `${item.title || ''} ${item.category || ''} ${(item.extra_categories || []).join(' ')} ${item.description || ''}`.toLowerCase();
+                    if (!hay.includes(q)) return false;
+                }
+                return true;
+            });
+
+            if (filtered.length === 0) {
+                container.innerHTML = `<div class="p-8 text-center text-slate-400 font-bold bg-white rounded-2xl border border-dashed border-slate-200">Chưa có tài liệu nào trong nhóm này. Hãy tải lên ở cột bên trái!</div>`;
+                return;
+            }
+
+            container.innerHTML = filtered.map(item => {
+                const meta = GROUP_META[item.doc_group] || GROUP_META.PRICE_LIST;
+                const mediaArr = Array.isArray(item.media_urls) && item.media_urls.length > 0 ? item.media_urls : (item.file_url ? [item.file_url] : []);
+                const extras = Array.isArray(item.extra_categories) && item.extra_categories.length > 0 ? item.extra_categories : [];
+                return `
+                <div class="bg-white p-3 rounded-xl border border-slate-200 hover:border-amber-400 shadow-2xs transition flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+                    <div class="flex-1 min-w-0 space-y-1">
+                        <div class="flex items-center gap-1.5 flex-wrap">
+                            ${item.is_pinned ? `<span class="text-[10px] font-black bg-red-100 text-red-700 px-1.5 py-0.2 rounded border border-red-200">📌 Ghim đầu</span>` : ''}
+                            <span class="text-[10px] font-black px-2 py-0.5 rounded-md border ${meta.cls}">${meta.icon} ${meta.label}</span>
+                            <span class="text-[10px] font-black bg-slate-900 text-amber-300 px-2 py-0.5 rounded-md">🏷️ ${item.category}</span>
+                            ${extras.map(ex => `<span class="text-[10px] font-bold bg-slate-100 text-slate-700 px-1.5 py-0.5 rounded border border-slate-200">+ ${ex}</span>`).join('')}
+                        </div>
+                        <h5 class="font-black text-slate-900 text-xs sm:text-sm">${item.title}</h5>
+                        ${item.description ? `<p class="text-[11px] text-slate-600">${item.description}</p>` : ''}
+                        <div class="flex items-center gap-2 pt-0.5 flex-wrap">
+                            ${mediaArr.map((u, idx) => `
+                                <a href="${u}" target="_blank" class="text-[10px] font-bold text-blue-600 hover:underline bg-blue-50 px-2 py-0.5 rounded border border-blue-200 flex items-center gap-1">
+                                    <i class="fas fa-external-link-alt text-[9px]"></i> Xem tệp ${mediaArr.length > 1 ? (idx + 1) : ''}
+                                </a>
+                            `).join('')}
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-1.5 shrink-0">
+                        <button type="button" onclick="window.modProducts.editCategoryDoc(${item.id})" class="px-2.5 py-1.5 bg-blue-50 hover:bg-blue-600 text-blue-700 hover:text-white rounded-lg text-xs font-bold border border-blue-200 transition cursor-pointer">
+                            <i class="fas fa-edit"></i> Sửa
+                        </button>
+                        <button type="button" onclick="window.modProducts.deleteCategoryDoc(${item.id})" class="px-2.5 py-1.5 bg-red-50 hover:bg-red-600 text-red-600 hover:text-white rounded-lg text-xs font-bold border border-red-200 transition cursor-pointer">
+                            <i class="fas fa-trash-alt"></i>
+                        </button>
+                    </div>
+                </div>`;
+            }).join('');
+        },
+
+        editCategoryDoc: (id) => {
+            const item = (window.modProducts.categoryDocsList || []).find(x => x.id === id);
+            if (!item) return;
+            document.getElementById('cat-doc-edit-id').value = String(item.id);
+            document.getElementById('cat-doc-form-title').innerHTML = `<i class="fas fa-edit text-blue-600"></i> Chỉnh Sửa Tài Liệu #${item.id}`;
+            document.getElementById('cat-doc-btn-reset').classList.remove('hidden');
+            document.getElementById('cat-doc-group').value = item.doc_group || 'PRICE_LIST';
+            document.getElementById('cat-doc-category').value = item.category || 'Tất cả / Dùng chung';
+            document.getElementById('cat-doc-extra-cats').value = Array.isArray(item.extra_categories) ? item.extra_categories.join(', ') : '';
+            document.getElementById('cat-doc-title').value = item.title || '';
+            document.getElementById('cat-doc-desc').value = item.description || '';
+            document.getElementById('cat-doc-pinned').checked = !!item.is_pinned;
+            window.modProducts.catDocStagedUrls = Array.isArray(item.media_urls) && item.media_urls.length > 0
+                ? [...item.media_urls]
+                : (item.file_url ? [item.file_url] : []);
+            window.modProducts.renderCategoryDocStagedMedia();
+        },
+
+        saveCategoryDoc: async () => {
+            const editId = document.getElementById('cat-doc-edit-id').value.trim();
+            const title = document.getElementById('cat-doc-title').value.trim();
+            const category = document.getElementById('cat-doc-category').value.trim() || 'Tất cả / Dùng chung';
+            const extraRaw = document.getElementById('cat-doc-extra-cats').value.trim();
+            const extra_categories = extraRaw ? extraRaw.split(',').map(s => s.trim()).filter(Boolean) : [];
+            const doc_group = document.getElementById('cat-doc-group').value;
+            const description = document.getElementById('cat-doc-desc').value.trim();
+            const is_pinned = document.getElementById('cat-doc-pinned').checked;
+
+            // Nếu người dùng vừa dán link vào ô input nhưng chưa bấm "+ Link", tự động lấy luôn
+            const pendingUrl = document.getElementById('cat-doc-url-input')?.value.trim();
+            if (pendingUrl && !window.modProducts.catDocStagedUrls.includes(pendingUrl)) {
+                window.modProducts.catDocStagedUrls.push(pendingUrl);
+                document.getElementById('cat-doc-url-input').value = '';
+            }
+
+            if (!title) return alert('Vui lòng nhập Tên tài liệu hiển thị!');
+            if (window.modProducts.catDocStagedUrls.length === 0) {
+                return alert('Vui lòng tải file PDF/Ảnh lên hoặc dán link tài liệu!');
+            }
+
+            const payload = {
+                title,
+                category,
+                extra_categories,
+                doc_group,
+                file_url: window.modProducts.catDocStagedUrls[0],
+                media_urls: window.modProducts.catDocStagedUrls,
+                description,
+                is_pinned
+            };
+
+            try {
+                const url = editId ? `/api/products/category-docs/${editId}` : '/api/products/category-docs';
+                const method = editId ? 'PUT' : 'POST';
+                const res = await fetch(url, {
+                    method,
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                const data = await res.json();
+                if (!data.success) return alert('Lỗi: ' + (data.error || 'Không thể lưu tài liệu'));
+                window.showToast('success', editId ? '✅ Đã cập nhật tài liệu danh mục!' : '✅ Đã thêm tài liệu vào Kho Danh Mục!');
+                window.modProducts.resetCategoryDocForm();
+                await window.modProducts.loadCategoryDocs();
+            } catch (err) {
+                alert('Lỗi kết nối khi lưu tài liệu: ' + err.message);
+            }
+        },
+
+        deleteCategoryDoc: async (id) => {
+            if (!confirm('Bạn có chắc muốn xóa tài liệu dùng chung này?')) return;
+            try {
+                const res = await fetch(`/api/products/category-docs/${id}`, { method: 'DELETE' });
+                const data = await res.json();
+                if (data.success) {
+                    window.showToast('success', 'Đã xóa tài liệu danh mục!');
+                    await window.modProducts.loadCategoryDocs();
+                }
+            } catch (err) {
+                alert('Lỗi khi xóa tài liệu!');
+            }
+        },
+
         save: async () => {
             let stocksObject = {};
             let totalStockQty = 0;
@@ -2848,6 +3769,35 @@
             const pImportInput = document.getElementById('p-import');
             const importPriceVal = pImportInput ? pImportInput.value.trim() : '';
 
+            // Nếu người dùng dán link vào ô Hình Ảnh Thiết Bị mà chưa bấm "+ Thêm Link", tự động gom luôn
+            const pendingDeviceImg = document.getElementById('p-image')?.value.trim();
+            if (pendingDeviceImg) {
+                window.modProducts.addDeviceImageFromInput();
+            }
+
+            // Nếu người dùng dán link vào ô Hồ Sơ 1-4 mà chưa bấm "+ Link", tự động gom luôn
+            ['cocq', 'ds', 'cat', 'man'].forEach(type => {
+                const inp = document.getElementById(`p-doc-${type}`);
+                if (inp && inp.value.trim()) {
+                    window.modProducts.addDocUrl(type);
+                }
+            });
+
+            // Nếu người dùng dán link vào ô gallery 5-7 mà chưa bấm "+ Link", tự động gom luôn
+            ['desc_images', 'guide_images', 'project_images'].forEach(k => {
+                const inp = document.getElementById(`p-gallery-url-${k}`);
+                if (inp && inp.value.trim()) {
+                    window.modProducts.addGalleryUrl(k);
+                }
+            });
+
+            const cocqList = window.modProducts.docFilesState?.cocq || [];
+            const dsList = window.modProducts.docFilesState?.ds || [];
+            const catList = window.modProducts.docFilesState?.cat || [];
+            const manList = window.modProducts.docFilesState?.man || [];
+            const descImgList = window.modProducts.galleryState?.desc_images || [];
+            const finalPrimaryImg = window.modProducts.formatImageUrl(window.modProducts.primaryImageUrl || descImgList[0] || '');
+
             const payload = {
                 sku: document.getElementById('p-sku').value.trim().toUpperCase(),
                 product_name: document.getElementById('p-name').value.trim(),
@@ -2860,11 +3810,18 @@
                 category_ids: selectedCatIds,
                 description: document.getElementById('p-desc').value.trim(),
                 bin_location: document.getElementById('p-bin-location').value.trim(),
-                image_url: window.modProducts.formatImageUrl(document.getElementById('p-image').value.trim()),
-                doc_cocq: document.getElementById('p-doc-cocq').value.trim(),
-                doc_datasheet: document.getElementById('p-doc-ds').value.trim(),
-                doc_catalog: document.getElementById('p-doc-cat').value.trim(),
-                doc_manual: document.getElementById('p-doc-man').value.trim(),
+                image_url: finalPrimaryImg,
+                doc_cocq: cocqList[0] || '',
+                doc_datasheet: dsList[0] || '',
+                doc_catalog: catList[0] || '',
+                doc_manual: manList[0] || '',
+                cocq_files: cocqList,
+                datasheet_files: dsList,
+                catalog_files: catList,
+                manual_files: manList,
+                desc_images: descImgList,
+                guide_images: window.modProducts.galleryState.guide_images || [],
+                project_images: window.modProducts.galleryState.project_images || [],
                 stock_qty: totalStockQty,
                 stocks: stocksObject,
                 virtual_stock: parseInt(document.getElementById('p-virtual-stock').value) || 0,

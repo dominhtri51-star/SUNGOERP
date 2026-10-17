@@ -1024,7 +1024,7 @@ router.get('/:id/transactions', async (req, res) => {
         }
         payments.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
 
-        // 5. Tính toán tổng hợp công nợ & doanh số chuẩn xác 100% theo Sổ Nợ (Debt Book)
+        // 5. Tính toán tổng hợp công nợ & phân bổ FIFO chuẩn xác 100% theo Sổ Nợ (Debt Book)
         const validOrders = ordersRes.rows.filter(o => 
             !['CANCELLED', 'RETURNED'].includes(o.status) && 
             (['SHIPPING_CMD', 'PACKED', 'SHIPPED', 'COMPLETED'].includes(o.status) || o.dispatched_at)
@@ -1033,23 +1033,82 @@ router.get('/:id/transactions', async (req, res) => {
         
         let totalReceived = 0;
         let totalPaidOut = 0;
-        const linkedOrderIds = new Set();
         for (const dt of debtRes.rows) {
             const amt = parseFloat(dt.amount || 0);
             if (dt.transaction_type === 'RECEIVE') totalReceived += amt;
             else if (dt.transaction_type === 'PAY') totalPaidOut += amt;
-            if (dt.order_id) linkedOrderIds.add(dt.order_id);
         }
 
-        const directOrderPaid = validOrders
-            .filter(o => !linkedOrderIds.has(o.id))
-            .reduce((sum, o) => sum + parseFloat(o.paid_amount || 0), 0);
+        const totalDirectOrderPaid = validOrders.reduce((sum, o) => {
+            const tot = Math.round(parseFloat(o.total_amount || 0));
+            const dir = Math.min(tot, Math.max(0, Math.round(parseFloat(o.paid_amount || 0))));
+            return sum + dir;
+        }, 0);
 
-        const totalPaid = Math.round(totalReceived + directOrderPaid);
+        const totalPaid = Math.round(Math.max(totalReceived, totalDirectOrderPaid));
         const currentDebt = Math.max(0, Math.round((totalSales + totalPaidOut) - totalPaid));
         const debtLimit = parseFloat(cust ? cust.debt_limit : 0) || 0;
         const isExceeded = debtLimit > 0 && currentDebt >= debtLimit;
-        const unpaidOrders = validOrders.filter(o => parseFloat(o.debt_amount || 0) > 0);
+
+        // Phân bổ FIFO từ Sổ Nợ sang từng đơn hàng của khách
+        let excessPool = Math.max(0, totalPaid - totalDirectOrderPaid);
+        const fifoOrderMap = new Map();
+        const ledgerItems = [
+            ...validOrders.map(r => {
+                const tot = Math.round(parseFloat(r.total_amount || 0));
+                const dir = Math.min(tot, Math.max(0, Math.round(parseFloat(r.paid_amount || 0))));
+                return { id: r.id, is_tx: false, created_at: r.created_at, total: tot, direct: dir, rem: Math.max(0, tot - dir) };
+            }),
+            ...debtRes.rows.filter(t => t.transaction_type === 'PAY').map(t => {
+                const tot = Math.round(parseFloat(t.amount || 0));
+                return { id: t.id, is_tx: true, created_at: t.created_at, total: tot, direct: 0, rem: Math.max(0, tot) };
+            })
+        ].sort((a, b) => new Date(a.created_at) - new Date(b.created_at) || (a.id - b.id));
+
+        for (const item of ledgerItems) {
+            const use = Math.min(excessPool, item.rem);
+            excessPool -= use;
+            if (!item.is_tx) {
+                fifoOrderMap.set(item.id, {
+                    direct: item.direct,
+                    offset: use,
+                    paid: item.direct + use,
+                    remaining: item.rem - use
+                });
+            }
+        }
+
+        for (const o of ordersRes.rows) {
+            const tot = Math.round(parseFloat(o.total_amount || 0));
+            const dir = Math.min(tot, Math.max(0, Math.round(parseFloat(o.paid_amount || 0))));
+            if (o.status === 'CANCELLED' || o.status === 'RETURNED') {
+                o.direct_paid_amount = dir;
+                o.fifo_offset_amount = 0;
+                o.effective_paid_amount = dir;
+                o.effective_debt_amount = 0;
+                o.debt_amount = 0;
+                o.is_fifo_settled = false;
+            } else if (fifoOrderMap.has(o.id)) {
+                const al = fifoOrderMap.get(o.id);
+                o.direct_paid_amount = al.direct;
+                o.fifo_offset_amount = al.offset;
+                o.effective_paid_amount = al.paid;
+                o.effective_debt_amount = al.remaining;
+                o.paid_amount = al.paid;
+                o.debt_amount = al.remaining;
+                o.is_fifo_settled = al.offset > 0;
+            } else {
+                const rem = Math.max(0, tot - dir);
+                o.direct_paid_amount = dir;
+                o.fifo_offset_amount = 0;
+                o.effective_paid_amount = dir;
+                o.effective_debt_amount = rem;
+                o.debt_amount = rem;
+                o.is_fifo_settled = false;
+            }
+        }
+
+        const unpaidOrders = validOrders.filter(o => parseFloat(o.effective_debt_amount ?? o.debt_amount ?? 0) > 0);
 
         // 6. Gộp dòng thời gian tổng hợp (Timeline)
         const timeline = [
@@ -1059,8 +1118,11 @@ router.get('/:id/transactions', async (req, res) => {
                 code: o.order_code,
                 created_at: o.created_at,
                 total_amount: o.total_amount,
-                paid_amount: o.paid_amount,
-                debt_amount: o.debt_amount,
+                paid_amount: o.effective_paid_amount ?? o.paid_amount,
+                direct_paid_amount: o.direct_paid_amount,
+                fifo_offset_amount: o.fifo_offset_amount,
+                debt_amount: o.effective_debt_amount ?? o.debt_amount,
+                is_fifo_settled: o.is_fifo_settled,
                 status: o.status,
                 payment_method: o.payment_method,
                 note: o.notes
@@ -1407,12 +1469,22 @@ router.get('/:id/documents', async (req, res) => {
 });
 
 // 2. Tải lên chứng từ mới cho khách hàng (Hỗ trợ upload file trực tiếp hoặc gắn URL)
-router.post('/:id/documents', uploadDoc.single('file'), async (req, res) => {
+router.post('/:id/documents', (req, res, next) => {
+    uploadDoc.single('file')(req, res, (err) => {
+        if (err) {
+            const msg = err.code === 'LIMIT_FILE_SIZE'
+                ? 'Dung lượng file vượt quá giới hạn 50MB!'
+                : ('Lỗi đọc file đính kèm: ' + (err.message || 'Không xác định'));
+            return res.status(400).json({ success: false, error: msg });
+        }
+        next();
+    });
+}, async (req, res) => {
     try {
         const customerId = parseInt(req.params.id);
         if (!customerId) return res.status(400).json({ success: false, error: 'Mã khách hàng không hợp lệ' });
 
-        let { doc_type, title, doc_number, doc_date, ref_code, notes, file_url, file_name } = req.body;
+        let { doc_type, title, doc_number, doc_date, ref_code, notes, file_url, file_name, file_data } = req.body;
 
         const validTypes = ['HOP_DONG', 'BAO_GIA_BAO_HANH', 'PHIEU_XUAT_KHO', 'HOA_DON_VAT'];
         doc_type = String(doc_type || '').toUpperCase().trim();
@@ -1423,24 +1495,25 @@ router.post('/:id/documents', uploadDoc.single('file'), async (req, res) => {
             });
         }
 
-        if (!title || !title.trim()) {
-            return res.status(400).json({ success: false, error: 'Vui lòng nhập tiêu đề chứng từ!' });
-        }
-
         let finalUrl = file_url || '';
         let finalFileName = file_name || '';
         let finalSize = 0;
         let finalMime = '';
 
         if (req.file) {
-            finalFileName = req.file.originalname;
+            finalFileName = Buffer.from(req.file.originalname || 'chung_tu', 'latin1').toString('utf8');
+            // Nếu tên file bị lỗi encoding khi decode latin1->utf8 thì giữ nguyên originalname
+            if (finalFileName.includes('\ufffd')) finalFileName = req.file.originalname;
             finalSize = req.file.size;
             finalMime = req.file.mimetype;
+            if (/\.pdf$/i.test(finalFileName) && (!finalMime || finalMime === 'application/octet-stream')) {
+                finalMime = 'application/pdf';
+            }
 
             const uploadRes = await googleDriveService.uploadFile({
                 buffer: req.file.buffer,
-                originalname: req.file.originalname,
-                mimetype: req.file.mimetype,
+                originalname: finalFileName,
+                mimetype: finalMime,
                 subfolder: 'customer_documents'
             });
 
@@ -1448,10 +1521,32 @@ router.post('/:id/documents', uploadDoc.single('file'), async (req, res) => {
                 return res.status(500).json({ success: false, error: 'Tải file lên đám mây thất bại. Vui lòng thử lại!' });
             }
             finalUrl = uploadRes.url;
+        } else if (file_data && typeof file_data === 'string' && file_data.startsWith('data:')) {
+            const matches = file_data.match(/^data:([^;]+);base64,(.+)$/);
+            if (matches) {
+                finalMime = matches[1];
+                const buffer = Buffer.from(matches[2], 'base64');
+                finalSize = buffer.length;
+                finalFileName = file_name || (`chung_tu_${customerId}_${Date.now()}` + (finalMime.includes('pdf') ? '.pdf' : '.jpg'));
+                const uploadRes = await googleDriveService.uploadFile({
+                    buffer,
+                    originalname: finalFileName,
+                    mimetype: finalMime,
+                    subfolder: 'customer_documents'
+                });
+                if (uploadRes && uploadRes.url) {
+                    finalUrl = uploadRes.url;
+                }
+            }
         }
 
         if (!finalUrl) {
-            return res.status(400).json({ success: false, error: 'Vui lòng chọn file chứng từ đính kèm (PDF, Ảnh scan, Word, Excel)!' });
+            return res.status(400).json({ success: false, error: 'Vui lòng chọn hoặc kéo thả file chứng từ đính kèm (PDF, Ảnh scan, Word, Excel)!' });
+        }
+
+        if (!title || !title.trim()) {
+            const fallbackTitle = finalFileName ? finalFileName.replace(/\.[^/.]+$/, '').replace(/[-_]/g, ' ') : 'Chứng từ khách hàng';
+            title = fallbackTitle;
         }
 
         const uploaderName = (req.user && (req.user.name || req.user.full_name || req.user.username)) || req.body.uploaded_by || 'Nhân viên';

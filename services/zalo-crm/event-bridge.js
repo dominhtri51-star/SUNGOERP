@@ -35,6 +35,7 @@ function startReceiver(io) {
   const connect = async () => {
     if (stopped) return;
     let client;
+    let pingTimer;
     try {
       client = await pool.connect();
       await client.query(`LISTEN ${CHANNEL}`);
@@ -48,16 +49,27 @@ function startReceiver(io) {
           target.emit(event, payload);
         } catch { /* bỏ qua gói lỗi */ }
       });
+      let retrying = false;
       const retry = () => {
+        if (retrying) return;
+        retrying = true;
+        if (pingTimer) clearInterval(pingTimer);
         try { client.release(true); } catch { /* ignore */ }
         client.removeAllListeners();
-        setTimeout(connect, Math.min(30000, 1000 * 2 ** attempt++)).unref();
+        setTimeout(connect, Math.min(15000, 1000 * 2 ** Math.min(attempt++, 4))).unref();
       };
       client.once('error', retry);
       client.once('end', retry);
+      // Giữ kết nối TCP sống qua NAT (Cloud Run <-> VPS PostgreSQL)
+      pingTimer = setInterval(() => {
+        if (stopped) { clearInterval(pingTimer); return; }
+        client.query('SELECT 1').catch(retry);
+      }, 25000);
+      pingTimer.unref();
     } catch {
+      if (pingTimer) clearInterval(pingTimer);
       try { client?.release(true); } catch { /* ignore */ }
-      setTimeout(connect, Math.min(30000, 1000 * 2 ** attempt++)).unref();
+      setTimeout(connect, Math.min(15000, 1000 * 2 ** Math.min(attempt++, 4))).unref();
     }
   };
   connect();

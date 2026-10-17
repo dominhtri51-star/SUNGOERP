@@ -266,7 +266,7 @@ router.post('/from-url', async (req, res) => {
  * POST /api/upload/multiple
  * Upload nhiều file cùng lúc
  */
-router.post('/multiple', requireStaff, upload.array('files', 10), async (req, res) => {
+router.post('/multiple', requireStaff, upload.array('files', 20), async (req, res) => {
     try {
         if (!req.files || req.files.length === 0) {
             return res.status(400).json({ success: false, error: 'Chưa nhận được file nào!' });

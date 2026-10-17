@@ -486,20 +486,65 @@ router.get('/partner/:id', async (req, res) => {
             ORDER BY o.created_at DESC
         `, [id]);
 
-        const uncompletedOrders = uncompletedOrdersRes.rows.map(o => ({
-            id: o.id,
-            order_code: o.order_code,
-            created_at: o.created_at,
-            status: o.status,
-            total_amount: Math.round(parseFloat(o.total_amount || 0)),
-            paid_amount: Math.round(parseFloat(o.paid_amount || 0)),
-            remaining: Math.round(parseFloat(o.remaining || 0)),
-            dispatched_at: o.dispatched_at,
-            notes: o.notes || '',
-            shipping_address: o.shipping_address || '',
-            sales_name: o.sales_name,
-            is_dispatched: true
-        }));
+        // Tính toán phân bổ FIFO để ánh xạ số tiền đã thu từ Sổ Nợ sang từng đơn hàng
+        const fifoOrderMap = new Map();
+        {
+            const totalDirectOrderPaid = ordersRes.rows.reduce((s, r) => {
+                const tot = Math.round(parseFloat(r.total_amount || 0));
+                const dir = Math.min(tot, Math.max(0, Math.round(parseFloat(r.paid_amount || 0))));
+                return s + dir;
+            }, 0);
+            const totalSettledPool = Math.max(totalDirectOrderPaid, Math.round(totalReceived));
+            let excessPool = Math.max(0, totalSettledPool - totalDirectOrderPaid);
+
+            const ledgerItems = [
+                ...ordersRes.rows.map(r => {
+                    const tot = Math.round(parseFloat(r.total_amount || 0));
+                    const dir = Math.min(tot, Math.max(0, Math.round(parseFloat(r.paid_amount || 0))));
+                    return { id: r.id, is_tx: false, created_at: r.created_at, total: tot, direct: dir, rem: Math.max(0, tot - dir) };
+                }),
+                ...txRes.rows.filter(t => t.transaction_type === 'PAY').map(t => {
+                    const tot = Math.round(parseFloat(t.amount || 0));
+                    return { id: t.id, is_tx: true, created_at: t.created_at, total: tot, direct: 0, rem: Math.max(0, tot) };
+                })
+            ].sort((a, b) => new Date(a.created_at) - new Date(b.created_at) || (a.id - b.id));
+
+            for (const item of ledgerItems) {
+                const use = Math.min(excessPool, item.rem);
+                excessPool -= use;
+                if (!item.is_tx) {
+                    fifoOrderMap.set(item.id, {
+                        direct: item.direct,
+                        offset: use,
+                        paid: item.direct + use,
+                        remaining: item.rem - use
+                    });
+                }
+            }
+        }
+
+        const uncompletedOrders = uncompletedOrdersRes.rows.map(o => {
+            const tot = Math.round(parseFloat(o.total_amount || 0));
+            const dir = Math.min(tot, Math.max(0, Math.round(parseFloat(o.paid_amount || 0))));
+            const al = fifoOrderMap.get(o.id) || { direct: dir, offset: 0, paid: dir, remaining: Math.max(0, tot - dir) };
+            return {
+                id: o.id,
+                order_code: o.order_code,
+                created_at: o.created_at,
+                status: o.status,
+                total_amount: tot,
+                direct_paid_amount: al.direct,
+                fifo_offset_amount: al.offset,
+                paid_amount: al.paid,
+                remaining: al.remaining,
+                is_fifo_settled: al.offset > 0,
+                dispatched_at: o.dispatched_at,
+                notes: o.notes || '',
+                shipping_address: o.shipping_address || '',
+                sales_name: o.sales_name,
+                is_dispatched: true
+            };
+        });
 
         const uncompletedCount = uncompletedOrders.length;
         const uncompletedTotal = uncompletedOrders.reduce((acc, o) => acc + o.total_amount, 0);

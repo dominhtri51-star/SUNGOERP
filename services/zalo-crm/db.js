@@ -70,7 +70,7 @@ async function initDatabase() {
       created_at TIMESTAMPTZ DEFAULT NOW(),
       PRIMARY KEY (user_id, zalo_account_id)
     );
-    CREATE UNIQUE INDEX IF NOT EXISTS idx_zalo_access_one_owner ON zalo_staff_access(zalo_account_id) WHERE level = 'owner';
+    DROP INDEX IF EXISTS idx_zalo_access_one_owner;
   `);
 
   // 3. Tags
@@ -280,6 +280,32 @@ async function initDatabase() {
     ALTER TABLE zalo_outbox ADD COLUMN IF NOT EXISTS message_id VARCHAR(64);
     ALTER TABLE zalo_outbox ADD COLUMN IF NOT EXISTS attempts INTEGER DEFAULT 0;
     ALTER TABLE zalo_outbox ADD COLUMN IF NOT EXISTS claimed_at TIMESTAMPTZ;
+  `);
+
+  // 13. Bảng phòng gọi Thoại & Video Call trực tuyến (WebRTC Signaling qua PostgreSQL)
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS zalo_rtc_calls (
+      call_id VARCHAR(64) PRIMARY KEY,
+      conversation_id VARCHAR(64) NOT NULL,
+      customer_id VARCHAR(64) NOT NULL,
+      zalo_account_id VARCHAR(64),
+      call_type VARCHAR(16) DEFAULT 'audio',
+      status VARCHAR(24) DEFAULT 'RINGING',
+      staff_id VARCHAR(64),
+      staff_name VARCHAR(255),
+      staff_avatar TEXT,
+      customer_name VARCHAR(255),
+      customer_avatar TEXT,
+      offer_sdp JSONB,
+      answer_sdp JSONB,
+      caller_candidates JSONB DEFAULT '[]'::jsonb,
+      callee_candidates JSONB DEFAULT '[]'::jsonb,
+      duration_seconds INTEGER DEFAULT 0,
+      created_at TIMESTAMPTZ DEFAULT NOW(),
+      connected_at TIMESTAMPTZ,
+      ended_at TIMESTAMPTZ
+    );
+    CREATE INDEX IF NOT EXISTS idx_zalo_rtc_calls_conv ON zalo_rtc_calls(conversation_id, created_at DESC);
   `);
 
   // Migration from SQLite if exists

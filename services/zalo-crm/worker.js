@@ -76,6 +76,24 @@ async function processOutboxQueue() {
     rows.sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
 
     for (const item of rows) {
+      if (item.message_type === 'recall') {
+        try {
+          await zaloService.executeZaloUndo(item.message_id);
+          await pool.query(
+            "UPDATE zalo_outbox SET status = 'sent', processed_at = NOW() WHERE id = $1",
+            [item.id]
+          );
+        } catch (recallErr) {
+          console.error(`❌ [Outbox] Lỗi thu hồi tin #${item.id}:`, recallErr.message);
+          await pool.query(
+            "UPDATE zalo_outbox SET status = 'failed', error_message = $1, processed_at = NOW() WHERE id = $2",
+            [String(recallErr.message || 'Lỗi thu hồi không xác định').slice(0, 500), item.id]
+          );
+          notifyStaff(item.sender_staff_id, 'error', 'Thu hồi Zalo thất bại', String(recallErr.message || '').slice(0, 200));
+        }
+        continue;
+      }
+
       try {
         const res = await zaloService.sendMessage({
           conversationId: item.conversation_id,
@@ -117,10 +135,12 @@ async function processOutboxQueue() {
 let listenAttempt = 0;
 async function listenOutbox() {
   let client;
+  let pingTimer;
   try {
     client = await pool.connect();
     await client.query('LISTEN zalo_outbox_queue');
     await client.query('LISTEN zalo_account_attach');
+    await client.query('LISTEN zalo_sync_history');
     listenAttempt = 0;
     client.on('notification', msg => {
       if (msg.channel === 'zalo_account_attach') {
@@ -129,6 +149,32 @@ async function listenOutbox() {
           console.log(`📡 [Worker] Nhận tài khoản mới từ Web: ${accId}`);
           zaloService.restore(accId).catch(err => console.error('[Worker] restore error:', err.message));
         }
+      } else if (msg.channel === 'zalo_sync_history') {
+        (async () => {
+          try {
+            const payload = JSON.parse(msg.payload || '{}');
+            const accountIds = Array.isArray(payload.accountIds) ? payload.accountIds : [];
+            if (!accountIds.length) return;
+            console.log(`🔄 [Worker] Bắt đầu đồng bộ dữ liệu cũ cho ${accountIds.length} tài khoản Zalo...`);
+            const data = await zaloService.syncAccountsHistoryDirect(accountIds);
+            if (payload.reqId) {
+              await pool.query(
+                "SELECT pg_notify('zalo_sync_done', $1)",
+                [JSON.stringify({ reqId: payload.reqId, data })]
+              ).catch(() => {});
+            }
+            if (payload.staffId) {
+              notifyStaff(
+                payload.staffId,
+                'success',
+                'Đồng bộ Zalo hoàn tất',
+                `Đã đồng bộ +${data.totalFriendsSynced || 0} khách, +${data.totalGroupsSynced || 0} nhóm, +${data.totalMessagesSynced || 0} tin nhắn cũ.`
+              );
+            }
+          } catch (syncErr) {
+            console.error('[Worker] Lỗi đồng bộ dữ liệu cũ Zalo:', syncErr.message);
+          }
+        })();
       } else {
         processOutboxQueue();
       }
@@ -137,16 +183,22 @@ async function listenOutbox() {
     const retry = () => {
       if (reconnecting) return;
       reconnecting = true;
+      if (pingTimer) clearInterval(pingTimer);
       try { client.release(true); } catch { /* ignore */ }
-      setTimeout(listenOutbox, Math.min(30_000, 1000 * 2 ** listenAttempt++)).unref();
+      setTimeout(listenOutbox, Math.min(15_000, 1000 * 2 ** Math.min(listenAttempt++, 4))).unref();
     };
     client.once('error', retry);
     client.once('end', retry);
-    console.log('📡 [SUNGO Zalo Worker] Đang lắng nghe hàng đợi Outbox & Phiên Zalo (LISTEN/NOTIFY)');
+    pingTimer = setInterval(() => {
+      client.query('SELECT 1').catch(retry);
+    }, 25000);
+    pingTimer.unref();
+    console.log('📡 [SUNGO Zalo Worker] Đang lắng nghe hàng đợi Outbox, Phiên Zalo & Đồng bộ lịch sử (LISTEN/NOTIFY)');
   } catch (e) {
+    if (pingTimer) clearInterval(pingTimer);
     try { client?.release(true); } catch { /* ignore */ }
     console.warn('[Outbox Listener] Không mở được LISTEN, thử lại:', e.message);
-    setTimeout(listenOutbox, Math.min(30_000, 1000 * 2 ** listenAttempt++)).unref();
+    setTimeout(listenOutbox, Math.min(15_000, 1000 * 2 ** Math.min(listenAttempt++, 4))).unref();
   }
 }
 
@@ -156,12 +208,22 @@ function startOutboxProcessor() {
   setInterval(processOutboxQueue, 1500).unref();
 }
 
-/* ------------------------------ Health check ------------------------------ */
+/* ------------------------------ Health check & Local RPC ------------------------------ */
 function startHttpServer() {
   const app = express();
+  app.use(express.json());
   // Chỉ trả thông tin tối thiểu, không lộ ID tài khoản Zalo
   app.get('/health', (req, res) => {
     res.json({ status: 'ok', uptime: Math.round(process.uptime()), liveAccounts: zaloService.live.size });
+  });
+  app.post('/sync-history', async (req, res) => {
+    try {
+      const accountIds = Array.isArray(req.body?.accountIds) ? req.body.accountIds : [];
+      const data = await zaloService.syncAccountsHistoryDirect(accountIds);
+      res.json({ ok: true, data });
+    } catch (err) {
+      res.status(500).json({ ok: false, error: err?.message || 'Lỗi đồng bộ dữ liệu cũ' });
+    }
   });
   const PORT = process.env.PORT || 3300;
   const HOST = process.env.WORKER_HOST || '127.0.0.1'; // mặc định chỉ lắng nghe cục bộ

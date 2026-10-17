@@ -213,18 +213,17 @@ function isLeaderOrAdmin(role) {
     return ['ADMIN', 'SUPER_ADMIN', 'GIAM_DOC', 'DIRECTOR', 'TONG_GIAM_DOC'].includes(r);
 }
 
-// Helper chuẩn hóa định dạng thời gian ISO 8601 UTC kết thúc bằng Z
-// Do CSDL Postgres lưu kiểu TIMESTAMP WITHOUT TIME ZONE (được đánh giá theo UTC),
-// và pg typeParser(1114) trả về chuỗi nguyên thủy dạng 'YYYY-MM-DD HH:mm:ss.ffffff' không có múi giờ,
-// ta cần đảm bảo chuỗi luôn có định dạng chuẩn ISO UTC để các trình duyệt & Node.js
-// chuyển đổi chính xác sang múi giờ Việt Nam (Asia/Ho_Chi_Minh - GMT+7).
+// Helper chuẩn hóa định dạng thời gian ISO 8601 theo múi giờ Việt Nam (+07:00)
+// Do CSDL Postgres cấu hình TimeZone = 'Asia/Ho_Chi_Minh' (GMT+7) cho kiểu TIMESTAMP WITHOUT TIME ZONE,
+// và pg typeParser(1114) trả về chuỗi nguyên thủy dạng 'YYYY-MM-DD HH:mm:ss.ffffff' không có hậu tố múi giờ,
+// ta gắn hậu tố '+07:00' để trình duyệt & Node.js hiểu đúng đây là giờ Việt Nam (không bị cộng thêm 7 tiếng).
 function normalizeCreatedAt(val) {
     if (!val) return val;
     if (val instanceof Date) return val.toISOString();
     let s = String(val).trim();
     if (!s) return s;
     if (s.includes(' ') && !s.includes('T')) s = s.replace(' ', 'T');
-    if (!s.endsWith('Z') && !/[+-]\d{2}(:?\d{2})?$/.test(s)) s += 'Z';
+    if (!s.endsWith('Z') && !/[+-]\d{2}(:?\d{2})?$/.test(s)) s += '+07:00';
     return s;
 }
 

@@ -551,6 +551,11 @@ window.modPos = {
     // Nạp đơn hàng cần sửa vào POS
     applyEditingOrder: (order) => {
         if (!order) return;
+        if (order.status === 'COMPLETED') {
+            window.posEditingOrder = null;
+            alert('🔒 Đơn hàng ' + (order.order_code || '') + ' đã HOÀN THÀNH nên đã khóa chỉnh sửa!');
+            return;
+        }
         window.modPos.editingOrderId = order.id;
         window.modPos.editingOrderCode = order.order_code;
 

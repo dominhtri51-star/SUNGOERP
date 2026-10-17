@@ -746,7 +746,7 @@
                 <label class="block font-black text-slate-700 uppercase mb-1 text-[11px]">
                     2. Tiêu Đề Chứng Từ <span class="text-rose-500">*</span>
                 </label>
-                <input type="text" id="doc-upload-title" required placeholder="VD: Hợp đồng cung cấp tấm pin & Inverter Deye - Cty Mặt Trời Việt" class="w-full border-2 border-slate-200 p-2.5 rounded-xl font-bold text-xs sm:text-sm text-slate-800 outline-none focus:border-blue-500 bg-slate-50">
+                <input type="text" id="doc-upload-title" placeholder="VD: Hợp đồng cung cấp tấm pin & Inverter Deye - Cty Mặt Trời Việt (tự lấy tên file nếu để trống)" class="w-full border-2 border-slate-200 p-2.5 rounded-xl font-bold text-xs sm:text-sm text-slate-800 outline-none focus:border-blue-500 bg-slate-50">
             </div>
 
             <!-- 3. Số chứng từ & Ngày chứng từ -->
@@ -780,8 +780,14 @@
                 <label class="block font-black text-slate-700 uppercase mb-1 text-[11px]">
                     5. Tệp Đính Kèm (PDF, Ảnh Scan, Word, Excel) <span class="text-rose-500">*</span>
                 </label>
-                <div onclick="document.getElementById('doc-upload-file-input').click()" class="border-2 border-dashed border-slate-300 hover:border-blue-500 bg-slate-50 hover:bg-blue-50/30 rounded-2xl p-4 text-center cursor-pointer transition select-none">
-                    <input type="file" id="doc-upload-file-input" onchange="window.modCRM.onDocFileSelected(this)" accept=".pdf,image/*,.doc,.docx,.xls,.xlsx" class="hidden">
+                <div id="doc-upload-dropzone"
+                     onclick="document.getElementById('doc-upload-file-input').click()"
+                     ondragenter="window.modCRM.onDocDragOver(event)"
+                     ondragover="window.modCRM.onDocDragOver(event)"
+                     ondragleave="window.modCRM.onDocDragLeave(event)"
+                     ondrop="window.modCRM.onDocDrop(event)"
+                     class="border-2 border-dashed border-slate-300 hover:border-blue-500 bg-slate-50 hover:bg-blue-50/30 rounded-2xl p-4 text-center cursor-pointer transition select-none">
+                    <input type="file" id="doc-upload-file-input" onchange="window.modCRM.onDocFileSelected(this)" accept=".pdf,application/pdf,.png,.jpg,.jpeg,.webp,.gif,.heic,.doc,.docx,.xls,.xlsx,.csv,.xml,.zip,.rar" class="hidden">
                     <div id="doc-upload-dropzone-empty" class="space-y-1">
                         <i class="fas fa-cloud-arrow-up text-2xl text-blue-500"></i>
                         <p class="font-bold text-slate-700 text-xs">Bấm vào đây để chọn tệp hoặc kéo thả file vào</p>
@@ -3074,9 +3080,49 @@
             }
         },
 
+        onDocDragOver: (event) => {
+            if (!event) return;
+            event.preventDefault();
+            event.stopPropagation();
+            if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy';
+            const dropzone = document.getElementById('doc-upload-dropzone');
+            if (dropzone) {
+                dropzone.classList.add('border-blue-500', 'bg-blue-50');
+                dropzone.classList.remove('border-slate-300', 'bg-slate-50');
+            }
+        },
+
+        onDocDragLeave: (event) => {
+            if (!event) return;
+            event.preventDefault();
+            event.stopPropagation();
+            const dropzone = document.getElementById('doc-upload-dropzone');
+            if (dropzone) {
+                dropzone.classList.remove('border-blue-500', 'bg-blue-50');
+                dropzone.classList.add('border-slate-300', 'bg-slate-50');
+            }
+        },
+
+        onDocDrop: (event) => {
+            if (!event) return;
+            event.preventDefault();
+            event.stopPropagation();
+            window.modCRM.onDocDragLeave(event);
+            const files = event.dataTransfer && event.dataTransfer.files;
+            if (!files || files.length === 0) return;
+            window.modCRM.applySelectedDocFile(files[0]);
+        },
+
         onDocFileSelected: (input) => {
             if (!input || !input.files || input.files.length === 0) return;
-            const file = input.files[0];
+            window.modCRM.applySelectedDocFile(input.files[0]);
+        },
+
+        applySelectedDocFile: (file) => {
+            if (!file) return;
+            if (file.size > 50 * 1024 * 1024) {
+                return alert('⚠️ Dung lượng tệp vượt quá 50MB! Vui lòng chọn tệp nhỏ hơn 50MB.');
+            }
             window.modCRM.selectedDocFile = file;
 
             const emptyBox = document.getElementById('doc-upload-dropzone-empty');
@@ -3099,7 +3145,8 @@
             // Nếu ô tiêu đề chưa nhập gì, tự động lấy tên file làm gợi ý
             const titleInput = document.getElementById('doc-upload-title');
             if (titleInput && !titleInput.value.trim()) {
-                const nameWithoutExt = file.name.substring(0, file.name.lastIndexOf('.')) || file.name;
+                const dotIdx = file.name.lastIndexOf('.');
+                const nameWithoutExt = dotIdx > 0 ? file.name.substring(0, dotIdx) : file.name;
                 titleInput.value = nameWithoutExt.replace(/[-_]/g, ' ');
             }
         },
@@ -3125,15 +3172,24 @@
 
             const docTypeEl = document.querySelector('input[name="doc_type"]:checked');
             const docType = docTypeEl ? docTypeEl.value : 'HOP_DONG';
-            const title = document.getElementById('doc-upload-title').value.trim();
+            const titleInput = document.getElementById('doc-upload-title');
+            let title = titleInput ? titleInput.value.trim() : '';
             const docNumber = document.getElementById('doc-upload-number').value.trim();
             const docDate = document.getElementById('doc-upload-date').value;
             const refCode = document.getElementById('doc-upload-ref').value.trim();
             const notes = document.getElementById('doc-upload-notes').value.trim();
-            const file = window.modCRM.selectedDocFile;
+            const fileInput = document.getElementById('doc-upload-file-input');
+            const file = window.modCRM.selectedDocFile || (fileInput && fileInput.files && fileInput.files[0]) || null;
 
-            if (!title) return alert('⚠️ Vui lòng nhập tiêu đề chứng từ!');
-            if (!file) return alert('⚠️ Vui lòng chọn tệp chứng từ đính kèm (PDF, Ảnh Scan, Word, Excel)!');
+            if (!file) {
+                return alert('⚠️ Vui lòng chọn hoặc kéo thả tệp chứng từ đính kèm (PDF, Ảnh Scan, Word, Excel) vào mục số 5!');
+            }
+
+            if (!title) {
+                const dotIdx = file.name.lastIndexOf('.');
+                title = (dotIdx > 0 ? file.name.substring(0, dotIdx) : file.name).replace(/[-_]/g, ' ').trim() || 'Chứng từ khách hàng';
+                if (titleInput) titleInput.value = title;
+            }
 
             const btnSubmit = document.getElementById('btn-submit-doc-upload');
             const originalBtnHtml = btnSubmit ? btnSubmit.innerHTML : '';
@@ -3150,7 +3206,7 @@
                 formData.append('doc_date', docDate);
                 formData.append('ref_code', refCode);
                 formData.append('notes', notes);
-                formData.append('file', file);
+                formData.append('file', file, file.name);
 
                 const res = await fetch(`/api/customers/${customerId}/documents`, {
                     method: 'POST',
@@ -3299,13 +3355,18 @@
             if (img) { img.src = ''; }
             if (fallback) { fallback.classList.add('hidden'); }
 
-            const ext = String(filename || fileUrl).split('.').pop().toLowerCase().split('?')[0];
+            const extFromName = String(filename || '').split('.').pop().toLowerCase().split('?')[0];
+            const extFromUrl = String(fileUrl || '').split('.').pop().toLowerCase().split('?')[0];
+            const isPdf = extFromName === 'pdf' || extFromUrl === 'pdf' || /^data:application\/pdf/i.test(fileUrl);
+            const isImage = ['jpg', 'jpeg', 'png', 'webp', 'gif', 'svg'].includes(extFromName) ||
+                            ['jpg', 'jpeg', 'png', 'webp', 'gif', 'svg'].includes(extFromUrl) ||
+                            /^data:image\//i.test(fileUrl);
 
-            if (['jpg', 'jpeg', 'png', 'webp', 'gif', 'svg'].includes(ext)) {
+            if (isImage) {
                 if (img) img.src = fileUrl;
                 if (imgBox) imgBox.classList.remove('hidden');
                 if (badgeEl) { badgeEl.innerText = 'HÌNH ẢNH SCAN'; badgeEl.className = 'px-2 py-0.5 rounded text-[10px] font-black uppercase border bg-blue-900 text-blue-200 border-blue-700'; }
-            } else if (ext === 'pdf') {
+            } else if (isPdf) {
                 if (iframe) {
                     iframe.src = fileUrl;
                     iframe.classList.remove('hidden');

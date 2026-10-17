@@ -81,7 +81,8 @@ const PUBLIC_PREFIXES = [
     "/api/ai",              // route tự kiểm tra: khách chỉ dùng chức năng công khai, có giới hạn tần suất
     "/api/workplace/proxy-image",
     "/api/zalo-crm",
-    "/api/zalo"
+    "/api/zalo",
+    "/api/fb-fanpage"
 ];
 
 /**

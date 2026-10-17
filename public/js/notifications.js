@@ -237,6 +237,22 @@ window.modNotifications = {
                 }
             });
 
+            // Lắng nghe sự kiện bình luận & tin nhắn mới thời gian thực từ Facebook Fanpage
+            this.eventSource.addEventListener('fb_fanpage_event', (e) => {
+                try {
+                    const fbEvt = JSON.parse(e.data);
+                    window.dispatchEvent(new CustomEvent('sungo:fb-fanpage-event', { detail: fbEvt }));
+                    if (typeof window.updateFbFanpageSidebarBadge === 'function' && typeof fbEvt.unread_conversations === 'number') {
+                        window.updateFbFanpageSidebarBadge(fbEvt.unread_conversations);
+                    }
+                    if (window.fbfpApp && typeof window.fbfpApp.handleRealtimeIncomingEvent === 'function') {
+                        window.fbfpApp.handleRealtimeIncomingEvent(fbEvt);
+                    }
+                } catch(parseErr) {
+                    console.error('[Notifications] Lỗi parse fb_fanpage_event:', parseErr);
+                }
+            });
+
             // Lắng nghe cập nhật ảnh đại diện Workplace thời gian thực
             this.eventSource.addEventListener('user_avatar_updated', (e) => {
                 try {
@@ -293,8 +309,21 @@ window.modNotifications = {
     onNotificationReceived: function(notif) {
         if (!notif || !notif.id) return;
 
+        const isFanpageNotif = (notif.data && notif.data.module === 'fb-fanpage') || String(notif.link || '').startsWith('#fb-fanpage');
+        if (isFanpageNotif) {
+            try {
+                window.dispatchEvent(new CustomEvent('sungo:fb-fanpage-notification', { detail: notif }));
+                if (typeof window.updateFbFanpageSidebarBadge === 'function' && notif.data && typeof notif.data.unread_conversations === 'number') {
+                    window.updateFbFanpageSidebarBadge(notif.data.unread_conversations);
+                }
+                if (window.fbfpApp && typeof window.fbfpApp.handleRealtimeIncomingEvent === 'function' && notif.data) {
+                    window.fbfpApp.handleRealtimeIncomingEvent(notif.data);
+                }
+            } catch(e) {}
+        }
+
         // Bắn tín hiệu tin nhắn thời gian thực sang Workplace nếu có
-        if (notif.type === 'MESSAGE') {
+        if (notif.type === 'MESSAGE' && !isFanpageNotif) {
             try {
                 window.dispatchEvent(new CustomEvent('sungo:workplace-message', { detail: notif }));
             } catch(e) {}
@@ -548,20 +577,25 @@ window.modNotifications = {
 
         // Cấu hình icon và màu sắc theo loại
         let iconBg = 'bg-blue-500 text-white';
-        let iconClass = 'fa-comments';
+        let iconClass = 'fas fa-comments';
         let badgeText = 'Tin Nhắn';
 
-        if (notif.type === 'ORDER') {
+        const isFanpage = (notif.data && notif.data.module === 'fb-fanpage') || String(notif.link || '').startsWith('#fb-fanpage');
+        if (isFanpage) {
+            iconBg = 'bg-[#1877f2] text-white';
+            iconClass = 'fa-brands fa-facebook-f';
+            badgeText = (notif.data && notif.data.conv_type === 'COMMENT') ? '💭 Bình Luận Fanpage' : '💬 Tin Nhắn Fanpage';
+        } else if (notif.type === 'ORDER') {
             iconBg = 'bg-emerald-500 text-white';
-            iconClass = 'fa-boxes-packing';
+            iconClass = 'fas fa-boxes-packing';
             badgeText = 'Đơn Hàng Mới';
         } else if (notif.type === 'QUOTATION') {
             iconBg = 'bg-amber-500 text-slate-900';
-            iconClass = 'fa-file-invoice-dollar';
+            iconClass = 'fas fa-file-invoice-dollar';
             badgeText = 'Báo Giá Mới';
         } else if (notif.type === 'SYSTEM') {
             iconBg = 'bg-purple-500 text-white';
-            iconClass = 'fa-bell';
+            iconClass = 'fas fa-bell';
             badgeText = 'Hệ Thống';
         }
 
@@ -576,7 +610,7 @@ window.modNotifications = {
 
         toastEl.innerHTML = `
             <div class="w-10 h-10 rounded-xl ${iconBg} flex items-center justify-center shrink-0 shadow-md">
-                <i class="fas ${iconClass} text-sm"></i>
+                <i class="${iconClass} text-sm"></i>
             </div>
             <div class="flex-1 min-w-0" onclick="window.modNotifications.navigate(${notif.id}, '${linkTarget}'); window.modNotifications.dismissToast('${toastId}')">
                 <div class="flex items-center gap-2 mb-0.5">
@@ -672,19 +706,19 @@ window.modNotifications = {
         }
     },
 
-    // 15. Lọc danh sách thông báo (Tất cả, Tin nhắn, Đơn hàng, Báo giá)
+    // 15. Lọc danh sách thông báo (Tất cả, Fanpage, Tin nhắn, Đơn hàng, Báo giá)
     setFilter: function(filter) {
         this.activeFilter = filter || 'ALL';
 
         // Cập nhật giao diện tab chip lọc
-        const tabs = ['ALL', 'MESSAGE', 'ORDER', 'QUOTATION'];
+        const tabs = ['ALL', 'FANPAGE', 'MESSAGE', 'ORDER', 'QUOTATION'];
         tabs.forEach(t => {
             const btn = document.getElementById(`notif-filter-${t.toLowerCase()}`);
             if (!btn) return;
             if (t === this.activeFilter) {
-                btn.className = 'px-3 py-1.5 rounded-xl bg-amber-500 text-slate-900 font-bold text-xs shadow-xs transition';
+                btn.className = 'px-3 py-1.5 rounded-xl bg-amber-500 text-slate-900 font-bold text-xs shadow-xs transition shrink-0 cursor-pointer';
             } else {
-                btn.className = 'px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-medium text-xs transition';
+                btn.className = 'px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-medium text-xs transition shrink-0 cursor-pointer';
             }
         });
 
@@ -698,7 +732,9 @@ window.modNotifications = {
         if (!listEl) return;
 
         let filtered = this.notifications || [];
-        if (this.activeFilter !== 'ALL') {
+        if (this.activeFilter === 'FANPAGE') {
+            filtered = filtered.filter(n => (n.data && n.data.module === 'fb-fanpage') || String(n.link || '').startsWith('#fb-fanpage'));
+        } else if (this.activeFilter !== 'ALL') {
             filtered = filtered.filter(n => n.type === this.activeFilter);
         }
 
@@ -713,21 +749,26 @@ window.modNotifications = {
         let html = '';
         filtered.forEach(notif => {
             const isRead = Boolean(notif.is_read);
+            const isFanpage = (notif.data && notif.data.module === 'fb-fanpage') || String(notif.link || '').startsWith('#fb-fanpage');
             let iconBg = 'bg-blue-500/20 text-blue-400 border border-blue-500/30';
-            let iconClass = 'fa-comments';
+            let iconClass = 'fas fa-comments';
             let typeLabel = 'Tin Nhắn';
 
-            if (notif.type === 'ORDER') {
+            if (isFanpage) {
+                iconBg = 'bg-[#1877f2]/20 text-sky-400 border border-[#1877f2]/40';
+                iconClass = 'fa-brands fa-facebook-f';
+                typeLabel = (notif.data && notif.data.conv_type === 'COMMENT') ? '💭 Bình Luận Fanpage' : '💬 Tin Nhắn Fanpage';
+            } else if (notif.type === 'ORDER') {
                 iconBg = 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30';
-                iconClass = 'fa-boxes-packing';
+                iconClass = 'fas fa-boxes-packing';
                 typeLabel = 'Đơn Hàng Mới';
             } else if (notif.type === 'QUOTATION') {
                 iconBg = 'bg-amber-500/20 text-amber-400 border border-amber-500/30';
-                iconClass = 'fa-file-invoice-dollar';
+                iconClass = 'fas fa-file-invoice-dollar';
                 typeLabel = 'Báo Giá Mới';
             } else if (notif.type === 'SYSTEM') {
                 iconBg = 'bg-purple-500/20 text-purple-400 border border-purple-500/30';
-                iconClass = 'fa-bell';
+                iconClass = 'fas fa-bell';
                 typeLabel = 'Hệ Thống';
             }
 
@@ -739,7 +780,7 @@ window.modNotifications = {
             html += `
                 <div onclick="window.modNotifications.navigate(${notif.id}, '${linkTarget}')" class="p-3.5 sm:p-4 rounded-2xl transition cursor-pointer flex items-start gap-3.5 border ${isRead ? 'bg-slate-900/40 hover:bg-slate-800/60 border-slate-800/80 text-slate-400' : 'bg-slate-800 hover:bg-slate-750 border-slate-700 text-white shadow-xs group'}">
                     <div class="w-10 h-10 rounded-xl ${iconBg} flex items-center justify-center shrink-0">
-                        <i class="fas ${iconClass} text-sm"></i>
+                        <i class="${iconClass} text-sm"></i>
                     </div>
                     <div class="flex-1 min-w-0">
                         <div class="flex items-center justify-between gap-2 mb-1">
@@ -795,10 +836,24 @@ window.modNotifications = {
 
         // Phân giải link điều hướng
         try {
-            // Trường hợp: #workplace?channel_id=1 hoặc #order-history?order_id=123
+            // Trường hợp: #fb-fanpage?conv_id=123 hoặc #workplace?channel_id=1
             const parts = link.replace(/^#/, '').split('?');
             const moduleId = parts[0];
             const queryString = parts[1] || '';
+
+            if (moduleId === 'fb-fanpage' && queryString) {
+                const params = new URLSearchParams(queryString);
+                const convId = params.get('conv_id');
+                if (convId) {
+                    window.__fbfp_pending_conv_id = Number(convId) || convId;
+                }
+            }
+
+            if (moduleId === 'fb-fanpage' && window.__currentModuleId === 'fb-fanpage' && window.fbfpApp && typeof window.fbfpApp.openConversationFromNotification === 'function') {
+                window.location.hash = link;
+                window.fbfpApp.openConversationFromNotification(window.__fbfp_pending_conv_id);
+                return;
+            }
 
             // Nếu hệ thống có hàm loadModule chuẩn
             if (typeof window.loadModule === 'function' && moduleId) {
@@ -821,7 +876,7 @@ window.modNotifications = {
                 if (!s) return new Date();
                 let str = String(s).trim();
                 if (str.includes(' ') && !str.includes('T')) str = str.replace(' ', 'T');
-                if (!str.endsWith('Z') && !/[+-]\d{2}(:?\d{2})?$/.test(str)) str += 'Z';
+                if (!str.endsWith('Z') && !/[+-]\d{2}(:?\d{2})?$/.test(str)) str += '+07:00';
                 return new Date(str);
             };
             const d = parseFn(dateStr);

@@ -16,19 +16,30 @@ class CustomerService {
     return { id, name, color, bg_color };
   }
 
-  async getConversations({ filter, tagId, search, zaloAccountId, staffId, scopeStaffId = null, allowPhoneSearch = true } = {}) {
+  async getConversations({ filter, tagId, search, zaloAccountId, zaloAccountIds, staffId, scopeStaffId = null, allowPhoneSearch = true, limit = 0 } = {}) {
+    if (Array.isArray(zaloAccountIds) && zaloAccountIds.length === 0) {
+      return [];
+    }
     let q = `
       SELECT c.id AS customer_id, c.name AS customer_name, c.phone AS customer_phone, c.avatar AS customer_avatar,
              c.unread_count, c.last_message_at, c.assigned_user_id AS assigned_staff_id, u.full_name AS assigned_staff_name,
              c.erp_customer_id, c.erp_customer_code, COALESCE(c.is_group, FALSE) AS is_group, c.member_count,
              cv.id AS conversation_id, cv.is_replied, cv.last_message, cv.last_message_time, cv.pinned,
              a.id AS zalo_account_id, a.name AS zalo_account_name,
-             (SELECT COUNT(*) FROM zalo_debts d WHERE d.customer_id = c.id AND d.remaining_amount > 0) AS active_debts_count,
-             (SELECT COALESCE(SUM(remaining_amount), 0) FROM zalo_debts d WHERE d.customer_id = c.id AND d.remaining_amount > 0) AS total_debt_amount
+             COALESCE(d.active_debts_count, 0) AS active_debts_count,
+             COALESCE(d.total_debt_amount, 0) AS total_debt_amount
       FROM zalo_customers c
       JOIN zalo_conversations cv ON cv.customer_id = c.id
       JOIN zalo_accounts a ON c.zalo_account_id = a.id
       LEFT JOIN users u ON c.assigned_user_id = u.id
+      LEFT JOIN (
+        SELECT customer_id,
+               COUNT(*)::int AS active_debts_count,
+               COALESCE(SUM(remaining_amount), 0) AS total_debt_amount
+        FROM zalo_debts
+        WHERE remaining_amount > 0
+        GROUP BY customer_id
+      ) d ON d.customer_id = c.id
       WHERE 1=1
     `;
     const p = [];
@@ -41,7 +52,10 @@ class CustomerService {
       }
     }
 
-    if (zaloAccountId) {
+    if (Array.isArray(zaloAccountIds)) {
+      p.push(zaloAccountIds);
+      q += ` AND c.zalo_account_id = ANY($${p.length}::text[])`;
+    } else if (zaloAccountId) {
       p.push(zaloAccountId);
       q += ` AND c.zalo_account_id = $${p.length}`;
     }
@@ -49,15 +63,15 @@ class CustomerService {
     if (filter === 'unread') {
       q += ' AND c.unread_count > 0';
     } else if (filter === 'unreplied') {
-      q += ' AND cv.is_replied = 0';
+      q += " AND cv.is_replied = 0 AND cv.last_message IS NOT NULL AND cv.last_message != ''";
     } else if (filter === 'needs_action') {
-      q += ' AND (c.unread_count > 0 OR cv.is_replied = 0)';
+      q += " AND (c.unread_count > 0 OR (cv.is_replied = 0 AND cv.last_message IS NOT NULL AND cv.last_message != ''))";
     } else if (filter === 'groups') {
       q += ' AND COALESCE(c.is_group, FALSE) = TRUE';
     } else if (filter === 'groups_unread') {
       q += ' AND COALESCE(c.is_group, FALSE) = TRUE AND c.unread_count > 0';
     } else if (filter === 'has_debt') {
-      q += ' AND EXISTS (SELECT 1 FROM zalo_debts d WHERE d.customer_id = c.id AND d.remaining_amount > 0)';
+      q += ' AND COALESCE(d.active_debts_count, 0) > 0';
     } else if (filter === 'my_assigned' && staffId) {
       const uid = parseInt(String(staffId).replace(/^erp-/, ''), 10);
       if (uid && !isNaN(uid)) {
@@ -82,7 +96,9 @@ class CustomerService {
       }
     }
 
-    q += ' ORDER BY cv.pinned DESC, (c.unread_count > 0) DESC, cv.last_message_time DESC';
+    const safeLimit = Math.min(Math.max(Number(limit) || (search ? 150 : 350), 20), 1000);
+    p.push(safeLimit);
+    q += ` ORDER BY cv.pinned DESC, (c.unread_count > 0) DESC, (cv.last_message IS NOT NULL AND cv.last_message != '') DESC, cv.last_message_time DESC NULLS LAST LIMIT $${p.length}`;
 
     const { rows: list } = await pool.query(q, p);
 
@@ -109,10 +125,16 @@ class CustomerService {
     return list;
   }
 
-  async getConversationsSummary({ zaloAccountId, staffId } = {}) {
+  async getConversationsSummary({ zaloAccountId, zaloAccountIds, staffId } = {}) {
+    if (Array.isArray(zaloAccountIds) && zaloAccountIds.length === 0) {
+      return { total_unread: 0, unread_convs: 0, unreplied_convs: 0, needs_action_convs: 0, unread_groups: 0 };
+    }
     let where = 'WHERE 1=1';
     const params = [];
-    if (zaloAccountId) {
+    if (Array.isArray(zaloAccountIds)) {
+      params.push(zaloAccountIds);
+      where += ` AND c.zalo_account_id = ANY($${params.length}::text[])`;
+    } else if (zaloAccountId) {
       params.push(zaloAccountId);
       where += ` AND c.zalo_account_id = $${params.length}`;
     }
@@ -120,8 +142,8 @@ class CustomerService {
       SELECT 
         COALESCE(SUM(c.unread_count), 0)::int AS total_unread,
         COUNT(CASE WHEN c.unread_count > 0 THEN 1 END)::int AS unread_convs,
-        COUNT(CASE WHEN cv.is_replied = 0 THEN 1 END)::int AS unreplied_convs,
-        COUNT(CASE WHEN (c.unread_count > 0 OR cv.is_replied = 0) THEN 1 END)::int AS needs_action_convs,
+        COUNT(CASE WHEN cv.is_replied = 0 AND cv.last_message IS NOT NULL AND cv.last_message != '' THEN 1 END)::int AS unreplied_convs,
+        COUNT(CASE WHEN (c.unread_count > 0 OR (cv.is_replied = 0 AND cv.last_message IS NOT NULL AND cv.last_message != '')) THEN 1 END)::int AS needs_action_convs,
         COUNT(CASE WHEN COALESCE(c.is_group, FALSE) = TRUE AND c.unread_count > 0 THEN 1 END)::int AS unread_groups
       FROM zalo_customers c
       JOIN zalo_conversations cv ON cv.customer_id = c.id
@@ -133,7 +155,7 @@ class CustomerService {
 
   async getMessages(conversationId) {
     const { rows } = await pool.query(
-      'SELECT * FROM zalo_messages WHERE conversation_id = $1 ORDER BY created_at ASC, ctid ASC',
+      'SELECT * FROM (SELECT * FROM zalo_messages WHERE conversation_id = $1 ORDER BY created_at DESC, id DESC LIMIT 200) sub ORDER BY created_at ASC, id ASC',
       [conversationId]
     );
     return rows;

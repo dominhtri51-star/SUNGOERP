@@ -1,4 +1,6 @@
 try { require('dotenv').config(); } catch (e) {}
+process.env.TZ = 'Asia/Ho_Chi_Minh';
+process.env.PGTZ = 'Asia/Ho_Chi_Minh';
 const { Pool, types } = require('pg');
 
 // 1. Parse DATE (oid 1082) thành chuỗi 'YYYY-MM-DD' nguyên gốc

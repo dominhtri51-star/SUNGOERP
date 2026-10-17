@@ -3,7 +3,7 @@ const router = express.Router();
 const pool = require('../config/database');
 const { recalculateOrdersByProduct } = require('../services/orderProfit.service');
 
-// Đảm bảo Unique Index và Defaults trên bảng products để hỗ trợ Bulk Upsert siêu tốc
+// Đảm bảo Unique Index, cột mở rộng hình ảnh/tài liệu và bảng Kho Tài Liệu Danh Mục (product_category_docs)
 (async () => {
     try {
         await pool.query(`
@@ -14,11 +14,95 @@ const { recalculateOrdersByProduct } = require('../services/orderProfit.service'
             ALTER TABLE products ALTER COLUMN unit SET DEFAULT 'Bộ';
             ALTER TABLE products ALTER COLUMN category SET DEFAULT 'Khác';
             ALTER TABLE products ALTER COLUMN retail_price SET DEFAULT 0;
+            ALTER TABLE products ADD COLUMN IF NOT EXISTS desc_images JSONB DEFAULT '[]'::jsonb;
+            ALTER TABLE products ADD COLUMN IF NOT EXISTS guide_images JSONB DEFAULT '[]'::jsonb;
+            ALTER TABLE products ADD COLUMN IF NOT EXISTS project_images JSONB DEFAULT '[]'::jsonb;
+            ALTER TABLE products ADD COLUMN IF NOT EXISTS extra_docs JSONB DEFAULT '[]'::jsonb;
+            ALTER TABLE products ADD COLUMN IF NOT EXISTS cocq_files JSONB DEFAULT '[]'::jsonb;
+            ALTER TABLE products ADD COLUMN IF NOT EXISTS datasheet_files JSONB DEFAULT '[]'::jsonb;
+            ALTER TABLE products ADD COLUMN IF NOT EXISTS catalog_files JSONB DEFAULT '[]'::jsonb;
+            ALTER TABLE products ADD COLUMN IF NOT EXISTS manual_files JSONB DEFAULT '[]'::jsonb;
+
+            UPDATE products SET cocq_files = jsonb_build_array(doc_cocq)
+            WHERE (cocq_files IS NULL OR jsonb_array_length(cocq_files) = 0) AND COALESCE(TRIM(doc_cocq), '') <> '';
+            UPDATE products SET datasheet_files = jsonb_build_array(doc_datasheet)
+            WHERE (datasheet_files IS NULL OR jsonb_array_length(datasheet_files) = 0) AND COALESCE(TRIM(doc_datasheet), '') <> '';
+            UPDATE products SET catalog_files = jsonb_build_array(doc_catalog)
+            WHERE (catalog_files IS NULL OR jsonb_array_length(catalog_files) = 0) AND COALESCE(TRIM(doc_catalog), '') <> '';
+            UPDATE products SET manual_files = jsonb_build_array(doc_manual)
+            WHERE (manual_files IS NULL OR jsonb_array_length(manual_files) = 0) AND COALESCE(TRIM(doc_manual), '') <> '';
+
+            CREATE TABLE IF NOT EXISTS product_category_docs (
+                id SERIAL PRIMARY KEY,
+                title VARCHAR(255) NOT NULL,
+                category VARCHAR(255) NOT NULL DEFAULT 'Tất cả / Dùng chung',
+                extra_categories JSONB DEFAULT '[]'::jsonb,
+                doc_group VARCHAR(64) NOT NULL DEFAULT 'PRICE_LIST',
+                file_url TEXT NOT NULL DEFAULT '',
+                media_urls JSONB DEFAULT '[]'::jsonb,
+                file_name VARCHAR(255) DEFAULT '',
+                description TEXT DEFAULT '',
+                is_pinned BOOLEAN DEFAULT FALSE,
+                sort_order INT DEFAULT 0,
+                created_by VARCHAR(100) DEFAULT '',
+                created_at TIMESTAMPTZ DEFAULT NOW(),
+                updated_at TIMESTAMPTZ DEFAULT NOW()
+            );
+            CREATE INDEX IF NOT EXISTS idx_product_category_docs_cat ON product_category_docs (category);
+            CREATE INDEX IF NOT EXISTS idx_product_category_docs_group ON product_category_docs (doc_group);
         `);
+
+        // Seed Bảng giá Biến tần bơm NLMT 2026 nếu chưa có trong kho tài liệu danh mục
+        const seedUrl = 'https://storage.googleapis.com/sungo-erp-uploads/category_docs/1792132493993_Bang_Gia_Bien_Tan_Bom_Nang_Luong_Mat_Troi_SUNGO_2026.pdf';
+        const existSeed = await pool.query('SELECT id FROM product_category_docs WHERE file_url = $1 LIMIT 1', [seedUrl]);
+        if (existSeed.rows.length === 0) {
+            await pool.query(
+                `INSERT INTO product_category_docs (title, category, extra_categories, doc_group, file_url, media_urls, file_name, description, is_pinned, created_by)
+                 VALUES ($1, $2, $3::jsonb, $4, $5, $6::jsonb, $7, $8, true, 'Admin')`,
+                [
+                    'Bảng Giá Biến Tần Bơm Năng Lượng Mặt Trời SUNGO 2026 (Voltique & Solpump)',
+                    'Biến Tần Bơm Năng Lượng',
+                    JSON.stringify(['Voltique', 'Bơm Hỏa Tiễn Năng Lượng', 'Bơm Năng Lượng DC', 'Động Cơ & Thiết Bị Bơm']),
+                    'PRICE_LIST',
+                    seedUrl,
+                    JSON.stringify([seedUrl]),
+                    'Bang_Gia_Bien_Tan_Bom_Nang_Luong_Mat_Troi_SUNGO_2026.pdf',
+                    'Bảng giá vật tư biến tần bơm năng lượng mặt trời 1 pha / 3 pha Voltique & Solpump 2026 (Đã bao gồm VAT).'
+                ]
+            );
+        }
     } catch (e) {
-        console.warn('Init products unique index warning:', e.message);
+        console.warn('Init products & category_docs schema warning:', e.message);
     }
 })();
+
+function normalizeJsonArray(val) {
+    if (!val) return [];
+    if (Array.isArray(val)) return val;
+    if (typeof val === 'string') {
+        try {
+            const parsed = JSON.parse(val);
+            return Array.isArray(parsed) ? parsed : [];
+        } catch (_) {
+            return [];
+        }
+    }
+    return [];
+}
+
+function normalizeUrlList(arrInput, singleFallback = '') {
+    const rawArr = normalizeJsonArray(arrInput);
+    const out = [];
+    for (const item of rawArr) {
+        const u = typeof item === 'string' ? item.trim() : (item && item.url ? String(item.url).trim() : '');
+        if (u && !out.includes(u)) out.push(u);
+    }
+    if (out.length === 0 && singleFallback) {
+        const s = String(singleFallback).trim();
+        if (s) out.push(s);
+    }
+    return out;
+}
 
 // ========================================================
 // BỘ NHỚ ĐỆM RAM SERVER (IN-MEMORY CACHE) CHO PRODUCTS
@@ -251,9 +335,131 @@ router.post('/bulk', async (req, res) => {
     }
 });
 
+// ========================================================
+// KHO TÀI LIỆU DÙNG CHUNG THEO DANH MỤC / THƯƠNG HIỆU (product_category_docs)
+// ========================================================
+router.get('/category-docs', async (req, res) => {
+    try {
+        const { category, doc_group } = req.query;
+        let sql = `SELECT * FROM product_category_docs WHERE 1=1`;
+        const params = [];
+        if (category && category !== 'ALL') {
+            params.push(String(category).trim());
+            sql += ` AND (LOWER(category) = LOWER($${params.length}) OR category = 'Tất cả / Dùng chung' OR extra_categories @> to_jsonb($${params.length}::text))`;
+        }
+        if (doc_group && doc_group !== 'ALL') {
+            params.push(String(doc_group).trim());
+            sql += ` AND doc_group = $${params.length}`;
+        }
+        sql += ` ORDER BY is_pinned DESC, sort_order ASC, id DESC`;
+        const result = await pool.query(sql, params);
+        res.json({ success: true, data: result.rows });
+    } catch (err) {
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+
+router.post('/category-docs', async (req, res) => {
+    try {
+        const { title, category, extra_categories, doc_group, file_url, media_urls, file_name, description, is_pinned } = req.body || {};
+        const cleanTitle = String(title || '').trim();
+        const cleanUrl = String(file_url || '').trim();
+        const cleanMedia = normalizeJsonArray(media_urls);
+        if (!cleanTitle) {
+            return res.status(400).json({ success: false, error: 'Vui lòng nhập Tên tài liệu!' });
+        }
+        const primaryUrl = cleanUrl || (cleanMedia[0] && (typeof cleanMedia[0] === 'string' ? cleanMedia[0] : cleanMedia[0].url)) || '';
+        if (!primaryUrl && cleanMedia.length === 0) {
+            return res.status(400).json({ success: false, error: 'Vui lòng tải file/ảnh hoặc dán đường dẫn tài liệu!' });
+        }
+        const finalMedia = cleanMedia.length > 0 ? cleanMedia : [primaryUrl];
+        const cleanExtraCats = normalizeJsonArray(extra_categories);
+        const createdBy = req.user?.full_name || req.user?.username || 'Nhân viên';
+
+        const result = await pool.query(
+            `INSERT INTO product_category_docs (
+                title, category, extra_categories, doc_group, file_url, media_urls, file_name, description, is_pinned, created_by
+            ) VALUES ($1, $2, $3::jsonb, $4, $5, $6::jsonb, $7, $8, $9, $10)
+            RETURNING *`,
+            [
+                cleanTitle,
+                String(category || 'Tất cả / Dùng chung').trim(),
+                JSON.stringify(cleanExtraCats),
+                String(doc_group || 'PRICE_LIST').trim(),
+                primaryUrl,
+                JSON.stringify(finalMedia),
+                String(file_name || '').trim(),
+                String(description || '').trim(),
+                Boolean(is_pinned),
+                createdBy
+            ]
+        );
+        res.json({ success: true, data: result.rows[0] });
+    } catch (err) {
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+
+router.put('/category-docs/:id', async (req, res) => {
+    try {
+        const { title, category, extra_categories, doc_group, file_url, media_urls, file_name, description, is_pinned } = req.body || {};
+        const cleanTitle = String(title || '').trim();
+        if (!cleanTitle) {
+            return res.status(400).json({ success: false, error: 'Tên tài liệu không được để trống!' });
+        }
+        const cleanMedia = normalizeJsonArray(media_urls);
+        const cleanUrl = String(file_url || '').trim() || (cleanMedia[0] && (typeof cleanMedia[0] === 'string' ? cleanMedia[0] : cleanMedia[0].url)) || '';
+        const finalMedia = cleanMedia.length > 0 ? cleanMedia : (cleanUrl ? [cleanUrl] : []);
+        const cleanExtraCats = normalizeJsonArray(extra_categories);
+
+        const result = await pool.query(
+            `UPDATE product_category_docs SET
+                title = $1,
+                category = $2,
+                extra_categories = $3::jsonb,
+                doc_group = $4,
+                file_url = $5,
+                media_urls = $6::jsonb,
+                file_name = $7,
+                description = $8,
+                is_pinned = $9,
+                updated_at = NOW()
+             WHERE id = $10
+             RETURNING *`,
+            [
+                cleanTitle,
+                String(category || 'Tất cả / Dùng chung').trim(),
+                JSON.stringify(cleanExtraCats),
+                String(doc_group || 'PRICE_LIST').trim(),
+                cleanUrl,
+                JSON.stringify(finalMedia),
+                String(file_name || '').trim(),
+                String(description || '').trim(),
+                Boolean(is_pinned),
+                req.params.id
+            ]
+        );
+        if (!result.rows.length) {
+            return res.status(404).json({ success: false, error: 'Tài liệu không tồn tại!' });
+        }
+        res.json({ success: true, data: result.rows[0] });
+    } catch (err) {
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+
+router.delete('/category-docs/:id', async (req, res) => {
+    try {
+        await pool.query('DELETE FROM product_category_docs WHERE id = $1', [req.params.id]);
+        res.json({ success: true });
+    } catch (err) {
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+
 router.post('/', async (req, res) => {
     try {
-        const { sku, product_name, category, category_id, category_ids: rawCatIds, description, bin_location, stocks, image_url, doc_cocq, doc_datasheet, doc_catalog, doc_manual, import_price, retail_price, price_2, price_3, price_4, price_5, price_6, stock_qty, virtual_stock, unit, accounting_code, accounting_name, vat_rate } = req.body;
+        const { sku, product_name, category, category_id, category_ids: rawCatIds, description, bin_location, stocks, image_url, doc_cocq, doc_datasheet, doc_catalog, doc_manual, cocq_files, datasheet_files, catalog_files, manual_files, desc_images, guide_images, project_images, extra_docs, import_price, retail_price, price_2, price_3, price_4, price_5, price_6, stock_qty, virtual_stock, unit, accounting_code, accounting_name, vat_rate } = req.body;
         
         const cleanSku = String(sku || '').trim().toUpperCase();
         const cleanName = String(product_name || '').trim();
@@ -277,14 +483,33 @@ router.post('/', async (req, res) => {
         const { canEditCost } = await checkUserCostPermission(req);
         const finalImportPrice = canEditCost && import_price !== undefined ? (parseFloat(import_price) || 0) : 0;
 
+        const cleanDescImages = JSON.stringify(normalizeJsonArray(desc_images));
+        const cleanGuideImages = JSON.stringify(normalizeJsonArray(guide_images));
+        const cleanProjectImages = JSON.stringify(normalizeJsonArray(project_images));
+        const cleanExtraDocs = JSON.stringify(normalizeJsonArray(extra_docs));
+
+        const arrCocq = normalizeUrlList(cocq_files, doc_cocq);
+        const arrDatasheet = normalizeUrlList(datasheet_files, doc_datasheet);
+        const arrCatalog = normalizeUrlList(catalog_files, doc_catalog);
+        const arrManual = normalizeUrlList(manual_files, doc_manual);
+
+        const primaryCocq = arrCocq[0] || String(doc_cocq || '').trim();
+        const primaryDatasheet = arrDatasheet[0] || String(doc_datasheet || '').trim();
+        const primaryCatalog = arrCatalog[0] || String(doc_catalog || '').trim();
+        const primaryManual = arrManual[0] || String(doc_manual || '').trim();
+
         const result = await pool.query(
             `INSERT INTO products (
                 sku, product_name, category, category_id, category_ids, description, bin_location, 
                 stocks, image_url, doc_cocq, doc_datasheet, doc_catalog, doc_manual, 
                 import_price, retail_price, price_2, price_3, price_4, price_5, price_6, 
-                stock_qty, virtual_stock, unit, accounting_code, accounting_name, vat_rate
+                stock_qty, virtual_stock, unit, accounting_code, accounting_name, vat_rate,
+                desc_images, guide_images, project_images, extra_docs,
+                cocq_files, datasheet_files, catalog_files, manual_files
             ) VALUES (
-                $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26
+                $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26,
+                $27::jsonb, $28::jsonb, $29::jsonb, $30::jsonb,
+                $31::jsonb, $32::jsonb, $33::jsonb, $34::jsonb
             )
             ON CONFLICT (sku) DO UPDATE SET
                 product_name = EXCLUDED.product_name,
@@ -311,7 +536,15 @@ router.post('/', async (req, res) => {
                 unit = EXCLUDED.unit,
                 accounting_code = EXCLUDED.accounting_code,
                 accounting_name = EXCLUDED.accounting_name,
-                vat_rate = EXCLUDED.vat_rate
+                vat_rate = EXCLUDED.vat_rate,
+                desc_images = EXCLUDED.desc_images,
+                guide_images = EXCLUDED.guide_images,
+                project_images = EXCLUDED.project_images,
+                extra_docs = EXCLUDED.extra_docs,
+                cocq_files = EXCLUDED.cocq_files,
+                datasheet_files = EXCLUDED.datasheet_files,
+                catalog_files = EXCLUDED.catalog_files,
+                manual_files = EXCLUDED.manual_files
             RETURNING *;`, 
             [
                 cleanSku, 
@@ -323,10 +556,10 @@ router.post('/', async (req, res) => {
                 bin_location || '', 
                 typeof stocks === 'object' ? JSON.stringify(stocks) : (stocks || '{}'), 
                 image_url || '', 
-                doc_cocq || '', 
-                doc_datasheet || '', 
-                doc_catalog || '', 
-                doc_manual || '', 
+                primaryCocq, 
+                primaryDatasheet, 
+                primaryCatalog, 
+                primaryManual, 
                 finalImportPrice, 
                 parseFloat(retail_price) || 0, 
                 parseFloat(price_2) || 0, 
@@ -339,7 +572,15 @@ router.post('/', async (req, res) => {
                 unit || 'Bộ', 
                 accounting_code || cleanSku, 
                 accounting_name || cleanName, 
-                vat_rate !== undefined && vat_rate !== null ? parseFloat(vat_rate) : 8
+                vat_rate !== undefined && vat_rate !== null ? parseFloat(vat_rate) : 8,
+                cleanDescImages,
+                cleanGuideImages,
+                cleanProjectImages,
+                cleanExtraDocs,
+                JSON.stringify(arrCocq),
+                JSON.stringify(arrDatasheet),
+                JSON.stringify(arrCatalog),
+                JSON.stringify(arrManual)
             ]
         );
         invalidateProductCache();
@@ -349,7 +590,7 @@ router.post('/', async (req, res) => {
 
 router.put('/:id', async (req, res) => {
     try {
-        const { sku, product_name, category, category_id, category_ids: rawCatIds, description, bin_location, stocks, image_url, doc_cocq, doc_datasheet, doc_catalog, doc_manual, import_price, retail_price, price_2, price_3, price_4, price_5, price_6, stock_qty, virtual_stock, unit, accounting_code, accounting_name, vat_rate } = req.body;
+        const { sku, product_name, category, category_id, category_ids: rawCatIds, description, bin_location, stocks, image_url, doc_cocq, doc_datasheet, doc_catalog, doc_manual, cocq_files, datasheet_files, catalog_files, manual_files, desc_images, guide_images, project_images, extra_docs, import_price, retail_price, price_2, price_3, price_4, price_5, price_6, stock_qty, virtual_stock, unit, accounting_code, accounting_name, vat_rate } = req.body;
         
         const cleanSku = String(sku || '').trim().toUpperCase();
         const cleanName = String(product_name || '').trim();
@@ -389,14 +630,41 @@ router.put('/:id', async (req, res) => {
             finalImportPrice = parseFloat(import_price) || 0;
         }
 
+        const hasDescImages = desc_images !== undefined;
+        const hasGuideImages = guide_images !== undefined;
+        const hasProjectImages = project_images !== undefined;
+        const hasExtraDocs = extra_docs !== undefined;
+        const hasCocqFiles = cocq_files !== undefined || doc_cocq !== undefined;
+        const hasDatasheetFiles = datasheet_files !== undefined || doc_datasheet !== undefined;
+        const hasCatalogFiles = catalog_files !== undefined || doc_catalog !== undefined;
+        const hasManualFiles = manual_files !== undefined || doc_manual !== undefined;
+
+        const arrCocq = cocq_files !== undefined ? normalizeUrlList(cocq_files) : normalizeUrlList(null, doc_cocq);
+        const arrDatasheet = datasheet_files !== undefined ? normalizeUrlList(datasheet_files) : normalizeUrlList(null, doc_datasheet);
+        const arrCatalog = catalog_files !== undefined ? normalizeUrlList(catalog_files) : normalizeUrlList(null, doc_catalog);
+        const arrManual = manual_files !== undefined ? normalizeUrlList(manual_files) : normalizeUrlList(null, doc_manual);
+
+        const primaryCocq = cocq_files !== undefined ? (arrCocq[0] || '') : (doc_cocq || '');
+        const primaryDatasheet = datasheet_files !== undefined ? (arrDatasheet[0] || '') : (doc_datasheet || '');
+        const primaryCatalog = catalog_files !== undefined ? (arrCatalog[0] || '') : (doc_catalog || '');
+        const primaryManual = manual_files !== undefined ? (arrManual[0] || '') : (doc_manual || '');
+
         await pool.query(
             `UPDATE products SET 
                 sku=$1, product_name=$2, category=$3, category_id=$4, category_ids=$5, description=$6, bin_location=$7, stocks=$8, 
                 image_url=$9, doc_cocq=$10, doc_datasheet=$11, doc_catalog=$12, doc_manual=$13, 
                 import_price = (CASE WHEN $14::numeric IS NOT NULL THEN $14::numeric ELSE products.import_price END), 
                 retail_price=$15, price_2=$16, price_3=$17, price_4=$18, price_5=$19, price_6=$20, 
-                stock_qty=$21, virtual_stock=$22, unit=$23, accounting_code=$24, accounting_name=$25, vat_rate=$26 
-             WHERE id=$27`, 
+                stock_qty=$21, virtual_stock=$22, unit=$23, accounting_code=$24, accounting_name=$25, vat_rate=$26,
+                desc_images = (CASE WHEN $27::boolean THEN $28::jsonb ELSE COALESCE(products.desc_images, '[]'::jsonb) END),
+                guide_images = (CASE WHEN $29::boolean THEN $30::jsonb ELSE COALESCE(products.guide_images, '[]'::jsonb) END),
+                project_images = (CASE WHEN $31::boolean THEN $32::jsonb ELSE COALESCE(products.project_images, '[]'::jsonb) END),
+                extra_docs = (CASE WHEN $33::boolean THEN $34::jsonb ELSE COALESCE(products.extra_docs, '[]'::jsonb) END),
+                cocq_files = (CASE WHEN $35::boolean THEN $36::jsonb ELSE COALESCE(products.cocq_files, '[]'::jsonb) END),
+                datasheet_files = (CASE WHEN $37::boolean THEN $38::jsonb ELSE COALESCE(products.datasheet_files, '[]'::jsonb) END),
+                catalog_files = (CASE WHEN $39::boolean THEN $40::jsonb ELSE COALESCE(products.catalog_files, '[]'::jsonb) END),
+                manual_files = (CASE WHEN $41::boolean THEN $42::jsonb ELSE COALESCE(products.manual_files, '[]'::jsonb) END)
+             WHERE id=$43`, 
             [
                 cleanSku, 
                 cleanName, 
@@ -407,10 +675,10 @@ router.put('/:id', async (req, res) => {
                 bin_location || '', 
                 typeof stocks === 'object' ? JSON.stringify(stocks) : (stocks || '{}'), 
                 image_url || '', 
-                doc_cocq || '', 
-                doc_datasheet || '', 
-                doc_catalog || '', 
-                doc_manual || '', 
+                primaryCocq, 
+                primaryDatasheet, 
+                primaryCatalog, 
+                primaryManual, 
                 finalImportPrice !== null ? finalImportPrice : null, 
                 parseFloat(retail_price) || 0, 
                 parseFloat(price_2) || 0, 
@@ -423,7 +691,15 @@ router.put('/:id', async (req, res) => {
                 unit || 'Bộ', 
                 accounting_code || cleanSku, 
                 accounting_name || cleanName, 
-                vat_rate !== undefined ? parseFloat(vat_rate) : 8, 
+                vat_rate !== undefined ? parseFloat(vat_rate) : 8,
+                hasDescImages, JSON.stringify(normalizeJsonArray(desc_images)),
+                hasGuideImages, JSON.stringify(normalizeJsonArray(guide_images)),
+                hasProjectImages, JSON.stringify(normalizeJsonArray(project_images)),
+                hasExtraDocs, JSON.stringify(normalizeJsonArray(extra_docs)),
+                hasCocqFiles, JSON.stringify(arrCocq),
+                hasDatasheetFiles, JSON.stringify(arrDatasheet),
+                hasCatalogFiles, JSON.stringify(arrCatalog),
+                hasManualFiles, JSON.stringify(arrManual),
                 req.params.id
             ]
         );
@@ -447,6 +723,97 @@ router.put('/:id', async (req, res) => {
             });
         }
         res.status(500).json({ success: false, error: err.message }); 
+    }
+});
+
+// Endpoint cập nhật nhanh hình ảnh mô tả, hướng dẫn, công trình & tài liệu của 1 sản phẩm
+router.put('/:id/media-docs', async (req, res) => {
+    try {
+        const prodId = req.params.id;
+        const pRes = await pool.query('SELECT * FROM products WHERE id = $1', [prodId]);
+        if (!pRes.rows.length) {
+            return res.status(404).json({ success: false, error: 'Sản phẩm không tồn tại!' });
+        }
+        const cur = pRes.rows[0];
+        const body = req.body || {};
+
+        // Hỗ trợ cả ghi đè (desc_images, ...) hoặc nối thêm (append_desc_images, ...)
+        let descImages = body.desc_images !== undefined ? normalizeJsonArray(body.desc_images) : normalizeJsonArray(cur.desc_images);
+        if (body.append_desc_images) {
+            descImages = [...descImages, ...normalizeJsonArray(body.append_desc_images)];
+        }
+
+        let guideImages = body.guide_images !== undefined ? normalizeJsonArray(body.guide_images) : normalizeJsonArray(cur.guide_images);
+        if (body.append_guide_images) {
+            guideImages = [...guideImages, ...normalizeJsonArray(body.append_guide_images)];
+        }
+
+        let projectImages = body.project_images !== undefined ? normalizeJsonArray(body.project_images) : normalizeJsonArray(cur.project_images);
+        if (body.append_project_images) {
+            projectImages = [...projectImages, ...normalizeJsonArray(body.append_project_images)];
+        }
+
+        let extraDocs = body.extra_docs !== undefined ? normalizeJsonArray(body.extra_docs) : normalizeJsonArray(cur.extra_docs);
+        if (body.append_extra_docs) {
+            extraDocs = [...extraDocs, ...normalizeJsonArray(body.append_extra_docs)];
+        }
+
+        let cocqFiles = body.cocq_files !== undefined ? normalizeUrlList(body.cocq_files) : normalizeUrlList(cur.cocq_files, cur.doc_cocq);
+        if (body.append_cocq_files) cocqFiles = normalizeUrlList([...cocqFiles, ...normalizeUrlList(body.append_cocq_files)]);
+
+        let datasheetFiles = body.datasheet_files !== undefined ? normalizeUrlList(body.datasheet_files) : normalizeUrlList(cur.datasheet_files, cur.doc_datasheet);
+        if (body.append_datasheet_files) datasheetFiles = normalizeUrlList([...datasheetFiles, ...normalizeUrlList(body.append_datasheet_files)]);
+
+        let catalogFiles = body.catalog_files !== undefined ? normalizeUrlList(body.catalog_files) : normalizeUrlList(cur.catalog_files, cur.doc_catalog);
+        if (body.append_catalog_files) catalogFiles = normalizeUrlList([...catalogFiles, ...normalizeUrlList(body.append_catalog_files)]);
+
+        let manualFiles = body.manual_files !== undefined ? normalizeUrlList(body.manual_files) : normalizeUrlList(cur.manual_files, cur.doc_manual);
+        if (body.append_manual_files) manualFiles = normalizeUrlList([...manualFiles, ...normalizeUrlList(body.append_manual_files)]);
+
+        const docCocq = body.doc_cocq !== undefined ? String(body.doc_cocq).trim() : (cocqFiles[0] || '');
+        const docDatasheet = body.doc_datasheet !== undefined ? String(body.doc_datasheet).trim() : (datasheetFiles[0] || '');
+        const docCatalog = body.doc_catalog !== undefined ? String(body.doc_catalog).trim() : (catalogFiles[0] || '');
+        const docManual = body.doc_manual !== undefined ? String(body.doc_manual).trim() : (manualFiles[0] || '');
+        const imageUrl = body.image_url !== undefined ? String(body.image_url).trim() : (cur.image_url || '');
+
+        const upd = await pool.query(
+            `UPDATE products SET
+                desc_images = $1::jsonb,
+                guide_images = $2::jsonb,
+                project_images = $3::jsonb,
+                extra_docs = $4::jsonb,
+                doc_cocq = $5,
+                doc_datasheet = $6,
+                doc_catalog = $7,
+                doc_manual = $8,
+                image_url = $9,
+                cocq_files = $10::jsonb,
+                datasheet_files = $11::jsonb,
+                catalog_files = $12::jsonb,
+                manual_files = $13::jsonb
+             WHERE id = $14
+             RETURNING *`,
+            [
+                JSON.stringify(descImages),
+                JSON.stringify(guideImages),
+                JSON.stringify(projectImages),
+                JSON.stringify(extraDocs),
+                docCocq,
+                docDatasheet,
+                docCatalog,
+                docManual,
+                imageUrl,
+                JSON.stringify(cocqFiles),
+                JSON.stringify(datasheetFiles),
+                JSON.stringify(catalogFiles),
+                JSON.stringify(manualFiles),
+                prodId
+            ]
+        );
+        invalidateProductCache();
+        res.json({ success: true, data: upd.rows[0] });
+    } catch (err) {
+        res.status(500).json({ success: false, error: err.message });
     }
 });
 

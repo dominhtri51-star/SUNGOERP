@@ -34,12 +34,18 @@ class DebtService {
     );
   }
 
-  async getDebts({ filter, search, zaloAccountId, allowPhoneSearch = true } = {}) {
+  async getDebts({ filter, search, zaloAccountId, zaloAccountIds, allowPhoneSearch = true } = {}) {
+    if (Array.isArray(zaloAccountIds) && zaloAccountIds.length === 0) {
+      return [];
+    }
     await this.refreshOverdue();
     let q = DEBT_SELECT + ' WHERE 1=1';
     const p = [];
 
-    if (zaloAccountId) {
+    if (Array.isArray(zaloAccountIds)) {
+      p.push(zaloAccountIds);
+      q += ` AND d.zalo_account_id = ANY($${p.length}::text[])`;
+    } else if (zaloAccountId) {
       p.push(zaloAccountId);
       q += ` AND d.zalo_account_id = $${p.length}`;
     }
@@ -151,8 +157,11 @@ class DebtService {
     return s;
   }
 
-  async getStatistics(zaloAccountId) {
-    const list = await this.getDebts({ zaloAccountId });
+  async getStatistics(zaloAccountIdOrIds) {
+    const opts = Array.isArray(zaloAccountIdOrIds)
+      ? { zaloAccountIds: zaloAccountIdOrIds }
+      : { zaloAccountId: zaloAccountIdOrIds };
+    const list = await this.getDebts(opts);
     return this.statsFromList(list);
   }
 

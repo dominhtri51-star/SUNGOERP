@@ -158,11 +158,6 @@ const LEVEL_RANK = { view: 1, chat: 2, owner: 3, admin: 4 };
 async function zaloAccessMap(staff) {
   const map = new Map();
   if (!staff) return map;
-  if (staff.role === 'admin') {
-    const { rows } = await pool.query('SELECT id FROM zalo_accounts');
-    for (const r of rows) map.set(r.id, 'admin');
-    return map;
-  }
   const userId = parseInt(String(staff.id).replace(/^erp-/, ''), 10);
   if (!userId || isNaN(userId)) return map;
 
@@ -185,7 +180,6 @@ async function hasZaloLevel(staff, accountId, need = 'view') {
 
 async function canAccessCustomer(staff, customerId, need = 'view') {
   if (!staff) return false;
-  if (staff.role === 'admin') return true;
   const { rows } = await pool.query('SELECT zalo_account_id FROM zalo_customers WHERE id = $1', [customerId]);
   if (!rows.length) return false;
   return hasZaloLevel(staff, rows[0].zalo_account_id, need);
@@ -201,6 +195,7 @@ async function staffIdsForZalo(accountId) {
 function maskDeep(data, role) {
   if (role === 'admin' || role === 'accountant') return data;
   const walk = v => {
+    if (v instanceof Date) return v.toISOString();
     if (Array.isArray(v)) return v.map(walk);
     if (v && typeof v === 'object') {
       const out = {};

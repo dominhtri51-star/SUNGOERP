@@ -119,16 +119,18 @@ async function isOwnerOrAdmin(req, accountId) {
   return hasZaloLevel(req.staff, accountId, 'owner');
 }
 
-async function scopeAccount(req) {
+async function scopeAccounts(req) {
   const reqAcc = V.optionalAccount(req.query?.zaloAccountId);
-  if (req.staff.role === 'admin') return reqAcc;
   const map = await zaloAccessMap(req.staff);
-  if (!map.size) return null;
+  if (!map.size) {
+    if (reqAcc) throw new HttpError(403, 'Bạn không được cấp quyền xem tài khoản Zalo này.');
+    return [];
+  }
   if (reqAcc) {
     if (!map.has(reqAcc)) throw new HttpError(403, 'Bạn không được cấp quyền xem tài khoản Zalo này.');
-    return reqAcc;
+    return [reqAcc];
   }
-  return '';
+  return [...map.keys()];
 }
 
 /* ================================ AUTH ==================================== */
@@ -172,6 +174,149 @@ router.post('/auth/login', wrap(async (req, res) => {
   };
 }));
 
+/* ==================== PUBLIC WEBRTC CALL ROOM (KHÁCH HÀNG & NHÂN VIÊN) ==================== */
+let _callTableReady = false;
+async function ensureCallTable() {
+  if (_callTableReady) return;
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS zalo_rtc_calls (
+      call_id VARCHAR(64) PRIMARY KEY,
+      conversation_id VARCHAR(64) NOT NULL,
+      customer_id VARCHAR(64) NOT NULL,
+      zalo_account_id VARCHAR(64),
+      call_type VARCHAR(16) DEFAULT 'audio',
+      status VARCHAR(24) DEFAULT 'RINGING',
+      staff_id VARCHAR(64),
+      staff_name VARCHAR(255),
+      staff_avatar TEXT,
+      customer_name VARCHAR(255),
+      customer_avatar TEXT,
+      offer_sdp JSONB,
+      answer_sdp JSONB,
+      caller_candidates JSONB DEFAULT '[]'::jsonb,
+      callee_candidates JSONB DEFAULT '[]'::jsonb,
+      duration_seconds INTEGER DEFAULT 0,
+      created_at TIMESTAMPTZ DEFAULT NOW(),
+      connected_at TIMESTAMPTZ,
+      ended_at TIMESTAMPTZ
+    );
+  `);
+  _callTableReady = true;
+}
+
+router.get('/call-room/:callId', wrap(async req => {
+  await ensureCallTable();
+  const callId = V.id(req.params.callId, 'callId');
+  const { rows } = await pool.query('SELECT * FROM zalo_rtc_calls WHERE call_id = $1', [callId]);
+  if (!rows.length) throw new HttpError(404, 'Phòng gọi không tồn tại hoặc đã kết thúc.');
+  return rows[0];
+}));
+
+router.post('/call-room/:callId/signal', wrap(async req => {
+  await ensureCallTable();
+  const callId = V.id(req.params.callId, 'callId');
+  const { rows } = await pool.query('SELECT * FROM zalo_rtc_calls WHERE call_id = $1', [callId]);
+  if (!rows.length) throw new HttpError(404, 'Phòng gọi không tồn tại hoặc đã kết thúc.');
+  const room = rows[0];
+
+  const role = req.body?.role === 'caller' ? 'caller' : 'callee';
+  const action = req.body?.action || null;
+  const offer = req.body?.offer || null;
+  const answer = req.body?.answer || null;
+  const candidate = req.body?.candidate || null;
+  const callType = req.body?.callType === 'video' ? 'video' : (req.body?.callType === 'audio' ? 'audio' : null);
+  const durationSeconds = Math.max(0, parseInt(req.body?.durationSeconds, 10) || 0);
+
+  if (callType && callType !== room.call_type) {
+    await pool.query('UPDATE zalo_rtc_calls SET call_type = $1 WHERE call_id = $2', [callType, callId]);
+  }
+
+  if (offer) {
+    await pool.query('UPDATE zalo_rtc_calls SET offer_sdp = $1 WHERE call_id = $2', [JSON.stringify(offer), callId]);
+  }
+
+  if (answer) {
+    await pool.query(
+      "UPDATE zalo_rtc_calls SET answer_sdp = $1, status = 'CONNECTED', connected_at = COALESCE(connected_at, NOW()) WHERE call_id = $2",
+      [JSON.stringify(answer), callId]
+    );
+  }
+
+  if (candidate) {
+    const col = role === 'caller' ? 'caller_candidates' : 'callee_candidates';
+    await pool.query(
+      `UPDATE zalo_rtc_calls SET ${col} = COALESCE(${col}, '[]'::jsonb) || $1::jsonb WHERE call_id = $2`,
+      [JSON.stringify([candidate]), callId]
+    );
+  }
+
+  if (action === 'ACCEPT') {
+    await pool.query(
+      "UPDATE zalo_rtc_calls SET status = 'CONNECTED', connected_at = COALESCE(connected_at, NOW()) WHERE call_id = $1",
+      [callId]
+    );
+  } else if (action === 'REJECT') {
+    await pool.query(
+      "UPDATE zalo_rtc_calls SET status = 'REJECTED', ended_at = COALESCE(ended_at, NOW()) WHERE call_id = $1",
+      [callId]
+    );
+  } else if (action === 'END') {
+    await pool.query(
+      "UPDATE zalo_rtc_calls SET status = 'ENDED', ended_at = COALESCE(ended_at, NOW()), duration_seconds = GREATEST(COALESCE(duration_seconds, 0), $2) WHERE call_id = $1",
+      [callId, durationSeconds]
+    );
+
+    // Tự động lưu lịch sử cuộc gọi vào dòng thời gian chat Zalo CRM (1 lần duy nhất khi kết thúc)
+    if (room.status !== 'ENDED') {
+      try {
+        const finalDur = Math.max(durationSeconds, room.duration_seconds || 0);
+        const mins = String(Math.floor(finalDur / 60)).padStart(2, '0');
+        const secs = String(finalDur % 60).padStart(2, '0');
+        const isVideo = (callType || room.call_type) === 'video';
+        const logText = finalDur > 0
+          ? `${isVideo ? '📹 Cuộc gọi Video trực tuyến' : '📞 Cuộc gọi thoại trực tuyến'} — Thời lượng: ${mins}:${secs}`
+          : `${isVideo ? '📹 Cuộc gọi Video trực tuyến' : '📞 Cuộc gọi thoại trực tuyến'} — Đã kết thúc`;
+        const msgId = 'msg-call-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6);
+        const { rows: mRows } = await pool.query(`
+          INSERT INTO zalo_messages (
+            id, conversation_id, zalo_account_id, sender_type, sender_id, sender_name,
+            content, message_type, is_synced, created_at
+          ) VALUES ($1, $2, $3, 'staff', $4, $5, $6, 'call_log', 1, NOW())
+          RETURNING *
+        `, [msgId, room.conversation_id, room.zalo_account_id, room.staff_id || 'staff', room.staff_name || 'Nhân viên', logText]);
+        if (mRows.length) {
+          zaloService.emitForCustomer(room.customer_id, 'new_message', {
+            conversationId: room.conversation_id,
+            customerId: room.customer_id,
+            message: mRows[0]
+          });
+        }
+      } catch (logErr) {
+        console.warn('[Zalo Call Log Error]', logErr.message);
+      }
+    }
+  }
+
+  const { rows: updated } = await pool.query('SELECT * FROM zalo_rtc_calls WHERE call_id = $1', [callId]);
+  const updatedRoom = updated[0] || room;
+
+  try {
+    zaloService.emitForCustomer(room.customer_id, 'zalo_call_signal', {
+      callId,
+      role,
+      action,
+      offer,
+      answer,
+      candidate,
+      status: updatedRoom.status,
+      callType: updatedRoom.call_type,
+      room: updatedRoom
+    });
+  } catch (e) {}
+
+  return updatedRoom;
+}));
+
 router.use(authenticate);
 
 router.get('/auth/me', wrap(req => ({
@@ -194,11 +339,38 @@ router.get('/staff', wrap(async req => {
   const { rows } = await pool.query(`
     SELECT u.id, u.username, u.full_name AS name, u.role, u.avatar_url AS avatar,
            e.emp_code, e.position,
-           o.zalo_account_id AS owned_zalo_id, a.name AS owned_zalo_name
+           (
+             SELECT o.zalo_account_id
+             FROM zalo_staff_access o
+             WHERE o.user_id = u.id AND o.level = 'owner'
+             ORDER BY o.zalo_account_id ASC LIMIT 1
+           ) AS owned_zalo_id,
+           (
+             SELECT za.name
+             FROM zalo_staff_access o
+             JOIN zalo_accounts za ON za.id = o.zalo_account_id
+             WHERE o.user_id = u.id AND o.level = 'owner'
+             ORDER BY o.zalo_account_id ASC LIMIT 1
+           ) AS owned_zalo_name,
+           (
+             SELECT COALESCE(json_agg(json_build_object(
+               'account_id', sa.zalo_account_id,
+               'account_name', za.name,
+               'account_phone', za.phone,
+               'level', sa.level,
+               'shared_with', (
+                 SELECT COALESCE(json_agg(COALESCE(NULLIF(u2.full_name, ''), u2.username) ORDER BY u2.id ASC), '[]'::json)
+                 FROM zalo_staff_access sa2
+                 JOIN users u2 ON u2.id = sa2.user_id
+                 WHERE sa2.zalo_account_id = sa.zalo_account_id AND sa2.user_id <> u.id
+               )
+             ) ORDER BY CASE sa.level WHEN 'owner' THEN 0 WHEN 'chat' THEN 1 ELSE 2 END, za.created_at ASC), '[]'::json)
+             FROM zalo_staff_access sa
+             JOIN zalo_accounts za ON za.id = sa.zalo_account_id
+             WHERE sa.user_id = u.id
+           ) AS access_list
     FROM users u
     LEFT JOIN employees e ON e.user_id = u.id
-    LEFT JOIN zalo_staff_access o ON o.user_id = u.id AND o.level = 'owner'
-    LEFT JOIN zalo_accounts a ON a.id = o.zalo_account_id
     ORDER BY u.id ASC
   `);
 
@@ -213,7 +385,8 @@ router.get('/staff', wrap(async req => {
     avatar: u.avatar || '',
     is_active: 1,
     owned_zalo_id: u.owned_zalo_id,
-    owned_zalo_name: u.owned_zalo_name
+    owned_zalo_name: u.owned_zalo_name,
+    access_list: u.access_list || []
   }));
 }));
 
@@ -224,13 +397,27 @@ router.get('/staff/:id/zalo-access', requireRole(['admin']), wrap(async req => {
   const st = userRows[0];
 
   const { rows: list } = await pool.query(`
-    SELECT a.id, a.name, a.phone, a.status, sza.level, sza.granted_by
+    SELECT a.id, a.name, a.phone, a.status, sza.level, sza.granted_by,
+      (
+        SELECT COALESCE(json_agg(json_build_object(
+          'user_id', u2.id,
+          'name', COALESCE(NULLIF(u2.full_name, ''), u2.username),
+          'username', u2.username,
+          'level', sa2.level
+        ) ORDER BY CASE sa2.level WHEN 'owner' THEN 0 WHEN 'chat' THEN 1 ELSE 2 END, u2.id ASC), '[]'::json)
+        FROM zalo_staff_access sa2
+        JOIN users u2 ON u2.id = sa2.user_id
+        WHERE sa2.zalo_account_id = a.id AND sa2.user_id <> $1
+      ) AS shared_users
     FROM zalo_accounts a
     LEFT JOIN zalo_staff_access sza ON sza.zalo_account_id = a.id AND sza.user_id = $1
     ORDER BY a.created_at ASC
   `, [userId]);
 
-  return { staff: { id: st.id, name: st.full_name || st.username, role: mapErpRole(st.role) }, accounts: list };
+  return {
+    staff: { id: st.id, username: st.username, name: st.full_name || st.username, role: mapErpRole(st.role) },
+    accounts: list
+  };
 }));
 
 router.put('/staff/:id/zalo-access', requireRole(['admin']), wrap(async req => {
@@ -239,29 +426,31 @@ router.put('/staff/:id/zalo-access', requireRole(['admin']), wrap(async req => {
   if (!userRows.length) throw new HttpError(404, 'Không tìm thấy nhân viên.');
   const st = userRows[0];
 
-  const ownerId = req.body?.ownerAccountId ? V.id(req.body.ownerAccountId) : null;
-  const extra = Array.isArray(req.body?.extra) ? req.body.extra : [];
   const clean = new Map();
-
-  for (const item of extra) {
-    const aId = V.id(item.accountId);
-    const lvl = V.oneOf(item.level, ['chat', 'view'], null);
-    if (!lvl) continue;
-    if (ownerId && aId === ownerId) continue;
-    clean.set(aId, lvl);
+  if (Array.isArray(req.body?.accounts)) {
+    for (const item of req.body.accounts) {
+      const aId = V.id(item.accountId);
+      const lvl = V.oneOf(item.level, ['owner', 'chat', 'view'], null);
+      if (aId && lvl) clean.set(aId, lvl);
+    }
+  } else {
+    const ownerId = req.body?.ownerAccountId ? V.id(req.body.ownerAccountId) : null;
+    if (ownerId) clean.set(ownerId, 'owner');
+    const extra = Array.isArray(req.body?.extra) ? req.body.extra : [];
+    for (const item of extra) {
+      const aId = V.id(item.accountId);
+      const lvl = V.oneOf(item.level, ['owner', 'chat', 'view'], null);
+      if (!aId || !lvl) continue;
+      if (!clean.has(aId)) clean.set(aId, lvl);
+    }
   }
 
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
+    await client.query('DROP INDEX IF EXISTS idx_zalo_access_one_owner');
+    // Chỉ cập nhật phân quyền của nhân viên này, TUYỆT ĐỐI KHÔNG xóa quyền của nhân viên khác đang dùng chung Zalo
     await client.query('DELETE FROM zalo_staff_access WHERE user_id = $1', [userId]);
-    if (ownerId) {
-      await client.query("DELETE FROM zalo_staff_access WHERE zalo_account_id = $1 AND level = 'owner'", [ownerId]);
-      await client.query(
-        "INSERT INTO zalo_staff_access (user_id, zalo_account_id, level, granted_by) VALUES ($1, $2, 'owner', $3)",
-        [userId, ownerId, req.staff.id]
-      );
-    }
     for (const [aId, lvl] of clean) {
       await client.query(
         'INSERT INTO zalo_staff_access (user_id, zalo_account_id, level, granted_by) VALUES ($1, $2, $3, $4)',
@@ -282,6 +471,77 @@ router.put('/staff/:id/zalo-access', requireRole(['admin']), wrap(async req => {
   return { ok: true };
 }));
 
+router.get('/accounts/:id/staff-access', requireRole(['admin']), wrap(async req => {
+  const accountId = V.id(req.params.id);
+  const { rows: accRows } = await pool.query('SELECT id, name, phone, status FROM zalo_accounts WHERE id = $1', [accountId]);
+  if (!accRows.length) throw new HttpError(404, 'Không tìm thấy tài khoản Zalo.');
+  const acc = accRows[0];
+
+  const { rows: staffRows } = await pool.query(`
+    SELECT u.id, u.username, COALESCE(NULLIF(u.full_name, ''), u.username) AS name, u.role, u.avatar_url AS avatar,
+           e.emp_code, e.position, sza.level
+    FROM users u
+    LEFT JOIN employees e ON e.user_id = u.id
+    LEFT JOIN zalo_staff_access sza ON sza.user_id = u.id AND sza.zalo_account_id = $1
+    ORDER BY CASE WHEN sza.level IS NOT NULL THEN 0 ELSE 1 END, u.id ASC
+  `, [accountId]);
+
+  return {
+    account: acc,
+    staff: staffRows.map(s => ({
+      id: s.id,
+      username: s.username,
+      name: s.name,
+      role: mapErpRole(s.role),
+      avatar: s.avatar || '',
+      emp_code: s.emp_code || '',
+      position: s.position || '',
+      level: s.level || ''
+    }))
+  };
+}));
+
+router.put('/accounts/:id/staff-access', requireRole(['admin']), wrap(async req => {
+  const accountId = V.id(req.params.id);
+  const { rows: accRows } = await pool.query('SELECT id, name FROM zalo_accounts WHERE id = $1', [accountId]);
+  if (!accRows.length) throw new HttpError(404, 'Không tìm thấy tài khoản Zalo.');
+  const acc = accRows[0];
+
+  const assignments = Array.isArray(req.body?.staff) ? req.body.staff : [];
+  const clean = new Map();
+  for (const item of assignments) {
+    const uid = parseInt(String(item.userId || item.staffId || '').replace(/^erp-/, ''), 10);
+    const lvl = V.oneOf(item.level, ['owner', 'chat', 'view'], null);
+    if (Number.isFinite(uid) && uid > 0 && lvl) {
+      clean.set(uid, lvl);
+    }
+  }
+
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    await client.query('DROP INDEX IF EXISTS idx_zalo_access_one_owner');
+    await client.query('DELETE FROM zalo_staff_access WHERE zalo_account_id = $1', [accountId]);
+    for (const [uid, lvl] of clean) {
+      await client.query(
+        'INSERT INTO zalo_staff_access (user_id, zalo_account_id, level, granted_by) VALUES ($1, $2, $3, $4)',
+        [uid, accountId, lvl, req.staff.id]
+      );
+    }
+    await client.query('COMMIT');
+  } catch (e) {
+    await client.query('ROLLBACK');
+    throw e;
+  } finally {
+    client.release();
+  }
+
+  audit(req, 'UPDATE_ACCOUNT_STAFF_ACCESS', 'zalo_account', accountId, `Cập nhật nhân viên dùng chung Zalo ${acc.name} (${clean.size} nhân viên)`);
+  zaloService.io?.emit('access_changed', {});
+  zaloService.emitAll('account_updated', {});
+  return { ok: true };
+}));
+
 router.get('/audit-logs', requireRole(['admin']), wrap(async req => {
   const limit = Math.min(Math.max(Number(req.query.limit) || 100, 1), 500);
   const { rows } = await pool.query('SELECT * FROM zalo_audit_logs ORDER BY created_at DESC LIMIT $1', [limit]);
@@ -289,7 +549,7 @@ router.get('/audit-logs', requireRole(['admin']), wrap(async req => {
 }));
 
 /* ============================== ZALO ACCOUNTS ============================ */
-router.get('/accounts', wrap(req => zaloService.getAccounts(req.staff)));
+router.get('/accounts', wrap(req => zaloService.getAccounts(req.staff, { manage: req.query?.manage === '1' })));
 
 router.post('/accounts/qr', rateLimiter({ name: 'zalo-qr', max: 6 }), wrap(async req => {
   const accountId = req.body?.accountId ? V.id(req.body.accountId, 'accountId') : null;
@@ -335,12 +595,42 @@ router.post('/accounts/:id/disconnect', requireRole(['admin']), wrap(async req =
   return { ok: true };
 }));
 
+router.post('/accounts/sync-history', rateLimiter({ name: 'zalo-sync-history', max: 10, message: 'Bạn vừa yêu cầu đồng bộ dữ liệu cũ. Vui lòng đợi ít giây rồi thử lại.' }), wrap(async req => {
+  const reqAcc = req.body?.accountId && req.body.accountId !== 'all' ? V.id(req.body.accountId, 'accountId') : '';
+  const map = await zaloAccessMap(req.staff);
+  let targetIds = [];
+
+  if (reqAcc) {
+    if (!map.has(reqAcc) && req.staff.role !== 'admin') {
+      throw new HttpError(403, 'Bạn không có quyền đồng bộ tài khoản Zalo này.');
+    }
+    targetIds = [reqAcc];
+  } else {
+    const allowed = [...map.keys()];
+    if (!allowed.length && req.staff.role !== 'admin') {
+      throw new HttpError(403, 'Bạn chưa được phân quyền tài khoản Zalo nào để đồng bộ.');
+    }
+    const { rows } = req.staff.role === 'admin'
+      ? await pool.query("SELECT id FROM zalo_accounts WHERE status = 'connected' OR session_data IS NOT NULL")
+      : await pool.query("SELECT id FROM zalo_accounts WHERE id = ANY($1::text[]) AND (status = 'connected' OR session_data IS NOT NULL)", [allowed]);
+    targetIds = rows.map(r => r.id);
+  }
+
+  if (!targetIds.length) {
+    throw new HttpError(400, 'Không có tài khoản Zalo nào đang kết nối để đồng bộ dữ liệu cũ.');
+  }
+
+  const res = await zaloService.syncAccountsHistory(targetIds, req.staff);
+  audit(req, 'SYNC_ZALO_HISTORY', 'account', targetIds.join(','), `Đồng bộ dữ liệu cũ Zalo (+${res.totalFriendsSynced || 0} bạn bè, +${res.totalGroupsSynced || 0} nhóm, +${res.totalMessagesSynced || 0} tin nhắn)`);
+  return res;
+}));
+
 /* ============================ CONVERSATIONS ============================== */
 router.get('/conversations/summary', wrap(async req => {
-  const zaloAccountId = await scopeAccount(req);
-  if (zaloAccountId === null) return { total_unread: 0, unread_convs: 0, unreplied_convs: 0, needs_action_convs: 0, unread_groups: 0 };
+  const zaloAccountIds = await scopeAccounts(req);
+  if (!zaloAccountIds.length) return { total_unread: 0, unread_convs: 0, unreplied_convs: 0, needs_action_convs: 0, unread_groups: 0 };
   return customerService.getConversationsSummary({
-    zaloAccountId,
+    zaloAccountIds,
     staffId: req.staff.id
   });
 }));
@@ -348,15 +638,16 @@ router.get('/conversations/summary', wrap(async req => {
 router.get('/conversations', wrap(async req => {
   const q = req.query;
   const isSales = req.staff.role === 'sales';
-  const zaloAccountId = await scopeAccount(req);
-  if (zaloAccountId === null) return [];
+  const zaloAccountIds = await scopeAccounts(req);
+  if (!zaloAccountIds.length) return [];
   return customerService.getConversations({
     filter: V.oneOf(q.filter, ['all', 'unread', 'unreplied', 'needs_action', 'has_debt', 'my_assigned', 'groups', 'groups_unread'], 'all'),
     tagId: q.tagId ? V.id(q.tagId, 'tagId') : '',
     search: typeof q.search === 'string' ? q.search.trim().slice(0, 100) : '',
-    zaloAccountId,
+    zaloAccountIds,
     staffId: req.staff.id,
-    allowPhoneSearch: !isSales
+    allowPhoneSearch: !isSales,
+    limit: Number(q.limit) || 0
   });
 }));
 
@@ -464,7 +755,7 @@ router.post('/messages/:id/sync-media', wrap(async req => {
   await assertCustomer(req, msg.customer_id, 'view');
 
   if (!msg.attachment_url) throw new HttpError(400, 'Tin nhắn này không có tệp đính kèm.');
-  if (msg.is_synced && (msg.attachment_url.startsWith('https://storage.googleapis.com/') || msg.attachment_url.startsWith('/uploads/'))) {
+  if (msg.is_synced && Number(msg.attachment_size || 0) > 64 && (msg.attachment_url.startsWith('https://storage.googleapis.com/') || msg.attachment_url.startsWith('/uploads/'))) {
     return { success: true, message: 'Tập tin đã được lưu trữ an toàn trên hệ thống.', attachment_url: msg.attachment_url };
   }
 
@@ -474,7 +765,7 @@ router.post('/messages/:id/sync-media', wrap(async req => {
   return { success: true, message: 'Đã lưu trữ vĩnh viễn tập tin vào bộ nhớ hệ thống!', attachment_url: cloudUrl };
 }));
 
-/* -------------------- THU HỒI TIN NHẮN (RECALL) -------------------- */
+/* -------------------- THU HỒI TIN NHẮN (RECALL - TRONG VÒNG 24H) -------------------- */
 router.post('/messages/:id/recall', wrap(async req => {
   const messageId = req.params.id;
   const { rows: msgRows } = await pool.query('SELECT * FROM zalo_messages WHERE id = $1', [messageId]);
@@ -486,7 +777,12 @@ router.post('/messages/:id/recall', wrap(async req => {
     throw new HttpError(403, 'Chỉ có thể thu hồi tin nhắn do nhân viên gửi.');
   }
 
-  const updated = await zaloService.recallMessage(messageId);
+  const ageMs = Date.now() - new Date(msg.created_at).getTime();
+  if (Number.isFinite(ageMs) && ageMs > 24 * 60 * 60 * 1000) {
+    throw new HttpError(400, 'Zalo chỉ cho phép thu hồi tin nhắn trong vòng 24 giờ kể từ lúc gửi.');
+  }
+
+  const updated = await zaloService.recallMessage(messageId, { id: req.staff.id, name: req.staff.name });
   audit(req, 'RECALL_MESSAGE', 'message', messageId, 'Thu hồi tin nhắn');
   return updated;
 }));
@@ -672,13 +968,29 @@ router.delete('/canned-responses/:id', wrap(async req => {
   return { success: true };
 }));
 
-/* -------------------- KHO TÀI LIỆU KỸ THUẬT & CATALOG SẢN PHẨM -------------------- */
+/* -------------------- KHO TÀI LIỆU KỸ THUẬT, HÌNH ẢNH SẢN PHẨM & TÀI LIỆU CHUNG THEO HÃNG/DANH MỤC -------------------- */
 const TECH_DOC_TYPES = {
-  datasheet: { col: 'doc_datasheet', label: 'Datasheet thông số kỹ thuật', icon: '📄', ext: 'pdf', name: 'Datasheet' },
-  cocq:      { col: 'doc_cocq',      label: 'Hồ sơ CO/CQ chính hãng',     icon: '📜', ext: 'pdf', name: 'CO_CQ' },
-  manual:    { col: 'doc_manual',    label: 'Hướng dẫn sử dụng (HDSD)',   icon: '📖', ext: 'pdf', name: 'HDSD' },
-  catalog:   { col: 'doc_catalog',   label: 'Catalog / Brochure',          icon: '📑', ext: 'pdf', name: 'Catalog' },
-  image:     { col: 'image_url',     label: 'Hình ảnh sản phẩm',           icon: '🖼️', ext: 'jpg', name: 'Anh' }
+  datasheet:       { col: 'doc_datasheet',  filesCol: 'datasheet_files', label: 'Datasheet thông số kỹ thuật',      icon: '📄', ext: 'pdf', name: 'Datasheet' },
+  datasheet_files: { col: 'doc_datasheet',  filesCol: 'datasheet_files', label: 'Datasheet thông số kỹ thuật',      icon: '📄', ext: 'pdf', name: 'Datasheet' },
+  cocq:            { col: 'doc_cocq',       filesCol: 'cocq_files',      label: 'Hồ sơ CO/CQ chính hãng',          icon: '📜', ext: 'pdf', name: 'CO_CQ' },
+  cocq_files:      { col: 'doc_cocq',       filesCol: 'cocq_files',      label: 'Hồ sơ CO/CQ chính hãng',          icon: '📜', ext: 'pdf', name: 'CO_CQ' },
+  manual:          { col: 'doc_manual',     filesCol: 'manual_files',    label: 'Hướng dẫn sử dụng (HDSD)',        icon: '📖', ext: 'pdf', name: 'HDSD' },
+  manual_files:    { col: 'doc_manual',     filesCol: 'manual_files',    label: 'Hướng dẫn sử dụng (HDSD)',        icon: '📖', ext: 'pdf', name: 'HDSD' },
+  catalog:         { col: 'doc_catalog',    filesCol: 'catalog_files',   label: 'Catalog / Brochure',               icon: '📑', ext: 'pdf', name: 'Catalog' },
+  catalog_files:   { col: 'doc_catalog',    filesCol: 'catalog_files',   label: 'Catalog / Brochure',               icon: '📑', ext: 'pdf', name: 'Catalog' },
+  image:           { col: 'image_url',      filesCol: null,              label: 'Hình ảnh đại diện sản phẩm',       icon: '🖼️', ext: 'jpg', name: 'Anh_SP' },
+  desc_images:     { col: 'desc_images',    filesCol: 'desc_images',     label: 'Hình ảnh mô tả chi tiết sản phẩm', icon: '📸', ext: 'jpg', name: 'Mo_Ta_SP', isGallery: true },
+  guide_images:    { col: 'guide_images',   filesCol: 'guide_images',    label: 'Hình ảnh hướng dẫn & đấu nối',     icon: '📐', ext: 'jpg', name: 'Huong_Dan_SP', isGallery: true },
+  project_images:  { col: 'project_images', filesCol: 'project_images',  label: 'Hình ảnh công trình thực tế',      icon: '🏗️', ext: 'jpg', name: 'Cong_Trinh_SP', isGallery: true }
+};
+
+const CATEGORY_DOC_GROUPS = {
+  PRICE_LIST:       { label: 'Bảng giá & Chiết khấu',             icon: '💰', short: 'Bảng giá' },
+  WIFI_APP:         { label: 'Hướng dẫn kết nối Wifi & Cài App',  icon: '📶', short: 'Kết nối Wifi/App' },
+  USER_MANUAL:      { label: 'Hướng dẫn sử dụng & Đấu nối chung', icon: '📖', short: 'HDSD & Đấu nối' },
+  CATALOG_BROCHURE: { label: 'Catalog / Brochure Thương hiệu',    icon: '📘', short: 'Catalog hãng' },
+  WARRANTY_CERT:    { label: 'Chính sách bảo hành & Chứng nhận',  icon: '🛡️', short: 'Bảo hành & CN' },
+  PROJECT_MEDIA:    { label: 'Hình ảnh công trình dòng sản phẩm', icon: '🏗️', short: 'Ảnh công trình' }
 };
 
 /** Link Google Drive dạng xem (…/file/d/ID/view) → link tải trực tiếp để gửi được file thật qua Zalo */
@@ -688,14 +1000,234 @@ function directDocUrl(url) {
   return m ? `https://drive.google.com/uc?export=download&id=${m[1]}` : u;
 }
 
+function normalizeMediaList(raw, singleFallback = '') {
+  let arr = raw;
+  if (typeof raw === 'string') {
+    try { arr = JSON.parse(raw); } catch (_) { arr = []; }
+  }
+  if (!Array.isArray(arr)) arr = [];
+  const out = [];
+  const seen = new Set();
+  arr.forEach((item, idx) => {
+    if (typeof item === 'string') {
+      const u = item.trim();
+      if (u && !seen.has(u)) {
+        seen.add(u);
+        out.push({ url: u, name: `Tệp ${idx + 1}`, caption: '' });
+      }
+    } else if (item && typeof item === 'object' && item.url) {
+      const u = String(item.url).trim();
+      if (u && !seen.has(u)) {
+        seen.add(u);
+        out.push({
+          url: u,
+          name: String(item.name || item.title || `Tệp ${idx + 1}`).trim(),
+          caption: String(item.caption || '').trim(),
+          group: String(item.group || '').trim()
+        });
+      }
+    }
+  });
+  if (out.length === 0 && singleFallback) {
+    const s = String(singleFallback).trim();
+    if (s) out.push({ url: s, name: 'Tệp 1', caption: '' });
+  }
+  return out;
+}
+
+function detectFileKind(url, fallbackName = 'Tai_Lieu') {
+  const clean = String(url || '').split('?')[0].toLowerCase();
+  const docExts = ['pdf', 'doc', 'docx', 'xls', 'xlsx', 'csv', 'zip', 'rar', 'txt', 'ppt', 'pptx'];
+  const imgExts = ['jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp', 'heic', 'avif'];
+  const ext = clean.split('.').pop();
+  if (docExts.includes(ext)) {
+    return { isImage: false, ext, fileName: `${fallbackName}.${ext}` };
+  }
+  if (imgExts.includes(ext) || clean.includes('googleusercontent.com')) {
+    const finalExt = imgExts.includes(ext) ? ext : 'jpg';
+    return { isImage: true, ext: finalExt, fileName: `${fallbackName}.${finalExt}` };
+  }
+  return { isImage: false, ext: 'pdf', fileName: `${fallbackName}.pdf` };
+}
+
 router.get('/products/technical-docs/categories', wrap(async () => {
-  const { rows } = await pool.query(`
+  const { rows: prodCats } = await pool.query(`
     SELECT category, COUNT(*)::int AS total,
-           COUNT(*) FILTER (WHERE COALESCE(doc_datasheet,'') <> '' OR COALESCE(doc_cocq,'') <> '' OR COALESCE(doc_manual,'') <> '' OR COALESCE(doc_catalog,'') <> '')::int AS with_docs
+           COUNT(*) FILTER (
+             WHERE COALESCE(doc_datasheet,'') <> ''
+                OR COALESCE(doc_cocq,'') <> ''
+                OR COALESCE(doc_manual,'') <> ''
+                OR COALESCE(doc_catalog,'') <> ''
+                OR jsonb_array_length(COALESCE(cocq_files,'[]'::jsonb)) > 0
+                OR jsonb_array_length(COALESCE(datasheet_files,'[]'::jsonb)) > 0
+                OR jsonb_array_length(COALESCE(catalog_files,'[]'::jsonb)) > 0
+                OR jsonb_array_length(COALESCE(manual_files,'[]'::jsonb)) > 0
+                OR jsonb_array_length(COALESCE(desc_images,'[]'::jsonb)) > 0
+                OR jsonb_array_length(COALESCE(guide_images,'[]'::jsonb)) > 0
+                OR jsonb_array_length(COALESCE(project_images,'[]'::jsonb)) > 0
+                OR jsonb_array_length(COALESCE(extra_docs,'[]'::jsonb)) > 0
+           )::int AS with_docs
     FROM products WHERE COALESCE(category, '') <> ''
-    GROUP BY category ORDER BY with_docs DESC, category ASC LIMIT 30
+    GROUP BY category ORDER BY with_docs DESC, total DESC, category ASC LIMIT 45
   `);
-  return rows;
+
+  const { rows: catDocs } = await pool.query(`
+    SELECT category, extra_categories FROM product_category_docs
+  `).catch(() => ({ rows: [] }));
+
+  const catDocCountMap = {};
+  for (const cd of catDocs) {
+    const primary = String(cd.category || '').trim();
+    if (primary) catDocCountMap[primary] = (catDocCountMap[primary] || 0) + 1;
+    const extras = Array.isArray(cd.extra_categories) ? cd.extra_categories : [];
+    for (const ex of extras) {
+      const k = String(ex || '').trim();
+      if (k) catDocCountMap[k] = (catDocCountMap[k] || 0) + 1;
+    }
+  }
+
+  return prodCats.map(r => ({
+    ...r,
+    cat_docs_count: catDocCountMap[r.category] || 0,
+    with_docs: r.with_docs + (catDocCountMap[r.category] || 0)
+  }));
+}));
+
+router.get('/products/category-docs', wrap(async req => {
+  const category = String(req.query?.category || '').trim();
+  const docGroup = String(req.query?.doc_group || '').trim();
+  const terms = String(req.query?.search || '').trim().toLowerCase().split(/\s+/).filter(Boolean).slice(0, 6);
+
+  let sql = `SELECT * FROM product_category_docs WHERE 1=1`;
+  const params = [];
+
+  if (category && category !== 'all' && category !== 'ALL') {
+    params.push(category);
+    const idx = params.length;
+    sql += ` AND (LOWER(category) = LOWER($${idx}) OR category = 'Tất cả / Dùng chung' OR EXISTS (SELECT 1 FROM jsonb_array_elements_text(COALESCE(extra_categories, '[]'::jsonb)) AS elem WHERE LOWER(elem) = LOWER($${idx})))`;
+  }
+  if (docGroup && docGroup !== 'all' && docGroup !== 'ALL') {
+    params.push(docGroup);
+    sql += ` AND doc_group = $${params.length}`;
+  }
+  for (const t of terms) {
+    params.push(`%${t}%`);
+    const i = params.length;
+    sql += ` AND (LOWER(title) LIKE $${i} OR LOWER(COALESCE(category,'')) LIKE $${i} OR LOWER(COALESCE(description,'')) LIKE $${i} OR LOWER(COALESCE(extra_categories::text,'')) LIKE $${i})`;
+  }
+  sql += ` ORDER BY is_pinned DESC, sort_order ASC, id DESC`;
+  const { rows } = await pool.query(sql, params).catch(() => ({ rows: [] }));
+  return rows.map(r => ({
+    ...r,
+    media_list: normalizeMediaList(r.media_urls && r.media_urls.length ? r.media_urls : (r.file_url ? [r.file_url] : [])),
+    extra_categories: Array.isArray(r.extra_categories) ? r.extra_categories : [],
+    group_meta: CATEGORY_DOC_GROUPS[r.doc_group] || CATEGORY_DOC_GROUPS.PRICE_LIST
+  }));
+}));
+
+router.post('/products/category-docs', wrap(async req => {
+  const { title, category, extra_categories, doc_group, file_url, media_urls, file_name, description, is_pinned } = req.body || {};
+  const cleanTitle = String(title || '').trim();
+  if (!cleanTitle) throw new HttpError(400, 'Vui lòng nhập Tên tài liệu danh mục');
+  const mediaList = normalizeMediaList(media_urls);
+  const cleanUrl = String(file_url || '').trim() || (mediaList[0]?.url || '');
+  if (!cleanUrl && !mediaList.length) throw new HttpError(400, 'Vui lòng tải lên ít nhất 1 tệp hoặc hình ảnh');
+  const finalMedia = mediaList.length ? mediaList.map(m => m.url) : [cleanUrl];
+  const extras = Array.isArray(extra_categories) ? extra_categories.map(x => String(x || '').trim()).filter(Boolean) : [];
+
+  const { rows } = await pool.query(
+    `INSERT INTO product_category_docs (title, category, extra_categories, doc_group, file_url, media_urls, file_name, description, is_pinned, created_by)
+     VALUES ($1, $2, $3::jsonb, $4, $5, $6::jsonb, $7, $8, $9, $10)
+     RETURNING *`,
+    [
+      cleanTitle,
+      String(category || 'Tất cả / Dùng chung').trim(),
+      JSON.stringify(extras),
+      String(doc_group || 'PRICE_LIST').trim(),
+      cleanUrl,
+      JSON.stringify(finalMedia),
+      String(file_name || '').trim(),
+      String(description || '').trim(),
+      Boolean(is_pinned),
+      req.staff?.name || 'Nhân viên'
+    ]
+  );
+  return rows[0];
+}));
+
+router.delete('/products/category-docs/:docId', wrap(async req => {
+  await pool.query('DELETE FROM product_category_docs WHERE id = $1', [req.params.docId]);
+  return { success: true };
+}));
+
+router.post('/products/:id/media-docs', wrap(async req => {
+  const prodId = req.params.id;
+  const pRes = await pool.query('SELECT * FROM products WHERE id = $1', [prodId]);
+  if (!pRes.rows.length) throw new HttpError(404, 'Sản phẩm không tồn tại');
+  const cur = pRes.rows[0];
+  const body = req.body || {};
+
+  let descImages = body.desc_images !== undefined ? normalizeMediaList(body.desc_images) : normalizeMediaList(cur.desc_images);
+  if (body.append_desc_images) descImages = [...descImages, ...normalizeMediaList(body.append_desc_images)];
+
+  let guideImages = body.guide_images !== undefined ? normalizeMediaList(body.guide_images) : normalizeMediaList(cur.guide_images);
+  if (body.append_guide_images) guideImages = [...guideImages, ...normalizeMediaList(body.append_guide_images)];
+
+  let projectImages = body.project_images !== undefined ? normalizeMediaList(body.project_images) : normalizeMediaList(cur.project_images);
+  if (body.append_project_images) projectImages = [...projectImages, ...normalizeMediaList(body.append_project_images)];
+
+  let cocqFiles = body.cocq_files !== undefined ? normalizeMediaList(body.cocq_files) : normalizeMediaList(cur.cocq_files, cur.doc_cocq);
+  if (body.append_cocq_files) cocqFiles = [...cocqFiles, ...normalizeMediaList(body.append_cocq_files)];
+  if (body.append_cocq) cocqFiles = [...cocqFiles, ...normalizeMediaList(body.append_cocq)];
+
+  let datasheetFiles = body.datasheet_files !== undefined ? normalizeMediaList(body.datasheet_files) : normalizeMediaList(cur.datasheet_files, cur.doc_datasheet);
+  if (body.append_datasheet_files) datasheetFiles = [...datasheetFiles, ...normalizeMediaList(body.append_datasheet_files)];
+  if (body.append_datasheet) datasheetFiles = [...datasheetFiles, ...normalizeMediaList(body.append_datasheet)];
+
+  let catalogFiles = body.catalog_files !== undefined ? normalizeMediaList(body.catalog_files) : normalizeMediaList(cur.catalog_files, cur.doc_catalog);
+  if (body.append_catalog_files) catalogFiles = [...catalogFiles, ...normalizeMediaList(body.append_catalog_files)];
+  if (body.append_catalog) catalogFiles = [...catalogFiles, ...normalizeMediaList(body.append_catalog)];
+
+  let manualFiles = body.manual_files !== undefined ? normalizeMediaList(body.manual_files) : normalizeMediaList(cur.manual_files, cur.doc_manual);
+  if (body.append_manual_files) manualFiles = [...manualFiles, ...normalizeMediaList(body.append_manual_files)];
+  if (body.append_manual) manualFiles = [...manualFiles, ...normalizeMediaList(body.append_manual)];
+
+  const docCocq = body.doc_cocq !== undefined ? String(body.doc_cocq).trim() : (cocqFiles[0]?.url || '');
+  const docDatasheet = body.doc_datasheet !== undefined ? String(body.doc_datasheet).trim() : (datasheetFiles[0]?.url || '');
+  const docCatalog = body.doc_catalog !== undefined ? String(body.doc_catalog).trim() : (catalogFiles[0]?.url || '');
+  const docManual = body.doc_manual !== undefined ? String(body.doc_manual).trim() : (manualFiles[0]?.url || '');
+
+  const { rows } = await pool.query(
+    `UPDATE products SET
+       desc_images = $1::jsonb,
+       guide_images = $2::jsonb,
+       project_images = $3::jsonb,
+       doc_cocq = $4,
+       doc_datasheet = $5,
+       doc_catalog = $6,
+       doc_manual = $7,
+       cocq_files = $8::jsonb,
+       datasheet_files = $9::jsonb,
+       catalog_files = $10::jsonb,
+       manual_files = $11::jsonb
+     WHERE id = $12
+     RETURNING *`,
+    [
+      JSON.stringify(descImages.map(x => x.url)),
+      JSON.stringify(guideImages.map(x => x.url)),
+      JSON.stringify(projectImages.map(x => x.url)),
+      docCocq,
+      docDatasheet,
+      docCatalog,
+      docManual,
+      JSON.stringify(cocqFiles.map(x => x.url)),
+      JSON.stringify(datasheetFiles.map(x => x.url)),
+      JSON.stringify(catalogFiles.map(x => x.url)),
+      JSON.stringify(manualFiles.map(x => x.url)),
+      prodId
+    ]
+  );
+  return rows[0];
 }));
 
 router.get('/products/technical-docs', wrap(async req => {
@@ -705,7 +1237,9 @@ router.get('/products/technical-docs', wrap(async req => {
   const limit = 30;
   const offset = Math.max(0, parseInt(req.query?.offset, 10) || 0);
   let sql = `
-    SELECT id, product_name, sku, category, doc_cocq, doc_datasheet, doc_catalog, doc_manual, image_url
+    SELECT id, product_name, sku, category, doc_cocq, doc_datasheet, doc_catalog, doc_manual, image_url,
+           cocq_files, datasheet_files, catalog_files, manual_files,
+           desc_images, guide_images, project_images, extra_docs
     FROM products
     WHERE 1=1
   `;
@@ -720,100 +1254,241 @@ router.get('/products/technical-docs', wrap(async req => {
     sql += ` AND category = $${params.length}`;
   }
   if (onlyDocs) {
-    sql += ` AND (COALESCE(doc_datasheet,'') <> '' OR COALESCE(doc_cocq,'') <> '' OR COALESCE(doc_manual,'') <> '' OR COALESCE(doc_catalog,'') <> '')`;
+    sql += ` AND (
+      COALESCE(doc_datasheet,'') <> ''
+      OR COALESCE(doc_cocq,'') <> ''
+      OR COALESCE(doc_manual,'') <> ''
+      OR COALESCE(doc_catalog,'') <> ''
+      OR jsonb_array_length(COALESCE(cocq_files,'[]'::jsonb)) > 0
+      OR jsonb_array_length(COALESCE(datasheet_files,'[]'::jsonb)) > 0
+      OR jsonb_array_length(COALESCE(catalog_files,'[]'::jsonb)) > 0
+      OR jsonb_array_length(COALESCE(manual_files,'[]'::jsonb)) > 0
+      OR jsonb_array_length(COALESCE(desc_images,'[]'::jsonb)) > 0
+      OR jsonb_array_length(COALESCE(guide_images,'[]'::jsonb)) > 0
+      OR jsonb_array_length(COALESCE(project_images,'[]'::jsonb)) > 0
+      OR jsonb_array_length(COALESCE(extra_docs,'[]'::jsonb)) > 0
+    )`;
   }
   params.push(limit + 1, offset);
   sql += ` ORDER BY product_name ASC LIMIT $${params.length - 1} OFFSET $${params.length}`;
   const res = await pool.query(sql, params);
   const hasMore = res.rows.length > limit;
-  const rows = res.rows.slice(0, limit).map(p => ({
-    id: p.id,
-    product_name: p.product_name,
-    sku: p.sku || '',
-    category: p.category || '',
-    doc_cocq: p.doc_cocq || '',
-    doc_datasheet: p.doc_datasheet || '',
-    doc_catalog: p.doc_catalog || '',
-    doc_manual: p.doc_manual || '',
-    image_url: p.image_url || '',
-    has_datasheet: !!(p.doc_datasheet && p.doc_datasheet.trim()),
-    has_cocq: !!(p.doc_cocq && p.doc_cocq.trim()),
-    has_manual: !!(p.doc_manual && p.doc_manual.trim()),
-    has_catalog: !!(p.doc_catalog && p.doc_catalog.trim()),
-    has_image: !!(p.image_url && p.image_url.trim())
-  }));
+  const rows = res.rows.slice(0, limit).map(p => {
+    const cocqList = normalizeMediaList(p.cocq_files, p.doc_cocq);
+    const dsList = normalizeMediaList(p.datasheet_files, p.doc_datasheet);
+    const catList = normalizeMediaList(p.catalog_files, p.doc_catalog);
+    const manList = normalizeMediaList(p.manual_files, p.doc_manual);
+    const descImgs = normalizeMediaList(p.desc_images);
+    const guideImgs = normalizeMediaList(p.guide_images);
+    const projImgs = normalizeMediaList(p.project_images);
+    const extraDocs = normalizeMediaList(p.extra_docs);
+    return {
+      id: p.id,
+      product_name: p.product_name,
+      sku: p.sku || '',
+      category: p.category || '',
+      doc_cocq: cocqList[0]?.url || p.doc_cocq || '',
+      doc_datasheet: dsList[0]?.url || p.doc_datasheet || '',
+      doc_catalog: catList[0]?.url || p.doc_catalog || '',
+      doc_manual: manList[0]?.url || p.doc_manual || '',
+      cocq_files: cocqList,
+      datasheet_files: dsList,
+      catalog_files: catList,
+      manual_files: manList,
+      image_url: p.image_url || '',
+      desc_images: descImgs,
+      guide_images: guideImgs,
+      project_images: projImgs,
+      extra_docs: extraDocs,
+      has_datasheet: dsList.length > 0,
+      has_cocq: cocqList.length > 0,
+      has_manual: manList.length > 0,
+      has_catalog: catList.length > 0,
+      has_image: !!(p.image_url && p.image_url.trim()),
+      has_desc_images: descImgs.length > 0,
+      has_guide_images: guideImgs.length > 0,
+      has_project_images: projImgs.length > 0,
+      has_extra_docs: extraDocs.length > 0
+    };
+  });
   return { items: rows, hasMore };
 }));
 
 router.post('/customers/:id/send-technical-doc', wrap(async req => {
   const customerId = req.params.id;
   await assertCustomer(req, customerId, 'chat');
-  const { conversationId, productId, docType } = req.body || {};
+  const { conversationId, productId, categoryDocId, docType, selectedUrls } = req.body || {};
   const customNote = String(req.body?.customNote || '').trim().slice(0, 500);
   if (!conversationId) throw new HttpError(400, 'Thiếu conversationId');
   await customerOfConversation(req, conversationId, 'chat');
-  if (!productId) throw new HttpError(400, 'Thiếu productId');
+
+  const senderStaff = { id: req.staff.id, name: req.staff.name };
+  let message = null;
+
+  // TRƯỜNG HỢP 1: Gửi Tài Liệu Chung Theo Danh Mục / Thương Hiệu (product_category_docs)
+  if (categoryDocId) {
+    const cdRes = await pool.query('SELECT * FROM product_category_docs WHERE id = $1', [categoryDocId]);
+    if (!cdRes.rows.length) throw new HttpError(404, 'Tài liệu danh mục không tồn tại');
+    const cdoc = cdRes.rows[0];
+    const grp = CATEGORY_DOC_GROUPS[cdoc.doc_group] || CATEGORY_DOC_GROUPS.PRICE_LIST;
+    const rawMedia = normalizeMediaList(cdoc.media_urls && cdoc.media_urls.length ? cdoc.media_urls : (cdoc.file_url ? [cdoc.file_url] : []));
+    const urlsToSend = Array.isArray(selectedUrls) && selectedUrls.length > 0
+      ? selectedUrls.map(u => String(u || '').trim()).filter(Boolean)
+      : rawMedia.map(m => m.url).filter(Boolean);
+
+    if (!urlsToSend.length) throw new HttpError(400, 'Tài liệu này chưa có tệp đính kèm');
+
+    let first = true;
+    for (let i = 0; i < urlsToSend.length; i++) {
+      const url = urlsToSend[i];
+      const fullUrl = url.startsWith('/') ? `${req.protocol}://${req.get('host')}${url}` : url;
+      const safeSlug = String(cdoc.title || 'Tai_Lieu').replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 40);
+      const kind = detectFileKind(url, `${safeSlug}${urlsToSend.length > 1 ? `_${i + 1}` : ''}`);
+      const content = first ? [
+        `${grp.icon} ${grp.label.toUpperCase()}`,
+        `📌 ${cdoc.title}`,
+        `🏷️ Danh mục/Hãng: ${cdoc.category}`,
+        cdoc.description ? `📝 ${cdoc.description}` : '',
+        `🔗 ${fullUrl}`,
+        customNote ? `\n💬 ${customNote}` : ''
+      ].filter(Boolean).join('\n') : `${grp.icon} ${cdoc.title} (${i + 1}/${urlsToSend.length})\n🔗 ${fullUrl}`;
+      first = false;
+
+      message = await zaloService.sendMessage({
+        conversationId,
+        senderStaff,
+        content,
+        messageType: kind.isImage ? 'image' : 'file',
+        attachmentUrl: directDocUrl(url),
+        attachmentName: cdoc.file_name && urlsToSend.length === 1 ? cdoc.file_name : kind.fileName,
+        attachmentSize: null
+      });
+    }
+    audit(req, 'SEND_CATEGORY_DOC', 'category_doc', String(categoryDocId), `${cdoc.doc_group}: ${cdoc.title}`);
+    return message;
+  }
+
+  // TRƯỜNG HỢP 2: Gửi Tài Liệu / Thư Viện Hình Ảnh Của Sản Phẩm Cụ Thể
+  if (!productId) throw new HttpError(400, 'Thiếu productId hoặc categoryDocId');
 
   const pRes = await pool.query(
-    'SELECT id, product_name, sku, category, doc_cocq, doc_datasheet, doc_catalog, doc_manual, image_url FROM products WHERE id = $1',
+    `SELECT id, product_name, sku, category, doc_cocq, doc_datasheet, doc_catalog, doc_manual, image_url,
+            cocq_files, datasheet_files, catalog_files, manual_files,
+            desc_images, guide_images, project_images, extra_docs
+     FROM products WHERE id = $1`,
     [productId]
   );
   if (!pRes.rows.length) throw new HttpError(404, 'Sản phẩm không tồn tại trong hệ thống ERP');
   const product = pRes.rows[0];
 
-  // "bundle" = gửi trọn bộ hồ sơ (Datasheet, CO/CQ, HDSD, Catalog) của sản phẩm
+  // Nếu gửi bộ hình ảnh/tài liệu nhiều tệp (desc_images, guide_images, project_images, cocq_files, datasheet_files, catalog_files, manual_files, extra_docs)
+  if (['desc_images', 'guide_images', 'project_images', 'extra_docs', 'cocq_files', 'datasheet_files', 'catalog_files', 'manual_files'].includes(docType)) {
+    const galleryCfg = TECH_DOC_TYPES[docType] || { label: 'Tài liệu bổ sung sản phẩm', icon: '📎', name: 'Tai_Lieu_SP' };
+    const singleFallback = galleryCfg.col && galleryCfg.col !== docType ? product[galleryCfg.col] : '';
+    const list = normalizeMediaList(product[docType], singleFallback);
+    const urlsToSend = Array.isArray(selectedUrls) && selectedUrls.length > 0
+      ? selectedUrls.map(u => String(u || '').trim()).filter(Boolean)
+      : list.map(m => m.url).filter(Boolean);
+
+    if (!urlsToSend.length) {
+      throw new HttpError(400, `Sản phẩm này chưa có ${galleryCfg.label} trong hệ thống`);
+    }
+
+    let first = true;
+    for (let i = 0; i < urlsToSend.length; i++) {
+      const url = urlsToSend[i];
+      const fullUrl = url.startsWith('/') ? `${req.protocol}://${req.get('host')}${url}` : url;
+      const matchedItem = list.find(m => m.url === url);
+      const kind = detectFileKind(url, `${galleryCfg.name}_${product.sku || product.id}_${i + 1}`);
+      const content = first ? [
+        `${galleryCfg.icon} ${galleryCfg.label.toUpperCase()}${urlsToSend.length > 1 ? ` (${urlsToSend.length} tệp)` : ''}`,
+        `🏷️ ${product.product_name}${product.sku ? ` (${product.sku})` : ''}`,
+        matchedItem?.caption ? `📝 ${matchedItem.caption}` : '',
+        `🔗 ${fullUrl}`,
+        customNote ? `\n💬 ${customNote}` : ''
+      ].filter(Boolean).join('\n') : `${galleryCfg.icon} ${product.product_name} - Tệp ${i + 1}/${urlsToSend.length}\n🔗 ${fullUrl}`;
+      first = false;
+
+      message = await zaloService.sendMessage({
+        conversationId,
+        senderStaff,
+        content,
+        messageType: kind.isImage ? 'image' : 'file',
+        attachmentUrl: directDocUrl(url),
+        attachmentName: kind.fileName,
+        attachmentSize: null
+      });
+    }
+    audit(req, 'SEND_TECH_DOC', 'product', String(productId), `${docType} (${urlsToSend.length}): ${product.product_name}`);
+    return message;
+  }
+
+  // "bundle" = gửi trọn bộ hồ sơ (Datasheet, CO/CQ, HDSD, Catalog) hoặc gửi riêng từng mục ('datasheet', 'cocq', 'manual', 'catalog', 'image')
   const types = docType === 'bundle' ? ['datasheet', 'cocq', 'manual', 'catalog'] : [docType];
   const todo = [];
   for (const t of types) {
     const cfg = TECH_DOC_TYPES[t];
-    if (!cfg) throw new HttpError(400, 'Loại tài liệu không hợp lệ (hỗ trợ: datasheet, cocq, manual, catalog, image, bundle)');
-    const url = String(product[cfg.col] || '').trim();
-    if (!url) {
+    if (!cfg) throw new HttpError(400, 'Loại tài liệu không hợp lệ');
+    let urls = [];
+    if (Array.isArray(selectedUrls) && selectedUrls.length > 0 && types.length === 1) {
+      urls = selectedUrls.map(u => String(u || '').trim()).filter(Boolean);
+    } else if (cfg.filesCol) {
+      urls = normalizeMediaList(product[cfg.filesCol], product[cfg.col]).map(m => m.url).filter(Boolean);
+    } else {
+      const single = String(product[cfg.col] || '').trim();
+      if (single) urls = [single];
+    }
+    if (!urls.length) {
       if (docType === 'bundle') continue;
       throw new HttpError(400, `Sản phẩm này chưa có ${cfg.label} trong hệ thống`);
     }
-    todo.push({ t, cfg, url });
+    urls.forEach((url, idx) => todo.push({ t, cfg, url, idx, totalInType: urls.length }));
   }
   if (!todo.length) throw new HttpError(400, 'Sản phẩm này chưa có tài liệu nào trong hệ thống');
 
-  const senderStaff = { id: req.staff.id, name: req.staff.name };
-  let message = null;
   let first = true;
-  for (const { t, cfg, url } of todo) {
-    const isImage = t === 'image';
+  for (const { t, cfg, url, idx, totalInType } of todo) {
+    const fullUrl = url.startsWith('/') ? `${req.protocol}://${req.get('host')}${url}` : url;
+    const suffix = totalInType > 1 ? `_${idx + 1}` : '';
+    const kind = t === 'image'
+      ? { isImage: true, fileName: `${cfg.name}_${product.sku || product.id}${suffix}.jpg` }
+      : detectFileKind(url, `${cfg.name}_${product.sku || product.id}${suffix}`);
     const content = [
-      `${cfg.icon} ${cfg.label.toUpperCase()}`,
+      `${cfg.icon} ${cfg.label.toUpperCase()}${totalInType > 1 ? ` (${idx + 1}/${totalInType})` : ''}`,
       `🏷️ ${product.product_name}${product.sku ? ` (${product.sku})` : ''}`,
-      `🔗 ${url.startsWith('/') ? `${req.protocol}://${req.get('host')}${url}` : url}`,
+      `🔗 ${fullUrl}`,
       first && customNote ? `\n💬 ${customNote}` : ''
     ].filter(Boolean).join('\n');
     first = false;
-    // Gửi kèm tệp thật; nếu nguồn là trang web (không tải được file) thì Zalo chỉ gửi nội dung kèm đường link
     message = await zaloService.sendMessage({
       conversationId,
       senderStaff,
       content,
-      messageType: isImage ? 'image' : 'file',
+      messageType: kind.isImage ? 'image' : 'file',
       attachmentUrl: directDocUrl(url),
-      attachmentName: `${cfg.name}_${product.sku || product.id}.${cfg.ext}`,
+      attachmentName: kind.fileName,
       attachmentSize: null
     });
   }
 
-  audit(req, 'SEND_TECH_DOC', 'product', String(productId), `${docType}: ${product.product_name}`);
+  audit(req, 'SEND_TECH_DOC', 'product', String(productId), `${docType} (${todo.length}): ${product.product_name}`);
   return message;
 }));
 
 /* -------------------- TÍCH HỢP NỀN TẢNG WORKPLACE HAI CHIỀU -------------------- */
+const parseStaffUserId = staff => parseInt(String(staff?.id || '').replace(/^erp-/, ''), 10) || 0;
+
 router.get('/workplace-channels', wrap(async req => {
-  const userId = req.staff.id;
+  const userId = parseStaffUserId(req.staff);
   const isAdmin = req.staff.role === 'admin';
-  let sql = 'SELECT id, name, slug, description, icon, type FROM workplace_channels';
+  let sql = 'SELECT id, name, slug, description, icon, type, is_announcement_only FROM workplace_channels c';
   const params = [];
   if (!isAdmin) {
-    sql += ` WHERE (is_private = false OR is_private IS NULL OR EXISTS (
-      SELECT 1 FROM workplace_channel_members wcm WHERE wcm.channel_id = workplace_channels.id AND wcm.user_id = $1
-    ))`;
+    sql += ` WHERE COALESCE(c.is_announcement_only, false) = false
+      AND (
+        NOT EXISTS (SELECT 1 FROM workplace_channel_members wcm WHERE wcm.channel_id = c.id)
+        OR EXISTS (SELECT 1 FROM workplace_channel_members wcm WHERE wcm.channel_id = c.id AND wcm.user_id = $1)
+      )`;
     params.push(userId);
   }
   sql += ' ORDER BY id ASC';
@@ -841,15 +1516,16 @@ function guessMime(name, url, messageType) {
 
 /** Nhân viên có quyền gửi vào kênh Workplace này không (cùng luật với trang Workplace) */
 async function assertWorkplaceChannelAccess(req, channelId) {
-  const { rows } = await pool.query('SELECT id, name, is_private, is_announcement_only FROM workplace_channels WHERE id = $1', [channelId]);
+  const { rows } = await pool.query('SELECT id, name, type, is_announcement_only FROM workplace_channels WHERE id = $1', [channelId]);
   if (!rows.length) throw new HttpError(404, 'Kênh Workplace không tồn tại');
   const channel = rows[0];
   const isAdmin = req.staff.role === 'admin';
   if (isAdmin) return channel;
   if (channel.is_announcement_only) throw new HttpError(403, `Kênh "${channel.name}" chỉ dành cho thông báo của Ban Giám Đốc/Quản trị.`);
+  const userId = parseStaffUserId(req.staff);
   const { rows: cnt } = await pool.query('SELECT COUNT(*)::int AS n FROM workplace_channel_members WHERE channel_id = $1', [channelId]);
-  if (cnt[0].n > 0 || channel.is_private) {
-    const { rows: mem } = await pool.query('SELECT 1 FROM workplace_channel_members WHERE channel_id = $1 AND user_id = $2', [channelId, req.staff.id]);
+  if (cnt[0].n > 0) {
+    const { rows: mem } = await pool.query('SELECT 1 FROM workplace_channel_members WHERE channel_id = $1 AND user_id = $2', [channelId, userId]);
     if (!mem.length) throw new HttpError(403, 'Bạn không phải thành viên của kênh này nên không thể chia sẻ vào đó.');
   }
   return channel;
@@ -876,8 +1552,31 @@ router.post('/messages/:id/share-to-workplace', wrap(async req => {
   const note = String(req.body?.note || '').trim().slice(0, 1000);
   const priority = req.body?.priority === 'URGENT' ? 'URGENT' : 'NORMAL';
 
-  // Media còn nằm ở CDN Zalo (link sẽ hết hạn) → lưu về hệ thống trước rồi mới chia sẻ
-  if (msg.attachment_url && /^https?:\/\//i.test(msg.attachment_url) && !msg.is_synced) {
+  // 1. Nếu bản ghi hiện tại bị 0 byte hoặc chưa đồng bộ nhưng có bản ghi anh em cùng zalo_msg_id đã có ảnh hợp lệ trên GCS -> tự chữa ngay
+  if (msg.zalo_msg_id && (!msg.is_synced || Number(msg.attachment_size || 0) === 0 || !String(msg.attachment_url || '').startsWith('https://storage.googleapis.com/'))) {
+    const { rows: sibRows } = await pool.query(`
+      SELECT attachment_url, attachment_size, attachment_name
+      FROM zalo_messages
+      WHERE zalo_msg_id = $1 AND id != $2
+        AND COALESCE(attachment_size, 0) > 64
+        AND attachment_url LIKE 'https://storage.googleapis.com/%'
+      ORDER BY attachment_size DESC LIMIT 1
+    `, [msg.zalo_msg_id, msg.id]);
+    if (sibRows.length > 0) {
+      await pool.query(`
+        UPDATE zalo_messages
+        SET attachment_url = $1, attachment_size = $2, attachment_name = COALESCE(NULLIF(attachment_name, ''), $3), is_synced = 1
+        WHERE id = $4
+      `, [sibRows[0].attachment_url, sibRows[0].attachment_size, sibRows[0].attachment_name, msg.id]);
+      msg.attachment_url = sibRows[0].attachment_url;
+      msg.attachment_size = sibRows[0].attachment_size;
+      msg.attachment_name = msg.attachment_name || sibRows[0].attachment_name;
+      msg.is_synced = 1;
+    }
+  }
+
+  // 2. Media còn nằm ở CDN Zalo (link sẽ hết hạn) → lưu về hệ thống trước rồi mới chia sẻ
+  if (msg.attachment_url && /^https?:\/\//i.test(msg.attachment_url) && (!msg.is_synced || !String(msg.attachment_url).startsWith('https://storage.googleapis.com/'))) {
     await zaloService.archiveMediaLocally(msg.id, msg.attachment_url, msg.attachment_name).catch(() => null);
     const { rows: again } = await pool.query('SELECT * FROM zalo_messages WHERE id = $1', [messageId]);
     if (again.length) msg = again[0];
@@ -892,7 +1591,7 @@ router.post('/messages/:id/share-to-workplace', wrap(async req => {
   ];
   if (note) lines.push('', `📌 Chỉ đạo / ghi chú từ ${req.staff.name}: ${note}`);
   const original = String(msg.content || '').trim();
-  const placeholder = msg.attachment_url && /^\[(Tập tin|Hình ảnh|Ảnh)/i.test(original);
+  const placeholder = msg.attachment_url && (/^\[(Tập tin|Hình ảnh|Ảnh|Video|Tin nhắn thoại|Tệp tin)/i.test(original) || original === '1' || original === '0');
   if (original && !placeholder) lines.push('', '📝 Nội dung:', original);
 
   const attachments = [];
@@ -907,6 +1606,7 @@ router.post('/messages/:id/share-to-workplace', wrap(async req => {
   }
   const mime0 = attachments[0]?.type || '';
   const wpMsgType = mime0.startsWith('image/') ? 'IMAGE' : (mime0.startsWith('audio/') ? 'AUDIO' : (attachments.length ? 'FILE' : 'TEXT'));
+  const staffUserId = parseStaffUserId(req.staff);
 
   const insertRes = await pool.query(`
     INSERT INTO workplace_messages (
@@ -915,7 +1615,7 @@ router.post('/messages/:id/share-to-workplace', wrap(async req => {
     RETURNING *
   `, [
     channelId,
-    Number.isInteger(Number(req.staff.id)) ? Number(req.staff.id) : null,
+    staffUserId || null,
     `${req.staff.name} (Zalo CRM)`,
     req.staff.role === 'admin' ? 'ADMIN' : 'SALE',
     lines.join('\n'),
@@ -932,7 +1632,7 @@ router.post('/messages/:id/share-to-workplace', wrap(async req => {
   `, [channelId, wpMessage.id, messageId]);
 
   // Làm mới bộ nhớ đệm tin nhắn của Workplace (nếu không, bài chia sẻ sẽ không hiện cho tới khi cache hết hạn)
-  try { require('./workplace.route').bumpConversationVersion(channelId, null, req.staff.id); } catch (e) { /* ignore */ }
+  try { require('./workplace.route').bumpConversationVersion(channelId, null, staffUserId); } catch (e) { /* ignore */ }
 
   // Thông báo trong app + SSE + Web Push cho thành viên kênh (giống đăng bài trực tiếp trên Workplace)
   try {
@@ -940,24 +1640,24 @@ router.post('/messages/:id/share-to-workplace', wrap(async req => {
     const { rows: memberRows } = await pool.query('SELECT user_id FROM workplace_channel_members WHERE channel_id = $1', [channelId]);
     let targets;
     if (memberRows.length) targets = memberRows.map(r => r.user_id);
-    else targets = (await pool.query('SELECT id FROM users WHERE is_active IS NOT FALSE')).rows.map(r => r.id);
-    targets = targets.filter(uid => uid !== req.staff.id);
+    else targets = (await pool.query('SELECT id FROM users')).rows.map(r => r.id);
+    targets = targets.filter(uid => uid !== staffUserId);
     const title = `💬 [${channel.name}] ${req.staff.name} (Zalo CRM)`;
     const body = `Khách ${customer?.name || 'Zalo'}: ${(original && !placeholder ? original : (attachments[0]?.name || 'tệp đính kèm')).slice(0, 80)}`;
     notificationService.createNotification({
       type: 'MESSAGE', title, body,
       link: `#workplace?channel_id=${channelId}`,
-      sender_id: req.staff.id, sender_name: `${req.staff.name} (Zalo CRM)`,
+      sender_id: staffUserId, sender_name: `${req.staff.name} (Zalo CRM)`,
       target_user_ids: targets, target_roles: [],
       data: { message_id: wpMessage.id, channel_id: channelId }
     }).catch(() => {});
     notificationService.broadcastToUsers(targets, 'workplace_message', {
-      message: wpMessage, channel_id: channelId, sender_id: req.staff.id, sender_name: `${req.staff.name} (Zalo CRM)`
+      message: wpMessage, channel_id: channelId, sender_id: staffUserId, sender_name: `${req.staff.name} (Zalo CRM)`
     });
     try {
       require('../services/push.service').sendPushToUsers(targets, {
         title, body, url: `/dashboard.html#workplace?channel_id=${channelId}`, tag: `wp-chan-${channelId}`
-      }, req.staff.id).catch(() => {});
+      }, staffUserId).catch(() => {});
     } catch (e) { /* ignore */ }
   } catch (notifyErr) {
     console.warn('[Zalo CRM] Không thể phát tín hiệu Workplace realtime:', notifyErr.message);
@@ -970,7 +1670,7 @@ router.post('/messages/:id/share-to-workplace', wrap(async req => {
 
 router.get('/workplace-messages', wrap(async req => {
   const channelId = parseInt(req.query?.channelId, 10);
-  const userId = req.staff.id;
+  const userId = parseStaffUserId(req.staff);
   const isAdmin = req.staff.role === 'admin';
 
   let sql = `
@@ -981,12 +1681,13 @@ router.get('/workplace-messages', wrap(async req => {
   `;
   const params = [];
 
-  // Bảo mật: chỉ trả tin của kênh nhân viên là thành viên hoặc kênh công khai
+  // Bảo mật: chỉ trả tin của kênh nhân viên là thành viên hoặc kênh công khai (chưa giới hạn thành viên)
   if (!isAdmin) {
     params.push(userId);
-    sql += ` AND (c.is_private = false OR c.is_private IS NULL OR EXISTS (
-      SELECT 1 FROM workplace_channel_members wcm WHERE wcm.channel_id = c.id AND wcm.user_id = $${params.length}
-    ))`;
+    sql += ` AND (
+      NOT EXISTS (SELECT 1 FROM workplace_channel_members wcm WHERE wcm.channel_id = c.id)
+      OR EXISTS (SELECT 1 FROM workplace_channel_members wcm WHERE wcm.channel_id = c.id AND wcm.user_id = $${params.length})
+    )`;
   }
 
   if (channelId && !isNaN(channelId)) {
@@ -1025,9 +1726,10 @@ router.post('/workplace-messages/:id/send-to-zalo', wrap(async req => {
 
   // Chỉ được chuyển tiếp tin của kênh công khai hoặc kênh mình là thành viên (tránh lộ nội dung kênh riêng tư)
   if (req.staff.role !== 'admin') {
-    const { rows: chRows } = await pool.query('SELECT is_private FROM workplace_channels WHERE id = $1', [wp.channel_id]);
-    if (chRows[0]?.is_private) {
-      const { rows: mem } = await pool.query('SELECT 1 FROM workplace_channel_members WHERE channel_id = $1 AND user_id = $2', [wp.channel_id, req.staff.id]);
+    const userId = parseStaffUserId(req.staff);
+    const { rows: cnt } = await pool.query('SELECT COUNT(*)::int AS n FROM workplace_channel_members WHERE channel_id = $1', [wp.channel_id]);
+    if (cnt[0]?.n > 0) {
+      const { rows: mem } = await pool.query('SELECT 1 FROM workplace_channel_members WHERE channel_id = $1 AND user_id = $2', [wp.channel_id, userId]);
       if (!mem.length) throw new HttpError(403, 'Bạn không có quyền với kênh Workplace này.');
     }
   }
@@ -1075,16 +1777,10 @@ router.post('/workplace-messages/:id/send-to-zalo', wrap(async req => {
 
 /* ============================= CUSTOMERS ================================= */
 router.get('/customers', wrap(async req => {
-  const zaloAccountId = await scopeAccount(req);
-  if (zaloAccountId === null) return [];
-  let q = 'SELECT c.*, u.full_name as assigned_staff_name FROM zalo_customers c LEFT JOIN users u ON c.assigned_user_id = u.id WHERE 1=1';
-  const p = [];
-  if (zaloAccountId) {
-    p.push(zaloAccountId);
-    q += ` AND c.zalo_account_id = $${p.length}`;
-  }
-  q += ' ORDER BY c.name ASC';
-  const { rows } = await pool.query(q, p);
+  const zaloAccountIds = await scopeAccounts(req);
+  if (!zaloAccountIds.length) return [];
+  const q = 'SELECT c.*, u.full_name as assigned_staff_name FROM zalo_customers c LEFT JOIN users u ON c.assigned_user_id = u.id WHERE c.zalo_account_id = ANY($1::text[]) ORDER BY (c.last_message_at IS NOT NULL) DESC, c.last_message_at DESC NULLS LAST, c.name ASC LIMIT 400';
+  const { rows } = await pool.query(q, [zaloAccountIds]);
 
   if (rows.length > 0) {
     const cIds = rows.map(r => r.id);
@@ -1482,14 +2178,7 @@ router.post('/tags', requireRole(['admin', 'accountant', 'sales']), wrap(req => 
 /** Sổ công nợ lấy trực tiếp từ sổ nợ ERP (cùng công thức với module Sổ nợ), kèm cảnh báo quá hạn / sắp đến hạn */
 const DEBT_DUE_DAYS = 3;        // công ty không bán nợ: nợ trong 3 ngày đầu = sắp đến hạn, quá 3 ngày = quá hạn cần đòi gấp
 router.get('/debts/erp-book', wrap(async req => {
-  const acc = await scopeAccount(req);
-  if (acc === null) return { summary: { total: 0, total_count: 0, overdue: 0, overdue_count: 0, due_soon: 0, due_soon_count: 0 }, items: [] };
-  const privileged = ['admin', 'accountant'].includes(req.staff.role);
-
-  // Giới hạn phạm vi theo quyền: nhân viên chỉ thấy khách của các tài khoản Zalo được cấp
-  let restrictAccounts = null;
-  if (acc) restrictAccounts = [acc];
-  else if (!privileged) restrictAccounts = req.staff.role === 'admin' ? null : [...(await zaloAccessMap(req.staff)).keys()];
+  const restrictAccounts = await scopeAccounts(req);
 
   const { rows } = await pool.query(`
     WITH po AS (
@@ -1507,14 +2196,28 @@ router.get('/debts/erp-book', wrap(async req => {
              (ARRAY_AGG(reminder_date ORDER BY reminder_date DESC NULLS LAST))[1] AS reminder_date
       FROM debt_transactions WHERE customer_id IS NOT NULL GROUP BY customer_id
     ), zl AS (
-      SELECT DISTINCT ON (zc.erp_customer_id)
-             zc.erp_customer_id, zc.id AS zalo_customer_id, cv.id AS conversation_id, zc.zalo_account_id, za.name AS zalo_account_name
+      SELECT DISTINCT ON (c_match.erp_id)
+             c_match.erp_id AS erp_customer_id,
+             zc.id AS zalo_customer_id,
+             cv.id AS conversation_id,
+             zc.zalo_account_id,
+             za.name AS zalo_account_name
       FROM zalo_customers zc
       JOIN zalo_conversations cv ON cv.customer_id = zc.id
       LEFT JOIN zalo_accounts za ON za.id = zc.zalo_account_id
-      WHERE zc.erp_customer_id IS NOT NULL
-        AND ($1::text[] IS NULL OR zc.zalo_account_id = ANY($1::text[]))
-      ORDER BY zc.erp_customer_id, COALESCE(zc.is_group, FALSE) ASC, zc.last_message_at DESC NULLS LAST
+      JOIN LATERAL (
+        SELECT c2.id AS erp_id, (CASE WHEN zc.erp_customer_id = c2.id THEN 0 ELSE 1 END) AS match_prio
+        FROM customers c2
+        WHERE zc.erp_customer_id = c2.id
+           OR (
+             zc.erp_customer_id IS NULL
+             AND LENGTH(REGEXP_REPLACE(COALESCE(zc.phone, ''), '[^0-9]', '', 'g')) >= 9
+             AND LENGTH(REGEXP_REPLACE(COALESCE(c2.phone, ''), '[^0-9]', '', 'g')) >= 9
+             AND RIGHT(REGEXP_REPLACE(zc.phone, '[^0-9]', '', 'g'), 9) = RIGHT(REGEXP_REPLACE(c2.phone, '[^0-9]', '', 'g'), 9)
+           )
+      ) c_match ON TRUE
+      WHERE zc.zalo_account_id = ANY($1::text[])
+      ORDER BY c_match.erp_id, c_match.match_prio ASC, COALESCE(zc.is_group, FALSE) ASC, zc.last_message_at DESC NULLS LAST
     )
     SELECT c.id, c.customer_code, COALESCE(NULLIF(c.full_name,''), NULLIF(c.name,''), 'Khách Hàng') AS name, c.phone,
            COALESCE(po.total_orders,0) AS total_orders, COALESCE(po.total_order_paid,0) AS total_order_paid,
@@ -1524,7 +2227,6 @@ router.get('/debts/erp-book', wrap(async req => {
     LEFT JOIN po ON po.customer_id = c.id
     LEFT JOIN ptx ON ptx.customer_id = c.id
     LEFT JOIN zl ON zl.erp_customer_id = c.id
-    WHERE ($1::text[] IS NULL OR zl.zalo_customer_id IS NOT NULL)
   `, [restrictAccounts]);
 
   const debtors = [];
@@ -1628,21 +2330,21 @@ router.get('/debts/erp-book', wrap(async req => {
 }));
 
 router.get('/debts', wrap(async req => {
-  const zaloAccountId = await scopeAccount(req);
-  if (zaloAccountId === null) return [];
+  const zaloAccountIds = await scopeAccounts(req);
+  if (!zaloAccountIds.length) return [];
   return debtService.getDebts({
     filter: V.oneOf(req.query.filter, ['all', 'overdue', 'due_soon', 'paid'], 'all'),
     search: typeof req.query.search === 'string' ? req.query.search.trim().slice(0, 100) : '',
-    zaloAccountId,
+    zaloAccountIds,
     allowPhoneSearch: req.staff.role !== 'sales'
   });
 }));
 
 router.get('/debts/stats', wrap(async req => {
-  const zaloAccountId = await scopeAccount(req);
-  if (zaloAccountId === null) return debtService.statsFromList([]);
-  return debtService.getStatistics(zaloAccountId);
-}));
+  const zaloAccountIds = await scopeAccounts(req);
+  if (!zaloAccountIds.length) return debtService.statsFromList([]);
+  return debtService.getStatistics(zaloAccountIds);
+  }));
 
 router.get('/debts/settings', requireRole(['admin', 'accountant']), wrap(() => debtService.getSettings()));
 
@@ -1715,15 +2417,18 @@ router.get('/lookup-by-phone', wrap(async req => {
   if (!phone) return null;
   const cleanPhone = phone.replace(/[^0-9]/g, '');
   if (cleanPhone.length < 8) return null;
+  const zaloAccountIds = await scopeAccounts(req);
+  if (!zaloAccountIds.length) return null;
 
   const { rows } = await pool.query(`
     SELECT c.id AS customer_id, c.name, c.phone, c.avatar, c.zalo_account_id,
            cv.id AS conversation_id, cv.last_message, cv.last_message_time
     FROM zalo_customers c
     JOIN zalo_conversations cv ON cv.customer_id = c.id
-    WHERE c.phone LIKE $1 OR replace(c.phone, '.', '') LIKE $1
+    WHERE (c.phone LIKE $1 OR replace(c.phone, '.', '') LIKE $1)
+      AND c.zalo_account_id = ANY($2::text[])
     LIMIT 1
-  `, [`%${cleanPhone.slice(-9)}%`]);
+  `, [`%${cleanPhone.slice(-9)}%`, zaloAccountIds]);
 
   return rows[0] || null;
 }));
@@ -2035,6 +2740,215 @@ router.post('/orders/:orderId/record-payment', requireRole(['admin', 'accountant
     zaloService.emitForCustomer(req.body.customerId, 'conversation_updated', {});
   }
   return result;
+}));
+
+/* ==================== GỌI ĐIỆN & VIDEO CALL TRÊN ZALO BÁN HÀNG ==================== */
+function normalizeDialPhone(raw) {
+  const digits = String(raw || '').replace(/\D/g, '');
+  if (!digits) return '';
+  if (digits.startsWith('84') && digits.length >= 11) return '0' + digits.slice(2);
+  return digits;
+}
+
+router.get('/customers/:id/call-info', wrap(async req => {
+  const customerId = req.params.id;
+  await assertCustomer(req, customerId, 'view');
+  const { rows } = await pool.query('SELECT * FROM zalo_customers WHERE id = $1', [customerId]);
+  if (!rows.length) throw new HttpError(404, 'Không tìm thấy khách hàng.');
+  const cust = rows[0];
+
+  let rawPhone = (cust.phone || '').trim();
+
+  // Nếu chưa có SĐT trên Zalo, tự động kiểm tra từ khách hàng ERP đã liên kết
+  if (!rawPhone && cust.erp_customer_id) {
+    try {
+      const { rows: erpRows } = await pool.query('SELECT phone FROM customers WHERE id = $1', [cust.erp_customer_id]);
+      if (erpRows[0]?.phone) {
+        rawPhone = erpRows[0].phone.trim();
+        await pool.query('UPDATE zalo_customers SET phone = $1, updated_at = NOW() WHERE id = $2', [rawPhone, customerId]);
+      }
+    } catch (e) {}
+  }
+
+  // Nếu vẫn chưa có SĐT và tài khoản Zalo đang trực tuyến, thử làm mới từ Zalo API
+  if (!rawPhone && !cust.is_group && cust.zalo_user_id) {
+    try {
+      await zaloService.refreshProfile(cust.zalo_account_id, cust.id, cust.zalo_user_id);
+      const { rows: again } = await pool.query('SELECT phone FROM zalo_customers WHERE id = $1', [customerId]);
+      if (again[0]?.phone) rawPhone = again[0].phone.trim();
+    } catch (e) {}
+  }
+
+  const dialPhone = normalizeDialPhone(rawPhone);
+  return {
+    customer_id: cust.id,
+    name: cust.name,
+    avatar: cust.avatar || '',
+    is_group: !!cust.is_group,
+    zalo_user_id: cust.zalo_user_id || '',
+    has_phone: !!dialPhone,
+    dial_phone: dialPhone,
+    zalo_web_url: dialPhone ? `https://zalo.me/${dialPhone}` : 'https://chat.zalo.me/',
+    zalo_app_url: dialPhone ? `zalo://conversation?phone=${dialPhone}` : 'zalo://',
+    tel_url: dialPhone ? `tel:${dialPhone}` : ''
+  };
+}));
+
+router.post('/customers/:id/phone', wrap(async req => {
+  const customerId = req.params.id;
+  await assertCustomer(req, customerId, 'chat');
+  const rawInput = V.str(req.body?.phone, 'Số điện thoại', { min: 8, max: 20 });
+  const dialPhone = normalizeDialPhone(rawInput);
+  if (!dialPhone || dialPhone.length < 9) {
+    throw new HttpError(400, 'Số điện thoại không hợp lệ (cần ít nhất 9 chữ số).');
+  }
+
+  await pool.query('UPDATE zalo_customers SET phone = $1, updated_at = NOW() WHERE id = $2', [dialPhone, customerId]);
+
+  // Tự động liên kết với khách hàng ERP nếu trùng SĐT
+  try {
+    const { rows: custRows } = await pool.query('SELECT erp_customer_id FROM zalo_customers WHERE id = $1', [customerId]);
+    if (custRows.length && !custRows[0].erp_customer_id) {
+      const { rows: erpFound } = await pool.query(
+        `SELECT id, customer_code FROM customers WHERE REPLACE(phone, ' ', '') = $1 LIMIT 1`,
+        [dialPhone]
+      );
+      if (erpFound.length) {
+        await pool.query(
+          'UPDATE zalo_customers SET erp_customer_id = $1, erp_customer_code = $2 WHERE id = $3',
+          [erpFound[0].id, erpFound[0].customer_code, customerId]
+        );
+      }
+    }
+  } catch (e) {}
+
+  zaloService.emitForCustomer(customerId, 'conversation_updated', {});
+  audit(req, 'UPDATE_CUSTOMER_PHONE', 'customer', customerId, `Cập nhật SĐT: ${dialPhone}`);
+
+  return {
+    dial_phone: dialPhone,
+    zalo_web_url: `https://zalo.me/${dialPhone}`,
+    zalo_app_url: `zalo://conversation?phone=${dialPhone}`,
+    tel_url: `tel:${dialPhone}`
+  };
+}));
+
+router.post('/calls/initiate', wrap(async req => {
+  await ensureCallTable();
+  const conversationId = req.body?.conversationId;
+  if (!conversationId) throw new HttpError(400, 'Thiếu conversationId');
+  const customerId = await customerOfConversation(req, conversationId, 'chat');
+
+  const callType = req.body?.callType === 'video' ? 'video' : 'audio';
+  const sendZaloInvite = req.body?.sendZaloInvite !== false;
+
+  const { rows: convRows } = await pool.query(`
+    SELECT cv.id AS conversation_id, cv.zalo_account_id,
+           c.id AS customer_id, c.name AS customer_name, c.phone AS customer_phone,
+           c.avatar AS customer_avatar, c.is_group
+    FROM zalo_conversations cv
+    JOIN zalo_customers c ON c.id = cv.customer_id
+    WHERE cv.id = $1
+  `, [conversationId]);
+
+  if (!convRows.length) throw new HttpError(404, 'Không tìm thấy hội thoại.');
+  const info = convRows[0];
+
+  const callId = 'zcall-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8);
+  await pool.query(`
+    INSERT INTO zalo_rtc_calls (
+      call_id, conversation_id, customer_id, zalo_account_id,
+      call_type, status, staff_id, staff_name, staff_avatar,
+      customer_name, customer_avatar, created_at
+    ) VALUES ($1, $2, $3, $4, $5, 'RINGING', $6, $7, $8, $9, $10, NOW())
+  `, [
+    callId,
+    conversationId,
+    customerId,
+    info.zalo_account_id,
+    callType,
+    String(req.staff.id),
+    req.staff.name || 'Nhân viên SUNGO',
+    req.staff.avatar || '',
+    info.customer_name || 'Khách hàng',
+    info.customer_avatar || ''
+  ]);
+
+  const host = req.headers['x-forwarded-host'] || req.get('host') || 'app.sungo.vn';
+  const isLocal = /^localhost|^127\.0\.0\.1/i.test(host);
+  const baseUrl = isLocal ? `${req.protocol}://${host}` : `https://${host}`;
+  const callUrl = `${baseUrl}/zalo-call.html?room=${callId}`;
+
+  let inviteMessage = null;
+  if (sendZaloInvite) {
+    const isVideo = callType === 'video';
+    const customNote = String(req.body?.customNote || '').trim();
+    const contentLines = [
+      isVideo ? '📹 [VIDEO CALL TRỰC TUYẾN - SUNGO SOLAR]' : '📞 [CUỘC GỌI HỖ TRỢ TRỰC TUYẾN - SUNGO SOLAR]',
+      `👤 Nhân viên ${req.staff.name} đang gọi ${isVideo ? 'Video Call' : 'điện thoại'} hỗ trợ Quý khách.`,
+      customNote ? `💬 Nội dung: ${customNote}` : '',
+      '👉 Quý khách bấm vào liên kết bên dưới để nghe máy & trò chuyện trực tiếp ngay trên trình duyệt (không cần cài ứng dụng):',
+      callUrl
+    ].filter(Boolean).join('\n');
+
+    try {
+      inviteMessage = await zaloService.sendMessage({
+        conversationId,
+        senderStaff: { id: req.staff.id, name: req.staff.name },
+        content: contentLines,
+        messageType: 'text'
+      });
+    } catch (sendErr) {
+      console.warn('[Zalo Call Invite Send Warning]', sendErr.message);
+    }
+  }
+
+  audit(req, 'INITIATE_ZALO_CALL', 'conversation', conversationId, `${callType.toUpperCase()} Call (${callId})`);
+
+  return {
+    callId,
+    callType,
+    callUrl,
+    customerName: info.customer_name,
+    customerAvatar: info.customer_avatar,
+    staffName: req.staff.name,
+    inviteMessage
+  };
+}));
+
+router.post('/calls/log-manual', wrap(async req => {
+  const conversationId = req.body?.conversationId;
+  if (!conversationId) throw new HttpError(400, 'Thiếu conversationId');
+  const customerId = await customerOfConversation(req, conversationId, 'chat');
+
+  const callType = req.body?.callType === 'video' ? 'video' : 'audio';
+  const methodLabel = req.body?.method === 'tel' ? 'qua SĐT di động' : 'qua ứng dụng Zalo';
+  const note = String(req.body?.note || '').trim().slice(0, 300);
+
+  const { rows: convRows } = await pool.query('SELECT zalo_account_id FROM zalo_conversations WHERE id = $1', [conversationId]);
+  if (!convRows.length) throw new HttpError(404, 'Không tìm thấy hội thoại.');
+
+  const logText = `${callType === 'video' ? '📹 Đã gọi Video Call' : '📞 Đã gọi điện thoại'} ${methodLabel}${note ? ` — Ghi chú: ${note}` : ''}`;
+  const msgId = 'msg-call-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6);
+
+  const { rows: mRows } = await pool.query(`
+    INSERT INTO zalo_messages (
+      id, conversation_id, zalo_account_id, sender_type, sender_id, sender_name,
+      content, message_type, is_synced, created_at
+    ) VALUES ($1, $2, $3, 'staff', $4, $5, $6, 'call_log', 1, NOW())
+    RETURNING *
+  `, [msgId, conversationId, convRows[0].zalo_account_id, String(req.staff.id), req.staff.name || 'Nhân viên', logText]);
+
+  if (mRows.length) {
+    zaloService.emitForCustomer(customerId, 'new_message', {
+      conversationId,
+      customerId,
+      message: mRows[0]
+    });
+  }
+
+  audit(req, 'LOG_MANUAL_CALL', 'conversation', conversationId, logText);
+  return { message: mRows[0] };
 }));
 
 module.exports = router;

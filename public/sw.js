@@ -1,5 +1,5 @@
 // SUNGO ERP - Service Worker for PWA
-const CACHE_NAME = 'sungo-erp-v2-call-20261006';
+const CACHE_NAME = 'sungo-erp-v6-multifile-docs-20261016';
 const STATIC_ASSETS = [
   '/',
   '/index.html',
@@ -47,8 +47,14 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Network-First đối với các trang HTML (luôn cập nhật code mới nhất từ server)
-  if (event.request.mode === 'navigate' || url.pathname.endsWith('.html') || url.pathname === '/') {
+  // Network-First đối với các trang HTML, JS, CSS (luôn cập nhật code mới nhất từ server)
+  if (
+    event.request.mode === 'navigate' ||
+    url.pathname.endsWith('.html') ||
+    url.pathname.endsWith('.js') ||
+    url.pathname.endsWith('.css') ||
+    url.pathname === '/'
+  ) {
     event.respondWith(
       fetch(event.request)
         .then((response) => {
