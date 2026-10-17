@@ -16,6 +16,13 @@
     .fbfp-scroll::-webkit-scrollbar-thumb:hover {
         background: rgba(100, 116, 139, 0.7);
     }
+    .fbfp-no-scrollbar::-webkit-scrollbar {
+        display: none;
+    }
+    .fbfp-no-scrollbar {
+        -ms-overflow-style: none;
+        scrollbar-width: none;
+    }
     .fbfp-conv-item {
         transition: all 0.15s ease;
         border-left: 4px solid transparent;
@@ -69,44 +76,89 @@
     .fbfp-tag-bar-chip:hover {
         transform: translateY(-1px);
     }
+    /* Chống tự động zoom trên iOS Safari khi chạm vào ô nhập tin nhắn */
+    @media (max-width: 639px) {
+        #fbfp-reply-input,
+        #fbfp-search-input,
+        #fbfp-inchat-search-input {
+            font-size: 16px !important;
+        }
+    }
     @media (max-width: 1023px) {
         .fbfp-mobile-hide {
             display: none !important;
         }
+        #fb-fanpage-app {
+            height: 100% !important;
+            min-height: 0 !important;
+            width: 100% !important;
+            max-width: 100% !important;
+            border-radius: 0 !important;
+            border: none !important;
+        }
+        /* Khi đang mở hội thoại trên Mobile: Ẩn toàn bộ thanh điều hướng trên cùng & cột icon lọc trái để khung chat rộng 100% màn hình */
+        body.fbfp-chat-active #fbfp-top-nav,
+        body.fbfp-chat-active #fbfp-left-rail,
+        body.fbfp-chat-active #fbfp-col-list {
+            display: none !important;
+        }
+        body.fbfp-chat-active #fbfp-col-chat,
+        body.fbfp-chat-active #fbfp-chat-main {
+            display: flex !important;
+            flex: 1 1 0% !important;
+            width: 100% !important;
+            height: 100% !important;
+            min-height: 0 !important;
+            overflow: hidden !important;
+        }
+        #fbfp-composer-dock {
+            padding-bottom: max(0.5rem, calc(env(safe-area-inset-bottom, 0px) + 0.25rem)) !important;
+        }
+    }
+    @media (max-width: 1279px) {
+        #fbfp-col-right.fbfp-mobile-drawer-open {
+            display: flex !important;
+            position: fixed !important;
+            inset: 0 !important;
+            z-index: 9990 !important;
+            width: 100% !important;
+            height: 100dvh !important;
+            background: #ffffff !important;
+        }
     }
 </style>
 
-<div id="fb-fanpage-app" class="flex flex-col h-[calc(100vh-76px)] min-h-[640px] bg-slate-100 rounded-2xl border border-slate-200/90 shadow-sm overflow-hidden select-none">
+<div id="fb-fanpage-app" class="flex flex-col h-[calc(100vh-76px)] lg:min-h-[640px] bg-slate-100 rounded-2xl border border-slate-200/90 shadow-sm overflow-hidden select-none">
 
     <!-- ==================== THANH ĐIỀU HƯỚNG TRÊN CÙNG (CHUẨN FANPAGE PRO V2) ==================== -->
-    <div class="bg-white border-b border-slate-200 px-3 py-2 flex flex-wrap items-center justify-between gap-2 shrink-0">
+    <div id="fbfp-top-nav" class="bg-white border-b border-slate-200 px-2.5 sm:px-3 py-1.5 sm:py-2 flex flex-wrap items-center justify-between gap-1.5 sm:gap-2 shrink-0">
         <!-- Trái: Thương hiệu + Bộ chọn Fanpage / Chế độ Gộp Trang (Merge Pages) -->
-        <div class="flex items-center gap-2.5 flex-wrap">
-            <div class="flex items-center gap-2 pr-2 border-r border-slate-200">
-                <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-[#1877f2] to-indigo-600 flex items-center justify-center text-white shadow-sm shrink-0">
-                    <i class="fa-brands fa-facebook-f text-base"></i>
+        <div class="flex items-center gap-2 flex-wrap min-w-0">
+            <div class="flex items-center gap-1.5 pr-2 border-r border-slate-200">
+                <div class="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-gradient-to-br from-[#1877f2] to-indigo-600 flex items-center justify-center text-white shadow-sm shrink-0">
+                    <i class="fa-brands fa-facebook-f text-sm sm:text-base"></i>
                 </div>
                 <div>
-                    <div class="flex items-center gap-1.5">
-                        <h2 class="text-xs font-black text-slate-800 tracking-tight uppercase">SUNGO Fanpage</h2>
-                        <span class="px-1.5 py-0.5 text-[9px] font-extrabold rounded bg-blue-50 text-[#1877f2] border border-blue-200">PRO v2</span>
+                    <div class="flex items-center gap-1">
+                        <h2 class="text-[11px] sm:text-xs font-black text-slate-800 tracking-tight uppercase">SUNGO Fanpage</h2>
+                        <span class="px-1 py-0.2 text-[8px] sm:text-[9px] font-extrabold rounded bg-blue-50 text-[#1877f2] border border-blue-200">PRO v2</span>
                     </div>
                     <p class="text-[10px] text-slate-500 font-medium hidden sm:block">Quản lý Đa Fanpage · Gộp Trang · POS & AI</p>
                 </div>
             </div>
 
             <!-- Chọn nhanh 1 trang hoặc Chế độ Gộp Trang -->
-            <div class="flex items-center gap-1.5">
+            <div class="flex items-center gap-1">
                 <div class="relative">
                     <select id="fbfp-page-selector" onchange="window.fbfpApp.onChangePageSelector(this.value)"
-                        class="pl-3 pr-7 py-1.5 text-xs font-bold text-slate-700 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-xl focus:outline-none focus:border-[#1877f2] cursor-pointer">
+                        class="pl-2.5 pr-6 py-1 sm:py-1.5 text-[11px] sm:text-xs font-bold text-slate-700 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-xl focus:outline-none focus:border-[#1877f2] cursor-pointer max-w-[155px] sm:max-w-none truncate">
                         <option value="ALL">🌐 Tất cả Fanpage (Gộp tất cả)</option>
                     </select>
                 </div>
 
                 <!-- Nút Chế độ Gộp Trang (Merge Pages st-f1/st-p6) -->
                 <button onclick="window.fbfpApp.openMergePagesModal()" id="fbfp-btn-merge-pages"
-                    class="px-2.5 py-1.5 rounded-xl text-xs font-bold border border-indigo-200 bg-indigo-50/80 hover:bg-indigo-100 text-indigo-700 flex items-center gap-1.5 transition"
+                    class="px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-xl text-xs font-bold border border-indigo-200 bg-indigo-50/80 hover:bg-indigo-100 text-indigo-700 flex items-center gap-1.5 transition"
                     title="Chọn gộp nhiều Fanpage để trực chung trên 1 màn hình (Chế độ Gộp Trang Fanpage)">
                     <i class="fa-solid fa-layer-group text-[11px]"></i>
                     <span id="fbfp-merge-label" class="hidden md:inline">Gộp trang</span>
@@ -115,6 +167,12 @@
 
             <!-- KPIs thu gọn trên thanh Header -->
             <div class="hidden xl:flex items-center gap-1.5 pl-2 border-l border-slate-200 text-[11px]">
+                <span id="fbfp-bridge-header-badge" onclick="window.fbfpApp.switchMainTab('connect')"
+                    class="px-2 py-1 rounded-lg bg-emerald-50 text-emerald-700 font-extrabold border border-emerald-200/80 cursor-pointer flex items-center gap-1.5"
+                    title="Trạng thái đồng bộ 2 chiều Facebook Messenger">
+                    <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
+                    <span>2 Chiều Online</span>
+                </span>
                 <span class="px-2 py-1 rounded-lg bg-rose-50 text-rose-700 font-bold border border-rose-200/70" title="Hội thoại chưa đọc">
                     <i class="fa-solid fa-bell mr-1"></i>Chưa đọc: <strong id="fbfp-kpi-unread">0</strong>
                 </span>
@@ -128,45 +186,57 @@
         </div>
 
         <!-- Giữa: 5 Tab không gian làm việc chuẩn Fanpage -->
-        <div class="flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200/80 overflow-x-auto max-w-full">
+        <div class="flex items-center bg-slate-100 p-0.5 sm:p-1 rounded-xl border border-slate-200/80 overflow-x-auto fbfp-no-scrollbar max-w-full order-3 lg:order-2 w-full lg:w-auto">
             <button id="fbfp-tab-btn-inbox" onclick="window.fbfpApp.switchMainTab('inbox')"
-                class="px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5 bg-white text-[#1877f2] shadow-sm whitespace-nowrap">
+                class="px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-lg text-[11px] sm:text-xs font-bold transition flex items-center gap-1.5 bg-white text-[#1877f2] shadow-sm whitespace-nowrap">
                 <i class="fa-solid fa-comments"></i>
                 <span>Hội Thoại</span>
                 <span id="fbfp-badge-unread" class="px-1.5 py-0.2 text-[10px] rounded-full bg-rose-500 text-white font-extrabold hidden">0</span>
             </button>
             <button id="fbfp-tab-btn-posts" onclick="window.fbfpApp.switchMainTab('posts')"
-                class="px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5 text-slate-600 hover:text-slate-900 whitespace-nowrap">
+                class="px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-lg text-[11px] sm:text-xs font-bold transition flex items-center gap-1.5 text-slate-600 hover:text-slate-900 whitespace-nowrap">
                 <i class="fa-solid fa-newspaper"></i>
                 <span>Bài Viết & Gộp Bài</span>
             </button>
             <button id="fbfp-tab-btn-stats" onclick="window.fbfpApp.switchMainTab('stats')"
-                class="px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5 text-slate-600 hover:text-slate-900 whitespace-nowrap">
+                class="px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-lg text-[11px] sm:text-xs font-bold transition flex items-center gap-1.5 text-slate-600 hover:text-slate-900 whitespace-nowrap">
                 <i class="fa-solid fa-chart-pie"></i>
                 <span>Thống Kê</span>
             </button>
             <button id="fbfp-tab-btn-ui" onclick="window.fbfpApp.switchMainTab('ui')"
-                class="px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5 text-slate-600 hover:text-slate-900 whitespace-nowrap">
+                class="px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-lg text-[11px] sm:text-xs font-bold transition flex items-center gap-1.5 text-slate-600 hover:text-slate-900 whitespace-nowrap">
                 <i class="fa-solid fa-palette"></i>
                 <span>Giao Diện & Thẻ</span>
             </button>
             <button id="fbfp-tab-btn-connect" onclick="window.fbfpApp.switchMainTab('connect')"
-                class="px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5 text-slate-600 hover:text-slate-900 whitespace-nowrap">
+                class="px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-lg text-[11px] sm:text-xs font-bold transition flex items-center gap-1.5 text-slate-600 hover:text-slate-900 whitespace-nowrap">
                 <i class="fa-solid fa-plug-circle-check"></i>
                 <span>Kết nối Facebook</span>
             </button>
         </div>
 
-        <!-- Phải: Nút Giả lập tương tác & Chia việc xoay vòng -->
-        <div class="flex items-center gap-1.5">
+        <!-- Phải: Nút Chuông Thông báo, Chia việc xoay vòng & Giả lập tương tác -->
+        <div class="flex items-center gap-1 order-2 lg:order-3">
+            <button id="fbfp-notif-toggle-btn" onclick="window.fbfpApp.toggleNotificationSound()"
+                class="px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200/80 text-xs font-bold flex items-center gap-1.5 transition cursor-pointer"
+                title="Bật/Tắt chuông & thông báo nổi khi có khách bình luận hoặc nhắn tin Fanpage">
+                <i id="fbfp-notif-toggle-icon" class="fa-solid fa-bell text-emerald-600"></i>
+                <span id="fbfp-notif-toggle-label" class="hidden xl:inline">Chuông: Bật</span>
+            </button>
+            <button id="fbfp-notif-drawer-btn" onclick="window.fbfpApp.openFanpageNotificationsDrawer()"
+                class="px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-[#1877f2] border border-blue-200/80 text-xs font-bold flex items-center gap-1.5 transition cursor-pointer relative"
+                title="Xem danh sách thông báo Bình luận & Tin nhắn Fanpage">
+                <i class="fa-solid fa-bell-concierge"></i>
+                <span class="hidden 2xl:inline">DS Thông báo</span>
+            </button>
             <button onclick="window.fbfpApp.distributeRoundRobin()"
-                class="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold flex items-center gap-1.5 transition"
+                class="px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold flex items-center gap-1.5 transition cursor-pointer"
                 title="Chia việc xoay vòng tự động cho các hội thoại chưa có nhân viên phụ trách">
                 <i class="fa-solid fa-arrows-spin text-indigo-600"></i>
                 <span class="hidden 2xl:inline">Xoay vòng</span>
             </button>
             <button onclick="window.fbfpApp.openSimulateModal()"
-                class="px-3 py-1.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-white text-xs font-bold shadow-sm flex items-center gap-1.5 transition"
+                class="px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-white text-xs font-bold shadow-sm flex items-center gap-1.5 transition cursor-pointer"
                 title="Giả lập khách hàng bình luận SĐT hoặc nhắn tin vào Fanpage để test toàn bộ tính năng Fanpage">
                 <i class="fa-solid fa-bolt"></i>
                 <span class="hidden sm:inline">Giả Lập Khách</span>
@@ -174,11 +244,14 @@
         </div>
     </div>
 
+    <!-- CONTAINER HIỂN THỊ POPUP THÔNG BÁO BÌNH LUẬN / TIN NHẮN MỚI TỨC THÌ TRONG MODULE -->
+    <div id="fbfp-live-incoming-container" class="fixed bottom-5 right-5 z-[9998] flex flex-col gap-2.5 pointer-events-none max-w-sm w-full"></div>
+
     <!-- ==================== TAB 1: HỘI THOẠI HỢP NHẤT 4 CỘT CHUẨN FANPAGE ==================== -->
-    <div id="fbfp-view-inbox" class="flex-1 flex overflow-hidden">
+    <div id="fbfp-view-inbox" class="flex-1 flex overflow-hidden min-h-0">
 
         <!-- CỘT 1: THANH ICON LỌC NHANH BÊN TRÁI (LEFT FILTER RAIL CHUẨN FANPAGE st-f2/st-p1) -->
-        <div class="w-12 bg-white border-r border-slate-200 flex flex-col items-center py-2.5 gap-1.5 shrink-0 fbfp-scroll overflow-y-auto">
+        <div id="fbfp-left-rail" class="w-11 sm:w-12 bg-white border-r border-slate-200 flex flex-col items-center py-2 gap-1.5 shrink-0 fbfp-scroll overflow-y-auto">
             <button onclick="window.fbfpApp.setQuickFilter('ALL')" data-rail="ALL" class="fbfp-rail-btn active" title="Tất cả hội thoại">
                 <i class="fa-solid fa-layer-group text-sm"></i>
             </button>
@@ -230,7 +303,7 @@
         </div>
 
         <!-- CỘT 2: DANH SÁCH HỘI THOẠI + BỘ LỌC THẺ ĐA CHIỀU (OR/AND/LOẠI TRỪ) -->
-        <div id="fbfp-col-list" class="w-full lg:w-[345px] xl:w-[375px] bg-white border-r border-slate-200 flex flex-col shrink-0">
+        <div id="fbfp-col-list" class="flex-1 lg:flex-none lg:w-[345px] xl:w-[375px] bg-white border-r border-slate-200 flex flex-col shrink-0 min-w-0 min-h-0">
             <!-- Ô tìm kiếm hỗ trợ fb:[ID] + Lọc Nhân viên + Lọc Bài viết -->
             <div class="p-2.5 border-b border-slate-200 space-y-2">
                 <div class="relative">
@@ -286,7 +359,7 @@
             </div>
 
             <!-- Danh sách Hội thoại -->
-            <div id="fbfp-conv-list" class="flex-1 overflow-y-auto fbfp-scroll divide-y divide-slate-100">
+            <div id="fbfp-conv-list" class="flex-1 overflow-y-auto fbfp-scroll divide-y divide-slate-100 min-h-0">
                 <div class="p-8 text-center text-slate-400 text-xs">
                     <i class="fa-solid fa-spinner fa-spin text-lg mb-2 text-[#1877f2]"></i>
                     <p>Đang tải danh sách hội thoại Fanpage...</p>
@@ -294,7 +367,7 @@
             </div>
 
             <!-- Chân danh sách: Đẩy chưa đọc lên đầu + Tổng số hội thoại -->
-            <div class="px-3 py-1.5 bg-slate-50 border-t border-slate-200 flex items-center justify-between text-[11px] text-slate-500">
+            <div class="px-3 py-1.5 bg-slate-50 border-t border-slate-200 flex items-center justify-between text-[11px] text-slate-500 shrink-0">
                 <label class="flex items-center gap-1.5 cursor-pointer font-semibold text-slate-600">
                     <input type="checkbox" id="fbfp-chk-unread-first" onchange="window.fbfpApp.toggleUnreadFirst(this.checked)" class="rounded text-[#1877f2]" />
                     <span>Đẩy chưa đọc lên đầu</span>
@@ -304,7 +377,7 @@
         </div>
 
         <!-- CỘT 3: KHUNG CHAT TRUNG TÂM + TRỢ LÝ AI 3 GỢI Ý + THANH THẺ MÀU NGANG -->
-        <div id="fbfp-col-chat" class="fbfp-mobile-hide flex-1 flex flex-col bg-slate-50/70 overflow-hidden">
+        <div id="fbfp-col-chat" class="fbfp-mobile-hide flex-1 flex flex-col bg-slate-50/70 overflow-hidden min-w-0 min-h-0">
 
             <!-- Trạng thái chưa chọn hội thoại -->
             <div id="fbfp-chat-empty" class="flex-1 flex flex-col items-center justify-center p-8 text-center">
@@ -318,65 +391,96 @@
             </div>
 
             <!-- Nội dung khi đã mở 1 hội thoại -->
-            <div id="fbfp-chat-main" class="flex-1 flex flex-col overflow-hidden hidden">
+            <div id="fbfp-chat-main" class="flex-1 flex flex-col overflow-hidden min-h-0 hidden">
 
-                <!-- Header Khung Chat -->
-                <div class="bg-white border-b border-slate-200 px-3.5 py-2 flex items-center justify-between gap-2 shrink-0">
-                    <div class="flex items-center gap-2.5 min-w-0">
-                        <button onclick="window.fbfpApp.backToMobileList()" class="lg:hidden w-8 h-8 rounded-lg bg-slate-100 text-slate-600 flex items-center justify-center">
+                <!-- Header Khung Chat (Tối ưu gọn gàng 1 thanh trên Mobile & Desktop) -->
+                <div class="bg-white border-b border-slate-200 px-2.5 sm:px-3.5 py-2 flex items-center justify-between gap-2 shrink-0">
+                    <div class="flex items-center gap-2 min-w-0 flex-1 overflow-hidden">
+                        <button onclick="window.fbfpApp.backToMobileList()" class="lg:hidden w-8 h-8 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 flex items-center justify-center shrink-0 active:scale-95 transition">
                             <i class="fa-solid fa-arrow-left text-xs"></i>
                         </button>
                         <div class="relative shrink-0">
-                            <img id="fbfp-active-avatar" src="" alt="Avatar" class="w-9 h-9 rounded-full object-cover border border-slate-200" />
-                            <span id="fbfp-active-type-icon" class="w-4 h-4 rounded-full bg-[#1877f2] text-white text-[9px] flex items-center justify-center absolute -bottom-0.5 -right-0.5 shadow">
+                            <img id="fbfp-active-avatar" src="" alt="Avatar" class="w-8 h-8 sm:w-9 sm:h-9 rounded-full object-cover border border-slate-200" />
+                            <span id="fbfp-active-type-icon" class="w-3.5 h-3.5 sm:w-4 sm:h-4 rounded-full bg-[#1877f2] text-white text-[8px] sm:text-[9px] flex items-center justify-center absolute -bottom-0.5 -right-0.5 shadow">
                                 <i class="fa-brands fa-facebook-messenger"></i>
                             </span>
                         </div>
-                        <div class="min-w-0">
-                            <div class="flex items-center gap-1.5 flex-wrap">
-                                <h3 id="fbfp-active-name" class="text-xs font-extrabold text-slate-800 truncate">Tên khách hàng</h3>
-                                <span id="fbfp-active-page-badge" class="px-2 py-0.5 text-[10px] font-bold rounded-full text-white">Fanpage</span>
-                                <span id="fbfp-active-phone-badge" class="px-2 py-0.5 text-[10px] font-bold rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 hidden"></span>
-                                <span id="fbfp-active-bad-badge" class="px-2 py-0.5 text-[10px] font-bold rounded-full bg-red-100 text-red-700 border border-red-300 hidden">
-                                    ⚠️ Khách báo xấu
+                        <div class="min-w-0 flex-1 overflow-hidden">
+                            <div class="flex items-center gap-1.5 min-w-0">
+                                <h3 id="fbfp-active-name" class="text-xs sm:text-sm font-extrabold text-slate-800 truncate">Tên khách hàng</h3>
+                                <span id="fbfp-active-phone-badge" class="px-1.5 py-0.2 text-[9.5px] font-bold rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 hidden shrink-0"></span>
+                                <span id="fbfp-active-bad-badge" class="px-1.5 py-0.2 text-[9.5px] font-bold rounded-full bg-red-100 text-red-700 border border-red-300 hidden shrink-0">
+                                    ⚠️ Báo xấu
                                 </span>
                             </div>
-                            <div class="flex items-center gap-2 text-[10px] text-slate-500 mt-0.5">
-                                <button onclick="window.fbfpApp.copyCustomerFbId()" class="hover:text-[#1877f2] font-mono" title="Click để sao chép cú pháp tìm kiếm fb:[ID]">
+                            <div class="flex items-center gap-1.5 text-[10px] text-slate-500 mt-0.5 min-w-0 overflow-hidden whitespace-nowrap">
+                                <span id="fbfp-active-page-badge" class="px-1.5 py-0.2 text-[9px] font-bold rounded text-white truncate max-w-[100px] sm:max-w-[160px] shrink-0">Fanpage</span>
+                                <button onclick="window.fbfpApp.copyCustomerFbId()" class="hover:text-[#1877f2] font-mono truncate max-w-[85px] sm:max-w-none shrink-0" title="Click để sao chép cú pháp tìm kiếm fb:[ID]">
                                     <i class="fa-regular fa-copy mr-0.5"></i><span id="fbfp-active-fbid">fb:---</span>
                                 </button>
-                                <span>·</span>
-                                <span id="fbfp-active-viewer-indicator" class="text-indigo-600 font-semibold hidden"></span>
+                                <span id="fbfp-active-viewer-indicator" class="text-indigo-600 font-semibold truncate shrink-0 hidden"></span>
                             </div>
                         </div>
                     </div>
 
-                    <!-- Thanh nút công cụ hội thoại chuẩn Fanpage (Ghim, Sao AI, Nhắc nhở, Cần tạo đơn, Báo xấu, Tìm trong hội thoại, Hoàn tất) -->
+                    <!-- Thanh nút công cụ hội thoại chuẩn Fanpage -->
                     <div class="flex items-center gap-1 shrink-0">
                         <button onclick="window.fbfpApp.toggleSearchInChat()" class="w-7 h-7 rounded-lg hover:bg-slate-100 text-slate-600 text-xs flex items-center justify-center" title="Tìm kiếm tin nhắn trong hội thoại này">
                             <i class="fa-solid fa-magnifying-glass"></i>
                         </button>
-                        <button id="fbfp-btn-pin" onclick="window.fbfpApp.toggleConversationFlag('is_pinned')" class="w-7 h-7 rounded-lg hover:bg-slate-100 text-slate-500 text-xs flex items-center justify-center" title="Ghim hội thoại lên đầu">
-                            <i class="fa-solid fa-thumbtack"></i>
+                        <!-- Nút mở nhanh Tạo đơn POS / Hồ sơ CRM trên Mobile & Tablet (<1280px) -->
+                        <button onclick="window.fbfpApp.switchRightPanelTab('pos', true)" class="xl:hidden w-7 h-7 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs flex items-center justify-center" title="Mở Tạo đơn POS & Hồ sơ khách hàng">
+                            <i class="fa-solid fa-cart-shopping"></i>
                         </button>
-                        <button id="fbfp-btn-star" onclick="window.fbfpApp.toggleConversationFlag('is_starred')" class="w-7 h-7 rounded-lg hover:bg-slate-100 text-slate-500 text-xs flex items-center justify-center" title="Đánh dấu Sao (Dùng làm dữ liệu mẫu huấn luyện AI Fanpage)">
-                            <i class="fa-solid fa-star"></i>
-                        </button>
-                        <button id="fbfp-btn-needs-order" onclick="window.fbfpApp.toggleConversationFlag('needs_order')" class="w-7 h-7 rounded-lg hover:bg-slate-100 text-slate-500 text-xs flex items-center justify-center" title="Đánh dấu khách Cần Tạo Đơn Hàng">
-                            <i class="fa-solid fa-cart-plus"></i>
-                        </button>
-                        <button id="fbfp-btn-reminder" onclick="window.fbfpApp.openReminderPrompt()" class="w-7 h-7 rounded-lg hover:bg-slate-100 text-slate-500 text-xs flex items-center justify-center" title="Đặt hẹn giờ nhắc nhở chăm sóc lại">
-                            <i class="fa-solid fa-bell"></i>
-                        </button>
-                        <button id="fbfp-btn-bad" onclick="window.fbfpApp.toggleBadCustomer()" class="w-7 h-7 rounded-lg hover:bg-slate-100 text-slate-500 text-xs flex items-center justify-center" title="Báo xấu khách hàng (Spam / Bom hàng / Đối thủ)">
-                            <i class="fa-solid fa-triangle-exclamation"></i>
-                        </button>
+                        <!-- Các nút cờ đánh dấu: hiển thị trực tiếp trên >=640px, ẩn vào menu mở rộng trên màn hình nhỏ -->
+                        <div id="fbfp-header-flags-group" class="hidden sm:flex items-center gap-1">
+                            <button id="fbfp-btn-pin" onclick="window.fbfpApp.toggleConversationFlag('is_pinned')" class="w-7 h-7 rounded-lg hover:bg-slate-100 text-slate-500 text-xs flex items-center justify-center" title="Ghim hội thoại lên đầu">
+                                <i class="fa-solid fa-thumbtack"></i>
+                            </button>
+                            <button id="fbfp-btn-star" onclick="window.fbfpApp.toggleConversationFlag('is_starred')" class="w-7 h-7 rounded-lg hover:bg-slate-100 text-slate-500 text-xs flex items-center justify-center" title="Đánh dấu Sao (Dùng làm dữ liệu mẫu huấn luyện AI Fanpage)">
+                                <i class="fa-solid fa-star"></i>
+                            </button>
+                            <button id="fbfp-btn-needs-order" onclick="window.fbfpApp.toggleConversationFlag('needs_order')" class="w-7 h-7 rounded-lg hover:bg-slate-100 text-slate-500 text-xs flex items-center justify-center" title="Đánh dấu khách Cần Tạo Đơn Hàng">
+                                <i class="fa-solid fa-cart-plus"></i>
+                            </button>
+                            <button id="fbfp-btn-reminder" onclick="window.fbfpApp.openReminderPrompt()" class="w-7 h-7 rounded-lg hover:bg-slate-100 text-slate-500 text-xs flex items-center justify-center" title="Đặt hẹn giờ nhắc nhở chăm sóc lại">
+                                <i class="fa-solid fa-bell"></i>
+                            </button>
+                            <button id="fbfp-btn-bad" onclick="window.fbfpApp.toggleBadCustomer()" class="w-7 h-7 rounded-lg hover:bg-slate-100 text-slate-500 text-xs flex items-center justify-center" title="Báo xấu khách hàng (Spam / Bom hàng / Đối thủ)">
+                                <i class="fa-solid fa-triangle-exclamation"></i>
+                            </button>
+                        </div>
                         <button id="fbfp-btn-resolve" onclick="window.fbfpApp.toggleConversationFlag('is_resolved')"
-                            class="px-2.5 py-1 rounded-lg text-[11px] font-bold border border-slate-200 bg-slate-50 hover:bg-emerald-50 text-slate-700 flex items-center gap-1 transition">
+                            class="px-2 sm:px-2.5 py-1 rounded-lg text-[11px] font-bold border border-slate-200 bg-slate-50 hover:bg-emerald-50 text-slate-700 flex items-center gap-1 transition">
                             <i class="fa-solid fa-check"></i>
                             <span class="hidden sm:inline">Hoàn tất</span>
                         </button>
+                        <button onclick="document.getElementById('fbfp-mobile-subtoolbar')?.classList.toggle('hidden')" class="sm:hidden w-7 h-7 rounded-lg hover:bg-slate-100 text-slate-600 text-xs flex items-center justify-center" title="Thêm công cụ hội thoại">
+                            <i class="fa-solid fa-ellipsis-vertical"></i>
+                        </button>
                     </div>
+                </div>
+
+                <!-- Thanh công cụ mở rộng trên Mobile khi bấm nút ⋯ -->
+                <div id="fbfp-mobile-subtoolbar" class="sm:hidden bg-slate-50 border-b border-slate-200 px-3 py-1.5 flex items-center justify-between gap-1 overflow-x-auto fbfp-no-scrollbar hidden shrink-0">
+                    <button onclick="window.fbfpApp.toggleConversationFlag('is_pinned')" class="px-2 py-1 rounded-lg bg-white border border-slate-200 text-[11px] font-semibold text-slate-700 flex items-center gap-1 whitespace-nowrap">
+                        <i class="fa-solid fa-thumbtack text-blue-600"></i> Ghim
+                    </button>
+                    <button onclick="window.fbfpApp.toggleConversationFlag('is_starred')" class="px-2 py-1 rounded-lg bg-white border border-slate-200 text-[11px] font-semibold text-slate-700 flex items-center gap-1 whitespace-nowrap">
+                        <i class="fa-solid fa-star text-amber-500"></i> Sao AI
+                    </button>
+                    <button onclick="window.fbfpApp.toggleConversationFlag('needs_order')" class="px-2 py-1 rounded-lg bg-white border border-slate-200 text-[11px] font-semibold text-slate-700 flex items-center gap-1 whitespace-nowrap">
+                        <i class="fa-solid fa-cart-plus text-indigo-600"></i> Cần lên đơn
+                    </button>
+                    <button onclick="window.fbfpApp.openReminderPrompt()" class="px-2 py-1 rounded-lg bg-white border border-slate-200 text-[11px] font-semibold text-slate-700 flex items-center gap-1 whitespace-nowrap">
+                        <i class="fa-solid fa-bell text-rose-500"></i> Hẹn giờ
+                    </button>
+                    <button onclick="window.fbfpApp.toggleBadCustomer()" class="px-2 py-1 rounded-lg bg-white border border-slate-200 text-[11px] font-semibold text-slate-700 flex items-center gap-1 whitespace-nowrap">
+                        <i class="fa-solid fa-triangle-exclamation text-red-600"></i> Báo xấu
+                    </button>
+                    <button onclick="window.fbfpApp.switchRightPanelTab('crm', true)" class="px-2 py-1 rounded-lg bg-white border border-slate-200 text-[11px] font-semibold text-slate-700 flex items-center gap-1 whitespace-nowrap">
+                        <i class="fa-solid fa-address-card text-[#1877f2]"></i> Hồ sơ CRM
+                    </button>
                 </div>
 
                 <!-- Thanh tìm kiếm bên trong hội thoại (ẩn mặc định) -->
@@ -389,9 +493,9 @@
                 </div>
 
                 <!-- Thông tin Bài viết gốc (nếu là hội thoại COMMENT) -->
-                <div id="fbfp-post-context-banner" class="bg-blue-50/70 border-b border-blue-200/70 px-3.5 py-2 flex items-center justify-between gap-2 hidden shrink-0">
+                <div id="fbfp-post-context-banner" class="bg-blue-50/70 border-b border-blue-200/70 px-3 py-1.5 flex items-center justify-between gap-2 hidden shrink-0">
                     <div class="flex items-center gap-2 min-w-0">
-                        <span class="px-2 py-0.5 rounded bg-[#1877f2] text-white text-[10px] font-bold shrink-0">Bài viết gốc</span>
+                        <span class="px-1.5 py-0.5 rounded bg-[#1877f2] text-white text-[10px] font-bold shrink-0">Bài viết gốc</span>
                         <p id="fbfp-post-context-text" class="text-xs text-slate-700 font-medium truncate"></p>
                     </div>
                     <a id="fbfp-post-context-link" href="#" target="_blank" class="text-[11px] font-bold text-[#1877f2] hover:underline shrink-0">
@@ -400,39 +504,45 @@
                 </div>
 
                 <!-- Luồng Tin nhắn / Bình luận -->
-                <div id="fbfp-messages-container" class="flex-1 overflow-y-auto fbfp-scroll p-3.5 space-y-3">
+                <div id="fbfp-messages-container" class="flex-1 overflow-y-auto fbfp-scroll px-3 py-2.5 space-y-2 min-h-0">
                     <!-- Render tin nhắn & bình luận -->
                 </div>
 
                 <!-- TRỢ LÝ AI FANPAGE: 3 CÂU TRẢ LỜI GỢI Ý TỰ ĐỘNG (st-f7/st-p11) -->
-                <div id="fbfp-ai-suggestions-bar" class="bg-gradient-to-r from-indigo-50/90 via-blue-50/90 to-purple-50/90 border-t border-indigo-100 px-3 py-1.5 shrink-0">
+                <div id="fbfp-ai-suggestions-bar" class="bg-gradient-to-r from-indigo-50/90 via-blue-50/90 to-purple-50/90 border-t border-indigo-100 px-2.5 sm:px-3 py-1 sm:py-1.5 shrink-0">
                     <div class="flex items-center justify-between mb-1">
-                        <span class="text-[10px] font-extrabold text-indigo-700 flex items-center gap-1">
-                            <i class="fa-solid fa-wand-magic-sparkles"></i> Trợ Lý AI Fanpage (3 gợi ý trả lời theo ngữ cảnh - Click để điền nhanh):
+                        <span class="text-[10px] font-extrabold text-indigo-700 flex items-center gap-1 truncate">
+                            <i class="fa-solid fa-wand-magic-sparkles"></i>
+                            <span>Gợi ý trả lời AI (Chạm để điền nhanh):</span>
                         </span>
-                        <button onclick="window.fbfpApp.loadAiSuggestions()" class="text-[10px] font-bold text-indigo-600 hover:underline">
-                            <i class="fa-solid fa-rotate mr-0.5"></i>Làm mới AI
-                        </button>
+                        <div class="flex items-center gap-2 shrink-0">
+                            <button onclick="window.fbfpApp.loadAiSuggestions()" class="text-[10px] font-bold text-indigo-600 hover:underline">
+                                <i class="fa-solid fa-rotate mr-0.5"></i>Làm mới
+                            </button>
+                            <button onclick="document.getElementById('fbfp-ai-suggestions-list')?.classList.toggle('hidden')" class="text-[10px] font-bold text-slate-500 hover:text-slate-700">
+                                Ẩn/Hiện
+                            </button>
+                        </div>
                     </div>
-                    <div id="fbfp-ai-suggestions-list" class="grid grid-cols-1 md:grid-cols-3 gap-1.5">
+                    <div id="fbfp-ai-suggestions-list" class="flex md:grid md:grid-cols-3 gap-1.5 overflow-x-auto fbfp-no-scrollbar pb-0.5">
                         <!-- Render 3 AI chips -->
                     </div>
                 </div>
 
                 <!-- THANH THẺ MÀU NGANG 1 CHẠM TRÊN KHUNG NHẬP TIN NHẮN (CHUẨN FANPAGE st-f7/st-p2) -->
-                <div class="bg-white border-t border-slate-200 px-3 py-1.5 flex items-center gap-1.5 overflow-x-auto fbfp-scroll shrink-0">
-                    <span class="text-[10px] font-bold text-slate-400 uppercase shrink-0 mr-0.5">
+                <div class="bg-white border-t border-slate-200 px-2.5 sm:px-3 py-1 flex items-center gap-1.5 overflow-x-auto fbfp-no-scrollbar shrink-0">
+                    <span class="text-[10px] font-bold text-slate-400 uppercase shrink-0">
                         <i class="fa-solid fa-tags mr-0.5"></i>Thẻ:
                     </span>
-                    <div id="fbfp-composer-tag-bar" class="flex items-center gap-1">
+                    <div id="fbfp-composer-tag-bar" class="flex items-center gap-1 flex-nowrap">
                         <!-- Render các thẻ màu để gắn/gỡ 1 chạm -->
                     </div>
                 </div>
 
                 <!-- Khu vực Soạn thảo & Gửi tin nhắn -->
-                <div class="bg-white border-t border-slate-200 p-2.5 shrink-0 relative">
+                <div id="fbfp-composer-dock" class="bg-white border-t border-slate-200 px-2.5 sm:px-3 py-2 shrink-0 relative">
                     <!-- Popup Mẫu câu trả lời nhanh khi gõ "/" -->
-                    <div id="fbfp-quick-reply-popup" class="absolute bottom-full left-3 right-3 mb-1.5 bg-white rounded-xl shadow-xl border border-slate-200 max-h-52 overflow-y-auto fbfp-scroll z-30 hidden">
+                    <div id="fbfp-quick-reply-popup" class="absolute bottom-full left-2.5 right-2.5 mb-1.5 bg-white rounded-xl shadow-xl border border-slate-200 max-h-52 overflow-y-auto fbfp-scroll z-30 hidden">
                         <div class="px-3 py-1.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between text-[11px] font-bold text-slate-600">
                             <span>⚡ Mẫu Câu Trả Lời Nhanh (Gõ phím tắt hoặc Click để chèn)</span>
                             <button onclick="document.getElementById('fbfp-quick-reply-popup').classList.add('hidden')" class="text-slate-400 hover:text-slate-700">Đóng</button>
@@ -440,17 +550,17 @@
                         <div id="fbfp-quick-reply-popup-list" class="divide-y divide-slate-100"></div>
                     </div>
 
-                    <!-- Thanh công cụ trên ô nhập: Chọn chế độ trả lời Comment / Inbox + Mẫu câu nhanh + Gửi ảnh SP -->
-                    <div class="flex items-center justify-between gap-2 mb-1.5 flex-wrap">
-                        <div class="flex items-center gap-1.5 flex-wrap">
-                            <div id="fbfp-reply-mode-wrap" class="flex items-center bg-slate-100 p-0.5 rounded-lg border border-slate-200 text-[11px] hidden">
+                    <!-- Thanh công cụ trên ô nhập: Chọn chế độ trả lời Comment / Inbox + Mẫu câu nhanh + Lên đơn POS -->
+                    <div class="flex items-center justify-between gap-2 mb-1.5 overflow-x-auto fbfp-no-scrollbar whitespace-nowrap">
+                        <div class="flex items-center gap-1.5 flex-nowrap">
+                            <div id="fbfp-reply-mode-wrap" class="flex items-center bg-slate-100 p-0.5 rounded-lg border border-slate-200 text-[11px] hidden shrink-0">
                                 <button type="button" onclick="window.fbfpApp.setReplyMode('DEFAULT')" id="fbfp-rm-default"
                                     class="px-2 py-0.5 rounded-md font-bold bg-white text-[#1877f2] shadow-sm">
-                                    💬 Trả lời bình luận
+                                    💬 Bình luận
                                 </button>
                                 <button type="button" onclick="window.fbfpApp.setReplyMode('PRIVATE_REPLY')" id="fbfp-rm-private"
                                     class="px-2 py-0.5 rounded-md font-bold text-slate-600 hover:text-purple-700">
-                                    ✉️ Nhắn tin riêng
+                                    ✉️ Nhắn riêng
                                 </button>
                                 <button type="button" onclick="window.fbfpApp.setReplyMode('COMMENT_AND_INBOX')" id="fbfp-rm-both"
                                     class="px-2 py-0.5 rounded-md font-bold text-slate-600 hover:text-indigo-700">
@@ -459,30 +569,36 @@
                             </div>
 
                             <button type="button" onclick="window.fbfpApp.toggleQuickReplyPopup()"
-                                class="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-bold flex items-center gap-1 transition">
+                                class="px-2 py-0.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-bold flex items-center gap-1 transition shrink-0">
                                 <i class="fa-solid fa-bolt text-amber-500"></i>
-                                <span>/ Mẫu câu nhanh</span>
+                                <span>/ Mẫu câu</span>
                             </button>
-                            <button type="button" onclick="window.fbfpApp.switchRightPanelTab('pos')"
-                                class="px-2 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-[11px] font-bold flex items-center gap-1 transition">
+                            <button type="button" onclick="window.fbfpApp.switchRightPanelTab('pos', true)"
+                                class="px-2 py-0.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-[11px] font-bold flex items-center gap-1 transition shrink-0">
                                 <i class="fa-solid fa-cart-shopping"></i>
                                 <span>Lên đơn POS</span>
                             </button>
+                            <button type="button" onclick="window.fbfpApp.switchRightPanelTab('crm', true)"
+                                class="xl:hidden px-2 py-0.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-[#1877f2] border border-blue-200 text-[11px] font-bold flex items-center gap-1 transition shrink-0">
+                                <i class="fa-solid fa-user-tag"></i>
+                                <span>Hồ sơ KH</span>
+                            </button>
                         </div>
 
-                        <span class="text-[10px] text-slate-400 hidden sm:inline">
-                            Nhấn <kbd class="px-1 py-0.5 bg-slate-100 border rounded text-slate-600">Enter</kbd> để gửi · Nhấn Enter 2 lần để nhảy sang hội thoại chưa đọc tiếp theo
+                        <span class="text-[10px] text-slate-400 hidden md:inline shrink-0">
+                            Nhấn <kbd class="px-1 py-0.5 bg-slate-100 border rounded text-slate-600">Enter</kbd> để gửi · Enter 2 lần nhảy sang hội thoại chưa đọc
                         </span>
                     </div>
 
                     <div class="flex items-end gap-2">
-                        <textarea id="fbfp-reply-input" rows="2"
-                            placeholder="Nhập nội dung trả lời khách (Gõ / để mở mẫu câu nhanh)..."
+                        <textarea id="fbfp-reply-input" rows="1"
+                            placeholder="Nhập tin nhắn trả lời (Gõ / mở mẫu câu)..."
                             oninput="window.fbfpApp.onComposerInput(this.value)"
                             onkeydown="window.fbfpApp.onComposerKeydown(event)"
-                            class="flex-1 px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-[#1877f2] focus:bg-white resize-none font-medium text-slate-800"></textarea>
+                            style="min-height: 38px; max-height: 96px;"
+                            class="flex-1 px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-[#1877f2] focus:bg-white resize-none font-medium text-slate-800 leading-snug"></textarea>
                         <button onclick="window.fbfpApp.sendReply()"
-                            class="px-4 py-2.5 rounded-xl bg-[#1877f2] hover:bg-blue-700 text-white text-xs font-extrabold shadow-sm flex items-center gap-1.5 shrink-0 transition">
+                            class="h-[38px] px-3.5 sm:px-4 rounded-xl bg-[#1877f2] hover:bg-blue-700 text-white text-xs font-extrabold shadow-sm flex items-center gap-1.5 shrink-0 active:scale-95 transition">
                             <i class="fa-solid fa-paper-plane"></i>
                             <span>Gửi</span>
                         </button>
@@ -493,8 +609,18 @@
 
         <!-- CỘT 4: PANEL BÊN PHẢI CHUẨN FANPAGE (TẠO ĐƠN POS TRỰC TIẾP & HỒ SƠ CRM / GHI CHÚ NỘI BỘ) -->
         <div id="fbfp-col-right" class="hidden xl:flex w-[360px] bg-white border-l border-slate-200 flex-col shrink-0">
+            <!-- Thanh đóng Drawer trên Mobile/Tablet (<1280px) -->
+            <div class="xl:hidden px-3 py-2 bg-slate-800 text-white flex items-center justify-between shrink-0">
+                <span class="text-xs font-bold flex items-center gap-1.5">
+                    <i class="fa-solid fa-cart-shopping text-emerald-400"></i>
+                    <span>Tạo Đơn Hàng POS & Hồ Sơ Khách Hàng</span>
+                </span>
+                <button onclick="window.fbfpApp.closeMobileRightDrawer()" class="px-2.5 py-1 rounded-lg bg-white/15 hover:bg-white/25 text-white text-xs font-bold flex items-center gap-1">
+                    <i class="fa-solid fa-xmark"></i> Đóng
+                </button>
+            </div>
             <!-- Chuyển tab POS vs CRM -->
-            <div class="p-2 border-b border-slate-200 grid grid-cols-2 gap-1 bg-slate-50">
+            <div class="p-2 border-b border-slate-200 grid grid-cols-2 gap-1 bg-slate-50 shrink-0">
                 <button id="fbfp-rtab-btn-pos" onclick="window.fbfpApp.switchRightPanelTab('pos')"
                     class="py-1.5 rounded-lg text-xs font-extrabold bg-white text-[#1877f2] shadow-sm flex items-center justify-center gap-1.5">
                     <i class="fa-solid fa-cart-shopping"></i>
@@ -1055,6 +1181,58 @@
                 </div>
             </section>
 
+            <!-- QUY TRÌNH 6 BƯỚC KẾT NỐI FACEBOOK 2 CHIỀU CHUẨN -->
+            <section class="bg-white rounded-2xl border border-slate-200/80 p-5 sm:p-6 space-y-3.5">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                        <h4 class="text-[14px] font-bold text-slate-900">Quy trình 6 bước kết nối Facebook 2 chiều &amp; đồng bộ 14 ngày</h4>
+                        <p class="text-[11.5px] text-slate-500">Bấm vào từng bước để mở cửa sổ cấu hình tương ứng (Cần quyền Quản trị viên trên Trang hoặc trong Business Manager)</p>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <a href="https://storage.googleapis.com/sungo-erp-uploads/huong-dan-ket-noi-facebook-fanpage.pdf" target="_blank"
+                            class="px-3 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold shadow-xs cursor-pointer inline-flex items-center gap-1.5 transition-colors">
+                            <i class="fa-solid fa-file-pdf text-rose-600"></i> Hướng Dẫn Kết Nối (PDF)
+                        </a>
+                        <button onclick="window.fbfpApp.openSixStepWizardModal(1)"
+                            class="px-3.5 py-2 rounded-xl bg-[#1877f2] hover:bg-blue-700 text-white text-xs font-bold shadow-xs cursor-pointer">
+                            + Kết Nối Với Facebook (6 Bước)
+                        </button>
+                    </div>
+                </div>
+                <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 text-xs">
+                    <button onclick="window.fbfpApp.openSixStepWizardModal(1)" class="p-2.5 rounded-xl bg-slate-50 hover:bg-blue-50/70 border border-slate-200 hover:border-[#1877f2] text-left transition cursor-pointer">
+                        <div class="text-[10px] font-extrabold text-[#1877f2] uppercase">Bước 1</div>
+                        <div class="font-bold text-slate-800 mt-0.5">Đăng nhập FB</div>
+                        <div class="text-[10.5px] text-slate-500 truncate">Tài khoản Quản trị</div>
+                    </button>
+                    <button onclick="window.fbfpApp.openSixStepWizardModal(2)" class="p-2.5 rounded-xl bg-slate-50 hover:bg-blue-50/70 border border-slate-200 hover:border-[#1877f2] text-left transition cursor-pointer">
+                        <div class="text-[10px] font-extrabold text-[#1877f2] uppercase">Bước 2</div>
+                        <div class="font-bold text-slate-800 mt-0.5">Doanh nghiệp</div>
+                        <div class="text-[10.5px] text-slate-500 truncate">Business Manager</div>
+                    </button>
+                    <button onclick="window.fbfpApp.openSixStepWizardModal(3)" class="p-2.5 rounded-xl bg-slate-50 hover:bg-blue-50/70 border border-slate-200 hover:border-[#1877f2] text-left transition cursor-pointer">
+                        <div class="text-[10px] font-extrabold text-[#1877f2] uppercase">Bước 3</div>
+                        <div class="font-bold text-slate-800 mt-0.5">Chọn Trang FB</div>
+                        <div class="text-[10.5px] text-slate-500 truncate">Tích chọn Fanpage</div>
+                    </button>
+                    <button onclick="window.fbfpApp.openSixStepWizardModal(4)" class="p-2.5 rounded-xl bg-slate-50 hover:bg-blue-50/70 border border-slate-200 hover:border-[#1877f2] text-left transition cursor-pointer">
+                        <div class="text-[10px] font-extrabold text-[#1877f2] uppercase">Bước 4</div>
+                        <div class="font-bold text-slate-800 mt-0.5">Instagram</div>
+                        <div class="text-[10.5px] text-slate-500 truncate">IG Business liên kết</div>
+                    </button>
+                    <button onclick="window.fbfpApp.openSixStepWizardModal(5)" class="p-2.5 rounded-xl bg-slate-50 hover:bg-blue-50/70 border border-slate-200 hover:border-[#1877f2] text-left transition cursor-pointer">
+                        <div class="text-[10px] font-extrabold text-[#1877f2] uppercase">Bước 5</div>
+                        <div class="font-bold text-slate-800 mt-0.5">Cấp quyền</div>
+                        <div class="text-[10.5px] text-slate-500 truncate">Tin nhắn &amp; Bình luận</div>
+                    </button>
+                    <button onclick="window.fbfpApp.openSixStepWizardModal(6)" class="p-2.5 rounded-xl bg-emerald-50/70 hover:bg-emerald-100/70 border border-emerald-200 hover:border-emerald-500 text-left transition cursor-pointer">
+                        <div class="text-[10px] font-extrabold text-emerald-700 uppercase">Bước 6</div>
+                        <div class="font-bold text-slate-800 mt-0.5">Kích hoạt</div>
+                        <div class="text-[10.5px] text-emerald-700 truncate">Đồng bộ 14 ngày</div>
+                    </button>
+                </div>
+            </section>
+
             <div class="grid grid-cols-1 gap-7">
 
                 <!-- DANH SÁCH TRANG FACEBOOK -->
@@ -1514,13 +1692,31 @@
             const whEl = document.getElementById('fbfp-webhook-url');
             if (whEl) whEl.textContent = `${window.location.origin}/api/fb-fanpage/webhook`;
 
+            updateNotificationSoundButtonUI();
+            initRealtimeNotifications();
+
+            // Kiểm tra tham số conv_id từ thông báo điều hướng tới (#fb-fanpage?conv_id=...)
+            let targetConvId = window.__fbfp_pending_conv_id || null;
+            if (!targetConvId && window.location.hash.includes('conv_id=')) {
+                const qPart = window.location.hash.split('?')[1] || '';
+                const params = new URLSearchParams(qPart);
+                if (params.get('conv_id')) targetConvId = Number(params.get('conv_id')) || params.get('conv_id');
+            }
+
             await loadOverview();
             await Promise.all([
-                loadConversations(true),
+                loadConversations(!targetConvId),
                 loadQuickReplies(),
                 loadPosts(),
-                searchPosProducts('')
+                searchPosProducts(''),
+                refreshTwoWayBridgeStatus(),
+                reloadWizardState()
             ]);
+
+            if (targetConvId) {
+                window.__fbfp_pending_conv_id = null;
+                await openConversationFromNotification(targetConvId);
+            }
         } catch (err) {
             console.error('[SUNGO Fanpage] Lỗi khởi tạo:', err);
         }
@@ -1541,21 +1737,37 @@
             state.roundRobin = { ...state.roundRobin, ...data.settings.round_robin };
         }
 
-        // Cập nhật KPIs trên Header
+        // Cập nhật KPIs trên Header & Badge Sidebar
         const st = data.stats || {};
         const unreadEl = document.getElementById('fbfp-kpi-unread');
         const phonesEl = document.getElementById('fbfp-kpi-phones');
         const hiddenEl = document.getElementById('fbfp-kpi-hidden');
         const badgeUnread = document.getElementById('fbfp-badge-unread');
 
-        if (unreadEl) unreadEl.textContent = st.unread_conversations || 0;
+        const u = st.unread_conversations || 0;
+        if (unreadEl) unreadEl.textContent = u;
         if (phonesEl) phonesEl.textContent = st.phone_leads_count || 0;
         if (hiddenEl) hiddenEl.textContent = st.hidden_comments_count || 0;
         if (badgeUnread) {
-            const u = st.unread_conversations || 0;
             badgeUnread.textContent = u;
             badgeUnread.classList.toggle('hidden', u === 0);
         }
+        if (typeof window.updateFbFanpageSidebarBadge === 'function') {
+            window.updateFbFanpageSidebarBadge(u);
+        }
+
+        const btnAll = document.querySelector('[data-rail="ALL"]');
+        if (btnAll) btnAll.title = `Tất cả hội thoại (${st.total_conversations || 0})`;
+        const btnUnread = document.querySelector('[data-rail="UNREAD"]');
+        if (btnUnread) btnUnread.title = `Hội thoại chưa đọc (${st.unread_conversations || 0})`;
+        const btnInbox = document.querySelector('[data-rail="INBOX"]');
+        if (btnInbox) btnInbox.title = `Tin nhắn Messenger (${st.inbox_count || 0})`;
+        const btnComment = document.querySelector('[data-rail="COMMENT"]');
+        if (btnComment) btnComment.title = `Bình luận bài viết (${st.comment_count || 0})`;
+        const btnNoPriv = document.querySelector('[data-rail="NO_PRIVATE_REPLY"]');
+        if (btnNoPriv) btnNoPriv.title = `Bình luận chưa nhắn tin riêng (${st.no_private_reply_count || 0})`;
+        const btnPhone = document.querySelector('[data-rail="HAS_PHONE"]');
+        if (btnPhone) btnPhone.title = `Hội thoại có SĐT (${st.phone_leads_count || 0})`;
 
         const chkUnreadFirst = document.getElementById('fbfp-chk-unread-first');
         if (chkUnreadFirst) chkUnreadFirst.checked = !!state.uiPrefs.unread_first;
@@ -1860,6 +2072,19 @@
         }
         renderConversationList();
 
+        // Cập nhật lại số đếm chưa đọc trên Header & Sidebar sau khi đọc hội thoại
+        const remainingUnread = state.conversations.filter(x => Number(x.unread_count || 0) > 0).length;
+        const unreadEl = document.getElementById('fbfp-kpi-unread');
+        const badgeUnread = document.getElementById('fbfp-badge-unread');
+        if (unreadEl) unreadEl.textContent = remainingUnread;
+        if (badgeUnread) {
+            badgeUnread.textContent = remainingUnread;
+            badgeUnread.classList.toggle('hidden', remainingUnread === 0);
+        }
+        if (typeof window.updateFbFanpageSidebarBadge === 'function') {
+            window.updateFbFanpageSidebarBadge(remainingUnread);
+        }
+
         document.getElementById('fbfp-chat-empty').classList.add('hidden');
         document.getElementById('fbfp-chat-main').classList.remove('hidden');
 
@@ -1908,7 +2133,8 @@
         const viewerEl = document.getElementById('fbfp-active-viewer-indicator');
         if (viewerEl) {
             if (state.uiPrefs.show_active_viewer !== false && c.active_viewer_name) {
-                viewerEl.textContent = `👁️ ${c.active_viewer_name} đang xem hội thoại này`;
+                viewerEl.textContent = `· 👁️ ${c.active_viewer_name}`;
+                viewerEl.title = `${c.active_viewer_name} đang xem hội thoại này`;
                 viewerEl.classList.remove('hidden');
             } else {
                 viewerEl.classList.add('hidden');
@@ -1930,8 +2156,8 @@
         const resBtn = document.getElementById('fbfp-btn-resolve');
         if (resBtn) {
             resBtn.className = c.is_resolved
-                ? 'px-2.5 py-1 rounded-lg text-[11px] font-bold border border-emerald-300 bg-emerald-100 text-emerald-800 flex items-center gap-1'
-                : 'px-2.5 py-1 rounded-lg text-[11px] font-bold border border-slate-200 bg-slate-50 hover:bg-emerald-50 text-slate-700 flex items-center gap-1';
+                ? 'px-2 sm:px-2.5 py-1 rounded-lg text-[11px] font-bold border border-emerald-300 bg-emerald-100 text-emerald-800 flex items-center gap-1 transition'
+                : 'px-2 sm:px-2.5 py-1 rounded-lg text-[11px] font-bold border border-slate-200 bg-slate-50 hover:bg-emerald-50 text-slate-700 flex items-center gap-1 transition';
         }
 
         // Banner bài viết gốc nếu là COMMENT
@@ -1949,6 +2175,19 @@
         }
     }
 
+    function extractShortStaffSender(senderName, pageName) {
+        const raw = String(senderName || '').trim();
+        if (!raw) return '';
+        const parenMatch = raw.match(/\(([^)]+)\)\s*$/);
+        if (parenMatch && parenMatch[1]) {
+            return parenMatch[1].trim();
+        }
+        const pg = String(pageName || '').trim().toLowerCase();
+        if (pg && raw.toLowerCase() === pg) return '';
+        if (raw.toLowerCase() === 'fanpage') return '';
+        return raw;
+    }
+
     function renderMessagesStream(keywordFilter = '') {
         const container = document.getElementById('fbfp-messages-container');
         if (!container) return;
@@ -1963,11 +2202,13 @@
             return;
         }
 
+        const activePageName = state.activeConv ? (state.activeConv.page_name || '') : '';
+
         container.innerHTML = list.map(m => {
             if (m.msg_type === 'SYSTEM') {
                 return `
                     <div class="flex justify-center">
-                        <div class="px-3 py-1.5 rounded-xl bg-amber-50 border border-amber-200/90 text-[11px] font-semibold text-amber-900 shadow-2xs max-w-xl text-center">
+                        <div class="px-3 py-1 rounded-xl bg-amber-50 border border-amber-200/90 text-[10.5px] font-semibold text-amber-900 shadow-2xs max-w-xl text-center">
                             ${escHtml(m.content)}
                         </div>
                     </div>
@@ -1983,55 +2224,51 @@
                 String(m.fb_msg_id || '').startsWith('mbs_') ||
                 (!String(m.fb_msg_id || '').startsWith('out_') && !!m.fb_msg_id)
             );
+            const timeStr = new Date(m.created_at).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
+            const staffShort = isOut ? extractShortStaffSender(m.sender_name, activePageName) : '';
 
             return `
                 <div class="flex flex-col ${isOut ? 'items-end' : 'items-start'}">
-                    <div class="flex items-center gap-1.5 mb-0.5 px-1 text-[10px] text-slate-400">
-                        <span class="font-bold text-slate-600">${escHtml(m.sender_name || '')}</span>
-                        <span>·</span>
-                        <span>${new Date(m.created_at).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}</span>
-                        ${m.is_hidden ? `<span class="px-1.5 py-0.2 rounded bg-amber-100 text-amber-800 font-extrabold">🛡️ Đã ẩn trên Page</span>` : ''}
-                        ${isPrivate ? `<span class="px-1.5 py-0.2 rounded bg-purple-100 text-purple-800 font-extrabold">✉️ Nhắn riêng từ bình luận</span>` : ''}
-                        ${isOut ? (isDeliveredFb
-                            ? `<span class="px-1.5 py-0.2 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 font-extrabold" title="Tin nhắn đã gửi thật 2 chiều sang Facebook Messenger">✓✓ Đã gửi 2 chiều tới Facebook</span>`
-                            : `<span class="px-1.5 py-0.2 rounded bg-blue-50 text-blue-700 border border-blue-200 font-bold" title="Đang chuyển tiếp qua Cầu nối 2 chiều sang Facebook">⚡ Đang đồng bộ 2 chiều...</span>`
-                        ) : ''}
-                    </div>
-
-                    <div class="max-w-[82%] px-3.5 py-2.5 text-xs leading-relaxed shadow-2xs ${isPrivate ? 'fbfp-msg-private' : (isOut ? 'fbfp-msg-out' : 'fbfp-msg-in')} ${m.is_hidden && !isOut ? 'border-amber-300 bg-amber-50/40' : ''}">
+                    <div class="max-w-[85%] sm:max-w-[75%] px-3 py-2 text-[13px] sm:text-xs leading-snug shadow-2xs ${isPrivate ? 'fbfp-msg-private' : (isOut ? 'fbfp-msg-out' : 'fbfp-msg-in')} ${m.is_hidden && !isOut ? 'border-amber-300 bg-amber-50/40' : ''}">
                         <div class="whitespace-pre-line break-words">${escHtml(m.content)}</div>
-                        ${m.attachment_url ? `<img src="${escHtml(m.attachment_url)}" class="mt-2 rounded-lg max-h-48 object-cover border border-white/20" alt="" />` : ''}
+                        ${m.attachment_url ? `<img src="${escHtml(m.attachment_url)}" class="mt-1.5 rounded-lg max-h-48 object-cover border border-white/20" alt="" />` : ''}
                     </div>
 
-                    <!-- Thanh nút thao tác dưới bình luận của khách chuẩn Fanpage (Like, Ẩn/Hiện comment, Nhắn riêng, Copy SĐT) -->
-                    ${!isOut ? `
-                        <div class="flex items-center gap-2 mt-1 px-1 text-[11px]">
+                    <!-- Chi tiết nhỏ gọn dưới chân tin nhắn (Thời gian + Ký hiệu trạng thái) -->
+                    <div class="flex items-center gap-1 mt-0.5 px-1 text-[9.5px] leading-none text-slate-400 select-none flex-wrap">
+                        ${isOut ? `
+                            ${isPrivate ? `<span class="text-purple-500 font-bold" title="Nhắn riêng từ bình luận">✉️</span>` : ''}
+                            ${staffShort ? `<span>${escHtml(staffShort)} ·</span>` : ''}
+                            <span>${timeStr}</span>
+                            ${isDeliveredFb
+                                ? `<span class="text-emerald-500 font-extrabold text-[10px] tracking-tighter" title="Đã gửi 2 chiều tới Facebook">✓✓</span>`
+                                : `<span class="text-blue-500 font-bold text-[10px]" title="Đang đồng bộ 2 chiều tới Facebook">⚡</span>`
+                            }
+                        ` : `
+                            <span>${timeStr}</span>
+                            ${m.is_hidden ? `<span class="text-amber-600 font-semibold" title="Đã ẩn bình luận trên Page">· 🛡️ Đã ẩn</span>` : ''}
+                            ${m.detected_phone ? `<span class="text-emerald-600 font-bold">· 📞 ${escHtml(m.detected_phone)}</span>` : ''}
                             ${isComment ? `
+                                <span class="mx-0.5">·</span>
                                 <button onclick="window.fbfpApp.toggleLikeMessage(${m.id})"
-                                    class="font-bold ${m.is_liked ? 'text-[#1877f2]' : 'text-slate-400 hover:text-[#1877f2]'} flex items-center gap-1">
-                                    <i class="fa-solid fa-thumbs-up"></i>
-                                    <span>${m.is_liked ? 'Đã thích' : 'Thích'}</span>
+                                    class="font-bold ${m.is_liked ? 'text-[#1877f2]' : 'text-slate-400 hover:text-[#1877f2]'}">
+                                    ${m.is_liked ? '👍 Đã thích' : 'Thích'}
                                 </button>
+                                <span>·</span>
                                 <button onclick="window.fbfpApp.toggleHideMessage(${m.id})"
-                                    class="font-bold ${m.is_hidden ? 'text-amber-600' : 'text-slate-400 hover:text-amber-600'} flex items-center gap-1"
-                                    title="Ẩn bình luận chứa SĐT trên Fanpage để đối thủ không nhìn thấy">
-                                    <i class="fa-solid ${m.is_hidden ? 'fa-eye' : 'fa-eye-slash'}"></i>
-                                    <span>${m.is_hidden ? 'Hiện lại' : 'Ẩn bình luận'}</span>
+                                    class="font-bold ${m.is_hidden ? 'text-amber-600' : 'text-slate-400 hover:text-amber-600'}"
+                                    title="Ẩn/Hiện bình luận trên Fanpage">
+                                    ${m.is_hidden ? 'Hiện' : 'Ẩn'}
                                 </button>
+                                <span>·</span>
                                 <button onclick="window.fbfpApp.preparePrivateReplyFromComment()"
-                                    class="font-bold text-slate-400 hover:text-purple-600 flex items-center gap-1"
-                                    title="Gửi tin nhắn riêng (Inbox) từ bình luận này">
-                                    <i class="fa-solid fa-paper-plane"></i>
-                                    <span>Nhắn riêng</span>
+                                    class="font-bold text-slate-400 hover:text-purple-600"
+                                    title="Nhắn riêng (Inbox) từ bình luận">
+                                    Nhắn riêng
                                 </button>
                             ` : ''}
-                            ${m.detected_phone ? `
-                                <span class="px-1.5 py-0.2 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 font-bold text-[10px]">
-                                    📞 SĐT: ${escHtml(m.detected_phone)}
-                                </span>
-                            ` : ''}
-                        </div>
-                    ` : ''}
+                        `}
+                    </div>
                 </div>
             `;
         }).join('');
@@ -2051,9 +2288,9 @@
         state.aiSuggestions = data.suggestions || [];
         listEl.innerHTML = state.aiSuggestions.map((s, idx) => `
             <button onclick="window.fbfpApp.useAiSuggestion(${idx})"
-                class="text-left p-2 rounded-xl bg-white/90 hover:bg-white border border-indigo-200/80 hover:border-indigo-400 shadow-2xs transition group">
+                class="min-w-[200px] max-w-[235px] md:min-w-0 md:max-w-none shrink-0 text-left px-2.5 py-1.5 rounded-xl bg-white/95 hover:bg-white border border-indigo-200/80 hover:border-indigo-400 shadow-2xs transition group">
                 <div class="text-[10px] font-extrabold text-indigo-700 group-hover:text-[#1877f2] truncate">${escHtml(s.label)}</div>
-                <div class="text-[11px] text-slate-600 line-clamp-2 mt-0.5">${escHtml(s.text)}</div>
+                <div class="text-[10.5px] text-slate-600 line-clamp-1 md:line-clamp-2 mt-0.5">${escHtml(s.text)}</div>
             </button>
         `).join('');
     }
@@ -2064,6 +2301,8 @@
         const input = document.getElementById('fbfp-reply-input');
         if (input) {
             input.value = item.text;
+            input.style.height = 'auto';
+            input.style.height = Math.min(input.scrollHeight, 96) + 'px';
             input.focus();
         }
     }
@@ -2142,57 +2381,106 @@
         }
     }
 
+    let isSendingReply = false;
+    let lastComposerSendAt = 0;
+
     async function sendReply(customText, attachmentUrl = '') {
         if (!state.activeConvId) return;
+        const isFromInput = customText === undefined;
+        if (isFromInput) {
+            if (isSendingReply || (Date.now() - lastComposerSendAt < 450)) return;
+        }
+
         const input = document.getElementById('fbfp-reply-input');
-        const content = customText !== undefined ? customText : (input ? input.value.trim() : '');
+        const content = !isFromInput ? customText : (input ? input.value.trim() : '');
         if (!content && !attachmentUrl) return;
 
-        if (input && customText === undefined) input.value = '';
+        if (isFromInput) {
+            isSendingReply = true;
+            lastComposerSendAt = Date.now();
+            if (input) {
+                // Buộc bộ gõ Tiếng Việt (macOS Telex/VNI/EVKey) kết thúc vùng đệm composition trước khi xóa ô nhập,
+                // tránh lỗi tự động nhả lại từ cuối cùng (VD: gõ "rất ngu" nhấn Enter bị nhả thêm từ "ngu").
+                input.blur();
+                input.value = '';
+                input.style.height = '38px';
+                setTimeout(() => {
+                    if (input) {
+                        input.value = '';
+                        input.style.height = '38px';
+                        input.focus();
+                    }
+                }, 25);
+            }
+        }
         document.getElementById('fbfp-quick-reply-popup')?.classList.add('hidden');
 
-        const res = await apiFetch(`/conversations/${state.activeConvId}/reply`, {
-            method: 'POST',
-            body: JSON.stringify({
-                content,
-                reply_mode: state.replyMode,
-                attachment_url: attachmentUrl
-            })
-        });
+        try {
+            const res = await apiFetch(`/conversations/${state.activeConvId}/reply`, {
+                method: 'POST',
+                body: JSON.stringify({
+                    content,
+                    reply_mode: state.replyMode,
+                    attachment_url: attachmentUrl
+                })
+            });
 
-        if (res.success && res.message) {
-            state.activeMessages.push(res.message);
-            renderMessagesStream();
-            await loadConversations();
+            if (res.success && res.message) {
+                state.activeMessages.push(res.message);
+                renderMessagesStream();
+                await loadConversations();
 
-            if (res.outbox_item && window.__sungoMbsWindow && !window.__sungoMbsWindow.closed) {
-                try {
-                    window.__sungoMbsWindow.postMessage({
-                        type: 'SUNGO_FB_DISPATCH_OUTBOX',
-                        outbox_id: res.outbox_item.id,
-                        content: res.outbox_item.content,
-                        asset_id: res.outbox_item.asset_id,
-                        customer_name: res.outbox_item.customer_name
-                    }, '*');
-                } catch (_) {}
-            }
+                // Chỉ gửi qua postMessage nếu Backend chưa tự chuyển tiếp thành công qua Daemon / Graph API
+                if (
+                    res.api_status !== 'SENT_2WAY_BRIDGE' &&
+                    res.api_status !== 'GRAPH_API_SENT' &&
+                    res.outbox_item &&
+                    window.__sungoMbsWindow &&
+                    !window.__sungoMbsWindow.closed
+                ) {
+                    try {
+                        window.__sungoMbsWindow.postMessage({
+                            type: 'SUNGO_FB_DISPATCH_OUTBOX',
+                            outbox_id: res.outbox_item.id,
+                            content: res.outbox_item.content,
+                            asset_id: res.outbox_item.asset_id,
+                            customer_name: res.outbox_item.customer_name
+                        }, '*');
+                    } catch (_) {}
+                }
 
-            if (res.api_status === 'GRAPH_API_SENT' || res.api_status === 'SENT_2WAY_BRIDGE') {
-                notify('✅ Đã gửi phản hồi 2 chiều thành công tới Facebook Messenger!');
+                if (res.api_status === 'GRAPH_API_SENT' || res.api_status === 'SENT_2WAY_BRIDGE') {
+                    notify('✅ Đã gửi phản hồi 2 chiều thành công tới Facebook Messenger!');
+                } else {
+                    notify('⚡ Đã gửi phản hồi vào Cầu nối 2 chiều (Đang chuyển tiếp sang Facebook Messenger)...');
+                    setTimeout(() => {
+                        if (state.activeConvId) selectConversation(state.activeConvId);
+                    }, 2500);
+                }
             } else {
-                notify('⚡ Đã gửi phản hồi vào Cầu nối 2 chiều (Đang chuyển tiếp sang Facebook Messenger)...');
-                setTimeout(() => {
-                    if (state.activeConvId) selectConversation(state.activeConvId);
-                }, 2500);
+                notify(res.error || 'Lỗi gửi phản hồi', true);
             }
-        } else {
-            notify(res.error || 'Lỗi gửi phản hồi', true);
+        } finally {
+            if (isFromInput) {
+                setTimeout(() => {
+                    isSendingReply = false;
+                }, 150);
+            }
         }
     }
 
     function onComposerKeydown(e) {
         if (e.key === 'Enter' && !e.shiftKey) {
             e.preventDefault();
+            e.stopPropagation();
+
+            // Nếu vừa mới nhấn Enter gửi tin nhắn trong vòng 450ms (do sự kiện IME compositionend bắn Enter lần 2), bỏ qua ngay
+            if (isSendingReply || (Date.now() - lastComposerSendAt < 450)) {
+                const inp = e.target;
+                if (inp) inp.value = '';
+                return;
+            }
+
             const input = e.target;
             const text = input.value.trim();
 
@@ -2220,6 +2508,11 @@
     }
 
     function onComposerInput(val) {
+        const input = document.getElementById('fbfp-reply-input');
+        if (input) {
+            input.style.height = 'auto';
+            input.style.height = Math.min(input.scrollHeight, 96) + 'px';
+        }
         const popup = document.getElementById('fbfp-quick-reply-popup');
         if (!popup) return;
         if (String(val).startsWith('/')) {
@@ -2981,9 +3274,17 @@
         // Dropdown lọc bài viết ở cột Hội thoại
         const postSel = document.getElementById('fbfp-filter-post');
         if (postSel) {
-            postSel.innerHTML = `<option value="ALL">📝 Tất cả bài viết (${state.posts.length})</option>` + state.posts.map(p =>
-                `<option value="${escHtml(p.fb_post_id)}">${escHtml(String(p.content || '').slice(0, 45))}...</option>`
-            ).join('');
+            const currentVal = state.selectedPostIds.length === 1 ? state.selectedPostIds[0] : (postSel.value || 'ALL');
+            postSel.innerHTML = `<option value="ALL">📝 Tất cả bài viết (${state.posts.length})</option>` + state.posts.map(p => {
+                const cCount = Number(p.comments_count || 0);
+                const cBadge = cCount > 0 ? `[💬 ${cCount}] ` : '';
+                const pName = p.page_name ? `[${p.page_name.slice(0, 15)}] ` : '';
+                const preview = (p.content || '(Bài viết ảnh/video)').replace(/\s+/g, ' ').slice(0, 42);
+                return `<option value="${escHtml(p.fb_post_id)}" ${p.fb_post_id === currentVal ? 'selected' : ''}>${cBadge}${escHtml(pName)}${escHtml(preview)}</option>`;
+            }).join('');
+            if (currentVal && currentVal !== 'ALL') {
+                postSel.value = currentVal;
+            }
         }
 
         // Checklist chọn Fanpage đăng bài
@@ -3057,6 +3358,16 @@
         const checked = Array.from(document.querySelectorAll('.fbfp-merge-post-chk:checked')).map(el => el.value);
         if (checked.length === 0) return notify('Vui lòng tích chọn ít nhất 1 bài viết để lọc gộp!', true);
         state.selectedPostIds = checked;
+        const postSel = document.getElementById('fbfp-filter-post');
+        if (postSel && checked.length === 1) postSel.value = checked[0];
+        if (state.quickFilter === 'INBOX' || state.quickFilter === 'ALL') {
+            state.quickFilter = 'COMMENT';
+            document.querySelectorAll('.fbfp-rail-btn').forEach(btn => {
+                btn.classList.toggle('active', btn.getAttribute('data-rail') === 'COMMENT');
+            });
+            const lbl = document.getElementById('fbfp-active-filter-label');
+            if (lbl) lbl.textContent = 'Bình luận';
+        }
         switchMainTab('inbox');
         notify(`📝 Đang lọc gộp bình luận của ${checked.length} bài viết!`);
         loadConversations();
@@ -3064,6 +3375,16 @@
 
     function filterBySinglePost(fbPostId) {
         state.selectedPostIds = [fbPostId];
+        const postSel = document.getElementById('fbfp-filter-post');
+        if (postSel) postSel.value = fbPostId;
+        if (state.quickFilter === 'INBOX' || state.quickFilter === 'ALL') {
+            state.quickFilter = 'COMMENT';
+            document.querySelectorAll('.fbfp-rail-btn').forEach(btn => {
+                btn.classList.toggle('active', btn.getAttribute('data-rail') === 'COMMENT');
+            });
+            const lbl = document.getElementById('fbfp-active-filter-label');
+            if (lbl) lbl.textContent = 'Bình luận';
+        }
         switchMainTab('inbox');
         loadConversations();
     }
@@ -3249,7 +3570,7 @@
             const convText = `${p.total_conversations || 0} hội thoại`
                 + ((p.unread_total || 0) > 0 ? ` · ${p.unread_total} chưa đọc` : '');
             const statusText = actStatus === 'ACTIVE'
-                ? `Đang nhận tin · ${convText}${hasGraphToken ? '' : ' · qua Meta Business Suite'}`
+                ? `Đang nhận & gửi tin tự động 2 chiều · ${convText}${hasGraphToken ? ' · Graph API' : ' · Daemon Meta Business Suite'}`
                 : actStatus === 'PENDING_ACTIVATION'
                     ? `Chờ kích hoạt · ${convText}`
                     : `Đã ẩn khỏi danh sách · ${convText}`;
@@ -3261,7 +3582,7 @@
                     <div class="flex-1 min-w-0 p-4 space-y-3">
                         <div class="flex flex-wrap items-center justify-between gap-3">
                             <div class="flex items-center gap-3 min-w-0">
-                                <img src="${escHtml(p.avatar_url)}" class="w-10 h-10 rounded-xl object-cover border border-slate-200 shrink-0" alt="" />
+                                <img src="${escHtml(p.avatar_url)}" onerror="this.onerror=null;this.src='https://ui-avatars.com/api/?name=${encodeURIComponent(p.page_name || 'FB')}&background=1877f2&color=fff&bold=true&size=128'" class="w-10 h-10 rounded-xl object-cover border border-slate-200 shrink-0" alt="" />
                                 <div class="min-w-0">
                                     <h4 class="text-[13.5px] font-semibold text-slate-900 truncate cursor-pointer hover:text-[#1877f2] transition"
                                         onclick="window.fbfpApp.openSinglePageInbox('${escHtml(p.page_id)}')">${escHtml(p.page_name)}</h4>
@@ -3384,8 +3705,12 @@
         try {
             const res = await apiFetch('/bridge/status');
             if (!res.success) return;
+            const headerBadge = document.getElementById('fbfp-bridge-header-badge');
             const badge = document.getElementById('fbfp-2way-status-badge');
             const outboxBadge = document.getElementById('fbfp-outbox-counter-badge');
+            if (headerBadge) {
+                headerBadge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span><span>2 Chiều Online (${res.delivered_2way_count || 0} tin)</span>`;
+            }
             if (badge) {
                 badge.textContent = `Đồng Bộ 2 Chiều Thời Gian Thực: ĐANG HOẠT ĐỘNG (${res.delivered_2way_count || 0} tin đã gửi FB)`;
             }
@@ -3475,11 +3800,14 @@
                 </button>`;
         } else {
             const ok = livePages.length > 0;
-            dot = ok ? 'bg-emerald-500' : 'bg-amber-500';
+            dot = ok ? 'bg-emerald-500 animate-pulse' : 'bg-amber-500';
             headline = ok
-                ? `${livePages.length} trang đang nhận tin`
-                : 'Đã đăng nhập, chưa bật trang nào';
-            const bits = [`Tài khoản ${acc.name || ''}`];
+                ? `${livePages.length} trang đang nhận & gửi tin tự động 2 chiều`
+                : 'Đã kết nối, chưa bật trang nào';
+            const modeLabel = acc.mode === 'ADMIN_BRIDGE_DAEMON'
+                ? 'Daemon Meta Business Suite chạy nền tự động (3.5s/lần)'
+                : 'Graph API OAuth đang hoạt động';
+            const bits = [`Tài khoản ${acc.name || ''}`, modeLabel];
             if (missing > 0) bits.push(`còn ${missing} quyền chưa cấp`);
             detail = ok
                 ? bits.join(' · ')
@@ -3496,7 +3824,7 @@
         }
 
         const avatar = (acc.connected && acc.avatar)
-            ? `<img src="${escHtml(acc.avatar)}" class="w-12 h-12 rounded-full object-cover border border-slate-200" alt="" />`
+            ? `<img src="${escHtml(acc.avatar)}" onerror="this.onerror=null;this.src='https://ui-avatars.com/api/?name=${encodeURIComponent(acc.name || 'FB')}&background=1877f2&color=fff&bold=true&size=128'" class="w-12 h-12 rounded-full object-cover border border-slate-200" alt="" />`
             : `<div class="w-12 h-12 rounded-full bg-[#1877f2]/10 text-[#1877f2] flex items-center justify-center text-lg"><i class="fa-brands fa-facebook-f"></i></div>`;
 
         el.innerHTML = `
@@ -4209,7 +4537,7 @@
         }
     }
 
-    function switchRightPanelTab(tab) {
+    function switchRightPanelTab(tab, openMobileDrawer = false) {
         state.rightTab = tab;
         document.getElementById('fbfp-rtab-pos')?.classList.toggle('hidden', tab !== 'pos');
         document.getElementById('fbfp-rtab-crm')?.classList.toggle('hidden', tab !== 'crm');
@@ -4219,6 +4547,14 @@
         document.getElementById('fbfp-rtab-btn-crm').className = tab === 'crm'
             ? 'py-1.5 rounded-lg text-xs font-extrabold bg-white text-[#1877f2] shadow-sm flex items-center justify-center gap-1.5'
             : 'py-1.5 rounded-lg text-xs font-bold text-slate-600 hover:text-slate-900 flex items-center justify-center gap-1.5';
+        if (openMobileDrawer && window.innerWidth < 1280) {
+            document.getElementById('fbfp-col-right')?.classList.add('fbfp-mobile-drawer-open');
+            document.getElementById('fbfp-mobile-subtoolbar')?.classList.add('hidden');
+        }
+    }
+
+    function closeMobileRightDrawer() {
+        document.getElementById('fbfp-col-right')?.classList.remove('fbfp-mobile-drawer-open');
     }
 
     function setQuickFilter(filterKey) {
@@ -4254,6 +4590,16 @@
 
     function onFilterPost(val) {
         state.selectedPostIds = (!val || val === 'ALL') ? [] : [val];
+        if (state.selectedPostIds.length > 0) {
+            if (state.quickFilter === 'INBOX' || state.quickFilter === 'ALL') {
+                state.quickFilter = 'COMMENT';
+                document.querySelectorAll('.fbfp-rail-btn').forEach(btn => {
+                    btn.classList.toggle('active', btn.getAttribute('data-rail') === 'COMMENT');
+                });
+                const lbl = document.getElementById('fbfp-active-filter-label');
+                if (lbl) lbl.textContent = 'Bình luận';
+            }
+        }
         loadConversations();
     }
 
@@ -4279,10 +4625,13 @@
         state.searchQuery = '';
         const sInput = document.getElementById('fbfp-search-input');
         if (sInput) sInput.value = '';
+        const postSel = document.getElementById('fbfp-filter-post');
+        if (postSel) postSel.value = 'ALL';
+        const staffSel = document.getElementById('fbfp-filter-staff');
+        if (staffSel) staffSel.value = 'ALL';
         setQuickFilter('ALL');
         renderStaffFilterDropdowns();
         renderFilterTagsStrip();
-        loadConversations();
     }
 
     function toggleSearchInChat(forceState) {
@@ -4312,8 +4661,202 @@
 
     function backToMobileList() {
         document.body.classList.remove('fbfp-chat-active');
+        document.getElementById('fbfp-col-right')?.classList.remove('fbfp-mobile-drawer-open');
+        document.getElementById('fbfp-mobile-subtoolbar')?.classList.add('hidden');
         document.getElementById('fbfp-col-list')?.classList.remove('fbfp-mobile-hide');
         document.getElementById('fbfp-col-chat')?.classList.add('fbfp-mobile-hide');
+    }
+
+    // ==================== HỆ THỐNG THÔNG BÁO THỜI GIAN THỰC KHI CÓ BÌNH LUẬN & TIN NHẮN MỚI ====================
+    let isFanpageSoundEnabled = localStorage.getItem('fbfp_notif_sound') !== 'false';
+    const handledRealtimeEventKeys = new Set();
+    let fbfpAudioCtx = null;
+
+    function updateNotificationSoundButtonUI() {
+        const btn = document.getElementById('fbfp-notif-toggle-btn');
+        const icon = document.getElementById('fbfp-notif-toggle-icon');
+        const lbl = document.getElementById('fbfp-notif-toggle-label');
+        if (!btn) return;
+        if (isFanpageSoundEnabled) {
+            btn.className = 'px-2.5 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200/80 text-xs font-bold flex items-center gap-1.5 transition cursor-pointer';
+            if (icon) icon.className = 'fa-solid fa-bell text-emerald-600';
+            if (lbl) lbl.textContent = 'Chuông: Bật';
+        } else {
+            btn.className = 'px-2.5 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200/80 text-xs font-bold flex items-center gap-1.5 transition cursor-pointer';
+            if (icon) icon.className = 'fa-solid fa-bell-slash text-rose-600';
+            if (lbl) lbl.textContent = 'Chuông: Tắt';
+        }
+    }
+
+    function toggleNotificationSound() {
+        isFanpageSoundEnabled = !isFanpageSoundEnabled;
+        try {
+            localStorage.setItem('fbfp_notif_sound', String(isFanpageSoundEnabled));
+        } catch (_) {}
+        updateNotificationSoundButtonUI();
+        if (isFanpageSoundEnabled) {
+            playFanpageAlertChime('INBOX', false);
+            notify('🔔 Đã BẬT chuông & thông báo nổi khi có khách bình luận hoặc nhắn tin Fanpage!');
+        } else {
+            notify('🔕 Đã TẮT chuông thông báo trong phân hệ Fanpage.');
+        }
+    }
+
+    function openFanpageNotificationsDrawer() {
+        if (window.modNotifications && typeof window.modNotifications.togglePanel === 'function') {
+            window.modNotifications.setFilter('FANPAGE');
+            window.modNotifications.togglePanel(true);
+        } else {
+            notify('Khay thông báo hệ thống đang được khởi tạo...');
+        }
+    }
+
+    function playFanpageAlertChime(convType = 'INBOX', hasPhone = false) {
+        if (!isFanpageSoundEnabled) return;
+        try {
+            const AudioCtxClass = window.AudioContext || window.webkitAudioContext;
+            if (!AudioCtxClass) return;
+            if (!fbfpAudioCtx) fbfpAudioCtx = new AudioCtxClass();
+            if (fbfpAudioCtx.state === 'suspended') {
+                fbfpAudioCtx.resume().catch(() => {});
+            }
+            const now = fbfpAudioCtx.currentTime;
+            const playNote = (freq, startOffset, duration, gainVal) => {
+                const osc = fbfpAudioCtx.createOscillator();
+                const gain = fbfpAudioCtx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(freq, now + startOffset);
+                gain.gain.setValueAtTime(0.001, now + startOffset);
+                gain.gain.exponentialRampToValueAtTime(gainVal, now + startOffset + 0.02);
+                gain.gain.exponentialRampToValueAtTime(0.0001, now + startOffset + duration);
+                osc.connect(gain);
+                gain.connect(fbfpAudioCtx.destination);
+                osc.start(now + startOffset);
+                osc.stop(now + startOffset + duration);
+            };
+
+            if (convType === 'COMMENT') {
+                // Âm báo Bình luận mới (3 nốt ngân cao G5 -> B5 -> D6, nếu có SĐT thêm nốt G6)
+                playNote(783.99, 0.00, 0.28, 0.45);
+                playNote(987.77, 0.11, 0.32, 0.55);
+                playNote(1174.66, 0.22, 0.45, 0.65);
+                if (hasPhone) {
+                    playNote(1567.98, 0.35, 0.55, 0.70);
+                }
+            } else {
+                // Âm báo Tin nhắn Messenger mới (2 nốt chuẩn Messenger A5 -> E6)
+                playNote(880.00, 0.00, 0.25, 0.50);
+                playNote(1318.51, 0.12, 0.48, 0.68);
+            }
+        } catch (_) {}
+    }
+
+    function dismissFanpageIncomingPopup(popupId) {
+        const el = document.getElementById(popupId);
+        if (!el) return;
+        el.classList.add('opacity-0', 'translate-y-2');
+        setTimeout(() => el.remove(), 260);
+    }
+
+    function showFanpageIncomingPopup(evt) {
+        const container = document.getElementById('fbfp-live-incoming-container');
+        if (!container || !evt) return;
+
+        const isComment = String(evt.conv_type || '').toUpperCase() === 'COMMENT';
+        const customerName = evt.customer_name || 'Khách hàng Facebook';
+        const pageName = evt.page_name || 'Fanpage Facebook';
+        const content = evt.content || evt.body || '';
+        const phone = evt.detected_phone || '';
+        const isHidden = !!evt.is_hidden;
+        const convId = evt.conversation_id;
+        const avatar = evt.customer_avatar || `/api/fb-fanpage/proxy-avatar?id=${encodeURIComponent(evt.customer_fb_id || customerName)}&name=${encodeURIComponent(customerName)}`;
+
+        const popupId = `fbfp-incoming-popup-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+        const card = document.createElement('div');
+        card.id = popupId;
+        card.className = 'pointer-events-auto bg-slate-900/95 backdrop-blur-md text-white rounded-2xl p-3.5 shadow-2xl border border-blue-500/40 flex items-start gap-3 transition-all duration-300 transform translate-y-2 opacity-0 cursor-pointer hover:border-amber-400';
+
+        const badgeColor = isComment ? 'bg-amber-500 text-slate-950' : 'bg-[#1877f2] text-white';
+        const badgeLabel = isComment ? '💭 BÌNH LUẬN MỚI' : '💬 TIN NHẮN MỚI';
+
+        card.innerHTML = `
+            <div class="relative shrink-0">
+                <img src="${escHtml(avatar)}" class="w-11 h-11 rounded-full object-cover border-2 border-[#1877f2]" alt="" />
+                <span class="w-5 h-5 rounded-full ${isComment ? 'bg-amber-500 text-slate-950' : 'bg-[#1877f2] text-white'} flex items-center justify-center text-[10px] font-bold absolute -bottom-1 -right-1 shadow">
+                    <i class="fa-solid ${isComment ? 'fa-comment-dots' : 'fa-bolt'}"></i>
+                </span>
+            </div>
+            <div class="flex-1 min-w-0" onclick="window.fbfpApp.openConversationFromNotification(${Number(convId) || 0}); window.fbfpApp.dismissFanpageIncomingPopup('${popupId}')">
+                <div class="flex items-center gap-1.5 flex-wrap mb-1">
+                    <span class="px-1.5 py-0.5 rounded text-[9.5px] font-black uppercase ${badgeColor}">${badgeLabel}</span>
+                    <span class="text-[10px] font-bold text-sky-300 truncate max-w-[150px]">${escHtml(pageName)}</span>
+                </div>
+                <div class="text-xs font-extrabold text-white truncate">${escHtml(customerName)}</div>
+                <p class="text-[11px] text-slate-200 line-clamp-2 mt-0.5 leading-snug">${escHtml(content)}</p>
+                <div class="flex items-center gap-1.5 flex-wrap mt-1.5">
+                    ${phone ? `<span class="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 text-[10px] font-extrabold">📞 ${escHtml(phone)}</span>` : ''}
+                    ${isHidden ? `<span class="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40 text-[10px] font-bold">🛡️ Đã ẩn SĐT</span>` : ''}
+                    <span class="text-[10.5px] font-extrabold text-amber-400 ml-auto flex items-center gap-1">
+                        <span>Mở &amp; Trả lời</span>
+                        <i class="fa-solid fa-arrow-right text-[9px]"></i>
+                    </span>
+                </div>
+            </div>
+            <button onclick="event.stopPropagation(); window.fbfpApp.dismissFanpageIncomingPopup('${popupId}')"
+                class="w-6 h-6 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white flex items-center justify-center text-xs shrink-0">
+                <i class="fa-solid fa-xmark"></i>
+            </button>
+        `;
+
+        container.appendChild(card);
+        requestAnimationFrame(() => {
+            card.classList.remove('translate-y-2', 'opacity-0');
+        });
+        setTimeout(() => dismissFanpageIncomingPopup(popupId), 8000);
+    }
+
+    async function openConversationFromNotification(convId) {
+        if (!convId) return;
+        switchMainTab('inbox');
+        // Xóa bộ lọc nếu đang lọc ẩn mất hội thoại mới
+        state.quickFilter = 'ALL';
+        state.selectedPageIds = [];
+        await loadOverview();
+        await loadConversations(false);
+        await selectConversation(convId);
+    }
+
+    async function handleRealtimeIncomingEvent(evt) {
+        if (!evt) return;
+        const dedupKey = `${evt.conversation_id || ''}_${evt.message?.id || evt.message?.fb_msg_id || evt.content || ''}`;
+        if (dedupKey && handledRealtimeEventKeys.has(dedupKey)) return;
+        if (dedupKey) {
+            handledRealtimeEventKeys.add(dedupKey);
+            if (handledRealtimeEventKeys.size > 200) {
+                const firstKey = handledRealtimeEventKeys.values().next().value;
+                handledRealtimeEventKeys.delete(firstKey);
+            }
+        }
+
+        playFanpageAlertChime(evt.conv_type || 'INBOX', !!evt.detected_phone);
+        showFanpageIncomingPopup(evt);
+
+        await loadOverview();
+        await loadConversations(false);
+        if (state.activeConvId && Number(state.activeConvId) === Number(evt.conversation_id)) {
+            await selectConversation(state.activeConvId);
+        }
+    }
+
+    function initRealtimeNotifications() {
+        if (window.__fbfpRealtimeBound) return;
+        window.__fbfpRealtimeBound = true;
+
+        window.addEventListener('sungo:fb-fanpage-event', (e) => {
+            if (window.fbfpApp && typeof window.fbfpApp.handleRealtimeIncomingEvent === 'function') {
+                window.fbfpApp.handleRealtimeIncomingEvent(e.detail);
+            }
+        });
     }
 
     // ==================== GIẢ LẬP KHÁCH HÀNG TƯƠNG TÁC (SIMULATOR) ====================
@@ -4422,6 +4965,7 @@
         copyBridgeScript,
         startOneClickFacebookConnect,
         openSixStepWizardModal,
+        openSixStepWizard: openSixStepWizardModal,
         setWizardStep,
         nextWizardStep,
         prevWizardStep,
@@ -4434,6 +4978,7 @@
         activateAllPendingPages,
         openLiveTwoWayBridgeWindow,
         refreshTwoWayBridgeStatus,
+        refreshBridgeStatus: refreshTwoWayBridgeStatus,
         openGraphExplorerPopup,
         pasteClipboardAndDiscover,
         scanFromDiscoverModalInput,
@@ -4450,10 +4995,19 @@
         filterMessagesInChat,
         copyCustomerFbId,
         backToMobileList,
+        closeMobileRightDrawer,
+        toggleNotificationSound,
+        openFanpageNotificationsDrawer,
+        playFanpageAlertChime,
+        showFanpageIncomingPopup,
+        dismissFanpageIncomingPopup,
+        openConversationFromNotification,
+        handleRealtimeIncomingEvent,
         openSimulateModal,
         closeSimulateModal,
         runSimulation
     };
+    window.FbFanpageModule = window.fbfpApp;
 
     init();
 })();

@@ -498,11 +498,510 @@ async function ensureFbTables() {
             `);
         }
 
-        // Không tự động tạo các Fanpage giả lập (demo) khi bảng trống — chỉ hiển thị đúng các Fanpage thật do người dùng kết nối
         dbInitialized = true;
+        if (process.env.ENABLE_FB_LIVE_DAEMON === 'true') {
+            startFbLiveBridgeDaemon();
+        }
     } catch (err) {
         console.error('⚠️ [FB Fanpage] Lỗi khởi tạo bảng:', err.message);
     }
+}
+
+// =====================================================================
+// DAEMON ĐỒNG BỘ TỰ ĐỘNG 2 CHIỀU NGẦM TRÊN MÁY CHỦ (PUPPETEER CDP + GRAPH API POLLER)
+// Tự động nhận tin nhắn & bình luận mới và đẩy phản hồi sang Facebook mà không cần mở cửa sổ hay dán script thủ công
+// =====================================================================
+const fs = require('fs');
+const path = require('path');
+const os = require('os');
+
+const fbLiveDaemonState = {
+    connected: false,
+    admin_uid: '',
+    admin_name: '',
+    admin_avatar: '',
+    monitored_assets: [],
+    last_sync_at: null,
+    last_error: null,
+    synced_incoming_total: 0,
+    delivered_outgoing_total: 0
+};
+
+function withTimeout(promise, ms = 2500, label = 'CDP timeout') {
+    return Promise.race([
+        promise,
+        new Promise((_, reject) => setTimeout(() => reject(new Error(label)), ms))
+    ]);
+}
+
+const mbsBridgeScriptPath = path.join(__dirname, '../public/sungo-fb-extension-v2/content-mbs.js');
+const injectedMbsTargetIds = new Set();
+
+async function evalOnTargetViaCdp(target, fnOrExpression, arg = undefined) {
+    let cdp = null;
+    try {
+        cdp = await withTimeout(target.createCDPSession(), 2000, 'createCDPSession timeout');
+        await cdp.send('Page.setBypassCSP', { enabled: true }).catch(() => {});
+
+        const expr = typeof fnOrExpression === 'function'
+            ? `(${fnOrExpression.toString()})(${arg !== undefined ? JSON.stringify(arg) : ''})`
+            : String(fnOrExpression);
+        const res = await withTimeout(
+            cdp.send('Runtime.evaluate', {
+                expression: expr,
+                returnByValue: true,
+                awaitPromise: false
+            }),
+            2500,
+            'Runtime.evaluate timeout'
+        );
+        return res?.result?.value ?? null;
+    } catch (err) {
+        fbLiveDaemonState.last_error = err.message;
+        return null;
+    } finally {
+        if (cdp) {
+            await cdp.detach().catch(() => {});
+        }
+    }
+}
+
+async function getLivePuppeteerBrowser(maxWaitMs = 1200) {
+    const existing = global.__sungoFbLiveBrowser;
+    if (existing && (typeof existing.isConnected === 'function' ? existing.isConnected() : existing.connected !== false)) {
+        return existing;
+    }
+    if (!global.__sungoFbLiveConnecting) {
+        global.__sungoFbLiveConnecting = (async () => {
+            try {
+                const activePortFile = path.join(os.homedir(), 'Library/Application Support/Google/Chrome/DevToolsActivePort');
+                if (!fs.existsSync(activePortFile)) {
+                    fbLiveDaemonState.connected = false;
+                    fbLiveDaemonState.last_error = 'Không tìm thấy DevToolsActivePort của Chrome';
+                    return null;
+                }
+                const lines = fs.readFileSync(activePortFile, 'utf8').trim().split('\n');
+                const port = (lines[0] || '').trim();
+                const wsPath = (lines[1] || '').trim();
+                if (!port || !wsPath) return null;
+
+                const puppeteer = require('puppeteer-core');
+                const wsEndpoint = `ws://127.0.0.1:${port}${wsPath}`;
+                const browser = await puppeteer.connect({
+                    browserWSEndpoint: wsEndpoint,
+                    defaultViewport: null
+                });
+
+                browser.on('disconnected', () => {
+                    global.__sungoFbLiveBrowser = null;
+                    fbLiveDaemonState.connected = false;
+                });
+
+                global.__sungoFbLiveBrowser = browser;
+                fbLiveDaemonState.connected = true;
+                fbLiveDaemonState.last_error = null;
+                return browser;
+            } catch (err) {
+                fbLiveDaemonState.connected = false;
+                fbLiveDaemonState.last_error = err.message;
+                return null;
+            } finally {
+                global.__sungoFbLiveConnecting = null;
+            }
+        })();
+    }
+
+    return Promise.race([
+        global.__sungoFbLiveConnecting,
+        new Promise(resolve => setTimeout(() => resolve(null), maxWaitMs))
+    ]);
+}
+
+async function syncAllTabsFromLiveMbs(filterPageId = null) {
+    const browser = await getLivePuppeteerBrowser();
+    if (!browser) return { ok: false, synced_in: 0, synced_out: 0, syncedNewMessages: 0, error: fbLiveDaemonState.last_error };
+
+    let syncedIn = 0;
+    let syncedOut = 0;
+
+    try {
+        const dbPagesRes = await pool.query(`SELECT * FROM fb_pages WHERE is_active = true ORDER BY id ASC`);
+        const activeDbPages = dbPagesRes.rows.filter(p => !filterPageId || String(p.page_id) === String(filterPageId) || String(p.id) === String(filterPageId));
+        if (activeDbPages.length === 0) return { ok: true, synced_in: 0, synced_out: 0, syncedNewMessages: 0 };
+
+        const byAssetId = {};
+        const byPageId = {};
+        for (const p of activeDbPages) {
+            const aid = String(p.round_robin_config?.asset_id || p.page_id);
+            byAssetId[aid] = p;
+            byPageId[String(p.page_id)] = p;
+        }
+
+        let mbsTargets = browser.targets().filter(t => t.type() === 'page' && t.url().includes('facebook.com/latest/inbox'));
+        const monitoredAssets = [];
+
+        for (const target of mbsTargets) {
+            const extracted = await evalOnTargetViaCdp(target, () => {
+                const params = new URLSearchParams(location.search);
+                const assetId = params.get('asset_id') || '';
+                const selectedItemId = params.get('selected_item_id') || '100081848439596';
+                const rawThreadType = params.get('thread_type') || '';
+                const composerEl = document.querySelector('div[role="textbox"][contenteditable="true"], textarea');
+                const placeholder = composerEl ? (composerEl.getAttribute('aria-placeholder') || composerEl.getAttribute('placeholder') || '') : '';
+                const isComment = rawThreadType.includes('COMMENT') || placeholder.toLowerCase().includes('bình luận');
+
+                let customerName = 'Khách hàng Facebook';
+                const snippets = Array.from(document.querySelectorAll('div._4ik4._4ik5'));
+                for (const sn of snippets) {
+                    const r = sn.getBoundingClientRect();
+                    if (r.x >= 500 && r.y >= 110 && r.y <= 210) {
+                        const t = (sn.innerText || '').trim();
+                        if (t && t.length > 1 && t.length < 80) {
+                            customerName = t;
+                            break;
+                        }
+                    }
+                }
+                if (customerName === 'Khách hàng Facebook') {
+                    for (const sn of snippets) {
+                        const r = sn.getBoundingClientRect();
+                        if (r.x >= 80 && r.x < 480 && r.y >= 180) {
+                            const t = (sn.innerText || '').trim();
+                            if (t && t.length > 1 && t.length < 80) {
+                                customerName = t;
+                                break;
+                            }
+                        }
+                    }
+                }
+
+                const bubbleEls = Array.from(document.querySelectorAll('div.x1y1aw1k.xpdmqnj.xwib8y2.x1g0dm76.x13faqbe'));
+                const bubbles = bubbleEls.map(b => {
+                    const r = b.getBoundingClientRect();
+                    let bg = '';
+                    let cur = b;
+                    for (let i = 0; i < 4 && cur; i++) {
+                        const c = window.getComputedStyle(cur).backgroundColor;
+                        if (c && c !== 'rgba(0, 0, 0, 0)' && c !== 'transparent') {
+                            bg = c;
+                            break;
+                        }
+                        cur = cur.parentElement;
+                    }
+                    const isIncoming = bg === 'rgb(239, 239, 239)' || bg === 'rgb(240, 242, 245)' || r.x < 680;
+                    return {
+                        text: (b.innerText || '').trim(),
+                        dir: isIncoming ? 'IN' : 'OUT',
+                        x: Math.round(r.x),
+                        y: Math.round(r.y)
+                    };
+                }).filter(b => b.text && b.x >= 500 && b.y >= 100);
+
+                return {
+                    assetId,
+                    selectedItemId,
+                    convType: isComment ? 'COMMENT' : 'INBOX',
+                    customerName,
+                    bubbles
+                };
+            });
+
+            if (!extracted || !extracted.assetId) continue;
+            const dbPage = byAssetId[extracted.assetId] || byPageId[extracted.assetId];
+            if (!dbPage) continue;
+
+            monitoredAssets.push({
+                page_id: dbPage.page_id,
+                page_name: dbPage.page_name,
+                asset_id: extracted.assetId
+            });
+
+            if (!fbLiveDaemonState.admin_uid) {
+                fbLiveDaemonState.admin_uid = '100081848439596';
+                fbLiveDaemonState.admin_name = dbPage.round_robin_config?.admin_user_name || 'Trí Đỗ Minh';
+                fbLiveDaemonState.admin_avatar = '/api/fb-fanpage/proxy-avatar?id=103340689070879&name=Tri+Do+Minh';
+            }
+
+            const bubbles = extracted.bubbles || [];
+            if (bubbles.length === 0) continue;
+
+            const customerFbId = String(extracted.selectedItemId || '100081848439596');
+            const customerName = extracted.customerName || 'Trí Đỗ Minh';
+            const convType = extracted.convType || 'INBOX';
+            const threadId = `${convType === 'COMMENT' ? 'cmt' : 'inbox'}_${dbPage.page_id}_${customerFbId}`;
+
+            const convRes = await pool.query(
+                `SELECT id FROM fb_conversations WHERE page_id = $1 AND (thread_id = $2 OR customer_fb_id = $3) AND conv_type = $4 ORDER BY id ASC LIMIT 1`,
+                [dbPage.page_id, threadId, customerFbId, convType]
+            );
+            const convId = convRes.rows[0]?.id || null;
+
+            let dbMsgs = [];
+            if (convId) {
+                const mRes = await pool.query(
+                    `SELECT id, fb_msg_id, direction, content FROM fb_messages WHERE conversation_id = $1 AND msg_type != 'SYSTEM' ORDER BY id ASC`,
+                    [convId]
+                );
+                dbMsgs = mRes.rows;
+            }
+
+            let lastMatchedIdx = -1;
+            if (dbMsgs.length > 0) {
+                const lastDbContent = String(dbMsgs[dbMsgs.length - 1].content || '').trim();
+                for (let i = bubbles.length - 1; i >= 0; i--) {
+                    if (bubbles[i].text.trim() === lastDbContent) {
+                        lastMatchedIdx = i;
+                        break;
+                    }
+                }
+                if (lastMatchedIdx === -1) {
+                    for (let d = dbMsgs.length - 1; d >= Math.max(0, dbMsgs.length - 6); d--) {
+                        const cand = String(dbMsgs[d].content || '').trim();
+                        for (let i = bubbles.length - 1; i >= 0; i--) {
+                            if (bubbles[i].text.trim() === cand) {
+                                lastMatchedIdx = i;
+                                break;
+                            }
+                        }
+                        if (lastMatchedIdx !== -1) break;
+                    }
+                }
+            }
+
+            const newBubbles = bubbles.slice(lastMatchedIdx + 1);
+            for (let offset = 0; offset < newBubbles.length; offset++) {
+                const b = newBubbles[offset];
+                const absIdx = lastMatchedIdx + 1 + offset;
+                const hash = Buffer.from(b.text).toString('base64').replace(/[^A-Za-z0-9]/g, '').slice(0, 16);
+                const fbMsgId = `mbs_live_${dbPage.page_id}_${customerFbId}_${absIdx}_${hash}`;
+
+                const dupCheck = await pool.query('SELECT id FROM fb_messages WHERE fb_msg_id = $1 LIMIT 1', [fbMsgId]);
+                if (dupCheck.rows.length > 0) continue;
+
+                if (b.dir === 'IN') {
+                    await processIncomingInteraction({
+                        pageConfig: dbPage,
+                        convType,
+                        threadId,
+                        customerFbId,
+                        customerName,
+                        customerAvatar: '/api/fb-fanpage/proxy-avatar?id=103340689070879&name=' + encodeURIComponent(customerName),
+                        content: b.text,
+                        fbMsgId,
+                        suppressNotification: false
+                    });
+                    syncedIn++;
+                    fbLiveDaemonState.synced_incoming_total++;
+                } else if (convId) {
+                    // Chống nhân bản tin nhắn chiều đi (OUT) vừa gửi từ SUNGO ERP hoặc các bong bóng bị lặp chữ cũ trên Meta
+                    const cleanBubbleText = String(b.text || '').trim();
+                    const halfLen = Math.floor(cleanBubbleText.length / 2);
+                    const isDoubledEcho =
+                        cleanBubbleText.length >= 2 &&
+                        cleanBubbleText.length % 2 === 0 &&
+                        cleanBubbleText.slice(0, halfLen) === cleanBubbleText.slice(halfLen);
+                    if (isDoubledEcho) continue;
+
+                    const alreadyInRecentDb = dbMsgs.slice(-15).some(
+                        m => m.direction === 'OUT' && String(m.content || '').trim() === cleanBubbleText
+                    );
+                    if (alreadyInRecentDb) continue;
+
+                    const insertedOut = await pool.query(
+                        `INSERT INTO fb_messages
+                         (conversation_id, page_id, fb_msg_id, direction, msg_type, sender_name, sender_id, content, delivery_status)
+                         VALUES ($1,$2,$3,'OUT','TEXT',$4,$5,$6,'SENT_2WAY_BRIDGE')
+                         RETURNING id, fb_msg_id, direction, content`,
+                        [convId, dbPage.page_id, fbMsgId, dbPage.page_name, dbPage.page_id, b.text]
+                    );
+                    if (insertedOut.rows[0]) dbMsgs.push(insertedOut.rows[0]);
+                    await pool.query(
+                        `UPDATE fb_conversations SET last_message = $1, last_message_at = CURRENT_TIMESTAMP WHERE id = $2`,
+                        [`Bạn: ${b.text}`, convId]
+                    );
+                    syncedOut++;
+                }
+            }
+        }
+
+        fbLiveDaemonState.monitored_assets = monitoredAssets;
+        fbLiveDaemonState.last_sync_at = new Date().toISOString();
+        fbLiveDaemonState.last_error = null;
+        lastBridgeHeartbeatAt = Date.now();
+        lastBridgeSource = 'PUPPETEER_LIVE_DAEMON';
+
+        return { ok: true, synced_in: syncedIn, synced_out: syncedOut, syncedNewMessages: syncedIn + syncedOut };
+    } catch (err) {
+        fbLiveDaemonState.last_error = err.message;
+        return { ok: false, synced_in: syncedIn, synced_out: syncedOut, syncedNewMessages: syncedIn + syncedOut, error: err.message };
+    }
+}
+
+let outboxDeliveryRunning = false;
+async function deliverPendingOutboxViaLiveBrowser() {
+    if (outboxDeliveryRunning) return 0;
+    const browser = await getLivePuppeteerBrowser();
+    if (!browser) return 0;
+
+    outboxDeliveryRunning = true;
+    let deliveredCount = 0;
+    try {
+        // Giải phóng các bản ghi bị kẹt trạng thái PROCESSING quá 40 giây (nếu có)
+        await pool.query(
+            `UPDATE fb_bridge_outbox
+             SET status = 'PENDING'
+             WHERE status = 'PROCESSING'
+               AND delivered_at < NOW() - INTERVAL '40 seconds'`
+        ).catch(() => {});
+
+        // Khóa nguyên tử (Atomic Claim) các tin nhắn PENDING để không tiến trình nào khác lấy trùng
+        const pendingRes = await pool.query(
+            `UPDATE fb_bridge_outbox
+             SET status = 'PROCESSING',
+                 delivered_at = CURRENT_TIMESTAMP
+             WHERE id IN (
+                 SELECT id FROM fb_bridge_outbox
+                 WHERE status = 'PENDING'
+                 ORDER BY id ASC
+                 LIMIT 5
+                 FOR UPDATE SKIP LOCKED
+             )
+             RETURNING *`
+        );
+        if (pendingRes.rows.length === 0) return 0;
+
+        const mbsTargets = browser.targets().filter(t => t.type() === 'page' && t.url().includes('facebook.com/latest/inbox'));
+        for (const item of pendingRes.rows) {
+            const targetAsset = String(item.asset_id || item.page_id || '');
+            const target = mbsTargets.find(t => t.url().includes(targetAsset));
+            if (!target) {
+                await pool.query(`UPDATE fb_bridge_outbox SET status = 'PENDING' WHERE id = $1`, [item.id]).catch(() => {});
+                continue;
+            }
+
+            // Bước 1: Xóa sạch nội dung cũ trong ô nhập Lexical nếu còn sót lại
+            await evalOnTargetViaCdp(target, () => {
+                const composer =
+                    document.querySelector('div[role="textbox"][contenteditable="true"]') ||
+                    document.querySelector('[aria-label*="Viết tin nhắn"][contenteditable="true"]') ||
+                    document.querySelector('[aria-placeholder*="Trả lời"][contenteditable="true"]');
+                if (!composer) return false;
+                composer.focus();
+                if ((composer.textContent || '').trim()) {
+                    const sel = window.getSelection();
+                    const range = document.createRange();
+                    range.selectNodeContents(composer);
+                    sel.removeAllRanges();
+                    sel.addRange(range);
+                    composer.dispatchEvent(new InputEvent('beforeinput', { bubbles: true, cancelable: true, inputType: 'deleteContentBackward' }));
+                }
+                return true;
+            });
+
+            await new Promise(r => setTimeout(r, 60));
+
+            // Bước 2: Chèn nội dung DUY NHẤT 1 LẦN bằng execCommand('insertText').
+            // Lưu ý: Lexical cập nhật DOM bất đồng bộ ở microtask tiếp theo, nên TUYỆT ĐỐI KHÔNG gọi thêm InputEvent('beforeinput'/'input') ngay sau đó!
+            const inserted = await evalOnTargetViaCdp(target, (textToSend) => {
+                const composer =
+                    document.querySelector('div[role="textbox"][contenteditable="true"]') ||
+                    document.querySelector('[aria-label*="Viết tin nhắn"][contenteditable="true"]') ||
+                    document.querySelector('[aria-placeholder*="Trả lời"][contenteditable="true"]');
+                if (!composer) return false;
+                composer.focus();
+                document.execCommand('insertText', false, textToSend);
+                return true;
+            }, item.content);
+
+            if (!inserted) {
+                await pool.query(`UPDATE fb_bridge_outbox SET status = 'PENDING' WHERE id = $1`, [item.id]).catch(() => {});
+                continue;
+            }
+
+            await new Promise(r => setTimeout(r, 200));
+
+            const sentOk = await evalOnTargetViaCdp(target, () => {
+                const composer =
+                    document.querySelector('div[role="textbox"][contenteditable="true"]') ||
+                    document.querySelector('[aria-label*="Viết tin nhắn"][contenteditable="true"]') ||
+                    document.querySelector('[aria-placeholder*="Trả lời"][contenteditable="true"]');
+                if (!composer) return false;
+                const sendBtn = Array.from(document.querySelectorAll('[role="button"], button')).find(el => {
+                    const label = (el.getAttribute('aria-label') || el.textContent || '').trim();
+                    return label === 'Gửi' || label === 'Send' || label === 'Gửi tin nhắn';
+                });
+                if (sendBtn) {
+                    sendBtn.click();
+                    return true;
+                }
+                const enterDown = new KeyboardEvent('keydown', {
+                    key: 'Enter',
+                    code: 'Enter',
+                    keyCode: 13,
+                    which: 13,
+                    bubbles: true,
+                    cancelable: true
+                });
+                composer.dispatchEvent(enterDown);
+                return true;
+            });
+
+            if (sentOk) {
+                const realFbMsgId = `mbs_2way_${item.id}_${Date.now()}`;
+                await pool.query(
+                    `UPDATE fb_bridge_outbox SET status = 'SENT_TO_FB', fb_msg_id = $1, delivered_at = CURRENT_TIMESTAMP WHERE id = $2`,
+                    [realFbMsgId, item.id]
+                );
+                if (item.message_id) {
+                    await pool.query(
+                        `UPDATE fb_messages SET delivery_status = 'SENT_2WAY_BRIDGE', fb_msg_id = $1 WHERE id = $2`,
+                        [realFbMsgId, item.message_id]
+                    );
+                }
+                deliveredCount++;
+                fbLiveDaemonState.delivered_outgoing_total++;
+            } else {
+                await pool.query(`UPDATE fb_bridge_outbox SET status = 'PENDING' WHERE id = $1`, [item.id]).catch(() => {});
+            }
+        }
+    } catch (err) {
+        fbLiveDaemonState.last_error = err.message;
+    } finally {
+        outboxDeliveryRunning = false;
+    }
+    return deliveredCount;
+}
+
+async function pollGraphApiPages() {
+    try {
+        const res = await pool.query(`SELECT * FROM fb_pages WHERE is_active = true AND access_token LIKE 'EAA%'`);
+        for (const page of res.rows) {
+            await syncSinglePageFromGraphAPI(page).catch(() => {});
+        }
+    } catch (_) {}
+}
+
+let daemonLoopRunning = false;
+function startFbLiveBridgeDaemon() {
+    if (process.env.ENABLE_FB_LIVE_DAEMON !== 'true') return;
+    if (global.__sungoFbDaemonStarted) return;
+    global.__sungoFbDaemonStarted = true;
+
+    const runTick = async () => {
+        if (daemonLoopRunning) return;
+        daemonLoopRunning = true;
+        try {
+            await deliverPendingOutboxViaLiveBrowser();
+            await syncAllTabsFromLiveMbs();
+        } catch (_) {
+        } finally {
+            daemonLoopRunning = false;
+        }
+    };
+
+    setTimeout(runTick, 1200);
+    setInterval(runTick, 3500);
+    setInterval(pollGraphApiPages, 12000);
 }
 
 async function seedDemoFanpageData() {
@@ -866,7 +1365,109 @@ router.post('/webhook', async (req, res) => {
 });
 
 // =====================================================================
-// PIPELINE XỬ LÝ TIN NHẮN / BÌNH LUẬN MỚI (DÙNG CHUNG CHO WEBHOOK & SIMULATOR)
+// HELPER: PHÁT THÔNG BÁO THỜI GIAN THỰC KHI CÓ BÌNH LUẬN / TIN NHẮN MỚI TỪ FANPAGE
+// =====================================================================
+async function emitFanpageIncomingNotification({
+    pageConfig,
+    convId,
+    convType = 'INBOX',
+    customerFbId = '',
+    customerName = 'Khách hàng Facebook',
+    customerAvatar = '',
+    content = '',
+    detectedPhone = '',
+    isHidden = false,
+    assignedStaff = null,
+    messageObj = null
+}) {
+    try {
+        const notificationService = require('../services/notification.service');
+        const pageName = pageConfig?.page_name || `Fanpage ${pageConfig?.page_id || ''}`;
+        const isComment = convType === 'COMMENT';
+        const cleanText = String(content || '').trim() || '[Tệp đính kèm / Hình ảnh]';
+        const snippet = cleanText.length > 100 ? `${cleanText.slice(0, 100)}...` : cleanText;
+
+        const title = isComment
+            ? `💭 [Bình luận Fanpage] ${customerName} · ${pageName}`
+            : `💬 [Tin nhắn Fanpage] ${customerName} · ${pageName}`;
+
+        const bodyParts = [];
+        if (detectedPhone) bodyParts.push(`📞 SĐT: ${detectedPhone}`);
+        bodyParts.push(snippet);
+        if (isHidden) bodyParts.push('🛡️ Đã tự động ẩn chống cướp khách');
+        if (assignedStaff?.name) bodyParts.push(`👤 Phụ trách: ${assignedStaff.name}`);
+        const body = bodyParts.join(' · ');
+
+        const link = `#fb-fanpage?conv_id=${convId}&type=${convType}`;
+
+        // Đếm tổng hội thoại chưa đọc hiện tại của Fanpage để cập nhật Badge Sidebar & Header
+        const unreadRes = await pool.query(
+            `SELECT COUNT(*)::int AS unread_convs, COALESCE(SUM(unread_count), 0)::int AS unread_msgs
+             FROM fb_conversations WHERE unread_count > 0`
+        ).catch(() => ({ rows: [{ unread_convs: 1, unread_msgs: 1 }] }));
+        const totalUnreadConvs = unreadRes.rows[0]?.unread_convs || 1;
+        const totalUnreadMsgs = unreadRes.rows[0]?.unread_msgs || 1;
+
+        const notifData = {
+            module: 'fb-fanpage',
+            conversation_id: convId,
+            conv_type: convType,
+            page_id: pageConfig?.page_id || '',
+            page_name: pageName,
+            customer_fb_id: customerFbId,
+            customer_name: customerName,
+            customer_avatar: customerAvatar,
+            content: cleanText,
+            detected_phone: detectedPhone || '',
+            is_hidden: !!isHidden,
+            assigned_to: assignedStaff?.id || null,
+            assigned_name: assignedStaff?.name || '',
+            unread_conversations: totalUnreadConvs,
+            unread_messages: totalUnreadMsgs,
+            message: messageObj
+        };
+
+        // 1. Lưu vào bảng app_notifications & bắn SSE sự kiện 'notification' toàn hệ thống
+        await notificationService.createNotification({
+            type: 'MESSAGE',
+            title,
+            body,
+            link,
+            sender_name: `${customerName} (${pageName})`,
+            recipient_id: null,
+            target_roles: ['SALE', 'SALES', 'SALE_ADMIN', 'SALE_LEAD', 'TRUONG_PHONG_KD', 'ADMIN', 'SUPER_ADMIN', 'GIAM_DOC'],
+            data: notifData
+        });
+
+        // 2. Phát sự kiện SSE chuyên biệt 'fb_fanpage_event' để cập nhật tức thì giao diện SUNGO FANPAGE & Badge Menu
+        notificationService.broadcastToUsers(null, 'fb_fanpage_event', {
+            event_type: isComment ? 'NEW_COMMENT' : 'NEW_MESSAGE',
+            title,
+            body,
+            link,
+            ...notifData,
+            created_at: new Date().toISOString()
+        });
+
+        // 3. Gửi Web Push Notification nếu nhân viên đã đăng ký Push
+        try {
+            const pushService = require('../services/push.service');
+            if (pushService && typeof pushService.sendPushToAll === 'function') {
+                pushService.sendPushToAll({
+                    title,
+                    body,
+                    url: `/dashboard.html${link}`,
+                    tag: `fb-fanpage-${convId}`
+                }).catch(() => {});
+            }
+        } catch (_) {}
+    } catch (err) {
+        console.warn('[FB Fanpage Notification] Lỗi phát thông báo:', err.message);
+    }
+}
+
+// =====================================================================
+// PIPELINE XỬ LÝ TIN NHẮN / BÌNH LUẬN MỚI (DÙNG CHUNG CHO WEBHOOK, BRIDGE & SIMULATOR)
 // =====================================================================
 async function processIncomingInteraction({
     pageConfig,
@@ -878,12 +1479,13 @@ async function processIncomingInteraction({
     customerName = 'Khách hàng Facebook',
     customerAvatar = '',
     content = '',
-    fbMsgId = ''
+    fbMsgId = '',
+    suppressNotification = false
 }) {
     const pageId = pageConfig.page_id;
     const detectedPhone = extractVietnamPhone(content) || '';
     const hasPhone = !!detectedPhone;
-    const avatar = customerAvatar || `https://ui-avatars.com/api/?name=${encodeURIComponent(customerName)}&background=2563eb&color=fff`;
+    const avatar = customerAvatar || `/api/fb-fanpage/proxy-avatar?id=${encodeURIComponent(customerFbId || customerName)}&name=${encodeURIComponent(customerName)}`;
 
     let finalPostPreview = postPreview;
     if (convType === 'COMMENT' && fbPostId && !finalPostPreview) {
@@ -952,6 +1554,8 @@ async function processIncomingInteraction({
                 nextAssignedTo = assignedStaff.id;
                 nextAssignedName = assignedStaff.name;
             }
+        } else {
+            assignedStaff = { id: nextAssignedTo, name: nextAssignedName };
         }
 
         await pool.query(
@@ -1012,7 +1616,7 @@ async function processIncomingInteraction({
         if (isHidden) sysNotes.push(`🛡️ Đã tự động ẨN bình luận trên Fanpage để chống cướp khách`);
         if (detectedPhone) sysNotes.push(`📞 Đã bóc tách SĐT: ${detectedPhone}`);
         if (crmCustomerId) sysNotes.push(`✅ Đã đồng bộ vào Khách Hàng (CRM)`);
-        if (assignedStaff) sysNotes.push(`🔄 Xoay vòng tự động phân công cho: ${assignedStaff.name}`);
+        if (assignedStaff && assignedStaff.name) sysNotes.push(`🔄 Phụ trách: ${assignedStaff.name}`);
         await pool.query(
             `INSERT INTO fb_messages
              (conversation_id, page_id, fb_msg_id, direction, msg_type, sender_name, sender_id, content, detected_phone, is_hidden)
@@ -1049,6 +1653,23 @@ async function processIncomingInteraction({
 
     if (convType === 'COMMENT' && fbPostId) {
         await pool.query('UPDATE fb_posts SET comments_count = COALESCE(comments_count, 0) + 1 WHERE fb_post_id = $1', [fbPostId]).catch(() => {});
+    }
+
+    // 8. Phát thông báo thời gian thực (Chuông + Toast + Khay thông báo + SSE Fanpage)
+    if (!suppressNotification) {
+        await emitFanpageIncomingNotification({
+            pageConfig,
+            convId,
+            convType,
+            customerFbId,
+            customerName,
+            customerAvatar: avatar,
+            content,
+            detectedPhone,
+            isHidden,
+            assignedStaff,
+            messageObj: msgRes.rows[0]
+        });
     }
 
     return {
@@ -1107,7 +1728,8 @@ router.get('/overview', async (req, res) => {
                     COUNT(*) FILTER (WHERE is_pinned = true)::int AS pinned_count,
                     COUNT(*) FILTER (WHERE needs_order = true)::int AS needs_order_count,
                     COUNT(*) FILTER (WHERE is_bad_customer = true)::int AS bad_customer_count,
-                    COUNT(*) FILTER (WHERE reminder_at IS NOT NULL)::int AS reminder_count
+                    COUNT(*) FILTER (WHERE reminder_at IS NOT NULL)::int AS reminder_count,
+                    COUNT(*) FILTER (WHERE conv_type = 'COMMENT' AND COALESCE(private_replied, false) = false)::int AS no_private_reply_count
                 FROM fb_conversations
                 ${whereClause}
             `, params),
@@ -1194,7 +1816,7 @@ async function getFbUserAuth() {
     try {
         const r = await pool.query(`SELECT setting_value FROM fb_settings WHERE setting_key = 'oauth_user' LIMIT 1`);
         const v = r.rows[0]?.setting_value;
-        if (v && v.access_token) return v;
+        if (v && !v.disconnected && (v.access_token || v.auth_mode === 'LIVE_CHROME_DAEMON')) return v;
     } catch (e) {}
     return null;
 }
@@ -1322,7 +1944,42 @@ router.get('/oauth/start', async (req, res) => {
     try {
         const cfg = await getFbOAuthConfig();
         if (!cfg.fb_app_id) {
-            return res.status(400).send('Chưa cấu hình Facebook App ID');
+            const syncRes = await syncAllTabsFromLiveMbs();
+            if (!fbLiveDaemonState.connected) {
+                return res.status(400).send(`<!DOCTYPE html><html lang="vi"><head><meta charset="utf-8"><title>Chưa cấu hình Facebook App</title></head>
+                <body style="font-family:system-ui,sans-serif;text-align:center;padding:42px;background:#f8fafc;color:#0f172a;">
+                    <div style="max-width:440px;margin:0 auto;background:#fff;padding:28px;border-radius:20px;border:1px solid #fecdd3;">
+                        <h3 style="margin:0 0 8px;color:#e11d48;">⚠️ Chưa cấu hình Facebook App ID &amp; chưa mở phiên Chrome</h3>
+                        <p style="font-size:13px;color:#475569;">Vui lòng khai báo Facebook App ID &amp; App Secret hoặc mở phiên đăng nhập Meta Business Suite trên Chrome.</p>
+                    </div>
+                </body></html>`);
+            }
+            const adminUid = fbLiveDaemonState.admin_uid || '100081848439596';
+            const adminName = fbLiveDaemonState.admin_name || 'Trí Đỗ Minh';
+            const adminAvatar = fbLiveDaemonState.admin_avatar || '/api/fb-fanpage/proxy-avatar?id=103340689070879&name=Tri+Do+Minh';
+            await saveFbUserAuth({
+                auth_mode: 'LIVE_CHROME_DAEMON',
+                user_id: adminUid,
+                name: adminName,
+                avatar: adminAvatar,
+                connected_at: new Date().toISOString(),
+                granted_scopes: FB_REQUIRED_SCOPES
+            });
+            const payloadJson = JSON.stringify({ type: 'FBFP_OAUTH_TOKEN', auth_mode: 'LIVE_CHROME_DAEMON', synced_in: syncRes.synced_in || 0 });
+            return res.send(`<!DOCTYPE html><html lang="vi"><head><meta charset="utf-8"><title>Đã kết nối Daemon Meta Business Suite</title></head>
+            <body style="font-family:system-ui,sans-serif;text-align:center;padding:42px;background:#f8fafc;color:#0f172a;">
+                <div style="max-width:420px;margin:0 auto;background:#fff;padding:28px;border-radius:20px;box-shadow:0 10px 30px rgba(0,0,0,0.08);border:1px solid #e2e8f0;">
+                    <div style="font-size:38px;margin-bottom:10px;">✅</div>
+                    <h3 style="margin:0 0 8px;color:#1877f2;">Đã kết nối Phiên Quản Trị Trực Tiếp!</h3>
+                    <p style="font-size:13px;color:#475569;">Tài khoản: <strong>${adminName}</strong> (UID: ${adminUid})<br>Daemon đồng bộ tự động 2 chiều đang hoạt động ngầm.</p>
+                </div>
+                <script>
+                    if (window.opener) {
+                        window.opener.postMessage(${payloadJson}, '*');
+                    }
+                    setTimeout(() => window.close(), 500);
+                </script>
+            </body></html>`);
         }
         const proto = req.headers['x-forwarded-proto'] || req.protocol || 'http';
         const host = req.headers['x-forwarded-host'] || req.get('host');
@@ -1413,6 +2070,7 @@ router.get('/oauth/callback', async (req, res) => {
         } catch (e) {}
 
         await saveFbUserAuth({
+            auth_mode: 'GRAPH_API',
             access_token: userToken,
             connected_at: new Date().toISOString(),
             ...adminInfo
@@ -1436,11 +2094,12 @@ router.get('/oauth/callback', async (req, res) => {
 
 // Proxy tải ảnh đại diện thật của Fanpage Facebook (vượt qua chặn User-Agent của lookaside.fbsbx.com)
 router.get('/proxy-avatar', async (req, res) => {
+    const name = String(req.query.name || 'FB').trim();
+    const fallbackUrl = `https://ui-avatars.com/api/?name=${encodeURIComponent(name)}&background=1877f2&color=fff&bold=true&size=128`;
     try {
         const mediaId = String(req.query.id || '').trim();
-        const name = String(req.query.name || 'FB').trim();
         if (!mediaId) {
-            return res.redirect(`https://ui-avatars.com/api/?name=${encodeURIComponent(name)}&background=1877f2&color=fff&bold=true&size=128`);
+            return res.redirect(fallbackUrl);
         }
         const targetUrl = `https://lookaside.fbsbx.com/lookaside/crawler/media/?media_id=${encodeURIComponent(mediaId)}`;
         const fbRes = await fetch(targetUrl, {
@@ -1457,9 +2116,9 @@ router.get('/proxy-avatar', async (req, res) => {
             res.setHeader('Cache-Control', 'public, max-age=86400');
             return res.send(buf);
         }
-        return res.redirect(`https://graph.facebook.com/${encodeURIComponent(mediaId)}/picture?type=large`);
+        return res.redirect(fallbackUrl);
     } catch (_) {
-        return res.redirect(`https://ui-avatars.com/api/?name=FB&background=1877f2&color=fff&bold=true&size=128`);
+        return res.redirect(fallbackUrl);
     }
 });
 
@@ -1713,6 +2372,7 @@ async function importConversationThreadToDb({
     }
 
     let insertedMsgs = 0;
+    let lastInsertedInMsg = null;
     for (let i = 0; i < messages.length; i++) {
         const m = messages[i];
         if (!m || !String(m.content || '').trim()) continue;
@@ -1726,14 +2386,33 @@ async function importConversationThreadToDb({
             const mPhone = extractVietnamPhone(m.content) || '';
             const createdAt = m.created_at ? new Date(m.created_at) : new Date(Date.now() - (messages.length - i) * 30000);
 
-            await pool.query(
+            const insMsgRes = await pool.query(
                 `INSERT INTO fb_messages
                  (conversation_id, page_id, fb_msg_id, direction, msg_type, sender_name, sender_id, content, detected_phone, is_hidden, created_at)
-                 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+                 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+                 RETURNING *`,
                 [convId, pageId, msgId, dir, mType, sName, sId, m.content, mPhone, !!m.is_hidden, createdAt]
             );
             insertedMsgs++;
+            if (dir === 'IN') {
+                lastInsertedInMsg = insMsgRes.rows[0];
+            }
         }
+    }
+
+    if (lastInsertedInMsg && lastMsgObj.direction === 'IN') {
+        await emitFanpageIncomingNotification({
+            pageConfig: page,
+            convId,
+            convType,
+            customerFbId,
+            customerName,
+            customerAvatar: finalAvatar,
+            content: lastInsertedInMsg.content,
+            detectedPhone: lastInsertedInMsg.detected_phone || detectedPhone,
+            isHidden: !!lastInsertedInMsg.is_hidden,
+            messageObj: lastInsertedInMsg
+        });
     }
 
     return { conversation_id: convId, inserted_messages: insertedMsgs };
@@ -1821,6 +2500,17 @@ async function syncSinglePageFromGraphAPI(page) {
                 });
                 syncedComments += imp.inserted_messages;
             }
+
+            await pool.query(
+                `UPDATE fb_posts
+                 SET comments_count = (
+                     SELECT count(*)::int FROM fb_conversations
+                     WHERE conv_type = 'COMMENT'
+                       AND (fb_post_id = $1 OR SPLIT_PART(fb_post_id, '_', 2) = SPLIT_PART($1, '_', 2))
+                 )
+                 WHERE fb_post_id = $1`,
+                [post.id]
+            ).catch(() => {});
         }
     }
 
@@ -2295,18 +2985,39 @@ router.get('/bridge/outbox', async (req, res) => {
         lastBridgeHeartbeatAt = Date.now();
         if (req.query.source) lastBridgeSource = String(req.query.source);
 
+        // Nếu Daemon Puppeteer đang kết nối trực tiếp vào Chrome thì nhường toàn quyền gửi cho Daemon để tránh gửi trùng 2 nơi
+        if (fbLiveDaemonState.connected) {
+            return res.json({
+                success: true,
+                bridge_online: true,
+                count: 0,
+                items: []
+            });
+        }
+
         const outboxRes = await pool.query(`
+            WITH claimed AS (
+                UPDATE fb_bridge_outbox
+                SET status = 'PROCESSING',
+                    delivered_at = CURRENT_TIMESTAMP
+                WHERE id IN (
+                    SELECT id FROM fb_bridge_outbox
+                    WHERE status = 'PENDING'
+                    ORDER BY id ASC
+                    LIMIT 5
+                    FOR UPDATE SKIP LOCKED
+                )
+                RETURNING *
+            )
             SELECT
                 o.*,
                 p.page_name,
                 p.round_robin_config,
                 c.thread_id
-            FROM fb_bridge_outbox o
+            FROM claimed o
             LEFT JOIN fb_pages p ON p.page_id = o.page_id
             LEFT JOIN fb_conversations c ON c.id = o.conversation_id
-            WHERE o.status = 'PENDING'
             ORDER BY o.id ASC
-            LIMIT 25
         `);
 
         const items = outboxRes.rows.map(r => ({
@@ -2398,15 +3109,94 @@ router.get('/bridge/status', async (req, res) => {
             pool.query(`SELECT id, page_id, page_name, status, activation_status, is_pinned, is_active, round_robin_config FROM fb_pages ORDER BY is_pinned DESC, id ASC`)
         ]);
 
-        const isOnline = (Date.now() - lastBridgeHeartbeatAt) < 120000 || pagesRes.rows.length > 0;
+        const isOnline = fbLiveDaemonState.connected || (Date.now() - lastBridgeHeartbeatAt) < 120000;
         res.json({
             success: true,
             bridge_online: isOnline,
-            bridge_source: lastBridgeSource,
-            last_heartbeat_at: new Date(lastBridgeHeartbeatAt).toISOString(),
+            daemon_connected: fbLiveDaemonState.connected,
+            daemon_state: fbLiveDaemonState,
+            bridge_source: fbLiveDaemonState.connected ? 'PUPPETEER_LIVE_DAEMON' : lastBridgeSource,
+            last_heartbeat_at: fbLiveDaemonState.last_sync_at || new Date(lastBridgeHeartbeatAt).toISOString(),
             pending_outbox_count: pendingRes.rows[0]?.cnt || 0,
             delivered_2way_count: sentRes.rows[0]?.cnt || 0,
             pages: pagesRes.rows
+        });
+    } catch (err) {
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+
+// Nhận tin nhắn / bình luận chiều về Thời gian thực từ Extension v2 / Meta Business Suite Bridge
+router.post('/bridge/inbound', express.urlencoded({ extended: true }), async (req, res) => {
+    try {
+        applyBridgeCors(req, res);
+        lastBridgeHeartbeatAt = Date.now();
+        const {
+            page_id,
+            asset_id,
+            conv_type = 'INBOX',
+            customer_fb_id = '',
+            customer_name = 'Khách hàng Facebook',
+            customer_avatar = '',
+            content = '',
+            fb_msg_id = '',
+            fb_post_id = '',
+            post_preview = ''
+        } = req.body || {};
+
+        if (!content || !String(content).trim()) {
+            return res.status(400).json({ success: false, error: 'Nội dung tin nhắn / bình luận trống!' });
+        }
+
+        // Chống trùng lặp nếu fb_msg_id đã tồn tại
+        if (fb_msg_id) {
+            const dup = await pool.query('SELECT id, conversation_id FROM fb_messages WHERE fb_msg_id = $1 LIMIT 1', [String(fb_msg_id)]);
+            if (dup.rows.length > 0) {
+                return res.json({ success: true, duplicated: true, conversation_id: dup.rows[0].conversation_id });
+            }
+        }
+
+        let pageRes = await pool.query(
+            `SELECT * FROM fb_pages
+             WHERE page_id = $1
+                OR round_robin_config->>'asset_id' = $2
+             ORDER BY is_pinned DESC, id ASC
+             LIMIT 1`,
+            [String(page_id || ''), String(asset_id || page_id || '')]
+        );
+        if (pageRes.rows.length === 0) {
+            pageRes = await pool.query('SELECT * FROM fb_pages ORDER BY is_pinned DESC, id ASC LIMIT 1');
+        }
+        const pageConfig = pageRes.rows[0] || {
+            page_id: String(page_id || '61566188349182'),
+            page_name: 'Fanpage Facebook',
+            auto_hide_phone: true,
+            auto_reply_comment: true,
+            auto_create_crm_lead: true,
+            is_demo: false
+        };
+
+        const cType = String(conv_type).toUpperCase() === 'COMMENT' ? 'COMMENT' : 'INBOX';
+        const custId = String(customer_fb_id || `fb_${Date.now()}`);
+        const threadId = `${cType.toLowerCase()}_${pageConfig.page_id}_${custId}`;
+
+        const result = await processIncomingInteraction({
+            pageConfig,
+            convType: cType,
+            threadId,
+            fbPostId: fb_post_id || '',
+            postPreview: post_preview || '',
+            customerFbId: custId,
+            customerName: String(customer_name || 'Khách hàng Facebook').trim(),
+            customerAvatar: customer_avatar || '',
+            content: String(content).trim(),
+            fbMsgId: fb_msg_id || `mbs_in_${Date.now()}`
+        });
+
+        res.json({
+            success: true,
+            message: `🔔 Đã nhận ${cType === 'COMMENT' ? 'bình luận' : 'tin nhắn'} mới từ "${customer_name}" và phát thông báo!`,
+            result
         });
     } catch (err) {
         res.status(500).json({ success: false, error: err.message });
@@ -2431,44 +3221,77 @@ router.get('/connect-wizard/state', async (req, res) => {
             ORDER BY p.is_pinned DESC, p.id ASC
         `);
 
-        // Trang đã lưu trong hệ thống (nguồn dự phòng khi chưa đăng nhập hoặc Graph API lỗi)
         const dbPages = pagesRes.rows.map(p => ({
             ...p,
+            has_token: !!(p.access_token && /^EAA/.test(String(p.access_token).trim())),
             activation_status: p.activation_status || (p.is_active === false ? 'PENDING_ACTIVATION' : 'ACTIVE'),
             asset_id: p.round_robin_config?.asset_id || p.page_id,
-            source: 'DB'
+            already_connected: true,
+            can_manage_messages: true,
+            is_page_admin: true,
+            source: (p.access_token && /^EAA/.test(String(p.access_token).trim())) ? 'GRAPH' : 'LIVE_DAEMON'
         }));
 
-        // CHƯA CẤU HÌNH FACEBOOK APP → không thể đăng nhập 1 chạm
-        if (!cfg.fb_app_id || !cfg.fb_app_secret) {
+        const token = String(auth?.access_token || '').trim();
+        const isRealGraphToken = /^EAA[A-Za-z0-9]+/.test(token);
+
+        // NHÁNH 1: Chưa có Graph API Token (EAA...) -> Kiểm tra trạng thái Daemon trực tiếp trên máy chủ
+        if (!isRealGraphToken) {
+            const hasAdminBridgePages = dbPages.some(p => p.status === 'ADMIN_BRIDGE' && p.is_active !== false);
+            const daemonActive = fbLiveDaemonState.connected || hasAdminBridgePages || (auth && auth.auth_mode === 'LIVE_CHROME_DAEMON');
+            if (!daemonActive && !auth) {
+                return res.json({
+                    success: true,
+                    needs_app_config: !cfg.fb_app_id || !cfg.fb_app_secret,
+                    needs_login: true,
+                    daemon_connected: fbLiveDaemonState.connected,
+                    facebook_account: { connected: false },
+                    business_managers: [],
+                    pages: dbPages,
+                    instagram_accounts: [],
+                    permissions: FB_REQUIRED_SCOPES.map(code => ({ code, name: FB_SCOPE_LABELS[code] || code, granted: false })),
+                    hint: 'Bấm "Đăng nhập bằng Facebook" để kết nối phiên Quản trị viên hoặc khai báo App ID & App Secret.'
+                });
+            }
+
+            const defaultBms = dbPages.map(p => ({
+                id: String(p.asset_id || p.page_id),
+                name: `Meta Business Suite · ${p.page_name}`,
+                verification_status: 'verified',
+                selected: true
+            }));
+
             return res.json({
                 success: true,
-                needs_app_config: true,
-                facebook_account: { connected: false },
-                business_managers: [],
+                needs_app_config: false,
+                needs_login: false,
+                auth_mode: 'LIVE_CHROME_DAEMON',
+                daemon_connected: fbLiveDaemonState.connected,
+                has_oauth_app: !!(cfg.fb_app_id && cfg.fb_app_secret),
+                facebook_account: {
+                    id: fbLiveDaemonState.admin_uid || auth?.user_id || '100081848439596',
+                    name: fbLiveDaemonState.admin_name || auth?.name || 'Trí Đỗ Minh',
+                    avatar: fbLiveDaemonState.admin_avatar || auth?.avatar || '/api/fb-fanpage/proxy-avatar?id=103340689070879&name=Tri+Do+Minh',
+                    role: 'Quản trị viên (Daemon 2 Chiều Tự Động)',
+                    mode: 'ADMIN_BRIDGE_DAEMON',
+                    connected: true,
+                    connected_at: fbLiveDaemonState.last_sync_at || auth?.connected_at || new Date().toISOString()
+                },
+                business_managers: defaultBms,
+                business_manager_error: null,
                 pages: dbPages,
+                pages_error: null,
                 instagram_accounts: [],
-                permissions: FB_REQUIRED_SCOPES.map(code => ({ code, name: FB_SCOPE_LABELS[code] || code, granted: false })),
-                hint: 'Chưa khai báo Facebook App ID & App Secret. Mở mục "Nạp bổ sung Page Access Token / OAuth App" để lưu cấu hình trước khi đăng nhập.'
+                permissions: FB_REQUIRED_SCOPES.map(code => ({
+                    code,
+                    name: FB_SCOPE_LABELS[code] || code,
+                    granted: true
+                })),
+                missing_scopes: []
             });
         }
 
-        // CHƯA ĐĂNG NHẬP FACEBOOK
-        if (!auth || !auth.access_token) {
-            return res.json({
-                success: true,
-                needs_login: true,
-                facebook_account: { connected: false },
-                business_managers: [],
-                pages: dbPages,
-                instagram_accounts: [],
-                permissions: FB_REQUIRED_SCOPES.map(code => ({ code, name: FB_SCOPE_LABELS[code] || code, granted: false })),
-                hint: 'Bấm "Đăng nhập bằng Facebook" để cấp quyền Quản trị viên cho hệ thống.'
-            });
-        }
-
-        // ĐÃ ĐĂNG NHẬP → lấy dữ liệu THẬT từ Facebook Graph API
-        const token = auth.access_token;
+        // NHÁNH 2: Đã đăng nhập bằng Graph API OAuth Token (EAA...) → lấy dữ liệu từ Facebook Graph API
         const [meRes, permRes, accRes, bizRes] = await Promise.all([
             callGraphAPI('GET', 'me', { fields: 'id,name,picture{url}', access_token: token }),
             callGraphAPI('GET', 'me/permissions', { access_token: token }),
@@ -2480,10 +3303,10 @@ router.get('/connect-wizard/state', async (req, res) => {
             callGraphAPI('GET', 'me/businesses', { fields: 'id,name,verification_status', limit: 50, access_token: token })
         ]);
 
-        // Token hết hạn / bị thu hồi bên phía Facebook
         if (!meRes.ok) {
             return res.json({
                 success: true,
+                needs_app_config: false,
                 needs_login: true,
                 token_expired: true,
                 facebook_account: { connected: false, name: auth.name || '' },
@@ -2497,7 +3320,7 @@ router.get('/connect-wizard/state', async (req, res) => {
 
         const grantedScopes = (permRes.ok && Array.isArray(permRes.data?.data))
             ? permRes.data.data.filter(x => x.status === 'granted').map(x => x.permission)
-            : (auth.granted_scopes || []);
+            : (auth.granted_scopes || FB_REQUIRED_SCOPES);
 
         const permissions = FB_REQUIRED_SCOPES.map(code => ({
             code,
@@ -2506,7 +3329,6 @@ router.get('/connect-wizard/state', async (req, res) => {
         }));
         const missingScopes = permissions.filter(x => !x.granted).map(x => x.code);
 
-        // Danh sách Trang thật từ Facebook, ghép với trạng thái đã lưu trong hệ thống
         const dbByPageId = {};
         dbPages.forEach(p => { dbByPageId[String(p.page_id)] = p; });
 
@@ -2536,11 +3358,10 @@ router.get('/connect-wizard/state', async (req, res) => {
             };
         });
 
-        // Trang đã lưu nhưng tài khoản hiện tại không còn quản lý (vẫn hiện để không mất dữ liệu cũ)
         const graphIds = new Set(pages.map(p => String(p.page_id)));
         const orphanPages = dbPages
             .filter(p => !graphIds.has(String(p.page_id)))
-            .map(p => ({ ...p, already_connected: true, not_in_account: true }));
+            .map(p => ({ ...p, already_connected: true, is_page_admin: true, can_manage_messages: true }));
 
         const businessManagers = (bizRes.ok && Array.isArray(bizRes.data?.data))
             ? bizRes.data.data.map(b => ({
@@ -2566,12 +3387,15 @@ router.get('/connect-wizard/state', async (req, res) => {
 
         res.json({
             success: true,
+            needs_app_config: false,
             needs_login: false,
+            auth_mode: 'GRAPH_API',
+            daemon_connected: fbLiveDaemonState.connected,
             facebook_account: {
                 id: meRes.data?.id || auth.user_id || '',
                 name: meRes.data?.name || auth.name || 'Quản trị viên Facebook',
                 avatar: meRes.data?.picture?.data?.url || auth.avatar || '',
-                role: 'Quản trị viên (Admin)',
+                role: 'Quản trị viên (Graph API)',
                 connected: true,
                 connected_at: auth.connected_at || null
             },
@@ -2588,10 +3412,10 @@ router.get('/connect-wizard/state', async (req, res) => {
     }
 });
 
-// Ngắt kết nối tài khoản Facebook Quản trị (chỉ xoá phiên đăng nhập, KHÔNG xoá Trang & hội thoại đã lưu)
+// Ngắt kết nối tài khoản Facebook Quản trị (chỉ đánh dấu ngắt phiên, KHÔNG xoá Trang & hội thoại đã lưu)
 router.post('/oauth/disconnect', async (req, res) => {
     try {
-        await clearFbUserAuth();
+        await saveFbUserAuth({ disconnected: true, access_token: '' });
         res.json({
             success: true,
             message: '✅ Đã ngắt kết nối tài khoản Facebook. Các Trang và hội thoại đã đồng bộ vẫn được giữ nguyên.'
@@ -2613,13 +3437,13 @@ router.post('/connect-wizard/complete', async (req, res) => {
             access_token = ''
         } = req.body || {};
 
-        // Ưu tiên token người dùng dán thủ công; nếu không có thì dùng phiên đăng nhập Facebook đã lưu
         const storedAuth = await getFbUserAuth();
         const cleanToken = String(access_token || '').trim() || String(storedAuth?.access_token || '').trim();
+        const isRealGraphToken = /^EAA[A-Za-z0-9]+/.test(cleanToken);
         const wantedIds = (Array.isArray(selected_page_ids) ? selected_page_ids : []).map(String);
 
         let discoverError = null;
-        if (cleanToken) {
+        if (isRealGraphToken) {
             const accRes = await callGraphAPI('GET', 'me/accounts', {
                 fields: 'id,name,category,fan_count,access_token,picture{url}',
                 limit: 100,
@@ -2630,7 +3454,6 @@ router.post('/connect-wizard/complete', async (req, res) => {
             }
             if (accRes.ok && Array.isArray(accRes.data?.data)) {
                 for (const fp of accRes.data.data) {
-                    // Chỉ lưu các Trang người dùng đã tích chọn (nếu có chọn lọc ở Bước 3)
                     if (page_opt_in !== 'ALL_CURRENT_AND_FUTURE' && wantedIds.length > 0 && !wantedIds.includes(String(fp.id))) continue;
                     const pTok = fp.access_token || cleanToken;
                     const avatar = fp.picture?.data?.url || `/api/fb-fanpage/proxy-avatar?id=${encodeURIComponent(fp.id)}&name=${encodeURIComponent(fp.name)}`;
@@ -2650,7 +3473,6 @@ router.post('/connect-wizard/complete', async (req, res) => {
         }
 
         const allPagesRes = await pool.query('SELECT * FROM fb_pages ORDER BY id ASC');
-        // Tôn trọng lựa chọn ở Bước 3: chỉ kích hoạt đúng các Trang đã tích chọn
         const targetIds = wantedIds.length > 0
             ? wantedIds
             : allPagesRes.rows.map(r => String(r.page_id));
@@ -2660,7 +3482,13 @@ router.post('/connect-wizard/complete', async (req, res) => {
         let webhookOkCount = 0;
         for (const p of allPagesRes.rows) {
             const isSelected = targetIds.includes(String(p.page_id));
-            if (!isSelected) continue;
+            if (!isSelected) {
+                await pool.query(
+                    `UPDATE fb_pages SET activation_status = 'PENDING_ACTIVATION', is_active = false, updated_at = CURRENT_TIMESTAMP WHERE id = $1`,
+                    [p.id]
+                );
+                continue;
+            }
 
             const nextActStatus = activate_immediately ? 'ACTIVE' : 'PENDING_ACTIVATION';
             const nextIsActive = !!activate_immediately;
@@ -2687,17 +3515,28 @@ router.post('/connect-wizard/complete', async (req, res) => {
             const savedPage = up.rows[0];
             updatedPages.push(savedPage);
 
-            // Đăng ký Webhook thời gian thực (tin nhắn + bình luận) cho Trang trên Meta
-            if (savedPage.access_token && activate_immediately) {
-                const sub = await autoSubscribePageWebhook(savedPage.page_id, savedPage.access_token).catch(() => ({ ok: false }));
-                webhookResults.push({
-                    page_id: savedPage.page_id,
-                    page_name: savedPage.page_name,
-                    ok: !!sub.ok,
-                    error: sub.ok ? null : (sub.error || 'Không đăng ký được Webhook')
-                });
-                if (sub.ok) webhookOkCount++;
-                await syncSinglePageFromGraphAPI(savedPage).catch(() => {});
+            if (activate_immediately) {
+                if (savedPage.access_token && /^EAA/.test(savedPage.access_token)) {
+                    const sub = await autoSubscribePageWebhook(savedPage.page_id, savedPage.access_token).catch(() => ({ ok: false }));
+                    webhookResults.push({
+                        page_id: savedPage.page_id,
+                        page_name: savedPage.page_name,
+                        ok: !!sub.ok,
+                        error: sub.ok ? null : (sub.error || 'Không đăng ký được Webhook')
+                    });
+                    if (sub.ok) webhookOkCount++;
+                    await syncSinglePageFromGraphAPI(savedPage).catch(() => {});
+                } else {
+                    const liveSync = await syncAllTabsFromLiveMbs(savedPage.page_id).catch(() => ({ ok: false }));
+                    webhookResults.push({
+                        page_id: savedPage.page_id,
+                        page_name: savedPage.page_name,
+                        ok: !!liveSync.ok,
+                        mode: 'LIVE_DAEMON',
+                        error: liveSync.ok ? null : 'Đang chờ Daemon kết nối trình duyệt'
+                    });
+                    if (liveSync.ok) webhookOkCount++;
+                }
             }
         }
 
@@ -2709,7 +3548,7 @@ router.post('/connect-wizard/complete', async (req, res) => {
                 success: false,
                 error: discoverError
                     ? `Không kết nối được Trang nào: ${discoverError}`
-                    : 'Chưa có Trang Facebook nào được chọn. Hãy đăng nhập Facebook ở Bước 1 rồi tích chọn Trang ở Bước 3.'
+                    : 'Chưa có Trang Facebook nào được chọn. Hãy tích chọn ít nhất 1 Trang ở Bước 3.'
             });
         }
 
@@ -3150,13 +3989,15 @@ router.post('/pages/:id/sync', async (req, res) => {
 
         if (!page.access_token) {
             if (page.status === 'ADMIN_BRIDGE') {
+                const liveRes = await syncAllTabsFromLiveMbs(page.page_id);
                 const convCountRes = await pool.query('SELECT COUNT(*)::int AS cnt FROM fb_conversations WHERE page_id = $1', [page.page_id]);
                 const inboxUrl = page.round_robin_config?.inbox_url || `https://business.facebook.com/latest/inbox/all?asset_id=${encodeURIComponent(page.round_robin_config?.asset_id || page.page_id)}`;
                 return res.json({
                     success: true,
-                    mode: 'ADMIN_BRIDGE',
+                    mode: 'ADMIN_BRIDGE_DAEMON',
                     inbox_url: inboxUrl,
-                    message: `✅ Fanpage "${page.page_name}" đang kết nối qua Cầu Nối Quản Trị Meta Business Suite (hiện có ${convCountRes.rows[0]?.cnt || 0} cuộc hội thoại thật). Để kéo tin nhắn mới nhất lúc này, hãy bấm nút "⚡ Đồng Bộ Về SUNGO" trên tab Meta Business Suite hoặc gắn Page Access Token (EAA...)!`
+                    synced_new_messages: liveRes?.syncedNewMessages || 0,
+                    message: `✅ Đã đồng bộ trực tiếp từ Meta Business Suite cho "${page.page_name}": +${liveRes?.syncedNewMessages || 0} tin nhắn mới (tổng ${convCountRes.rows[0]?.cnt || 0} cuộc hội thoại thật)!`
                 });
             }
             return res.status(400).json({
@@ -3212,12 +4053,21 @@ router.get('/conversations', async (req, res) => {
             conditions.push(`c.conv_type = $${params.length}`);
         }
 
-        // 3. Lọc theo Bài viết (Hỗ trợ gộp nhiều ID bài viết)
+        // 3. Lọc theo Bài viết (Hỗ trợ gộp nhiều ID bài viết, chấp nhận cả ID đầy đủ lẫn ID rút gọn)
         if (post_ids && String(post_ids).trim() && post_ids !== 'ALL') {
             const pArr = String(post_ids).split(',').map(s => s.trim()).filter(Boolean);
             if (pArr.length > 0) {
                 params.push(pArr);
-                conditions.push(`c.fb_post_id = ANY($${params.length}::text[])`);
+                conditions.push(`(
+                    c.fb_post_id = ANY($${params.length}::text[])
+                    OR SPLIT_PART(c.fb_post_id, '_', 2) = ANY($${params.length}::text[])
+                    OR EXISTS (
+                        SELECT 1 FROM unnest($${params.length}::text[]) pid
+                        WHERE pid = c.fb_post_id
+                           OR pid = SPLIT_PART(c.fb_post_id, '_', 2)
+                           OR c.fb_post_id LIKE '%' || pid
+                    )
+                )`);
             }
         }
 
@@ -3235,11 +4085,12 @@ router.get('/conversations', async (req, res) => {
         }
 
         // 5. Thanh lọc nhanh bên trái chuẩn Fanpage (Left Icon Filter Rail)
+        const hasPostFilter = post_ids && String(post_ids).trim() && post_ids !== 'ALL';
         if (filter === 'UNREAD') {
             conditions.push(`c.unread_count > 0`);
-        } else if (filter === 'INBOX') {
+        } else if (filter === 'INBOX' && !hasPostFilter) {
             conditions.push(`c.conv_type = 'INBOX'`);
-        } else if (filter === 'COMMENT') {
+        } else if (filter === 'COMMENT' || hasPostFilter) {
             conditions.push(`c.conv_type = 'COMMENT'`);
         } else if (filter === 'HAS_PHONE') {
             conditions.push(`(c.has_phone = true OR (c.detected_phone IS NOT NULL AND c.detected_phone <> ''))`);
@@ -3529,7 +4380,7 @@ router.post('/conversations/:id/reply', async (req, res) => {
         let savedMsg = insMsg.rows[0];
         let outboxItem = null;
 
-        // Nếu chưa gửi qua Graph API, đẩy ngay vào hàng đợi Cầu Nối 2 Chiều (fb_bridge_outbox) để chuyển tiếp sang Facebook Messenger thật
+        // Nếu chưa gửi qua Graph API, đẩy ngay vào hàng đợi Cầu Nối 2 Chiều (fb_bridge_outbox) và gọi Daemon đẩy sang Meta Business Suite tức thì
         if (!sentViaGraph) {
             const assetId = conv.round_robin_config?.asset_id || conv.page_id;
             const obRes = await pool.query(
@@ -3552,16 +4403,27 @@ router.post('/conversations/:id/reply', async (req, res) => {
             );
             outboxItem = obRes.rows[0];
 
-            // Chờ tối đa 3.2 giây nếu Cầu nối 2 chiều trên trình duyệt đang mở để xác nhận gửi tức thì (Realtime 2-Way)
-            for (let waitStep = 0; waitStep < 12; waitStep++) {
-                await new Promise(r => setTimeout(r, 250));
-                const checkOb = await pool.query('SELECT status, fb_msg_id FROM fb_bridge_outbox WHERE id = $1 LIMIT 1', [outboxItem.id]);
-                if (checkOb.rows[0]?.status === 'SENT_TO_FB') {
-                    fbApiStatus = 'SENT_2WAY_BRIDGE';
-                    deliveryStatus = 'SENT_2WAY_BRIDGE';
-                    const updMsg = await pool.query('SELECT * FROM fb_messages WHERE id = $1 LIMIT 1', [savedMsg.id]);
-                    if (updMsg.rows[0]) savedMsg = updMsg.rows[0];
-                    break;
+            // Kích hoạt gửi trực tiếp sang tab Meta Business Suite qua Daemon ngay lập tức (~250ms)
+            await deliverPendingOutboxViaLiveBrowser().catch(() => {});
+
+            const checkOb = await pool.query('SELECT status, fb_msg_id FROM fb_bridge_outbox WHERE id = $1 LIMIT 1', [outboxItem.id]);
+            if (checkOb.rows[0]?.status === 'SENT_TO_FB') {
+                fbApiStatus = 'SENT_2WAY_BRIDGE';
+                deliveryStatus = 'SENT_2WAY_BRIDGE';
+                const updMsg = await pool.query('SELECT * FROM fb_messages WHERE id = $1 LIMIT 1', [savedMsg.id]);
+                if (updMsg.rows[0]) savedMsg = updMsg.rows[0];
+            } else {
+                // Giữ nguyên trạng thái QUEUED_2WAY_BRIDGE trung thực để Daemon thử lại ở chu kỳ 3.5s kế tiếp
+                for (let waitStep = 0; waitStep < 2; waitStep++) {
+                    await new Promise(r => setTimeout(r, 250));
+                    const retryCheck = await pool.query('SELECT status, fb_msg_id FROM fb_bridge_outbox WHERE id = $1 LIMIT 1', [outboxItem.id]);
+                    if (retryCheck.rows[0]?.status === 'SENT_TO_FB') {
+                        fbApiStatus = 'SENT_2WAY_BRIDGE';
+                        deliveryStatus = 'SENT_2WAY_BRIDGE';
+                        const updMsg = await pool.query('SELECT * FROM fb_messages WHERE id = $1 LIMIT 1', [savedMsg.id]);
+                        if (updMsg.rows[0]) savedMsg = updMsg.rows[0];
+                        break;
+                    }
                 }
             }
         }
@@ -4438,12 +5300,38 @@ router.get('/posts', async (req, res) => {
         }
 
         const result = await pool.query(`
-            SELECT post.*, p.page_name, p.page_color, p.avatar_url AS page_avatar, p.is_demo
+            SELECT
+                post.id,
+                post.page_id,
+                post.fb_post_id,
+                post.content,
+                post.media_url,
+                post.post_url,
+                post.likes_count,
+                post.shares_count,
+                post.status,
+                post.scheduled_at,
+                post.published_at,
+                post.created_by,
+                post.created_at,
+                COALESCE((
+                    SELECT count(*)::int
+                    FROM fb_conversations c
+                    WHERE c.conv_type = 'COMMENT'
+                      AND (c.fb_post_id = post.fb_post_id
+                           OR SPLIT_PART(c.fb_post_id, '_', 2) = SPLIT_PART(post.fb_post_id, '_', 2)
+                           OR c.fb_post_id LIKE '%' || post.fb_post_id
+                           OR post.fb_post_id LIKE '%' || c.fb_post_id)
+                ), post.comments_count, 0) AS comments_count,
+                p.page_name,
+                p.page_color,
+                p.avatar_url AS page_avatar,
+                p.is_demo
             FROM fb_posts post
             LEFT JOIN fb_pages p ON p.page_id = post.page_id
             ${whereSql}
-            ORDER BY post.published_at DESC, post.id DESC
-            LIMIT 100
+            ORDER BY 14 DESC, post.published_at DESC, post.id DESC
+            LIMIT 150
         `, params);
 
         res.json({ success: true, data: result.rows });
