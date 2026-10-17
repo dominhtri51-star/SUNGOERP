@@ -3269,7 +3269,7 @@ window.modWorkplace = {
             s = s.replace(' ', 'T');
         }
         if (!s.endsWith('Z') && !/[+-]\d{2}(:?\d{2})?$/.test(s)) {
-            s += 'Z';
+            s += '+07:00';
         }
         const d = new Date(s);
         return isNaN(d.getTime()) ? new Date(timestamp) : d;
@@ -6298,6 +6298,11 @@ window.modWorkplace = {
         const d = this.parseDate(o.created_at || Date.now());
         const dateStr = `Ngày ${d.getDate().toString().padStart(2,'0')} tháng ${(d.getMonth()+1).toString().padStart(2,'0')} năm ${d.getFullYear()}`;
 
+        let currentUser = {};
+        try { currentUser = JSON.parse(localStorage.getItem('sungo_user') || '{}'); } catch(e) {}
+        const activeSalesSig = o.sales_signature || (currentUser && currentUser.signature_url);
+        const activeSalesName = o.sales_signed_name || o.salesperson_name || (currentUser && (currentUser.name || currentUser.fullname)) || 'Đại diện bán hàng';
+
         let itemsHtml = items.map((i, idx) => `
             <tr>
                 <td style="padding:7px; border:1px solid #cbd5e1; text-align:center;">${idx + 1}</td>
@@ -6359,8 +6364,10 @@ window.modWorkplace = {
                     <div style="display:flex; justify-content:space-between; padding:6px 0; border-top:2px solid #0f172a; font-size:14px; font-weight:900; color:#059669;"><span>TỔNG THANH TOÁN:</span><span>${fmt(o.total_amount)} đ</span></div>
                 </div>
                 <div class="sign-grid">
-                    <div><strong>ĐẠI DIỆN KHÁCH HÀNG</strong><br><small style="color:#64748b;">(Ký và ghi rõ họ tên)</small><br><br><br><br></div>
-                    <div><strong>ĐẠI DIỆN CÔNG TY SUNGO</strong><br><small style="color:#64748b;">(Ký và ghi rõ họ tên)</small><br><br><br><br><strong>${o.salesperson_name || 'Đại diện bán hàng'}</strong></div>
+                    <div><strong>ĐẠI DIỆN KHÁCH HÀNG</strong><br><small style="color:#64748b;">(Ký và ghi rõ họ tên)</small><br><br><br><br><strong>${o.customer_signed_name || o.customer_name || 'Khách hàng'}</strong></div>
+                    <div><strong>ĐẠI DIỆN CÔNG TY SUNGO</strong><br><small style="color:${activeSalesSig ? '#2563eb; font-weight:bold;' : '#64748b;'}">${activeSalesSig ? '(Đã ký xác nhận)' : '(Ký và ghi rõ họ tên)'}</small><br>
+                    ${activeSalesSig ? `<img src="${activeSalesSig}" style="max-height:55px; max-width:160px; object-fit:contain; margin:4px auto; display:block;">` : '<br><br><br><br>'}
+                    <strong>${activeSalesName}</strong></div>
                 </div>
             </div>
         </body></html>`;
@@ -6374,6 +6381,14 @@ window.modWorkplace = {
         const title = sys.delivery_title || 'PHIẾU XUẤT KHO KIÊM BIÊN BẢN GIAO HÀNG';
         const d = this.parseDate(o.created_at || Date.now());
         const dateStr = `Ngày ${d.getDate().toString().padStart(2,'0')} tháng ${(d.getMonth()+1).toString().padStart(2,'0')} năm ${d.getFullYear()}`;
+
+        let currentUser = {};
+        try { currentUser = JSON.parse(localStorage.getItem('sungo_user') || '{}'); } catch(e) {}
+        const activeWhSig = o.warehouse_signature || (currentUser && currentUser.signature_url);
+        const activeWhName = o.warehouse_signed_name || (currentUser && (currentUser.name || currentUser.fullname)) || 'Thủ Kho Xuất';
+        const activeWhDate = o.warehouse_signed_at ? (window.formatVietnamDateTime ? window.formatVietnamDateTime(o.warehouse_signed_at) : new Date(o.warehouse_signed_at).toLocaleString('vi-VN')) : '';
+        const signDeliverer = sys.delivery_sign_deliverer || 'BÊN GIAO / NGƯỜI GIAO HÀNG';
+        const signReceiver = sys.delivery_sign_receiver || 'BÊN NHẬN / NGƯỜI NHẬN HÀNG';
 
         let itemsHtml = items.map((i, idx) => `
             <tr>
@@ -6402,7 +6417,7 @@ window.modWorkplace = {
             th { background: #f8fafc; border: 1px solid #cbd5e1; padding: 8px; text-align: center; font-weight: 800; font-size: 12px; }
             h1 { font-size: 20px; font-weight: 900; margin: 0 0 4px 0; color: #1e293b; text-transform: uppercase; text-align: center; }
             .info-box { background: #f8fafc; padding: 12px; border-radius: 8px; border: 1px solid #e2e8f0; font-size: 12px; line-height: 1.6; margin-bottom: 12px; }
-            .sign-grid { display: grid; grid-template-columns: repeat(4, 1fr); text-align: center; margin-top: 30px; font-size: 11px; gap: 8px; }
+            .sign-grid { display: flex; justify-content: space-around; text-align: center; margin-top: 30px; font-size: 13px; gap: 20px; }
         </style>
         </head><body>
             <div class="desktop-document-sheet">
@@ -6421,10 +6436,26 @@ window.modWorkplace = {
                     <tbody>${itemsHtml}</tbody>
                 </table>
                 <div class="sign-grid">
-                    <div><strong>NGƯỜI LẬP PHIẾU</strong><br><small>(Ký, họ tên)</small><br><br><br><br></div>
-                    <div><strong>THỦ KHO XUẤT</strong><br><small>(Ký, họ tên)</small><br><br><br><br></div>
-                    <div><strong>NGƯỜI GIAO HÀNG</strong><br><small>(Ký, họ tên)</small><br><br><br><br></div>
-                    <div><strong>NGƯỜI NHẬN HÀNG</strong><br><small>(Ký, họ tên)</small><br><br><br><br></div>
+                    <div style="flex:1; max-width:45%; text-align:center;">
+                        <strong>${signDeliverer}</strong><br>
+                        <small style="color:${activeWhSig ? '#2563eb; font-weight:bold;' : '#64748b;'}">
+                            ${activeWhSig ? '(Đã ký xác nhận xuất kho)' : '(Ký, ghi rõ họ tên)'}
+                        </small><br>
+                        ${activeWhSig 
+                            ? `<img src="${activeWhSig}" style="max-height:65px; max-width:170px; object-fit:contain; margin:6px auto; display:block;"><strong style="font-size:12.5px; text-transform:uppercase;">${activeWhName}</strong>${activeWhDate ? `<br><small style="color:#64748b; font-size:10px;">${activeWhDate}</small>` : ''}`
+                            : '<br><br><br><br>'
+                        }
+                    </div>
+                    <div style="flex:1; max-width:45%; text-align:center;">
+                        <strong>${signReceiver}</strong><br>
+                        <small style="color:${o.customer_signature ? '#059669; font-weight:bold;' : '#64748b;'}">
+                            ${o.customer_signature ? '(Đã ký nhận hàng)' : '(Ký, ghi rõ họ tên)'}
+                        </small><br>
+                        ${o.customer_signature 
+                            ? `<img src="${o.customer_signature}" style="max-height:65px; max-width:170px; object-fit:contain; margin:6px auto; display:block;"><strong style="font-size:12.5px; text-transform:uppercase;">${o.customer_signed_name || o.customer_name || 'Khách Hàng'}</strong>`
+                            : '<br><br><br><br>'
+                        }
+                    </div>
                 </div>
             </div>
         </body></html>`;

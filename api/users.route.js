@@ -72,6 +72,9 @@ const initUsers = async () => {
                     IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='users' AND column_name='avatar_url') THEN
                         ALTER TABLE users ADD COLUMN avatar_url TEXT;
                     END IF;
+                    IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='users' AND column_name='signature_url') THEN
+                        ALTER TABLE users ADD COLUMN signature_url TEXT;
+                    END IF;
                 END $$;
             `);
         }
@@ -99,7 +102,8 @@ function formatUserRow(row) {
         full_name: row.full_name,
         role: row.role,
         custom_modules: customMods,
-        avatar_url: row.avatar_url || null
+        avatar_url: row.avatar_url || null,
+        signature_url: row.signature_url || null
     };
 }
 
@@ -115,14 +119,14 @@ router.get('/me', async (req, res) => {
             let rows = [];
             if (currentUserId && !isNaN(parseInt(currentUserId, 10))) {
                 const dbRes = await pool.query(
-                    "SELECT id, emp_id, username, full_name, role, custom_modules, avatar_url FROM users WHERE id = $1",
+                    "SELECT id, emp_id, username, full_name, role, custom_modules, avatar_url, signature_url FROM users WHERE id = $1",
                     [parseInt(currentUserId, 10)]
                 );
                 rows = dbRes.rows;
             }
             if ((!rows || rows.length === 0) && currentUsername) {
                 const dbRes = await pool.query(
-                    "SELECT id, emp_id, username, full_name, role, custom_modules, avatar_url FROM users WHERE LOWER(username) = LOWER($1)",
+                    "SELECT id, emp_id, username, full_name, role, custom_modules, avatar_url, signature_url FROM users WHERE LOWER(username) = LOWER($1)",
                     [currentUsername]
                 );
                 rows = dbRes.rows;
@@ -213,6 +217,91 @@ router.post('/me/avatar', uploadAvatar.single('avatar'), async (req, res) => {
     }
 });
 
+// Cập nhật chữ ký điện tử cá nhân người dùng hiện tại (POST /api/users/me/signature)
+router.post('/me/signature', uploadAvatar.single('signature'), async (req, res) => {
+    try {
+        let currentUserId = req.user ? req.user.id : null;
+        let currentUsername = req.user ? req.user.username : null;
+        if (!currentUserId && !currentUsername) {
+            return res.status(401).json({ success: false, error: 'Chưa xác thực người dùng!' });
+        }
+
+        if (pool && typeof pool.query === 'function' && (!currentUserId || isNaN(parseInt(currentUserId, 10))) && currentUsername) {
+            const uRes = await pool.query("SELECT id FROM users WHERE LOWER(username) = LOWER($1)", [currentUsername]);
+            if (uRes.rows.length > 0) currentUserId = uRes.rows[0].id;
+        }
+
+        let signatureUrl = req.body.signature_base64 || req.body.signature_url || null;
+
+        if (req.file) {
+            const googleDriveService = require('../services/googleDrive.service');
+            const uploadRes = await googleDriveService.uploadFile({
+                buffer: req.file.buffer,
+                originalname: req.file.originalname || `signature_user_${currentUserId || 'me'}.png`,
+                mimetype: req.file.mimetype || 'image/png',
+                subfolder: 'signatures'
+            });
+            signatureUrl = uploadRes.url;
+        }
+
+        if (!signatureUrl || typeof signatureUrl !== 'string' || (!signatureUrl.startsWith('data:image') && !signatureUrl.startsWith('http') && !signatureUrl.startsWith('/'))) {
+            return res.status(400).json({ success: false, error: 'Dữ liệu chữ ký không hợp lệ!' });
+        }
+
+        if (pool && typeof pool.query === 'function') {
+            if (currentUserId && !isNaN(parseInt(currentUserId, 10))) {
+                await pool.query("UPDATE users SET signature_url = $1 WHERE id = $2", [signatureUrl, parseInt(currentUserId, 10)]);
+            } else if (currentUsername) {
+                await pool.query("UPDATE users SET signature_url = $1 WHERE LOWER(username) = LOWER($2)", [signatureUrl, currentUsername]);
+            }
+        }
+
+        // Đồng bộ file fallback nếu có
+        try {
+            if (fs.existsSync(usersFile)) {
+                const fileUsers = JSON.parse(fs.readFileSync(usersFile, 'utf8'));
+                const idx = fileUsers.findIndex(u => (currentUserId && u.id === currentUserId) || (currentUsername && (u.username || '').toLowerCase() === currentUsername.toLowerCase()));
+                if (idx !== -1) {
+                    fileUsers[idx].signature_url = signatureUrl;
+                    fs.writeFileSync(usersFile, JSON.stringify(fileUsers, null, 2), 'utf8');
+                }
+            }
+        } catch(e) {}
+
+        res.json({
+            success: true,
+            signature_url: signatureUrl,
+            message: '✅ Đã lưu chữ ký cá nhân thành công!'
+        });
+    } catch (err) {
+        console.error('Lỗi POST /api/users/me/signature:', err.message);
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+
+// Xóa chữ ký điện tử cá nhân (DELETE /api/users/me/signature)
+router.delete('/me/signature', async (req, res) => {
+    try {
+        let currentUserId = req.user ? req.user.id : null;
+        let currentUsername = req.user ? req.user.username : null;
+        if (!currentUserId && !currentUsername) {
+            return res.status(401).json({ success: false, error: 'Chưa xác thực người dùng!' });
+        }
+
+        if (pool && typeof pool.query === 'function') {
+            if (currentUserId && !isNaN(parseInt(currentUserId, 10))) {
+                await pool.query("UPDATE users SET signature_url = NULL WHERE id = $1", [parseInt(currentUserId, 10)]);
+            } else if (currentUsername) {
+                await pool.query("UPDATE users SET signature_url = NULL WHERE LOWER(username) = LOWER($1)", [currentUsername]);
+            }
+        }
+
+        res.json({ success: true, message: 'Đã xóa chữ ký cá nhân!' });
+    } catch (err) {
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+
 // Lấy danh sách tài khoản (Chỉ Admin được phép xem)
 router.get('/', async (req, res) => {
     try {
@@ -220,7 +309,7 @@ router.get('/', async (req, res) => {
             return res.status(403).json({ success: false, error: 'Chỉ Quản trị viên mới có quyền xem danh sách người dùng!' });
         }
         if (pool && typeof pool.query === 'function') {
-            const { rows } = await pool.query("SELECT id, emp_id, username, full_name, role, custom_modules, avatar_url FROM users ORDER BY id DESC");
+            const { rows } = await pool.query("SELECT id, emp_id, username, full_name, role, custom_modules, avatar_url, signature_url FROM users ORDER BY id DESC");
             if (rows) return res.json({ success: true, data: rows.map(formatUserRow) });
         }
     } catch(e) {}
@@ -259,7 +348,7 @@ router.post('/login', async (req, res) => {
         try {
             if (pool && typeof pool.query === 'function') {
                 const { rows } = await pool.query(
-                    "SELECT u.id, u.emp_id, u.username, u.password, u.full_name, u.role, u.custom_modules, u.avatar_url, (to_jsonb(u)->>'is_active')::boolean AS is_active, to_jsonb(u)->>'status' AS status FROM users u WHERE LOWER(u.username) = $1",
+                    "SELECT u.id, u.emp_id, u.username, u.password, u.full_name, u.role, u.custom_modules, u.avatar_url, u.signature_url, (to_jsonb(u)->>'is_active')::boolean AS is_active, to_jsonb(u)->>'status' AS status FROM users u WHERE LOWER(u.username) = $1",
                     [cleanUser]
                 );
                 dbQueried = true;

@@ -254,6 +254,22 @@
 
         <!-- THÂN NỘI DUNG CHI TIẾT (CUỘN DỌC MƯỢT MÀ, KÈM BOTTOM BAR TRÊN MOBILE) -->
         <div class="w-full p-2.5 sm:p-5 relative pb-36 sm:pb-12">
+            <!-- BANNER KHÓA ĐƠN HÀNG ĐÃ HOÀN THÀNH -->
+            <div id="dt-completed-lock-banner" class="hidden max-w-7xl mx-auto mb-3 sm:mb-4 bg-emerald-50 border-2 border-emerald-400/80 rounded-2xl p-3 sm:p-3.5 flex items-start gap-2.5 shadow-2xs">
+                <div class="w-8 h-8 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0 shadow-2xs mt-0.5">
+                    <i class="fas fa-lock text-xs"></i>
+                </div>
+                <div class="text-xs text-emerald-950 leading-relaxed flex-1">
+                    <div class="font-black text-emerald-900 uppercase text-[11px] sm:text-xs flex items-center gap-1.5 flex-wrap">
+                        <span>Đơn Hàng Đã Hoàn Thành — Đã Khóa Chỉnh Sửa</span>
+                        <span class="px-2 py-0.5 rounded-full bg-emerald-200/80 text-emerald-900 text-[9px] font-black">Chống Trùng Lặp Công Nợ</span>
+                    </div>
+                    <p class="text-[11px] text-emerald-800 mt-0.5">
+                        Đơn hàng đã hoàn tất không thể thêm/sửa sản phẩm, chi phí hay sửa tiền thu tại đơn. Nếu khách thanh toán công nợ, Kế toán vui lòng nhập tại <strong>Cổng Kế Toán → Sổ Nợ</strong> (hệ thống sẽ tự động khấu trừ FIFO từ đơn cũ đến đơn mới).
+                    </p>
+                </div>
+            </div>
+
             <div class="grid grid-cols-12 gap-3 sm:gap-5 max-w-7xl mx-auto">
                 
                 <!-- CỘT TRÁI: THIẾT BỊ + CHI PHÍ VẬN HÀNH & GIẢM TRỪ + GIAO HÀNG + HỒ SƠ -->
@@ -521,10 +537,14 @@
                                 <h3 class="font-black text-slate-800 text-xs uppercase mb-2.5 border-b border-slate-100 pb-2 text-purple-600 flex items-center gap-1.5">
                                     <i class="fas fa-file-contract"></i> Hồ Sơ Chứng Từ Gửi Hàng
                                 </h3>
-                                <label class="border-2 border-dashed border-slate-300 rounded-xl p-3 flex flex-col items-center justify-center text-slate-400 hover:bg-slate-50 hover:border-purple-400 hover:text-purple-600 transition cursor-pointer mb-2">
-                                    <input type="file" id="dt-upload-input" class="hidden" onchange="window.modOrders.uploadDoc(this)" accept="image/*,.pdf,.doc,.docx,.xls,.xlsx">
+                                <label id="dt-upload-dropzone"
+                                       ondragover="event.preventDefault(); event.stopPropagation(); this.classList.add('border-purple-500','bg-purple-50');"
+                                       ondragleave="event.preventDefault(); event.stopPropagation(); this.classList.remove('border-purple-500','bg-purple-50');"
+                                       ondrop="window.modOrders.onDocDrop(event)"
+                                       class="border-2 border-dashed border-slate-300 rounded-xl p-3 flex flex-col items-center justify-center text-slate-400 hover:bg-slate-50 hover:border-purple-400 hover:text-purple-600 transition cursor-pointer mb-2">
+                                    <input type="file" id="dt-upload-input" class="hidden" onchange="window.modOrders.uploadDoc(this)" accept=".pdf,application/pdf,.png,.jpg,.jpeg,.webp,.gif,.heic,.doc,.docx,.xls,.xlsx,.csv,.xml,.zip">
                                     <i class="fas fa-cloud-upload-alt text-2xl mb-1"></i>
-                                    <span class="text-[10px] font-bold uppercase">Nhấn Tải Ảnh / Phiếu Gửi Lên</span>
+                                    <span id="dt-upload-label-text" class="text-[10px] font-bold uppercase">Nhấn Hoặc Kéo Thả File PDF / Ảnh / Chứng Từ Lên</span>
                                 </label>
                                 <div id="dt-docs-list" class="space-y-1 max-h-24 overflow-y-auto pos-scroll"></div>
                             </div>
@@ -691,11 +711,11 @@
 
                         <div class="space-y-1.5">
                             <div class="flex justify-between items-center">
-                                <span class="text-xs text-emerald-400 font-bold uppercase">Khách Đã Trả:</span>
+                                <span class="text-xs text-emerald-400 font-bold uppercase">Thu Tại Đơn (Cọc/TT):</span>
                                 <input type="text" id="dt-paid-money" name="order_paid_amount_text" autocomplete="off" data-lpignore="true" data-1p-ignore="true" data-form-type="other" inputmode="numeric" onfocus="this.select()" oninput="window.modOrders.handlePaidInput(this)" onblur="window.modOrders.handlePaidBlur(this)" class="w-32 bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5 text-right text-emerald-400 font-black text-sm outline-none focus:border-emerald-400 transition shadow-inner">
                             </div>
                             <!-- CÁC NÚT ĐIỀN NHANH TIỀN THANH TOÁN (TRÁNH GÕ NHẦM & NHẢY SỐ) -->
-                            <div class="flex justify-end gap-1.5">
+                            <div id="dt-paid-quick-btns" class="flex justify-end gap-1.5">
                                 <button type="button" onclick="window.modOrders.setPaidFull()" class="text-[10px] font-bold px-2 py-0.5 rounded-md bg-emerald-500/20 text-emerald-300 hover:bg-emerald-500/30 transition cursor-pointer border border-emerald-500/30" title="Khách thanh toán toàn bộ (Còn nợ 0đ)">
                                     <i class="fas fa-check-double mr-0.5"></i> Đủ 100%
                                 </button>
@@ -708,8 +728,21 @@
                             </div>
                         </div>
 
+                        <!-- DÒNG HIỂN THỊ TIỀN KHẤU TRỪ TỰ ĐỘNG TỪ SỔ NỢ (FIFO) -->
+                        <div id="dt-fifo-offset-row" class="hidden bg-indigo-950/90 border border-indigo-500/40 rounded-xl p-2.5 space-y-1">
+                            <div class="flex justify-between items-center text-xs">
+                                <span class="text-indigo-300 font-bold flex items-center gap-1 text-[11px]">
+                                    <i class="fas fa-bolt text-amber-400"></i> Khấu trừ từ Sổ Nợ (FIFO):
+                                </span>
+                                <span id="dt-fifo-offset-money" class="font-black text-indigo-300 text-xs sm:text-sm">+0 đ</span>
+                            </div>
+                            <p class="text-[10px] text-indigo-300/80 leading-tight">
+                                Đã tự động cấn trừ từ tiền khách thanh toán bên Sổ Nợ Kế Toán (giữ nguyên phiếu đối chiếu công nợ, không tính trùng 2 lần).
+                            </p>
+                        </div>
+
                         <div class="pt-2 border-t border-slate-800 border-dashed flex justify-between items-center">
-                            <span class="text-[11px] text-red-400 font-black uppercase">Còn Nợ Lại:</span>
+                            <span class="text-[11px] text-red-400 font-black uppercase">Còn Nợ Thực Tế:</span>
                             <span id="dt-debt-money" class="font-black text-lg sm:text-xl text-red-500 tracking-tight">0 đ</span>
                         </div>
                     </div>
@@ -785,7 +818,7 @@
         </div>
 
         <!-- FLOATING STICKY ACTION BAR (THANH LƯU ĐƠN HÀNG NỔI LUÔN BÁM ĐÁY MÀN HÌNH - CỰC KỲ TIỆN DỤNG TRÊN MOBILE) -->
-        <div id="dt-floating-save-bar" class="fixed bottom-2 sm:bottom-4 left-2 right-2 sm:left-1/2 sm:-translate-x-1/2 z-[60] bg-slate-950/95 text-white px-3 sm:px-5 py-2.5 sm:py-3 rounded-2xl border border-slate-700/80 backdrop-blur-xl flex items-center justify-between gap-2.5 sm:gap-4 shadow-[0_12px_40px_rgba(0,0,0,0.65)] max-w-4xl" style="padding-bottom: max(10px, env(safe-area-inset-bottom, 10px));">
+        <div id="dt-floating-save-bar" class="fixed bottom-2 sm:bottom-4 left-2 right-2 sm:left-1/2 sm:-translate-x-1/2 z-40 bg-slate-950/95 text-white px-3 sm:px-5 py-2.5 sm:py-3 rounded-2xl border border-slate-700/80 backdrop-blur-xl flex items-center justify-between gap-2.5 sm:gap-4 shadow-[0_12px_40px_rgba(0,0,0,0.65)] max-w-4xl" style="z-index: 40; padding-bottom: max(10px, env(safe-area-inset-bottom, 10px));">
             <!-- Thông tin tóm tắt Đơn Hàng & Tiền -->
             <div class="flex items-center gap-2.5 sm:gap-4 min-w-0 flex-1">
                 <div class="hidden xs:flex items-center gap-1.5 text-xs font-bold text-slate-300 shrink-0">
@@ -821,7 +854,7 @@
 <!-- POPUPS MODAL: HỦY ĐƠN, TRẢ HÀNG & TIÊU HỦY ĐƠN -->
 <!-- ==================================================================== -->
 <!-- POPUP: TIÊU HỦY ĐƠN (ADMIN) -->
-<div id="modal-delete-order" class="fixed inset-0 bg-slate-950/80 z-50 hidden items-center justify-center p-4 backdrop-blur-xs">
+<div id="modal-delete-order" class="fixed inset-0 bg-slate-950/80 z-[9990] hidden items-center justify-center p-4 backdrop-blur-xs" style="z-index: 9990;">
     <div class="bg-white rounded-2xl shadow-2xl w-full max-w-sm overflow-hidden border-2 border-red-500 animate-in fade-in zoom-in-95 duration-150">
         <div class="bg-slate-900 p-3.5 flex items-center justify-between">
             <h3 class="text-white font-black text-xs uppercase flex items-center gap-1.5"><i class="fas fa-radiation text-red-500"></i> XÁC NHẬN XÓA ĐƠN</h3>
@@ -841,7 +874,7 @@
 </div>
 
 <!-- POPUP: HỦY ĐƠN HÀNG -->
-<div id="modal-cancel" class="fixed inset-0 bg-slate-950/70 z-50 hidden items-center justify-center p-4 backdrop-blur-xs">
+<div id="modal-cancel" class="fixed inset-0 bg-slate-950/70 z-[9990] hidden items-center justify-center p-4 backdrop-blur-xs" style="z-index: 9990;">
     <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden animate-in fade-in zoom-in-95 duration-150">
         <div class="bg-red-600 p-3.5 flex items-center justify-between text-white">
             <h3 class="font-black text-xs uppercase flex items-center gap-1.5"><i class="fas fa-ban"></i> Hủy Đơn Hàng</h3>
@@ -865,7 +898,7 @@
 </div>
 
 <!-- POPUP: TRẢ HÀNG & CHUYỂN KHO QC -->
-<div id="modal-return" class="fixed inset-0 bg-slate-950/70 z-50 hidden items-center justify-center p-4 backdrop-blur-xs">
+<div id="modal-return" class="fixed inset-0 bg-slate-950/70 z-[9990] hidden items-center justify-center p-4 backdrop-blur-xs" style="z-index: 9990;">
     <div class="bg-white rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden animate-in fade-in zoom-in-95 duration-150">
         <div class="bg-orange-600 p-3.5 flex items-center justify-between text-white">
             <h3 class="font-black text-xs uppercase flex items-center gap-1.5"><i class="fas fa-undo"></i> Lệnh Trả Hàng & Chuyển Kho QC</h3>
@@ -906,7 +939,7 @@
 <!-- ==================================================================== -->
 <!-- POPUP MODAL: XEM TRƯỚC VÀ IN ẤN TÀI LIỆU (TƯƠNG THÍCH 100% MOBILE & DESKTOP) -->
 <!-- ==================================================================== -->
-<div id="modal-order-print-preview" class="fixed inset-0 bg-slate-950/85 z-50 hidden flex-col items-center justify-center p-2 sm:p-4 backdrop-blur-md" style="padding-top: max(3.5rem, calc(env(safe-area-inset-top, 0px) + 0.875rem)); padding-bottom: max(0.875rem, calc(env(safe-area-inset-bottom, 0px) + 0.5rem));">
+<div id="modal-order-print-preview" class="fixed inset-0 bg-slate-950/85 z-[9990] hidden flex-col items-center justify-center p-2 sm:p-4 backdrop-blur-md" style="z-index: 9990; padding-top: max(3.5rem, calc(env(safe-area-inset-top, 0px) + 0.875rem)); padding-bottom: max(0.875rem, calc(env(safe-area-inset-bottom, 0px) + 0.5rem));">
     <div class="bg-white rounded-2xl sm:rounded-3xl shadow-2xl w-full max-w-4xl h-full sm:h-[90vh] flex flex-col overflow-hidden border border-slate-300 animate-in fade-in zoom-in-95">
         
         <!-- Header Bar -->
@@ -967,7 +1000,7 @@
 <!-- ==================================================================== -->
 <!-- POPUP MODAL: CÀI ĐẶT MẪU BÁO GIÁ & HÓA ĐƠN ĐƠN HÀNG (TRỰC TIẾP TỪ ĐƠN HÀNG) -->
 <!-- ==================================================================== -->
-<div id="modal-order-quote-settings" class="fixed inset-0 bg-slate-950/80 z-[60] hidden items-center justify-center p-3 sm:p-4 backdrop-blur-sm">
+<div id="modal-order-quote-settings" class="fixed inset-0 bg-slate-950/80 z-[9995] hidden items-center justify-center p-3 sm:p-4 backdrop-blur-sm" style="z-index: 9995;">
     <div class="bg-white rounded-3xl shadow-2xl w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden border border-slate-300 animate-in fade-in zoom-in-95">
         <!-- Header -->
         <div class="bg-slate-900 px-5 py-3.5 text-white flex items-center justify-between border-b border-amber-500 shrink-0">
@@ -1111,7 +1144,7 @@
 <!-- ==================================================================== -->
 <!-- MODAL: CỔNG KÝ BÁO GIÁ ĐIỆN TỬ & TẠO LINK GỬI KHÁCH HÀNG -->
 <!-- ==================================================================== -->
-<div id="modal-order-sign-quote" class="fixed inset-0 bg-slate-950/80 z-[60] hidden items-center justify-center p-3 sm:p-4 backdrop-blur-sm animate-in fade-in duration-150">
+<div id="modal-order-sign-quote" class="fixed inset-0 bg-slate-950/80 z-[9992] hidden items-center justify-center p-3 sm:p-4 backdrop-blur-sm animate-in fade-in duration-150" style="z-index: 9992;">
     <div class="bg-white rounded-3xl shadow-2xl border border-slate-200 flex flex-col w-full max-w-xl max-h-[92vh] overflow-hidden">
         <!-- Header -->
         <div class="bg-slate-900 text-white p-4 sm:p-5 flex items-center justify-between border-b border-slate-800 shrink-0">
@@ -1157,23 +1190,23 @@
                 </p>
             </div>
 
-            <!-- 2. Trạng Thái & Thao Tác Ký 2 Bên -->
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <!-- 2. Trạng Thái & Thao Tác Ký 3 Bên (Khách Hàng, NVKD, Thủ Kho) -->
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 
                 <!-- BÊN KHÁCH HÀNG -->
-                <div class="bg-slate-50 rounded-2xl border border-slate-200 p-3.5 flex flex-col justify-between space-y-3">
+                <div class="bg-slate-50 rounded-2xl border border-slate-200 p-3 flex flex-col justify-between space-y-3">
                     <div>
                         <div class="flex justify-between items-center mb-1.5">
                             <span class="font-black text-slate-800 uppercase text-[11px]">1. Bên Khách Hàng</span>
                             <span id="sq-cust-badge" class="px-2 py-0.5 rounded text-[10px] font-black bg-slate-200 text-slate-600">Chờ ký</span>
                         </div>
-                        <div id="sq-cust-preview" class="min-h-[90px] flex flex-col items-center justify-center border border-dashed border-slate-300 rounded-xl bg-white p-2">
+                        <div id="sq-cust-preview" class="min-h-[85px] flex flex-col items-center justify-center border border-dashed border-slate-300 rounded-xl bg-white p-2">
                             <span class="text-slate-400 text-[11px] italic">Chưa có chữ ký</span>
                         </div>
                     </div>
-                    <div class="flex gap-2">
-                        <button type="button" onclick="window.modOrders.openInAppSignPad('CUSTOMER')" class="flex-1 py-2 bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-400 hover:to-orange-500 text-white font-black text-xs rounded-xl shadow-sm flex items-center justify-center gap-1.5 cursor-pointer">
-                            <i class="fas fa-pen-nib text-amber-200"></i> <span>Khách Ký Ngay</span>
+                    <div class="flex gap-1.5">
+                        <button type="button" onclick="window.modOrders.openInAppSignPad('CUSTOMER')" class="flex-1 py-2 bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-400 hover:to-orange-500 text-white font-black text-xs rounded-xl shadow-sm flex items-center justify-center gap-1 cursor-pointer">
+                            <i class="fas fa-pen-nib text-amber-200"></i> <span>Khách Ký</span>
                         </button>
                         <button type="button" id="btn-reset-cust-sig" onclick="window.modOrders.resetQuoteSignature('CUSTOMER')" title="Xóa chữ ký này" class="px-2.5 py-2 bg-slate-200 hover:bg-red-100 hover:text-red-700 text-slate-600 font-bold text-xs rounded-xl transition cursor-pointer hidden">
                             <i class="fas fa-trash-alt"></i>
@@ -1181,22 +1214,43 @@
                     </div>
                 </div>
 
-                <!-- BÊN ĐẠI DIỆN BÁN HÀNG (NVKD) -->
-                <div class="bg-slate-50 rounded-2xl border border-slate-200 p-3.5 flex flex-col justify-between space-y-3">
+                <!-- BÊN ĐẠI DIỆN BÁN HÀNG (NVKD - BÁO GIÁ) -->
+                <div class="bg-slate-50 rounded-2xl border border-slate-200 p-3 flex flex-col justify-between space-y-3">
                     <div>
                         <div class="flex justify-between items-center mb-1.5">
-                            <span class="font-black text-slate-800 uppercase text-[11px]">2. Đại Diện Bán Hàng</span>
+                            <span class="font-black text-slate-800 uppercase text-[11px]">2. Sale Báo Giá</span>
                             <span id="sq-sales-badge" class="px-2 py-0.5 rounded text-[10px] font-black bg-slate-200 text-slate-600">Chờ ký</span>
                         </div>
-                        <div id="sq-sales-preview" class="min-h-[90px] flex flex-col items-center justify-center border border-dashed border-slate-300 rounded-xl bg-white p-2">
+                        <div id="sq-sales-preview" class="min-h-[85px] flex flex-col items-center justify-center border border-dashed border-slate-300 rounded-xl bg-white p-2">
                             <span class="text-slate-400 text-[11px] italic">Chưa có chữ ký</span>
                         </div>
                     </div>
-                    <div class="flex gap-2">
-                        <button type="button" onclick="window.modOrders.openInAppSignPad('SALES')" class="flex-1 py-2 bg-slate-800 hover:bg-slate-900 text-white font-black text-xs rounded-xl shadow-sm flex items-center justify-center gap-1.5 cursor-pointer">
-                            <i class="fas fa-signature text-blue-400"></i> <span>NVKD Ký Tên</span>
+                    <div class="flex gap-1.5">
+                        <button type="button" onclick="window.modOrders.openInAppSignPad('SALES')" class="flex-1 py-2 bg-slate-800 hover:bg-slate-900 text-white font-black text-xs rounded-xl shadow-sm flex items-center justify-center gap-1 cursor-pointer">
+                            <i class="fas fa-signature text-blue-400"></i> <span>Sale Ký</span>
                         </button>
                         <button type="button" id="btn-reset-sales-sig" onclick="window.modOrders.resetQuoteSignature('SALES')" title="Xóa chữ ký này" class="px-2.5 py-2 bg-slate-200 hover:bg-red-100 hover:text-red-700 text-slate-600 font-bold text-xs rounded-xl transition cursor-pointer hidden">
+                            <i class="fas fa-trash-alt"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- BÊN THỦ KHO XUẤT HÀNG (PHIẾU XUẤT KHO) -->
+                <div class="bg-slate-50 rounded-2xl border border-slate-200 p-3 flex flex-col justify-between space-y-3">
+                    <div>
+                        <div class="flex justify-between items-center mb-1.5">
+                            <span class="font-black text-slate-800 uppercase text-[11px]">3. Thủ Kho Xuất</span>
+                            <span id="sq-wh-badge" class="px-2 py-0.5 rounded text-[10px] font-black bg-slate-200 text-slate-600">Chờ ký</span>
+                        </div>
+                        <div id="sq-wh-preview" class="min-h-[85px] flex flex-col items-center justify-center border border-dashed border-slate-300 rounded-xl bg-white p-2">
+                            <span class="text-slate-400 text-[11px] italic">Chưa có chữ ký</span>
+                        </div>
+                    </div>
+                    <div class="flex gap-1.5">
+                        <button type="button" onclick="window.modOrders.openInAppSignPad('WAREHOUSE')" class="flex-1 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-black text-xs rounded-xl shadow-sm flex items-center justify-center gap-1 cursor-pointer">
+                            <i class="fas fa-truck-loading text-indigo-200"></i> <span>Kho Ký</span>
+                        </button>
+                        <button type="button" id="btn-reset-wh-sig" onclick="window.modOrders.resetQuoteSignature('WAREHOUSE')" title="Xóa chữ ký này" class="px-2.5 py-2 bg-slate-200 hover:bg-red-100 hover:text-red-700 text-slate-600 font-bold text-xs rounded-xl transition cursor-pointer hidden">
                             <i class="fas fa-trash-alt"></i>
                         </button>
                     </div>
@@ -1220,14 +1274,14 @@
 <!-- ==================================================================== -->
 <!-- MODAL: BẢNG KÝ TAY CANVAS TRONG ERP -->
 <!-- ==================================================================== -->
-<div id="modal-order-signature-pad" class="fixed inset-0 bg-slate-950/85 z-[70] hidden items-center justify-center p-3 sm:p-4 backdrop-blur-md animate-in fade-in duration-150">
+<div id="modal-order-signature-pad" class="fixed inset-0 bg-slate-950/85 z-[9996] hidden items-center justify-center p-3 sm:p-4 backdrop-blur-md animate-in fade-in duration-150" style="z-index: 9996;">
     <div class="bg-white rounded-3xl shadow-2xl border border-slate-200 flex flex-col w-full max-w-lg overflow-hidden">
         <div class="bg-slate-900 text-white p-4 border-b border-slate-800 flex justify-between items-center">
             <div class="flex items-center gap-2">
                 <i class="fas fa-signature text-amber-400 text-lg"></i>
                 <div>
                     <h3 class="font-black text-xs sm:text-sm text-white" id="inapp-sign-title">Ký Tên Điện Tử</h3>
-                    <p class="text-[10px] text-slate-400">Dùng ngón tay hoặc chuột để ký tên</p>
+                    <p class="text-[10px] text-slate-400">Dùng ngón tay, bút cảm ứng hoặc chuột để ký tên</p>
                 </div>
             </div>
             <button type="button" onclick="window.modOrders.closeInAppSignPad()" class="w-8 h-8 rounded-full bg-slate-800 text-slate-400 hover:text-white flex items-center justify-center cursor-pointer transition">
@@ -1236,27 +1290,53 @@
         </div>
 
         <div class="p-4 sm:p-5 space-y-3.5">
-            <div>
-                <label class="block text-xs font-black text-slate-700 mb-1">
-                    Họ & Tên Người Ký: <span class="text-red-500">*</span>
-                </label>
-                <input type="text" id="inapp-signer-name" placeholder="Nhập họ và tên người ký..." class="w-full px-3.5 py-2.5 text-xs font-bold border border-slate-300 rounded-xl outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-100 text-slate-800 shadow-2xs">
+            <div class="flex items-center justify-between gap-2">
+                <div class="flex-1">
+                    <label class="block text-xs font-black text-slate-700 mb-1">
+                        Họ & Tên Người Ký: <span class="text-red-500">*</span>
+                    </label>
+                    <input type="text" id="inapp-signer-name" placeholder="Nhập họ và tên người ký..." class="w-full px-3.5 py-2 text-xs font-bold border border-slate-300 rounded-xl outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-100 text-slate-800 shadow-2xs">
+                </div>
+                <button type="button" id="btn-inapp-load-default-sig" onclick="window.modOrders.loadDefaultSignatureToPad()" title="Tải chữ ký đã lưu trong hồ sơ cá nhân" class="hidden self-end mb-0.5 px-3 py-2 bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-white rounded-xl text-xs font-black shadow-xs transition flex items-center gap-1.5 cursor-pointer shrink-0">
+                    <i class="fas fa-bolt text-amber-200"></i> <span>Dùng Chữ Ký Đã Lưu</span>
+                </button>
             </div>
 
             <div>
-                <div class="flex justify-between items-center mb-1">
-                    <label class="text-xs font-black text-slate-700">Khung Ký Tên:</label>
-                    <button type="button" onclick="window.modOrders.clearInAppSignCanvas()" class="text-[11px] font-bold text-red-600 hover:text-red-700 flex items-center gap-1 cursor-pointer">
-                        <i class="fas fa-eraser"></i> <span>Xóa chữ ký</span>
-                    </button>
-                </div>
-                
-                <div class="border-2 border-dashed border-amber-300 rounded-2xl bg-amber-50/30 overflow-hidden relative shadow-inner">
-                    <canvas id="inapp-sign-canvas" width="460" height="190" class="w-full h-[170px] bg-transparent cursor-crosshair"></canvas>
-                    <div id="inapp-canvas-placeholder" class="absolute inset-0 flex items-center justify-center pointer-events-none text-slate-400 text-xs font-medium">
-                        <i class="fas fa-pen mr-1.5 text-amber-500/60"></i> Ký tên vào đây
+                <div class="flex justify-between items-center mb-1.5">
+                    <div class="flex items-center gap-2">
+                        <label class="text-xs font-black text-slate-700">Khung Ký Tên:</label>
+                        <!-- Màu mực -->
+                        <div class="flex items-center gap-1 bg-slate-100 p-0.5 rounded-lg border border-slate-200">
+                            <button type="button" onclick="window.modOrders.setInAppInkColor('#1e40af')" class="w-5 h-5 rounded-md bg-blue-800 border border-white shadow-2xs hover:scale-110 transition cursor-pointer" title="Mực xanh"></button>
+                            <button type="button" onclick="window.modOrders.setInAppInkColor('#0f172a')" class="w-5 h-5 rounded-md bg-slate-900 border border-white shadow-2xs hover:scale-110 transition cursor-pointer" title="Mực đen"></button>
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <label class="text-[11px] font-bold text-indigo-600 hover:text-indigo-700 flex items-center gap-1 cursor-pointer" title="Tải ảnh chữ ký từ máy">
+                            <i class="fas fa-upload"></i> <span>Tải ảnh</span>
+                            <input type="file" id="inapp-sign-file-input" accept="image/*" class="hidden" onchange="window.modOrders.handleInAppSignFileUpload(this)">
+                        </label>
+                        <button type="button" onclick="window.modOrders.clearInAppSignCanvas()" class="text-[11px] font-bold text-red-600 hover:text-red-700 flex items-center gap-1 cursor-pointer">
+                            <i class="fas fa-eraser"></i> <span>Xóa vẽ lại</span>
+                        </button>
                     </div>
                 </div>
+                
+                <div class="border-2 border-dashed border-amber-300 rounded-2xl bg-amber-50/20 overflow-hidden relative shadow-inner">
+                    <canvas id="inapp-sign-canvas" width="460" height="190" class="w-full h-[170px] bg-white cursor-crosshair touch-none"></canvas>
+                    <div id="inapp-canvas-placeholder" class="absolute inset-0 flex items-center justify-center pointer-events-none text-slate-400 text-xs font-medium">
+                        <i class="fas fa-pen mr-1.5 text-amber-500/60"></i> Ký tên hoặc vẽ vào đây
+                    </div>
+                </div>
+            </div>
+
+            <!-- TÙY CHỌN: ĐỒNG THỜI LƯU LÀM CHỮ KÝ MẶC ĐỊNH CHO TÀI KHOẢN CỦA TÔI -->
+            <div id="box-inapp-save-as-default" class="bg-amber-50/60 border border-amber-200/80 rounded-xl p-2.5 flex items-center gap-2.5">
+                <input type="checkbox" id="inapp-save-as-default" checked class="w-4 h-4 text-amber-600 accent-amber-600 rounded cursor-pointer">
+                <label for="inapp-save-as-default" class="text-xs font-bold text-amber-900 cursor-pointer select-none">
+                    ⭐ Đồng thời lưu làm chữ ký mặc định của tài khoản tôi (tự chèn cho các đơn hàng & báo giá sau)
+                </label>
             </div>
         </div>
 
@@ -1581,7 +1661,8 @@ window.modOrders = {
         }, 200);
 
         // Teleport các modal ra document.body để z-index không bị giới hạn bởi overflow
-        ['order-image-preview-modal', 'modal-order-print-preview', 'modal-order-quote-settings', 'modal-order-sign-quote'].forEach(mId => {
+        ['order-image-preview-modal', 'modal-order-print-preview', 'modal-order-quote-settings', 'modal-order-sign-quote', 'modal-order-signature-pad', 'modal-delete-order', 'modal-cancel', 'modal-return'].forEach(mId => {
+            document.querySelectorAll(`body > #${mId}`).forEach(oldEl => oldEl.remove());
             const el = document.getElementById(mId);
             if (el && el.parentElement !== document.body) {
                 el.classList.add('teleported-module-modal');
@@ -2036,11 +2117,13 @@ window.modOrders = {
                 }
             }
             else if (nextStatus === 'COMPLETED') {
-                const debt = (parseFloat(o.total_amount) || 0) - (parseFloat(o.paid_amount) || 0);
+                const debt = (o.effective_debt_amount !== undefined)
+                    ? (parseFloat(o.effective_debt_amount) || 0)
+                    : Math.max(0, (parseFloat(o.total_amount) || 0) - (parseFloat(o.paid_amount) || 0));
                 if (debt > 0) {
-                    if(!confirm(`⚠️ Đơn này KHÁCH CÒN NỢ: ${new Intl.NumberFormat('vi-VN').format(debt)} đ!\n\nBạn có chắc chắn muốn HOÀN THÀNH đơn không?`)) return;
+                    if(!confirm(`⚠️ Đơn này KHÁCH CÒN NỢ: ${new Intl.NumberFormat('vi-VN').format(debt)} đ!\n\n📌 Lưu ý: Sau khi chuyển sang HOÀN THÀNH, đơn hàng sẽ KHÓA CHỈNH SỬA. Mọi khoản thu công nợ sau đó Kế toán sẽ nhập bên Sổ Nợ.\n\nBạn có chắc chắn muốn HOÀN THÀNH đơn không?`)) return;
                 } else {
-                    if(!confirm("🏆 Xác nhận HOÀN THÀNH đơn hàng này?")) return;
+                    if(!confirm("🏆 Xác nhận HOÀN THÀNH đơn hàng này?\n\n📌 Lưu ý: Sau khi Hoàn thành, đơn hàng sẽ được KHÓA CHỈNH SỬA để cố định số liệu công nợ.")) return;
                 }
             }
 
@@ -2154,8 +2237,10 @@ window.modOrders = {
             const dateStr = window.formatVietnamDateTime ? window.formatVietnamDateTime(o.created_at) : (o.created_at ? new Date(o.created_at).toLocaleString('vi-VN') : '---');
             
             const total = parseFloat(o.total_amount) || 0;
-            const paid = parseFloat(o.paid_amount) || 0;
-            const debt = Math.max(0, total - paid);
+            const directPaid = parseFloat(o.direct_paid_amount ?? o.paid_amount) || 0;
+            const fifoOffset = parseFloat(o.fifo_offset_amount) || 0;
+            const paid = (o.effective_paid_amount !== undefined) ? (parseFloat(o.effective_paid_amount) || 0) : directPaid;
+            const debt = (o.effective_debt_amount !== undefined) ? (parseFloat(o.effective_debt_amount) || 0) : Math.max(0, total - paid);
             const netProfitVal = parseFloat(o.net_profit) || 0;
             const percent = total > 0 ? Math.min(100, Math.max(0, (paid / total) * 100)) : 0;
             
@@ -2167,17 +2252,31 @@ window.modOrders = {
                 else payMethodText = o.payment_method;
             }
 
+            let paidLineHtml = `<p class="font-bold text-[11px] text-slate-400 mt-0.5">Chưa thu tiền</p>`;
+            if (paid > 0) {
+                if (fifoOffset > 0 && directPaid > 0) {
+                    paidLineHtml = `<p class="font-bold text-[11px] text-emerald-600 mt-0.5">Đã thu: ${fmt(paid)} đ <span class="text-[9px] bg-indigo-50 text-indigo-700 px-1 py-0.2 rounded border border-indigo-200 font-black" title="Thu tại đơn ${fmt(directPaid)} đ + Khấu trừ Sổ Nợ ${fmt(fifoOffset)} đ">Cọc + Sổ Nợ</span></p>`;
+                } else if (fifoOffset > 0) {
+                    paidLineHtml = `<p class="font-bold text-[11px] text-emerald-600 mt-0.5">Đã thu: ${fmt(paid)} đ <span class="text-[9px] bg-indigo-50 text-indigo-700 px-1 py-0.2 rounded border border-indigo-200 font-black" title="Tự động khấu trừ FIFO từ Sổ Nợ">Khấu trừ Sổ Nợ</span></p>`;
+                } else {
+                    paidLineHtml = `<p class="font-bold text-[11px] text-emerald-600 mt-0.5">Đã thu: ${fmt(paid)} đ <span class="text-[9px] uppercase text-slate-400">(${payMethodText})</span></p>`;
+                }
+            }
+
+            let debtLineHtml = '';
+            if (o.status !== 'CANCELLED' && o.status !== 'RETURNED') {
+                if (debt > 0) {
+                    debtLineHtml = `<p class="font-black text-[11px] text-red-500 mt-0.5">Nợ: ${fmt(debt)} đ</p>`;
+                } else if (total > 0) {
+                    debtLineHtml = `<p class="font-black text-[10px] text-emerald-600 mt-0.5"><i class="fas fa-check-circle mr-0.5"></i>Hết nợ${fifoOffset > 0 ? ' (Sổ Nợ)' : ''}</p>`;
+                }
+            }
+
             let progressBar = `
                 <div class="text-right mb-1 leading-tight">
                     <p class="font-black text-[13px] text-slate-800">Tổng: ${fmt(total)} đ</p>
-                    ${paid > 0 
-                        ? `<p class="font-bold text-[11px] text-emerald-600 mt-0.5">Đã thu: ${fmt(paid)} đ <span class="text-[9px] uppercase text-slate-400">(${payMethodText})</span></p>` 
-                        : `<p class="font-bold text-[11px] text-slate-400 mt-0.5">Chưa thu tiền</p>`
-                    }
-                    ${debt > 0 
-                        ? `<p class="font-black text-[11px] text-red-500 mt-0.5">Nợ: ${fmt(debt)} đ</p>` 
-                        : ''
-                    }
+                    ${paidLineHtml}
+                    ${debtLineHtml}
                 </div>
                 <div class="w-full bg-slate-200 h-1.5 rounded-full mt-1.5 overflow-hidden flex" title="${Math.round(percent)}% đã thu">
                     <div class="${percent === 100 ? 'bg-emerald-500' : (percent > 0 ? 'bg-blue-500' : 'bg-rose-400')} h-1.5 rounded-full transition-all duration-500" style="width: ${percent}%"></div>
@@ -2216,7 +2315,7 @@ window.modOrders = {
                 case 'SHIPPING_CMD': stLabel = 'Lệnh xuất'; stColor = 'bg-orange-100 text-orange-700 border-orange-200'; break;
                 case 'PACKED': stLabel = 'Sẵn sàng'; stColor = 'bg-indigo-100 text-indigo-700 border-indigo-200'; break;
                 case 'SHIPPED': stLabel = 'Đã giao'; stColor = 'bg-teal-100 text-teal-700 border-teal-200'; break;
-                case 'COMPLETED': stLabel = 'Hoàn thành'; stColor = 'bg-emerald-100 text-emerald-700 border-emerald-200'; break;
+                case 'COMPLETED': stLabel = '<i class="fas fa-lock text-[9px] mr-0.5 opacity-80" title="Đã khóa chỉnh sửa"></i>Hoàn thành'; stColor = 'bg-emerald-100 text-emerald-700 border-emerald-200'; break;
                 case 'RETURNED': stLabel = 'Trả hàng'; stColor = 'bg-amber-100 text-amber-700 border-amber-200'; break;
                 case 'CANCELLED': stLabel = 'Huỷ đơn'; stColor = 'bg-rose-100 text-rose-700 border-rose-200'; break;
                 default: stLabel = os; stColor = 'bg-slate-100 text-slate-700 border-slate-200'; break;
@@ -2301,8 +2400,8 @@ window.modOrders = {
                     </div>
                     <div class="text-right">
                         ${debt > 0 
-                            ? `<span class="text-[10px] font-black text-rose-600 bg-rose-50 px-2 py-0.5 rounded border border-rose-200">Còn nợ: ${fmt(debt)} đ</span>` 
-                            : `<span class="text-[10px] font-bold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200"><i class="fas fa-check-circle mr-1"></i>Đã đủ</span>`
+                            ? `<span class="text-[10px] font-black text-rose-600 bg-rose-50 px-2 py-0.5 rounded border border-rose-200">Còn nợ: ${fmt(debt)} đ</span>${fifoOffset > 0 ? `<span class="block text-[9px] text-indigo-600 font-bold mt-0.5">Đã trừ Sổ Nợ: ${fmt(fifoOffset)} đ</span>` : ''}` 
+                            : `<span class="text-[10px] font-bold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200"><i class="fas fa-check-circle mr-1"></i>${fifoOffset > 0 ? 'Hết nợ (Sổ Nợ)' : 'Đã đủ'}</span>`
                         }
                     </div>
                 </div>
@@ -2331,6 +2430,68 @@ window.modOrders = {
         window.modOrders.updateSelectionUI();
     },
 
+    applyCompletedLockUI: (isLocked) => {
+        const banner = document.getElementById('dt-completed-lock-banner');
+        if (banner) {
+            if (isLocked) banner.classList.remove('hidden');
+            else banner.classList.add('hidden');
+        }
+
+        const saveBtns = document.querySelectorAll('.btn-save-order-trigger');
+        saveBtns.forEach(btn => {
+            if (isLocked) {
+                btn.classList.add('hidden');
+                btn.classList.remove('sm:flex', 'flex');
+            } else {
+                if (btn.id === 'btn-save-order') {
+                    btn.classList.add('hidden', 'sm:flex');
+                    btn.classList.remove('flex');
+                } else {
+                    btn.classList.remove('hidden');
+                    btn.classList.add('flex');
+                }
+            }
+        });
+
+        const posBtn = document.getElementById('btn-open-pos-editor');
+        if (posBtn) {
+            if (isLocked) posBtn.classList.add('hidden');
+            else posBtn.classList.remove('hidden');
+        }
+
+        const quickAdd = document.getElementById('dt-quick-add-section');
+        if (quickAdd) {
+            if (isLocked) quickAdd.classList.add('hidden');
+            else quickAdd.classList.remove('hidden');
+        }
+
+        const quickPaidBtns = document.getElementById('dt-paid-quick-btns');
+        if (quickPaidBtns) {
+            if (isLocked) quickPaidBtns.classList.add('hidden');
+            else quickPaidBtns.classList.remove('hidden');
+        }
+
+        const editableIds = [
+            'dt-customer-name-input',
+            'dt-discount-amount', 'dt-points-discount',
+            'dt-fee-payer-customer', 'dt-shipping-fee', 'dt-station-fee',
+            'dt-packaging-fee', 'dt-handling-fee', 'dt-other-fee', 'dt-other-fee-note',
+            'dt-cost-fund-source', 'dt-sync-accounting',
+            'dt-saved-shipping-select', 'dt-delivery', 'dt-carrier-address',
+            'dt-driver', 'dt-vehicle-plate', 'dt-recipient-name', 'dt-recipient-phone',
+            'dt-plate', 'dt-shipping-note', 'dt-notes',
+            'dt-payment-method', 'dt-paid-money'
+        ];
+        editableIds.forEach(id => {
+            const el = document.getElementById(id);
+            if (el) {
+                el.disabled = Boolean(isLocked);
+                if (isLocked) el.classList.add('opacity-75', 'cursor-not-allowed');
+                else el.classList.remove('opacity-75', 'cursor-not-allowed');
+            }
+        });
+    },
+
     openDetail: async (id) => {
         window.modOrders.currentDetailId = id;
         const fmt = (num) => new Intl.NumberFormat('vi-VN').format(num || 0);
@@ -2346,6 +2507,7 @@ window.modOrders = {
                 document.getElementById('dt-order-code').innerText = o.order_code;
                 
                 const os = o.status || 'PENDING';
+                const isLocked = (os === 'COMPLETED');
                 document.getElementById('dt-status-select').value = os;
 
                 // Cập nhật badge trên header
@@ -2357,7 +2519,7 @@ window.modOrders = {
                     else if (os === 'SHIPPING_CMD') stText = 'LỆNH XUẤT';
                     else if (os === 'PACKED') stText = 'SẴN SÀNG GIAO';
                     else if (os === 'SHIPPED') stText = 'ĐÃ GIAO';
-                    else if (os === 'COMPLETED') stText = 'HOÀN THÀNH';
+                    else if (os === 'COMPLETED') stText = '🔒 HOÀN THÀNH (ĐÃ KHÓA)';
                     else if (os === 'RETURNED') stText = 'TRẢ HÀNG';
                     else if (os === 'CANCELLED') stText = 'HỦY ĐƠN';
                     headerBadge.innerText = stText;
@@ -2380,7 +2542,10 @@ window.modOrders = {
                         crmBadge.className = "text-[9px] bg-emerald-50 text-emerald-700 px-2 py-0.5 rounded-full border border-emerald-200 font-bold flex items-center gap-1";
                         crmBadge.innerHTML = '<i class="fas fa-check-circle text-emerald-500"></i> Đã liên kết CRM';
                     }
-                    if (clearCustBtn) clearCustBtn.classList.remove('hidden');
+                    if (clearCustBtn) {
+                        if (isLocked) clearCustBtn.classList.add('hidden');
+                        else clearCustBtn.classList.remove('hidden');
+                    }
                 } else {
                     if (tierBadge) tierBadge.innerHTML = '';
                     if (crmBadge) {
@@ -2464,23 +2629,38 @@ window.modOrders = {
                     }
                 }
 
-                document.getElementById('dt-paid-money').value = fmt(parseFloat(o.paid_amount) || 0);
+                // Giữ nguyên số tiền thu trực tiếp tại đơn trong ô input (tránh nhân đôi công nợ)
+                document.getElementById('dt-paid-money').value = fmt(parseFloat(o.direct_paid_amount ?? o.paid_amount) || 0);
+                if (document.getElementById('dt-payment-method') && o.payment_method) {
+                    document.getElementById('dt-payment-method').value = o.payment_method;
+                }
                 
                 // RENDER QUICK ACTION TRONG DETAIL
                 const actionZone = document.getElementById('quick-action-zone');
                 const flow = window.modOrders.statusFlow[os];
                 let actionHtml = '';
-                if(flow) {
-                    actionHtml += `<button onclick="window.modOrders.requestStatusChange(${o.id}, '${flow.next}')" class="w-full h-10 sm:h-11 flex justify-center items-center mb-2.5 ${flow.color} text-white font-black rounded-xl shadow-sm transition text-xs uppercase cursor-pointer">${flow.btnLabel}</button>`;
-                }
-                
-                if(os !== 'CANCELLED' && os !== 'RETURNED') {
-                    actionHtml += `<div class="grid grid-cols-2 gap-2 pt-2 border-t border-slate-100">
-                        <button onclick="window.modOrders.openCancelModal()" class="h-9 flex items-center justify-center bg-rose-50 hover:bg-rose-600 hover:text-white text-rose-700 font-bold rounded-lg transition text-[11px] uppercase border border-rose-200 cursor-pointer"><i class="fas fa-ban mr-1"></i> Hủy Đơn</button>
-                        <button onclick="window.modOrders.openReturnModal()" class="h-9 flex items-center justify-center bg-orange-50 hover:bg-orange-600 hover:text-white text-orange-700 font-bold rounded-lg transition text-[11px] uppercase border border-orange-200 cursor-pointer"><i class="fas fa-undo mr-1"></i> Trả Hàng</button>
+                if (isLocked) {
+                    actionHtml += `<div class="bg-emerald-50 border border-emerald-200 rounded-xl p-2.5 text-center text-[11px] font-bold text-emerald-800 mb-2">
+                        <i class="fas fa-lock mr-1 text-emerald-600"></i> Đơn đã hoàn thành & khóa chỉnh sửa
                     </div>`;
+                    actionHtml += `<div class="pt-1 border-t border-slate-100">
+                        <button type="button" onclick="window.modOrders.openReturnModal()" class="w-full h-9 flex items-center justify-center bg-orange-50 hover:bg-orange-600 hover:text-white text-orange-700 font-bold rounded-lg transition text-[11px] uppercase border border-orange-200 cursor-pointer"><i class="fas fa-undo mr-1"></i> Trả Hàng / Nhập Kho QC</button>
+                    </div>`;
+                } else {
+                    if(flow) {
+                        actionHtml += `<button type="button" onclick="window.modOrders.requestStatusChange(${o.id}, '${flow.next}')" class="w-full h-10 sm:h-11 flex justify-center items-center mb-2.5 ${flow.color} text-white font-black rounded-xl shadow-sm transition text-xs uppercase cursor-pointer">${flow.btnLabel}</button>`;
+                    }
+                    if(os !== 'CANCELLED' && os !== 'RETURNED') {
+                        actionHtml += `<div class="grid grid-cols-2 gap-2 pt-2 border-t border-slate-100">
+                            <button type="button" onclick="window.modOrders.openCancelModal()" class="h-9 flex items-center justify-center bg-rose-50 hover:bg-rose-600 hover:text-white text-rose-700 font-bold rounded-lg transition text-[11px] uppercase border border-rose-200 cursor-pointer"><i class="fas fa-ban mr-1"></i> Hủy Đơn</button>
+                            <button type="button" onclick="window.modOrders.openReturnModal()" class="h-9 flex items-center justify-center bg-orange-50 hover:bg-orange-600 hover:text-white text-orange-700 font-bold rounded-lg transition text-[11px] uppercase border border-orange-200 cursor-pointer"><i class="fas fa-undo mr-1"></i> Trả Hàng</button>
+                        </div>`;
+                    }
                 }
-                actionZone.innerHTML = actionHtml + '<div class="pt-2 border-t border-slate-100 mt-2"><button onclick="window.modOrders.openDeleteModal()" class="w-full h-9 flex items-center justify-center bg-slate-800 hover:bg-black text-white font-bold rounded-lg transition text-[11px] uppercase shadow-2xs cursor-pointer"><i class="fas fa-trash-alt mr-1 text-red-400"></i> XÓA ĐƠN NÀY</button></div>';
+                actionZone.innerHTML = actionHtml + '<div class="pt-2 border-t border-slate-100 mt-2"><button type="button" onclick="window.modOrders.openDeleteModal()" class="w-full h-9 flex items-center justify-center bg-slate-800 hover:bg-black text-white font-bold rounded-lg transition text-[11px] uppercase shadow-2xs cursor-pointer"><i class="fas fa-trash-alt mr-1 text-red-400"></i> XÓA ĐƠN NÀY</button></div>';
+
+                // Áp dụng khóa giao diện nếu đơn đã Hoàn thành
+                window.modOrders.applyCompletedLockUI(isLocked);
 
                 // Nạp và render danh sách thiết bị
                 window.modOrders.currentItems = (o.items || []).map((i, idx) => ({
@@ -3150,6 +3330,9 @@ window.modOrders = {
 
     // Thêm thiết bị vào đơn hàng hiện tại
     addProductToOrder: (productId) => {
+        if (window.modOrders.currentData && window.modOrders.currentData.status === 'COMPLETED') {
+            return alert('🔒 Đơn hàng đã HOÀN THÀNH nên đã khóa chỉnh sửa!');
+        }
         const p = (window.modOrders.allProductsList || []).find(x => x.id === productId);
         if (!p) return;
 
@@ -3182,6 +3365,9 @@ window.modOrders = {
 
     // Thay đổi chính sách bảo hành của thiết bị (Tiêu chuẩn chính hãng vs Bán sỉ đại lý tự bảo hành)
     setWarrantyType: (itemId, warType) => {
+        if (window.modOrders.currentData && window.modOrders.currentData.status === 'COMPLETED') {
+            return alert('🔒 Đơn hàng đã HOÀN THÀNH nên đã khóa chỉnh sửa!');
+        }
         const item = (window.modOrders.currentItems || []).find(x => String(x.id) === String(itemId));
         if (item) {
             item.warranty_type = warType;
@@ -3192,6 +3378,9 @@ window.modOrders = {
 
     // Xóa thiết bị khỏi đơn hàng
     removeItemFromOrder: (itemId) => {
+        if (window.modOrders.currentData && window.modOrders.currentData.status === 'COMPLETED') {
+            return alert('🔒 Đơn hàng đã HOÀN THÀNH nên đã khóa chỉnh sửa!');
+        }
         if (!confirm("Xác nhận xóa thiết bị này khỏi đơn hàng?")) return;
         window.modOrders.currentItems = window.modOrders.currentItems.filter(x => String(x.id) !== String(itemId));
         window.modOrders.renderCurrentItems();
@@ -3201,6 +3390,9 @@ window.modOrders = {
     renderCurrentItems: () => {
         const fmt = (num) => new Intl.NumberFormat('vi-VN').format(num || 0);
         const items = window.modOrders.currentItems || [];
+        const isLocked = Boolean(window.modOrders.currentData && window.modOrders.currentData.status === 'COMPLETED');
+        const disAttr = isLocked ? 'disabled' : '';
+        const disCls = isLocked ? 'opacity-75 cursor-not-allowed' : '';
 
         const dtItemsDesktop = document.getElementById('dt-items-desktop');
         const dtItemsMobile = document.getElementById('dt-items-mobile');
@@ -3227,7 +3419,7 @@ window.modOrders = {
                         <div class="text-xs text-slate-900">${i.product_name || 'Sản phẩm #' + (i.product_id || '')}</div>
                         <div class="flex items-center flex-wrap gap-1.5 mt-0.5">
                             <span class="text-[9px] text-slate-400 font-mono">SKU: ${i.sku || 'N/A'}</span>
-                            <select onchange="window.modOrders.setWarrantyType('${i.id}', this.value)" class="text-[10px] font-bold py-0.5 px-1.5 rounded border ${isNoWar ? 'bg-red-50 text-red-700 border-red-300 font-black' : 'bg-emerald-50 text-emerald-700 border-emerald-300'} outline-none cursor-pointer">
+                            <select ${disAttr} onchange="window.modOrders.setWarrantyType('${i.id}', this.value)" class="text-[10px] font-bold py-0.5 px-1.5 rounded border ${isNoWar ? 'bg-red-50 text-red-700 border-red-300 font-black' : 'bg-emerald-50 text-emerald-700 border-emerald-300'} outline-none ${isLocked ? 'cursor-not-allowed opacity-75' : 'cursor-pointer'}">
                                 <option value="STANDARD" ${!isNoWar ? 'selected' : ''}>🛡️ BH Hãng (Tiêu chuẩn)</option>
                                 <option value="NO_WARRANTY" ${isNoWar ? 'selected' : ''}>🚫 Giá sỉ (Đại lý tự BH)</option>
                             </select>
@@ -3237,30 +3429,31 @@ window.modOrders = {
                             <span class="text-amber-500 text-[10px] shrink-0" title="Thêm ghi chú cho sản phẩm này">
                                 <i class="fas fa-edit"></i>
                             </span>
-                            <input type="text" 
+                            <input type="text" ${disAttr}
                                    id="note-input-${i.id}" 
                                    value="${safeNote}" 
                                    oninput="window.modOrders.syncItemNote('${i.id}', this.value)" 
                                    placeholder="Thêm ghi chú cho sản phẩm này (VD: phụ kiện kèm, bảo hành riêng, lưu ý kho...)..." 
-                                   class="w-full text-[11px] font-normal text-slate-700 bg-slate-50 hover:bg-white focus:bg-white border border-slate-200 focus:border-amber-400 rounded-md px-2 py-0.5 outline-none transition placeholder:text-slate-400 placeholder:italic shadow-2xs">
+                                   class="w-full text-[11px] font-normal text-slate-700 bg-slate-50 hover:bg-white focus:bg-white border border-slate-200 focus:border-amber-400 rounded-md px-2 py-0.5 outline-none transition placeholder:text-slate-400 placeholder:italic shadow-2xs ${disCls}">
                         </div>
                     </td>
                     <td class="p-2.5 text-center">
-                        <input type="number" min="1" id="qty-input-${i.id}" value="${qtyNum}" oninput="window.modOrders.syncItemQty('${i.id}', this.value)" class="w-16 border border-slate-200 rounded-lg px-2 py-1 text-xs text-center font-black outline-none focus:border-blue-500 bg-white shadow-2xs">
+                        <input type="number" ${disAttr} min="1" id="qty-input-${i.id}" value="${qtyNum}" oninput="window.modOrders.syncItemQty('${i.id}', this.value)" class="w-16 border border-slate-200 rounded-lg px-2 py-1 text-xs text-center font-black outline-none focus:border-blue-500 bg-white shadow-2xs ${disCls}">
                     </td>
                     <td class="p-2.5 text-right">
-                        <input type="text" id="price-input-${i.id}" value="${fmt(priceNum)}" oninput="this.value = window.modOrders.formatMoney(this.value); window.modOrders.syncItemPrice('${i.id}', this.value);" class="w-28 border border-slate-200 rounded-lg px-2 py-1 text-xs text-right font-black text-blue-600 outline-none focus:border-blue-500 bg-white shadow-2xs">
+                        <input type="text" ${disAttr} id="price-input-${i.id}" value="${fmt(priceNum)}" oninput="this.value = window.modOrders.formatMoney(this.value); window.modOrders.syncItemPrice('${i.id}', this.value);" class="w-28 border border-slate-200 rounded-lg px-2 py-1 text-xs text-right font-black text-blue-600 outline-none focus:border-blue-500 bg-white shadow-2xs ${disCls}">
                     </td>
                     <td class="p-2.5 font-black text-slate-900 text-right" id="item-total-${i.id}">
                         ${fmt(itemTot)} đ
                     </td>
                     <td class="p-2.5">
-                        <input type="text" id="serial-input-${i.id}" value="${i.serial_number || ''}" oninput="window.modOrders.syncItemSerial('${i.id}', this.value)" class="w-full border border-slate-200 rounded-lg p-1.5 text-[11px] font-mono uppercase bg-amber-50/50 outline-none focus:border-blue-500 focus:bg-white shadow-inner" placeholder="Nhập Serial / IMEI...">
+                        <input type="text" ${disAttr} id="serial-input-${i.id}" value="${i.serial_number || ''}" oninput="window.modOrders.syncItemSerial('${i.id}', this.value)" class="w-full border border-slate-200 rounded-lg p-1.5 text-[11px] font-mono uppercase bg-amber-50/50 outline-none focus:border-blue-500 focus:bg-white shadow-inner ${disCls}" placeholder="Nhập Serial / IMEI...">
                     </td>
                     <td class="p-2.5 text-center">
-                        <button type="button" onclick="window.modOrders.removeItemFromOrder('${i.id}')" class="w-7 h-7 rounded-lg bg-rose-50 text-rose-500 hover:bg-rose-500 hover:text-white transition flex items-center justify-center mx-auto cursor-pointer" title="Xóa thiết bị này">
-                            <i class="fas fa-trash-alt text-xs"></i>
-                        </button>
+                        ${isLocked 
+                            ? '<span class="text-slate-300" title="Đã khóa"><i class="fas fa-lock text-xs"></i></span>' 
+                            : `<button type="button" onclick="window.modOrders.removeItemFromOrder('${i.id}')" class="w-7 h-7 rounded-lg bg-rose-50 text-rose-500 hover:bg-rose-500 hover:text-white transition flex items-center justify-center mx-auto cursor-pointer" title="Xóa thiết bị này"><i class="fas fa-trash-alt text-xs"></i></button>`
+                        }
                     </td>
                 </tr>`;
             }).join('');
@@ -3280,41 +3473,42 @@ window.modOrders = {
                             <p class="font-bold text-slate-900 text-xs leading-snug">${i.product_name || 'Sản phẩm'}</p>
                             <div class="flex items-center gap-1.5 mt-0.5">
                                 <span class="text-[9px] text-slate-400 font-mono">SKU: ${i.sku || 'N/A'}</span>
-                                <select onchange="window.modOrders.setWarrantyType('${i.id}', this.value)" class="text-[9px] font-bold py-0.5 px-1 rounded border ${i.warranty_type === 'NO_WARRANTY' ? 'bg-red-50 text-red-700 border-red-300 font-black' : 'bg-emerald-50 text-emerald-700 border-emerald-300'} outline-none">
+                                <select ${disAttr} onchange="window.modOrders.setWarrantyType('${i.id}', this.value)" class="text-[9px] font-bold py-0.5 px-1 rounded border ${i.warranty_type === 'NO_WARRANTY' ? 'bg-red-50 text-red-700 border-red-300 font-black' : 'bg-emerald-50 text-emerald-700 border-emerald-300'} outline-none ${disCls}">
                                     <option value="STANDARD" ${i.warranty_type !== 'NO_WARRANTY' ? 'selected' : ''}>🛡️ BH Hãng</option>
                                     <option value="NO_WARRANTY" ${i.warranty_type === 'NO_WARRANTY' ? 'selected' : ''}>🚫 Không BH</option>
                                 </select>
                             </div>
                         </div>
-                        <button type="button" onclick="window.modOrders.removeItemFromOrder('${i.id}')" class="w-6 h-6 rounded-md bg-rose-50 text-rose-500 hover:bg-rose-500 hover:text-white transition flex items-center justify-center shrink-0 cursor-pointer" title="Xóa">
-                            <i class="fas fa-times text-xs"></i>
-                        </button>
+                        ${isLocked 
+                            ? '<span class="text-slate-400 text-xs p-1"><i class="fas fa-lock"></i></span>' 
+                            : `<button type="button" onclick="window.modOrders.removeItemFromOrder('${i.id}')" class="w-6 h-6 rounded-md bg-rose-50 text-rose-500 hover:bg-rose-500 hover:text-white transition flex items-center justify-center shrink-0 cursor-pointer" title="Xóa"><i class="fas fa-times text-xs"></i></button>`
+                        }
                     </div>
 
                     <!-- Ghi chú cho từng sản phẩm trên mobile -->
                     <div class="flex items-center gap-1.5 bg-white border border-slate-200 rounded-lg px-2 py-1 shadow-2xs">
                         <i class="fas fa-edit text-[10px] text-amber-500 shrink-0"></i>
-                        <input type="text" 
+                        <input type="text" ${disAttr}
                                id="m-note-input-${i.id}" 
                                value="${safeNote}" 
                                oninput="window.modOrders.syncItemNote('${i.id}', this.value)" 
                                placeholder="Ghi chú cho sản phẩm (phụ kiện, dặn dò kho...)" 
-                               class="w-full text-[11px] font-normal text-slate-700 bg-transparent outline-none placeholder:text-slate-400 placeholder:italic">
+                               class="w-full text-[11px] font-normal text-slate-700 bg-transparent outline-none placeholder:text-slate-400 placeholder:italic ${disCls}">
                     </div>
 
                     <div class="flex items-center justify-between gap-2 pt-1 border-t border-slate-200/60">
                         <div class="flex items-center gap-1.5">
                             <span class="text-[10px] font-bold text-slate-500">SL:</span>
                             <div class="flex items-center bg-white border border-slate-300 rounded-lg overflow-hidden shadow-2xs">
-                                <button type="button" onclick="window.modOrders.stepQty('${i.id}', -1)" class="w-6 h-6 flex items-center justify-center font-black text-slate-700 hover:bg-slate-100 cursor-pointer">-</button>
-                                <input type="number" min="1" id="m-qty-input-${i.id}" value="${qtyNum}" oninput="window.modOrders.syncItemQty('${i.id}', this.value)" class="w-10 text-center font-black text-xs outline-none border-x border-slate-200">
-                                <button type="button" onclick="window.modOrders.stepQty('${i.id}', 1)" class="w-6 h-6 flex items-center justify-center font-black text-slate-700 hover:bg-slate-100 cursor-pointer">+</button>
+                                ${isLocked ? '' : `<button type="button" onclick="window.modOrders.stepQty('${i.id}', -1)" class="w-6 h-6 flex items-center justify-center font-black text-slate-700 hover:bg-slate-100 cursor-pointer">-</button>`}
+                                <input type="number" ${disAttr} min="1" id="m-qty-input-${i.id}" value="${qtyNum}" oninput="window.modOrders.syncItemQty('${i.id}', this.value)" class="w-10 text-center font-black text-xs outline-none border-x border-slate-200 ${disCls}">
+                                ${isLocked ? '' : `<button type="button" onclick="window.modOrders.stepQty('${i.id}', 1)" class="w-6 h-6 flex items-center justify-center font-black text-slate-700 hover:bg-slate-100 cursor-pointer">+</button>`}
                             </div>
                         </div>
 
                         <div class="flex items-center gap-1">
                             <span class="text-[10px] font-bold text-slate-500">Đơn giá:</span>
-                            <input type="text" id="m-price-input-${i.id}" value="${fmt(priceNum)}" oninput="this.value = window.modOrders.formatMoney(this.value); window.modOrders.syncItemPrice('${i.id}', this.value);" class="w-24 text-right border border-slate-300 rounded-lg px-1.5 py-0.5 text-xs font-black text-blue-600 bg-white outline-none shadow-2xs">
+                            <input type="text" ${disAttr} id="m-price-input-${i.id}" value="${fmt(priceNum)}" oninput="this.value = window.modOrders.formatMoney(this.value); window.modOrders.syncItemPrice('${i.id}', this.value);" class="w-24 text-right border border-slate-300 rounded-lg px-1.5 py-0.5 text-xs font-black text-blue-600 bg-white outline-none shadow-2xs ${disCls}">
                         </div>
                     </div>
 
@@ -3324,7 +3518,7 @@ window.modOrders = {
                     </div>
 
                     <div>
-                        <input type="text" id="m-serial-input-${i.id}" value="${i.serial_number || ''}" oninput="window.modOrders.syncItemSerial('${i.id}', this.value)" placeholder="🔍 Nhập Mã Serial / IMEI thiết bị..." class="w-full border border-slate-200 rounded-lg px-2 py-1 text-[10px] font-mono uppercase bg-amber-50/50 outline-none focus:border-blue-500 focus:bg-white shadow-inner">
+                        <input type="text" ${disAttr} id="m-serial-input-${i.id}" value="${i.serial_number || ''}" oninput="window.modOrders.syncItemSerial('${i.id}', this.value)" placeholder="🔍 Nhập Mã Serial / IMEI thiết bị..." class="w-full border border-slate-200 rounded-lg px-2 py-1 text-[10px] font-mono uppercase bg-amber-50/50 outline-none focus:border-blue-500 focus:bg-white shadow-inner ${disCls}">
                     </div>
                 </div>`;
             }).join('');
@@ -3337,6 +3531,9 @@ window.modOrders = {
     openPosEditor: () => {
         const o = window.modOrders.currentData;
         if (!o) return;
+        if (o.status === 'COMPLETED') {
+            return alert('🔒 Đơn hàng đã HOÀN THÀNH nên đã khóa chỉnh sửa giỏ hàng!');
+        }
 
         // Đồng bộ dữ liệu hiện tại từ form vào currentData
         const parseMoney = window.modOrders.parseMoney;
@@ -3363,6 +3560,7 @@ window.modOrders = {
     },
 
     stepQty: (itemId, delta) => {
+        if (window.modOrders.currentData && window.modOrders.currentData.status === 'COMPLETED') return;
         const qEl = document.getElementById('qty-input-' + itemId);
         const mQEl = document.getElementById('m-qty-input-' + itemId);
         let cur = parseFloat(qEl ? qEl.value : (mQEl ? mQEl.value : 1)) || 1;
@@ -3578,8 +3776,22 @@ window.modOrders = {
     calcDebt: () => {
         const fmt = (num) => new Intl.NumberFormat('vi-VN').format(num || 0);
         const total = parseFloat(document.getElementById('dt-total-money')?.getAttribute('data-val')) || 0;
-        const paid = window.modOrders.parseMoney(document.getElementById('dt-paid-money')?.value);
-        const debt = Math.max(0, total - paid);
+        const directPaid = window.modOrders.parseMoney(document.getElementById('dt-paid-money')?.value);
+        const fifoOffset = parseFloat(window.modOrders.currentData?.fifo_offset_amount) || 0;
+        const effectivePaid = Math.min(total, directPaid + fifoOffset);
+        const debt = Math.max(0, total - effectivePaid);
+
+        // Hiển thị dòng Khấu trừ từ Sổ Nợ (FIFO) nếu có
+        const fifoRowEl = document.getElementById('dt-fifo-offset-row');
+        const fifoValEl = document.getElementById('dt-fifo-offset-money');
+        if (fifoRowEl && fifoValEl) {
+            if (fifoOffset > 0) {
+                fifoRowEl.classList.remove('hidden');
+                fifoValEl.innerText = '+' + fmt(fifoOffset) + ' đ';
+            } else {
+                fifoRowEl.classList.add('hidden');
+            }
+        }
         
         const dEl = document.getElementById('dt-debt-money');
         if (dEl) {
@@ -3592,11 +3804,16 @@ window.modOrders = {
 
         const badgeEl = document.getElementById('dt-payment-status-badge');
         if (badgeEl) {
-            if (debt <= 0) {
-                badgeEl.innerText = 'ĐÃ THU ĐỦ';
-                badgeEl.className = 'text-[9px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 font-bold uppercase border border-emerald-500/30';
-            } else if (paid > 0) {
-                badgeEl.innerText = 'THU MỘT PHẦN';
+            if (debt <= 0 && total > 0) {
+                if (fifoOffset > 0) {
+                    badgeEl.innerText = 'HẾT NỢ (SỔ NỢ)';
+                    badgeEl.className = 'text-[9px] px-2 py-0.5 rounded-full bg-indigo-500/30 text-indigo-300 font-bold uppercase border border-indigo-400/40';
+                } else {
+                    badgeEl.innerText = 'ĐÃ THU ĐỦ';
+                    badgeEl.className = 'text-[9px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 font-bold uppercase border border-emerald-500/30';
+                }
+            } else if (effectivePaid > 0) {
+                badgeEl.innerText = fifoOffset > 0 ? 'THU 1 PHẦN (SỔ NỢ)' : 'THU MỘT PHẦN';
                 badgeEl.className = 'text-[9px] px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-400 font-bold uppercase border border-amber-500/30';
             } else {
                 badgeEl.innerText = 'CHƯA THU TIỀN';
@@ -3606,6 +3823,7 @@ window.modOrders = {
     },
 
     handlePaidInput: (el) => {
+        if (window.modOrders.currentData && window.modOrders.currentData.status === 'COMPLETED') return;
         const val = el.value;
         const curPos = el.selectionStart || 0;
         const digitsBefore = val.slice(0, curPos).replace(/\D/g, '').length;
@@ -3637,6 +3855,7 @@ window.modOrders = {
     },
 
     handlePaidBlur: (el) => {
+        if (window.modOrders.currentData && window.modOrders.currentData.status === 'COMPLETED') return;
         if (!el.value || el.value.trim() === '') {
             el.value = '0';
         } else {
@@ -3647,15 +3866,19 @@ window.modOrders = {
     },
 
     setPaidFull: () => {
+        if (window.modOrders.currentData && window.modOrders.currentData.status === 'COMPLETED') return;
         const total = parseFloat(document.getElementById('dt-total-money')?.getAttribute('data-val')) || 0;
+        const fifoOffset = parseFloat(window.modOrders.currentData?.fifo_offset_amount) || 0;
+        const neededDirect = Math.max(0, total - fifoOffset);
         const el = document.getElementById('dt-paid-money');
         if (el) {
-            el.value = new Intl.NumberFormat('vi-VN').format(total);
+            el.value = new Intl.NumberFormat('vi-VN').format(neededDirect);
             window.modOrders.calcDebt();
         }
     },
 
     setPaidHalf: () => {
+        if (window.modOrders.currentData && window.modOrders.currentData.status === 'COMPLETED') return;
         const total = parseFloat(document.getElementById('dt-total-money')?.getAttribute('data-val')) || 0;
         const el = document.getElementById('dt-paid-money');
         if (el) {
@@ -3665,6 +3888,7 @@ window.modOrders = {
     },
 
     setPaidZero: () => {
+        if (window.modOrders.currentData && window.modOrders.currentData.status === 'COMPLETED') return;
         const el = document.getElementById('dt-paid-money');
         if (el) {
             el.value = '0';
@@ -3675,6 +3899,10 @@ window.modOrders = {
     saveDetail: async () => {
         const id = window.modOrders.currentDetailId;
         if (!id) return;
+        const targetStatus = document.getElementById('dt-status-select')?.value;
+        if (window.modOrders.currentData && window.modOrders.currentData.status === 'COMPLETED' && targetStatus !== 'RETURNED') {
+            return alert('🔒 Đơn hàng đã HOÀN THÀNH nên đã khóa chỉnh sửa! Mọi khoản thu công nợ vui lòng nhập tại Cổng Kế Toán -> Sổ Nợ.');
+        }
         
         const saveBtns = document.querySelectorAll('.btn-save-order-trigger');
         saveBtns.forEach(b => {
@@ -3765,10 +3993,25 @@ window.modOrders = {
         }
     },
 
+    onDocDrop: (event) => {
+        if (!event) return;
+        event.preventDefault();
+        event.stopPropagation();
+        const dz = document.getElementById('dt-upload-dropzone');
+        if (dz) dz.classList.remove('border-purple-500', 'bg-purple-50');
+        const files = event.dataTransfer && event.dataTransfer.files;
+        if (!files || files.length === 0) return;
+        window.modOrders.uploadDoc({ files });
+    },
+
     uploadDoc: (input) => {
-        if (!input.files || input.files.length === 0) return;
+        if (!input || !input.files || input.files.length === 0) return;
         const file = input.files[0];
-        if(file.size > 5 * 1024 * 1024) return alert("❌ File quá lớn! Tối đa 5MB.");
+        if (file.size > 50 * 1024 * 1024) return alert("❌ File quá lớn! Tối đa 50MB.");
+        const labelEl = document.getElementById('dt-upload-label-text');
+        const origLabel = labelEl ? labelEl.innerText : '';
+        if (labelEl) labelEl.innerText = '⏳ Đang tải chứng từ lên đám mây...';
+
         const reader = new FileReader();
         reader.onload = async (e) => {
             const payload = { file_name: file.name, file_data: e.target.result };
@@ -3780,10 +4023,34 @@ window.modOrders = {
                 });
                 const data = await res.json();
                 if (data.success) window.modOrders.openDetail(window.modOrders.currentDetailId);
-                else alert("❌ Lỗi: " + data.error);
-            } catch(err) { alert("❌ Lỗi tải file!"); }
+                else alert("❌ Lỗi: " + (data.error || 'Không thể lưu file'));
+            } catch(err) {
+                alert("❌ Lỗi tải file!");
+            } finally {
+                if (labelEl) labelEl.innerText = origLabel || 'Nhấn Hoặc Kéo Thả File PDF / Ảnh / Chứng Từ Lên';
+                if (input.value !== undefined) input.value = '';
+            }
         };
         reader.readAsDataURL(file);
+    },
+
+    openDocUrl: (event, url) => {
+        if (!url || !url.startsWith('data:')) return true;
+        if (event) event.preventDefault();
+        try {
+            const parts = url.split(',');
+            const mimeMatch = parts[0].match(/:(.*?);/);
+            const mime = mimeMatch ? mimeMatch[1] : 'application/pdf';
+            const bstr = atob(parts[1]);
+            let n = bstr.length;
+            const u8arr = new Uint8Array(n);
+            while (n--) u8arr[n] = bstr.charCodeAt(n);
+            const blobUrl = URL.createObjectURL(new Blob([u8arr], { type: mime }));
+            window.open(blobUrl, '_blank');
+        } catch (e) {
+            window.open(url, '_blank');
+        }
+        return false;
     },
 
     deleteDoc: async (docId) => {
@@ -3804,16 +4071,19 @@ window.modOrders = {
         docDiv.innerHTML = docs.map(d => {
             const url = d.file_url || d.doc_url || '#';
             const name = d.doc_name || d.doc_type || 'Tài liệu';
-            const isImg = url.startsWith('data:image') || /\.(png|jpg|jpeg|webp|gif)$/i.test(name);
+            const isImg = url.startsWith('data:image') || /\.(png|jpg|jpeg|webp|gif)$/i.test(name) || /\.(png|jpg|jpeg|webp|gif)(\?|$)/i.test(url);
+            const isPdf = url.startsWith('data:application/pdf') || /\.pdf$/i.test(name) || /\.pdf(\?|$)/i.test(url);
+            const badgeClass = isPdf ? 'bg-red-100 text-red-600' : (isImg ? 'bg-amber-100 text-amber-600' : 'bg-blue-100 text-blue-600');
+            const iconClass = isPdf ? 'fa-file-pdf' : (isImg ? 'fa-image' : 'fa-file-alt');
             return `
             <div class="flex items-center justify-between bg-slate-50 border border-slate-200 rounded-xl p-2 hover:bg-slate-100 transition">
-                <a href="${url}" target="_blank" class="flex items-center gap-2 flex-1 overflow-hidden group">
-                    <div class="w-7 h-7 rounded-lg ${isImg ? 'bg-amber-100 text-amber-600' : 'bg-blue-100 text-blue-600'} flex items-center justify-center shrink-0 text-xs">
-                        <i class="fas ${isImg ? 'fa-image' : 'fa-file-alt'}"></i>
+                <a href="${url}" target="_blank" onclick="return window.modOrders.openDocUrl(event, this.getAttribute('href'))" class="flex items-center gap-2 flex-1 overflow-hidden group">
+                    <div class="w-7 h-7 rounded-lg ${badgeClass} flex items-center justify-center shrink-0 text-xs">
+                        <i class="fas ${iconClass}"></i>
                     </div>
                     <div class="truncate">
                         <div class="text-xs font-bold text-slate-800 truncate group-hover:text-blue-600">${name}</div>
-                        <div class="text-[10px] text-slate-400">Đính kèm đơn hàng</div>
+                        <div class="text-[10px] text-slate-400">${isPdf ? 'Tài liệu PDF' : 'Đính kèm đơn hàng'}</div>
                     </div>
                 </a>
                 <button type="button" onclick="window.modOrders.deleteDoc(${d.id})" class="text-slate-300 hover:text-red-500 p-1.5 rounded-lg hover:bg-red-50 transition cursor-pointer" title="Xóa tài liệu">
@@ -4269,11 +4539,19 @@ window.modOrders = {
 
         const feeAddition = isCustomerPay ? totalActiveFees : 0;
         const currentTotal = parseFloat(document.getElementById('dt-total-money')?.getAttribute('data-val')) || Math.max(0, subtotalVal - discVal + feeAddition);
-        const currentPaid = parseMoney(document.getElementById('dt-paid-money')?.value) || parseFloat(o.paid_amount) || 0;
+        const directPaidVal = parseMoney(document.getElementById('dt-paid-money')?.value) || parseFloat(o.direct_paid_amount ?? o.paid_amount) || 0;
+        const fifoOffsetVal = parseFloat(o.fifo_offset_amount) || 0;
+        const currentPaid = Math.min(currentTotal, directPaidVal + fifoOffsetVal);
         const currentDebt = Math.max(0, currentTotal - currentPaid);
 
         const d = new Date();
         const dateString = 'Ngày ' + d.getDate().toString().padStart(2,'0') + ' tháng ' + (d.getMonth()+1).toString().padStart(2,'0') + ' năm ' + d.getFullYear();
+
+        let currentUser = {};
+        try { currentUser = JSON.parse(localStorage.getItem('sungo_user') || '{}'); } catch(e) {}
+        const activeSalesSig = o.sales_signature || (currentUser && currentUser.signature_url);
+        const activeSalesName = o.sales_signed_name || o.salesperson_name || (currentUser && (currentUser.name || currentUser.fullname)) || 'Đại diện bán hàng';
+        const activeSalesDate = o.sales_signed_at ? (window.formatVietnamDateTime ? window.formatVietnamDateTime(o.sales_signed_at) : o.sales_signed_at) : '';
 
         // 1. Cấu hình thông tin Shop & Nhận diện thương hiệu
         const storeName = sys.quote_store_name || sys.store_name || 'CÔNG TY TNHH ĐIỆN MẶT TRỜI SUNGO';
@@ -4495,11 +4773,11 @@ window.modOrders = {
                     </div>
                     <div>
                         ${rightSign}<br>
-                        <small style="${o.sales_signature ? 'color:#2563eb; font-weight:bold;' : ''}">
-                            ${o.sales_signature ? '(Đại diện SUNGO)' : '(Ký và ghi rõ họ tên)'}
+                        <small style="${activeSalesSig ? 'color:#2563eb; font-weight:bold;' : ''}">
+                            ${activeSalesSig ? '(Đại diện SUNGO)' : '(Ký và ghi rõ họ tên)'}
                         </small><br>
-                        ${o.sales_signature 
-                            ? `<img src="${o.sales_signature}" style="max-height:60px; max-width:160px; object-fit:contain; margin:4px auto; display:block;"><strong style="font-size:12px; text-transform:uppercase;">${o.sales_signed_name || o.salesperson_name || 'Đại diện bán hàng'}</strong><br><small style="color:#64748b; font-size:10px;">${window.formatVietnamDateTime ? window.formatVietnamDateTime(o.sales_signed_at) : (o.sales_signed_at || '')}</small>` 
+                        ${activeSalesSig 
+                            ? `<img src="${activeSalesSig}" style="max-height:60px; max-width:160px; object-fit:contain; margin:4px auto; display:block;"><strong style="font-size:12px; text-transform:uppercase;">${activeSalesName}</strong>${activeSalesDate ? `<br><small style="color:#64748b; font-size:10px;">${activeSalesDate}</small>` : ''}` 
                             : '<br><br><br><br>'
                         }
                     </div>
@@ -4646,8 +4924,13 @@ window.modOrders = {
             if(data.success) {
                 alert("✅ Tạo Lệnh Trả Hàng thành công! Vui lòng vào Kho QC để kiểm định.");
                 window.modOrders.closeModals();
-                document.getElementById('dt-status-select').value = 'RETURNED';
-                await window.modOrders.saveDetail();
+                await fetch('/api/orders/' + window.modOrders.currentDetailId + '/status', {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ status: 'RETURNED' })
+                });
+                window.modOrders.showList();
+                window.modOrders.loadData();
             } else alert("❌ Lỗi Database: " + data.error);
         } catch(e) { 
             alert("❌ Lỗi kết nối!"); 
@@ -4796,10 +5079,14 @@ window.modOrders = {
         const storeAddress = sys.delivery_store_address || sys.store_address || '';
         const notes = sys.delivery_notes || '';
 
-        const sign1 = sys.delivery_sign_receiver || 'NGƯỜI NHẬN HÀNG';
-        const sign2 = sys.delivery_sign_deliverer || 'NGƯỜI GIAO HÀNG';
-        const sign3 = sys.delivery_sign_warehouse || 'THỦ KHO XUẤT';
-        const sign4 = sys.delivery_sign_accountant || 'KẾ TOÁN DUYỆT';
+        const signDeliverer = sys.delivery_sign_deliverer || 'BÊN GIAO / NGƯỜI GIAO HÀNG';
+        const signReceiver = sys.delivery_sign_receiver || 'BÊN NHẬN / NGƯỜI NHẬN HÀNG';
+
+        let currentUser = {};
+        try { currentUser = JSON.parse(localStorage.getItem('sungo_user') || '{}'); } catch(e) {}
+        const activeWhSig = o.warehouse_signature || (currentUser && currentUser.signature_url);
+        const activeWhName = o.warehouse_signed_name || (currentUser && (currentUser.name || currentUser.fullname)) || 'Thủ Kho Xuất';
+        const activeWhDate = o.warehouse_signed_at ? (window.formatVietnamDateTime ? window.formatVietnamDateTime(o.warehouse_signed_at) : o.warehouse_signed_at) : '';
 
         let logoHtml = sys.store_logo ? '<img src="' + sys.store_logo + '" style="max-height:50px; display:inline-block;"/>' : '';
 
@@ -4822,7 +5109,7 @@ window.modOrders = {
             '.info-box { border: 1px solid #000; padding: 12px; margin-bottom: 15px; line-height: 1.5; border-radius: 6px; font-size: 13px; }' +
             'table { width: 100%; border-collapse: collapse; margin-bottom: 25px; border: 1px solid #000; font-size: 13px; }' +
             'th { background: #f1f5f9; border-bottom: 2px solid #000; padding: 8px; font-size: 13px; text-align: center; }' +
-            '.footer { display: grid; grid-template-columns: repeat(4, 1fr); text-align: center; margin-top: 30px; font-size: 12px; gap: 8px; }' +
+            '.footer { display: flex; justify-content: space-around; text-align: center; margin-top: 30px; font-size: 13px; gap: 20px; page-break-inside: avoid; break-inside: avoid; }' +
             '</style></head><body>' +
             
             '<div id="erp-action-bar" style="background: #0f172a; width: 100%; padding: 12px 16px; padding-top: max(12px, env(safe-area-inset-top, 12px)); text-align: center; border-bottom: 4px solid #f59e0b; position: sticky; top: 0; z-index: 999999; font-family: -apple-system, BlinkMacSystemFont, \'Segoe UI\', Roboto, sans-serif; display: flex; align-items: center; justify-content: center; gap: 10px; flex-wrap: wrap;">' +
@@ -4856,10 +5143,26 @@ window.modOrders = {
             (notes ? '<div style="font-size:11px;color:#475569;margin-bottom:20px;font-style:italic;border-top:1px dashed #cbd5e1;padding-top:6px;">* ' + notes.replace(/\n/g, '<br>* ') + '</div>' : '') +
 
             '<div class="footer">' +
-            '<div><strong>' + sign1 + '</strong><br><small>(Ký và ghi rõ họ tên)</small><br><br><br><br></div>' +
-            '<div><strong>' + sign2 + '</strong><br><small>(Ký và ghi rõ họ tên)</small><br><br><br><br></div>' +
-            '<div><strong>' + sign3 + '</strong><br><small>(Ký và ghi rõ họ tên)</small><br><br><br><br></div>' +
-            '<div><strong>' + sign4 + '</strong><br><small>(Ký và ghi rõ họ tên)</small><br><br><br><br></div>' +
+            '<div style="flex:1; max-width:45%; text-align:center;">' +
+                '<strong>' + signDeliverer + '</strong><br>' +
+                '<small style="' + (activeWhSig ? 'color:#2563eb; font-weight:bold;' : 'color:#64748b;') + '">' +
+                    (activeWhSig ? '(Đã ký xác nhận xuất kho)' : '(Ký và ghi rõ họ tên)') +
+                '</small><br>' +
+                (activeWhSig 
+                    ? '<img src="' + activeWhSig + '" style="max-height:65px; max-width:170px; object-fit:contain; margin:6px auto; display:block;"><strong style="font-size:12.5px; text-transform:uppercase;">' + activeWhName + '</strong>' + (activeWhDate ? '<br><small style="color:#64748b; font-size:10px;">' + activeWhDate + '</small>' : '')
+                    : '<br><br><br><br>'
+                ) +
+            '</div>' +
+            '<div style="flex:1; max-width:45%; text-align:center;">' +
+                '<strong>' + signReceiver + '</strong><br>' +
+                '<small style="' + (o.customer_signature ? 'color:#059669; font-weight:bold;' : 'color:#64748b;') + '">' +
+                    (o.customer_signature ? '(Đã ký nhận hàng)' : '(Ký và ghi rõ họ tên)') +
+                '</small><br>' +
+                (o.customer_signature 
+                    ? '<img src="' + o.customer_signature + '" style="max-height:65px; max-width:170px; object-fit:contain; margin:6px auto; display:block;"><strong style="font-size:12.5px; text-transform:uppercase;">' + (o.customer_signed_name || finalCustomer) + '</strong>' + (o.customer_signed_at ? '<br><small style="color:#64748b; font-size:10px;">' + (window.formatVietnamDateTime ? window.formatVietnamDateTime(o.customer_signed_at) : o.customer_signed_at) + '</small>' : '')
+                    : '<br><br><br><br>'
+                ) +
+            '</div>' +
             '</div>' +
             '</div>' +
             '</body></html>';
@@ -4928,8 +5231,12 @@ window.modOrders = {
             } catch(e) { console.error('Iframe write error:', e); }
         }
 
-        // Hiển thị modal xem trước
+        // Hiển thị modal xem trước luôn nổi trên cùng (trước mọi thanh nút cố định)
         if (modal) {
+            if (modal.parentElement !== document.body) {
+                document.body.appendChild(modal);
+            }
+            modal.style.zIndex = '9990';
             modal.classList.remove('hidden');
             modal.classList.add('flex');
         }
@@ -5158,17 +5465,20 @@ window.modOrders = {
         if (!o) return alert("Vui lòng chọn hoặc mở đơn hàng cần ký báo giá!");
 
         // Nếu đơn hàng chưa nạp hình chữ ký (do danh sách tối ưu hóa băng thông) -> nạp chi tiết tức thì
-        if ((!o.customer_signature && o.has_customer_signature) || (!o.sales_signature && o.has_sales_signature)) {
+        if ((!o.customer_signature && o.has_customer_signature) || (!o.sales_signature && o.has_sales_signature) || (!o.warehouse_signature && o.has_warehouse_signature)) {
             try {
                 const res = await fetch('/api/orders/' + o.id + '?t=' + Date.now());
                 const json = await res.json();
                 if (json.success && json.data) {
                     o.customer_signature = json.data.customer_signature;
                     o.sales_signature = json.data.sales_signature;
+                    o.warehouse_signature = json.data.warehouse_signature;
                     o.customer_signed_at = json.data.customer_signed_at;
                     o.customer_signed_name = json.data.customer_signed_name;
                     o.sales_signed_at = json.data.sales_signed_at;
                     o.sales_signed_name = json.data.sales_signed_name;
+                    o.warehouse_signed_at = json.data.warehouse_signed_at;
+                    o.warehouse_signed_name = json.data.warehouse_signed_name;
                 }
             } catch(e) {}
         }
@@ -5225,6 +5535,36 @@ window.modOrders = {
             if (resetSalesBtn) resetSalesBtn.classList.add('hidden');
         }
 
+        // Cập nhật trạng thái chữ ký Thủ Kho Xuất Hàng
+        const whBadge = document.getElementById('sq-wh-badge');
+        const whPreview = document.getElementById('sq-wh-preview');
+        const resetWhBtn = document.getElementById('btn-reset-wh-sig');
+
+        if (o.warehouse_signature) {
+            if (whBadge) {
+                whBadge.className = "px-2 py-0.5 rounded text-[10px] font-black bg-indigo-100 text-indigo-800 border border-indigo-300";
+                whBadge.innerText = "Đã Ký ✅";
+            }
+            const sDate = o.warehouse_signed_at ? (window.formatVietnamDateTime ? window.formatVietnamDateTime(o.warehouse_signed_at) : new Date(o.warehouse_signed_at).toLocaleString('vi-VN')) : '';
+            if (whPreview) {
+                whPreview.innerHTML = `
+                    <img src="${o.warehouse_signature}" class="max-h-16 object-contain my-1" alt="Chữ ký Kho">
+                    <strong class="text-xs uppercase text-slate-800">${o.warehouse_signed_name || 'Thủ kho xuất'}</strong>
+                    <span class="text-[10px] text-slate-400">${sDate}</span>
+                `;
+            }
+            if (resetWhBtn) resetWhBtn.classList.remove('hidden');
+        } else {
+            if (whBadge) {
+                whBadge.className = "px-2 py-0.5 rounded text-[10px] font-black bg-slate-200 text-slate-600";
+                whBadge.innerText = "Chờ ký";
+            }
+            if (whPreview) {
+                whPreview.innerHTML = `<span class="text-slate-400 text-[11px] italic">Chưa có chữ ký thủ kho</span>`;
+            }
+            if (resetWhBtn) resetWhBtn.classList.add('hidden');
+        }
+
         document.getElementById('modal-order-sign-quote').classList.replace('hidden', 'flex');
     },
 
@@ -5259,13 +5599,32 @@ window.modOrders = {
         const o = window.modOrders.currentData;
         const title = document.getElementById('inapp-sign-title');
         const nameInput = document.getElementById('inapp-signer-name');
+        const defaultBtn = document.getElementById('btn-inapp-load-default-sig');
+        const defBox = document.getElementById('box-inapp-save-as-default');
+
+        let currentUser = {};
+        try { currentUser = JSON.parse(localStorage.getItem('sungo_user') || '{}'); } catch(e) {}
 
         if (party === 'SALES') {
-            title.innerText = "Đại Diện Bán Hàng Ký Tên (SUNGO)";
-            nameInput.value = o?.sales_signed_name || o?.salesperson_name || "Đại Diện SUNGO";
+            title.innerText = "Đại Diện Bán Hàng Ký Tên (Báo Giá)";
+            nameInput.value = o?.sales_signed_name || o?.salesperson_name || currentUser.name || "Đại Diện SUNGO";
+            if (defBox) defBox.classList.remove('hidden');
+        } else if (party === 'WAREHOUSE') {
+            title.innerText = "Thủ Kho Xuất Hàng Ký Tên (Phiếu Xuất)";
+            nameInput.value = o?.warehouse_signed_name || currentUser.name || "Thủ Kho Xuất";
+            if (defBox) defBox.classList.remove('hidden');
         } else {
-            title.innerText = "Khách Hàng Ký Xác Nhận Báo Giá";
+            title.innerText = "Khách Hàng Ký Xác Nhận Báo Giá / Giao Hàng";
             nameInput.value = o?.customer_signed_name || o?.customer_name || "";
+            if (defBox) defBox.classList.add('hidden');
+        }
+
+        if (defaultBtn) {
+            if ((party === 'SALES' || party === 'WAREHOUSE') && currentUser && currentUser.signature_url) {
+                defaultBtn.classList.remove('hidden');
+            } else {
+                defaultBtn.classList.add('hidden');
+            }
         }
 
         document.getElementById('modal-order-signature-pad').classList.replace('hidden', 'flex');
@@ -5274,6 +5633,67 @@ window.modOrders = {
             window.modOrders.initInAppSignCanvas();
             window.modOrders.clearInAppSignCanvas();
         }, 100);
+    },
+
+    setInAppInkColor: (color) => {
+        if (window.modOrders.inAppCtx) {
+            window.modOrders.inAppCtx.strokeStyle = color;
+        }
+    },
+
+    handleInAppSignFileUpload: (input) => {
+        if (!input.files || input.files.length === 0) return;
+        const file = input.files[0];
+        const reader = new FileReader();
+        reader.onload = (e) => {
+            const img = new Image();
+            img.onload = () => {
+                const canvas = window.modOrders.inAppCanvas;
+                const ctx = window.modOrders.inAppCtx;
+                if (canvas && ctx) {
+                    ctx.clearRect(0, 0, canvas.width, canvas.height);
+                    const ph = document.getElementById('inapp-canvas-placeholder');
+                    if (ph) ph.classList.add('hidden');
+                    const w = canvas.width / 2;
+                    const h = canvas.height / 2;
+                    const scale = Math.min((w - 20) / img.width, (h - 20) / img.height);
+                    const drawW = img.width * scale;
+                    const drawH = img.height * scale;
+                    const x = (w - drawW) / 2;
+                    const y = (h - drawH) / 2;
+                    ctx.drawImage(img, x, y, drawW, drawH);
+                }
+            };
+            img.src = e.target.result;
+        };
+        reader.readAsDataURL(file);
+    },
+
+    loadDefaultSignatureToPad: () => {
+        let currentUser = {};
+        try { currentUser = JSON.parse(localStorage.getItem('sungo_user') || '{}'); } catch(e) {}
+        if (!currentUser.signature_url) return alert("Bạn chưa cài đặt chữ ký cá nhân!");
+        
+        const img = new Image();
+        img.crossOrigin = 'anonymous';
+        img.onload = () => {
+            const canvas = window.modOrders.inAppCanvas;
+            const ctx = window.modOrders.inAppCtx;
+            if (canvas && ctx) {
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+                const ph = document.getElementById('inapp-canvas-placeholder');
+                if (ph) ph.classList.add('hidden');
+                const w = canvas.width / 2;
+                const h = canvas.height / 2;
+                const scale = Math.min((w - 20) / img.width, (h - 20) / img.height);
+                const drawW = img.width * scale;
+                const drawH = img.height * scale;
+                const x = (w - drawW) / 2;
+                const y = (h - drawH) / 2;
+                ctx.drawImage(img, x, y, drawW, drawH);
+            }
+        };
+        img.src = currentUser.signature_url;
     },
 
     closeInAppSignPad: () => {
@@ -5358,6 +5778,7 @@ window.modOrders = {
         const signerName = document.getElementById('inapp-signer-name').value.trim();
         if (!signerName) return alert("⚠️ Vui lòng nhập họ và tên người ký!");
 
+        const saveAsDefault = document.getElementById('inapp-save-as-default')?.checked;
         const sigBase64 = canvas.toDataURL('image/png');
         const o = window.modOrders.currentData;
         const token = o.quote_sign_token || o.order_code || o.id;
@@ -5374,12 +5795,20 @@ window.modOrders = {
                 body: JSON.stringify({
                     party: window.modOrders.activeInAppParty,
                     signature_base64: sigBase64,
-                    signer_name: signerName
+                    signer_name: signerName,
+                    save_as_default: saveAsDefault
                 })
             });
 
             const json = await res.json();
             if (json.success) {
+                if (saveAsDefault && (window.modOrders.activeInAppParty === 'SALES' || window.modOrders.activeInAppParty === 'WAREHOUSE')) {
+                    try {
+                        const u = JSON.parse(localStorage.getItem('sungo_user') || '{}');
+                        u.signature_url = json.signature_url || sigBase64;
+                        localStorage.setItem('sungo_user', JSON.stringify(u));
+                    } catch(e) {}
+                }
                 alert(json.message || "✅ Đã lưu chữ ký thành công!");
                 window.modOrders.closeInAppSignPad();
                 // Tải lại chi tiết đơn hàng
@@ -5398,7 +5827,8 @@ window.modOrders = {
     },
 
     resetQuoteSignature: async (party) => {
-        if (!confirm(`Bạn có chắc chắn muốn đặt lại / xóa chữ ký ${party === 'SALES' ? 'Đại diện bán hàng' : 'Khách hàng'} không?`)) return;
+        const partyLabel = party === 'SALES' ? 'Đại diện bán hàng' : (party === 'WAREHOUSE' ? 'Thủ kho xuất hàng' : 'Khách hàng');
+        if (!confirm(`Bạn có chắc chắn muốn đặt lại / xóa chữ ký ${partyLabel} không?`)) return;
 
         try {
             const res = await fetch(`/api/orders/${window.modOrders.currentDetailId}/reset-quote-signature`, {

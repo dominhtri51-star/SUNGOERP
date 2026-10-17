@@ -116,12 +116,12 @@ window.parseVietnamDate = function(timestamp) {
     if (timestamp instanceof Date) return timestamp;
     let s = String(timestamp).trim();
     if (!s) return new Date();
-    // Nếu là dạng 'YYYY-MM-DD HH:mm:ss' từ CSDL Postgres (lưu UTC), chuyển thành ISO và gắn Z
+    // Nếu là dạng 'YYYY-MM-DD HH:mm:ss' từ CSDL Postgres (múi giờ Asia/Ho_Chi_Minh +07:00), chuyển thành ISO +07:00
     if (s.includes(' ') && !s.includes('T')) {
         s = s.replace(' ', 'T');
     }
     if (!s.endsWith('Z') && !/[+-]\d{2}(:?\d{2})?$/.test(s)) {
-        s += 'Z';
+        s += '+07:00';
     }
     const d = new Date(s);
     return isNaN(d.getTime()) ? new Date(timestamp) : d;
@@ -201,6 +201,7 @@ const ALL_SYSTEM_GROUPS = [
         roles: ['ADMIN', 'SALE', 'SALES', 'TRUONG_PHONG_KD', 'SALE_LEAD', 'SALE_ADMIN', 'KE_TOAN', 'KE_TOAN_TRUONG'], 
         items: [ 
             { id: 'zalo-crm', icon: 'fa-comments text-amber-400', title: 'Zalo Bán Hàng & CSKH', desc: 'Quản lý đa Zalo cá nhân, chat khách hàng & nhắc nợ tự động' },
+            { id: 'fb-fanpage', icon: 'fa-brands fa-facebook-f text-sky-400', title: 'Facebook Fanpage & CSKH', desc: 'Gộp Inbox & Bình luận đa Fanpage, ẩn SĐT chống cướp khách & tự đẩy CRM' },
             { id: 'sale-crm', icon: 'fa-users', title: 'Khách Hàng (CRM)', desc: 'Quản lý thông tin & lịch sử khách hàng' }, 
             { id: 'portal-accounts', icon: 'fa-user-check', title: 'Duyệt Tài Khoản Portal', desc: 'Duyệt khách đăng ký cổng giá sỉ & gắn hồ sơ CRM' }, 
             { id: 'portal-settings', icon: 'fa-sliders', title: 'Cấu Hình Cổng Khách Hàng', desc: 'Hotline, chân trang footer, VietQR & banner shop' },
@@ -302,6 +303,7 @@ const DEFAULT_ROLE_PERMISSIONS = {
         'admin-products': 'EDIT',
         'cost-price': 'EDIT',
         'zalo-crm': 'EDIT',
+        'fb-fanpage': 'EDIT',
         'sale-crm': 'EDIT',
         'portal-accounts': 'EDIT',
         'portal-settings': 'EDIT',
@@ -327,6 +329,7 @@ const DEFAULT_ROLE_PERMISSIONS = {
         'admin-products': 'VIEW', // Nhân viên kinh doanh: Chỉ Xem sản phẩm (không sửa/xóa được)
         'cost-price': 'NONE',     // Mặc định không xem giá vốn, trừ khi được Admin phân quyền riêng
         'zalo-crm': 'EDIT',
+        'fb-fanpage': 'EDIT',
         'sale-crm': 'EDIT',
         'sale-orders': 'EDIT',
         'order-history': 'EDIT',
@@ -346,6 +349,7 @@ const DEFAULT_ROLE_PERMISSIONS = {
         'admin-products': 'VIEW',
         'cost-price': 'NONE',
         'zalo-crm': 'EDIT',
+        'fb-fanpage': 'EDIT',
         'sale-crm': 'EDIT',
         'sale-orders': 'EDIT',
         'order-history': 'EDIT',
@@ -390,6 +394,7 @@ const DEFAULT_ROLE_PERMISSIONS = {
         'admin-products': 'VIEW',
         'cost-price': 'EDIT',
         'zalo-crm': 'EDIT',
+        'fb-fanpage': 'EDIT',
         'accounting-vault': 'EDIT',
         'accounting-cashbook': 'EDIT',
         'expense-book': 'EDIT',
@@ -411,6 +416,7 @@ const DEFAULT_ROLE_PERMISSIONS = {
     'KE_TOAN': {
         'admin-products': 'VIEW',
         'zalo-crm': 'EDIT',
+        'fb-fanpage': 'EDIT',
         'accounting-vault': 'EDIT',
         'accounting-cashbook': 'EDIT',
         'expense-book': 'EDIT',
@@ -1097,6 +1103,19 @@ window.updateWorkplaceBottomBadge = function(unreadCount) {
     }
 };
 
+// Cập nhật số lượng hội thoại chưa đọc trên mục Facebook Fanpage & CSKH ở Sidebar
+window.updateFbFanpageSidebarBadge = function(unreadCount) {
+    window.__fbfpUnreadCount = parseInt(unreadCount, 10) || 0;
+    const badge = document.getElementById('sidebar-badge-fb-fanpage');
+    if (!badge) return;
+    if (window.__fbfpUnreadCount > 0) {
+        badge.innerText = window.__fbfpUnreadCount > 99 ? '99+' : window.__fbfpUnreadCount;
+        badge.classList.remove('hidden');
+    } else {
+        badge.classList.add('hidden');
+    }
+};
+
 // Cập nhật avatar toàn cục của người dùng hiện tại
 window.updateCurrentUserAvatar = function(newAvatarUrl) {
     const userDataStr = localStorage.getItem('sungo_user');
@@ -1125,9 +1144,50 @@ window.updateCurrentUserAvatar = function(newAvatarUrl) {
 };
 
 // ==========================================
-// QUẢN LÝ ẢNH ĐẠI DIỆN TOÀN CỤC (GLOBAL AVATAR MODAL)
+// QUẢN LÝ HỒ SƠ & CHỮ KÝ ĐIỆN TỬ CÁ NHÂN TOÀN CỤC
 // ==========================================
-window.openChangeAvatarModal = function() {
+window.__globalSignatureInk = '#1e3a8a';
+window.__globalSignatureCanvas = null;
+window.__globalSignatureCtx = null;
+window.__globalSignatureDrawing = false;
+window.__globalSignatureHasDrawn = false;
+window.__selectedAvatarUrl = null;
+window.__selectedAvatarFile = null;
+
+window.switchGlobalProfileTab = function(tab) {
+    const avatarPane = document.getElementById('global-tab-pane-avatar');
+    const signPane = document.getElementById('global-tab-pane-signature');
+    const btnAvatar = document.getElementById('global-tab-btn-avatar');
+    const btnSign = document.getElementById('global-tab-btn-signature');
+
+    if (tab === 'signature') {
+        if (avatarPane) avatarPane.classList.add('hidden');
+        if (signPane) signPane.classList.remove('hidden');
+
+        if (btnAvatar) {
+            btnAvatar.className = 'px-4 py-2.5 text-xs font-bold border-b-2 border-transparent text-slate-500 hover:text-slate-800 flex items-center gap-2 cursor-pointer transition';
+        }
+        if (btnSign) {
+            btnSign.className = 'px-4 py-2.5 text-xs font-bold border-b-2 border-indigo-600 text-indigo-600 flex items-center gap-2 cursor-pointer transition relative';
+        }
+
+        setTimeout(() => {
+            window.initGlobalSignatureCanvas();
+        }, 60);
+    } else {
+        if (avatarPane) avatarPane.classList.remove('hidden');
+        if (signPane) signPane.classList.add('hidden');
+
+        if (btnAvatar) {
+            btnAvatar.className = 'px-4 py-2.5 text-xs font-bold border-b-2 border-amber-500 text-amber-600 flex items-center gap-2 cursor-pointer transition';
+        }
+        if (btnSign) {
+            btnSign.className = 'px-4 py-2.5 text-xs font-bold border-b-2 border-transparent text-slate-500 hover:text-slate-800 flex items-center gap-2 cursor-pointer transition relative';
+        }
+    }
+};
+
+window.openChangeAvatarModal = function(defaultTab = 'avatar') {
     let modal = document.getElementById('global-modal-change-avatar');
     if (!modal) {
         if (window.modWorkplace && typeof window.modWorkplace.openAvatarModal === 'function') {
@@ -1171,7 +1231,22 @@ window.openChangeAvatarModal = function() {
         `).join('');
     }
 
+    // Cập nhật chữ ký hiện tại
+    const sigWrap = document.getElementById('global-current-signature-wrap');
+    const sigImg = document.getElementById('global-current-signature-img');
+    const sigBadge = document.getElementById('global-tab-signature-badge');
+
+    if (u.signature_url) {
+        if (sigWrap) sigWrap.classList.remove('hidden');
+        if (sigImg) sigImg.src = u.signature_url;
+        if (sigBadge) sigBadge.classList.remove('hidden');
+    } else {
+        if (sigWrap) sigWrap.classList.add('hidden');
+        if (sigBadge) sigBadge.classList.add('hidden');
+    }
+
     modal.classList.remove('hidden');
+    window.switchGlobalProfileTab(defaultTab);
 };
 
 window.closeChangeAvatarModal = function() {
@@ -1253,6 +1328,198 @@ window.saveGlobalAvatar = async function() {
     }
 };
 
+// ==========================================
+// BẢNG VẼ CHỮ KÝ ĐIỆN TỬ CÁ NHÂN (SIGNATURE PAD)
+// ==========================================
+window.initGlobalSignatureCanvas = function() {
+    const canvas = document.getElementById('global-signature-canvas');
+    if (!canvas) return;
+
+    window.__globalSignatureCanvas = canvas;
+    const ctx = canvas.getContext('2d');
+    window.__globalSignatureCtx = ctx;
+
+    const rect = canvas.getBoundingClientRect();
+    const ratio = window.devicePixelRatio || 2;
+    canvas.width = (rect.width || 360) * ratio;
+    canvas.height = (rect.height || 144) * ratio;
+    ctx.scale(ratio, ratio);
+
+    ctx.lineWidth = 2.5;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = window.__globalSignatureInk || '#1e3a8a';
+
+    function getPos(e) {
+        const r = canvas.getBoundingClientRect();
+        const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+        const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+        return { x: clientX - r.left, y: clientY - r.top };
+    }
+
+    function startDraw(e) {
+        window.__globalSignatureDrawing = true;
+        window.__globalSignatureHasDrawn = true;
+        const p = getPos(e);
+        ctx.beginPath();
+        ctx.moveTo(p.x, p.y);
+        const ph = document.getElementById('global-canvas-placeholder');
+        if (ph) ph.classList.add('hidden');
+        if (e.cancelable) e.preventDefault();
+    }
+
+    function draw(e) {
+        if (!window.__globalSignatureDrawing) return;
+        const p = getPos(e);
+        ctx.lineTo(p.x, p.y);
+        ctx.stroke();
+        if (e.cancelable) e.preventDefault();
+    }
+
+    function stopDraw() {
+        window.__globalSignatureDrawing = false;
+    }
+
+    canvas.onmousedown = startDraw;
+    canvas.onmousemove = draw;
+    canvas.onmouseup = stopDraw;
+    canvas.onmouseleave = stopDraw;
+
+    canvas.ontouchstart = startDraw;
+    canvas.ontouchmove = draw;
+    canvas.ontouchend = stopDraw;
+};
+
+window.clearGlobalSignatureCanvas = function() {
+    const canvas = window.__globalSignatureCanvas;
+    const ctx = window.__globalSignatureCtx;
+    if (canvas && ctx) {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        const ph = document.getElementById('global-canvas-placeholder');
+        if (ph) ph.classList.remove('hidden');
+    }
+    window.__globalSignatureHasDrawn = false;
+};
+
+window.setGlobalSignatureInk = function(color) {
+    window.__globalSignatureInk = color;
+    if (window.__globalSignatureCtx) {
+        window.__globalSignatureCtx.strokeStyle = color;
+    }
+};
+
+window.handleGlobalSignatureFileSelect = function(input) {
+    if (!input.files || input.files.length === 0) return;
+    const file = input.files[0];
+    const reader = new FileReader();
+    reader.onload = function(e) {
+        const img = new Image();
+        img.onload = function() {
+            const canvas = window.__globalSignatureCanvas;
+            const ctx = window.__globalSignatureCtx;
+            if (!canvas || !ctx) return;
+
+            window.clearGlobalSignatureCanvas();
+            const ph = document.getElementById('global-canvas-placeholder');
+            if (ph) ph.classList.add('hidden');
+
+            const rect = canvas.getBoundingClientRect();
+            const w = rect.width || 360;
+            const h = rect.height || 144;
+            const scale = Math.min((w - 20) / img.width, (h - 20) / img.height, 1);
+            const drawW = img.width * scale;
+            const drawH = img.height * scale;
+            const drawX = (w - drawW) / 2;
+            const drawY = (h - drawH) / 2;
+
+            ctx.drawImage(img, drawX, drawY, drawW, drawH);
+            window.__globalSignatureHasDrawn = true;
+        };
+        img.src = e.target.result;
+    };
+    reader.readAsDataURL(file);
+};
+
+window.saveGlobalSignature = async function() {
+    const canvas = window.__globalSignatureCanvas;
+    if (!canvas || !window.__globalSignatureHasDrawn) {
+        return alert("⚠️ Vui lòng ký tay vào khung vẽ hoặc tải ảnh chữ ký từ máy lên trước khi lưu!");
+    }
+
+    const btnSave = document.getElementById('global-btn-save-signature');
+    if (btnSave) {
+        btnSave.disabled = true;
+        btnSave.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Đang lưu...';
+    }
+
+    try {
+        const base64Data = canvas.toDataURL('image/png');
+        const res = await fetch('/api/users/me/signature', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ signature_base64: base64Data })
+        });
+
+        const json = await res.json();
+        if (json.success && json.signature_url) {
+            // Cập nhật localStorage
+            try {
+                const u = JSON.parse(localStorage.getItem('sungo_user') || '{}');
+                u.signature_url = json.signature_url;
+                localStorage.setItem('sungo_user', JSON.stringify(u));
+            } catch(e) {}
+
+            // Cập nhật giao diện modal
+            const sigWrap = document.getElementById('global-current-signature-wrap');
+            const sigImg = document.getElementById('global-current-signature-img');
+            const sigBadge = document.getElementById('global-tab-signature-badge');
+
+            if (sigWrap) sigWrap.classList.remove('hidden');
+            if (sigImg) sigImg.src = json.signature_url;
+            if (sigBadge) sigBadge.classList.remove('hidden');
+
+            alert('✅ Đã lưu chữ ký điện tử cá nhân thành công!\nTừ giờ Báo Giá và Phiếu Xuất Kho sẽ tự động chèn chữ ký của bạn.');
+        } else {
+            alert('❌ Lỗi: ' + (json.error || 'Không thể lưu chữ ký'));
+        }
+    } catch(e) {
+        alert('Lỗi lưu chữ ký: ' + e.message);
+    } finally {
+        if (btnSave) {
+            btnSave.disabled = false;
+            btnSave.innerHTML = '<i class="fas fa-save"></i> Lưu Chữ Ký Cá Nhân';
+        }
+    }
+};
+
+window.deleteGlobalSignature = async function() {
+    if (!confirm('Bạn có chắc chắn muốn xóa chữ ký điện tử cá nhân đang lưu?')) return;
+
+    try {
+        const res = await fetch('/api/users/me/signature', { method: 'DELETE' });
+        const json = await res.json();
+        if (json.success) {
+            try {
+                const u = JSON.parse(localStorage.getItem('sungo_user') || '{}');
+                delete u.signature_url;
+                localStorage.setItem('sungo_user', JSON.stringify(u));
+            } catch(e) {}
+
+            const sigWrap = document.getElementById('global-current-signature-wrap');
+            const sigBadge = document.getElementById('global-tab-signature-badge');
+            if (sigWrap) sigWrap.classList.add('hidden');
+            if (sigBadge) sigBadge.classList.add('hidden');
+
+            window.clearGlobalSignatureCanvas();
+            alert('Đã xóa chữ ký điện tử cá nhân!');
+        } else {
+            alert('Lỗi: ' + (json.error || 'Không thể xóa'));
+        }
+    } catch(e) {
+        alert('Lỗi xóa chữ ký: ' + e.message);
+    }
+};
+
 window.__appInitialized = false;
 
 window.reloadAppMenu = function() {
@@ -1266,7 +1533,10 @@ window.reloadAppMenu = function() {
     userGroups.forEach(group => {
         menuHtml += `<div class="px-5 py-2 mt-3 border-t border-slate-800/80 pt-3 first:border-0 first:mt-0 first:pt-1"><p class="text-[10px] font-black text-slate-500 uppercase tracking-widest">${group.group}</p></div>`;
         group.items.forEach(m => {
-            menuHtml += `<a href="javascript:void(0)" id="menu-btn-${m.id}" onclick="loadModule('${m.id}', '${m.title}'); return false;" class="menu-item flex items-center px-5 py-2.5 text-xs md:text-sm font-medium text-slate-400 hover:bg-slate-800 hover:text-amber-400 cursor-pointer transition rounded-xl mx-2 my-0.5"><i class="fas ${m.icon} w-5 text-center"></i><span class="ml-3 truncate">${m.title}</span></a>`;
+            const fbBadge = m.id === 'fb-fanpage'
+                ? `<span id="sidebar-badge-fb-fanpage" class="${(window.__fbfpUnreadCount || 0) > 0 ? '' : 'hidden'} ml-auto bg-rose-500 text-white text-[10px] font-black min-w-4 h-4 px-1.5 rounded-full flex items-center justify-center shadow-xs animate-pulse">${(window.__fbfpUnreadCount || 0) > 99 ? '99+' : (window.__fbfpUnreadCount || 0)}</span>`
+                : '';
+            menuHtml += `<a href="javascript:void(0)" id="menu-btn-${m.id}" onclick="loadModule('${m.id}', '${m.title}'); return false;" class="menu-item flex items-center px-5 py-2.5 text-xs md:text-sm font-medium text-slate-400 hover:bg-slate-800 hover:text-amber-400 cursor-pointer transition rounded-xl mx-2 my-0.5"><i class="fas ${m.icon} w-5 text-center"></i><span class="ml-3 truncate flex-1">${m.title}</span>${fbBadge}</a>`;
         });
     });
     
@@ -1307,6 +1577,10 @@ async function initApp() {
                     let changed = false;
                     if (localUser.avatar_url !== (u.avatar_url || null)) {
                         localUser.avatar_url = u.avatar_url || null;
+                        changed = true;
+                    }
+                    if (localUser.signature_url !== (u.signature_url || null)) {
+                        localUser.signature_url = u.signature_url || null;
                         changed = true;
                     }
                     if (u.full_name && localUser.name !== u.full_name) {
@@ -1387,12 +1661,25 @@ async function initApp() {
         group.items.forEach(m => {
             if (!firstMenu && m.id !== 'ai-assistant') firstMenu = m;
             if (hashModule && m.id === hashModule) targetMenu = m;
-            menuHtml += `<a href="javascript:void(0)" id="menu-btn-${m.id}" onclick="loadModule('${m.id}', '${m.title}'); return false;" class="menu-item flex items-center px-5 py-2.5 text-xs md:text-sm font-medium text-slate-400 hover:bg-slate-800 hover:text-amber-400 cursor-pointer transition rounded-xl mx-2 my-0.5"><i class="fas ${m.icon} w-5 text-center"></i><span class="ml-3 truncate">${m.title}</span></a>`;
+            const fbBadge = m.id === 'fb-fanpage'
+                ? `<span id="sidebar-badge-fb-fanpage" class="${(window.__fbfpUnreadCount || 0) > 0 ? '' : 'hidden'} ml-auto bg-rose-500 text-white text-[10px] font-black min-w-4 h-4 px-1.5 rounded-full flex items-center justify-center shadow-xs animate-pulse">${(window.__fbfpUnreadCount || 0) > 99 ? '99+' : (window.__fbfpUnreadCount || 0)}</span>`
+                : '';
+            menuHtml += `<a href="javascript:void(0)" id="menu-btn-${m.id}" onclick="loadModule('${m.id}', '${m.title}'); return false;" class="menu-item flex items-center px-5 py-2.5 text-xs md:text-sm font-medium text-slate-400 hover:bg-slate-800 hover:text-amber-400 cursor-pointer transition rounded-xl mx-2 my-0.5"><i class="fas ${m.icon} w-5 text-center"></i><span class="ml-3 truncate flex-1">${m.title}</span>${fbBadge}</a>`;
         });
     });
     
     const sidebarEl = document.getElementById('sidebar-menu');
     if (sidebarEl) sidebarEl.innerHTML = menuHtml;
+
+    // Nạp nhanh số hội thoại chưa đọc của Facebook Fanpage cho Sidebar Badge
+    fetch('/api/fb-fanpage/overview?page_ids=ALL')
+        .then(r => r.json())
+        .then(d => {
+            if (d && d.success && d.stats && typeof window.updateFbFanpageSidebarBadge === 'function') {
+                window.updateFbFanpageSidebarBadge(d.stats.unread_conversations || 0);
+            }
+        })
+        .catch(() => {});
     
     // Khởi tạo trạng thái thu gọn/mở rộng thanh Menu Desktop
     if (typeof window.initDesktopSidebar === 'function') {

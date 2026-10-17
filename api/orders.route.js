@@ -49,6 +49,9 @@ const { buildSqlUnaccentSearch } = require('../services/smartSearch.service');
                 ALTER TABLE order_items ADD COLUMN IF NOT EXISTS warranty_months INT DEFAULT 24;
                 ALTER TABLE orders ADD COLUMN IF NOT EXISTS warehouse_id VARCHAR(50);
                 ALTER TABLE orders ADD COLUMN IF NOT EXISTS warehouse_name VARCHAR(100);
+                ALTER TABLE orders ADD COLUMN IF NOT EXISTS warehouse_signature TEXT;
+                ALTER TABLE orders ADD COLUMN IF NOT EXISTS warehouse_signed_name VARCHAR(255);
+                ALTER TABLE orders ADD COLUMN IF NOT EXISTS warehouse_signed_at TIMESTAMP;
                 ALTER TABLE warranties ADD COLUMN IF NOT EXISTS order_id INT;
                 ALTER TABLE warranties ADD COLUMN IF NOT EXISTS order_code VARCHAR(100);
             `);
@@ -778,6 +781,22 @@ router.post('/', async (req, res) => {
             fundSource, shouldSync, finalFeePayer, genSignToken
         ]);
         const orderId = orderRes.rows[0].id;
+
+        // Tự động chèn chữ ký của nhân viên kinh doanh nếu tài khoản đã có chữ ký cá nhân
+        if (req.user && req.user.id) {
+            try {
+                const uSigRes = await client.query("SELECT full_name, username, signature_url FROM users WHERE id = $1", [req.user.id]);
+                if (uSigRes.rows.length > 0 && uSigRes.rows[0].signature_url) {
+                    await client.query(`
+                        UPDATE orders 
+                        SET sales_signature = $1,
+                            sales_signed_name = $2,
+                            sales_signed_at = NOW()
+                        WHERE id = $3
+                    `, [uSigRes.rows[0].signature_url, uSigRes.rows[0].full_name || uSigRes.rows[0].username || 'Đại diện bán hàng', orderId]);
+                }
+            } catch(e) {}
+        }
         
         // Ghi danh sách sản phẩm (Batch Insert) & Trừ kho song song (Siêu tốc)
         if (items && Array.isArray(items) && items.length > 0) {
@@ -2071,6 +2090,26 @@ router.put('/:id/wms-out', async (req, res) => {
             id
         ]);
 
+        // Tự động chèn chữ ký của nhân viên kho nếu có chữ ký lưu theo tài khoản và đơn chưa ký kho
+        if (req.user && req.user.id) {
+            try {
+                const uSigRes = await client.query("SELECT signature_url, name, username FROM users WHERE id = $1 LIMIT 1", [req.user.id]);
+                if (uSigRes.rows[0] && uSigRes.rows[0].signature_url) {
+                    const uSig = uSigRes.rows[0].signature_url;
+                    const uName = uSigRes.rows[0].name || uSigRes.rows[0].username || 'Thủ Kho Xuất';
+                    await client.query(`
+                        UPDATE orders 
+                        SET warehouse_signature = COALESCE(warehouse_signature, $1),
+                            warehouse_signed_name = COALESCE(warehouse_signed_name, $2),
+                            warehouse_signed_at = COALESCE(warehouse_signed_at, NOW())
+                        WHERE id = $3 AND warehouse_signature IS NULL
+                    `, [uSig, uName, id]);
+                }
+            } catch (sigErr) {
+                console.warn('Cảnh báo tự động gắn chữ ký kho:', sigErr.message);
+            }
+        }
+
         // Tự động tính lại lợi nhuận chuẩn xác nếu kho cập nhật chi phí
         if (hasFeeUpdate) {
             try {
@@ -2950,6 +2989,14 @@ router.post('/public-quote/:idOrToken/sign', async (req, res) => {
                     sales_signed_name = $3
                 WHERE id = $4
             `, [signature_base64, now, signer_name || 'Đại diện SUNGO', order.id]);
+        } else if (party === 'WAREHOUSE') {
+            await pool.query(`
+                UPDATE orders 
+                SET warehouse_signature = $1,
+                    warehouse_signed_at = $2,
+                    warehouse_signed_name = $3
+                WHERE id = $4
+            `, [signature_base64, now, signer_name || 'Thủ kho xuất', order.id]);
         } else {
             // Mặc định là Khách Hàng (CUSTOMER)
             await pool.query(`
@@ -2961,9 +3008,27 @@ router.post('/public-quote/:idOrToken/sign', async (req, res) => {
             `, [signature_base64, now, signer_name || order.customer_name || 'Khách Hàng', order.id]);
         }
 
+        // Tùy chọn lưu làm chữ ký mặc định của tài khoản nhân viên (Sales hoặc Kho)
+        if (req.body.save_as_default && (party === 'SALES' || party === 'WAREHOUSE')) {
+            try {
+                let uId = req.user ? req.user.id : null;
+                if (!uId && req.body.user_id) uId = req.body.user_id;
+                if (uId && pool) {
+                    await pool.query("UPDATE users SET signature_url = $1 WHERE id = $2", [signature_base64, uId]);
+                }
+            } catch(uErr) {
+                console.warn("Lỗi lưu default signature:", uErr.message);
+            }
+        }
+
+        let respMsg = '✅ Đã lưu chữ ký thành công!';
+        if (party === 'SALES') respMsg = '✅ Đại diện bán hàng đã ký thành công!';
+        else if (party === 'WAREHOUSE') respMsg = '✅ Thủ kho đã ký xuất kho thành công!';
+        else respMsg = '✅ Khách hàng đã ký xác nhận thành công!';
+
         res.json({
             success: true,
-            message: party === 'SALES' ? '✅ Đại diện bán hàng đã ký thành công!' : '✅ Khách hàng đã ký xác nhận báo giá thành công!',
+            message: respMsg,
             party: party,
             signed_at: now
         });

@@ -298,6 +298,31 @@
             return json.data;
         },
 
+        destroy() {
+            this._destroyed = true;
+            this.stopQRPoll();
+            clearTimeout(this._reloadConvTimer);
+            clearTimeout(this._searchTimer);
+            clearTimeout(this._erpSearchTimer);
+            if (this._liveCallPollTimer) { clearInterval(this._liveCallPollTimer); this._liveCallPollTimer = null; }
+            if (this._liveCallDurationTimer) { clearInterval(this._liveCallDurationTimer); this._liveCallDurationTimer = null; }
+            if (this._ringtoneTimer) { clearInterval(this._ringtoneTimer); this._ringtoneTimer = null; }
+            if (this.state.socket) {
+                try {
+                    this.state.socket.removeAllListeners();
+                    this.state.socket.disconnect();
+                } catch (e) {}
+                this.state.socket = null;
+            }
+            if (this._onDocClick) document.removeEventListener('click', this._onDocClick);
+            if (this._onWinResize) window.removeEventListener('resize', this._onWinResize);
+            if (this._onHashChange) window.removeEventListener('hashchange', this._onHashChange);
+            if (this._onPopState) window.removeEventListener('popstate', this._onPopState);
+            document.getElementById('zcrm-staff-access-modal')?.remove();
+            document.getElementById('zcrm-account-staff-modal')?.remove();
+            document.getElementById('zcrm-tag-editor')?.remove();
+        },
+
         async init() {
             console.log('🚀 Khởi tạo phân hệ Zalo CRM Pro...');
             const uStr = localStorage.getItem('sungo_user');
@@ -321,6 +346,8 @@
                 this.loadSettings(),
                 this.loadCannedResponses()
             ]);
+
+            if (this._destroyed) return;
 
             // Khởi tạo trạng thái âm thanh & unlock AudioContext khi người dùng chạm/click lần đầu
             const unlockAudio = () => {
@@ -348,7 +375,7 @@
             this.switchTab('chat');
 
             // Đóng Emoji Picker, Dropdown Mention, và Menu tác vụ khi click bên ngoài
-            document.addEventListener('click', (e) => {
+            this._onDocClick = (e) => {
                 const picker = document.getElementById('zcrm-emoji-picker');
                 const btn = document.getElementById('zcrm-btn-emoji');
                 if (picker && !picker.classList.contains('hidden')) {
@@ -371,10 +398,11 @@
                         msgMenu.classList.add('hidden');
                     }
                 }
-            });
+            };
+            document.addEventListener('click', this._onDocClick);
 
             // Xử lý responsive tự động khi xoay màn hình hoặc đổi độ phân giải
-            window.addEventListener('resize', () => {
+            this._onWinResize = () => {
                 const sidebar = document.getElementById('zcrm-conv-sidebar');
                 const chatBox = document.getElementById('zcrm-chat-box');
                 const backdrop = document.getElementById('zcrm-drawer-backdrop');
@@ -396,20 +424,23 @@
                 if (window.innerWidth >= 1280 && backdrop) {
                     backdrop.classList.add('hidden');
                 }
-            });
+            };
+            window.addEventListener('resize', this._onWinResize);
 
             // Tự động gỡ zcrm-chat-active khi chuyển module khác hoặc nhấn Back trình duyệt
-            window.addEventListener('hashchange', () => {
+            this._onHashChange = () => {
                 if (!window.location.hash.startsWith('#zalo-crm')) {
                     document.body.classList.remove('zcrm-chat-active');
                 }
-            });
+            };
+            window.addEventListener('hashchange', this._onHashChange);
 
-            window.addEventListener('popstate', () => {
+            this._onPopState = () => {
                 if (document.body.classList.contains('zcrm-chat-active') && window.innerWidth < 768) {
                     this.backToConversationsList();
                 }
-            });
+            };
+            window.addEventListener('popstate', this._onPopState);
 
             // Tự động cuộn xuống tin nhắn mới nhất khi bàn phím ảo bật lên trên Mobile (nếu người dùng đang ở đáy)
             const chatInput = document.getElementById('zcrm-chat-input');
@@ -438,7 +469,7 @@
         },
 
         initSocket() {
-            if (this.state.socket) return;
+            if (this.state.socket || this._destroyed) return;
             const token = localStorage.getItem('sungo_token') || '';
             try {
                 if (typeof io !== 'function') return;
@@ -448,13 +479,14 @@
                 this.state.socket = socket;
 
                 socket.on('connect', () => {
+                    if (this._destroyed) return;
                     // Kết nối lại sau khi rớt mạng: đồng bộ lại để không sót tin trong lúc mất kết nối
                     if (this._socketWasDown) {
                         this._socketWasDown = false;
                         this.scheduleReloadConversations();
                         const cid = this.state.currentConv?.id;
                         if (cid) this.api(`/conversations/${cid}/messages`).then(ms => {
-                            if (this.state.currentConv?.id === cid) { this.state.messages = ms || []; this.renderMessages(); }
+                            if (!this._destroyed && this.state.currentConv?.id === cid) { this.state.messages = ms || []; this.renderMessages(); }
                         }).catch(() => {});
                     }
                     const badge = document.getElementById('zcrm-live-badge');
@@ -465,6 +497,7 @@
                 });
 
                 socket.on('disconnect', () => {
+                    if (this._destroyed) return;
                     this._socketWasDown = true;
                     const badge = document.getElementById('zcrm-live-badge');
                     if (badge) {
@@ -474,11 +507,13 @@
                 });
 
                 socket.on('new_message', data => {
+                    if (this._destroyed) return;
                     this.onReceiveNewMessage(data);
                 });
 
                 socket.on('message_updated', data => {
-                    if (data?.message && this.state.messages) {
+                    if (this._destroyed) return;
+                    if (data?.message && this.state.currentConv && (!data.message.conversation_id || data.message.conversation_id === this.state.currentConv.id) && this.state.messages) {
                         const idx = this.state.messages.findIndex(m => m.id === data.message.id);
                         if (idx !== -1) {
                             this.state.messages[idx] = data.message;
@@ -488,6 +523,7 @@
                 });
 
                 socket.on('message_reactions_updated', data => {
+                    if (this._destroyed) return;
                     if (this.state.currentConv && this.state.messages && data?.messageId) {
                         const m = this.state.messages.find(x => x.id === data.messageId);
                         if (m) {
@@ -498,13 +534,14 @@
                 });
 
                 socket.on('conversation_updated', () => {
+                    if (this._destroyed) return;
                     this.scheduleReloadConversations();
                     this.loadConversationsSummary();
                 });
 
                 // Tin nhân viên vừa gửi nhưng worker không gửi được → gỡ tin tạm khỏi khung chat
                 socket.on('message_failed', data => {
-                    if (!data?.messageId || !this.state.messages) return;
+                    if (this._destroyed || !data?.messageId || !this.state.messages) return;
                     const before = this.state.messages.length;
                     this.state.messages = this.state.messages.filter(m => m.id !== data.messageId);
                     if (this.state.messages.length !== before) this.renderMessages();
@@ -512,19 +549,22 @@
 
                 // Sự kiện quá lớn nên chỉ báo làm mới
                 socket.on('zalo_refresh', () => {
+                    if (this._destroyed) return;
                     this.scheduleReloadConversations();
                     this.loadConversationsSummary();
                     const cid = this.state.currentConv?.id;
                     if (cid) this.api(`/conversations/${cid}/messages`).then(ms => {
-                        if (this.state.currentConv?.id === cid) { this.state.messages = ms || []; this.renderMessages(); }
+                        if (!this._destroyed && this.state.currentConv?.id === cid) { this.state.messages = ms || []; this.renderMessages(); }
                     }).catch(() => {});
                 });
 
                 socket.on('message_recalled', data => {
+                    if (this._destroyed) return;
                     this.onMessageRecalled(data);
                 });
 
                 socket.on('staff_chat_collision', data => {
+                    if (this._destroyed) return;
                     if (this.state.currentConv && this.state.currentConv.id === data.conversationId) {
                         const banner = document.getElementById('zcrm-collision-banner');
                         const text = document.getElementById('zcrm-collision-text');
@@ -536,13 +576,28 @@
                 });
 
                 socket.on('account_updated', () => {
+                    if (this._destroyed) return;
                     this.loadAccounts();
                 });
 
+                socket.on('access_changed', async () => {
+                    if (this._destroyed) return;
+                    await this.loadAccounts();
+                    this.loadConversations(false);
+                    this.loadConversationsSummary();
+                    if (this.state.activeTab === 'staff') this.loadStaff();
+                });
+
                 socket.on('system_notification', data => {
+                    if (this._destroyed) return;
                     if (window.SungoToast) {
                         window.SungoToast(data.title + ': ' + data.message, data.type === 'error' ? 'error' : 'info');
                     }
+                });
+
+                socket.on('zalo_call_signal', data => {
+                    if (this._destroyed) return;
+                    this.handleZaloCallSignal(data);
                 });
             } catch(e) {
                 console.warn('Socket.IO init warning:', e.message);
@@ -601,25 +656,73 @@
 
         changeAccount(accId) {
             this.state.accountId = accId;
-            if (this.state.activeTab === 'chat') this.loadConversations();
-            else if (this.state.activeTab === 'debts') this.loadDebts();
+            if (this.state.currentConv && accId !== 'all' && this.state.currentConv.zalo_account_id && this.state.currentConv.zalo_account_id !== accId) {
+                this.state.currentConv = null;
+                this.state.currentCustomer = null;
+                this.state.messages = [];
+                document.getElementById('zcrm-chat-panel')?.classList.add('hidden');
+                document.getElementById('zcrm-chat-empty')?.classList.remove('hidden');
+                this.closeCustomerDrawer();
+            }
+            if (this.state.activeTab === 'chat') {
+                this.loadConversations();
+                this.loadConversationsSummary();
+            } else if (this.state.activeTab === 'debts') {
+                this.loadDebts();
+            }
         },
 
         /* ==================== ACCOUNTS ==================== */
         async loadAccounts() {
             try {
                 const accounts = await this.api('/accounts');
+                if (this._destroyed) return;
                 this.state.accounts = accounts || [];
+
+                const allowedIds = new Set(this.state.accounts.map(a => a.id));
+                if (this.state.accounts.length === 0) {
+                    this.state.accountId = 'none';
+                } else if (this.state.accounts.length === 1) {
+                    this.state.accountId = this.state.accounts[0].id;
+                } else if (this.state.accountId !== 'all' && !allowedIds.has(this.state.accountId)) {
+                    this.state.accountId = 'all';
+                }
+
+                // Nếu hội thoại đang mở thuộc Zalo không còn nằm trong quyền của user -> đóng ngay
+                if (this.state.currentConv?.zalo_account_id && (!allowedIds.has(this.state.currentConv.zalo_account_id) || (this.state.accountId !== 'all' && this.state.currentConv.zalo_account_id !== this.state.accountId))) {
+                    this.state.currentConv = null;
+                    this.state.currentCustomer = null;
+                    this.state.messages = [];
+                    document.getElementById('zcrm-chat-panel')?.classList.add('hidden');
+                    document.getElementById('zcrm-chat-empty')?.classList.remove('hidden');
+                    this.closeCustomerDrawer();
+                }
 
                 const sel = document.getElementById('zcrm-account-select');
                 if (sel) {
-                    let html = '<option value="all">🌐 Tất cả tài khoản Zalo</option>';
-                    this.state.accounts.forEach(a => {
+                    let html = '';
+                    if (this.state.accounts.length === 0) {
+                        html = '<option value="none">🔒 Chưa được phân quyền Zalo</option>';
+                    } else if (this.state.accounts.length === 1) {
+                        const a = this.state.accounts[0];
                         const st = a.status === 'connected' ? '🟢' : '⚪';
-                        html += `<option value="${a.id}">${st} ${this.esc(a.name)} (${a.phone || 'Chưa có SĐT'})</option>`;
-                    });
+                        html = `<option value="${a.id}">${st} ${this.esc(a.name)} (${a.phone || 'Chưa có SĐT'})</option>`;
+                    } else {
+                        html = `<option value="all">🌐 Tất cả Zalo được phân quyền (${this.state.accounts.length})</option>`;
+                        this.state.accounts.forEach(a => {
+                            const st = a.status === 'connected' ? '🟢' : '⚪';
+                            html += `<option value="${a.id}">${st} ${this.esc(a.name)} (${a.phone || 'Chưa có SĐT'})</option>`;
+                        });
+                    }
                     sel.innerHTML = html;
                     sel.value = this.state.accountId;
+                }
+
+                if (this.state.isAdmin) {
+                    const manageAccounts = await this.api('/accounts?manage=1').catch(() => null);
+                    if (!this._destroyed && Array.isArray(manageAccounts)) {
+                        this.state.manageAccounts = manageAccounts;
+                    }
                 }
 
                 if (this.state.activeTab === 'accounts') {
@@ -633,7 +736,8 @@
         renderAccountsGrid() {
             const grid = document.getElementById('zcrm-accounts-grid');
             if (!grid) return;
-            if (!this.state.accounts.length) {
+            const listToRender = (this.state.isAdmin && Array.isArray(this.state.manageAccounts)) ? this.state.manageAccounts : this.state.accounts;
+            if (!listToRender.length) {
                 grid.innerHTML = `
                     <div class="col-span-full py-16 text-center text-slate-400 bg-white rounded-2xl border border-slate-200">
                         <i class="fas fa-qrcode text-4xl mb-3 text-blue-500"></i>
@@ -645,23 +749,27 @@
             }
 
             let html = '';
-            this.state.accounts.forEach(a => {
+            listToRender.forEach(a => {
                 const isOnline = a.status === 'connected';
                 const statusBadge = isOnline
-                    ? '<span class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-700"><i class="fas fa-circle text-[8px] mr-1"></i>Đang hoạt động</span>'
-                    : '<span class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-slate-100 text-slate-500"><i class="fas fa-circle text-[8px] mr-1"></i>Ngắt kết nối</span>';
+                    ? '<span class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-700 shrink-0"><i class="fas fa-circle text-[8px] mr-1"></i>Đang hoạt động</span>'
+                    : '<span class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-slate-100 text-slate-500 shrink-0"><i class="fas fa-circle text-[8px] mr-1"></i>Ngắt kết nối</span>';
 
                 const avatarSrc = a.avatar || 'https://api.dicebear.com/7.x/initials/svg?seed=' + encodeURIComponent(a.name);
+                const assignedList = Array.isArray(a.assigned_staff) ? a.assigned_staff : [];
+                const assignedText = assignedList.length > 0
+                    ? assignedList.map(u => u.name).join(', ')
+                    : (a.owner_name || 'Chưa gán nhân viên');
 
                 html += `
                     <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-xs flex flex-col justify-between space-y-4">
                         <div class="flex items-start justify-between gap-3">
-                            <div class="flex items-center gap-3">
-                                <img src="${avatarSrc}" class="w-12 h-12 rounded-2xl object-cover border border-slate-200" alt="">
-                                <div>
-                                    <h4 class="font-black text-slate-900 text-sm">${this.esc(a.name)}</h4>
+                            <div class="flex items-center gap-3 min-w-0">
+                                <img src="${avatarSrc}" class="w-12 h-12 rounded-2xl object-cover border border-slate-200 shrink-0" alt="">
+                                <div class="min-w-0">
+                                    <h4 class="font-black text-slate-900 text-sm truncate">${this.esc(a.name)}</h4>
                                     <p class="text-xs text-slate-500 font-mono">${this.esc(a.phone || 'Chưa cập nhật SĐT')}</p>
-                                    <p class="text-[10px] text-blue-600 font-semibold mt-0.5"><i class="fas fa-user-shield text-[9px] mr-1"></i>Chủ TK: ${this.esc(a.owner_name || 'Admin')}</p>
+                                    <p class="text-[11px] text-blue-600 font-semibold mt-0.5"><i class="fas fa-users text-[10px] mr-1"></i>Nhân viên dùng: ${this.esc(assignedText)}</p>
                                 </div>
                             </div>
                             ${statusBadge}
@@ -678,7 +786,14 @@
                             </div>
                         </div>
 
-                        <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+                        <div class="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-slate-100">
+                            <button onclick="window.ZaloCRM.syncOldData('${a.id}', this)" class="px-3 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-500 text-amber-700 hover:text-white text-xs font-bold transition cursor-pointer" title="Kéo danh bạ bạn bè, nhóm chat và lịch sử tin nhắn cũ của Zalo này về CRM">
+                                <i class="fas fa-cloud-arrow-down mr-1"></i>Đồng bộ dữ liệu cũ
+                            </button>
+                            ${this.state.isAdmin ? `
+                            <button onclick="window.ZaloCRM.openAccountStaffModal('${a.id}')" class="px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-600 text-emerald-700 hover:text-white text-xs font-bold transition cursor-pointer">
+                                <i class="fas fa-users-cog mr-1"></i>Phân quyền NV (${assignedList.length})
+                            </button>` : ''}
                             <button onclick="window.ZaloCRM.renameAccount('${a.id}', '${this.esc(a.name)}')" class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-bold transition cursor-pointer">
                                 <i class="fas fa-edit mr-1"></i>Đổi tên
                             </button>
@@ -818,6 +933,73 @@
             }
         },
 
+        async syncOldData(accountId = null, btnEl = null) {
+            if (this.state._isSyncingOldData) {
+                this.showToast('Đang đồng bộ', 'Hệ thống đang kéo dữ liệu cũ từ Zalo, vui lòng đợi giây lát...', 'info');
+                return;
+            }
+            const targetAccountId = accountId || (this.state.accountId && this.state.accountId !== 'none' ? this.state.accountId : 'all');
+            this.state._isSyncingOldData = true;
+
+            const topBtn = btnEl || document.getElementById('zcrm-sync-old-btn');
+            const origHtml = topBtn ? topBtn.innerHTML : '';
+            if (topBtn) {
+                topBtn.disabled = true;
+                topBtn.classList.add('opacity-70', 'pointer-events-none');
+                topBtn.innerHTML = '<i class="fas fa-spinner fa-spin text-xs mr-1"></i><span>Đang đồng bộ...</span>';
+            }
+
+            this.showToast(
+                'Đang đồng bộ dữ liệu cũ Zalo...',
+                'Hệ thống đang tải Danh bạ bạn bè, Nhóm chat và Lịch sử tin nhắn từ máy chủ Zalo.',
+                'info'
+            );
+
+            try {
+                const res = await this.api('/accounts/sync-history', {
+                    method: 'POST',
+                    body: { accountId: targetAccountId }
+                });
+
+                await Promise.all([
+                    this.loadAccounts(),
+                    this.loadConversations(),
+                    this.loadConversationsSummary()
+                ]);
+
+                if (this.state.currentConv?.id) {
+                    const msgs = await this.api(`/conversations/${this.state.currentConv.id}/messages`).catch(() => null);
+                    if (Array.isArray(msgs)) {
+                        this.state.messages = msgs;
+                        this.renderMessages(true);
+                    }
+                }
+
+                if (res?.background) {
+                    this.showToast('Đang đồng bộ ngầm', res.message || 'Dữ liệu cũ đang được tải về và cập nhật tự động.', 'success');
+                } else {
+                    const fCount = res?.totalFriendsSynced || 0;
+                    const gCount = res?.totalGroupsSynced || 0;
+                    const mCount = res?.totalMessagesSynced || 0;
+                    const eCount = res?.totalErpMatched || 0;
+                    this.showToast(
+                        'Đồng bộ dữ liệu Zalo hoàn tất!',
+                        `Đã đồng bộ: +${fCount} khách danh bạ, ${gCount} nhóm chat, +${mCount} tin nhắn lịch sử${eCount > 0 ? `, tự khớp ${eCount} khách ERP` : ''}.`,
+                        'success'
+                    );
+                }
+            } catch (e) {
+                this.showToast('Lỗi đồng bộ Zalo', e.message || 'Không thể đồng bộ dữ liệu cũ.', 'error');
+            } finally {
+                this.state._isSyncingOldData = false;
+                if (topBtn) {
+                    topBtn.disabled = false;
+                    topBtn.classList.remove('opacity-70', 'pointer-events-none');
+                    topBtn.innerHTML = origHtml;
+                }
+            }
+        },
+
         /* ==================== CONVERSATIONS & CHAT ==================== */
         setFilter(filter, btn) {
             this.state.filter = filter;
@@ -849,6 +1031,7 @@
         },
 
         async loadConversations(showLoader = true) {
+            if (this._destroyed) return;
             const listEl = document.getElementById('zcrm-conv-list');
             if (showLoader && listEl && !this.state.conversations.length) {
                 listEl.innerHTML = '<div class="p-8 text-center text-slate-400 text-xs"><i class="fas fa-spinner fa-spin text-lg mb-2"></i><br>Đang tải hội thoại Zalo...</div>';
@@ -867,17 +1050,27 @@
                 });
 
                 const data = await this.api('/conversations?' + qs.toString());
+                if (this._destroyed) return;
                 this.state.conversations = data || [];
+                if (showLoader) this.state.convRenderLimit = 80;
                 this.renderConversationsList();
                 this.loadConversationsSummary();
             } catch(e) {
-                if (listEl) listEl.innerHTML = `<div class="p-6 text-center text-red-500 text-xs font-bold">Lỗi tải hội thoại: ${this.esc(e.message)}</div>`;
+                if (!this._destroyed && listEl) listEl.innerHTML = `<div class="p-6 text-center text-red-500 text-xs font-bold">Lỗi tải hội thoại: ${this.esc(e.message)}</div>`;
             }
+        },
+
+        showMoreConversations() {
+            this.state.convRenderLimit = (this.state.convRenderLimit || 80) + 100;
+            this.renderConversationsList();
         },
 
         filterConversations() {
             clearTimeout(this._searchTimer);
-            this._searchTimer = setTimeout(() => this.loadConversations(false), 300);
+            this._searchTimer = setTimeout(() => {
+                this.state.convRenderLimit = 80;
+                this.loadConversations(false);
+            }, 300);
         },
 
         renderConversationsList() {
@@ -889,22 +1082,36 @@
 
             this.updateBadgeUI();
 
-            if (!this.state.conversations.length) {
+            if (!this.state.accounts || this.state.accounts.length === 0) {
                 listEl.innerHTML = `
                     <div class="p-8 text-center text-slate-400 text-xs">
-                        <i class="fas fa-inbox text-3xl mb-2 text-slate-300"></i>
-                        <p class="font-bold text-slate-600">Không tìm thấy hội thoại nào</p>
-                        <p class="text-[11px] text-slate-400 mt-1">Khi khách nhắn tin đến Zalo, hội thoại sẽ lập tức xuất hiện tại đây.</p>
+                        <i class="fas fa-user-lock text-3xl mb-2 text-rose-400"></i>
+                        <p class="font-bold text-slate-700">Chưa được phân quyền tài khoản Zalo</p>
+                        <p class="text-[11px] text-slate-400 mt-1">Tài khoản hệ thống của bạn chưa được gán vào Zalo nào. Vui lòng liên hệ Admin để được cấp quyền trong mục "Phân Quyền Nhân Viên".</p>
                     </div>
                 `;
                 return;
             }
 
+            if (!this.state.conversations.length) {
+                listEl.innerHTML = `
+                    <div class="p-8 text-center text-slate-400 text-xs">
+                        <i class="fas fa-inbox text-3xl mb-2 text-slate-300"></i>
+                        <p class="font-bold text-slate-600">Không tìm thấy hội thoại nào</p>
+                        <p class="text-[11px] text-slate-400 mt-1">Khi khách nhắn tin đến Zalo được phân quyền của bạn, hội thoại sẽ lập tức xuất hiện tại đây.</p>
+                    </div>
+                `;
+                return;
+            }
+
+            const visibleLimit = this.state.convRenderLimit || 80;
+            const visibleConvs = this.state.conversations.slice(0, visibleLimit);
+
             let html = '';
-            this.state.conversations.forEach(c => {
+            visibleConvs.forEach(c => {
                 const isActive = this.state.currentConv && this.state.currentConv.id === c.conversation_id;
                 const hasUnread = (c.unread_count || 0) > 0;
-                const isUnreplied = Number(c.is_replied) === 0;
+                const isUnreplied = Number(c.is_replied) === 0 && Boolean(c.last_message && String(c.last_message).trim());
 
                 let activeClass = 'hover:bg-slate-50';
                 if (isActive) {
@@ -924,21 +1131,24 @@
                     });
                 }
 
+                const showAccountBadge = this.state.accounts.length > 1 && c.zalo_account_name;
+
                 html += `
-                    <div onclick="window.ZaloCRM.selectConversation('${c.conversation_id}', '${c.customer_id}')" class="p-3 sm:p-3.5 flex items-start gap-3 cursor-pointer transition ${activeClass}">
+                    <div data-conv-id="${c.conversation_id}" onclick="window.ZaloCRM.selectConversation('${c.conversation_id}', '${c.customer_id}')" class="p-3 sm:p-3.5 flex items-start gap-3 cursor-pointer transition ${activeClass}">
                         <div class="relative shrink-0">
-                            <img src="${avatarSrc}" class="w-11 h-11 rounded-full object-cover border border-slate-200" alt="">
+                            <img src="${avatarSrc}" loading="lazy" decoding="async" class="w-11 h-11 rounded-full object-cover border border-slate-200" alt="">
                             ${hasUnread ? `<span class="w-3 h-3 rounded-full bg-red-500 border-2 border-white absolute -top-0.5 -right-0.5 animate-pulse shadow-sm"></span>` : ''}
                         </div>
                         <div class="flex-1 min-w-0">
                             <div class="flex items-center justify-between gap-1 mb-0.5">
                                 <h4 class="text-xs truncate ${hasUnread ? 'font-black text-slate-950' : (isUnreplied ? 'font-bold text-slate-900' : 'font-semibold text-slate-800')}">${c.is_group ? '<i class="fas fa-users text-[10px] text-indigo-500 mr-1" title="Nhóm Zalo"></i>' : ''}${this.esc(c.customer_name)}${c.is_group && c.member_count ? ` <span class="font-medium text-slate-400 text-[10px]">(${Number(c.member_count)})</span>` : ''}</h4>
-                                <span class="text-[10px] ${hasUnread ? 'font-bold text-red-600' : 'text-slate-400'} whitespace-nowrap shrink-0">${this.formatTime(c.last_message_time)}</span>
+                                <span class="text-[10px] ${hasUnread ? 'font-bold text-red-600' : 'text-slate-400'} whitespace-nowrap shrink-0">${this.formatTime(c.last_message_time || c.last_message_at)}</span>
                             </div>
                             <p class="text-[11px] truncate ${hasUnread ? 'font-bold text-slate-900' : 'text-slate-500'}">${this.esc(c.last_message || 'Chưa có tin nhắn')}</p>
                             
                             <div class="flex items-center justify-between gap-1 mt-1.5">
                                 <div class="flex items-center gap-1 overflow-hidden truncate">
+                                    ${showAccountBadge ? `<span class="px-1.5 py-0.2 rounded text-[9px] font-bold bg-blue-50 text-blue-700 border border-blue-200 truncate max-w-[110px]" title="${this.esc(c.zalo_account_name)}">${this.esc(c.zalo_account_name)}</span>` : ''}
                                     ${c.is_group ? `<span class="px-1.5 py-0.2 rounded text-[9px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200"><i class="fas fa-users text-[8px] mr-0.5"></i>Nhóm</span>` : ''}
                                     ${isUnreplied && !hasUnread ? `<span class="px-1.5 py-0.2 rounded text-[9px] font-bold bg-amber-100 text-amber-900 border border-amber-200"><i class="fas fa-clock text-[8px] mr-0.5"></i>Chờ trả lời</span>` : ''}
                                     ${c.erp_customer_code ? `<span class="px-1.5 py-0.2 rounded text-[9px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">ERP: ${this.esc(c.erp_customer_code)}</span>` : ''}
@@ -951,6 +1161,17 @@
                     </div>
                 `;
             });
+
+            if (this.state.conversations.length > visibleLimit) {
+                html += `
+                    <div class="p-3 text-center">
+                        <button type="button" onclick="window.ZaloCRM.showMoreConversations()" class="w-full py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-bold transition cursor-pointer">
+                            <i class="fas fa-angles-down mr-1"></i>Xem thêm hội thoại (${this.state.conversations.length - visibleLimit} còn lại)
+                        </button>
+                    </div>
+                `;
+            }
+
             listEl.innerHTML = html;
         },
 
@@ -971,8 +1192,21 @@
         },
 
         async selectConversation(convId, customerId) {
+            if (!convId || this._destroyed) return;
             const conv = this.state.conversations.find(c => c.conversation_id === convId);
-            this.state.currentConv = conv ? { id: convId, ...conv } : { id: convId, customer_id: customerId };
+            const resolvedCustomerId = customerId || conv?.customer_id || null;
+            this.state.currentConv = conv ? { id: convId, ...conv } : { id: convId, customer_id: resolvedCustomerId };
+            // Xóa ngay tin nhắn của hội thoại trước đó và đồng bộ tạm currentCustomer để tuyệt đối không bao giờ bị chồng chéo
+            this.state.messages = [];
+            this.state.currentCustomer = conv ? {
+                id: conv.customer_id,
+                name: conv.customer_name,
+                phone: conv.customer_phone,
+                avatar: conv.customer_avatar,
+                is_group: conv.is_group,
+                member_count: conv.member_count,
+                zalo_account_id: conv.zalo_account_id
+            } : null;
 
             // Chuyển view sang khung chat trên Mobile
             const sidebar = document.getElementById('zcrm-conv-sidebar');
@@ -994,12 +1228,22 @@
             document.getElementById('zcrm-chat-empty')?.classList.add('hidden');
             document.getElementById('zcrm-chat-panel')?.classList.remove('hidden');
 
-            // Cập nhật header chat
+            // Cập nhật header chat ngay lập tức (kể cả khi conv chưa nằm trong danh sách tạm)
+            const nameEl = document.getElementById('zcrm-chat-name');
+            const phoneEl = document.getElementById('zcrm-chat-phone');
+            const avatarEl = document.getElementById('zcrm-chat-avatar');
+            const accTagEl = document.getElementById('zcrm-chat-account-tag');
             if (conv) {
-                document.getElementById('zcrm-chat-name').innerText = conv.customer_name;
-                document.getElementById('zcrm-chat-phone').innerText = conv.is_group ? ('Nhóm Zalo' + (conv.member_count ? ' · ' + conv.member_count + ' thành viên' : '') + (conv.erp_customer_code ? ' · ' + conv.erp_customer_code : '')) : (conv.customer_phone || 'Chưa có SĐT');
-                document.getElementById('zcrm-chat-avatar').src = conv.customer_avatar || 'https://api.dicebear.com/7.x/initials/svg?seed=' + encodeURIComponent(conv.customer_name);
-                document.getElementById('zcrm-chat-account-tag').innerText = conv.zalo_account_name || 'Zalo';
+                if (nameEl) nameEl.innerText = conv.customer_name || 'Khách hàng';
+                if (phoneEl) phoneEl.innerText = conv.is_group
+                    ? ('Nhóm Zalo' + (conv.member_count ? ' · ' + conv.member_count + ' thành viên' : '') + (conv.erp_customer_code ? ' · ' + conv.erp_customer_code : ''))
+                    : (conv.customer_phone || 'Chưa có SĐT');
+                if (avatarEl) avatarEl.src = conv.customer_avatar || 'https://api.dicebear.com/7.x/initials/svg?seed=' + encodeURIComponent(conv.customer_name || 'Z');
+                if (accTagEl) accTagEl.innerText = conv.zalo_account_name || 'Zalo';
+            } else {
+                if (nameEl) nameEl.innerText = 'Đang tải hội thoại...';
+                if (phoneEl) phoneEl.innerText = '';
+                if (accTagEl) accTagEl.innerText = 'Zalo';
             }
 
             // Ẩn collision banner
@@ -1022,12 +1266,14 @@
                 conv.unread_count = 0;
             }
 
+            this.renderConversationsList();
+
             await Promise.all([
                 this.loadMessages(convId),
-                this.loadCustomerDetails(customerId)
+                resolvedCustomerId ? this.loadCustomerDetails(resolvedCustomerId, convId) : Promise.resolve()
             ]);
 
-            this.renderConversationsList();
+            if (this._destroyed) return;
             this.loadConversationsSummary();
         },
 
@@ -1042,6 +1288,7 @@
             if (!convId) return;
             try {
                 const members = await this.api(`/conversations/${convId}/members`);
+                if (this._destroyed || this.state.currentConv?.id !== convId) return;
                 this.state.groupMembers = members || [];
             } catch (e) {
                 console.warn('Lỗi nạp thành viên nhóm:', e.message);
@@ -1054,11 +1301,12 @@
             if (msgBox) msgBox.innerHTML = '<div class="py-12 text-center text-slate-400 text-xs"><i class="fas fa-spinner fa-spin mr-1"></i>Đang tải tin nhắn...</div>';
             try {
                 const messages = await this.api(`/conversations/${convId}/messages`);
-                // Người dùng đã chuyển sang hội thoại khác trong lúc chờ → bỏ kết quả cũ, tránh ghi đè nhầm
-                if (this.state.currentConv && this.state.currentConv.id !== convId) return;
-                this.state.messages = messages || [];
+                // Người dùng đã chuyển sang hội thoại khác hoặc đóng module trong lúc chờ → bỏ kết quả cũ, tránh ghi đè nhầm
+                if (this._destroyed || !this.state.currentConv || this.state.currentConv.id !== convId) return;
+                this.state.messages = (messages || []).filter(m => !m.conversation_id || m.conversation_id === convId);
                 this.renderMessages(true);
             } catch(e) {
+                if (this._destroyed || (this.state.currentConv && this.state.currentConv.id !== convId)) return;
                 if (msgBox) msgBox.innerHTML = `<div class="p-4 text-center text-red-500 text-xs">Lỗi: ${this.esc(e.message)}</div>`;
             }
         },
@@ -1127,22 +1375,28 @@
             const msgBox = document.getElementById('zcrm-messages-list');
             if (!msgBox) return;
 
+            const activeConvId = this.state.currentConv?.id;
+            const validMessages = (this.state.messages || []).filter(m => !activeConvId || !m.conversation_id || m.conversation_id === activeConvId);
+
             // Lưu trạng thái cuộn hiện tại: nếu người dùng đang đọc lịch sử (không ở đáy), không giật về đáy
             const isNearBottom = (msgBox.scrollHeight - msgBox.scrollTop - msgBox.clientHeight) <= 120;
             const shouldScroll = forceScrollToBottom || isNearBottom;
             const prevScrollTop = msgBox.scrollTop;
             const prevScrollHeight = msgBox.scrollHeight;
 
-            if (!this.state.messages.length) {
+            if (!validMessages.length) {
                 msgBox.innerHTML = '<div class="py-12 text-center text-slate-400 text-xs"><i class="far fa-comments text-2xl mb-1"></i><p>Chưa có tin nhắn trong hội thoại này</p></div>';
                 return;
             }
 
+            const isGroup = Boolean(this.state.currentConv?.is_group || this.state.currentCustomer?.is_group);
+
             let html = '';
-            this.state.messages.forEach(m => {
+            validMessages.forEach(m => {
                 const isStaff = m.sender_type === 'staff';
                 const isRecall = m.is_recalled === 1;
                 const isDebtReminder = m.message_type === 'debt_reminder';
+                const isCallLog = m.message_type === 'call_log';
                 const isErpDoc = m.message_type === 'erp_doc' || (m.content && m.content.includes('─────────────────────────────'));
                 
                 const isVideo = m.message_type === 'video' || (m.attachment_url && /\.(mp4|webm|mov|m4v|avi|mkv)(\?.*)?$/i.test(m.attachment_url));
@@ -1155,7 +1409,9 @@
                 const hasRemoteMedia = m.attachment_url && /^https?:\/\//i.test(m.attachment_url);
 
                 let bubbleClass = '';
-                if (isDebtReminder) {
+                if (isCallLog) {
+                    bubbleClass = 'bg-emerald-50 border border-emerald-200 text-slate-800 shadow-xs';
+                } else if (isDebtReminder) {
                     bubbleClass = 'bg-amber-50 border border-amber-300 text-amber-950 font-medium';
                 } else if (isErpDoc) {
                     bubbleClass = isStaff 
@@ -1173,6 +1429,24 @@
                 let bodyHtml = '';
                 if (isRecall) {
                     bodyHtml = `<span class="block text-[10px] text-red-500 font-bold mb-0.5"><i class="fas fa-undo mr-1"></i>[Tin nhắn đã được thu hồi]</span>`;
+                } else if (isCallLog) {
+                    const isVideoCallLog = /video/i.test(m.content || '');
+                    bodyHtml = `
+                        <div class="flex items-center justify-between gap-3">
+                            <div class="flex items-center gap-2.5 min-w-0">
+                                <div class="w-8 h-8 rounded-full ${isVideoCallLog ? 'bg-blue-600' : 'bg-emerald-600'} text-white flex items-center justify-center text-xs shrink-0 shadow-xs">
+                                    <i class="fas ${isVideoCallLog ? 'fa-video' : 'fa-phone-volume'}"></i>
+                                </div>
+                                <div class="min-w-0">
+                                    <div class="text-xs font-bold text-slate-900">${this.esc(m.content || 'Cuộc gọi khách hàng')}</div>
+                                    <div class="text-[10px] text-slate-500">Thực hiện bởi: ${this.esc(m.sender_name || 'Nhân viên')}</div>
+                                </div>
+                            </div>
+                            <button type="button" onclick="window.ZaloCRM.openCallModal('${isVideoCallLog ? 'video' : 'audio'}')" class="px-2.5 py-1 rounded-lg bg-white hover:bg-emerald-600 text-emerald-700 hover:text-white border border-emerald-300 font-bold text-[11px] shrink-0 cursor-pointer transition">
+                                Gọi lại
+                            </button>
+                        </div>
+                    `;
                 } else {
                     if (isDebtReminder) {
                         bodyHtml += '<div class="flex items-center gap-1 text-amber-700 font-bold mb-1 text-[11px]"><i class="fas fa-bell"></i> THÔNG BÁO NHẮC CÔNG NỢ</div>';
@@ -1288,7 +1562,10 @@
                     `;
                 }
 
-                // Thanh tác vụ hover Desktop (Reply, Reaction, Share, Menu ⋯)
+                // Zalo cho phép thu hồi tin nhắn của nhân viên trong vòng 24 giờ
+                const canRecall = isStaff && !isRecall && !isCallLog && !this.isOldMsg(m, 24 * 60 * 60 * 1000);
+
+                // Thanh tác vụ hover Desktop (Reply, Reaction, Share, Thu hồi, Menu ⋯)
                 const hoverBarHtml = `
                     <div class="hidden md:flex opacity-0 group-hover:opacity-100 items-center gap-0.5 bg-white/95 border border-slate-200/90 shadow-sm rounded-full px-1.5 py-0.5 transition-all duration-150 text-slate-500 mb-1 backdrop-blur-xs shrink-0 select-none">
                         <button type="button" onclick="window.ZaloCRM.setReplyTarget('${m.id}')" class="hover:text-blue-600 p-1 transition cursor-pointer text-xs" title="Trả lời tin nhắn"><i class="fas fa-reply"></i></button>
@@ -1296,6 +1573,7 @@
                         <button type="button" onclick="window.ZaloCRM.toggleReaction('${m.id}', '❤️')" class="hover:text-red-500 p-1 transition cursor-pointer text-xs" title="Thả tim">❤️</button>
                         <button type="button" onclick="window.ZaloCRM.toggleReaction('${m.id}', '😆')" class="hover:text-amber-500 p-1 transition cursor-pointer text-xs" title="Haha">😆</button>
                         <button type="button" onclick="window.ZaloCRM.openShareModal('${m.id}')" class="hover:text-indigo-600 p-1 transition cursor-pointer text-xs" title="Chia sẻ qua nhóm Zalo / Workplace"><i class="fas fa-share-nodes"></i></button>
+                        ${canRecall ? `<button type="button" onclick="window.ZaloCRM.recallMessage('${m.id}')" class="hover:text-red-600 text-red-500 p-1 transition cursor-pointer text-xs" title="Thu hồi tin nhắn (trong vòng 24h)"><i class="fas fa-rotate-left"></i></button>` : ''}
                         <button type="button" onclick="window.ZaloCRM.openMessageMenu('${m.id}', this, event)" class="hover:text-slate-800 p-1 transition cursor-pointer text-xs font-black" title="Xem thêm tác vụ"><i class="fas fa-ellipsis-h"></i></button>
                     </div>
                 `;
@@ -1310,16 +1588,19 @@
                             </span>
                         ` : ''}
                         <span>${this.formatTime(m.created_at)}</span>
+                        ${canRecall ? `
+                            <button type="button" onclick="window.ZaloCRM.recallMessage('${m.id}')" class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-red-50/80 hover:bg-red-100 text-red-600 border border-red-200/70 transition text-[10px] font-bold cursor-pointer" title="Thu hồi tin nhắn đã gửi (trong vòng 24h)">
+                                <i class="fas fa-rotate-left text-[9px]"></i> Thu hồi
+                            </button>
+                        ` : ''}
                         <button type="button" onclick="window.ZaloCRM.openShareModal('${m.id}')" class="p-0.5 text-slate-400 hover:text-indigo-600 transition text-[11px] cursor-pointer" title="Chia sẻ tin nhắn">
                             <i class="fas fa-share-nodes"></i>
                         </button>
-                        <button type="button" onclick="window.ZaloCRM.openMessageMenu('${m.id}', this, event)" class="md:hidden p-0.5 text-slate-400 hover:text-slate-700 active:text-blue-600 transition text-[11px] cursor-pointer" title="Tác vụ">
+                        <button type="button" onclick="window.ZaloCRM.openMessageMenu('${m.id}', this, event)" class="p-0.5 text-slate-400 hover:text-slate-700 active:text-blue-600 transition text-[11px] cursor-pointer" title="Tác vụ">
                             <i class="fas fa-ellipsis-h"></i>
                         </button>
                     </div>
                 `;
-
-                const isGroup = this.state.currentCustomer?.is_group;
 
                 if (isStaff) {
                     html += `
@@ -1370,12 +1651,24 @@
 
         // Gom nhiều sự kiện dồn dập thành 1 lần tải danh sách
         scheduleReloadConversations() {
+            if (this._destroyed) return;
             clearTimeout(this._reloadConvTimer);
-            this._reloadConvTimer = setTimeout(() => this.loadConversations(false), 400);
+            this._reloadConvTimer = setTimeout(() => {
+                if (!this._destroyed) this.loadConversations(false);
+            }, 900);
         },
 
         onReceiveNewMessage(data) {
+            if (this._destroyed || !data) return;
             const incoming = data.message;
+            const msgAccId = data.zaloAccountId || incoming?.zalo_account_id;
+
+            // Kiểm tra phân quyền phía client: chỉ nhận sự kiện của các Zalo account được phép
+            if (msgAccId && Array.isArray(this.state.accounts)) {
+                const isAllowed = this.state.accounts.some(a => a.id === msgAccId);
+                if (!isAllowed) return;
+            }
+
             const isFromOther = incoming && (incoming.sender_type !== 'staff' && incoming.sender_id !== 'zalo-phone');
 
             // 1. Phát chuông âm thanh nếu có tin nhắn mới từ khách hàng hoặc thành viên nhóm
@@ -1397,7 +1690,7 @@
             }
 
             // Nếu đang xem đúng hội thoại này -> render hoặc cập nhật tin nhắn
-            if (this.state.currentConv && this.state.currentConv.id === data.conversationId && incoming) {
+            if (this.state.currentConv && this.state.currentConv.id === data.conversationId && incoming && (!incoming.conversation_id || incoming.conversation_id === this.state.currentConv.id)) {
                 // Kiểm tra trùng: theo ID, theo zalo_msg_id, hoặc tin staff cùng nội dung/ảnh trong vòng 10 giây
                 const idx = this.state.messages.findIndex(m => {
                     if (m.id === incoming.id) return true;
@@ -1707,6 +2000,7 @@
 
             const isStaff = m.sender_type === 'staff';
             const isRecall = m.is_recalled === 1;
+            const isExpiredRecall = this.isOldMsg(m, 24 * 60 * 60 * 1000);
 
             menu.innerHTML = `
                 <div class="px-2.5 py-1 border-b border-slate-100 text-[10px] font-bold text-slate-400 uppercase tracking-wider">Tác vụ tin nhắn</div>
@@ -1726,12 +2020,19 @@
                         <i class="fas fa-download text-emerald-500 w-4"></i> Tải xuống tập tin
                     </a>
                 ` : ''}
-                ${isStaff && !isRecall ? `
-                    <div class="border-t border-slate-100 my-0.5"></div>
-                    <button type="button" onclick="window.ZaloCRM.recallMessage('${m.id}'); window.ZaloCRM.closeMessageMenu();" class="w-full text-left px-2.5 py-1.5 rounded-xl hover:bg-red-50 text-red-600 flex items-center gap-2 transition cursor-pointer font-semibold">
-                        <i class="fas fa-undo text-red-500 w-4"></i> Thu hồi tin nhắn
-                    </button>
-                ` : ''}
+                ${isStaff && !isRecall ? (
+                    !isExpiredRecall ? `
+                        <div class="border-t border-slate-100 my-0.5"></div>
+                        <button type="button" onclick="window.ZaloCRM.recallMessage('${m.id}'); window.ZaloCRM.closeMessageMenu();" class="w-full text-left px-2.5 py-1.5 rounded-xl hover:bg-red-50 text-red-600 flex items-center gap-2 transition cursor-pointer font-semibold">
+                            <i class="fas fa-rotate-left text-red-500 w-4"></i> Thu hồi tin nhắn (trong 24h)
+                        </button>
+                    ` : `
+                        <div class="border-t border-slate-100 my-0.5"></div>
+                        <div class="w-full text-left px-2.5 py-1.5 rounded-xl text-slate-400 flex items-center gap-2 text-[11px] font-medium select-none" title="Zalo chỉ cho phép thu hồi tin nhắn trong vòng 24 giờ sau khi gửi">
+                            <i class="fas fa-rotate-left text-slate-300 w-4"></i> Đã quá 24h thu hồi
+                        </div>
+                    `
+                ) : ''}
             `;
 
             menu.classList.remove('hidden');
@@ -1901,15 +2202,46 @@
             if (backdrop) backdrop.classList.add('hidden');
         },
 
-        async loadCustomerDetails(customerId) {
+        async loadCustomerDetails(customerId, expectedConvId = null) {
+            if (!customerId || this._destroyed) return;
             try {
                 const [cust, erpRes] = await Promise.all([
                     this.api(`/customers/${customerId}`),
                     this.api(`/customers/${customerId}/erp`).catch(() => null)
                 ]);
+                if (this._destroyed) return;
+                if (expectedConvId && (!this.state.currentConv || this.state.currentConv.id !== expectedConvId)) return;
+                if (!expectedConvId && this.state.currentConv?.customer_id && this.state.currentConv.customer_id !== customerId) return;
+
                 this.state.currentCustomer = cust;
                 this.state.currentCustomerErp = erpRes;
+
+                if (cust && this.state.currentConv) {
+                    this.state.currentConv.customer_id = cust.id;
+                    this.state.currentConv.customer_name = cust.name;
+                    this.state.currentConv.is_group = cust.is_group;
+                    const nameEl = document.getElementById('zcrm-chat-name');
+                    const phoneEl = document.getElementById('zcrm-chat-phone');
+                    const avatarEl = document.getElementById('zcrm-chat-avatar');
+                    const accTagEl = document.getElementById('zcrm-chat-account-tag');
+                    if (nameEl) nameEl.innerText = cust.name || 'Khách hàng';
+                    const erpCode = erpRes?.is_linked && erpRes?.erp?.customer?.customer_code ? erpRes.erp.customer.customer_code : (this.state.currentConv.erp_customer_code || '');
+                    if (phoneEl) {
+                        phoneEl.innerText = cust.is_group
+                            ? ('Nhóm Zalo' + (cust.member_count ? ' · ' + cust.member_count + ' thành viên' : '') + (erpCode ? ' · ' + erpCode : ''))
+                            : (cust.phone || 'Chưa có SĐT');
+                    }
+                    if (avatarEl && cust.avatar) {
+                        avatarEl.src = cust.avatar;
+                    }
+                    if (accTagEl) {
+                        const acc = (this.state.accounts || []).find(a => a.id === cust.zalo_account_id);
+                        if (acc?.name) accTagEl.innerText = acc.name;
+                    }
+                }
+
                 this.renderCustomerDrawer();
+                this.renderMessages(false);
             } catch(e) {
                 console.error('loadCustomerDetails error:', e);
             }
@@ -2119,6 +2451,16 @@
                     </div>` : '';
             const unpaidCount = isLinked && erpData && Array.isArray(erpData.orders) ? erpData.orders.filter(o => !o.is_paid).length : (Array.isArray(cust.debts) ? cust.debts.filter(d => d.status !== 'paid' && d.remaining_amount > 0).length : 0);
             body.innerHTML = `
+                <!-- NÚT GỌI ĐIỆN & VIDEO CALL NHANH TRONG HỒ SƠ KHÁCH HÀNG -->
+                <div class="grid grid-cols-2 gap-2">
+                    <button type="button" onclick="window.ZaloCRM.openCallModal('audio')" class="py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-xs flex items-center justify-center gap-1.5 cursor-pointer transition active:scale-95">
+                        <i class="fas fa-phone-volume"></i> Gọi Điện
+                    </button>
+                    <button type="button" onclick="window.ZaloCRM.openCallModal('video')" class="py-2 px-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs shadow-xs flex items-center justify-center gap-1.5 cursor-pointer transition active:scale-95">
+                        <i class="fas fa-video"></i> Video Call
+                    </button>
+                </div>
+
                 <!-- KHỐI ĐỒNG BỘ ERP CRM -->
                 ${erpHtml}
 
@@ -2774,11 +3116,68 @@
 
         async loadStaff() {
             const tbody = document.getElementById('zcrm-staff-tbody');
-            if (!tbody) return;
+            const mobileList = document.getElementById('zcrm-staff-mobile-list');
+            const zaloCards = document.getElementById('zcrm-staff-zalo-cards');
+            if (!tbody && !mobileList) return;
             try {
-                const staff = await this.api('/staff');
+                const [staff, manageAccounts] = await Promise.all([
+                    this.api('/staff'),
+                    this.state.isAdmin ? this.api('/accounts?manage=1').catch(() => []) : Promise.resolve(this.state.accounts || [])
+                ]);
                 this.state.staffList = staff || [];
+                if (this.state.isAdmin && Array.isArray(manageAccounts)) {
+                    this.state.manageAccounts = manageAccounts;
+                }
+
+                // 1. Render Khối Gán Nhiều Nhân Viên Dùng Chung Theo Từng Zalo
+                if (zaloCards) {
+                    const accs = (this.state.isAdmin && Array.isArray(this.state.manageAccounts)) ? this.state.manageAccounts : (this.state.accounts || []);
+                    if (accs.length === 0) {
+                        zaloCards.innerHTML = `<div class="col-span-full p-4 rounded-2xl bg-white border border-slate-200 text-xs text-slate-400 text-center">Chưa có tài khoản Zalo nào được kết nối.</div>`;
+                    } else {
+                        zaloCards.innerHTML = accs.map(a => {
+                            const isOnline = a.status === 'connected';
+                            const assigned = Array.isArray(a.assigned_staff) ? a.assigned_staff : [];
+                            const staffBadges = assigned.length > 0
+                                ? assigned.map(u => {
+                                    const icon = u.level === 'owner' ? '👑' : (u.level === 'chat' ? '💬' : '👁️');
+                                    const badgeCls = u.level === 'owner'
+                                        ? 'bg-blue-50 text-blue-700 border-blue-200'
+                                        : (u.level === 'chat' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-amber-50 text-amber-800 border-amber-200');
+                                    return `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border text-[11px] font-bold ${badgeCls}">${icon} ${this.esc(u.name)}</span>`;
+                                }).join('')
+                                : `<span class="text-[11px] text-rose-500 italic font-semibold"><i class="fas fa-exclamation-circle mr-1"></i>Chưa có nhân viên nào được gán</span>`;
+
+                            return `
+                                <div class="bg-white rounded-2xl p-3.5 sm:p-4 border border-slate-200 shadow-2xs flex flex-col justify-between gap-3">
+                                    <div class="space-y-2">
+                                        <div class="flex items-center justify-between gap-2">
+                                            <div class="flex items-center gap-2 min-w-0">
+                                                <span class="w-2.5 h-2.5 rounded-full ${isOnline ? 'bg-emerald-500' : 'bg-slate-400'} shrink-0"></span>
+                                                <div class="min-w-0">
+                                                    <p class="font-black text-slate-900 text-xs sm:text-sm truncate">${this.esc(a.name)}</p>
+                                                    <p class="text-[11px] text-slate-500 font-mono">${this.esc(a.phone || 'Chưa cập nhật SĐT')}</p>
+                                                </div>
+                                            </div>
+                                            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-700 shrink-0">${assigned.length} nhân viên</span>
+                                        </div>
+                                        <div class="pt-1 border-t border-slate-100">
+                                            <p class="text-[10px] font-bold uppercase text-slate-400 mb-1.5">Nhân viên đang dùng chung Zalo này:</p>
+                                            <div class="flex flex-wrap gap-1.5">${staffBadges}</div>
+                                        </div>
+                                    </div>
+                                    <button onclick="window.ZaloCRM.openAccountStaffModal('${this.esc(a.id)}')" class="w-full py-2 px-3 rounded-xl bg-emerald-50 hover:bg-emerald-600 text-emerald-700 hover:text-white font-bold text-xs transition flex items-center justify-center gap-1.5 cursor-pointer border border-emerald-200">
+                                        <i class="fas fa-users-cog"></i> Chọn Nhân Viên Dùng Chung Zalo Này
+                                    </button>
+                                </div>
+                            `;
+                        }).join('');
+                    }
+                }
+
+                // 2. Render Danh Sách Nhân Viên (Bảng Desktop + Thẻ Mobile)
                 let html = '';
+                let mobileHtml = '';
                 this.state.staffList.forEach(s => {
                     const avatarSrc = s.avatar || 'https://api.dicebear.com/7.x/initials/svg?seed=' + encodeURIComponent(s.name);
                     const roleBadge = s.role === 'admin' 
@@ -2786,6 +3185,26 @@
                         : (s.role === 'accountant'
                             ? '<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200">Kế Toán</span>'
                             : '<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-blue-50 text-blue-700 border border-blue-200">Kinh Doanh</span>');
+
+                    const accessList = Array.isArray(s.access_list) ? s.access_list : (s.owned_zalo_name ? [{ account_name: s.owned_zalo_name, level: 'owner' }] : []);
+                    let accessBadgesHtml = '';
+                    if (accessList.length > 0) {
+                        accessBadgesHtml = `<div class="flex flex-wrap gap-1.5">` + accessList.map(acc => {
+                            const sharedArr = Array.isArray(acc.shared_with) ? acc.shared_with : [];
+                            const sharedNote = sharedArr.length > 0
+                                ? ` <span class="text-[10px] font-normal opacity-85">(+ ${this.esc(sharedArr.join(', '))})</span>`
+                                : '';
+                            if (acc.level === 'owner') {
+                                return `<span class="inline-flex items-center gap-1 text-blue-700 bg-blue-50 px-2 py-0.5 rounded-lg border border-blue-200 text-[11px] font-bold" title="Toàn quyền (Chủ TK)"><i class="fas fa-crown text-[10px] text-amber-500"></i> ${this.esc(acc.account_name)}${sharedNote}</span>`;
+                            }
+                            if (acc.level === 'chat') {
+                                return `<span class="inline-flex items-center gap-1 text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-lg border border-emerald-200 text-[11px] font-bold" title="Được phép xem & nhắn tin"><i class="fas fa-comments text-[10px]"></i> ${this.esc(acc.account_name)}${sharedNote}</span>`;
+                            }
+                            return `<span class="inline-flex items-center gap-1 text-amber-800 bg-amber-50 px-2 py-0.5 rounded-lg border border-amber-200 text-[11px] font-bold" title="Chỉ được xem tin nhắn"><i class="fas fa-eye text-[10px]"></i> ${this.esc(acc.account_name)}${sharedNote}</span>`;
+                        }).join('') + `</div>`;
+                    } else {
+                        accessBadgesHtml = '<span class="text-rose-500 italic text-[11px] font-semibold"><i class="fas fa-lock text-[10px] mr-1"></i>Chưa gán Zalo (Không xem được tin nhắn)</span>';
+                    }
 
                     html += `
                         <tr class="hover:bg-slate-50/80 transition">
@@ -2802,7 +3221,7 @@
                             <td class="p-3.5 text-slate-600 text-[11px] font-medium">${this.esc(s.position || 'Nhân viên')}</td>
                             <td class="p-3.5">${roleBadge}</td>
                             <td class="p-3.5 font-bold">
-                                ${s.owned_zalo_name ? `<span class="inline-flex items-center gap-1 text-blue-700 bg-blue-50 px-2 py-0.5 rounded-lg border border-blue-200"><i class="fas fa-comment-dots text-xs"></i> ${this.esc(s.owned_zalo_name)}</span>` : '<span class="text-slate-400 italic text-[11px]">(Chưa gán)</span>'}
+                                ${accessBadgesHtml}
                             </td>
                             <td class="p-3.5">
                                 <span class="inline-flex items-center gap-1 text-emerald-600 font-bold text-[11px]">
@@ -2810,53 +3229,272 @@
                                 </span>
                             </td>
                             <td class="p-3.5 text-right">
-                                <button onclick="window.ZaloCRM.openStaffZaloModal('${s.id}')" class="px-3 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-600 text-blue-600 hover:text-white font-bold text-xs transition flex items-center gap-1.5 ml-auto cursor-pointer shadow-2xs">
+                                <button onclick="window.ZaloCRM.openStaffZaloModal('${s.id}')" class="px-3 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-600 text-blue-600 hover:text-white font-bold text-xs transition flex items-center gap-1.5 ml-auto cursor-pointer shadow-2xs whitespace-nowrap">
                                     <i class="fas fa-sliders text-[11px]"></i> Phân quyền Zalo
                                 </button>
                             </td>
                         </tr>
                     `;
+
+                    mobileHtml += `
+                        <div class="bg-white rounded-2xl p-3.5 border border-slate-200 shadow-2xs space-y-2.5">
+                            <div class="flex items-center justify-between gap-2">
+                                <div class="flex items-center gap-2.5 min-w-0">
+                                    <img src="${avatarSrc}" class="w-10 h-10 rounded-full object-cover border border-slate-200 shrink-0" alt="">
+                                    <div class="min-w-0">
+                                        <p class="font-black text-slate-900 text-sm truncate">${this.esc(s.name)}</p>
+                                        <div class="flex items-center gap-1.5 text-[11px] text-slate-500 font-mono">
+                                            <span>@${this.esc(s.username)}</span>
+                                            <span>•</span>
+                                            <span class="font-sans">${this.esc(s.position || 'Nhân viên')}</span>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="shrink-0 flex flex-col items-end gap-1">
+                                    ${roleBadge}
+                                </div>
+                            </div>
+                            <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-100 space-y-1">
+                                <p class="text-[10px] font-bold uppercase text-slate-400">Zalo được phép truy cập:</p>
+                                ${accessBadgesHtml}
+                            </div>
+                            <button onclick="window.ZaloCRM.openStaffZaloModal('${s.id}')" class="w-full py-2.5 px-3 rounded-xl bg-blue-600 hover:bg-blue-700 active:scale-98 text-white font-bold text-xs shadow-xs transition flex items-center justify-center gap-1.5 cursor-pointer">
+                                <i class="fas fa-sliders"></i> Phân Quyền Zalo Cho ${this.esc(s.name)}
+                            </button>
+                        </div>
+                    `;
                 });
-                tbody.innerHTML = html;
+                if (tbody) tbody.innerHTML = html;
+                if (mobileList) mobileList.innerHTML = mobileHtml;
             } catch(e) {
-                tbody.innerHTML = `<tr><td colspan="7" class="p-4 text-center text-red-500">Lỗi: ${this.esc(e.message)}</td></tr>`;
+                if (tbody) tbody.innerHTML = `<tr><td colspan="7" class="p-4 text-center text-red-500">Lỗi: ${this.esc(e.message)}</td></tr>`;
+                if (mobileList) mobileList.innerHTML = `<div class="p-4 text-center text-red-500 text-xs bg-white rounded-xl border border-red-200">Lỗi: ${this.esc(e.message)}</div>`;
             }
+        },
+
+        closeStaffZaloModal() {
+            document.getElementById('zcrm-staff-access-modal')?.remove();
         },
 
         async openStaffZaloModal(staffId) {
             try {
                 const data = await this.api(`/staff/${staffId}/zalo-access`);
                 const accounts = data.accounts || [];
-                let msg = `Phân quyền Zalo cho nhân viên: ${data.staff.name}\n\n`;
-                msg += `Chọn tài khoản Zalo làm Zalo CHÍNH (Owner):\n`;
-                accounts.forEach((a, idx) => {
-                    msg += `${idx + 1}. ${a.name} (${a.level || 'Chưa cấp quyền'})\n`;
-                });
-                msg += `\nNhập số thứ tự Zalo chính (hoặc 0 để bỏ chọn):`;
-                const ans = prompt(msg);
-                if (ans === null) return;
-                const num = parseInt(ans, 10);
-                const ownerAcc = num > 0 && num <= accounts.length ? accounts[num - 1] : null;
+                const staff = data.staff || {};
+                this.closeStaffZaloModal();
 
-                const extra = [];
-                accounts.forEach(a => {
-                    if (ownerAcc && a.id === ownerAcc.id) return;
-                    if (a.level === 'chat' || a.level === 'view') {
-                        extra.push({ accountId: a.id, level: a.level });
-                    }
-                });
+                const wrap = document.createElement('div');
+                wrap.id = 'zcrm-staff-access-modal';
+                wrap.className = 'fixed inset-0 z-[9999] bg-slate-900/65 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4';
+                wrap.style.zIndex = '9999';
+                wrap.onclick = e => { if (e.target === wrap) this.closeStaffZaloModal(); };
 
-                await this.api(`/staff/${staffId}/zalo-access`, {
-                    method: 'PUT',
-                    body: {
-                        ownerAccountId: ownerAcc ? ownerAcc.id : null,
-                        extra
-                    }
-                });
-                window.ZaloCRM.toastAuto('✅ Đã cập nhật phân quyền Zalo cho nhân viên!');
-                this.loadStaff();
+                const rowsHtml = accounts.map(a => {
+                    const lv = a.level || '';
+                    const isOnline = a.status === 'connected';
+                    const sharedUsers = Array.isArray(a.shared_users) ? a.shared_users : [];
+                    const sharedHtml = sharedUsers.length > 0
+                        ? `<p class="text-[11px] text-emerald-700 font-semibold mt-1"><i class="fas fa-users text-[10px] mr-1"></i>Đang dùng chung với: ${sharedUsers.map(u => `${this.esc(u.name)} (${u.level === 'owner' ? 'Chủ TK' : (u.level === 'chat' ? 'Nhắn tin' : 'Chỉ xem')})`).join(', ')}</p>`
+                        : `<p class="text-[10px] text-slate-400 mt-0.5">Chưa có nhân viên khác dùng Zalo này</p>`;
+
+                    return `
+                        <div class="p-3.5 rounded-2xl border border-slate-200 bg-slate-50/70 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                            <div class="flex items-start gap-2.5 min-w-0">
+                                <span class="w-2.5 h-2.5 rounded-full ${isOnline ? 'bg-emerald-500' : 'bg-slate-400'} shrink-0 mt-1"></span>
+                                <div class="min-w-0">
+                                    <p class="font-bold text-slate-900 text-xs sm:text-sm truncate">${this.esc(a.name)}</p>
+                                    <p class="text-[11px] text-slate-500 font-mono">${this.esc(a.phone || 'Chưa cập nhật SĐT')}</p>
+                                    ${sharedHtml}
+                                </div>
+                            </div>
+                            <select data-zalo-acc-id="${this.esc(a.id)}" onchange="window.ZaloCRM.onStaffAccessLevelChange(this)" class="zcrm-staff-acc-select w-full sm:w-auto text-xs font-bold rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-slate-800 outline-none focus:border-blue-500 cursor-pointer shrink-0">
+                                <option value="" ${!lv ? 'selected' : ''}>🔒 Không được xem (Ẩn hoàn toàn)</option>
+                                <option value="owner" ${lv === 'owner' ? 'selected' : ''}>👑 Toàn quyền (Chủ TK / Dùng chung)</option>
+                                <option value="chat" ${lv === 'chat' ? 'selected' : ''}>💬 Được xem & Nhắn tin (Dùng chung)</option>
+                                <option value="view" ${lv === 'view' ? 'selected' : ''}>👁️ Chỉ xem tin nhắn (Không được nhắn)</option>
+                            </select>
+                        </div>
+                    `;
+                }).join('');
+
+                wrap.innerHTML = `
+                    <div class="bg-white w-full sm:max-w-xl rounded-t-3xl sm:rounded-3xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[92vh] sm:max-h-[88vh]">
+                        <div class="px-4 sm:px-5 py-3.5 sm:py-4 bg-slate-900 text-white flex items-center justify-between shrink-0">
+                            <div class="min-w-0 pr-2">
+                                <h3 class="font-black text-sm sm:text-base flex items-center gap-2 truncate">
+                                    <i class="fas fa-user-shield text-blue-400"></i> Phân Quyền Tài Khoản Zalo
+                                </h3>
+                                <p class="text-[11px] text-slate-300 mt-0.5 truncate">Nhân viên: <b class="text-white">${this.esc(staff.name)}</b> (@${this.esc(staff.username || '')})</p>
+                            </div>
+                            <button type="button" onclick="window.ZaloCRM.closeStaffZaloModal()" class="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-white cursor-pointer flex items-center justify-center shrink-0">
+                                <i class="fas fa-times"></i>
+                            </button>
+                        </div>
+                        <div class="p-4 sm:p-5 overflow-y-auto space-y-3 flex-1">
+                            <div class="p-3 rounded-xl bg-blue-50 border border-blue-200 text-blue-900 text-xs leading-relaxed">
+                                <i class="fas fa-circle-info text-blue-600 mr-1"></i>
+                                <b>Hỗ trợ dùng chung Zalo:</b> Nhiều nhân viên có thể cùng được cấp quyền <b>Toàn quyền</b> hoặc <b>Xem & Nhắn tin</b> trên cùng 1 Zalo mà không làm mất quyền của nhau. Các Zalo chọn <i>"Không được xem"</i> sẽ bị ẩn tuyệt đối với nhân viên này.
+                            </div>
+                            <div class="space-y-2.5">
+                                ${rowsHtml || '<p class="text-xs text-slate-400 text-center py-6">Chưa có tài khoản Zalo nào trên hệ thống.</p>'}
+                            </div>
+                        </div>
+                        <div class="px-4 sm:px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-2.5 shrink-0" style="padding-bottom: max(0.875rem, env(safe-area-inset-bottom, 0.875rem));">
+                            <button type="button" onclick="window.ZaloCRM.closeStaffZaloModal()" class="px-4 py-2.5 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-700 text-xs font-bold cursor-pointer">
+                                Hủy
+                            </button>
+                            <button type="button" onclick="window.ZaloCRM.saveStaffZaloModal('${this.esc(staffId)}', this)" class="flex-1 sm:flex-initial justify-center px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-black shadow-sm cursor-pointer flex items-center gap-1.5">
+                                <i class="fas fa-check"></i> Lưu Phân Quyền
+                            </button>
+                        </div>
+                    </div>
+                `;
+                document.body.appendChild(wrap);
             } catch(e) {
                 window.ZaloCRM.toastAuto('Lỗi: ' + e.message);
+            }
+        },
+
+        onStaffAccessLevelChange(_changedSelect) {
+            // Cho phép nhân viên làm Chủ TK / Dùng chung trên 1 hoặc nhiều Zalo tùy ý
+        },
+
+        async saveStaffZaloModal(staffId, btn) {
+            const selects = document.querySelectorAll('#zcrm-staff-access-modal .zcrm-staff-acc-select');
+            const accounts = [];
+            selects.forEach(sel => {
+                const accId = sel.getAttribute('data-zalo-acc-id');
+                const val = sel.value;
+                if (accId && (val === 'owner' || val === 'chat' || val === 'view')) {
+                    accounts.push({ accountId: accId, level: val });
+                }
+            });
+
+            if (btn) btn.disabled = true;
+            try {
+                await this.api(`/staff/${staffId}/zalo-access`, {
+                    method: 'PUT',
+                    body: { accounts }
+                });
+                this.closeStaffZaloModal();
+                window.ZaloCRM.toastAuto('✅ Đã lưu phân quyền Zalo thành công!');
+                await Promise.all([
+                    this.loadStaff(),
+                    this.loadAccounts()
+                ]);
+                this.loadConversations(false);
+                this.loadConversationsSummary();
+            } catch (e) {
+                if (btn) btn.disabled = false;
+                window.ZaloCRM.toastAuto('Lỗi lưu phân quyền: ' + e.message);
+            }
+        },
+
+        closeAccountStaffModal() {
+            document.getElementById('zcrm-account-staff-modal')?.remove();
+        },
+
+        async openAccountStaffModal(accountId) {
+            try {
+                const data = await this.api(`/accounts/${accountId}/staff-access`);
+                const acc = data.account || {};
+                const staffList = data.staff || [];
+                this.closeAccountStaffModal();
+
+                const wrap = document.createElement('div');
+                wrap.id = 'zcrm-account-staff-modal';
+                wrap.className = 'fixed inset-0 z-[9999] bg-slate-900/65 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4';
+                wrap.style.zIndex = '9999';
+                wrap.onclick = e => { if (e.target === wrap) this.closeAccountStaffModal(); };
+
+                const rowsHtml = staffList.map(s => {
+                    const lv = s.level || '';
+                    const avatarSrc = s.avatar || 'https://api.dicebear.com/7.x/initials/svg?seed=' + encodeURIComponent(s.name);
+                    return `
+                        <div class="p-3 rounded-2xl border ${lv ? 'border-emerald-300 bg-emerald-50/40' : 'border-slate-200 bg-slate-50/70'} flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                            <div class="flex items-center gap-2.5 min-w-0">
+                                <img src="${avatarSrc}" class="w-9 h-9 rounded-full object-cover border border-slate-200 shrink-0" alt="">
+                                <div class="min-w-0">
+                                    <p class="font-bold text-slate-900 text-xs sm:text-sm truncate">${this.esc(s.name)}</p>
+                                    <p class="text-[11px] text-slate-500 font-mono">@${this.esc(s.username)} • <span class="font-sans">${this.esc(s.position || 'Nhân viên')}</span></p>
+                                </div>
+                            </div>
+                            <select data-staff-id="${this.esc(s.id)}" class="zcrm-acc-staff-select w-full sm:w-auto text-xs font-bold rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-slate-800 outline-none focus:border-emerald-500 cursor-pointer shrink-0">
+                                <option value="" ${!lv ? 'selected' : ''}>🔒 Không dùng Zalo này</option>
+                                <option value="owner" ${lv === 'owner' ? 'selected' : ''}>👑 Dùng chung - Toàn quyền (Chủ TK)</option>
+                                <option value="chat" ${lv === 'chat' ? 'selected' : ''}>💬 Dùng chung - Xem & Nhắn tin</option>
+                                <option value="view" ${lv === 'view' ? 'selected' : ''}>👁️ Dùng chung - Chỉ xem tin nhắn</option>
+                            </select>
+                        </div>
+                    `;
+                }).join('');
+
+                wrap.innerHTML = `
+                    <div class="bg-white w-full sm:max-w-xl rounded-t-3xl sm:rounded-3xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[92vh] sm:max-h-[88vh]">
+                        <div class="px-4 sm:px-5 py-3.5 sm:py-4 bg-slate-900 text-white flex items-center justify-between shrink-0">
+                            <div class="min-w-0 pr-2">
+                                <h3 class="font-black text-sm sm:text-base flex items-center gap-2 truncate">
+                                    <i class="fas fa-users-cog text-emerald-400"></i> Chọn Nhân Viên Dùng Chung Zalo
+                                </h3>
+                                <p class="text-[11px] text-slate-300 mt-0.5 truncate">Tài khoản Zalo: <b class="text-amber-300">${this.esc(acc.name)}</b> (${this.esc(acc.phone || 'Chưa có SĐT')})</p>
+                            </div>
+                            <button type="button" onclick="window.ZaloCRM.closeAccountStaffModal()" class="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-white cursor-pointer flex items-center justify-center shrink-0">
+                                <i class="fas fa-times"></i>
+                            </button>
+                        </div>
+                        <div class="p-4 sm:p-5 overflow-y-auto space-y-3 flex-1">
+                            <div class="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs leading-relaxed">
+                                <i class="fas fa-check-circle text-emerald-600 mr-1"></i>
+                                Chọn 1, 2 hoặc nhiều nhân viên bên dưới để cho phép họ <b>cùng sử dụng chung</b> tài khoản Zalo <b>${this.esc(acc.name)}</b>. Những nhân viên chọn <i>"Không dùng Zalo này"</i> sẽ không thể nhìn thấy tin nhắn của Zalo này.
+                            </div>
+                            <div class="space-y-2.5">
+                                ${rowsHtml || '<p class="text-xs text-slate-400 text-center py-6">Chưa có nhân viên nào.</p>'}
+                            </div>
+                        </div>
+                        <div class="px-4 sm:px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-2.5 shrink-0" style="padding-bottom: max(0.875rem, env(safe-area-inset-bottom, 0.875rem));">
+                            <button type="button" onclick="window.ZaloCRM.closeAccountStaffModal()" class="px-4 py-2.5 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-700 text-xs font-bold cursor-pointer">
+                                Hủy
+                            </button>
+                            <button type="button" onclick="window.ZaloCRM.saveAccountStaffModal('${this.esc(accountId)}', this)" class="flex-1 sm:flex-initial justify-center px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black shadow-sm cursor-pointer flex items-center gap-1.5">
+                                <i class="fas fa-check"></i> Lưu Nhân Viên Dùng Chung
+                            </button>
+                        </div>
+                    </div>
+                `;
+                document.body.appendChild(wrap);
+            } catch (e) {
+                window.ZaloCRM.toastAuto('Lỗi: ' + e.message);
+            }
+        },
+
+        async saveAccountStaffModal(accountId, btn) {
+            const selects = document.querySelectorAll('#zcrm-account-staff-modal .zcrm-acc-staff-select');
+            const staff = [];
+            selects.forEach(sel => {
+                const uid = sel.getAttribute('data-staff-id');
+                const val = sel.value;
+                if (uid && (val === 'owner' || val === 'chat' || val === 'view')) {
+                    staff.push({ userId: uid, level: val });
+                }
+            });
+
+            if (btn) btn.disabled = true;
+            try {
+                await this.api(`/accounts/${accountId}/staff-access`, {
+                    method: 'PUT',
+                    body: { staff }
+                });
+                this.closeAccountStaffModal();
+                window.ZaloCRM.toastAuto('✅ Đã cập nhật danh sách nhân viên dùng chung Zalo!');
+                await Promise.all([
+                    this.loadAccounts(),
+                    this.loadStaff()
+                ]);
+                this.loadConversations(false);
+                this.loadConversationsSummary();
+            } catch (e) {
+                if (btn) btn.disabled = false;
+                window.ZaloCRM.toastAuto('Lỗi lưu phân quyền: ' + e.message);
             }
         },
 
@@ -3263,6 +3901,12 @@
             if (!data.success) {
                 throw new Error(data.error || 'Lỗi từ máy chủ khi gửi tập tin qua Zalo');
             }
+            if (data.data && this.state.currentConv && String(this.state.currentConv.id) === String(convId)) {
+                if (!this.state.messages.some(m => m.id === data.data.id)) {
+                    this.state.messages.push(data.data);
+                }
+                this.renderMessages(true);
+            }
             return data.data;
         },
 
@@ -3281,12 +3925,19 @@
             if (modal) modal.classList.add('hidden');
         },
 
-        /* ==================== BỘ CHỌN ĐƠN HÀNG & PHIẾU IN (kiểu "Gửi nhanh" của Workplace) ==================== */
+        /* ==================== BỘ CHỌN ĐƠN HÀNG & PHIẾU IN (Đồng bộ 100% với Quản Lý Đơn Hàng) ==================== */
         SLIP_KINDS: {
             card:     { label: 'Gửi Thẻ Đơn Hàng', short: 'Thẻ đơn hàng', icon: 'fa-boxes-packing' },
-            sale:     { label: 'Báo Giá',          short: 'Phiếu báo giá', icon: 'fa-file-invoice',  color: 'text-amber-500',   hover: 'hover:bg-amber-50 hover:border-amber-300' },
-            delivery: { label: 'Xuất Kho',         short: 'Phiếu xuất kho', icon: 'fa-truck-loading', color: 'text-indigo-500',  hover: 'hover:bg-indigo-50 hover:border-indigo-300' },
-            label:    { label: 'Tem Thùng',        short: 'Tem gửi hàng',  icon: 'fa-tag',           color: 'text-emerald-500', hover: 'hover:bg-emerald-50 hover:border-emerald-300' }
+            delivery: { label: 'Xuất Kho',         short: 'Phiếu xuất kho', icon: 'fa-file-export', color: 'text-indigo-500',  hover: 'hover:bg-indigo-50 hover:border-indigo-300' },
+            label:    { label: 'Phiếu Gửi',        short: 'Phiếu gửi hàng', icon: 'fa-box-open',    color: 'text-amber-500',   hover: 'hover:bg-amber-50 hover:border-amber-300' },
+            sale:     { label: 'Báo Giá',          short: 'Phiếu báo giá',  icon: 'fa-print',       color: 'text-blue-500',    hover: 'hover:bg-blue-50 hover:border-blue-300' }
+        },
+
+        slipChipsHtml(o, kinds = ['delivery', 'label', 'sale']) {
+            const id = Number(o?.id);
+            if (!id) return '';
+            const K = this.SLIP_KINDS;
+            return `<div class="flex flex-wrap items-center gap-1.5">${kinds.map(k => K[k] ? `<button type="button" onclick="window.ZaloCRM.sendSlipImage(${id}, '${k}', this)" class="px-2 py-1 rounded-lg bg-slate-100 ${K[k].hover} text-slate-700 font-bold text-[11px] border border-transparent flex items-center gap-1 transition cursor-pointer"><i class="fas ${K[k].icon} ${K[k].color}"></i> ${K[k].label}</button>` : '').join('')}</div>`;
         },
 
         orderStatusInfo(status) {
@@ -3379,7 +4030,7 @@
                 const id = Number(o.id);
                 const info = this.orderStatusInfo(o.status);
                 const phone = o.customer_phone || o.recipient_phone || '';
-                const slipBtn = k => `<button type="button" onclick="window.ZaloCRM.sendSlipImage(${id}, '${k}', this)" class="px-2 py-1.5 rounded-xl bg-slate-100 ${K[k].hover} text-slate-700 font-bold text-[11px] border border-transparent flex items-center gap-1 transition active:scale-95 cursor-pointer" title="Tạo ảnh ${K[k].short.toLowerCase()} và gửi Zalo ngay"><i class="fas ${K[k].icon} ${K[k].color}"></i> ${K[k].label}</button>`;
+                const slipBtn = k => `<button type="button" onclick="window.ZaloCRM.sendSlipImage(${id}, '${k}', this)" class="px-2 py-1.5 rounded-xl bg-slate-100 ${K[k].hover} text-slate-700 font-bold text-[11px] border border-transparent flex items-center gap-1 transition active:scale-95 cursor-pointer" title="Tạo ảnh ${K[k].short.toLowerCase()} (chuẩn Quản Lý Đơn Hàng) và gửi Zalo ngay"><i class="fas ${K[k].icon} ${K[k].color}"></i> ${K[k].label}</button>`;
                 return `
                 <div class="p-3 bg-white border border-slate-200 hover:border-amber-400 rounded-2xl shadow-xs transition hover:shadow-md">
                     <div class="flex items-start justify-between gap-2 mb-1.5">
@@ -3401,9 +4052,9 @@
                     </div>
                     <div class="pt-2 border-t border-slate-100 flex flex-wrap items-center gap-1.5">
                         <button type="button" onclick="window.ZaloCRM.sendSlipImage(${id}, 'card', this)" class="px-2.5 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-black text-[11px] sm:text-xs flex items-center gap-1.5 shadow-sm transition active:scale-95 cursor-pointer"><i class="fas fa-boxes-packing"></i> Gửi Thẻ Đơn Hàng</button>
-                        ${slipBtn('sale')}${slipBtn('delivery')}${slipBtn('label')}
+                        ${slipBtn('delivery')}${slipBtn('label')}${slipBtn('sale')}
                         ${this.photoBtn(o)}
-                        <button type="button" onclick="window.ZaloCRM.previewSlipImage(${id}, 'sale', this)" class="px-2 py-1.5 rounded-xl bg-white hover:bg-slate-100 text-slate-500 hover:text-slate-800 font-bold text-[11px] border border-slate-200 ml-auto transition cursor-pointer" title="Xem trước ảnh phiếu báo giá"><i class="fas fa-eye"></i></button>
+                        <button type="button" onclick="window.ZaloCRM.previewSlipImage(${id}, 'sale', this)" class="px-2 py-1.5 rounded-xl bg-white hover:bg-slate-100 text-slate-500 hover:text-slate-800 font-bold text-[11px] border border-slate-200 ml-auto transition cursor-pointer" title="Xem trước ảnh phiếu báo giá (chuẩn Quản Lý Đơn Hàng)"><i class="fas fa-eye"></i></button>
                     </div>
                 </div>`;
             }).join('');
@@ -3445,27 +4096,22 @@
             return all.find(o => Number(o.id) === Number(orderId));
         },
 
-        /** Lấy chi tiết đơn (đủ dòng hàng, ĐVT, serial) từ ERP để dựng phiếu in */
+        /** Lấy chi tiết đơn trực tiếp từ Quản Lý Đơn Hàng (/api/orders/:id) để dựng đúng 100% phiếu chuẩn */
         async resolveOrderForSlip(orderId) {
-            this.state.orderDetailCache = this.state.orderDetailCache || new Map();
-            if (this.state.orderDetailCache.has(orderId)) return this.state.orderDetailCache.get(orderId);
             const base = this.findQuickDocOrder(orderId) || {};
             const res = await fetch(`/api/orders/${encodeURIComponent(orderId)}?t=${Date.now()}`, { headers: { 'Authorization': 'Bearer ' + (localStorage.getItem('sungo_token') || '') } });
             const json = await res.json();
             if (!res.ok || !json.success || !json.data) throw new Error(json.error || 'Không tải được chi tiết đơn hàng');
             const d = json.data;
-            const merged = Object.assign({}, base, d, {
-                customer_name: base.customer_name || d.customer_name_joined || d.customer_name,
-                customer_phone: base.customer_phone || d.customer_phone,
+            return Object.assign({}, base, d, {
+                customer_name: d.customer_name || d.customer_name_joined || base.customer_name,
+                customer_phone: d.customer_phone || base.customer_phone,
+                customer_address: d.customer_address || base.customer_address,
                 salesperson_name: d.salesperson_name || base.salesperson_name
             });
-            this.state.orderDetailCache.set(orderId, merged);
-            if (this.state.orderDetailCache.size > 40) this.state.orderDetailCache.delete(this.state.orderDetailCache.keys().next().value);
-            return merged;
         },
 
         async getStoreSettings() {
-            if (this.state.storeSettings) return this.state.storeSettings;
             let sys = {};
             try {
                 const r = await fetch('/api/settings?t=' + Date.now(), { headers: { 'Authorization': 'Bearer ' + (localStorage.getItem('sungo_token') || '') } });
@@ -3488,31 +4134,18 @@
             return window.html2canvas;
         },
 
+        /** Dựng HTML phiếu in dùng ĐÚNG 100% mẫu chuẩn của Quản Lý Đơn Hàng (order-history.html) */
         buildSlipHtml(kind, o, sys, opts = {}) {
             const e = v => this.esc(v);
-            const storeName = sys.delivery_store_name || sys.store_name || 'CÔNG TY TNHH ĐIỆN MẶT TRỜI SUNGO';
-            const storePhone = sys.delivery_store_phone || sys.store_phone || '';
-            const storeAddress = sys.delivery_store_address || sys.store_address || '';
-            const logo = (!opts.noImages && sys.store_logo) ? `<img src="${e(sys.store_logo)}" crossorigin="anonymous" style="max-height:52px;display:inline-block;">` : '';
-            const d = new Date(o.created_at || Date.now());
-            const dateStr = `Ngày ${d.getDate()} tháng ${d.getMonth() + 1} năm ${d.getFullYear()}`;
+            const fmt = v => new Intl.NumberFormat('vi-VN').format(Math.round(Number(v) || 0));
             const items = Array.isArray(o.items) ? o.items : [];
             const total = Number(o.total_amount) || 0;
             const paid = Number(o.paid_amount) || 0;
             const remaining = Math.max(0, total - paid);
-            const receiver = o.recipient_name || o.customer_name || 'Khách hàng';
-            const receiverPhone = o.recipient_phone || o.customer_phone || '';
-            const plate = o.license_plate || o.vehicle_plate || '';
-            const unitOf = it => (it.unit && isNaN(it.unit) ? it.unit : (/tấm|pin/i.test(it.product_name || '') ? 'Tấm' : 'Bộ'));
-
-            const head = `
-                <div style="text-align:center;margin-bottom:6px;">${logo}</div>
-                <div style="text-align:center;font-size:12px;color:#334155;margin-bottom:10px;">
-                    <b style="font-size:14px;color:#0f172a;">${e(storeName)}</b>
-                    ${storePhone ? `<br>Hotline: <b>${e(storePhone)}</b>` : ''}${storeAddress ? `<br>${e(storeAddress)}` : ''}
-                </div>`;
 
             if (kind === 'card') {
+                const storeName = sys.delivery_store_name || sys.store_name || 'CÔNG TY TNHH ĐIỆN MẶT TRỜI SUNGO';
+                const storePhone = sys.delivery_store_phone || sys.store_phone || '';
                 const info = this.orderStatusInfo(o.status);
                 const top = items.slice(0, 5).map(it => `<div style="display:flex;justify-content:space-between;gap:12px;padding:6px 0;border-bottom:1px dashed #e2e8f0;"><span>${Number(it.quantity) || 0}× ${e(it.product_name)}</span><b style="white-space:nowrap">${this.money(it.total != null ? it.total : (Number(it.price) || 0) * (Number(it.quantity) || 0))}</b></div>`).join('');
                 const stColor = info.label === 'Đã xuất kho' ? '#047857' : (info.label === 'Chờ xuất kho' ? '#1d4ed8' : (info.label === 'Đã hủy' ? '#b91c1c' : '#92400e'));
@@ -3520,7 +4153,7 @@
                     * { box-sizing: border-box; }
                     body { margin:0; background:#fff; font-family:-apple-system,"Segoe UI",Roboto,Arial,sans-serif; color:#0f172a; }
                     #slip-sheet { width:640px; background:#fff; padding:20px; }
-                </style></head><body><div id="slip-sheet">
+                </style></head><body><div id="slip-sheet" class="desktop-document-sheet">
                     <div style="border-radius:20px;overflow:hidden;border:1px solid #e2e8f0;box-shadow:0 2px 10px rgba(0,0,0,.06);">
                         <div style="background:linear-gradient(90deg,#f59e0b,#ea580c);color:#fff;padding:16px 20px;">
                             <div style="font-size:12px;font-weight:700;opacity:.9;letter-spacing:.08em;">${e(storeName)}</div>
@@ -3546,130 +4179,413 @@
                 </div></body></html>`;
             }
 
-            let title = '', body = '';
+            // 1. PHIẾU BÁO GIÁ (Lấy nguyên bản từ printQuotation trong Quản Lý Đơn Hàng)
             if (kind === 'sale') {
-                title = 'PHIẾU BÁO GIÁ';
-                const rows = items.map((it, i) => `
-                    <tr>
-                        <td style="padding:8px;border-bottom:1px solid #d1d5db;text-align:center;">${i + 1}</td>
-                        <td style="padding:8px;border-bottom:1px solid #d1d5db;"><b>${e(it.product_name)}</b>${it.sku ? `<br><small style="color:#64748b">SKU: ${e(it.sku)}</small>` : ''}</td>
-                        <td style="padding:8px;border-bottom:1px solid #d1d5db;text-align:center;font-weight:bold;">${Number(it.quantity) || 0}</td>
-                        <td style="padding:8px;border-bottom:1px solid #d1d5db;text-align:right;">${this.money(it.price)}</td>
-                        <td style="padding:8px;border-bottom:1px solid #d1d5db;text-align:right;font-weight:bold;">${this.money(it.total != null ? it.total : (Number(it.price) || 0) * (Number(it.quantity) || 0))}</td>
-                    </tr>`).join('');
-                body = `
-                    <div style="border:1px solid #111;border-radius:6px;padding:12px;margin-bottom:14px;line-height:1.6;font-size:13px;">
-                        <b>Khách hàng:</b> ${e(o.customer_name || 'Khách lẻ')}<br>
-                        ${o.customer_phone ? `<b>Điện thoại:</b> ${e(o.customer_phone)}<br>` : ''}
-                        ${o.customer_address ? `<b>Địa chỉ:</b> ${e(o.customer_address)}` : ''}
-                    </div>
-                    <table style="width:100%;border-collapse:collapse;border:1px solid #111;font-size:13px;margin-bottom:12px;">
-                        <thead><tr style="background:#f1f5f9;">
-                            <th style="padding:8px;border-bottom:2px solid #111;width:6%">STT</th>
-                            <th style="padding:8px;border-bottom:2px solid #111;text-align:left;">Sản phẩm / Thiết bị</th>
-                            <th style="padding:8px;border-bottom:2px solid #111;width:9%">SL</th>
-                            <th style="padding:8px;border-bottom:2px solid #111;width:18%;text-align:right;">Đơn giá</th>
-                            <th style="padding:8px;border-bottom:2px solid #111;width:20%;text-align:right;">Thành tiền</th>
-                        </tr></thead><tbody>${rows}</tbody>
-                    </table>
-                    <div style="margin-left:auto;width:60%;font-size:13px;line-height:2;">
-                        <div style="display:flex;justify-content:space-between;"><span>Tổng cộng:</span><b>${this.money(total)}</b></div>
-                        <div style="display:flex;justify-content:space-between;"><span>Đã thanh toán:</span><b style="color:#15803d;">${this.money(paid)}</b></div>
-                        <div style="display:flex;justify-content:space-between;border-top:2px solid #111;font-size:15px;"><span>CÒN LẠI:</span><b style="color:#b45309;">${this.money(remaining)}</b></div>
-                    </div>
-                    <div style="text-align:center;margin-top:18px;font-size:12px;color:#475569;font-style:italic;">Cảm ơn Quý khách đã tin tưởng và lựa chọn ${e(storeName)}!</div>`;
-            } else if (kind === 'delivery') {
-                title = sys.delivery_title || 'PHIẾU XUẤT KHO KIÊM BIÊN BẢN GIAO HÀNG';
-                const showUnit = sys.delivery_show_unit !== false;
-                const showSerial = sys.delivery_show_serial !== false && items.some(it => it.serial_number);
-                const rows = items.map((it, i) => `
-                    <tr>
-                        <td style="padding:8px;border-bottom:1px solid #ccc;text-align:center;">${i + 1}</td>
-                        <td style="padding:8px;border-bottom:1px solid #ccc;"><b style="font-size:13px;">${e(it.product_name)}</b>${it.sku ? `<br><small style="color:#555">SKU: ${e(it.sku)}</small>` : ''}</td>
-                        ${showSerial ? `<td style="padding:8px;border-bottom:1px solid #ccc;text-align:center;font-size:11px;text-transform:uppercase;">${e(it.serial_number || '')}</td>` : ''}
-                        <td style="padding:8px;border-bottom:1px solid #ccc;text-align:center;font-size:14px;font-weight:bold;">${Number(it.quantity) || 0}</td>
-                        ${showUnit ? `<td style="padding:8px;border-bottom:1px solid #ccc;text-align:center;">${unitOf(it)}</td>` : ''}
-                        <td style="padding:8px;border-bottom:1px solid #ccc;font-size:11px;color:#555;">${e(it.note || 'Mới 100%')}</td>
-                    </tr>`).join('');
-                const sign = [sys.delivery_sign_receiver || 'NGƯỜI NHẬN HÀNG', sys.delivery_sign_deliverer || 'NGƯỜI GIAO HÀNG', sys.delivery_sign_warehouse || 'THỦ KHO XUẤT', sys.delivery_sign_accountant || 'KẾ TOÁN DUYỆT'];
-                body = `
-                    <div style="border:1px solid #000;border-radius:6px;padding:12px;margin-bottom:14px;line-height:1.55;font-size:13px;">
-                        <b>Khách hàng:</b> ${e(o.customer_name || 'Khách lẻ')}<br>
-                        <b>Người nhận:</b> ${e(receiver)}${receiverPhone ? ' · ' + e(receiverPhone) : ''}<br>
-                        ${o.customer_address ? `<b>Địa chỉ:</b> ${e(o.customer_address)}<br>` : ''}
-                        <b>Vận chuyển:</b> ${e(o.delivery_company || 'Tự vận chuyển')} - TX: ${e(o.driver_name || '___')} - BS: ${e(plate || '___')}
-                        ${o.shipping_note ? `<br><b>Ghi chú:</b> ${e(o.shipping_note)}` : ''}
-                    </div>
-                    <table style="width:100%;border-collapse:collapse;border:1px solid #000;font-size:13px;margin-bottom:20px;">
-                        <thead><tr style="background:#f1f5f9;">
-                            <th style="padding:8px;border-bottom:2px solid #000;width:7%">STT</th>
-                            <th style="padding:8px;border-bottom:2px solid #000;text-align:left;">Tên thiết bị / Sản phẩm</th>
-                            ${showSerial ? '<th style="padding:8px;border-bottom:2px solid #000;width:18%">Serial / IMEI</th>' : ''}
-                            <th style="padding:8px;border-bottom:2px solid #000;width:12%">Số lượng</th>
-                            ${showUnit ? '<th style="padding:8px;border-bottom:2px solid #000;width:10%">ĐVT</th>' : ''}
-                            <th style="padding:8px;border-bottom:2px solid #000;width:18%">Tình trạng</th>
-                        </tr></thead><tbody>${rows}</tbody>
-                    </table>
-                    <div style="display:grid;grid-template-columns:repeat(4,1fr);text-align:center;font-size:12px;gap:8px;margin-top:24px;">
-                        ${sign.map(s => `<div><b>${e(s)}</b><br><small>(Ký và ghi rõ họ tên)</small><br><br><br><br></div>`).join('')}
+                let subtotalVal = 0;
+                items.forEach(i => {
+                    const q = parseFloat(i.quantity) || 1;
+                    const p = parseFloat(i.price) || 0;
+                    subtotalVal += q * p;
+                });
+
+                const discVal = (parseFloat(o.discount_amount) || 0) + (parseFloat(o.points_discount) || 0);
+                const isCustomerPay = (o.fee_payer === 'CUSTOMER');
+                const shipFee = parseFloat(o.shipping_fee) || 0;
+                const stnFee = parseFloat(o.station_fee) || 0;
+                const packFee = parseFloat(o.packaging_fee) || 0;
+                const handFee = parseFloat(o.handling_fee) || 0;
+                const othFee = parseFloat(o.other_fee) || 0;
+                const othNote = (o.other_fee_note || '').trim();
+
+                const feeItems = [
+                    { label: 'Phí vận chuyển / Cước xe:', amount: shipFee },
+                    { label: 'Phí gửi ra chành xe:', amount: stnFee },
+                    { label: 'Phí đóng gói (Pallet/Kiện):', amount: packFee },
+                    { label: 'Phí bốc xếp / Nâng hạ:', amount: handFee },
+                    { label: othNote ? `Chi phí khác (${e(othNote)}):` : 'Chi phí phát sinh khác:', amount: othFee }
+                ];
+
+                const activeFees = feeItems.filter(f => f.amount > 0);
+                let totalActiveFees = 0;
+                activeFees.forEach(f => totalActiveFees += f.amount);
+
+                let feeRowsHtml = '';
+                if (activeFees.length > 0) {
+                    if (isCustomerPay) {
+                        activeFees.forEach(f => {
+                            feeRowsHtml += `<tr><td style="color:#0f172a; padding:3.5px 0;">${f.label}</td><td style="color:#0f172a; font-weight:bold; text-align:right;">+${fmt(f.amount)} đ</td></tr>`;
+                        });
+                    } else {
+                        activeFees.forEach(f => {
+                            feeRowsHtml += `<tr><td style="color:#64748b; padding:3.5px 0;">${f.label}</td><td style="text-align:right;"><del style="color:#94a3b8; font-size:11px; margin-right:4px;">${fmt(f.amount)} đ</del> <strong style="color:#059669; font-size:12px;">Shop hỗ trợ (0 đ)</strong></td></tr>`;
+                        });
+                    }
+                }
+
+                const feeAddition = isCustomerPay ? totalActiveFees : 0;
+                const currentTotal = parseFloat(o.total_amount) || Math.max(0, subtotalVal - discVal + feeAddition);
+                const currentPaid = parseFloat(o.paid_amount) || 0;
+                const currentDebt = Math.max(0, currentTotal - currentPaid);
+
+                const d = new Date();
+                const dateString = 'Ngày ' + d.getDate().toString().padStart(2, '0') + ' tháng ' + (d.getMonth() + 1).toString().padStart(2, '0') + ' năm ' + d.getFullYear();
+
+                const storeName = sys.quote_store_name || sys.store_name || 'CÔNG TY TNHH ĐIỆN MẶT TRỜI SUNGO';
+                const storeTax = sys.quote_store_tax || sys.store_tax || '0315614349';
+                const storePhone = sys.quote_store_phone || sys.store_phone || '0855.959.656';
+                const storeAddr = sys.quote_store_address || sys.store_address || 'Tp. Hồ Chí Minh, Việt Nam';
+                const storeLogo = sys.quote_store_logo || sys.store_logo || '';
+
+                const quoteTitle = sys.quote_title || 'HÓA ĐƠN BÁN HÀNG KIÊM PHIẾU BẢO HÀNH';
+                const primaryColor = sys.quote_primary_color || '#f59e0b';
+
+                const bankBoxTitle = sys.quote_bank_title || 'Thanh toán tiền mặt hoặc chuyển khoản:';
+                const bankName = sys.quote_bank_name || sys.bank_name || 'Techcombank';
+                const bankCode = sys.quote_bank_code || 'TCB';
+                const bankAcc = sys.quote_bank_account_number || sys.bank_account_number || '';
+                const bankHolder = sys.quote_bank_account_holder || sys.bank_account_holder || storeName;
+                const showQr = sys.quote_show_qr !== false;
+
+                const finalCustomerName = (o.customer_name ? o.customer_name.trim() : 'Khach Le');
+                const transferContent = 'TT ' + o.order_code;
+
+                let qrImgHtml = '';
+                if (!opts.noImages && showQr && bankAcc) {
+                    const qrAmount = currentDebt > 0 ? currentDebt : currentTotal;
+                    const qrUrl = `https://img.vietqr.io/image/${bankCode}-${bankAcc}-compact2.png?amount=${qrAmount}&addInfo=${encodeURIComponent(transferContent)}&accountName=${encodeURIComponent(bankHolder)}`;
+                    qrImgHtml = `
+                    <div style="text-align:center; padding-left:15px; border-left:1px dashed #cbd5e1; margin-left:15px;" class="qr-block">
+                        <img src="${qrUrl}" crossorigin="anonymous" style="width:110px; height:110px; object-fit:contain; border-radius:8px; border:1px solid #e2e8f0; background:#fff;" alt="Mã VietQR NAPAS247">
+                        <span style="font-size:10px; font-weight:bold; color:#059669; display:block; margin-top:4px;">Quét VietQR NAPAS 24/7</span>
                     </div>`;
-            } else { // label
-                title = 'PHIẾU GỬI HÀNG';
-                const summary = items.slice(0, 6).map(it => `${Number(it.quantity) || 0}x ${e(it.product_name)}`).join('<br>') + (items.length > 6 ? `<br>… và ${items.length - 6} mặt hàng khác` : '');
-                body = `
-                    <div style="border:2px solid #111;border-radius:8px;padding:14px;margin-bottom:12px;font-size:13px;line-height:1.7;">
-                        <div style="font-size:11px;font-weight:bold;color:#64748b;letter-spacing:.06em;">NGƯỜI NHẬN</div>
-                        <div style="font-size:20px;font-weight:900;">${e(receiver)}</div>
-                        ${receiverPhone ? `<div style="font-size:18px;font-weight:bold;">☎ ${e(receiverPhone)}</div>` : ''}
-                        ${o.customer_address ? `<div style="font-size:15px;">📍 ${e(o.customer_address)}</div>` : ''}
-                    </div>
-                    <div style="border:1px solid #111;border-radius:8px;padding:12px;margin-bottom:12px;font-size:13px;line-height:1.7;">
-                        <div style="font-size:11px;font-weight:bold;color:#64748b;letter-spacing:.06em;">HÀNG HÓA</div>
-                        ${summary}
-                    </div>
-                    <div style="display:flex;gap:12px;margin-bottom:12px;">
-                        <div style="flex:1;border:1px solid #111;border-radius:8px;padding:12px;font-size:13px;line-height:1.7;">
-                            <div style="font-size:11px;font-weight:bold;color:#64748b;letter-spacing:.06em;">VẬN CHUYỂN</div>
-                            ${e(o.delivery_company || 'Xe công ty')}<br>Tài xế: ${e(o.driver_name || '___')}<br>Biển số: ${e(plate || '___')}
+                }
+
+                const quoteNotes = sys.quote_notes || 'Cảm ơn Quý khách đã tin tưởng và sử dụng sản phẩm của chúng tôi!';
+                const leftSign = sys.quote_left_sign_title || 'KHÁCH HÀNG';
+                const rightSign = sys.quote_right_sign_title || 'NGƯỜI BÁN';
+
+                const logoHtml = (!opts.noImages && storeLogo)
+                    ? `<img src="${e(storeLogo)}" crossorigin="anonymous" alt="Logo" style="max-height:65px; max-width:200px; object-fit:contain; margin-bottom:8px;">`
+                    : `<h1 style="color:${primaryColor}; font-size:24px; margin:0; font-weight:900;">${e(storeName)}</h1>`;
+
+                const getCleanUnit = (unit, name) => {
+                    if (unit && isNaN(unit) && String(unit).trim().length > 0) return String(unit).trim();
+                    if (name && /tấm|pin/i.test(name)) return 'Tấm';
+                    return 'Bộ';
+                };
+
+                const tableHeader = '<tr><th style="width:35px; text-align:center;">STT</th><th style="text-align:left;">Sản Phẩm / Thiết Bị</th><th style="width:50px; text-align:center;">ĐVT</th><th style="width:45px; text-align:center;">SL</th><th style="width:130px; text-align:right;">Đơn Giá</th><th style="width:140px; text-align:right;">Thành Tiền</th></tr>';
+
+                let totalGross = 0;
+                const itemsRows = items.map((i, idx) => {
+                    const q = parseFloat(i.quantity) || 1;
+                    const pGross = parseFloat(i.price) || 0;
+                    const lineGross = q * pGross;
+                    totalGross += lineGross;
+
+                    const isNoWar = (i.warranty_type === 'NO_WARRANTY');
+                    const warBadge = isNoWar ? '<span style="display:inline-block; background:#fee2e2; color:#b91c1c; border:1px solid #f87171; border-radius:3px; padding:0 4px; font-size:10px; font-weight:800; margin-left:4px; vertical-align:middle;">[GIÁ SỈ KHÔNG BẢO HÀNH]</span>' : '';
+                    const unitStr = getCleanUnit(i.unit, i.product_name);
+                    const serialText = (i.serial_number && i.serial_number.trim()) ? `<br><small style="color:#64748b; font-family:monospace; font-size:11px;">Mã Serial: ${e(i.serial_number.trim())}</small>` : '';
+                    const noteVal = i.note ? String(i.note).trim() : '';
+                    const noteText = noteVal ? `<br><small style="color:#d97706; font-style:italic; font-size:11px;">Ghi chú: ${e(noteVal)}</small>` : '';
+
+                    return `<tr>
+                        <td style="text-align:center; padding:6px 6px;">${idx + 1}</td>
+                        <td style="padding:6px 8px;"><strong>${e(i.product_name || 'Sản phẩm')}</strong>${warBadge}<br><small style="color:#64748b;">SKU: ${e(i.sku || 'N/A')}</small>${serialText}${noteText}</td>
+                        <td style="text-align:center; padding:6px 6px;">${e(unitStr)}</td>
+                        <td style="text-align:center; font-weight:bold; font-size:13px; padding:6px 6px;">${q}</td>
+                        <td style="text-align:right; font-weight:600; padding:6px 8px;">${fmt(pGross)} đ</td>
+                        <td style="text-align:right; font-weight:bold; padding:6px 8px;">${fmt(lineGross)} đ</td>
+                    </tr>`;
+                }).join('');
+
+                const hasNoWar = items.some(i => i.warranty_type === 'NO_WARRANTY');
+                const noWarClause = hasNoWar
+                    ? `<div style="margin-top:6px; padding:5px 8px; background:#fff7ed; border-left:3.5px solid #ea580c; color:#9a3412; font-size:10.5px; line-height:1.4; text-align:left;"><strong>⚠️ Cam kết đơn hàng Giá Sỉ Không Bảo Hành:</strong> Các thiết bị có ký hiệu <strong>[GIÁ SỈ KHÔNG BẢO HÀNH]</strong> được áp dụng mức giá chiết khấu đặc biệt để Quý Đại lý / Khách hàng tự chịu toàn bộ trách nhiệm kỹ thuật và bảo hành với người sử dụng cuối. Hệ thống SUNGO đã lưu vết số Serial vào cơ sở dữ liệu và <strong>TỪ CHỐI BẢO HÀNH MIỄN PHÍ</strong>. SUNGO chỉ cung cấp linh kiện hoặc dịch vụ sửa chữa có tính phí nếu Quý khách có yêu cầu.</div>`
+                    : '';
+                const notesBlockHtml = (!quoteNotes && !noWarClause)
+                    ? ''
+                    : `<div class="notes-block"><strong>Điều khoản & Ghi chú:</strong><br>${quoteNotes ? quoteNotes.replace(/\n/g, '<br>') : ''}${noWarClause}</div>`;
+
+                return `<!DOCTYPE html><html><head><meta charset="utf-8"><style>
+                    * { box-sizing: border-box; }
+                    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; color: #0f172a; margin: 0; padding: 0; font-size: 13px; line-height: 1.5; background: #ffffff; }
+                    .desktop-document-sheet { width: 820px !important; min-width: 820px !important; max-width: 820px !important; background: #ffffff; padding: 30px; margin: 0 auto; box-sizing: border-box; }
+                    .header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 12px; border-bottom: 2px solid ${primaryColor}; padding-bottom: 8px; }
+                    .company-info { text-align: right; font-size: 11.5px; line-height: 1.4; max-width: 58%; color: #334155; }
+                    .company-info strong { color: #0f172a; font-size: 13.5px; text-transform: uppercase; }
+                    .title-box { text-align: center; margin: 10px 0; }
+                    .title-box h2 { margin: 0; font-size: 19px; text-transform: uppercase; letter-spacing: 0.8px; font-weight: 900; color: #0f172a; }
+                    .customer-box { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 8px 12px; margin-bottom: 12px; font-size: 12.5px; line-height: 1.45; }
+                    table { width: 100%; border-collapse: collapse; margin-bottom: 12px; font-size: 12px; }
+                    th { background: #f1f5f9; color: #0f172a; border-top: 1.5px solid #cbd5e1; border-bottom: 1.5px solid #cbd5e1; padding: 6px 8px; font-size: 11.5px; text-transform: uppercase; font-weight: 800; }
+                    td { border-bottom: 1px solid #e2e8f0; padding: 6px 8px; }
+                    .summary-container { display: flex; justify-content: space-between; align-items: stretch; margin-top: 12px; gap: 12px; }
+                    .payment-info { flex: 1; padding: 10px 12px; border: 1px dashed #cbd5e1; background: #f8fafc; border-radius: 8px; font-size: 12px; line-height: 1.45; display: flex; justify-content: space-between; align-items: center; }
+                    .totals-table { width: 310px; border-collapse: collapse; font-size: 12.5px; }
+                    .totals-table td { border: none !important; padding: 3.5px 0; }
+                    .totals-table td:last-child { text-align: right; font-weight: bold; }
+                    .grand-total { font-size: 15px; color: #dc2626; border-top: 2px solid #0f172a !important; padding-top: 6px !important; font-weight: 900; }
+                    .notes-block { font-size: 11px; color: #475569; border-top: 1px dashed #cbd5e1; padding-top: 8px; margin-top: 10px; font-style: italic; }
+                    .signatures { display: flex; justify-content: space-around; text-align: center; margin-top: 20px; font-weight: bold; font-size: 12.5px; }
+                    .signatures small { font-size: 10.5px; font-weight: normal; color: #64748b; }
+                </style></head><body>
+                <div id="slip-sheet" class="desktop-document-sheet">
+                    <div class="header">
+                        <div class="logo-area">${logoHtml}</div>
+                        <div class="company-info">
+                            <strong>${e(storeName)}</strong><br>
+                            MST: ${e(storeTax)}<br>
+                            Địa chỉ: ${e(storeAddr)}<br>
+                            SĐT: <strong>${e(storePhone)}</strong>
                         </div>
-                        <div style="flex:1;border:2px solid #b45309;background:#fffbeb;border-radius:8px;padding:12px;text-align:center;">
-                            <div style="font-size:11px;font-weight:bold;color:#b45309;letter-spacing:.06em;">THU HỘ (COD)</div>
-                            <div style="font-size:26px;font-weight:900;color:#b45309;margin-top:6px;">${this.money(remaining)}</div>
-                        </div>
                     </div>
-                    ${o.shipping_note ? `<div style="font-size:12px;color:#475569;font-style:italic;">Ghi chú: ${e(o.shipping_note)}</div>` : ''}`;
+
+                    <div class="title-box">
+                        <h2>${e(quoteTitle)}</h2>
+                        <p style="margin:4px 0 0 0; color:#64748b; font-size:12px;">Mã Đơn: <strong>${e(o.order_code)}</strong> - ${dateString}</p>
+                    </div>
+
+                    <div class="customer-box">
+                        <div style="display:flex; justify-content:space-between;">
+                            <div><strong>Khách hàng:</strong> ${e(finalCustomerName)}</div>
+                            <div><strong>SĐT:</strong> ${e(o.customer_phone || o.phone || '---')}</div>
+                        </div>
+                        <div style="margin-top:3px;"><strong>Địa chỉ:</strong> ${e(o.customer_address || o.address || '---')}</div>
+                    </div>
+
+                    <table>
+                        <thead>${tableHeader}</thead>
+                        <tbody>${itemsRows}</tbody>
+                    </table>
+
+                    <div class="summary-container">
+                        <div class="payment-info">
+                            <div>
+                                <strong style="color:#0f172a; font-size:13px;">${e(bankBoxTitle)}</strong><br>
+                                <span>Ngân hàng: <strong>${e(bankName)}</strong></span><br>
+                                ${bankAcc ? `<span>Số TK: <strong style="color:#2563eb; font-family:monospace; font-size:14px;">${e(bankAcc)}</strong></span><br>` : ''}
+                                <span>Chủ TK: <strong>${e(bankHolder)}</strong></span><br>
+                                <span style="color:#dc2626; font-size:12px;">Nội dung: <em><strong>${e(transferContent)}</strong></em></span>
+                            </div>
+                            ${qrImgHtml}
+                        </div>
+
+                        <table class="totals-table">
+                            <tr><td style="padding:4px 0;">Tổng tiền hàng:</td><td style="text-align:right;">${fmt(totalGross || currentTotal)} đ</td></tr>
+                            ${discVal > 0 ? `<tr><td style="color:#dc2626; padding:4px 0;">Giảm giá / Chiết khấu:</td><td style="color:#dc2626; text-align:right;">-${fmt(discVal)} đ</td></tr>` : ''}
+                            ${feeRowsHtml}
+                            <tr><td style="padding:6px 0; border-top:1.5px solid #cbd5e1 !important;"><strong>Tổng thanh toán:</strong></td><td style="padding:6px 0; border-top:1.5px solid #cbd5e1 !important; text-align:right;"><strong>${fmt(currentTotal)} đ</strong></td></tr>
+                            <tr><td style="padding:4px 0;">Đã thanh toán:</td><td style="text-align:right;">${fmt(currentPaid)} đ</td></tr>
+                            <tr><td class="grand-total">CÒN PHẢI THU:</td><td class="grand-total">${fmt(currentDebt)} đ</td></tr>
+                        </table>
+                    </div>
+
+                    ${notesBlockHtml}
+
+                    let currentUser = {};
+                    try { currentUser = JSON.parse(localStorage.getItem('sungo_user') || '{}'); } catch(err) {}
+                    const activeSalesSig = o.sales_signature || (currentUser && currentUser.signature_url);
+                    const activeSalesName = o.sales_signed_name || o.salesperson_name || (currentUser && (currentUser.name || currentUser.fullname)) || 'Đại diện bán hàng';
+                    const activeSalesDate = o.sales_signed_at ? (window.formatVietnamDateTime ? window.formatVietnamDateTime(o.sales_signed_at) : e(o.sales_signed_at || '')) : '';
+
+                    return '<div class="signatures">' +
+                        '<div>' +
+                            e(leftSign) + '<br>' +
+                            '<small style="' + (o.customer_signature ? 'color:#059669; font-weight:bold;' : '') + '">' +
+                                (o.customer_signature ? '(Đã ký điện tử)' : '(Ký và ghi rõ họ tên)') +
+                            '</small><br>' +
+                            (o.customer_signature
+                                ? `<img src="${o.customer_signature}" style="max-height:60px; max-width:160px; object-fit:contain; margin:4px auto; display:block;"><strong style="font-size:12px; text-transform:uppercase;">${e(o.customer_signed_name || o.customer_name || '')}</strong><br><small style="color:#64748b; font-size:10px;">${window.formatVietnamDateTime ? window.formatVietnamDateTime(o.customer_signed_at) : e(o.customer_signed_at || '')}</small>`
+                                : '<br><br><br><br>'
+                            ) +
+                        '</div>' +
+                        '<div>' +
+                            e(rightSign) + '<br>' +
+                            '<small style="' + (activeSalesSig ? 'color:#2563eb; font-weight:bold;' : '') + '">' +
+                                (activeSalesSig ? '(Đại diện SUNGO)' : '(Ký và ghi rõ họ tên)') +
+                            '</small><br>' +
+                            (activeSalesSig
+                                ? `<img src="${activeSalesSig}" style="max-height:60px; max-width:160px; object-fit:contain; margin:4px auto; display:block;"><strong style="font-size:12px; text-transform:uppercase;">${e(activeSalesName)}</strong>${activeSalesDate ? `<br><small style="color:#64748b; font-size:10px;">${activeSalesDate}</small>` : ''}`
+                                : '<br><br><br><br>'
+                            ) +
+                        '</div>' +
+                    '</div>' +
+                '</div></body></html>';
             }
 
-            return `<!DOCTYPE html><html><head><meta charset="utf-8"><style>
-                * { box-sizing: border-box; }
-                body { margin:0; background:#fff; font-family:"Times New Roman", serif; color:#000; }
-                #slip-sheet { width:820px; padding:30px; background:#fff; }
-            </style></head><body><div id="slip-sheet">
-                ${head}
-                <div style="text-align:center;margin-bottom:14px;">
-                    <div style="font-size:21px;font-weight:bold;text-transform:uppercase;">${e(title)}</div>
-                    <div style="font-size:13px;margin-top:4px;">Mã đơn: <b>${e(o.order_code)}</b> | ${dateStr}</div>
-                </div>
-                ${body}
-            </div></body></html>`;
+            // 2. PHIẾU XUẤT KHO (Lấy nguyên bản từ printDeliveryNote trong Quản Lý Đơn Hàng)
+            if (kind === 'delivery') {
+                const carrierAddress = (o.carrier_address || '').trim();
+                const showSerial = sys.delivery_show_serial !== false;
+                const showUnit = sys.delivery_show_unit !== false;
+                const showNoteCol = sys.delivery_show_note_col !== false;
+
+                const itemsRows = items.map((i, index) => {
+                    const qty = parseFloat(i.quantity) || 0;
+                    const serial = (i.serial_number || '').trim();
+                    const noteVal = i.note ? String(i.note).trim() : '';
+                    const notePrintHtml = noteVal ? (`<br><small style="color:#d97706; font-style:italic;">Ghi chú: ${e(noteVal)}</small>`) : '';
+                    const unitVal = (i.unit && isNaN(i.unit) ? i.unit : (i.product_name && /tấm|pin/i.test(i.product_name) ? 'Tấm' : 'Bộ'));
+
+                    return '<tr>' +
+                        '<td style="padding: 8px; border-bottom: 1px solid #ccc; text-align: center;">' + (index + 1) + '</td>' +
+                        '<td style="padding: 8px; border-bottom: 1px solid #ccc;"><strong style="font-size: 13px;">' + e(i.product_name) + '</strong><br><small style="color:#555">SKU: ' + e(i.sku || '') + '</small>' + notePrintHtml + '</td>' +
+                        (showSerial ? '<td style="padding: 8px; border-bottom: 1px solid #ccc; text-align: center; font-size: 12px; text-transform: uppercase;">' + e(serial) + '</td>' : '') +
+                        '<td style="padding: 8px; border-bottom: 1px solid #ccc; text-align: center; font-size: 14px; font-weight: bold;">' + qty + '</td>' +
+                        (showUnit ? '<td style="padding: 8px; border-bottom: 1px solid #ccc; text-align: center;">' + e(unitVal) + '</td>' : '') +
+                        (showNoteCol ? '<td style="padding: 8px; border-bottom: 1px solid #ccc; font-size: 11px; color: #555;">' + e(noteVal || 'Mới 100%') + '</td>' : '') +
+                        '</tr>';
+                }).join('');
+
+                const d = new Date();
+                const dateString = 'Ngày ' + d.getDate() + ' tháng ' + (d.getMonth() + 1) + ' năm ' + d.getFullYear();
+
+                const title = sys.delivery_title || 'PHIẾU XUẤT KHO KIÊM BIÊN BẢN GIAO HÀNG';
+                const storeName = sys.delivery_store_name || sys.store_name || 'CÔNG TY TNHH ĐIỆN MẶT TRỜI SUNGO';
+                const storePhone = sys.delivery_store_phone || sys.store_phone || '';
+                const storeAddress = sys.delivery_store_address || sys.store_address || '';
+                const notes = sys.delivery_notes || '';
+
+                let currentUser = {};
+                try { currentUser = JSON.parse(localStorage.getItem('sungo_user') || '{}'); } catch(err) {}
+                const signDeliverer = sys.delivery_sign_deliverer || 'BÊN GIAO / NGƯỜI GIAO HÀNG';
+                const signReceiver = sys.delivery_sign_receiver || 'BÊN NHẬN / NGƯỜI NHẬN HÀNG';
+                const activeWhSig = o.warehouse_signature || (currentUser && currentUser.signature_url);
+                const activeWhName = o.warehouse_signed_name || (currentUser && (currentUser.name || currentUser.fullname)) || 'Thủ Kho Xuất';
+                const activeWhDate = o.warehouse_signed_at ? (window.formatVietnamDateTime ? window.formatVietnamDateTime(o.warehouse_signed_at) : e(o.warehouse_signed_at || '')) : '';
+
+                const logoHtml = (!opts.noImages && sys.store_logo) ? '<img src="' + e(sys.store_logo) + '" crossorigin="anonymous" style="max-height:50px; display:inline-block;"/>' : '';
+
+                return '<!DOCTYPE html><html><head><meta charset="utf-8"><style>' +
+                    '* { box-sizing: border-box; }' +
+                    'body { font-family: "Times New Roman", serif; margin: 0; padding: 0; color: #000; background: #fff; }' +
+                    '.desktop-document-sheet { width: 820px !important; min-width: 820px !important; max-width: 820px !important; background: #fff; padding: 30px; margin: 0 auto; }' +
+                    '.header { text-align: center; margin-bottom: 20px; }' +
+                    'h1 { margin: 0; font-size: 20px; text-transform: uppercase; }' +
+                    '.info-box { border: 1px solid #000; padding: 12px; margin-bottom: 15px; line-height: 1.5; border-radius: 6px; font-size: 13px; }' +
+                    'table { width: 100%; border-collapse: collapse; margin-bottom: 25px; border: 1px solid #000; font-size: 13px; }' +
+                    'th { background: #f1f5f9; border-bottom: 2px solid #000; padding: 8px; font-size: 13px; text-align: center; }' +
+                    '.footer { display: flex; justify-content: space-around; text-align: center; margin-top: 30px; font-size: 13px; gap: 20px; }' +
+                    '</style></head><body>' +
+                    '<div id="slip-sheet" class="desktop-document-sheet">' +
+                    '<div style="text-align:center; margin-bottom:8px;">' + logoHtml + '</div>' +
+                    '<div class="header"><h1>' + e(title) + '</h1>' +
+                    '<p style="font-size: 12px; margin: 3px 0 0 0; color: #334155;">Đơn vị: <strong>' + e(storeName) + '</strong>' + (storePhone ? ' • Hotline: <strong>' + e(storePhone) + '</strong>' : '') + (storeAddress ? '<br>Địa chỉ: ' + e(storeAddress) : '') + '</p>' +
+                    '<p style="font-size: 13px; margin: 5px 0 0 0;">Mã Đơn: <strong>' + e(o.order_code) + '</strong> | ' + dateString + '</p></div>' +
+                    '<div class="info-box">' +
+                    '<strong>Khách hàng:</strong> ' + e(o.customer_name || 'Khách Lẻ') + '<br>' +
+                    '<strong>Số điện thoại:</strong> ' + e(o.customer_phone || o.phone || '') + '<br>' +
+                    '<strong>Địa chỉ:</strong> ' + e(o.customer_address || o.address || '') + '<br>' +
+                    '<strong>Vận chuyển:</strong> ' + e(o.delivery_company || 'Tự vận chuyển') + (carrierAddress ? ' (Đ/C Chành: ' + e(carrierAddress) + ')' : '') + ' - TX: ' + e(o.driver_name || '___') + ' - BS: ' + e(o.license_plate || '___') + '<br>' +
+                    '<strong>Ghi chú đơn:</strong> ' + e(o.notes || 'Không có') +
+                    '</div>' +
+                    '<table><thead><tr>' +
+                    '<th width="6%">STT</th>' +
+                    '<th width="38%" style="text-align: left;">Tên Thiết Bị / Sản Phẩm</th>' +
+                    (showSerial ? '<th width="20%">Mã Serial / IMEI</th>' : '') +
+                    '<th width="10%">Số Lượng</th>' +
+                    (showUnit ? '<th width="10%">ĐVT</th>' : '') +
+                    (showNoteCol ? '<th width="16%">Ghi chú / Tình trạng</th>' : '') +
+                    '</tr></thead>' +
+                    '<tbody>' + itemsRows + '</tbody></table>' +
+                    (notes ? '<div style="font-size:11px;color:#475569;margin-bottom:20px;font-style:italic;border-top:1px dashed #cbd5e1;padding-top:6px;">* ' + notes.replace(/\n/g, '<br>* ') + '</div>' : '') +
+                    '<div class="footer">' +
+                    '<div style="flex:1; max-width:45%; text-align:center;">' +
+                        '<strong>' + e(signDeliverer) + '</strong><br>' +
+                        '<small style="' + (activeWhSig ? 'color:#2563eb; font-weight:bold;' : 'color:#64748b;') + '">' +
+                            (activeWhSig ? '(Đã ký xác nhận xuất kho)' : '(Ký và ghi rõ họ tên)') +
+                        '</small><br>' +
+                        (activeWhSig 
+                            ? `<img src="${activeWhSig}" style="max-height:65px; max-width:170px; object-fit:contain; margin:6px auto; display:block;"><strong style="font-size:12.5px; text-transform:uppercase;">${e(activeWhName)}</strong>` + (activeWhDate ? `<br><small style="color:#64748b; font-size:10px;">${activeWhDate}</small>` : '')
+                            : '<br><br><br><br>'
+                        ) +
+                    '</div>' +
+                    '<div style="flex:1; max-width:45%; text-align:center;">' +
+                        '<strong>' + e(signReceiver) + '</strong><br>' +
+                        '<small style="' + (o.customer_signature ? 'color:#059669; font-weight:bold;' : 'color:#64748b;') + '">' +
+                            (o.customer_signature ? '(Đã ký nhận hàng)' : '(Ký và ghi rõ họ tên)') +
+                        '</small><br>' +
+                        (o.customer_signature 
+                            ? `<img src="${o.customer_signature}" style="max-height:65px; max-width:170px; object-fit:contain; margin:6px auto; display:block;"><strong style="font-size:12.5px; text-transform:uppercase;">${e(o.customer_signed_name || o.customer_name || 'Khách Hàng')}</strong>` + (o.customer_signed_at ? `<br><small style="color:#64748b; font-size:10px;">${window.formatVietnamDateTime ? window.formatVietnamDateTime(o.customer_signed_at) : e(o.customer_signed_at || '')}</small>` : '')
+                            : '<br><br><br><br>'
+                        ) +
+                    '</div>' +
+                    '</div>' +
+                    '</div></body></html>';
+            }
+
+            // 3. PHIẾU GỬI HÀNG CHÀNH XE (Lấy nguyên bản từ printShippingLabel trong Quản Lý Đơn Hàng)
+            const deliveryName = (o.delivery_company || '........................................').trim();
+            const carrierAddress = (o.carrier_address || '').trim();
+            const deliveryPhone = (o.driver_name || '....................').trim();
+            const shippingNote = (o.carrier_notes || o.notes || '').trim();
+
+            const finalRecipient = (o.recipient_name || o.customer_name || 'Khách Lẻ').trim();
+            const finalPhone = (o.recipient_phone || o.customer_phone || o.phone || '').trim();
+            const finalAddress = (o.license_plate || o.customer_address || o.address || '').trim();
+
+            const title = sys.shipping_title || 'PHIẾU GỬI HÀNG CHÀNH XE';
+            const warning = shippingNote || sys.shipping_warning_text || '⚠️ HÀNG ĐIỆN TỬ - DỄ VỠ XIN NHẸ TAY • KHÔNG ĐÈ NẶNG';
+            const storeName = sys.shipping_sender_name || sys.store_name || 'CÔNG TY ĐIỆN MẶT TRỜI SUNGO';
+            const storePhone = sys.shipping_sender_phone || sys.store_phone || '0937.039.889';
+            const storeAddress = sys.shipping_sender_address || sys.store_address || '';
+            const carrierNote = sys.shipping_carrier_note ? '<div style="background:#fffbeb;border:1px solid #fde68a;border-radius:6px;padding:6px 10px;font-size:12px;color:#92400e;margin-bottom:12px;"><b>Lưu ý:</b> ' + e(sys.shipping_carrier_note) + '</div>' : '';
+            const footerText = sys.shipping_footer_text || 'Ký nhận của chành xe: ........................';
+
+            return '<!DOCTYPE html><html><head><meta charset="utf-8"><style>' +
+                '* { box-sizing: border-box; }' +
+                'body { font-family: Arial, sans-serif; margin: 0; padding: 0; color: #000; background: #fff; }' +
+                '.desktop-document-sheet { width: 500px !important; min-width: 500px !important; max-width: 500px !important; background: #fff; border: 2px dashed #000; border-radius: 10px; padding: 20px; margin: 0 auto; }' +
+                'h1 { text-align: center; font-size: 24px; margin: 0 0 8px 0; text-transform: uppercase; font-weight: 900; }' +
+                '.warning { text-align: center; font-weight: bold; font-size: 14px; margin-bottom: 16px; line-height: 1.4; text-transform: uppercase; color: #dc2626; }' +
+                '.box { border: 2px solid #000; padding: 12px; margin-bottom: 14px; border-radius: 8px; font-size: 14px; line-height: 1.5; background: #fff; }' +
+                '.highlight { font-size: 18px; font-weight: 900; text-transform: uppercase; }' +
+                '</style></head><body>' +
+                '<div id="slip-sheet" class="desktop-document-sheet">' +
+                '<h1>' + e(title) + '</h1>' +
+                '<div class="warning">' + e(warning) + '</div>' +
+                '<div class="box" style="text-align:center; font-size: 20px; font-weight: 900; background: #f8fafc;">' +
+                e(deliveryName) + ' ' + e(deliveryPhone) +
+                (carrierAddress ? '<div style="font-size: 14px; font-weight: normal; margin-top: 6px; color: #1e293b;">📍 <b>Đ/C Chành:</b> ' + e(carrierAddress) + '</div>' : '') +
+                '</div>' +
+                '<div class="box">' +
+                '<strong style="font-size: 12px; color: #475569;">Người gửi:</strong><br>' +
+                '<span class="highlight">' + e(storeName) + '</span><br>' +
+                '<strong>SĐT:</strong> ' + e(storePhone) +
+                (storeAddress ? '<br><span>' + e(storeAddress) + '</span>' : '') +
+                '</div>' +
+                '<div class="box" style="background: #eff6ff;">' +
+                '<strong style="font-size: 12px; color: #1e40af;">Người nhận:</strong><br>' +
+                '<span class="highlight" style="color: #1e3a8a;">' + e(finalRecipient) + '</span><br>' +
+                '<strong>Số điện thoại:</strong> ' + e(finalPhone) + '<br>' +
+                '<strong>Địa chỉ:</strong> ' + e(finalAddress) +
+                '</div>' +
+                carrierNote +
+                '<div style="margin-top: 15px; border-top: 1px dashed #ccc; padding-top: 8px; font-size: 11px; text-align: center;">' +
+                'Mã đơn: ' + e(o.order_code) + ' - ' + e(footerText) +
+                '</div>' +
+                '</div></body></html>';
         },
 
         async renderSlipBlob(kind, order) {
             const sys = await this.getStoreSettings();
             const h2c = await this.ensureHtml2Canvas();
+            const winW = kind === 'label' ? 540 : 860;
 
             const attempt = async noImages => {
                 const iframe = document.createElement('iframe');
-                iframe.style.cssText = 'position:fixed;left:-10000px;top:0;width:880px;height:1400px;border:0;opacity:0;pointer-events:none;';
+                iframe.style.cssText = `position:fixed;left:-10000px;top:0;width:${winW}px;height:1600px;border:0;opacity:0;pointer-events:none;`;
                 document.body.appendChild(iframe);
                 try {
                     const doc = iframe.contentWindow.document;
                     doc.open(); doc.write(this.buildSlipHtml(kind, order, sys, { noImages })); doc.close();
                     await Promise.all(Array.from(doc.images).map(im => im.complete ? null : new Promise(r => { im.onload = im.onerror = r; })));
                     if (doc.fonts && doc.fonts.ready) { try { await doc.fonts.ready; } catch (e) { /* ignore */ } }
-                    await new Promise(r => setTimeout(r, 120));
-                    const el = doc.getElementById('slip-sheet');
-                    const canvas = await h2c(el, { scale: 2, useCORS: true, backgroundColor: '#ffffff', windowWidth: 880 });
+                    await new Promise(r => setTimeout(r, 140));
+                    const el = doc.querySelector('.desktop-document-sheet') || doc.getElementById('slip-sheet');
+                    const canvas = await h2c(el, { scale: 2, useCORS: true, backgroundColor: '#ffffff', windowWidth: winW });
                     const blob = await new Promise(r => canvas.toBlob(r, 'image/jpeg', 0.93));
                     if (!blob) throw new Error('Không tạo được ảnh');
                     return blob;
@@ -4428,17 +5344,22 @@
         },
 
         /* ============================================================== */
-        /* KHO TÀI LIỆU KỸ THUẬT & CATALOG SẢN PHẨM                       */
+        /* KHO TÀI LIỆU HÃNG/DANH MỤC (BẢNG GIÁ, WIFI, HDSD) & SẢN PHẨM    */
         /* ============================================================== */
         openTechnicalDocsModal() {
             const modal = document.getElementById('zcrm-modal-tech-docs');
             if (!modal) return;
             modal.classList.remove('hidden');
             this.state.currentTechCategory = 'all';
+            this.state.currentTechDocGroup = 'ALL';
+            this.state.crmStagedCatDocUrls = [];
+            this.closeProductGalleryDrawer();
+            this.toggleAddCategoryDocPanel(false);
             const q = document.getElementById('zcrm-tech-search');
             if (q) { q.value = ''; setTimeout(() => q.focus(), 80); }
             const only = document.getElementById('zcrm-tech-onlydocs');
             if (only) only.checked = true;
+            this.updateDocGroupPillsUI();
             this.loadTechCategories();
             this.loadTechDocs('', 'all');
         },
@@ -4446,6 +5367,138 @@
         closeTechnicalDocsModal() {
             const modal = document.getElementById('zcrm-modal-tech-docs');
             if (modal) modal.classList.add('hidden');
+            this.closeProductGalleryDrawer();
+        },
+
+        toggleAddCategoryDocPanel(force = null) {
+            const panel = document.getElementById('zcrm-add-cat-doc-panel');
+            if (!panel) return;
+            const show = force !== null ? force : panel.classList.contains('hidden');
+            if (show) {
+                panel.classList.remove('hidden');
+                const catInput = document.getElementById('zcrm-cd-category');
+                if (catInput && this.state.currentTechCategory && this.state.currentTechCategory !== 'all') {
+                    catInput.value = this.state.currentTechCategory;
+                }
+                const dl = document.getElementById('zcrm-cd-cat-datalist');
+                if (dl) {
+                    const cats = ['Tất cả / Dùng chung', ...(this.state.techCategories || []).map(c => c.category)];
+                    dl.innerHTML = Array.from(new Set(cats)).map(c => `<option value="${this.esc(c)}"></option>`).join('');
+                }
+            } else {
+                panel.classList.add('hidden');
+            }
+        },
+
+        async uploadCategoryDocInCrm(input) {
+            if (!input.files || !input.files.length) return;
+            const formData = new FormData();
+            Array.from(input.files).forEach(f => formData.append('files', f));
+            formData.append('subfolder', 'category_docs');
+            const txt = document.getElementById('zcrm-cd-upload-txt');
+            const orig = txt ? txt.innerText : 'Tải File/Ảnh';
+            if (txt) txt.innerText = 'Đang tải...';
+            try {
+                const resp = await fetch('/api/upload/multiple', { method: 'POST', body: formData });
+                const data = await resp.json();
+                if (data.success && Array.isArray(data.files)) {
+                    this.state.crmStagedCatDocUrls = (this.state.crmStagedCatDocUrls || []).concat(data.files.map(f => f.url).filter(Boolean));
+                    const urlInp = document.getElementById('zcrm-cd-url');
+                    if (urlInp && this.state.crmStagedCatDocUrls[0]) urlInp.value = this.state.crmStagedCatDocUrls[0];
+                    const titleInp = document.getElementById('zcrm-cd-title');
+                    if (titleInp && !titleInp.value.trim() && input.files[0]) {
+                        titleInp.value = input.files[0].name.replace(/\.[^/.]+$/, '').replace(/[_-]+/g, ' ');
+                    }
+                    const info = document.getElementById('zcrm-cd-staged-info');
+                    if (info) {
+                        info.classList.remove('hidden');
+                        info.innerText = `✅ Đã tải lên ${this.state.crmStagedCatDocUrls.length} tệp sẵn sàng lưu vào Kho Danh Mục!`;
+                    }
+                    this.showToast(`Đã tải lên ${data.files.length} tệp thành công`, 'success');
+                } else {
+                    window.ZaloCRM.toastAuto('Lỗi tải tệp: ' + (data.error || 'Thử lại'));
+                }
+            } catch (e) {
+                window.ZaloCRM.toastAuto('Lỗi kết nối khi tải tệp: ' + e.message);
+            } finally {
+                if (txt) txt.innerText = orig;
+                input.value = '';
+            }
+        },
+
+        async saveCategoryDocInCrm() {
+            const title = (document.getElementById('zcrm-cd-title')?.value || '').trim();
+            const category = (document.getElementById('zcrm-cd-category')?.value || 'Tất cả / Dùng chung').trim();
+            const extraRaw = (document.getElementById('zcrm-cd-extra-cats')?.value || '').trim();
+            const extra_categories = extraRaw ? extraRaw.split(',').map(s => s.trim()).filter(Boolean) : [];
+            const doc_group = document.getElementById('zcrm-cd-group')?.value || 'PRICE_LIST';
+            const manualUrl = (document.getElementById('zcrm-cd-url')?.value || '').trim();
+
+            let media_urls = [...(this.state.crmStagedCatDocUrls || [])];
+            if (manualUrl && !media_urls.includes(manualUrl)) media_urls.unshift(manualUrl);
+
+            if (!title) return window.ZaloCRM.toastAuto('Vui lòng nhập Tên tài liệu (VD: Bảng giá Biến tần bơm 2026)!');
+            if (!media_urls.length) return window.ZaloCRM.toastAuto('Vui lòng tải file/ảnh lên hoặc dán link tài liệu!');
+
+            try {
+                await this.api('/products/category-docs', {
+                    method: 'POST',
+                    body: {
+                        title,
+                        category,
+                        extra_categories,
+                        doc_group,
+                        file_url: media_urls[0],
+                        media_urls,
+                        is_pinned: true
+                    }
+                });
+                this.showToast('Đã lưu tài liệu vào Kho Hãng/Danh Mục!', 'success');
+                document.getElementById('zcrm-cd-title').value = '';
+                document.getElementById('zcrm-cd-url').value = '';
+                document.getElementById('zcrm-cd-extra-cats').value = '';
+                const info = document.getElementById('zcrm-cd-staged-info');
+                if (info) info.classList.add('hidden');
+                this.state.crmStagedCatDocUrls = [];
+                this.toggleAddCategoryDocPanel(false);
+                this.state.techCategories = null;
+                this.loadTechCategories();
+                const search = (document.getElementById('zcrm-tech-search')?.value || '').trim();
+                this.loadTechDocs(search, this.state.currentTechCategory || 'all');
+            } catch (e) {
+                window.ZaloCRM.toastAuto('Lỗi lưu tài liệu: ' + e.message);
+            }
+        },
+
+        async deleteCategoryDocInCrm(docId) {
+            if (!confirm('Xóa tài liệu dùng chung này khỏi kho?')) return;
+            try {
+                await this.api(`/products/category-docs/${docId}`, { method: 'DELETE' });
+                this.showToast('Đã xóa tài liệu danh mục', 'success');
+                const search = (document.getElementById('zcrm-tech-search')?.value || '').trim();
+                this.loadTechDocs(search, this.state.currentTechCategory || 'all');
+            } catch (e) {
+                window.ZaloCRM.toastAuto('Lỗi xóa: ' + e.message);
+            }
+        },
+
+        filterTechDocGroup(grp) {
+            this.state.currentTechDocGroup = grp || 'ALL';
+            this.updateDocGroupPillsUI();
+            this.renderCategoryDocsSection();
+            this.renderTechDocsList();
+        },
+
+        updateDocGroupPillsUI() {
+            const cur = this.state.currentTechDocGroup || 'ALL';
+            document.querySelectorAll('#zcrm-tech-docgroup-bar .zcrm-docgrp-pill').forEach(btn => {
+                const g = btn.getAttribute('data-grp');
+                if (g === cur) {
+                    btn.className = 'zcrm-docgrp-pill px-2.5 py-1 rounded-lg font-black bg-teal-600 text-white shadow-xs shrink-0 cursor-pointer';
+                } else {
+                    btn.className = 'zcrm-docgrp-pill px-2.5 py-1 rounded-lg font-bold bg-slate-100 text-slate-700 hover:bg-slate-200 shrink-0 cursor-pointer';
+                }
+            });
         },
 
         /** Danh mục lấy thật từ ERP (không còn cứng), ưu tiên danh mục có nhiều tài liệu */
@@ -4464,7 +5517,7 @@
             const cur = this.state.currentTechCategory || 'all';
             const chip = (cat, label, extra = '') => {
                 const on = cat === cur;
-                return `<button type="button" data-cat="${this.esc(cat)}" onclick="window.ZaloCRM.filterTechDocsCategory(this.dataset.cat)" class="zcrm-tech-cat-btn px-2.5 py-1.5 rounded-xl shrink-0 whitespace-nowrap ${on ? 'bg-teal-600 text-white font-bold' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}">${this.esc(label)}${extra}</button>`;
+                return `<button type="button" data-cat="${this.esc(cat)}" onclick="window.ZaloCRM.filterTechDocsCategory(this.dataset.cat)" class="zcrm-tech-cat-btn px-2.5 py-1.5 rounded-xl shrink-0 whitespace-nowrap cursor-pointer ${on ? 'bg-teal-600 text-white font-bold shadow-2xs' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}">${this.esc(label)}${extra}</button>`;
             };
             box.innerHTML = chip('all', 'Tất cả') + (this.state.techCategories || []).map(c => chip(c.category, c.category, c.with_docs ? ` <span class="opacity-70 font-normal">${c.with_docs}</span>` : '')).join('');
         },
@@ -4474,7 +5527,7 @@
             const seq = this._techSeq = (this._techSeq || 0) + 1;
             if (!append) {
                 this.state.techOffset = 0;
-                if (box) box.innerHTML = '<div class="py-16 text-center text-slate-400 text-xs"><i class="fas fa-spinner fa-spin mr-1"></i>Đang tải danh mục tài liệu & sản phẩm...</div>';
+                if (box) box.innerHTML = '<div class="py-12 text-center text-slate-400 text-xs"><i class="fas fa-spinner fa-spin mr-1"></i>Đang tải kho tài liệu hãng & sản phẩm...</div>';
             }
             try {
                 const params = new URLSearchParams();
@@ -4482,10 +5535,22 @@
                 if (category && category !== 'all') params.append('category', category);
                 if (document.getElementById('zcrm-tech-onlydocs')?.checked) params.append('onlyDocs', '1');
                 if (append) params.append('offset', String(this.state.techOffset || 0));
-                const res = await this.api(`/products/technical-docs?${params.toString()}`);
+
+                const catParams = new URLSearchParams();
+                if (search) catParams.append('search', search);
+                if (category && category !== 'all') catParams.append('category', category);
+
+                const [res, catDocs] = await Promise.all([
+                    this.api(`/products/technical-docs?${params.toString()}`),
+                    !append ? this.api(`/products/category-docs?${catParams.toString()}`).catch(() => []) : Promise.resolve(this.state.techCategoryDocs || [])
+                ]);
                 if (seq !== this._techSeq) return; // đã có yêu cầu mới hơn
+
+                if (!append) {
+                    this.state.techCategoryDocs = Array.isArray(catDocs) ? catDocs : [];
+                }
+
                 const items = res.items || [];
-                // Chưa có sản phẩm nào đính kèm tài liệu khớp → tự bỏ lọc "Chỉ SP có tài liệu" để vẫn thấy sản phẩm
                 const onlyEl = document.getElementById('zcrm-tech-onlydocs');
                 if (!append && !items.length && onlyEl && onlyEl.checked) {
                     onlyEl.checked = false;
@@ -4495,6 +5560,7 @@
                 this.state.techDocs = append ? (this.state.techDocs || []).concat(items) : items;
                 this.state.techOffset = this.state.techDocs.length;
                 this.state.techHasMore = !!res.hasMore;
+                this.renderCategoryDocsSection();
                 this.renderTechDocsList();
             } catch (err) {
                 if (box) box.innerHTML = `<div class="p-8 text-center text-red-500 text-xs">Lỗi: ${this.esc(err.message)}</div>`;
@@ -4521,12 +5587,102 @@
             this.loadTechDocs(search, this.state.currentTechCategory || 'all', true);
         },
 
+        renderCategoryDocsSection() {
+            const sec = document.getElementById('zcrm-cat-docs-section');
+            if (!sec) return;
+            const grp = this.state.currentTechDocGroup || 'ALL';
+            if (grp === 'PRODUCTS_ONLY') {
+                sec.classList.add('hidden');
+                sec.innerHTML = '';
+                return;
+            }
+            let list = this.state.techCategoryDocs || [];
+            if (grp !== 'ALL') {
+                list = list.filter(d => d.doc_group === grp);
+            }
+            if (!list.length) {
+                if (grp !== 'ALL') {
+                    sec.classList.remove('hidden');
+                    sec.innerHTML = `
+                    <div class="p-4 rounded-2xl bg-amber-50/70 border border-dashed border-amber-300 text-center space-y-1.5">
+                        <p class="text-xs font-bold text-amber-900">Chưa có tài liệu chung nào trong mục này cho danh mục đang chọn.</p>
+                        <button type="button" onclick="window.ZaloCRM.toggleAddCategoryDocPanel(true)" class="px-3 py-1 rounded-lg bg-amber-500 hover:bg-amber-600 text-white font-bold text-xs cursor-pointer">+ Tải lên tài liệu ngay</button>
+                    </div>`;
+                } else {
+                    sec.classList.add('hidden');
+                    sec.innerHTML = '';
+                }
+                return;
+            }
+
+            const BADGE_STYLE = {
+                PRICE_LIST:       { icon: '💰', label: 'Bảng giá', cls: 'bg-amber-100 text-amber-900 border-amber-300' },
+                WIFI_APP:         { icon: '📶', label: 'Wifi & App', cls: 'bg-blue-100 text-blue-900 border-blue-300' },
+                USER_MANUAL:      { icon: '📖', label: 'HDSD chung', cls: 'bg-emerald-100 text-emerald-900 border-emerald-300' },
+                CATALOG_BROCHURE: { icon: '📘', label: 'Catalog hãng', cls: 'bg-purple-100 text-purple-900 border-purple-300' },
+                WARRANTY_CERT:    { icon: '🛡️', label: 'Bảo hành', cls: 'bg-teal-100 text-teal-900 border-teal-300' },
+                PROJECT_MEDIA:    { icon: '🏗️', label: 'Ảnh công trình', cls: 'bg-orange-100 text-orange-900 border-orange-300' }
+            };
+
+            sec.classList.remove('hidden');
+            sec.innerHTML = `
+                <div class="rounded-2xl bg-gradient-to-br from-amber-50/90 via-orange-50/50 to-amber-50/80 border border-amber-200/90 p-3 space-y-2 shadow-2xs">
+                    <div class="flex items-center justify-between gap-2">
+                        <div class="flex items-center gap-1.5">
+                            <span class="text-sm">📚</span>
+                            <h4 class="font-black text-xs text-amber-950 uppercase tracking-tight">Tài Liệu Chung Theo Hãng / Danh Mục (${list.length})</h4>
+                        </div>
+                        <button type="button" onclick="window.ZaloCRM.toggleAddCategoryDocPanel(true)" class="text-[11px] font-bold text-amber-800 hover:text-amber-950 underline cursor-pointer">+ Thêm bảng giá / Wifi</button>
+                    </div>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-2">
+                        ${list.map(d => {
+                            const b = BADGE_STYLE[d.doc_group] || BADGE_STYLE.PRICE_LIST;
+                            const mediaCount = Array.isArray(d.media_list) ? d.media_list.length : 1;
+                            const primaryUrl = d.file_url || (d.media_list && d.media_list[0]?.url) || '';
+                            const isImg = /\.(jpg|jpeg|png|webp|gif|heic)$/i.test(primaryUrl.split('?')[0]);
+                            return `
+                            <div class="bg-white rounded-xl border border-amber-200/90 hover:border-amber-400 p-2.5 flex items-center justify-between gap-2.5 shadow-2xs transition">
+                                <div class="min-w-0 flex-1">
+                                    <div class="flex items-center gap-1 flex-wrap">
+                                        <span class="px-1.5 py-0.2 rounded text-[10px] font-black border ${b.cls}">${b.icon} ${b.label}</span>
+                                        <span class="px-1.5 py-0.2 rounded text-[10px] font-bold bg-slate-800 text-amber-300">${this.esc(d.category)}</span>
+                                        ${mediaCount > 1 ? `<span class="text-[10px] font-bold text-slate-500">(${mediaCount} tệp)</span>` : ''}
+                                    </div>
+                                    <p class="font-extrabold text-xs text-slate-900 truncate mt-1" title="${this.esc(d.title)}">${this.esc(d.title)}</p>
+                                    ${d.description ? `<p class="text-[10px] text-slate-500 truncate">${this.esc(d.description)}</p>` : ''}
+                                </div>
+                                <div class="flex items-center gap-1 shrink-0">
+                                    <button type="button" onclick="window.ZaloCRM.sendCategoryDoc(${Number(d.id)}, this)" class="px-2.5 py-1.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-white font-black text-[11px] flex items-center gap-1 shadow-xs transition active:scale-95 cursor-pointer" title="Gửi ngay cho khách qua Zalo">
+                                        <i class="fas fa-paper-plane"></i> Gửi
+                                    </button>
+                                    ${primaryUrl ? `
+                                    <button type="button" data-url="${this.esc(primaryUrl)}" data-name="${this.esc(d.title)}" onclick="${isImg ? `window.ZaloCRM.openImageLightbox('${this.esc(primaryUrl)}')` : `window.ZaloCRM.handleOpenPdf(this)`}" class="px-2 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] cursor-pointer" title="Xem trước">
+                                        <i class="fas fa-eye"></i>
+                                    </button>` : ''}
+                                    <button type="button" onclick="window.ZaloCRM.deleteCategoryDocInCrm(${Number(d.id)})" class="px-1.5 py-1.5 rounded-xl text-slate-400 hover:text-red-600 text-[11px] cursor-pointer" title="Xóa">
+                                        <i class="fas fa-trash-alt"></i>
+                                    </button>
+                                </div>
+                            </div>`;
+                        }).join('')}
+                    </div>
+                </div>
+            `;
+        },
+
         renderTechDocsList() {
             const box = document.getElementById('zcrm-tech-docs-list');
             if (!box) return;
+            const grp = this.state.currentTechDocGroup || 'ALL';
+            // Nếu nhân viên đang lọc riêng Bảng giá chung hoặc Kết nối Wifi chung thì chỉ hiện phần Tài liệu chung ở trên cho gọn
+            if (['PRICE_LIST', 'WIFI_APP', 'USER_MANUAL', 'CATALOG_BROCHURE', 'PROJECT_MEDIA'].includes(grp)) {
+                box.innerHTML = `<div class="text-center py-2"><button type="button" onclick="window.ZaloCRM.filterTechDocGroup('ALL')" class="text-xs font-bold text-teal-700 hover:underline cursor-pointer">↓ Hiển thị thêm danh sách từng Sản phẩm bên dưới</button></div>`;
+                return;
+            }
+
             if (!this.state.techDocs.length) {
                 const only = document.getElementById('zcrm-tech-onlydocs')?.checked;
-                box.innerHTML = `<div class="py-16 text-center text-slate-400 text-xs space-y-1">
+                box.innerHTML = `<div class="py-12 text-center text-slate-400 text-xs space-y-1">
                     <i class="fas fa-folder-open text-3xl text-slate-300"></i>
                     <p class="font-bold text-slate-600">Không tìm thấy sản phẩm phù hợp</p>
                     ${only ? '<p>Thử bỏ tích <b>"Chỉ SP có tài liệu"</b> để xem cả sản phẩm chưa cập nhật tài liệu.</p>' : ''}
@@ -4534,14 +5690,52 @@
                 return;
             }
 
-            const docBtn = (p, type, label, icon, color, url) => `
-                <div class="inline-flex items-center rounded-xl bg-${color}-50 border border-${color}-200 overflow-hidden">
-                    <button type="button" onclick="window.ZaloCRM.sendTechnicalDoc(${Number(p.id)}, '${type}', this)" class="px-2.5 py-1.5 text-[11px] font-bold text-${color}-800 hover:bg-${color}-100 transition flex items-center gap-1 cursor-pointer" title="Gửi ${label} cho khách qua Zalo"><i class="fas ${icon} text-${color}-600"></i> ${label}</button>
-                    <button type="button" data-url="${this.esc(url)}" data-name="${this.esc(label + ' - ' + p.product_name)}" onclick="window.ZaloCRM.handleOpenPdf(this)" class="px-2 py-1.5 border-l border-${color}-200 hover:bg-${color}-100 text-${color}-700 text-[11px] cursor-pointer" title="Xem trước"><i class="fas fa-eye"></i></button>
+            const docBtn = (p, type, filesKey, label, icon, color, fallbackUrl) => {
+                const list = Array.isArray(p[filesKey]) && p[filesKey].length > 0
+                    ? p[filesKey]
+                    : (fallbackUrl ? [{ url: fallbackUrl }] : []);
+                const fCount = list.length;
+                if (fCount === 0) {
+                    return `
+                    <button type="button" onclick="window.ZaloCRM.openProductGalleryDrawer(${Number(p.id)}, '${filesKey}')" class="px-2 py-1 rounded-xl bg-slate-50 hover:bg-slate-100 text-slate-500 border border-dashed border-slate-300 text-[10px] font-semibold flex items-center gap-1 cursor-pointer" title="Tải bổ sung ${label} (hỗ trợ nhiều file) cho sản phẩm này">
+                        <i class="fas fa-plus text-[9px]"></i> <span>${label}</span>
+                    </button>`;
+                }
+                const firstUrl = list[0]?.url || list[0] || fallbackUrl || '';
+                return `
+                <div class="inline-flex items-center rounded-xl bg-${color}-50 border border-${color}-200 overflow-hidden shadow-2xs">
+                    <button type="button" onclick="window.ZaloCRM.sendTechnicalDoc(${Number(p.id)}, '${type}', this)" class="px-2.5 py-1.5 text-[11px] font-bold text-${color}-800 hover:bg-${color}-100 transition flex items-center gap-1 cursor-pointer" title="Gửi ${fCount} file ${label} cho khách qua Zalo">
+                        <i class="fas ${icon} text-${color}-600"></i> <span>${label}${fCount > 1 ? ` (${fCount})` : ''}</span>
+                    </button>
+                    <button type="button" data-url="${this.esc(firstUrl)}" data-name="${this.esc(label + ' - ' + p.product_name)}" onclick="window.ZaloCRM.handleOpenPdf(this)" class="px-1.5 py-1.5 border-l border-${color}-200 hover:bg-${color}-100 text-${color}-700 text-[11px] cursor-pointer" title="Xem nhanh file đầu tiên"><i class="fas fa-eye"></i></button>
+                    <button type="button" onclick="window.ZaloCRM.openProductGalleryDrawer(${Number(p.id)}, '${filesKey}')" class="px-1.5 py-1.5 border-l border-${color}-200 hover:bg-${color}-100 text-${color}-700 text-[11px] cursor-pointer" title="Quản lý / Chọn gửi từng file hoặc tải thêm nhiều file ${label}"><i class="fas fa-folder-plus"></i></button>
                 </div>`;
+            };
+
+            const galleryBtn = (p, type, emoji, label, count, colorCls) => count > 0 ? `
+                <div class="inline-flex items-center rounded-xl ${colorCls} overflow-hidden shadow-2xs">
+                    <button type="button" onclick="window.ZaloCRM.sendTechnicalDoc(${Number(p.id)}, '${type}', this)" class="px-2.5 py-1.5 text-[11px] font-bold hover:opacity-90 transition flex items-center gap-1 cursor-pointer" title="Gửi ngay trọn bộ ${count} ${label} qua Zalo">
+                        <span>${emoji}</span> <span>${label} (${count})</span>
+                    </button>
+                    <button type="button" onclick="window.ZaloCRM.openProductGalleryDrawer(${Number(p.id)}, '${type}')" class="px-2 py-1.5 border-l border-current/15 hover:bg-black/5 text-[11px] cursor-pointer" title="Xem chọn từng ảnh hoặc tải thêm nhiều ảnh">
+                        <i class="fas fa-images"></i>
+                    </button>
+                </div>` : `
+                <button type="button" onclick="window.ZaloCRM.openProductGalleryDrawer(${Number(p.id)}, '${type}')" class="px-2 py-1 rounded-xl bg-slate-50 hover:bg-slate-100 text-slate-500 border border-dashed border-slate-300 text-[10px] font-semibold flex items-center gap-1 cursor-pointer" title="Tải bổ sung ${label} cho sản phẩm này">
+                    <span>+${emoji}</span> <span>${label}</span>
+                </button>`;
 
             box.innerHTML = this.state.techDocs.map(p => {
-                const count = [p.has_datasheet, p.has_cocq, p.has_manual, p.has_catalog].filter(Boolean).length;
+                const dsLen = Array.isArray(p.datasheet_files) ? p.datasheet_files.length : (p.doc_datasheet ? 1 : 0);
+                const cocqLen = Array.isArray(p.cocq_files) ? p.cocq_files.length : (p.doc_cocq ? 1 : 0);
+                const manLen = Array.isArray(p.manual_files) ? p.manual_files.length : (p.doc_manual ? 1 : 0);
+                const catLen = Array.isArray(p.catalog_files) ? p.catalog_files.length : (p.doc_catalog ? 1 : 0);
+                const count = dsLen + cocqLen + manLen + catLen;
+                const descLen = Array.isArray(p.desc_images) ? p.desc_images.length : 0;
+                const guideLen = Array.isArray(p.guide_images) ? p.guide_images.length : 0;
+                const projLen = Array.isArray(p.project_images) ? p.project_images.length : 0;
+                const totalMedia = count + descLen + guideLen + projLen;
+
                 return `
                 <div class="p-3 rounded-2xl border border-slate-200 bg-white hover:border-teal-400 hover:shadow-md transition">
                     <div class="flex items-start gap-3">
@@ -4552,25 +5746,164 @@
                             <div class="flex items-center gap-1.5 flex-wrap">
                                 <span class="px-2 py-0.5 rounded text-[10px] font-bold font-mono bg-teal-50 text-teal-700 border border-teal-200/60">${this.esc(p.sku || 'N/A')}</span>
                                 ${p.category ? `<span class="px-2 py-0.5 rounded text-[10px] font-medium bg-slate-100 text-slate-600">${this.esc(p.category)}</span>` : ''}
-                                <span class="text-[10px] ${count ? 'text-emerald-600' : 'text-slate-400'} font-bold">${count ? count + ' tài liệu' : 'Chưa có tài liệu'}</span>
+                                <span class="text-[10px] ${totalMedia ? 'text-emerald-600' : 'text-slate-400'} font-bold">${totalMedia ? `${count} file hồ sơ • ${descLen + guideLen + projLen} ảnh thực tế` : 'Chưa có tài liệu'}</span>
                             </div>
                             <h4 class="font-bold text-xs sm:text-sm text-slate-800 leading-snug mt-1">${this.esc(p.product_name)}</h4>
                         </div>
                     </div>
                     <div class="flex items-center gap-1.5 flex-wrap pt-2.5 mt-2.5 border-t border-slate-100">
                         ${count >= 2 ? `<button type="button" onclick="window.ZaloCRM.sendTechnicalDoc(${Number(p.id)}, 'bundle', this)" class="px-3 py-1.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-black text-[11px] flex items-center gap-1.5 shadow-sm transition active:scale-95 cursor-pointer"><i class="fas fa-paper-plane"></i> Gửi trọn bộ (${count})</button>` : ''}
-                        ${p.has_datasheet ? docBtn(p, 'datasheet', 'Datasheet', 'fa-file-pdf', 'emerald', p.doc_datasheet) : ''}
-                        ${p.has_cocq ? docBtn(p, 'cocq', 'CO/CQ', 'fa-certificate', 'blue', p.doc_cocq) : ''}
-                        ${p.has_manual ? docBtn(p, 'manual', 'HDSD', 'fa-book-open', 'purple', p.doc_manual) : ''}
-                        ${p.has_catalog ? docBtn(p, 'catalog', 'Catalog', 'fa-book', 'amber', p.doc_catalog) : ''}
-                        ${p.has_image ? `<button type="button" onclick="window.ZaloCRM.sendTechnicalDoc(${Number(p.id)}, 'image', this)" class="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-teal-50 text-slate-700 border border-slate-200 font-bold text-[11px] flex items-center gap-1 transition cursor-pointer"><i class="fas fa-image text-teal-600"></i> Ảnh SP</button>` : ''}
-                        ${!count && !p.has_image ? '<span class="text-[11px] text-slate-400 italic">Chưa có tài liệu &mdash; bổ sung tại Quản lý sản phẩm</span>' : ''}
+                        ${docBtn(p, 'datasheet', 'datasheet_files', 'Datasheet', 'fa-file-pdf', 'emerald', p.doc_datasheet)}
+                        ${docBtn(p, 'cocq', 'cocq_files', 'CO/CQ', 'fa-certificate', 'blue', p.doc_cocq)}
+                        ${docBtn(p, 'manual', 'manual_files', 'HDSD', 'fa-book-open', 'purple', p.doc_manual)}
+                        ${docBtn(p, 'catalog', 'catalog_files', 'Catalog', 'fa-book', 'amber', p.doc_catalog)}
+                        ${p.has_image ? `<button type="button" onclick="window.ZaloCRM.sendTechnicalDoc(${Number(p.id)}, 'image', this)" class="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-teal-50 text-slate-700 border border-slate-200 font-bold text-[11px] flex items-center gap-1 transition cursor-pointer"><i class="fas fa-image text-teal-600"></i> Ảnh đại diện</button>` : ''}
+                        ${galleryBtn(p, 'desc_images', '📸', 'Ảnh mô tả', descLen, 'bg-sky-50 text-sky-900 border border-sky-200')}
+                        ${galleryBtn(p, 'guide_images', '📐', 'Ảnh hướng dẫn', guideLen, 'bg-indigo-50 text-indigo-900 border border-indigo-200')}
+                        ${galleryBtn(p, 'project_images', '🏗️', 'Ảnh công trình', projLen, 'bg-orange-50 text-orange-900 border border-orange-200')}
                     </div>
                 </div>`;
             }).join('') + (this.state.techHasMore ? `<div class="py-2 text-center"><button type="button" onclick="window.ZaloCRM.loadMoreTechDocs()" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold cursor-pointer">Xem thêm sản phẩm</button></div>` : '');
         },
 
-        async sendTechnicalDoc(productId, docType, btn) {
+        openProductGalleryDrawer(productId, galleryType) {
+            const p = (this.state.techDocs || []).find(x => Number(x.id) === Number(productId));
+            if (!p) return;
+            const LABELS = {
+                datasheet_files: '📄 Bản Thông Số Datasheet (Hỗ trợ nhiều file)',
+                cocq_files: '📜 Chứng Chỉ CO / CQ (Hỗ trợ nhiều file)',
+                manual_files: '🛠️ Hướng Dẫn Kỹ Thuật / Manual (Hỗ trợ nhiều file)',
+                catalog_files: '📚 Tài Liệu Catalog (Hỗ trợ nhiều file)',
+                desc_images: '📸 Hình ảnh Mô tả chi tiết sản phẩm',
+                guide_images: '📐 Hình ảnh Hướng dẫn lắp đặt & Đấu nối',
+                project_images: '🏗️ Hình ảnh Công trình thực tế đã lắp đặt'
+            };
+            const SEND_TYPE_MAP = {
+                datasheet_files: 'datasheet',
+                cocq_files: 'cocq',
+                manual_files: 'manual',
+                catalog_files: 'catalog',
+                desc_images: 'desc_images',
+                guide_images: 'guide_images',
+                project_images: 'project_images'
+            };
+            this.state.activeGalleryDrawer = {
+                productId: Number(productId),
+                galleryType,
+                sendType: SEND_TYPE_MAP[galleryType] || galleryType,
+                selectedUrls: new Set((p[galleryType] || []).map(m => m.url || m).filter(Boolean))
+            };
+            const drawer = document.getElementById('zcrm-prod-gallery-drawer');
+            if (!drawer) return;
+            drawer.classList.remove('hidden');
+            const titleEl = document.getElementById('zcrm-pgd-title');
+            if (titleEl) titleEl.innerText = `${LABELS[galleryType] || 'Thư viện tài liệu & ảnh'} — ${p.product_name}`;
+            this.renderProductGalleryDrawerGrid();
+        },
+
+        closeProductGalleryDrawer() {
+            const drawer = document.getElementById('zcrm-prod-gallery-drawer');
+            if (drawer) drawer.classList.add('hidden');
+            this.state.activeGalleryDrawer = null;
+        },
+
+        renderProductGalleryDrawerGrid() {
+            const st = this.state.activeGalleryDrawer;
+            if (!st) return;
+            const p = (this.state.techDocs || []).find(x => Number(x.id) === Number(st.productId));
+            const grid = document.getElementById('zcrm-pgd-grid');
+            const cnt = document.getElementById('zcrm-pgd-count');
+            if (!grid || !p) return;
+            const list = (p[st.galleryType] || []).map(m => typeof m === 'string' ? { url: m } : m).filter(m => m && m.url);
+            if (cnt) cnt.innerText = `Đã chọn ${st.selectedUrls.size} / ${list.length} tệp`;
+            if (!list.length) {
+                grid.innerHTML = `<div class="col-span-full py-4 text-center text-slate-400 text-xs italic">Chưa có tệp/ảnh nào trong mục này. Bấm nút <b>"+ Tải thêm file/ảnh vào mục này"</b> góc phải để chọn nhiều file tải lên ngay!</div>`;
+                return;
+            }
+            grid.innerHTML = list.map((item, idx) => {
+                const checked = st.selectedUrls.has(item.url);
+                const lower = String(item.url || '').toLowerCase().split('?')[0];
+                const isImg = /\.(jpg|jpeg|png|webp|gif|bmp|svg)$/.test(lower);
+                const rawName = decodeURIComponent(String(item.url || '').split('?')[0].split('/').pop() || `File #${idx + 1}`).replace(/^\d{10,14}-[a-z0-9]+[-_]/i, '');
+                return `
+                <div onclick="window.ZaloCRM.toggleSelectDrawerImage('${this.esc(item.url)}')" class="relative aspect-square rounded-xl overflow-hidden border-2 cursor-pointer transition ${checked ? 'border-teal-400 ring-2 ring-teal-400/50' : 'border-slate-700 opacity-60'} bg-slate-800">
+                    ${isImg
+                        ? `<img src="${this.esc(item.url)}" class="w-full h-full object-cover" alt="">`
+                        : `<div class="w-full h-full flex flex-col items-center justify-center p-1.5 text-center bg-slate-800 text-slate-200">
+                               <i class="fas ${lower.endsWith('.pdf') ? 'fa-file-pdf text-red-400' : 'fa-file-alt text-blue-400'} text-xl mb-1"></i>
+                               <span class="text-[9px] font-bold leading-tight line-clamp-2 break-all">${this.esc(rawName)}</span>
+                           </div>`
+                    }
+                    <div class="absolute top-1 left-1 w-5 h-5 rounded-md flex items-center justify-center text-[10px] font-black ${checked ? 'bg-teal-500 text-slate-950' : 'bg-slate-900/70 text-white'}">
+                        ${checked ? '✓' : (idx + 1)}
+                    </div>
+                    <button type="button" onclick="event.stopPropagation(); ${isImg ? `window.ZaloCRM.openImageLightbox('${this.esc(item.url)}')` : `window.open('${this.esc(item.url)}', '_blank')`}" class="absolute bottom-1 right-1 w-5 h-5 rounded-md bg-slate-900/80 text-white text-[10px] flex items-center justify-center hover:bg-black" title="Mở xem tệp">
+                        <i class="fas ${isImg ? 'fa-expand' : 'fa-external-link-alt'}"></i>
+                    </button>
+                </div>`;
+            }).join('');
+        },
+
+        toggleSelectDrawerImage(url) {
+            const st = this.state.activeGalleryDrawer;
+            if (!st) return;
+            if (st.selectedUrls.has(url)) st.selectedUrls.delete(url);
+            else st.selectedUrls.add(url);
+            this.renderProductGalleryDrawerGrid();
+        },
+
+        async uploadToProductGalleryInCrm(input) {
+            const st = this.state.activeGalleryDrawer;
+            if (!st || !input.files || !input.files.length) return;
+            const formData = new FormData();
+            Array.from(input.files).forEach(f => formData.append('files', f));
+            const isDocType = ['datasheet_files', 'cocq_files', 'manual_files', 'catalog_files'].includes(st.galleryType);
+            formData.append('subfolder', isDocType ? 'products_docs' : 'products_gallery');
+            const txt = document.getElementById('zcrm-pgd-upload-txt');
+            const orig = txt ? txt.innerText : '+ Tải thêm file/ảnh vào mục này';
+            if (txt) txt.innerText = `Đang tải ${input.files.length} tệp...`;
+            try {
+                const upRes = await fetch('/api/upload/multiple', { method: 'POST', body: formData });
+                const upData = await upRes.json();
+                if (!upData.success || !Array.isArray(upData.files)) {
+                    throw new Error(upData.error || 'Lỗi tải tệp');
+                }
+                const newUrls = upData.files.map(f => f.url).filter(Boolean);
+                const bodyPayload = {};
+                bodyPayload[`append_${st.galleryType}`] = newUrls;
+                await this.api(`/products/${st.productId}/media-docs`, {
+                    method: 'POST',
+                    body: bodyPayload
+                });
+                const p = (this.state.techDocs || []).find(x => Number(x.id) === Number(st.productId));
+                if (p) {
+                    p[st.galleryType] = (p[st.galleryType] || []).concat(newUrls.map(u => ({ url: u })));
+                    if (st.galleryType === 'datasheet_files') { p.has_datasheet = true; p.doc_datasheet = p.doc_datasheet || newUrls[0]; }
+                    if (st.galleryType === 'cocq_files') { p.has_cocq = true; p.doc_cocq = p.doc_cocq || newUrls[0]; }
+                    if (st.galleryType === 'manual_files') { p.has_manual = true; p.doc_manual = p.doc_manual || newUrls[0]; }
+                    if (st.galleryType === 'catalog_files') { p.has_catalog = true; p.doc_catalog = p.doc_catalog || newUrls[0]; }
+                    newUrls.forEach(u => st.selectedUrls.add(u));
+                }
+                this.renderProductGalleryDrawerGrid();
+                this.renderTechDocsList();
+                this.showToast(`Đã thêm ${newUrls.length} tệp/ảnh vào sản phẩm!`, 'success');
+            } catch (e) {
+                window.ZaloCRM.toastAuto('Lỗi tải tệp sản phẩm: ' + e.message);
+            } finally {
+                if (txt) txt.innerText = orig;
+                input.value = '';
+            }
+        },
+
+        async sendSelectedGalleryImages(btn) {
+            const st = this.state.activeGalleryDrawer;
+            if (!st) return;
+            const urls = Array.from(st.selectedUrls);
+            if (!urls.length) return window.ZaloCRM.toastAuto('Vui lòng tích chọn ít nhất 1 tệp/ảnh để gửi!');
+            await this.sendTechnicalDoc(st.productId, st.sendType || st.galleryType, btn, urls);
+        },
+
+        async sendCategoryDoc(categoryDocId, btn) {
             const conv = this.state.currentConv;
             if (!conv) return window.ZaloCRM.toastAuto('Vui lòng chọn một hội thoại khách hàng trước khi gửi tài liệu!');
             const cust = this.state.currentCustomer || {};
@@ -4579,10 +5912,29 @@
             try {
                 await this.api(`/customers/${cust.id}/send-technical-doc`, {
                     method: 'POST',
-                    body: { conversationId: conv.id, productId, docType }
+                    body: { conversationId: conv.id, categoryDocId }
+                });
+                this.showToast('Đã gửi tài liệu danh mục/hãng cho khách qua Zalo!', 'success');
+            } catch (err) {
+                window.ZaloCRM.toastAuto('Lỗi gửi tài liệu: ' + err.message);
+            } finally {
+                if (btn) { btn.disabled = false; btn.innerHTML = orig; }
+            }
+        },
+
+        async sendTechnicalDoc(productId, docType, btn, selectedUrls = null) {
+            const conv = this.state.currentConv;
+            if (!conv) return window.ZaloCRM.toastAuto('Vui lòng chọn một hội thoại khách hàng trước khi gửi tài liệu!');
+            const cust = this.state.currentCustomer || {};
+            const orig = btn ? btn.innerHTML : '';
+            if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Đang gửi...'; }
+            try {
+                await this.api(`/customers/${cust.id}/send-technical-doc`, {
+                    method: 'POST',
+                    body: { conversationId: conv.id, productId, docType, selectedUrls }
                 });
                 // Giữ modal mở để gửi tiếp nhiều tài liệu cho khách
-                this.showToast(docType === 'bundle' ? 'Đã gửi trọn bộ hồ sơ sản phẩm cho khách' : 'Đã gửi tài liệu cho khách', 'success');
+                this.showToast(docType === 'bundle' ? 'Đã gửi trọn bộ hồ sơ sản phẩm cho khách' : 'Đã gửi tài liệu / hình ảnh cho khách', 'success');
             } catch (err) {
                 window.ZaloCRM.toastAuto('Lỗi gửi tài liệu: ' + err.message);
             } finally {
@@ -4800,13 +6152,13 @@
                 return;
             }
 
-            listEl.innerHTML = items.map(c => {
+            listEl.innerHTML = items.slice(0, 100).map(c => {
                 const isChecked = this.state.shareSelectedConvIds.has(c.conversation_id);
                 return `
                     <div onclick="window.ZaloCRM.toggleShareTarget('${c.conversation_id}')" class="p-2 rounded-xl border ${isChecked ? 'border-blue-500 bg-blue-50/70' : 'border-slate-100 bg-white hover:bg-slate-50'} flex items-center justify-between transition cursor-pointer select-none">
                         <div class="flex items-center gap-2.5 min-w-0 flex-1 mr-2">
                             <div class="relative shrink-0">
-                                <img src="${c.customer_avatar || 'https://api.dicebear.com/7.x/initials/svg?seed=' + encodeURIComponent(c.customer_name)}" class="w-8 h-8 rounded-full object-cover border border-slate-200">
+                                <img src="${c.customer_avatar || 'https://api.dicebear.com/7.x/initials/svg?seed=' + encodeURIComponent(c.customer_name)}" loading="lazy" decoding="async" class="w-8 h-8 rounded-full object-cover border border-slate-200">
                                 ${c.is_group ? '<span class="absolute -bottom-1 -right-1 bg-amber-500 text-white text-[8px] px-1 rounded-full"><i class="fas fa-users"></i></span>' : ''}
                             </div>
                             <div class="min-w-0 flex-1">
@@ -5036,9 +6388,759 @@
             } catch (err) {
                 window.ZaloCRM.toastAuto('Lỗi gửi sang Zalo: ' + err.message);
             }
+        },
+
+        /* ============================================================================
+         * GỌI ĐIỆN THOẠI & VIDEO CALL KHÁCH HÀNG ZALO (WEBRTC LIVE + ZALO APP + TEL)
+         * ============================================================================ */
+        getIceServers() {
+            return [
+                { urls: 'stun:stun.l.google.com:19302' },
+                { urls: 'stun:stun1.l.google.com:19302' },
+                { urls: 'stun:stun2.l.google.com:19302' },
+                { urls: 'stun:stun.cloudflare.com:3478' }
+            ];
+        },
+
+        async openCallModal(mode = 'audio') {
+            const conv = this.state.currentConv;
+            if (!conv || !conv.id) {
+                return this.showToast('Vui lòng chọn một khách hàng hoặc hội thoại trước khi gọi!', 'error');
+            }
+
+            // Nếu đang có cuộc gọi trực tuyến đang diễn ra thì mở lại màn hình gọi đó
+            if (this.state.activeLiveCall) {
+                this.maximizeLiveCall();
+                return;
+            }
+
+            this.state.callModalMode = mode === 'video' ? 'video' : 'audio';
+            const modal = document.getElementById('zcrm-modal-call-center');
+            if (!modal) return;
+
+            const cust = this.state.currentCustomer || {};
+            const name = conv.customer_name || cust.name || 'Khách hàng';
+            const avatar = conv.customer_avatar || cust.avatar || ('https://api.dicebear.com/7.x/initials/svg?seed=' + encodeURIComponent(name));
+
+            const nameEl = document.getElementById('zcrm-call-cust-name');
+            const avatarEl = document.getElementById('zcrm-call-cust-avatar');
+            if (nameEl) nameEl.innerText = name;
+            if (avatarEl) avatarEl.src = avatar;
+
+            this.switchCallModalMode(this.state.callModalMode);
+            modal.classList.remove('hidden');
+
+            // Tải thông tin SĐT thực tế để quay số / mở Zalo
+            const customerId = conv.customer_id || cust.id;
+            if (customerId) {
+                try {
+                    const info = await this.api(`/customers/${customerId}/call-info`);
+                    this.state.currentCallInfo = info;
+                    const badge = document.getElementById('zcrm-call-phone-badge');
+                    const input = document.getElementById('zcrm-call-phone-input');
+                    if (info && info.dial_phone) {
+                        if (badge) {
+                            badge.innerText = info.dial_phone;
+                            badge.className = 'font-mono font-bold text-xs text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-lg border border-emerald-200';
+                        }
+                        if (input) input.value = info.dial_phone;
+                    } else {
+                        if (badge) {
+                            badge.innerText = info?.is_group ? 'Hội thoại Nhóm Zalo' : 'Chưa cập nhật SĐT';
+                            badge.className = 'font-bold text-[11px] text-amber-700 bg-amber-50 px-2.5 py-0.5 rounded-lg border border-amber-200';
+                        }
+                        if (input) input.value = '';
+                    }
+                } catch (e) {
+                    console.warn('call-info warning:', e.message);
+                }
+            }
+        },
+
+        closeCallModal() {
+            document.getElementById('zcrm-modal-call-center')?.classList.add('hidden');
+        },
+
+        switchCallModalMode(mode) {
+            this.state.callModalMode = mode === 'video' ? 'video' : 'audio';
+            const isVideo = this.state.callModalMode === 'video';
+
+            const header = document.getElementById('zcrm-call-modal-header');
+            const badgeIcon = document.getElementById('zcrm-call-header-badge-icon');
+            const tabAudio = document.getElementById('zcrm-call-tab-audio');
+            const tabVideo = document.getElementById('zcrm-call-tab-video');
+            const webrtcTitle = document.getElementById('zcrm-webrtc-title');
+            const btnStart = document.getElementById('zcrm-btn-start-webrtc');
+            const btnIcon = document.getElementById('zcrm-btn-start-webrtc-icon');
+            const btnText = document.getElementById('zcrm-btn-start-webrtc-text');
+
+            if (isVideo) {
+                if (header) header.className = 'bg-gradient-to-r from-blue-600 to-indigo-700 px-4 sm:px-6 py-4 flex items-center justify-between text-white shrink-0';
+                if (badgeIcon) {
+                    badgeIcon.className = 'w-5 h-5 rounded-full bg-blue-500 border-2 border-white flex items-center justify-center text-[10px] absolute -bottom-0.5 -right-0.5';
+                    badgeIcon.innerHTML = '<i class="fas fa-video"></i>';
+                }
+                if (tabVideo) tabVideo.className = 'flex-1 py-2 rounded-xl bg-white text-blue-700 shadow-xs flex items-center justify-center gap-1.5 transition cursor-pointer';
+                if (tabAudio) tabAudio.className = 'flex-1 py-2 rounded-xl text-slate-600 hover:text-slate-900 flex items-center justify-center gap-1.5 transition cursor-pointer';
+                if (webrtcTitle) webrtcTitle.innerHTML = '<i class="fas fa-video text-blue-600"></i> Gọi Video Call Trực Tuyến Ngay Trên Web CRM';
+                if (btnStart) btnStart.className = 'w-full py-3 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white font-black text-xs sm:text-sm shadow-lg shadow-blue-600/20 flex items-center justify-center gap-2 cursor-pointer transition active:scale-98';
+                if (btnIcon) btnIcon.className = 'fas fa-video';
+                if (btnText) btnText.innerText = 'Bắt Đầu Video Call Ngay (Tự Gửi Link Zalo)';
+            } else {
+                if (header) header.className = 'bg-gradient-to-r from-emerald-600 to-teal-600 px-4 sm:px-6 py-4 flex items-center justify-between text-white shrink-0';
+                if (badgeIcon) {
+                    badgeIcon.className = 'w-5 h-5 rounded-full bg-emerald-500 border-2 border-white flex items-center justify-center text-[10px] absolute -bottom-0.5 -right-0.5';
+                    badgeIcon.innerHTML = '<i class="fas fa-phone-volume"></i>';
+                }
+                if (tabAudio) tabAudio.className = 'flex-1 py-2 rounded-xl bg-white text-emerald-700 shadow-xs flex items-center justify-center gap-1.5 transition cursor-pointer';
+                if (tabVideo) tabVideo.className = 'flex-1 py-2 rounded-xl text-slate-600 hover:text-slate-900 flex items-center justify-center gap-1.5 transition cursor-pointer';
+                if (webrtcTitle) webrtcTitle.innerHTML = '<i class="fas fa-headset text-emerald-600"></i> Gọi Điện Thoại Trực Tuyến Ngay Trên Web CRM';
+                if (btnStart) btnStart.className = 'w-full py-3 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white font-black text-xs sm:text-sm shadow-lg shadow-emerald-600/20 flex items-center justify-center gap-2 cursor-pointer transition active:scale-98';
+                if (btnIcon) btnIcon.className = 'fas fa-phone-volume';
+                if (btnText) btnText.innerText = 'Bắt Đầu Gọi Thoại Ngay (Tự Gửi Link Zalo)';
+            }
+        },
+
+        async saveCustomerPhoneFromCallModal() {
+            const conv = this.state.currentConv;
+            const custId = conv?.customer_id || this.state.currentCustomer?.id;
+            const input = document.getElementById('zcrm-call-phone-input');
+            const phone = (input?.value || '').trim();
+            if (!custId) return;
+            if (!phone) return this.showToast('Vui lòng nhập số điện thoại của khách hàng!', 'error');
+
+            try {
+                const res = await this.api(`/customers/${custId}/phone`, {
+                    method: 'POST',
+                    body: { phone }
+                });
+                this.state.currentCallInfo = { ...(this.state.currentCallInfo || {}), ...res, has_phone: true };
+                const badge = document.getElementById('zcrm-call-phone-badge');
+                if (badge && res.dial_phone) {
+                    badge.innerText = res.dial_phone;
+                    badge.className = 'font-mono font-bold text-xs text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-lg border border-emerald-200';
+                }
+                const headerPhone = document.getElementById('zcrm-chat-phone');
+                if (headerPhone && !conv?.is_group) headerPhone.innerText = res.dial_phone;
+                this.showToast('Đã lưu số điện thoại khách hàng thành công!', 'success');
+            } catch (e) {
+                this.showToast('Lỗi lưu SĐT: ' + e.message, 'error');
+            }
+        },
+
+        triggerNativeZaloCall() {
+            const inputPhone = (document.getElementById('zcrm-call-phone-input')?.value || '').replace(/\D/g, '');
+            const dialPhone = inputPhone || this.state.currentCallInfo?.dial_phone || '';
+            if (dialPhone) {
+                window.open(`https://zalo.me/${dialPhone}`, '_blank');
+                this.showToast(`Đang chuyển sang ứng dụng Zalo (${dialPhone})...`, 'info');
+            } else {
+                window.open('https://chat.zalo.me/', '_blank');
+                this.showToast('Khách chưa có SĐT trong hồ sơ. Bạn có thể nhập SĐT ở ô bên trên hoặc dùng "Bắt Đầu Gọi Trực Tuyến Ngay"!', 'info');
+            }
+        },
+
+        triggerNativeTelCall() {
+            const inputPhone = (document.getElementById('zcrm-call-phone-input')?.value || '').replace(/\D/g, '');
+            const dialPhone = inputPhone || this.state.currentCallInfo?.dial_phone || '';
+            if (!dialPhone) {
+                document.getElementById('zcrm-call-phone-input')?.focus();
+                return this.showToast('Vui lòng nhập số điện thoại của khách vào ô SĐT trước khi quay số!', 'error');
+            }
+            window.location.href = `tel:${dialPhone}`;
+        },
+
+        async logManualCallResult(note) {
+            const conv = this.state.currentConv;
+            if (!conv || !conv.id) return;
+            try {
+                const res = await this.api('/calls/log-manual', {
+                    method: 'POST',
+                    body: {
+                        conversationId: conv.id,
+                        callType: this.state.callModalMode || 'audio',
+                        method: 'zalo',
+                        note
+                    }
+                });
+                if (res && res.message && !this.state.messages.some(m => m.id === res.message.id)) {
+                    this.state.messages.push(res.message);
+                    this.renderMessages(true);
+                }
+                this.showToast('Đã lưu nhật ký cuộc gọi vào hội thoại!', 'success');
+                this.closeCallModal();
+            } catch (e) {
+                this.showToast('Lỗi lưu nhật ký: ' + e.message, 'error');
+            }
+        },
+
+        async startLiveWebRTCCall() {
+            const conv = this.state.currentConv;
+            if (!conv || !conv.id) return;
+
+            const callType = this.state.callModalMode === 'video' ? 'video' : 'audio';
+            const customNote = (document.getElementById('zcrm-webrtc-custom-note')?.value || '').trim();
+            const btnStart = document.getElementById('zcrm-btn-start-webrtc');
+            if (btnStart) btnStart.disabled = true;
+
+            // 1. Xin quyền Micro (và Camera nếu gọi Video)
+            let localStream = null;
+            let camFallbackToAudio = false;
+            try {
+                try {
+                    localStream = await navigator.mediaDevices.getUserMedia({
+                        audio: { echoCancellation: true, noiseSuppression: true },
+                        video: callType === 'video' ? { width: { ideal: 1280 }, height: { ideal: 720 } } : false
+                    });
+                } catch (camErr) {
+                    if (callType === 'video') {
+                        localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+                        camFallbackToAudio = true;
+                    } else {
+                        throw camErr;
+                    }
+                }
+            } catch (micErr) {
+                if (btnStart) btnStart.disabled = false;
+                return this.showToast('Vui lòng cấp quyền truy cập Microphone trên trình duyệt để thực hiện cuộc gọi!', 'error');
+            }
+
+            try {
+                // 2. Tạo phòng gọi trên Server & tự động bắn link mời nghe máy vào Zalo khách
+                const res = await this.api('/calls/initiate', {
+                    method: 'POST',
+                    body: {
+                        conversationId: conv.id,
+                        callType,
+                        sendZaloInvite: true,
+                        customNote
+                    }
+                });
+
+                if (res.inviteMessage && !this.state.messages.some(m => m.id === res.inviteMessage.id)) {
+                    this.state.messages.push(res.inviteMessage);
+                    this.renderMessages(true);
+                }
+
+                this.closeCallModal();
+                if (camFallbackToAudio) {
+                    this.showToast('Máy chưa có Camera, đã tự động bật chế độ âm thanh & chờ nhận hình từ khách!', 'info');
+                }
+
+                const custName = res.customerName || conv.customer_name || 'Khách hàng';
+                const custAvatar = res.customerAvatar || conv.customer_avatar || ('https://api.dicebear.com/7.x/initials/svg?seed=' + encodeURIComponent(custName));
+
+                this.state.activeLiveCall = {
+                    callId: res.callId,
+                    callType,
+                    callUrl: res.callUrl,
+                    conversationId: conv.id,
+                    customerName: custName,
+                    customerAvatar: custAvatar,
+                    status: 'RINGING',
+                    localStream,
+                    pc: null,
+                    isMicMuted: false,
+                    isCamOff: localStream.getVideoTracks().length === 0,
+                    isScreenSharing: false,
+                    durationSeconds: 0,
+                    addedCalleeCandidates: 0
+                };
+
+                this.openLiveCallScreenUI();
+                this.startOutgoingRingtone();
+
+                // 3. Khởi tạo RTCPeerConnection
+                const pc = new RTCPeerConnection({ iceServers: this.getIceServers() });
+                this.state.activeLiveCall.pc = pc;
+
+                localStream.getTracks().forEach(track => pc.addTrack(track, localStream));
+                if (localStream.getVideoTracks().length === 0) {
+                    try { pc.addTransceiver('video', { direction: 'recvonly' }); } catch (e) {}
+                }
+
+                pc.onicecandidate = (e) => {
+                    if (e.candidate && this.state.activeLiveCall) {
+                        fetch(`/api/zalo/call-room/${encodeURIComponent(res.callId)}/signal`, {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ role: 'caller', candidate: e.candidate })
+                        }).catch(() => {});
+                    }
+                };
+
+                pc.ontrack = (e) => {
+                    const stream = (e.streams && e.streams[0]) ? e.streams[0] : new MediaStream([e.track]);
+                    if (e.track.kind === 'video') {
+                        const rVid = document.getElementById('zcrm-remote-video');
+                        if (rVid) {
+                            rVid.srcObject = stream;
+                            rVid.classList.remove('hidden');
+                            rVid.play().catch(() => {});
+                        }
+                        document.getElementById('zcrm-live-call-center')?.classList.add('opacity-0', 'pointer-events-none');
+                    } else if (e.track.kind === 'audio') {
+                        const rAud = document.getElementById('zcrm-remote-audio');
+                        if (rAud) {
+                            rAud.srcObject = stream;
+                            rAud.play().catch(() => {});
+                        }
+                    }
+                };
+
+                pc.onconnectionstatechange = () => {
+                    if (!this.state.activeLiveCall || !pc) return;
+                    if (pc.connectionState === 'connected') {
+                        this.onLiveCallConnected();
+                    }
+                };
+
+                const offer = await pc.createOffer();
+                await pc.setLocalDescription(offer);
+
+                await fetch(`/api/zalo/call-room/${encodeURIComponent(res.callId)}/signal`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        role: 'caller',
+                        offer: { type: offer.type, sdp: offer.sdp }
+                    })
+                });
+
+                this.startLiveCallPolling();
+            } catch (err) {
+                localStream.getTracks().forEach(t => t.stop());
+                this.showToast('Lỗi khởi tạo cuộc gọi: ' + err.message, 'error');
+            } finally {
+                if (btnStart) btnStart.disabled = false;
+            }
+        },
+
+        openLiveCallScreenUI() {
+            const call = this.state.activeLiveCall;
+            if (!call) return;
+
+            const modal = document.getElementById('zcrm-modal-live-call');
+            const floatBar = document.getElementById('zcrm-floating-call-bar');
+            if (modal) modal.classList.remove('hidden');
+            if (floatBar) floatBar.classList.add('hidden');
+
+            document.getElementById('zcrm-live-call-name').innerText = call.customerName;
+            document.getElementById('zcrm-live-call-avatar').src = call.customerAvatar;
+            document.getElementById('zcrm-float-call-name').innerText = call.customerName;
+            document.getElementById('zcrm-float-call-avatar').src = call.customerAvatar;
+
+            const typeLabel = document.getElementById('zcrm-live-call-type-label');
+            if (typeLabel) typeLabel.innerText = call.callType === 'video' ? '📹 Video Call Trực Tuyến' : '📞 Cuộc Gọi Thoại Trực Tuyến';
+
+            const statusEl = document.getElementById('zcrm-live-call-status');
+            if (statusEl) {
+                statusEl.innerText = call.status === 'CONNECTED'
+                    ? '🟢 Đang đàm thoại trực tiếp với khách hàng'
+                    : 'Đang đổ chuông... Đã gửi link cuộc gọi vào Zalo, chờ khách bấm nghe máy!';
+            }
+
+            const centerBox = document.getElementById('zcrm-live-call-center');
+            if (centerBox) centerBox.classList.remove('opacity-0', 'pointer-events-none');
+
+            const tips = document.getElementById('zcrm-live-call-waiting-tips');
+            if (tips) {
+                if (call.status === 'CONNECTED') tips.classList.add('hidden');
+                else tips.classList.remove('hidden');
+            }
+
+            // Hiển thị video local nếu có
+            const localVid = document.getElementById('zcrm-local-video');
+            const localWrap = document.getElementById('zcrm-local-video-wrap');
+            if (call.localStream && call.localStream.getVideoTracks().length > 0 && !call.isCamOff) {
+                if (localVid) localVid.srcObject = call.localStream;
+                if (localWrap) localWrap.classList.remove('hidden');
+            } else {
+                if (localWrap) localWrap.classList.add('hidden');
+            }
+
+            this.updateLiveCallButtonsUI();
+        },
+
+        async handleZaloCallSignal(signal) {
+            const call = this.state.activeLiveCall;
+            if (!call || !signal || signal.callId !== call.callId) return;
+
+            if (signal.status === 'REJECTED') {
+                this.cleanupLiveCall('Khách hàng đã từ chối cuộc gọi.');
+                return;
+            }
+            if (signal.status === 'ENDED') {
+                this.cleanupLiveCall('Cuộc gọi đã kết thúc.');
+                return;
+            }
+
+            if (signal.room) {
+                await this.applyRemoteAnswerAndCandidates(signal.room);
+            }
+        },
+
+        startLiveCallPolling() {
+            if (this._liveCallPollTimer) clearInterval(this._liveCallPollTimer);
+            this._liveCallPollTimer = setInterval(async () => {
+                const call = this.state.activeLiveCall;
+                if (!call) {
+                    clearInterval(this._liveCallPollTimer);
+                    return;
+                }
+                try {
+                    const res = await fetch(`/api/zalo/call-room/${encodeURIComponent(call.callId)}`);
+                    const json = await res.json();
+                    if (!json.success || !json.data) return;
+                    const room = json.data;
+
+                    if (room.status === 'REJECTED') {
+                        this.cleanupLiveCall('Khách hàng đã báo bận / từ chối cuộc gọi.');
+                        return;
+                    }
+                    if (room.status === 'ENDED') {
+                        this.cleanupLiveCall('Cuộc gọi đã kết thúc.');
+                        return;
+                    }
+
+                    await this.applyRemoteAnswerAndCandidates(room);
+                } catch (e) {}
+            }, 1200);
+        },
+
+        async applyRemoteAnswerAndCandidates(room) {
+            const call = this.state.activeLiveCall;
+            if (!call || !call.pc) return;
+
+            if (room.answer_sdp && !call.pc.remoteDescription) {
+                try {
+                    const ans = typeof room.answer_sdp === 'string' ? JSON.parse(room.answer_sdp) : room.answer_sdp;
+                    await call.pc.setRemoteDescription(new RTCSessionDescription(ans));
+                    this.onLiveCallConnected();
+                } catch (e) {
+                    console.warn('setRemoteDescription answer warning:', e);
+                }
+            }
+
+            if (call.pc.remoteDescription && Array.isArray(room.callee_candidates)) {
+                for (let i = call.addedCalleeCandidates; i < room.callee_candidates.length; i++) {
+                    try {
+                        await call.pc.addIceCandidate(new RTCIceCandidate(room.callee_candidates[i]));
+                    } catch (e) {}
+                }
+                call.addedCalleeCandidates = room.callee_candidates.length;
+            }
+
+            if (room.status === 'CONNECTED' && call.status !== 'CONNECTED') {
+                this.onLiveCallConnected();
+            }
+        },
+
+        onLiveCallConnected() {
+            const call = this.state.activeLiveCall;
+            if (!call || call.status === 'CONNECTED') return;
+            call.status = 'CONNECTED';
+            this.stopOutgoingRingtone();
+
+            const statusEl = document.getElementById('zcrm-live-call-status');
+            if (statusEl) statusEl.innerText = '🟢 Đang đàm thoại trực tiếp với khách hàng';
+            const floatStatus = document.getElementById('zcrm-float-call-status');
+            if (floatStatus) floatStatus.innerText = 'Đang gọi';
+
+            document.getElementById('zcrm-live-call-waiting-tips')?.classList.add('hidden');
+            document.getElementById('zcrm-live-call-timer')?.classList.remove('hidden');
+
+            if (this._liveCallDurationTimer) clearInterval(this._liveCallDurationTimer);
+            call.durationSeconds = 0;
+            this._liveCallDurationTimer = setInterval(() => {
+                if (!this.state.activeLiveCall) return;
+                this.state.activeLiveCall.durationSeconds++;
+                const d = this.state.activeLiveCall.durationSeconds;
+                const tStr = `${String(Math.floor(d / 60)).padStart(2, '0')}:${String(d % 60).padStart(2, '0')}`;
+                const t1 = document.getElementById('zcrm-live-call-timer');
+                const t2 = document.getElementById('zcrm-float-call-timer');
+                if (t1) t1.innerText = tStr;
+                if (t2) t2.innerText = tStr;
+            }, 1000);
+        },
+
+        toggleLiveMic() {
+            const call = this.state.activeLiveCall;
+            if (!call || !call.localStream) return;
+            call.isMicMuted = !call.isMicMuted;
+            call.localStream.getAudioTracks().forEach(t => { t.enabled = !call.isMicMuted; });
+            this.updateLiveCallButtonsUI();
+        },
+
+        async toggleLiveCamera() {
+            const call = this.state.activeLiveCall;
+            if (!call || !call.localStream) return;
+            const vTracks = call.localStream.getVideoTracks();
+            if (vTracks.length > 0) {
+                call.isCamOff = !call.isCamOff;
+                vTracks.forEach(t => { t.enabled = !call.isCamOff; });
+                const localWrap = document.getElementById('zcrm-local-video-wrap');
+                if (localWrap) {
+                    if (call.isCamOff) localWrap.classList.add('hidden');
+                    else localWrap.classList.remove('hidden');
+                }
+                this.updateLiveCallButtonsUI();
+            } else {
+                try {
+                    const vStream = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 1280 }, height: { ideal: 720 } } });
+                    const vTrack = vStream.getVideoTracks()[0];
+                    if (vTrack) {
+                        call.localStream.addTrack(vTrack);
+                        const localVid = document.getElementById('zcrm-local-video');
+                        if (localVid) localVid.srcObject = call.localStream;
+                        document.getElementById('zcrm-local-video-wrap')?.classList.remove('hidden');
+                        if (call.pc) {
+                            const sender = call.pc.getSenders().find(s => s.track && s.track.kind === 'video');
+                            if (sender) await sender.replaceTrack(vTrack);
+                            else call.pc.addTrack(vTrack, call.localStream);
+                        }
+                        call.isCamOff = false;
+                        this.updateLiveCallButtonsUI();
+                    }
+                } catch (e) {
+                    this.showToast('Không tìm thấy thiết bị Camera trên máy của bạn!', 'error');
+                }
+            }
+        },
+
+        async toggleLiveScreenShare() {
+            const call = this.state.activeLiveCall;
+            if (!call || !call.pc) return;
+
+            if (call.isScreenSharing) {
+                // Dừng chia sẻ màn hình, quay về camera nếu có
+                if (call.screenTrack) {
+                    call.screenTrack.stop();
+                    call.screenTrack = null;
+                }
+                call.isScreenSharing = false;
+                const camTrack = call.localStream ? call.localStream.getVideoTracks()[0] : null;
+                const sender = call.pc.getSenders().find(s => s.track && s.track.kind === 'video');
+                if (sender && camTrack) await sender.replaceTrack(camTrack);
+                const localVid = document.getElementById('zcrm-local-video');
+                if (localVid && call.localStream) localVid.srcObject = call.localStream;
+                this.updateLiveCallButtonsUI();
+                return;
+            }
+
+            try {
+                const screenStream = await navigator.mediaDevices.getDisplayMedia({ video: true });
+                const screenTrack = screenStream.getVideoTracks()[0];
+                if (!screenTrack) return;
+
+                call.screenTrack = screenTrack;
+                call.isScreenSharing = true;
+
+                const sender = call.pc.getSenders().find(s => s.track && s.track.kind === 'video');
+                if (sender) {
+                    await sender.replaceTrack(screenTrack);
+                } else {
+                    call.pc.addTrack(screenTrack, screenStream);
+                }
+
+                const localVid = document.getElementById('zcrm-local-video');
+                if (localVid) localVid.srcObject = screenStream;
+                document.getElementById('zcrm-local-video-wrap')?.classList.remove('hidden');
+
+                screenTrack.onended = () => {
+                    if (this.state.activeLiveCall && this.state.activeLiveCall.isScreenSharing) {
+                        this.toggleLiveScreenShare();
+                    }
+                };
+
+                this.updateLiveCallButtonsUI();
+                this.showToast('Đang trình chiếu màn hình của bạn cho khách hàng xem!', 'success');
+            } catch (e) {
+                console.warn('Screen share cancelled:', e.message);
+            }
+        },
+
+        updateLiveCallButtonsUI() {
+            const call = this.state.activeLiveCall;
+            if (!call) return;
+
+            const micWrap = document.getElementById('zcrm-live-icon-wrap-mic');
+            const micIcon = document.getElementById('zcrm-live-icon-mic');
+            const micLabel = document.getElementById('zcrm-live-label-mic');
+            const floatMic = document.getElementById('zcrm-float-icon-mic');
+
+            if (call.isMicMuted) {
+                if (micWrap) micWrap.className = 'w-12 h-12 sm:w-13 sm:h-13 rounded-full bg-rose-600 text-white flex items-center justify-center text-base sm:text-lg transition';
+                if (micIcon) micIcon.className = 'fas fa-microphone-slash';
+                if (micLabel) micLabel.innerText = 'Đã tắt mic';
+                if (floatMic) floatMic.className = 'fas fa-microphone-slash text-rose-400';
+            } else {
+                if (micWrap) micWrap.className = 'w-12 h-12 sm:w-13 sm:h-13 rounded-full bg-white/15 group-hover:bg-white/25 text-white flex items-center justify-center text-base sm:text-lg transition';
+                if (micIcon) micIcon.className = 'fas fa-microphone';
+                if (micLabel) micLabel.innerText = 'Micro';
+                if (floatMic) floatMic.className = 'fas fa-microphone';
+            }
+
+            const camWrap = document.getElementById('zcrm-live-icon-wrap-cam');
+            const camIcon = document.getElementById('zcrm-live-icon-cam');
+            const camLabel = document.getElementById('zcrm-live-label-cam');
+            if (call.isCamOff) {
+                if (camWrap) camWrap.className = 'w-12 h-12 sm:w-13 sm:h-13 rounded-full bg-rose-600/80 text-white flex items-center justify-center text-base sm:text-lg transition';
+                if (camIcon) camIcon.className = 'fas fa-video-slash';
+                if (camLabel) camLabel.innerText = 'Tắt Cam';
+            } else {
+                if (camWrap) camWrap.className = 'w-12 h-12 sm:w-13 sm:h-13 rounded-full bg-white/15 group-hover:bg-white/25 text-white flex items-center justify-center text-base sm:text-lg transition';
+                if (camIcon) camIcon.className = 'fas fa-video';
+                if (camLabel) camLabel.innerText = 'Camera';
+            }
+
+            const scrWrap = document.getElementById('zcrm-live-icon-wrap-screen');
+            const scrLabel = document.getElementById('zcrm-live-label-screen');
+            if (call.isScreenSharing) {
+                if (scrWrap) scrWrap.className = 'w-12 h-12 sm:w-13 sm:h-13 rounded-full bg-blue-600 text-white flex items-center justify-center text-base sm:text-lg transition';
+                if (scrLabel) scrLabel.innerText = 'Đang chiếu';
+            } else {
+                if (scrWrap) scrWrap.className = 'w-12 h-12 sm:w-13 sm:h-13 rounded-full bg-white/15 group-hover:bg-white/25 text-white flex items-center justify-center text-base sm:text-lg transition';
+                if (scrLabel) scrLabel.innerText = 'Chia sẻ màn hình';
+            }
+        },
+
+        minimizeLiveCall() {
+            if (!this.state.activeLiveCall) return;
+            document.getElementById('zcrm-modal-live-call')?.classList.add('hidden');
+            document.getElementById('zcrm-floating-call-bar')?.classList.remove('hidden');
+        },
+
+        maximizeLiveCall() {
+            if (!this.state.activeLiveCall) return;
+            document.getElementById('zcrm-floating-call-bar')?.classList.add('hidden');
+            document.getElementById('zcrm-modal-live-call')?.classList.remove('hidden');
+        },
+
+        copyActiveCallLink() {
+            const call = this.state.activeLiveCall;
+            if (!call || !call.callUrl) return;
+            navigator.clipboard.writeText(call.callUrl).then(() => {
+                this.showToast('Đã sao chép đường link phòng gọi!', 'success');
+            }).catch(() => {});
+        },
+
+        async resendCallLinkToZalo() {
+            const call = this.state.activeLiveCall;
+            if (!call || !call.conversationId || !call.callUrl) return;
+            try {
+                const sent = await this.api('/messages/send', {
+                    method: 'POST',
+                    body: {
+                        conversationId: call.conversationId,
+                        content: `🔔 Em đang chờ trên phòng gọi trực tuyến, anh/chị bấm vào link này để nghe máy ngay nhé:\n${call.callUrl}`
+                    }
+                });
+                const sm = sent && (sent.message || sent);
+                if (sm && sm.id && !this.state.messages.some(m => m.id === sm.id)) {
+                    this.state.messages.push(sm);
+                    this.renderMessages(true);
+                }
+                this.showToast('Đã gửi nhắc lại link cuộc gọi vào Zalo của khách!', 'success');
+            } catch (e) {
+                this.showToast('Lỗi gửi nhắc lại: ' + e.message, 'error');
+            }
+        },
+
+        async endLiveCall() {
+            const call = this.state.activeLiveCall;
+            if (!call) return;
+            const callId = call.callId;
+            const duration = call.durationSeconds || 0;
+            this.cleanupLiveCall('Đã kết thúc cuộc gọi.');
+            try {
+                await fetch(`/api/zalo/call-room/${encodeURIComponent(callId)}/signal`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ role: 'caller', action: 'END', durationSeconds: duration })
+                });
+            } catch (e) {}
+        },
+
+        cleanupLiveCall(reasonMsg) {
+            this.stopOutgoingRingtone();
+            if (this._liveCallPollTimer) {
+                clearInterval(this._liveCallPollTimer);
+                this._liveCallPollTimer = null;
+            }
+            if (this._liveCallDurationTimer) {
+                clearInterval(this._liveCallDurationTimer);
+                this._liveCallDurationTimer = null;
+            }
+
+            const call = this.state.activeLiveCall;
+            if (call) {
+                if (call.localStream) {
+                    call.localStream.getTracks().forEach(t => t.stop());
+                }
+                if (call.screenTrack) {
+                    try { call.screenTrack.stop(); } catch (e) {}
+                }
+                if (call.pc) {
+                    try { call.pc.close(); } catch (e) {}
+                }
+            }
+            this.state.activeLiveCall = null;
+
+            const rVid = document.getElementById('zcrm-remote-video');
+            if (rVid) {
+                rVid.srcObject = null;
+                rVid.classList.add('hidden');
+            }
+            const rAud = document.getElementById('zcrm-remote-audio');
+            if (rAud) rAud.srcObject = null;
+            const lVid = document.getElementById('zcrm-local-video');
+            if (lVid) lVid.srcObject = null;
+
+            document.getElementById('zcrm-modal-live-call')?.classList.add('hidden');
+            document.getElementById('zcrm-floating-call-bar')?.classList.add('hidden');
+
+            if (reasonMsg) {
+                this.showToast(reasonMsg, 'info');
+            }
+        },
+
+        startOutgoingRingtone() {
+            this.stopOutgoingRingtone();
+            const playTone = () => {
+                if (!this.state.activeLiveCall || this.state.activeLiveCall.status !== 'RINGING') return;
+                try {
+                    const Ctx = window.AudioContext || window.webkitAudioContext;
+                    if (!Ctx) return;
+                    const ctx = new Ctx();
+                    const osc = ctx.createOscillator();
+                    const gain = ctx.createGain();
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(440, ctx.currentTime);
+                    gain.gain.setValueAtTime(0.08, ctx.currentTime);
+                    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.8);
+                    osc.connect(gain);
+                    gain.connect(ctx.destination);
+                    osc.start();
+                    osc.stop(ctx.currentTime + 0.8);
+                    setTimeout(() => { try { ctx.close(); } catch (e) {} }, 900);
+                } catch (e) {}
+            };
+            playTone();
+            this._ringtoneTimer = setInterval(playTone, 2800);
+        },
+
+        stopOutgoingRingtone() {
+            if (this._ringtoneTimer) {
+                clearInterval(this._ringtoneTimer);
+                this._ringtoneTimer = null;
+            }
         }
     };
 
+    if (window.ZaloCRM && typeof window.ZaloCRM.destroy === 'function') {
+        try { window.ZaloCRM.destroy(); } catch (e) {}
+    }
     window.ZaloCRM = ZaloCRM;
     // Tự động kích hoạt khi module được tải vào main-content
     ZaloCRM.init();

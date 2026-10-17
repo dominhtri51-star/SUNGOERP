@@ -654,28 +654,24 @@
                                 </div>
                             </div>
 
-                            <!-- KHỐI 4: CÁC Ô CHỮ KÝ XÁC NHẬN (4 Ô) -->
+                            <!-- KHỐI 4: CÁC Ô CHỮ KÝ XÁC NHẬN (2 BÊN: GIAO & NHẬN) -->
                             <div class="bg-slate-50 rounded-2xl p-4 border border-slate-200 space-y-3">
                                 <h4 class="font-black text-slate-800 text-xs uppercase flex items-center gap-2 border-b border-slate-200 pb-2">
-                                    <i class="fas fa-file-signature text-emerald-600"></i> 4. Tiêu Đề Các Ô Chữ Ký Xác Nhận
+                                    <i class="fas fa-file-signature text-emerald-600"></i> 4. Tiêu Đề Ô Chữ Ký (Bên Giao & Bên Nhận)
                                 </h4>
                                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                                     <div>
-                                        <label class="block text-[11px] font-bold text-slate-600 uppercase mb-1">Chữ Ký 1 (Khách Hàng / Người Nhận)</label>
-                                        <input type="text" id="set-delivery-sign-receiver" oninput="window.modSettings.updateDeliveryPreview()" value="NGƯỜI NHẬN HÀNG" class="w-full bg-white border border-slate-300 rounded-xl p-2 text-xs font-bold text-slate-800 outline-none focus:border-indigo-500">
+                                        <label class="block text-[11px] font-bold text-slate-600 uppercase mb-1">Chữ Ký 1: Bên Giao Hàng (Thủ Kho / Giao Vận)</label>
+                                        <input type="text" id="set-delivery-sign-deliverer" oninput="window.modSettings.updateDeliveryPreview()" value="BÊN GIAO / NGƯỜI GIAO HÀNG" class="w-full bg-white border border-slate-300 rounded-xl p-2 text-xs font-bold text-slate-800 outline-none focus:border-indigo-500">
+                                        <p class="text-[10px] text-indigo-600 mt-1 font-medium">⚡ Tự động chèn chữ ký cá nhân của thủ kho xuất</p>
                                     </div>
                                     <div>
-                                        <label class="block text-[11px] font-bold text-slate-600 uppercase mb-1">Chữ Ký 2 (Người Vận Chuyển / Giao Hàng)</label>
-                                        <input type="text" id="set-delivery-sign-deliverer" oninput="window.modSettings.updateDeliveryPreview()" value="NGƯỜI GIAO HÀNG" class="w-full bg-white border border-slate-300 rounded-xl p-2 text-xs font-bold text-slate-800 outline-none focus:border-indigo-500">
+                                        <label class="block text-[11px] font-bold text-slate-600 uppercase mb-1">Chữ Ký 2: Bên Nhận Hàng (Khách Hàng / Đại Diện)</label>
+                                        <input type="text" id="set-delivery-sign-receiver" oninput="window.modSettings.updateDeliveryPreview()" value="BÊN NHẬN / NGƯỜI NHẬN HÀNG" class="w-full bg-white border border-slate-300 rounded-xl p-2 text-xs font-bold text-slate-800 outline-none focus:border-indigo-500">
+                                        <p class="text-[10px] text-slate-500 mt-1 font-medium">Khách ký tay khi nhận hàng hoặc ký số điện tử</p>
                                     </div>
-                                    <div>
-                                        <label class="block text-[11px] font-bold text-slate-600 uppercase mb-1">Chữ Ký 3 (Thủ Kho Xuất Hàng)</label>
-                                        <input type="text" id="set-delivery-sign-warehouse" oninput="window.modSettings.updateDeliveryPreview()" value="THỦ KHO XUẤT" class="w-full bg-white border border-slate-300 rounded-xl p-2 text-xs font-bold text-slate-800 outline-none focus:border-indigo-500">
-                                    </div>
-                                    <div>
-                                        <label class="block text-[11px] font-bold text-slate-600 uppercase mb-1">Chữ Ký 4 (Kế Toán Kho / Duyệt)</label>
-                                        <input type="text" id="set-delivery-sign-accountant" oninput="window.modSettings.updateDeliveryPreview()" value="KẾ TOÁN DUYỆT" class="w-full bg-white border border-slate-300 rounded-xl p-2 text-xs font-bold text-slate-800 outline-none focus:border-indigo-500">
-                                    </div>
+                                    <input type="hidden" id="set-delivery-sign-warehouse" value="THỦ KHO XUẤT">
+                                    <input type="hidden" id="set-delivery-sign-accountant" value="KẾ TOÁN DUYỆT">
                                 </div>
                             </div>
                         </div>
@@ -1337,11 +1333,9 @@ window.modSettings = {
                 * ${notes.replace(/\n/g, '<br>* ')}
             </div>
 
-            <div style="display:grid; grid-template-columns: repeat(4, 1fr); text-align:center; font-size:8.5px; font-weight:bold; gap:4px; border-top:1px solid #e2e8f0; padding-top:6px;">
-                <div>${sign1}<br><span style="font-size:7.5px; font-weight:normal; color:#64748b;">(Ký & ghi họ tên)</span><div style="height:28px;"></div></div>
-                <div>${sign2}<br><span style="font-size:7.5px; font-weight:normal; color:#64748b;">(Ký & ghi họ tên)</span><div style="height:28px;"></div></div>
-                <div>${sign3}<br><span style="font-size:7.5px; font-weight:normal; color:#64748b;">(Ký & ghi họ tên)</span><div style="height:28px;"></div></div>
-                <div>${sign4}<br><span style="font-size:7.5px; font-weight:normal; color:#64748b;">(Ký & ghi họ tên)</span><div style="height:28px;"></div></div>
+            <div style="display:flex; justify-content:space-around; text-align:center; font-size:8.5px; font-weight:bold; gap:10px; border-top:1px solid #e2e8f0; padding-top:6px;">
+                <div style="flex:1; max-width:48%;">${sign2 || 'BÊN GIAO / NGƯỜI GIAO'}<br><span style="font-size:7px; font-weight:normal; color:#2563eb;">(⚡ Tự động chèn chữ ký kho)</span><div style="height:28px;"></div></div>
+                <div style="flex:1; max-width:48%;">${sign1 || 'BÊN NHẬN / KHÁCH HÀNG'}<br><span style="font-size:7px; font-weight:normal; color:#64748b;">(Ký & ghi rõ họ tên)</span><div style="height:28px;"></div></div>
             </div>
         </div>
         `;

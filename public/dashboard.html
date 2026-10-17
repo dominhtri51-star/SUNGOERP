@@ -352,9 +352,13 @@
         </div>
 
         <div class="space-y-2 text-xs">
-            <button onclick="toggleMobileProfileSheet(false); window.openChangeAvatarModal && window.openChangeAvatarModal();" class="w-full bg-amber-500/15 hover:bg-amber-500/25 active:bg-amber-500/30 text-amber-400 border border-amber-500/30 py-3 px-4 rounded-xl font-bold text-left flex items-center justify-between transition cursor-pointer">
+            <button onclick="toggleMobileProfileSheet(false); window.openChangeAvatarModal && window.openChangeAvatarModal('avatar');" class="w-full bg-amber-500/15 hover:bg-amber-500/25 active:bg-amber-500/30 text-amber-400 border border-amber-500/30 py-3 px-4 rounded-xl font-bold text-left flex items-center justify-between transition cursor-pointer">
                 <span class="flex items-center gap-2.5"><i class="fas fa-camera"></i> Đổi Ảnh Đại Diện (Avatar)</span>
                 <i class="fas fa-chevron-right text-amber-500/60 text-[10px]"></i>
+            </button>
+            <button onclick="toggleMobileProfileSheet(false); window.openChangeAvatarModal && window.openChangeAvatarModal('signature');" class="w-full bg-indigo-500/15 hover:bg-indigo-500/25 active:bg-indigo-500/30 text-indigo-300 border border-indigo-500/30 py-3 px-4 rounded-xl font-bold text-left flex items-center justify-between transition cursor-pointer">
+                <span class="flex items-center gap-2.5"><i class="fas fa-signature text-amber-400"></i> Cài Đặt Chữ Ký Điện Tử Cá Nhân</span>
+                <i class="fas fa-chevron-right text-indigo-400/60 text-[10px]"></i>
             </button>
             <button onclick="toggleMobileProfileSheet(false); window.modNotifications && window.modNotifications.togglePanel(true);" class="w-full bg-slate-800 hover:bg-slate-700 py-3 px-4 rounded-xl font-bold text-left flex items-center justify-between text-slate-200">
                 <span class="flex items-center gap-2.5"><i class="fas fa-bell text-amber-400"></i> Xem Thông Báo Hệ Thống</span>
@@ -418,6 +422,9 @@
                     <p class="text-[10px] text-amber-400 font-semibold truncate" id="user-role">...</p>
                 </div>
             </div>
+            <button onclick="window.openChangeAvatarModal && window.openChangeAvatarModal('signature')" class="w-full mb-2 bg-slate-850 hover:bg-slate-800 active:bg-slate-700 text-slate-300 hover:text-white border border-slate-750 text-xs py-2 rounded-xl font-bold transition flex items-center justify-center gap-2 cursor-pointer shadow-xs" title="Cài đặt chữ ký điện tử tự động chèn vào Báo giá & Phiếu xuất kho">
+                <i class="fas fa-signature text-amber-400"></i> Cài Đặt Chữ Ký Cá Nhân
+            </button>
             <button id="sidebar-install-pwa-btn" onclick="window.triggerPwaInstall && window.triggerPwaInstall()" class="hidden w-full mb-2 bg-amber-500/15 hover:bg-amber-500/25 active:bg-amber-500/30 text-amber-400 border border-amber-500/30 text-xs py-2.5 rounded-xl font-bold transition flex items-center justify-center gap-2 cursor-pointer">
                 <i class="fas fa-mobile-screen-button"></i> Cài Đặt App Điện Thoại
             </button>
@@ -470,6 +477,7 @@
         <!-- BỘ LỌC THEO PHÂN LOẠI CHIP -->
         <div class="px-3 py-2.5 border-b border-slate-800 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
             <button id="notif-filter-all" onclick="window.modNotifications && window.modNotifications.setFilter('ALL')" class="px-3 py-1.5 rounded-xl bg-amber-500 text-slate-900 font-bold text-xs shadow-xs transition shrink-0 cursor-pointer">Tất cả</button>
+            <button id="notif-filter-fanpage" onclick="window.modNotifications && window.modNotifications.setFilter('FANPAGE')" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-medium text-xs transition shrink-0 cursor-pointer">📘 Fanpage</button>
             <button id="notif-filter-message" onclick="window.modNotifications && window.modNotifications.setFilter('MESSAGE')" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-medium text-xs transition shrink-0 cursor-pointer">💬 Tin nhắn</button>
             <button id="notif-filter-order" onclick="window.modNotifications && window.modNotifications.setFilter('ORDER')" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-medium text-xs transition shrink-0 cursor-pointer">📦 Đơn hàng</button>
             <button id="notif-filter-quotation" onclick="window.modNotifications && window.modNotifications.setFilter('QUOTATION')" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-medium text-xs transition shrink-0 cursor-pointer">📑 Báo giá</button>
@@ -494,21 +502,41 @@
     <div id="notif-toast-container" class="fixed top-safe right-3 sm:right-6 z-[9999] flex flex-col gap-2.5 pointer-events-none max-w-[92vw] sm:max-w-md w-full" style="top: max(0.75rem, calc(env(safe-area-inset-top, 0px) + 0.5rem));"></div>
 
     <!-- ======================================================== -->
-    <!-- MODAL TOÀN CỤC: CẬP NHẬT ẢNH ĐẠI DIỆN (AVATAR)           -->
+    <!-- MODAL TOÀN CỤC: HỒ SƠ CÁ NHÂN & CHỮ KÝ ĐIỆN TỬ           -->
     <!-- ======================================================== -->
     <div id="global-modal-change-avatar" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 z-[999] hidden select-none">
-        <div class="bg-white rounded-3xl max-w-md w-full shadow-2xl overflow-hidden border border-slate-200 flex flex-col animate-in fade-in zoom-in-95 duration-200">
-            <div class="bg-gradient-to-r from-amber-500 to-orange-600 px-5 py-3.5 flex items-center justify-between text-white shrink-0">
-                <div class="flex items-center gap-2">
-                    <i class="fas fa-user-circle text-lg"></i>
-                    <h3 class="font-black text-sm sm:text-base">Cập Nhật Ảnh Đại Diện (Avatar)</h3>
+        <div class="bg-white rounded-3xl max-w-lg w-full shadow-2xl border border-slate-200 flex flex-col animate-in fade-in zoom-in-95 duration-200 max-h-[90vh] overflow-hidden">
+            <!-- Header Modal -->
+            <div class="bg-slate-900 px-5 py-3.5 flex items-center justify-between text-white shrink-0 border-b border-slate-800">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-8 h-8 rounded-xl bg-amber-500/20 text-amber-400 flex items-center justify-center font-bold text-sm">
+                        <i class="fas fa-id-card"></i>
+                    </div>
+                    <div>
+                        <h3 class="font-black text-sm sm:text-base text-white">Hồ Sơ Cá Nhân & Chữ Ký</h3>
+                        <p class="text-[11px] text-slate-400">Ảnh đại diện & Chữ ký điện tử xuất báo giá / phiếu giao hàng</p>
+                    </div>
                 </div>
-                <button onclick="window.closeChangeAvatarModal()" class="text-white/80 hover:text-white text-lg cursor-pointer">
-                    <i class="fas fa-times"></i>
+                <button onclick="window.closeChangeAvatarModal()" class="w-8 h-8 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white flex items-center justify-center cursor-pointer transition">
+                    <i class="fas fa-times text-sm"></i>
                 </button>
             </div>
 
-            <div class="p-5 space-y-4 max-h-[75vh] overflow-y-auto">
+            <!-- Tab Navigation Buttons -->
+            <div class="flex border-b border-slate-200 bg-slate-50 px-4 pt-2 shrink-0 gap-2">
+                <button id="global-tab-btn-avatar" type="button" onclick="window.switchGlobalProfileTab('avatar')" class="px-4 py-2.5 text-xs font-bold border-b-2 border-amber-500 text-amber-600 flex items-center gap-2 cursor-pointer transition">
+                    <i class="fas fa-user-circle text-sm"></i>
+                    <span>📷 Ảnh Đại Diện</span>
+                </button>
+                <button id="global-tab-btn-signature" type="button" onclick="window.switchGlobalProfileTab('signature')" class="px-4 py-2.5 text-xs font-bold border-b-2 border-transparent text-slate-500 hover:text-slate-800 flex items-center gap-2 cursor-pointer transition relative">
+                    <i class="fas fa-signature text-sm"></i>
+                    <span>✍️ Chữ Ký Điện Tử Cá Nhân</span>
+                    <span id="global-tab-signature-badge" class="hidden w-2 h-2 rounded-full bg-emerald-500 ml-0.5" title="Đã có chữ ký"></span>
+                </button>
+            </div>
+
+            <!-- TAB 1: ẢNH ĐẠI DIỆN -->
+            <div id="global-tab-pane-avatar" class="p-5 space-y-4 overflow-y-auto">
                 <!-- Vùng xem trước Avatar tròn -->
                 <div class="flex flex-col items-center justify-center">
                     <div class="relative group">
@@ -535,13 +563,84 @@
                         <!-- Render dynamic -->
                     </div>
                 </div>
+
+                <div class="pt-3 flex items-center justify-end gap-2 border-t border-slate-100">
+                    <button type="button" onclick="window.closeChangeAvatarModal()" class="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-200 transition cursor-pointer">Hủy Bỏ</button>
+                    <button type="button" id="global-btn-save-avatar" onclick="window.saveGlobalAvatar()" class="px-5 py-2 rounded-xl text-xs font-bold bg-amber-500 hover:bg-amber-600 active:bg-amber-700 text-white shadow-xs transition cursor-pointer flex items-center gap-1.5">
+                        <i class="fas fa-check"></i> Lưu Ảnh Đại Diện
+                    </button>
+                </div>
             </div>
 
-            <div class="bg-slate-50 px-5 py-3 border-t border-slate-100 flex items-center justify-end gap-2 shrink-0">
-                <button type="button" onclick="window.closeChangeAvatarModal()" class="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-200 transition cursor-pointer">Hủy Bỏ</button>
-                <button type="button" id="global-btn-save-avatar" onclick="window.saveGlobalAvatar()" class="px-5 py-2 rounded-xl text-xs font-bold bg-amber-500 hover:bg-amber-600 active:bg-amber-700 text-white shadow-xs transition cursor-pointer flex items-center gap-1.5">
-                    <i class="fas fa-check"></i> Lưu Ảnh Đại Diện
-                </button>
+            <!-- TAB 2: CHỮ KÝ ĐIỆN TỬ CÁ NHÂN -->
+            <div id="global-tab-pane-signature" class="p-5 space-y-4 overflow-y-auto hidden">
+                <!-- Giải thích tự động chèn chữ ký -->
+                <div class="bg-indigo-50/80 border border-indigo-200 rounded-2xl p-3 text-xs text-indigo-950 flex items-start gap-2.5">
+                    <i class="fas fa-info-circle text-indigo-600 mt-0.5 text-sm shrink-0"></i>
+                    <div class="leading-relaxed">
+                        <span class="font-bold text-indigo-900">Tự động chèn chữ ký vào chứng từ:</span>
+                        <ul class="list-disc pl-4 mt-1 space-y-0.5 text-[11px] text-indigo-800">
+                            <li><strong>Kinh doanh (Sale):</strong> Tự động chèn vào mục <strong>Người Lập Báo Giá</strong> trên file Báo Giá PDF/In.</li>
+                            <li><strong>Thủ kho:</strong> Tự động chèn vào mục <strong>Bên Giao / Thủ Kho Xuất</strong> trên Phiếu Giao Hàng & Xuất Kho.</li>
+                        </ul>
+                    </div>
+                </div>
+
+                <!-- Chữ ký hiện tại (nếu có) -->
+                <div id="global-current-signature-wrap" class="hidden">
+                    <div class="flex items-center justify-between mb-1.5">
+                        <label class="text-xs font-bold text-slate-700 flex items-center gap-1.5">
+                            <i class="fas fa-check-circle text-emerald-500"></i> Chữ ký đang lưu trên tài khoản:
+                        </label>
+                        <button type="button" onclick="window.deleteGlobalSignature()" class="text-rose-600 hover:text-rose-700 text-xs font-semibold flex items-center gap-1 cursor-pointer">
+                            <i class="fas fa-trash-alt"></i> Xóa chữ ký này
+                        </button>
+                    </div>
+                    <div class="border border-emerald-200 bg-emerald-50/30 rounded-2xl p-3 flex items-center justify-center h-28 relative">
+                        <img id="global-current-signature-img" src="" alt="Chữ ký cá nhân" class="max-h-24 max-w-full object-contain filter drop-shadow-xs">
+                    </div>
+                </div>
+
+                <!-- Khu vực tạo chữ ký mới -->
+                <div>
+                    <div class="flex items-center justify-between mb-1.5">
+                        <label class="text-xs font-bold text-slate-700">✍️ Ký tay trực tiếp trên bảng vẽ:</label>
+                        <div class="flex items-center gap-1.5">
+                            <span class="text-[11px] text-slate-400 mr-1">Mực:</span>
+                            <button type="button" onclick="window.setGlobalSignatureInk('#1e3a8a')" class="w-5 h-5 rounded-full bg-blue-900 border-2 border-white shadow-xs hover:scale-110 transition cursor-pointer" title="Mực bút bi xanh"></button>
+                            <button type="button" onclick="window.setGlobalSignatureInk('#0f172a')" class="w-5 h-5 rounded-full bg-slate-900 border-2 border-white shadow-xs hover:scale-110 transition cursor-pointer" title="Mực đen"></button>
+                            <button type="button" onclick="window.setGlobalSignatureInk('#b91c1c')" class="w-5 h-5 rounded-full bg-red-700 border-2 border-white shadow-xs hover:scale-110 transition cursor-pointer" title="Mực đỏ"></button>
+                        </div>
+                    </div>
+
+                    <!-- Khung Canvas ký tên -->
+                    <div class="relative border-2 border-dashed border-slate-300 rounded-2xl bg-white overflow-hidden shadow-inner h-36">
+                        <canvas id="global-signature-canvas" class="w-full h-full cursor-crosshair touch-none"></canvas>
+                        <div id="global-canvas-placeholder" class="absolute inset-0 flex flex-col items-center justify-center text-slate-400 pointer-events-none text-xs">
+                            <i class="fas fa-pen-nib text-lg mb-1 opacity-60"></i>
+                            <span>Dùng chuột hoặc ngón tay để vẽ chữ ký tại đây</span>
+                        </div>
+                    </div>
+
+                    <!-- Nút phụ Canvas & Tải ảnh -->
+                    <div class="flex items-center justify-between mt-2 gap-2">
+                        <button type="button" onclick="window.clearGlobalSignatureCanvas()" class="px-3 py-1.5 rounded-xl border border-slate-300 hover:bg-slate-100 text-slate-600 font-semibold text-xs flex items-center gap-1.5 transition cursor-pointer">
+                            <i class="fas fa-eraser"></i> Xóa nét vẽ
+                        </button>
+                        <button type="button" onclick="document.getElementById('global-signature-file-input').click()" class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs flex items-center gap-1.5 transition cursor-pointer border border-slate-300">
+                            <i class="fas fa-file-image text-indigo-600"></i> Tải ảnh chữ ký (PNG/JPG)
+                        </button>
+                        <input type="file" id="global-signature-file-input" accept="image/*" class="hidden" onchange="window.handleGlobalSignatureFileSelect(this)">
+                    </div>
+                </div>
+
+                <!-- Footer Tab Signature -->
+                <div class="pt-3 flex items-center justify-end gap-2 border-t border-slate-100">
+                    <button type="button" onclick="window.closeChangeAvatarModal()" class="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-200 transition cursor-pointer">Hủy Bỏ</button>
+                    <button type="button" id="global-btn-save-signature" onclick="window.saveGlobalSignature()" class="px-5 py-2 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 text-white shadow-xs transition cursor-pointer flex items-center gap-1.5">
+                        <i class="fas fa-save"></i> Lưu Chữ Ký Cá Nhân
+                    </button>
+                </div>
             </div>
         </div>
     </div>

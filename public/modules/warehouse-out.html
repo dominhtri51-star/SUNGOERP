@@ -363,7 +363,7 @@
     </div>
 
     <!-- MODAL XEM TRƯỚC VÀ IN TÀI LIỆU (KHÔNG BỊ CHẶN POPUP TRÊN MOBILE) -->
-    <div id="modal-wms-print-preview" class="fixed inset-0 z-50 bg-slate-900/80 backdrop-blur-xs flex items-center justify-center p-2 sm:p-3 hidden" style="padding-top: max(3.5rem, calc(env(safe-area-inset-top, 0px) + 0.875rem)); padding-bottom: max(0.875rem, calc(env(safe-area-inset-bottom, 0px) + 0.5rem));">
+    <div id="modal-wms-print-preview" class="fixed inset-0 z-[9990] bg-slate-900/80 backdrop-blur-xs flex items-center justify-center p-2 sm:p-3 hidden" style="z-index: 9990; padding-top: max(3.5rem, calc(env(safe-area-inset-top, 0px) + 0.875rem)); padding-bottom: max(0.875rem, calc(env(safe-area-inset-bottom, 0px) + 0.5rem));">
         <div class="bg-white rounded-2xl sm:rounded-3xl shadow-2xl border border-slate-200 flex flex-col w-full max-w-4xl h-full sm:max-h-[92dvh] overflow-hidden animate-in fade-in zoom-in-95 duration-150">
             <div class="px-3 sm:px-5 py-2.5 sm:py-3.5 border-b border-slate-200 flex justify-between items-center bg-slate-900 text-white shrink-0 gap-2">
                 <div class="flex items-center gap-2 min-w-0 flex-1">
@@ -407,7 +407,7 @@
     </div>
 
     <!-- MODAL CẤU HÌNH CHÍNH SÁCH KPI XUẤT KHO -->
-    <div id="modal-wms-kpi-policy" class="fixed inset-0 z-50 bg-slate-900/80 backdrop-blur-xs flex items-center justify-center p-3 hidden">
+    <div id="modal-wms-kpi-policy" class="fixed inset-0 z-[9990] bg-slate-900/80 backdrop-blur-xs flex items-center justify-center p-3 hidden" style="z-index: 9990;">
         <div class="bg-white rounded-2xl sm:rounded-3xl shadow-2xl border border-slate-200 flex flex-col w-full max-w-lg overflow-hidden animate-in fade-in zoom-in-95 duration-150">
             <div class="px-4 py-3.5 border-b border-slate-200 flex justify-between items-center bg-purple-900 text-white">
                 <div class="flex items-center gap-2">
@@ -605,6 +605,7 @@ window.modWmsOut = {
 
         // Tự động đưa các modal ra document.body để thoát khỏi stacking context của main-content
         ['wms-image-preview-modal', 'modal-wms-print-preview', 'modal-wms-kpi-policy'].forEach(mId => {
+            document.querySelectorAll(`body > #${mId}`).forEach(oldEl => oldEl.remove());
             const el = document.getElementById(mId);
             if (el && el.parentElement !== document.body) {
                 el.classList.add('teleported-module-modal');
@@ -1742,7 +1743,13 @@ window.modWmsOut = {
                 } catch(e) {}
             }, 60);
         }
-        if (modal) modal.classList.remove('hidden');
+        if (modal) {
+            if (modal.parentElement !== document.body) {
+                document.body.appendChild(modal);
+            }
+            modal.style.zIndex = '9990';
+            modal.classList.remove('hidden');
+        }
 
         if (iframe) {
             try {
@@ -2043,10 +2050,14 @@ window.modWmsOut = {
         const storeAddr = sys.delivery_store_address || sys.store_address || '---';
         const notes = sys.delivery_notes || '';
 
-        const sign1 = sys.delivery_sign_receiver || 'NGƯỜI NHẬN HÀNG';
-        const sign2 = sys.delivery_sign_deliverer || 'NGƯỜI GIAO HÀNG';
-        const sign3 = sys.delivery_sign_warehouse || 'THỦ KHO XUẤT';
-        const sign4 = sys.delivery_sign_accountant || 'KẾ TOÁN DUYỆT';
+        const signDeliverer = sys.delivery_sign_deliverer || 'BÊN GIAO / NGƯỜI GIAO HÀNG';
+        const signReceiver = sys.delivery_sign_receiver || 'BÊN NHẬN / NGƯỜI NHẬN HÀNG';
+
+        let currentUser = {};
+        try { currentUser = JSON.parse(localStorage.getItem('sungo_user') || '{}'); } catch(e) {}
+        const activeWhSig = o.warehouse_signature || (currentUser && currentUser.signature_url);
+        const activeWhName = o.warehouse_signed_name || (currentUser && (currentUser.name || currentUser.fullname)) || 'Thủ Kho Xuất';
+        const activeWhDate = o.warehouse_signed_at ? (window.formatVietnamDateTime ? window.formatVietnamDateTime(o.warehouse_signed_at) : new Date(o.warehouse_signed_at).toLocaleString('vi-VN')) : '';
 
         const logoHtml = sys.store_logo ? '<img src="' + sys.store_logo + '" style="max-height:50px;display:inline-block;margin-bottom:8px;"/>' : '';
         const printHTML = `
@@ -2083,11 +2094,27 @@ window.modWmsOut = {
 
                 ${notes ? `<div style="font-size:11px;color:#475569;margin-bottom:25px;font-style:italic;border-top:1px dashed #cbd5e1;padding-top:6px;">* ${notes.replace(/\n/g, '<br>* ')}</div>` : ''}
 
-                <div style="display:grid;grid-template-columns:repeat(4, 1fr);text-align:center;margin-top:25px;font-size:12px;gap:8px;">
-                    <div><strong>${sign1}</strong><br><span style="font-size:11px;color:#666;">(Ký & ghi rõ họ tên)</span><div style="height:45px;"></div></div>
-                    <div><strong>${sign2}</strong><br><span style="font-size:11px;color:#666;">(Ký & ghi rõ họ tên)</span><div style="height:45px;"></div></div>
-                    <div><strong>${sign3}</strong><br><span style="font-size:11px;color:#666;">(Ký & ghi rõ họ tên)</span><div style="height:45px;"></div></div>
-                    <div><strong>${sign4}</strong><br><span style="font-size:11px;color:#666;">(Ký & ghi rõ họ tên)</span><div style="height:45px;"></div></div>
+                <div style="display:flex;justify-content:space-around;text-align:center;margin-top:30px;font-size:13px;gap:20px;">
+                    <div style="flex:1;max-width:45%;text-align:center;">
+                        <strong>${signDeliverer}</strong><br>
+                        <span style="font-size:11px;color:${activeWhSig ? '#2563eb;font-weight:bold;' : '#666;'}">
+                            ${activeWhSig ? '(Đã ký xác nhận xuất kho)' : '(Ký & ghi rõ họ tên)'}
+                        </span><br>
+                        ${activeWhSig 
+                            ? `<img src="${activeWhSig}" style="max-height:65px;max-width:170px;object-fit:contain;margin:6px auto;display:block;"><strong style="font-size:12.5px;text-transform:uppercase;">${activeWhName}</strong>${activeWhDate ? `<br><small style="color:#64748b;font-size:10px;">${activeWhDate}</small>` : ''}`
+                            : '<div style="height:55px;"></div>'
+                        }
+                    </div>
+                    <div style="flex:1;max-width:45%;text-align:center;">
+                        <strong>${signReceiver}</strong><br>
+                        <span style="font-size:11px;color:${o.customer_signature ? '#059669;font-weight:bold;' : '#666;'}">
+                            ${o.customer_signature ? '(Đã ký nhận hàng)' : '(Ký & ghi rõ họ tên)'}
+                        </span><br>
+                        ${o.customer_signature 
+                            ? `<img src="${o.customer_signature}" style="max-height:65px;max-width:170px;object-fit:contain;margin:6px auto;display:block;"><strong style="font-size:12.5px;text-transform:uppercase;">${o.customer_signed_name || (document.getElementById('wms-recipient-name')?.value || o.recipient_name || o.customer_name || 'Khách Lẻ')}</strong>${o.customer_signed_at ? `<br><small style="color:#64748b;font-size:10px;">${window.formatVietnamDateTime ? window.formatVietnamDateTime(o.customer_signed_at) : new Date(o.customer_signed_at).toLocaleString('vi-VN')}</small>` : ''}`
+                            : '<div style="height:55px;"></div>'
+                        }
+                    </div>
                 </div>
             </div>
         `;
