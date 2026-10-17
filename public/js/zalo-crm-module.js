@@ -4308,6 +4308,12 @@
                     ? ''
                     : `<div class="notes-block"><strong>Điều khoản & Ghi chú:</strong><br>${quoteNotes ? quoteNotes.replace(/\n/g, '<br>') : ''}${noWarClause}</div>`;
 
+                let currentUser = {};
+                try { currentUser = JSON.parse(localStorage.getItem('sungo_user') || '{}'); } catch(err) {}
+                const activeSalesSig = o.sales_signature || (currentUser && currentUser.signature_url);
+                const activeSalesName = o.sales_signed_name || o.salesperson_name || (currentUser && (currentUser.name || currentUser.fullname)) || 'Đại diện bán hàng';
+                const activeSalesDate = o.sales_signed_at ? (window.formatVietnamDateTime ? window.formatVietnamDateTime(o.sales_signed_at) : e(o.sales_signed_at || '')) : '';
+
                 return `<!DOCTYPE html><html><head><meta charset="utf-8"><style>
                     * { box-sizing: border-box; }
                     body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; color: #0f172a; margin: 0; padding: 0; font-size: 13px; line-height: 1.5; background: #ffffff; }
@@ -4384,35 +4390,29 @@
 
                     ${notesBlockHtml}
 
-                    let currentUser = {};
-                    try { currentUser = JSON.parse(localStorage.getItem('sungo_user') || '{}'); } catch(err) {}
-                    const activeSalesSig = o.sales_signature || (currentUser && currentUser.signature_url);
-                    const activeSalesName = o.sales_signed_name || o.salesperson_name || (currentUser && (currentUser.name || currentUser.fullname)) || 'Đại diện bán hàng';
-                    const activeSalesDate = o.sales_signed_at ? (window.formatVietnamDateTime ? window.formatVietnamDateTime(o.sales_signed_at) : e(o.sales_signed_at || '')) : '';
-
-                    return '<div class="signatures">' +
-                        '<div>' +
-                            e(leftSign) + '<br>' +
-                            '<small style="' + (o.customer_signature ? 'color:#059669; font-weight:bold;' : '') + '">' +
-                                (o.customer_signature ? '(Đã ký điện tử)' : '(Ký và ghi rõ họ tên)') +
-                            '</small><br>' +
-                            (o.customer_signature
+                    <div class="signatures">
+                        <div>
+                            ${e(leftSign)}<br>
+                            <small style="${o.customer_signature ? 'color:#059669; font-weight:bold;' : ''}">
+                                ${o.customer_signature ? '(Đã ký điện tử)' : '(Ký và ghi rõ họ tên)'}
+                            </small><br>
+                            ${o.customer_signature
                                 ? `<img src="${o.customer_signature}" style="max-height:60px; max-width:160px; object-fit:contain; margin:4px auto; display:block;"><strong style="font-size:12px; text-transform:uppercase;">${e(o.customer_signed_name || o.customer_name || '')}</strong><br><small style="color:#64748b; font-size:10px;">${window.formatVietnamDateTime ? window.formatVietnamDateTime(o.customer_signed_at) : e(o.customer_signed_at || '')}</small>`
                                 : '<br><br><br><br>'
-                            ) +
-                        '</div>' +
-                        '<div>' +
-                            e(rightSign) + '<br>' +
-                            '<small style="' + (activeSalesSig ? 'color:#2563eb; font-weight:bold;' : '') + '">' +
-                                (activeSalesSig ? '(Đại diện SUNGO)' : '(Ký và ghi rõ họ tên)') +
-                            '</small><br>' +
-                            (activeSalesSig
+                            }
+                        </div>
+                        <div>
+                            ${e(rightSign)}<br>
+                            <small style="${activeSalesSig ? 'color:#2563eb; font-weight:bold;' : ''}">
+                                ${activeSalesSig ? '(Đại diện SUNGO)' : '(Ký và ghi rõ họ tên)'}
+                            </small><br>
+                            ${activeSalesSig
                                 ? `<img src="${activeSalesSig}" style="max-height:60px; max-width:160px; object-fit:contain; margin:4px auto; display:block;"><strong style="font-size:12px; text-transform:uppercase;">${e(activeSalesName)}</strong>${activeSalesDate ? `<br><small style="color:#64748b; font-size:10px;">${activeSalesDate}</small>` : ''}`
                                 : '<br><br><br><br>'
-                            ) +
-                        '</div>' +
-                    '</div>' +
-                '</div></body></html>';
+                            }
+                        </div>
+                    </div>
+                </div></body></html>`;
             }
 
             // 2. PHIẾU XUẤT KHO (Lấy nguyên bản từ printDeliveryNote trong Quản Lý Đơn Hàng)
@@ -4504,11 +4504,11 @@
                     '</div>' +
                     '<div style="flex:1; max-width:45%; text-align:center;">' +
                         '<strong>' + e(signReceiver) + '</strong><br>' +
-                        '<small style="' + (o.customer_signature ? 'color:#059669; font-weight:bold;' : 'color:#64748b;') + '">' +
-                            (o.customer_signature ? '(Đã ký nhận hàng)' : '(Ký và ghi rõ họ tên)') +
+                        '<small style="' + ((o.delivery_customer_signature || o.customer_signature) ? 'color:#059669; font-weight:bold;' : 'color:#64748b;') + '">' +
+                            ((o.delivery_customer_signature || o.customer_signature) ? '(Đã ký nhận hàng)' : '(Ký và ghi rõ họ tên)') +
                         '</small><br>' +
-                        (o.customer_signature 
-                            ? `<img src="${o.customer_signature}" style="max-height:65px; max-width:170px; object-fit:contain; margin:6px auto; display:block;"><strong style="font-size:12.5px; text-transform:uppercase;">${e(o.customer_signed_name || o.customer_name || 'Khách Hàng')}</strong>` + (o.customer_signed_at ? `<br><small style="color:#64748b; font-size:10px;">${window.formatVietnamDateTime ? window.formatVietnamDateTime(o.customer_signed_at) : e(o.customer_signed_at || '')}</small>` : '')
+                        ((o.delivery_customer_signature || o.customer_signature) 
+                            ? `<img src="${o.delivery_customer_signature || o.customer_signature}" style="max-height:65px; max-width:170px; object-fit:contain; margin:6px auto; display:block;"><strong style="font-size:12.5px; text-transform:uppercase;">${e(o.delivery_customer_signed_name || o.customer_signed_name || o.customer_name || 'Khách Hàng')}</strong>` + ((o.delivery_customer_signed_at || o.customer_signed_at) ? `<br><small style="color:#64748b; font-size:10px;">${window.formatVietnamDateTime ? window.formatVietnamDateTime(o.delivery_customer_signed_at || o.customer_signed_at) : e(o.delivery_customer_signed_at || o.customer_signed_at || '')}</small>` : '')
                             : '<br><br><br><br>'
                         ) +
                     '</div>' +

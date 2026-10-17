@@ -2107,11 +2107,11 @@ window.modWmsOut = {
                     </div>
                     <div style="flex:1;max-width:45%;text-align:center;">
                         <strong>${signReceiver}</strong><br>
-                        <span style="font-size:11px;color:${o.customer_signature ? '#059669;font-weight:bold;' : '#666;'}">
-                            ${o.customer_signature ? '(Đã ký nhận hàng)' : '(Ký & ghi rõ họ tên)'}
+                        <span style="font-size:11px;color:${(o.delivery_customer_signature || o.customer_signature) ? '#059669;font-weight:bold;' : '#666;'}">
+                            ${(o.delivery_customer_signature || o.customer_signature) ? '(Đã ký nhận hàng)' : '(Ký & ghi rõ họ tên)'}
                         </span><br>
-                        ${o.customer_signature 
-                            ? `<img src="${o.customer_signature}" style="max-height:65px;max-width:170px;object-fit:contain;margin:6px auto;display:block;"><strong style="font-size:12.5px;text-transform:uppercase;">${o.customer_signed_name || (document.getElementById('wms-recipient-name')?.value || o.recipient_name || o.customer_name || 'Khách Lẻ')}</strong>${o.customer_signed_at ? `<br><small style="color:#64748b;font-size:10px;">${window.formatVietnamDateTime ? window.formatVietnamDateTime(o.customer_signed_at) : new Date(o.customer_signed_at).toLocaleString('vi-VN')}</small>` : ''}`
+                        ${(o.delivery_customer_signature || o.customer_signature) 
+                            ? `<img src="${o.delivery_customer_signature || o.customer_signature}" style="max-height:65px;max-width:170px;object-fit:contain;margin:6px auto;display:block;"><strong style="font-size:12.5px;text-transform:uppercase;">${o.delivery_customer_signed_name || o.customer_signed_name || (document.getElementById('wms-recipient-name')?.value || o.recipient_name || o.customer_name || 'Khách Lẻ')}</strong>${(o.delivery_customer_signed_at || o.customer_signed_at) ? `<br><small style="color:#64748b;font-size:10px;">${window.formatVietnamDateTime ? window.formatVietnamDateTime(o.delivery_customer_signed_at || o.customer_signed_at) : new Date(o.delivery_customer_signed_at || o.customer_signed_at).toLocaleString('vi-VN')}</small>` : ''}`
                             : '<div style="height:55px;"></div>'
                         }
                     </div>

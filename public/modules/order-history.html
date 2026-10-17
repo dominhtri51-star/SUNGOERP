@@ -5155,11 +5155,11 @@ window.modOrders = {
             '</div>' +
             '<div style="flex:1; max-width:45%; text-align:center;">' +
                 '<strong>' + signReceiver + '</strong><br>' +
-                '<small style="' + (o.customer_signature ? 'color:#059669; font-weight:bold;' : 'color:#64748b;') + '">' +
-                    (o.customer_signature ? '(Đã ký nhận hàng)' : '(Ký và ghi rõ họ tên)') +
+                '<small style="' + ((o.delivery_customer_signature || o.customer_signature) ? 'color:#059669; font-weight:bold;' : 'color:#64748b;') + '">' +
+                    ((o.delivery_customer_signature || o.customer_signature) ? '(Đã ký nhận hàng)' : '(Ký và ghi rõ họ tên)') +
                 '</small><br>' +
-                (o.customer_signature 
-                    ? '<img src="' + o.customer_signature + '" style="max-height:65px; max-width:170px; object-fit:contain; margin:6px auto; display:block;"><strong style="font-size:12.5px; text-transform:uppercase;">' + (o.customer_signed_name || finalCustomer) + '</strong>' + (o.customer_signed_at ? '<br><small style="color:#64748b; font-size:10px;">' + (window.formatVietnamDateTime ? window.formatVietnamDateTime(o.customer_signed_at) : o.customer_signed_at) + '</small>' : '')
+                ((o.delivery_customer_signature || o.customer_signature) 
+                    ? '<img src="' + (o.delivery_customer_signature || o.customer_signature) + '" style="max-height:65px; max-width:170px; object-fit:contain; margin:6px auto; display:block;"><strong style="font-size:12.5px; text-transform:uppercase;">' + (o.delivery_customer_signed_name || o.customer_signed_name || finalCustomer) + '</strong>' + ((o.delivery_customer_signed_at || o.customer_signed_at) ? '<br><small style="color:#64748b; font-size:10px;">' + (window.formatVietnamDateTime ? window.formatVietnamDateTime(o.delivery_customer_signed_at || o.customer_signed_at) : (o.delivery_customer_signed_at || o.customer_signed_at)) + '</small>' : '')
                     : '<br><br><br><br>'
                 ) +
             '</div>' +

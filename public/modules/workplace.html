@@ -6448,11 +6448,11 @@ window.modWorkplace = {
                     </div>
                     <div style="flex:1; max-width:45%; text-align:center;">
                         <strong>${signReceiver}</strong><br>
-                        <small style="color:${o.customer_signature ? '#059669; font-weight:bold;' : '#64748b;'}">
-                            ${o.customer_signature ? '(Đã ký nhận hàng)' : '(Ký, ghi rõ họ tên)'}
+                        <small style="color:${(o.delivery_customer_signature || o.customer_signature) ? '#059669; font-weight:bold;' : '#64748b;'}">
+                            ${(o.delivery_customer_signature || o.customer_signature) ? '(Đã ký nhận hàng)' : '(Ký, ghi rõ họ tên)'}
                         </small><br>
-                        ${o.customer_signature 
-                            ? `<img src="${o.customer_signature}" style="max-height:65px; max-width:170px; object-fit:contain; margin:6px auto; display:block;"><strong style="font-size:12.5px; text-transform:uppercase;">${o.customer_signed_name || o.customer_name || 'Khách Hàng'}</strong>`
+                        ${(o.delivery_customer_signature || o.customer_signature) 
+                            ? `<img src="${o.delivery_customer_signature || o.customer_signature}" style="max-height:65px; max-width:170px; object-fit:contain; margin:6px auto; display:block;"><strong style="font-size:12.5px; text-transform:uppercase;">${o.delivery_customer_signed_name || o.customer_signed_name || o.customer_name || 'Khách Hàng'}</strong>`
                             : '<br><br><br><br>'
                         }
                     </div>

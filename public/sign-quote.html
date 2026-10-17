@@ -2,162 +2,311 @@
 <html lang="vi">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>Cổng Ký Báo Giá & Đơn Hàng Trực Tuyến - SUNGO ERP</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=3.0, user-scalable=yes">
+    <title>Cổng Ký Xác Nhận Chứng Từ Online - SUNGO SOLAR</title>
     <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
     <!-- FontAwesome -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <style>
         @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap');
+        
         body {
-            font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
             background-color: #0f172a;
+            color: #f8fafc;
+            margin: 0;
+            padding: 0;
         }
-        .quote-paper {
-            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+
+        /* KHÔNG BỊ BÓP LẠI: Chuẩn hóa trang giấy 800px giống hệt bản in PDF A4 */
+        .doc-viewport {
+            width: 100%;
+            overflow-x: auto;
+            -webkit-overflow-scrolling: touch;
+            display: flex;
+            justify-content: center;
+            padding: 16px 8px 60px;
+            box-sizing: border-box;
+        }
+
+        .doc-paper {
+            width: 800px;
+            min-width: 800px;
+            max-width: 800px;
+            background: #ffffff;
             color: #0f172a;
-            line-height: 1.5;
+            box-shadow: 0 15px 35px rgba(0, 0, 0, 0.45);
+            border-radius: 8px;
+            padding: 38px 42px;
+            box-sizing: border-box;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+            position: relative;
+            transform-origin: top center;
+            transition: transform 0.2s ease-in-out;
         }
+
+        /* Giao diện In ấn & Tải PDF chuẩn xác 100% */
         @media print {
-            body { background: white !important; padding: 0 !important; }
-            .no-print { display: none !important; }
-            .quote-paper {
+            body { 
+                background: white !important; 
+                color: black !important;
+                padding: 0 !important; 
+                margin: 0 !important; 
+            }
+            .no-print { 
+                display: none !important; 
+            }
+            .doc-viewport { 
+                overflow: visible !important; 
+                display: block !important; 
+                padding: 0 !important; 
+                margin: 0 !important;
+            }
+            .doc-paper {
+                width: 100% !important;
+                min-width: 100% !important;
+                max-width: 100% !important;
                 box-shadow: none !important;
                 border: none !important;
-                width: 100% !important;
-                max-width: 100% !important;
+                border-radius: 0 !important;
+                padding: 6mm 8mm !important;
                 margin: 0 !important;
-                padding: 10mm 12mm !important;
+                transform: none !important;
             }
             @page {
                 size: A4 portrait;
-                margin: 8mm;
+                margin: 6mm 8mm;
             }
         }
+
         canvas {
             touch-action: none;
         }
+
+        /* Hiệu ứng nhấp nháy thu hút sự chú ý của khách hàng */
+        @keyframes pulse-ring {
+            0% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.7); }
+            70% { box-shadow: 0 0 0 10px rgba(245, 158, 11, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0); }
+        }
+        .pulse-attention {
+            animation: pulse-ring 2s infinite;
+        }
     </style>
 </head>
-<body class="min-h-screen text-slate-100 flex flex-col antialiased selection:bg-amber-500 selection:text-white">
+<body class="min-h-screen flex flex-col antialiased selection:bg-amber-500 selection:text-white">
 
-    <!-- Top Sticky Header -->
-    <header class="sticky top-0 z-40 bg-slate-900/95 backdrop-blur border-b border-slate-800 shadow-xl no-print">
-        <div class="max-w-6xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-            <div class="flex items-center gap-3">
-                <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-amber-500 to-orange-600 flex items-center justify-center font-black text-white text-xl shadow-lg shadow-amber-500/20 shrink-0">
-                    S
-                </div>
-                <div>
-                    <div class="flex items-center gap-2 flex-wrap">
-                        <h1 class="font-black text-xs sm:text-sm uppercase tracking-wide text-white">CỔNG KÝ BÁO GIÁ ĐIỆN TỬ</h1>
-                        <span id="header-status-badge" class="px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-500/20 text-amber-300 border border-amber-500/30">
-                            Đang tải...
-                        </span>
+    <!-- ======================================================== -->
+    <!-- HEADER DÀNH RIÊNG CHO KHÁCH HÀNG (RÕ RÀNG & TRỰC QUAN)  -->
+    <!-- ======================================================== -->
+    <header class="sticky top-0 z-40 bg-slate-900/95 backdrop-blur-md border-b border-slate-800 shadow-xl no-print">
+        <div class="max-w-5xl mx-auto px-3.5 py-3">
+            <div class="flex items-center justify-between gap-3">
+                
+                <!-- Logo & Lời chào khách hàng -->
+                <div class="flex items-center gap-3 min-w-0">
+                    <div class="w-10 h-10 rounded-2xl bg-gradient-to-tr from-amber-500 to-orange-500 flex items-center justify-center font-black text-slate-950 text-xl shadow-md shrink-0">
+                        S
                     </div>
-                    <p class="text-[11px] text-slate-400 font-mono" id="header-order-code">MÃ ĐƠN: ---</p>
+                    <div class="min-w-0">
+                        <div class="flex items-center gap-2 flex-wrap">
+                            <h1 class="font-black text-xs sm:text-sm uppercase tracking-wide text-white truncate">KÝ XÁC NHẬN CHỨNG TỪ ONLINE</h1>
+                            <span id="header-order-badge" class="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30">
+                                DH-...
+                            </span>
+                        </div>
+                        <p class="text-[11px] text-slate-400 truncate" id="header-customer-greeting">Kính chào Quý khách!</p>
+                    </div>
+                </div>
+
+                <!-- Nút hành động chính của khách hàng -->
+                <div class="flex items-center gap-2 shrink-0">
+                    <button id="btn-header-sign-now" onclick="openCustomerSignModal()" class="pulse-attention bg-gradient-to-r from-amber-500 via-orange-500 to-amber-600 hover:from-amber-400 hover:to-orange-400 text-slate-950 font-black py-2 px-3.5 sm:px-4 rounded-xl text-xs sm:text-sm transition shadow-lg flex items-center gap-1.5 cursor-pointer active:scale-95">
+                        <i class="fas fa-signature text-sm"></i>
+                        <span>KÝ XÁC NHẬN NGAY</span>
+                    </button>
+                    <button onclick="window.print()" class="bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-bold py-2 px-3 rounded-xl text-xs transition flex items-center gap-1.5 cursor-pointer" title="In hoặc tải bản PDF">
+                        <i class="fas fa-print text-amber-400"></i>
+                        <span class="hidden sm:inline">In / Tải PDF</span>
+                    </button>
                 </div>
             </div>
 
-            <!-- Action Buttons for Customer & Staff -->
-            <div class="flex flex-wrap items-center gap-2" id="quote-action-bar">
-                <button onclick="openSignModal('CUSTOMER')" class="bg-gradient-to-r from-orange-600 to-amber-600 hover:from-orange-500 hover:to-amber-500 active:from-orange-700 text-white font-black py-2 px-3.5 rounded-xl text-xs transition shadow-md flex items-center gap-1.5 cursor-pointer">
-                    <i class="fas fa-pen-nib text-amber-200"></i> <span>Khách Hàng Ký</span>
-                </button>
-                <button onclick="openSignModal('SALES')" class="bg-slate-800 hover:bg-slate-700 active:bg-slate-900 text-white font-bold py-2 px-3 rounded-xl text-xs transition shadow border border-slate-700 flex items-center gap-1.5 cursor-pointer">
-                    <i class="fas fa-user-tie text-blue-400"></i> <span>NVKD Ký</span>
-                </button>
-                <button onclick="copyShareableLink()" class="bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold py-2 px-3 rounded-xl text-xs transition border border-slate-700 flex items-center gap-1.5 cursor-pointer" title="Sao chép link gửi Zalo">
-                    <i class="fas fa-link text-emerald-400"></i> <span class="hidden sm:inline">Sao Chép Link</span>
-                </button>
-                <button onclick="window.print()" class="bg-blue-600 hover:bg-blue-500 active:bg-blue-700 text-white font-black py-2 px-3.5 rounded-xl text-xs transition shadow flex items-center gap-1.5 cursor-pointer">
-                    <i class="fas fa-print"></i> <span>In / Tải PDF</span>
-                </button>
+            <!-- THANH ĐIỀU HƯỚNG 2 CHỨNG TỪ: BÁO GIÁ & BIÊN BẢN GIAO HÀNG -->
+            <div class="mt-3 pt-2.5 border-t border-slate-800/80 flex items-center justify-between gap-2 overflow-x-auto no-scrollbar">
+                <div class="flex items-center gap-2">
+                    <!-- Tab 1: Báo giá -->
+                    <button id="tab-btn-quote" onclick="switchDocumentTab('quote')" class="px-3.5 py-1.5 rounded-xl text-xs font-black transition flex items-center gap-2 cursor-pointer bg-amber-500 text-slate-950 shadow-sm">
+                        <i class="fas fa-file-invoice-dollar"></i>
+                        <span>1. Báo Giá & Hóa Đơn</span>
+                        <span id="tab-badge-quote" class="text-[10px] px-1.5 py-0.2 rounded-full font-bold bg-slate-900/40 text-white">Chờ ký</span>
+                    </button>
+                    <!-- Tab 2: Biên bản giao hàng -->
+                    <button id="tab-btn-delivery" onclick="switchDocumentTab('delivery')" class="px-3.5 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-2 cursor-pointer bg-slate-800 hover:bg-slate-700 text-slate-300">
+                        <i class="fas fa-truck-ramp-box"></i>
+                        <span>2. Biên Bản Giao Hàng</span>
+                        <span id="tab-badge-delivery" class="text-[10px] px-1.5 py-0.2 rounded-full font-bold bg-slate-700 text-slate-300">Chờ ký</span>
+                    </button>
+                </div>
+
+                <!-- Nút điều chỉnh độ phóng to xem trên điện thoại -->
+                <div class="flex items-center gap-1 text-[11px] text-slate-400 shrink-0">
+                    <button onclick="toggleMobileZoom()" id="btn-toggle-zoom" class="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 transition flex items-center gap-1 cursor-pointer" title="Thu nhỏ / Phóng to vừa vặn màn hình điện thoại">
+                        <i class="fas fa-search-plus text-amber-400"></i>
+                        <span id="lbl-toggle-zoom">Thu Vừa Màn Hình</span>
+                    </button>
+                </div>
             </div>
         </div>
     </header>
 
-    <!-- Main Content Container -->
-    <main class="flex-1 max-w-5xl w-full mx-auto p-3 sm:p-6 lg:p-8 flex flex-col items-center">
-        
+    <!-- HƯỚNG DẪN NHANH DÀNH CHO KHÁCH HÀNG MỚI MỞ LINK -->
+    <div class="bg-amber-500/10 border-b border-amber-500/20 py-2 px-4 text-center text-xs text-amber-300 no-print">
+        <i class="fas fa-circle-info mr-1 text-amber-400"></i>
+        <span>Quý khách vui lòng kiểm tra nội dung <strong>Báo Giá</strong> và <strong>Biên Bản Giao Hàng</strong>, sau đó bấm nút <strong>"Ký Xác Nhận"</strong> để hoàn tất.</span>
+    </div>
+
+    <!-- MAIN DOCUMENT CONTAINER -->
+    <main class="flex-1 flex flex-col items-center w-full">
+
         <!-- Loading State -->
         <div id="loading-spinner" class="flex flex-col items-center justify-center p-20 text-slate-400 space-y-3">
             <i class="fas fa-spinner fa-spin text-4xl text-amber-500"></i>
-            <p class="text-xs font-bold uppercase tracking-wider">Đang tải tài liệu báo giá...</p>
+            <p class="text-xs font-bold uppercase tracking-wider">Đang tải tài liệu chứng từ...</p>
         </div>
 
-        <!-- A4 Printable Quotation Sheet -->
-        <div id="public-quote-sheet" class="quote-paper bg-white w-full max-w-[850px] min-h-[1050px] p-6 sm:p-12 shadow-2xl rounded-2xl border border-slate-200 text-slate-900 text-xs sm:text-sm leading-relaxed relative hidden">
-            <!-- Dynamic Content Will Be Rendered Here -->
+        <!-- DOCUMENT VIEWPORT: KHÔNG BỊ BÓP LẠI (GIỮ NGUYÊN BẢN CHUẨN A4 800px) -->
+        <div class="doc-viewport hidden" id="doc-viewport-container">
+            
+            <!-- CHỨNG TỪ 1: HÓA ĐƠN BÁN HÀNG KIÊM PHIẾU BẢO HÀNH (BÁO GIÁ) -->
+            <div id="paper-quotation-sheet" class="doc-paper">
+                <!-- Nội dung Báo giá kết xuất động -->
+            </div>
+
+            <!-- CHỨNG TỪ 2: PHIẾU XUẤT KHO KIÊM BIÊN BẢN GIAO HÀNG -->
+            <div id="paper-delivery-sheet" class="doc-paper hidden">
+                <!-- Nội dung Biên bản giao hàng kết xuất động -->
+            </div>
+
         </div>
 
     </main>
 
-    <!-- FOOTER -->
-    <footer class="bg-slate-900 border-t border-slate-800 py-4 text-center text-xs text-slate-500 no-print">
-        <p>© 2026 SUNGO SOLAR ERP • Nền tảng Năng Lượng Mặt Trời & Báo Giá Thông Minh</p>
+    <!-- THANH NỔI DƯỚI ĐÁY TRÊN ĐIỆN THOẠI (MOBILE STICKY SIGN BAR) -->
+    <div id="mobile-sticky-action-bar" class="fixed bottom-0 inset-x-0 bg-slate-900/95 border-t border-slate-800 p-3 sm:hidden z-30 shadow-2xl flex items-center justify-between gap-2.5 backdrop-blur-sm no-print">
+        <div class="flex-1 min-w-0">
+            <div class="text-[10px] text-slate-400 uppercase font-black" id="mobile-bar-status">TIẾN ĐỘ KÝ: 0/2 BẢN</div>
+            <div class="text-xs font-bold text-white truncate" id="mobile-bar-next-action">Bấm để ký cả 2 chứng từ</div>
+        </div>
+        <button onclick="openCustomerSignModal()" class="bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 font-black py-2.5 px-4 rounded-xl text-xs transition shadow-md flex items-center gap-1.5 cursor-pointer active:scale-95 shrink-0">
+            <i class="fas fa-signature text-sm"></i>
+            <span>KÝ XÁC NHẬN</span>
+        </button>
+    </div>
+
+    <!-- FOOTER CHÂN TRANG -->
+    <footer class="bg-slate-950 border-t border-slate-900 py-6 text-center text-xs text-slate-500 no-print pb-16 sm:pb-6">
+        <p class="font-bold text-slate-400">CÔNG TY TNHH ĐIỆN MẶT TRỜI SUNGO</p>
+        <p class="text-[11px] mt-1 text-slate-600">Hệ thống Ký điện tử và Bàn giao hàng hóa trực tuyến • Hotline: 0855.959.656</p>
     </footer>
 
     <!-- ==================================================================== -->
-    <!-- MODAL: KÝ TAY CẢM ỨNG (SIGNATURE PAD MODAL) -->
+    <!-- MODAL KÝ TAY CẢM ỨNG DÀNH CHO KHÁCH HÀNG (CUSTOMER SIGNATURE PAD)     -->
     <!-- ==================================================================== -->
-    <div id="signature-modal" class="fixed inset-0 z-50 bg-slate-900/80 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 hidden">
-        <div class="bg-white rounded-3xl shadow-2xl border border-slate-200 flex flex-col w-full max-w-lg overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+    <div id="signature-modal" class="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 hidden select-none">
+        <div class="bg-white rounded-3xl shadow-2xl border border-slate-200 flex flex-col w-full max-w-lg overflow-hidden animate-in fade-in zoom-in-95 duration-150 max-h-[92vh]">
             
-            <div class="px-5 py-4 border-b border-slate-100 flex justify-between items-center bg-slate-900 text-white">
-                <div class="flex items-center gap-2">
-                    <i class="fas fa-signature text-amber-400 text-lg"></i>
+            <!-- Header Modal -->
+            <div class="px-5 py-4 border-b border-slate-100 flex justify-between items-center bg-slate-900 text-white shrink-0">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-8 h-8 rounded-xl bg-amber-500/20 text-amber-400 flex items-center justify-center font-bold text-sm">
+                        <i class="fas fa-pen-nib"></i>
+                    </div>
                     <div>
-                        <h3 class="font-black text-sm text-slate-100" id="sign-modal-title">Ký Xác Nhận Báo Giá</h3>
-                        <p class="text-[10px] text-slate-400" id="sign-modal-subtitle">Dùng ngón tay hoặc bút cảm ứng để ký tên</p>
+                        <h3 class="font-black text-sm text-slate-100">Ký Xác Nhận Chứng Từ Điện Tử</h3>
+                        <p class="text-[10px] text-slate-400">Dùng ngón tay hoặc chuột để ký tên xác nhận</p>
                     </div>
                 </div>
-                <button type="button" onclick="closeSignModal()" class="w-8 h-8 rounded-full bg-slate-800 text-slate-400 hover:text-white flex items-center justify-center cursor-pointer transition">
+                <button type="button" onclick="closeCustomerSignModal()" class="w-8 h-8 rounded-full bg-slate-800 text-slate-400 hover:text-white flex items-center justify-center cursor-pointer transition">
                     <i class="fas fa-times text-sm"></i>
                 </button>
             </div>
 
-            <div class="p-4 sm:p-6 space-y-4">
+            <!-- Body Modal -->
+            <div class="p-4 sm:p-5 space-y-3.5 overflow-y-auto">
+                
+                <!-- Tùy chọn phạm vi ký: Ký 1 lần cho cả 2 chứng từ -->
+                <div class="bg-amber-50 border border-amber-200 rounded-2xl p-3 text-xs">
+                    <label class="flex items-start gap-2.5 cursor-pointer">
+                        <input type="checkbox" id="sign-both-docs-checkbox" checked class="mt-0.5 w-4 h-4 text-amber-600 rounded border-slate-300 focus:ring-amber-500 cursor-pointer">
+                        <div class="leading-snug">
+                            <span class="font-black text-slate-900 block text-xs sm:text-sm">Ký 1 lần áp dụng cho cả 2 chứng từ:</span>
+                            <span class="text-[11px] text-amber-900 block mt-0.5">
+                                • Báo Giá & Hóa Đơn Bán Hàng<br>
+                                • Biên Bản Giao Nhận Hàng & Xuất Kho
+                            </span>
+                        </div>
+                    </label>
+                </div>
+
+                <!-- Nhập Họ & Tên -->
                 <div>
                     <label class="block text-xs font-black text-slate-700 mb-1">
-                        Họ & Tên Người Ký: <span class="text-red-500">*</span>
+                        Họ & Tên Người Ký Xác Nhận: <span class="text-rose-500">*</span>
                     </label>
-                    <input type="text" id="signer-name-input" placeholder="Nhập họ và tên người ký..." class="w-full px-3.5 py-2.5 text-xs font-bold border border-slate-300 rounded-xl outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-100 text-slate-800 shadow-2xs">
+                    <input type="text" id="signer-name-input" placeholder="Nhập họ và tên của Quý khách..." class="w-full px-3.5 py-2.5 text-xs font-bold border border-slate-300 rounded-xl outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-100 text-slate-800 shadow-2xs">
                 </div>
 
+                <!-- Bảng ký tay Canvas -->
                 <div>
-                    <div class="flex justify-between items-center mb-1">
+                    <div class="flex justify-between items-center mb-1.5">
                         <label class="text-xs font-black text-slate-700 flex items-center gap-1.5">
-                            <span>Khung Vẽ Chữ Ký:</span>
+                            <span>Vẽ chữ ký của Quý khách vào khung dưới:</span>
                         </label>
-                        <button type="button" onclick="clearSignaturePad()" class="text-[11px] font-bold text-red-600 hover:text-red-700 flex items-center gap-1 cursor-pointer">
-                            <i class="fas fa-eraser"></i> <span>Xóa Chữ Ký</span>
-                        </button>
-                    </div>
-                    
-                    <div class="border-2 border-dashed border-amber-300 rounded-2xl bg-amber-50/30 overflow-hidden relative shadow-inner">
-                        <canvas id="signature-canvas" width="460" height="200" class="w-full h-[180px] bg-transparent cursor-crosshair"></canvas>
-                        <div id="canvas-placeholder" class="absolute inset-0 flex items-center justify-center pointer-events-none text-slate-400 text-xs font-medium">
-                            <i class="fas fa-pen mr-1.5 text-amber-500/60"></i> Ký tên vào đây (Dùng ngón tay hoặc chuột)
+                        <div class="flex items-center gap-2">
+                            <span class="text-[10px] text-slate-400">Mực:</span>
+                            <button type="button" onclick="setSignPadInk('#1e3a8a')" class="w-4 h-4 rounded-full bg-blue-900 border border-white shadow-xs cursor-pointer" title="Mực xanh"></button>
+                            <button type="button" onclick="setSignPadInk('#0f172a')" class="w-4 h-4 rounded-full bg-slate-900 border border-white shadow-xs cursor-pointer" title="Mực đen"></button>
+                            <button type="button" onclick="clearCustomerSignaturePad()" class="text-[11px] font-bold text-rose-600 hover:text-rose-700 ml-1 cursor-pointer">
+                                <i class="fas fa-eraser"></i> Xóa nét
+                            </button>
                         </div>
                     </div>
+                    
+                    <div class="border-2 border-dashed border-amber-300 rounded-2xl bg-amber-50/20 overflow-hidden relative shadow-inner h-[170px]">
+                        <canvas id="customer-sign-canvas" class="w-full h-full bg-transparent cursor-crosshair touch-none"></canvas>
+                        <div id="customer-canvas-placeholder" class="absolute inset-0 flex flex-col items-center justify-center pointer-events-none text-slate-400 text-xs">
+                            <i class="fas fa-pen-nib text-lg mb-1 text-amber-500/70"></i>
+                            <span>Dùng ngón tay hoặc chuột để ký tên tại đây</span>
+                        </div>
+                    </div>
+
+                    <!-- Nút phụ tải ảnh chữ ký nếu khách đã có sẵn file ảnh -->
+                    <div class="flex justify-end mt-1.5">
+                        <button type="button" onclick="document.getElementById('customer-sign-file-input').click()" class="text-[11px] text-slate-500 hover:text-indigo-600 font-semibold flex items-center gap-1 cursor-pointer">
+                            <i class="fas fa-file-image"></i> Hoặc tải ảnh chữ ký từ máy
+                        </button>
+                        <input type="file" id="customer-sign-file-input" accept="image/*" class="hidden" onchange="handleCustomerSignFileUpload(this)">
+                    </div>
                 </div>
+
             </div>
 
-            <div class="px-5 py-3.5 bg-slate-50 border-t border-slate-100 flex justify-end gap-2">
-                <button type="button" onclick="closeSignModal()" class="px-4 py-2 text-xs font-bold text-slate-600 bg-white border border-slate-200 hover:bg-slate-100 rounded-xl cursor-pointer">
-                    Hủy
+            <!-- Footer Modal -->
+            <div class="px-5 py-3.5 bg-slate-50 border-t border-slate-100 flex items-center justify-end gap-2 shrink-0">
+                <button type="button" onclick="closeCustomerSignModal()" class="px-4 py-2 text-xs font-bold text-slate-600 bg-white border border-slate-200 hover:bg-slate-100 rounded-xl cursor-pointer">
+                    Đóng
                 </button>
-                <button type="button" onclick="submitSignature()" id="btn-save-sign" class="px-5 py-2 text-xs font-black text-white bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-400 hover:to-orange-500 rounded-xl shadow-md flex items-center gap-1.5 cursor-pointer">
-                    <i class="fas fa-check"></i> <span>Xác Nhận & Lưu Chữ Ký</span>
+                <button type="button" onclick="submitCustomerSignature()" id="btn-save-customer-sign" class="px-5 py-2.5 text-xs font-black text-slate-950 bg-gradient-to-r from-amber-400 via-amber-500 to-orange-500 hover:from-amber-300 hover:to-orange-400 rounded-xl shadow-md flex items-center gap-1.5 cursor-pointer active:scale-95">
+                    <i class="fas fa-check-double"></i> <span>XÁC NHẬN & LƯU CHỮ KÝ</span>
                 </button>
             </div>
         </div>
     </div>
 
     <!-- TOAST NOTIFICATION -->
-    <div id="quote-toast" class="fixed bottom-6 right-6 z-50 bg-slate-900 text-white px-4 py-3 rounded-2xl shadow-2xl border border-slate-700 text-xs font-bold flex items-center gap-2 transform translate-y-20 opacity-0 transition-all duration-300">
+    <div id="quote-toast" class="fixed bottom-16 sm:bottom-6 right-6 z-50 bg-slate-900 text-white px-4 py-3 rounded-2xl shadow-2xl border border-slate-700 text-xs font-bold flex items-center gap-2 transform translate-y-20 opacity-0 transition-all duration-300 pointer-events-none">
         <i class="fas fa-check-circle text-emerald-400 text-base" id="toast-icon"></i>
         <span id="toast-msg">Thông báo</span>
     </div>
@@ -166,7 +315,8 @@
     <script>
         let currentOrderData = null;
         let currentSettings = {};
-        let activeSignParty = 'CUSTOMER'; // 'CUSTOMER' | 'SALES'
+        let activeTab = 'quote'; // 'quote' | 'delivery'
+        let isScaledToFit = false;
 
         // Lấy Token / Mã Đơn từ URL Query hoặc Hash
         function getOrderTokenFromUrl() {
@@ -174,15 +324,15 @@
             return urlParams.get('token') || urlParams.get('code') || urlParams.get('order') || urlParams.get('id') || window.location.hash.replace('#', '');
         }
 
-        // Tải dữ liệu Báo Giá
+        // Tải dữ liệu Đơn Hàng & Cài Đặt từ Máy Chủ
         async function loadPublicQuote() {
             const token = getOrderTokenFromUrl();
             if (!token) {
                 document.getElementById('loading-spinner').innerHTML = `
                     <div class="bg-red-50 border border-red-200 text-red-700 p-6 rounded-2xl text-center max-w-md">
                         <i class="fas fa-exclamation-triangle text-3xl mb-2 text-red-500"></i>
-                        <h3 class="font-black text-sm">Thiếu thông tin liên kết báo giá</h3>
-                        <p class="text-xs mt-1 text-slate-500">Vui lòng kiểm tra lại đường dẫn hoặc liên hệ nhân viên tư vấn.</p>
+                        <h3 class="font-black text-sm">Thiếu thông tin liên kết chứng từ</h3>
+                        <p class="text-xs mt-1 text-slate-500">Vui lòng kiểm tra lại liên kết từ Zalo hoặc liên hệ nhân viên tư vấn.</p>
                     </div>
                 `;
                 return;
@@ -192,63 +342,149 @@
                 const res = await fetch(`/api/orders/public-quote/${encodeURIComponent(token)}?t=` + Date.now());
                 const json = await res.json();
                 if (!json.success || !json.data) {
-                    throw new Error(json.error || 'Không tìm thấy thông tin báo giá');
+                    throw new Error(json.error || 'Không tìm thấy thông tin đơn hàng');
                 }
 
                 currentOrderData = json.data.order;
                 currentSettings = json.data.settings || {};
 
-                renderQuoteDocument();
+                renderBothDocuments();
             } catch (err) {
                 document.getElementById('loading-spinner').innerHTML = `
                     <div class="bg-red-50 border border-red-200 text-red-700 p-6 rounded-2xl text-center max-w-md">
                         <i class="fas fa-file-circle-xmark text-3xl mb-2 text-red-500"></i>
-                        <h3 class="font-black text-sm">Không thể tải báo giá</h3>
+                        <h3 class="font-black text-sm">Không thể tải chứng từ</h3>
                         <p class="text-xs mt-1 text-slate-500">${err.message}</p>
                     </div>
                 `;
             }
         }
 
-        // Render Toàn Bộ Trang Báo Giá Chuẩn Doanh Nghiệp
-        function renderQuoteDocument() {
+        // Chuyển đổi giữa 2 tab: Báo Giá & Biên Bản Giao Hàng
+        function switchDocumentTab(tab) {
+            activeTab = tab;
+            const quoteSheet = document.getElementById('paper-quotation-sheet');
+            const deliverySheet = document.getElementById('paper-delivery-sheet');
+            const tabBtnQuote = document.getElementById('tab-btn-quote');
+            const tabBtnDelivery = document.getElementById('tab-btn-delivery');
+
+            if (tab === 'delivery') {
+                quoteSheet.classList.add('hidden');
+                deliverySheet.classList.remove('hidden');
+
+                tabBtnQuote.className = 'px-3.5 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-2 cursor-pointer bg-slate-800 hover:bg-slate-700 text-slate-300';
+                tabBtnDelivery.className = 'px-3.5 py-1.5 rounded-xl text-xs font-black transition flex items-center gap-2 cursor-pointer bg-amber-500 text-slate-950 shadow-sm';
+            } else {
+                deliverySheet.classList.add('hidden');
+                quoteSheet.classList.remove('hidden');
+
+                tabBtnQuote.className = 'px-3.5 py-1.5 rounded-xl text-xs font-black transition flex items-center gap-2 cursor-pointer bg-amber-500 text-slate-950 shadow-sm';
+                tabBtnDelivery.className = 'px-3.5 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-2 cursor-pointer bg-slate-800 hover:bg-slate-700 text-slate-300';
+            }
+        }
+
+        // Bật / tắt chế độ Zoom vừa màn hình trên điện thoại
+        function toggleMobileZoom() {
+            const papers = document.querySelectorAll('.doc-paper');
+            const lbl = document.getElementById('lbl-toggle-zoom');
+            
+            isScaledToFit = !isScaledToFit;
+            if (isScaledToFit) {
+                const screenWidth = window.innerWidth;
+                const scale = Math.min(1, (screenWidth - 20) / 800);
+                papers.forEach(p => {
+                    p.style.transform = `scale(${scale})`;
+                    p.style.marginBottom = `-${(1 - scale) * p.offsetHeight}px`;
+                });
+                lbl.innerText = "Chuẩn 100% (A4)";
+            } else {
+                papers.forEach(p => {
+                    p.style.transform = 'none';
+                    p.style.marginBottom = '0px';
+                });
+                lbl.innerText = "Thu Vừa Màn Hình";
+            }
+        }
+
+        // Render toàn bộ cả 2 chứng từ đúng chuẩn bản in PDF A4
+        function renderBothDocuments() {
             const o = currentOrderData;
             const sys = currentSettings;
             const fmt = (num) => new Intl.NumberFormat('vi-VN').format(num || 0);
 
             // Cập nhật Header
-            document.getElementById('header-order-code').innerText = 'MÃ ĐƠN: ' + o.order_code;
-            const customerName = (o.customer_name || 'Khách Hàng').trim();
-            document.title = `${o.order_code} - ${customerName}`;
-            
-            const hasCustSig = !!o.customer_signature;
-            const hasSalesSig = !!o.sales_signature;
-            
-            const badgeEl = document.getElementById('header-status-badge');
-            if (hasCustSig && hasSalesSig) {
-                badgeEl.className = "px-2.5 py-0.5 rounded-full text-[10px] font-black bg-emerald-500/20 text-emerald-300 border border-emerald-500/30";
-                badgeEl.innerHTML = '<i class="fas fa-check-double mr-1"></i> Đã Ký Đầy Đủ 2 Bên';
-            } else if (hasCustSig) {
-                badgeEl.className = "px-2.5 py-0.5 rounded-full text-[10px] font-black bg-blue-500/20 text-blue-300 border border-blue-500/30";
-                badgeEl.innerHTML = '<i class="fas fa-user-check mr-1"></i> Khách Đã Ký';
-            } else if (hasSalesSig) {
-                badgeEl.className = "px-2.5 py-0.5 rounded-full text-[10px] font-black bg-amber-500/20 text-amber-300 border border-amber-500/30";
-                badgeEl.innerHTML = '<i class="fas fa-pen mr-1"></i> NVKD Đã Ký';
+            document.getElementById('header-order-badge').innerText = o.order_code;
+            const customerName = (o.customer_name_joined || o.customer_name || 'Khách Hàng').trim();
+            document.getElementById('header-customer-greeting').innerHTML = `Kính chào Quý khách <strong>${customerName}</strong>!`;
+            document.title = `${o.order_code} - ${customerName} - SUNGO SOLAR`;
+
+            // Kiểm tra trạng thái ký
+            const hasQuoteSig = !!o.customer_signature;
+            const hasDeliverySig = !!(o.delivery_customer_signature || o.customer_signature);
+
+            // Cập nhật badge tab 1: Báo giá
+            const bQuote = document.getElementById('tab-badge-quote');
+            if (hasQuoteSig) {
+                bQuote.className = "text-[10px] px-1.5 py-0.2 rounded-full font-bold bg-emerald-600 text-white";
+                bQuote.innerHTML = '<i class="fas fa-check text-[9px]"></i> Đã ký';
             } else {
-                badgeEl.className = "px-2.5 py-0.5 rounded-full text-[10px] font-black bg-rose-500/20 text-rose-300 border border-rose-500/30";
-                badgeEl.innerHTML = '<i class="fas fa-clock mr-1"></i> Chờ Ký Xác Nhận';
+                bQuote.className = "text-[10px] px-1.5 py-0.2 rounded-full font-bold bg-rose-600 text-white";
+                bQuote.innerHTML = 'Chưa ký';
             }
 
-            // Thông tin công ty
+            // Cập nhật badge tab 2: Biên bản giao hàng
+            const bDelivery = document.getElementById('tab-badge-delivery');
+            if (hasDeliverySig) {
+                bDelivery.className = "text-[10px] px-1.5 py-0.2 rounded-full font-bold bg-emerald-600 text-white";
+                bDelivery.innerHTML = '<i class="fas fa-check text-[9px]"></i> Đã ký';
+            } else {
+                bDelivery.className = "text-[10px] px-1.5 py-0.2 rounded-full font-bold bg-rose-600 text-white";
+                bDelivery.innerHTML = 'Chưa ký';
+            }
+
+            // Cập nhật nút chính ở Header & Mobile Bar
+            const btnSignHeader = document.getElementById('btn-header-sign-now');
+            const mobileStatus = document.getElementById('mobile-bar-status');
+            const mobileAction = document.getElementById('mobile-bar-next-action');
+
+            if (hasQuoteSig && hasDeliverySig) {
+                btnSignHeader.className = "bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-2 px-3.5 rounded-xl text-xs transition shadow flex items-center gap-1.5 cursor-pointer";
+                btnSignHeader.innerHTML = '<i class="fas fa-check-double text-amber-300"></i> <span>ĐÃ KÝ ĐẦY ĐỦ (2/2)</span>';
+                if (mobileStatus) mobileStatus.innerText = "TIẾN ĐỘ KÝ: 2/2 HOÀN TẤT";
+                if (mobileAction) mobileAction.innerText = "Đã ký đầy đủ 2 chứng từ";
+            } else if (hasQuoteSig || hasDeliverySig) {
+                btnSignHeader.className = "pulse-attention bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950 font-black py-2 px-3.5 rounded-xl text-xs transition shadow-lg flex items-center gap-1.5 cursor-pointer";
+                btnSignHeader.innerHTML = '<i class="fas fa-signature text-sm"></i> <span>KÝ BẢN CÒN LẠI</span>';
+                if (mobileStatus) mobileStatus.innerText = "TIẾN ĐỘ KÝ: 1/2 BẢN";
+                if (mobileAction) mobileAction.innerText = "Bấm để hoàn tất bản còn lại";
+            } else {
+                btnSignHeader.className = "pulse-attention bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950 font-black py-2 px-3.5 rounded-xl text-xs transition shadow-lg flex items-center gap-1.5 cursor-pointer";
+                btnSignHeader.innerHTML = '<i class="fas fa-signature text-sm"></i> <span>KÝ XÁC NHẬN NGAY</span>';
+                if (mobileStatus) mobileStatus.innerText = "TIẾN ĐỘ KÝ: 0/2 BẢN";
+                if (mobileAction) mobileAction.innerText = "Bấm để ký cả 2 chứng từ";
+            }
+
+            // ==========================================
+            // THIẾT LẬP DỮ LIỆU CHUNG CHO CẢ 2 CHỨNG TỪ
+            // ==========================================
             const storeName = sys.quote_store_name || sys.store_name || 'CÔNG TY TNHH ĐIỆN MẶT TRỜI SUNGO';
             const storeTax = sys.quote_store_tax || sys.store_tax || '0315614349';
-            const storePhone = sys.quote_store_phone || sys.store_phone || '0855.959.656';
-            const storeAddr = sys.quote_store_address || sys.store_address || 'Tp. Hồ Chí Minh, Việt Nam';
+            const storePhone = sys.quote_store_phone || sys.store_phone || '0855959656';
+            const storeAddr = sys.quote_store_address || sys.store_address || 'TP.HCM';
             const storeLogo = sys.quote_store_logo || sys.store_logo || '';
-            const primaryColor = sys.quote_primary_color || '#f59e0b';
-            const quoteTitle = sys.quote_title || 'HÓA ĐƠN BÁN HÀNG KIÊM BÁO GIÁ THIẾT BỊ';
 
-            // Tính tiền
+            const d = o.created_at ? new Date(o.created_at) : new Date();
+            const dateString = `Ngày ${String(d.getDate()).padStart(2,'0')} tháng ${String(d.getMonth()+1).padStart(2,'0')} năm ${d.getFullYear()}`;
+
+            const getCleanUnit = (unit, name) => {
+                if (unit && isNaN(unit) && String(unit).trim().length > 0) return String(unit).trim();
+                if (name && /tấm|pin/i.test(name)) return 'Tấm';
+                return 'Bộ';
+            };
+
+            // ==========================================
+            // 1. RENDER CHỨNG TỪ 1: HÓA ĐƠN BÁN HÀNG (BÁO GIÁ)
+            // ==========================================
             let subtotalVal = 0;
             (o.items || []).forEach(i => {
                 const q = parseFloat(i.quantity) || 1;
@@ -257,7 +493,7 @@
             });
             const discVal = (parseFloat(o.discount_amount) || 0) + (parseFloat(o.points_discount) || 0);
 
-            // Phụ thu giao vận & bốc xếp
+            // Chi phí phụ
             const isCustomerPay = (o.fee_payer === 'CUSTOMER');
             const shipFee = parseFloat(o.shipping_fee) || 0;
             const stnFee = parseFloat(o.station_fee) || 0;
@@ -267,11 +503,11 @@
             const othNote = (o.other_fee_note || '').trim();
 
             const feeItems = [
-                { label: 'Phí vận chuyển / Cước xe:', amount: shipFee },
-                { label: 'Phí gửi ra chành xe:', amount: stnFee },
-                { label: 'Phí đóng gói (Pallet/Kiện):', amount: packFee },
-                { label: 'Phí bốc xếp / Nâng hạ:', amount: handFee },
-                { label: othNote ? `Chi phí khác (${othNote}):` : 'Chi phí phát sinh khác:', amount: othFee }
+                { label: 'Phí vận chuyển:', amount: shipFee },
+                { label: 'Phí gửi chành xe:', amount: stnFee },
+                { label: 'Phí đóng gói:', amount: packFee },
+                { label: 'Phí bốc xếp:', amount: handFee },
+                { label: othNote ? `Phát sinh (${othNote}):` : 'Chi phí khác:', amount: othFee }
             ];
 
             const activeFees = feeItems.filter(f => f.amount > 0);
@@ -280,23 +516,21 @@
 
             let feeRowsHtml = '';
             if (activeFees.length > 0) {
-                if (isCustomerPay) {
-                    activeFees.forEach(f => {
+                activeFees.forEach(f => {
+                    if (isCustomerPay) {
                         feeRowsHtml += `
-                        <div class="flex justify-between text-slate-200">
+                        <div class="flex justify-between text-slate-700">
                             <span>${f.label}</span>
-                            <span class="font-bold text-amber-300">+${fmt(f.amount)} đ</span>
+                            <span class="font-bold text-amber-700">+${fmt(f.amount)} đ</span>
                         </div>`;
-                    });
-                } else {
-                    activeFees.forEach(f => {
+                    } else {
                         feeRowsHtml += `
-                        <div class="flex justify-between text-slate-400 text-[11px]">
+                        <div class="flex justify-between text-slate-500 text-[11px]">
                             <span>${f.label}</span>
-                            <span><del class="text-slate-500 mr-1">${fmt(f.amount)} đ</del> <b class="text-emerald-400">Shop hỗ trợ (0 đ)</b></span>
+                            <span><del class="text-slate-400 mr-1">${fmt(f.amount)} đ</del> <b class="text-emerald-600">Shop hỗ trợ (0 đ)</b></span>
                         </div>`;
-                    });
-                }
+                    }
+                });
             }
 
             const feeAddition = isCustomerPay ? totalActiveFees : 0;
@@ -304,367 +538,542 @@
             const currentPaid = parseFloat(o.paid_amount) || 0;
             const currentDebt = Math.max(0, currentTotal - currentPaid);
 
-            const d = o.created_at ? new Date(o.created_at) : new Date();
-            const dateString = `Ngày ${String(d.getDate()).padStart(2,'0')} tháng ${String(d.getMonth()+1).padStart(2,'0')} năm ${d.getFullYear()}`;
-
-            // QR Code VietQR
+            // VietQR
             const bankName = sys.quote_bank_name || sys.bank_name || 'Techcombank';
             const bankCode = sys.quote_bank_code || 'TCB';
-            const bankAcc = sys.quote_bank_account_number || sys.bank_account_number || '';
-            const bankHolder = sys.quote_bank_account_holder || sys.bank_account_holder || storeName;
-            const showQr = sys.quote_show_qr !== false;
+            const bankAcc = sys.quote_bank_account_number || sys.bank_account_number || '19134128005010';
+            const bankHolder = sys.quote_bank_account_holder || sys.bank_account_holder || 'CÔNG TY TNHH ĐIỆN MẶT TRỜI SUNGO';
             const transferContent = 'TT ' + o.order_code;
+            const qrAmount = currentDebt > 0 ? currentDebt : currentTotal;
+            const qrUrl = `https://img.vietqr.io/image/${bankCode}-${bankAcc}-compact2.png?amount=${qrAmount}&addInfo=${encodeURIComponent(transferContent)}&accountName=${encodeURIComponent(bankHolder)}`;
 
-            let qrImgHtml = '';
-            if (showQr && bankAcc) {
-                const qrAmount = currentDebt > 0 ? currentDebt : currentTotal;
-                const qrUrl = `https://img.vietqr.io/image/${bankCode}-${bankAcc}-compact2.png?amount=${qrAmount}&addInfo=${encodeURIComponent(transferContent)}&accountName=${encodeURIComponent(bankHolder)}`;
-                qrImgHtml = `
-                <div class="text-center pl-3 sm:pl-4 border-l border-dashed border-slate-300 ml-3 sm:ml-4 shrink-0">
-                    <img src="${qrUrl}" class="w-24 h-24 sm:w-28 sm:h-28 object-contain rounded-xl border border-slate-200 bg-white shadow-2xs" alt="VietQR">
-                    <span class="text-[9px] sm:text-[10px] font-black text-emerald-700 block mt-1">Quét VietQR 24/7</span>
-                </div>`;
-            }
-
-            const getCleanUnit = (unit, name) => {
-                if (unit && isNaN(unit) && String(unit).trim().length > 0) return String(unit).trim();
-                if (name && /tấm|pin/i.test(name)) return 'Tấm';
-                return 'Bộ';
-            };
-
-            let totalGross = 0;
-
-            // Danh sách hàng hóa
-            const itemsRows = (o.items || []).map((i, idx) => {
+            // Danh sách dòng sản phẩm Báo Giá
+            let quoteItemsRows = (o.items || []).map((i, idx) => {
                 const q = parseFloat(i.quantity) || 1;
-                const pGross = parseFloat(i.price) || 0;
-                const lineGross = q * pGross;
-                totalGross += lineGross;
-
-                const isNoWar = (i.warranty_type === 'NO_WARRANTY');
-                const warBadge = isNoWar ? '<span class="inline-block px-1.5 py-0.5 rounded text-[9px] font-black bg-rose-100 text-rose-700 border border-rose-300 ml-1.5 uppercase">[Giá sỉ không bảo hành]</span>' : '';
+                const p = parseFloat(i.price) || 0;
+                const lineTotal = q * p;
                 const unitStr = getCleanUnit(i.unit, i.product_name);
-                const serialText = (i.serial_number && i.serial_number.trim()) ? `<div class="text-[10px] text-slate-400 font-mono mt-0.5">Serial: ${i.serial_number.trim()}</div>` : '';
-                const noteText = (i.note && i.note.trim()) ? `<div class="text-[11px] text-amber-600 font-medium italic mt-0.5"><i class="fas fa-info-circle text-[9px] mr-1"></i>Ghi chú: ${i.note.trim()}</div>` : '';
+                const warDesc = i.warranty_type === 'NO_WARRANTY' 
+                    ? '<div class="text-[10px] text-rose-600 font-bold uppercase mt-0.5">[Giá sỉ không bảo hành]</div>'
+                    : (i.warranty_months ? `<div class="text-[10px] text-slate-500 mt-0.5">Bảo hành ${i.warranty_months} tháng</div>` : '');
 
                 return `
-                <tr class="border-b border-slate-100 hover:bg-slate-50/50">
-                    <td class="text-center py-2 px-2 font-bold text-slate-400">${idx + 1}</td>
-                    <td class="py-2 px-3">
-                        <strong class="text-slate-900 font-bold">${i.product_name || 'Sản phẩm'}</strong>${warBadge}
+                <tr class="border-b border-slate-200">
+                    <td class="text-center py-2.5 px-2 text-slate-600 font-medium">${idx + 1}</td>
+                    <td class="py-2.5 px-3">
+                        <strong class="text-slate-900 block font-bold leading-snug">${i.product_name || 'Sản phẩm'}</strong>
+                        ${warDesc}
                         <div class="text-[11px] text-slate-400 font-mono">SKU: ${i.sku || 'N/A'}</div>
-                        ${serialText}
-                        ${noteText}
                     </td>
-                    <td class="text-center py-2 px-2 text-slate-600">${unitStr}</td>
-                    <td class="text-center py-2 px-2 font-black text-slate-900">${q}</td>
-                    <td class="text-right py-2 px-3 font-semibold text-slate-700">${fmt(pGross)} đ</td>
-                    <td class="text-right py-2 px-3 font-black text-slate-900">${fmt(lineGross)} đ</td>
+                    <td class="text-center py-2.5 px-2 text-slate-700">${unitStr}</td>
+                    <td class="text-center py-2.5 px-2 font-bold text-slate-900">${q}</td>
+                    <td class="text-right py-2.5 px-3 font-medium text-slate-800">${fmt(p)} đ</td>
+                    <td class="text-right py-2.5 px-3 font-bold text-slate-900">${fmt(lineTotal)} đ</td>
                 </tr>`;
             }).join('');
 
-            // Chữ ký bên Khách Hàng (Party A)
-            let custSigBox = '';
-            if (hasCustSig) {
-                const signDate = o.customer_signed_at ? new Date(o.customer_signed_at).toLocaleString('vi-VN') : 'Đã xác nhận';
-                custSigBox = `
-                <div class="flex flex-col items-center justify-center p-3 rounded-2xl bg-emerald-50/60 border border-emerald-200/80 shadow-2xs space-y-1.5 min-h-[140px]">
-                    <span class="px-2 py-0.5 rounded-full text-[9px] font-black uppercase bg-emerald-100 text-emerald-800 border border-emerald-300">
-                        <i class="fas fa-check-circle"></i> ĐÃ KÝ ĐIỆN TỬ
+            // Ô chữ ký Khách Hàng (Báo Giá)
+            let quoteCustomerSigBox = '';
+            if (hasQuoteSig) {
+                const qSignDate = o.customer_signed_at ? new Date(o.customer_signed_at).toLocaleString('vi-VN') : 'Đã xác nhận';
+                quoteCustomerSigBox = `
+                <div class="flex flex-col items-center justify-center p-3 rounded-xl bg-emerald-50/60 border border-emerald-300 space-y-1 min-h-[130px]">
+                    <span class="text-[10px] font-black uppercase text-emerald-800 tracking-wider">
+                        <i class="fas fa-check-circle mr-1"></i> ĐÃ KÝ ĐIỆN TỬ
                     </span>
-                    <img src="${o.customer_signature}" class="max-h-20 object-contain my-1" alt="Chữ ký khách hàng">
-                    <strong class="text-xs font-black text-slate-900 uppercase">${o.customer_signed_name || o.customer_name || 'Khách Hàng'}</strong>
-                    <span class="text-[10px] text-slate-400">${signDate}</span>
-                    <button onclick="openSignModal('CUSTOMER')" class="text-[10px] font-bold text-amber-700 hover:underline pt-1 no-print cursor-pointer">
-                        <i class="fas fa-edit"></i> Ký lại
+                    <img src="${o.customer_signature}" class="max-h-20 object-contain my-1 filter drop-shadow-xs" alt="Chữ ký khách hàng">
+                    <strong class="text-xs font-black text-slate-900 uppercase">${o.customer_signed_name || customerName}</strong>
+                    <span class="text-[10px] text-slate-500">${qSignDate}</span>
+                    <button onclick="openCustomerSignModal('QUOTE')" class="text-[10px] font-bold text-amber-700 hover:underline pt-1 no-print cursor-pointer">
+                        <i class="fas fa-pen-to-square"></i> Ký lại
                     </button>
                 </div>`;
             } else {
-                custSigBox = `
-                <div class="flex flex-col items-center justify-center p-4 rounded-2xl bg-slate-50 border-2 border-dashed border-slate-300 hover:border-amber-400 transition min-h-[140px] space-y-2">
-                    <span class="text-[11px] text-slate-400 font-medium">Chưa có chữ ký</span>
-                    <button onclick="openSignModal('CUSTOMER')" class="px-4 py-2 bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-400 hover:to-orange-500 text-white font-black text-xs rounded-xl shadow-md transition flex items-center gap-1.5 cursor-pointer no-print">
-                        <i class="fas fa-pen-nib"></i> <span>Ký Xác Nhận Ngay</span>
-                    </button>
+                quoteCustomerSigBox = `
+                <div onclick="openCustomerSignModal('QUOTE')" class="flex flex-col items-center justify-center p-4 rounded-xl border-2 border-dashed border-amber-400 hover:bg-amber-50/50 transition cursor-pointer min-h-[130px] space-y-1.5 group no-print">
+                    <i class="fas fa-pen-nib text-amber-500 text-lg group-hover:scale-110 transition"></i>
+                    <span class="text-xs font-black text-amber-700">CHẠM ĐỂ KÝ XÁC NHẬN</span>
+                    <span class="text-[10px] text-slate-400">Dùng ngón tay hoặc chuột để ký</span>
+                </div>
+                <div class="hidden print:block h-28 text-center text-xs text-slate-400 pt-16">
+                    (Ký và ghi rõ họ tên)
                 </div>`;
             }
 
-            // Chữ ký bên Đại diện bán hàng (Party B)
-            let salesSigBox = '';
-            if (hasSalesSig) {
-                const signDate = o.sales_signed_at ? new Date(o.sales_signed_at).toLocaleString('vi-VN') : 'Đã xác nhận';
-                salesSigBox = `
-                <div class="flex flex-col items-center justify-center p-3 rounded-2xl bg-blue-50/60 border border-blue-200/80 shadow-2xs space-y-1.5 min-h-[140px]">
-                    <span class="px-2 py-0.5 rounded-full text-[9px] font-black uppercase bg-blue-100 text-blue-800 border border-blue-300">
-                        <i class="fas fa-check-circle"></i> ĐẠI DIỆN SUNGO
+            // Ô chữ ký Đại Diện SUNGO (Báo Giá)
+            let quoteSalesSigBox = '';
+            const salesSigImg = o.sales_signature;
+            const salesSigName = o.sales_signed_name || o.salesperson_name || 'ĐẠI DIỆN SUNGO';
+            const salesSigDate = o.sales_signed_at ? new Date(o.sales_signed_at).toLocaleString('vi-VN') : '';
+
+            if (salesSigImg) {
+                quoteSalesSigBox = `
+                <div class="flex flex-col items-center justify-center p-3 rounded-xl bg-blue-50/50 border border-blue-200 space-y-1 min-h-[130px]">
+                    <span class="text-[10px] font-bold uppercase text-blue-800">
+                        <i class="fas fa-shield-halved mr-1"></i> ĐẠI DIỆN SUNGO
                     </span>
-                    <img src="${o.sales_signature}" class="max-h-20 object-contain my-1" alt="Chữ ký NVKD">
-                    <strong class="text-xs font-black text-slate-900 uppercase">${o.sales_signed_name || o.salesperson_name || 'Đại Diện Bán Hàng'}</strong>
-                    <span class="text-[10px] text-slate-400">${signDate}</span>
-                    <button onclick="openSignModal('SALES')" class="text-[10px] font-bold text-blue-700 hover:underline pt-1 no-print cursor-pointer">
-                        <i class="fas fa-edit"></i> Ký lại
-                    </button>
+                    <img src="${salesSigImg}" class="max-h-20 object-contain my-1" alt="Chữ ký NVKD">
+                    <strong class="text-xs font-black text-slate-900 uppercase">${salesSigName}</strong>
+                    ${salesSigDate ? `<span class="text-[10px] text-slate-500">${salesSigDate}</span>` : ''}
                 </div>`;
             } else {
-                salesSigBox = `
-                <div class="flex flex-col items-center justify-center p-4 rounded-2xl bg-slate-50 border-2 border-dashed border-slate-300 hover:border-blue-400 transition min-h-[140px] space-y-2">
-                    <span class="text-[11px] text-slate-400 font-medium">Chưa có chữ ký đại diện</span>
-                    <button onclick="openSignModal('SALES')" class="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-white font-black text-xs rounded-xl shadow-md transition flex items-center gap-1.5 cursor-pointer no-print">
-                        <i class="fas fa-signature"></i> <span>NVKD Ký Tên</span>
-                    </button>
+                quoteSalesSigBox = `
+                <div class="flex flex-col items-center justify-center p-3 rounded-xl border border-slate-200 min-h-[130px] space-y-1">
+                    <strong class="text-xs font-black text-slate-900 uppercase mt-auto">${salesSigName}</strong>
+                    <span class="text-[10px] text-slate-400">(Đã duyệt hệ thống)</span>
                 </div>`;
             }
 
-            const sheetHtml = `
-                <!-- BRAND HEADER -->
-                <div class="flex justify-between items-start pb-4 border-b-2 border-amber-500 gap-4">
-                    <div class="logo-area">
+            // LẮP GHÉP TÀI LIỆU 1: HÓA ĐƠN BÁN HÀNG KIÊM PHIẾU BẢO HÀNH
+            document.getElementById('paper-quotation-sheet').innerHTML = `
+                <!-- HEADER CÔNG TY (CHUẨN FORM NHƯ FILE PDF IN) -->
+                <div class="flex justify-between items-start pb-3 border-b border-slate-300 gap-4">
+                    <div>
                         ${storeLogo 
-                            ? `<img src="${storeLogo}" class="max-h-16 max-w-[200px] object-contain mb-1" alt="Logo">` 
-                            : `<h1 class="text-xl sm:text-2xl font-black text-amber-500 tracking-tight uppercase">${storeName}</h1>`
+                            ? `<img src="${storeLogo}" class="max-h-14 max-w-[180px] object-contain mb-1" alt="SUNGO Logo">` 
+                            : `<div class="font-black text-2xl text-amber-500 tracking-tight">SUNGO</div><div class="text-[10px] font-bold tracking-widest text-slate-500 uppercase">VISION IN ACTION</div>`
                         }
                     </div>
-                    <div class="text-right text-[11px] sm:text-xs text-slate-600 leading-snug max-w-[60%]">
-                        <strong class="text-slate-900 text-xs sm:text-sm uppercase block">${storeName}</strong>
-                        <span>MST: <b>${storeTax}</b></span> • <span>Hotline: <b>${storePhone}</b></span><br>
-                        <span>Địa chỉ: ${storeAddr}</span>
+                    <div class="text-right text-[11.5px] text-slate-700 leading-snug">
+                        <strong class="text-slate-900 text-xs sm:text-sm uppercase block font-bold">${storeName}</strong>
+                        <div>MST: <b>${storeTax}</b></div>
+                        <div>Địa chỉ: ${storeAddr}</div>
+                        <div>SĐT: <b>${storePhone}</b></div>
                     </div>
                 </div>
 
-                <!-- TITLE BOX -->
-                <div class="text-center my-5">
-                    <h2 class="text-lg sm:text-2xl font-black text-slate-900 tracking-tight uppercase">${o.is_quotation_boq ? 'BẢNG BÁO GIÁ HỆ THỐNG ĐIỆN MẶT TRỜI HYBRID LƯU TRỮ' : quoteTitle}</h2>
-                    <p class="text-xs text-slate-500 mt-1">${o.is_quotation_boq ? 'Mã Báo Giá:' : 'Mã Đơn:'} <strong class="text-blue-600 font-mono">${o.order_code}</strong> • ${dateString}</p>
+                <!-- TIÊU ĐỀ HÓA ĐƠN BÁN HÀNG KIÊM PHIẾU BẢO HÀNH -->
+                <div class="text-center my-4">
+                    <h2 class="text-lg sm:text-xl font-bold uppercase text-slate-900 tracking-wide">
+                        ${o.is_quotation_boq ? 'BẢNG BÁO GIÁ HỆ THỐNG ĐIỆN MẶT TRỜI' : (sys.quote_title || 'HÓA ĐƠN BÁN HÀNG KIÊM PHIẾU BẢO HÀNH')}
+                    </h2>
+                    <p class="text-xs text-slate-600 mt-0.5">
+                        Mã Đơn: <strong class="font-mono text-slate-900">${o.order_code}</strong> - ${dateString}
+                    </p>
                 </div>
 
-                <!-- CUSTOMER BOX -->
-                <div class="bg-slate-50 rounded-2xl p-3.5 sm:p-4 border border-slate-200 mb-5 text-xs grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    <div>
-                        <span class="text-slate-400">Khách hàng:</span> <strong class="text-slate-900 text-sm ml-1">${o.customer_name_joined || o.customer_name || 'Khách Lẻ'}</strong>
+                <!-- THÔNG TIN KHÁCH HÀNG (KHUNG CHUẨN) -->
+                <div class="border border-slate-300 rounded-lg p-3 mb-4 text-xs bg-slate-50/60 leading-relaxed">
+                    <div class="flex justify-between items-center">
+                        <div>Khách hàng: <strong class="text-slate-900 text-sm">${customerName}</strong></div>
+                        <div>SĐT: <strong class="text-slate-900 font-mono">${o.customer_phone || o.phone || '---'}</strong></div>
                     </div>
-                    <div>
-                        <span class="text-slate-400">Số điện thoại:</span> <strong class="text-slate-900 font-mono ml-1">${o.customer_phone || o.phone || '---'}</strong>
-                    </div>
-                    <div class="sm:col-span-2">
-                        <span class="text-slate-400">Địa chỉ:</span> <span class="text-slate-800 ml-1">${o.customer_address || o.address || '---'}</span>
-                    </div>
+                    <div class="mt-1">Địa chỉ: <span class="text-slate-800">${o.customer_address || o.address || '---'}</span></div>
                 </div>
 
-                <!-- TABLE ITEMS -->
-                <div class="border border-slate-200 rounded-2xl overflow-hidden mb-5">
-                    <table class="w-full text-left text-xs border-collapse">
-                        <thead class="bg-slate-800 text-white font-bold uppercase text-[10px]">
-                            <tr>
-                                <th class="py-2.5 px-2 text-center w-10">STT</th>
-                                <th class="py-2.5 px-3">Sản Phẩm / Thiết Bị</th>
-                                <th class="py-2.5 px-2 text-center w-14">ĐVT</th>
-                                <th class="py-2.5 px-2 text-center w-12">SL</th>
-                                <th class="py-2.5 px-3 text-right w-32">Đơn Giá</th>
-                                <th class="py-2.5 px-3 text-right w-36">Thành Tiền</th>
-                            </tr>
-                        </thead>
-                        <tbody class="divide-y divide-slate-100">
-                            ${itemsRows}
-                        </tbody>
-                    </table>
-                </div>
+                <!-- BẢNG DANH MỤC THIẾT BỊ / SẢN PHẨM -->
+                <table class="w-full text-left text-xs border-collapse border border-slate-300 mb-4">
+                    <thead class="bg-slate-100 text-slate-800 font-bold uppercase text-[10.5px]">
+                        <tr class="border-b border-slate-300">
+                            <th class="py-2.5 px-2 text-center w-10">STT</th>
+                            <th class="py-2.5 px-3">Sản Phẩm / Thiết Bị</th>
+                            <th class="py-2.5 px-2 text-center w-14">ĐVT</th>
+                            <th class="py-2.5 px-2 text-center w-12">SL</th>
+                            <th class="py-2.5 px-3 text-right w-28">Đơn Giá</th>
+                            <th class="py-2.5 px-3 text-right w-32">Thành Tiền</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        ${quoteItemsRows}
+                    </tbody>
+                </table>
 
-                <!-- PAYMENT & TOTALS SUMMARY -->
-                <div class="flex flex-col sm:flex-row justify-between items-stretch gap-4 mb-6">
-                    <div class="flex-1 p-3.5 rounded-2xl border border-dashed border-slate-300 bg-slate-50 flex justify-between items-center text-xs">
-                        <div class="space-y-1">
-                            <strong class="text-slate-900 block">${sys.quote_bank_title || 'Thanh toán tiền mặt hoặc chuyển khoản:'}</strong>
-                            <p class="text-slate-600">Ngân hàng: <b>${bankName}</b></p>
-                            ${bankAcc ? `<p class="text-slate-600">Số TK: <b class="font-mono text-blue-700">${bankAcc}</b></p>` : ''}
-                            <p class="text-slate-600">Chủ TK: <b>${bankHolder}</b></p>
-                            <p class="text-rose-600 text-[11px] font-bold">Nội dung: <em>${transferContent}</em></p>
+                <!-- KHUNG THANH TOÁN & TỔNG TIỀN (SIDE-BY-SIDE NHƯ PDF) -->
+                <div class="flex flex-row justify-between items-stretch gap-4 mb-4">
+                    <!-- Khung VietQR bên trái -->
+                    <div class="flex-1 border border-slate-300 rounded-lg p-3 flex justify-between items-center text-xs bg-slate-50/50">
+                        <div class="space-y-0.5 leading-snug">
+                            <strong class="text-slate-900 block text-xs mb-1">Thanh toán tiền mặt hoặc chuyển khoản:</strong>
+                            <div>Ngân hàng: <b>${bankName}</b></div>
+                            <div>Số TK: <b class="font-mono text-blue-700 text-sm tracking-wide">${bankAcc}</b></div>
+                            <div>Chủ TK: <b class="text-slate-900 uppercase">${bankHolder}</b></div>
+                            <div class="text-rose-600 font-bold mt-1">Nội dung: <em class="font-mono">${transferContent}</em></div>
                         </div>
-                        ${qrImgHtml}
+                        <div class="text-center pl-3 shrink-0">
+                            <img src="${qrUrl}" class="w-24 h-24 object-contain rounded border border-slate-300 bg-white" alt="VietQR">
+                            <span class="text-[9px] font-bold text-emerald-700 block mt-0.5">Quét VietQR NAPAS 24/7</span>
+                        </div>
                     </div>
 
-                    <div class="w-full sm:w-80 bg-slate-900 text-white p-4 rounded-2xl shadow-md space-y-2 text-xs">
-                        <div class="flex justify-between text-slate-300">
+                    <!-- Khung Tổng tiền bên phải -->
+                    <div class="w-72 border border-slate-300 rounded-lg p-3 space-y-1.5 text-xs bg-white flex flex-col justify-between">
+                        <div class="flex justify-between text-slate-700">
                             <span>Tổng tiền hàng:</span>
-                            <span class="font-bold">${fmt(totalGross || currentTotal)} đ</span>
+                            <span class="font-bold text-slate-900">${fmt(subtotalVal)} đ</span>
                         </div>
                         ${discVal > 0 ? `
-                        <div class="flex justify-between text-amber-400">
-                            <span>Chiết khấu / Giảm:</span>
-                            <span class="font-bold">-${fmt(discVal)} đ</span>
+                        <div class="flex justify-between text-amber-700 font-bold">
+                            <span>Chiết khấu:</span>
+                            <span>-${fmt(discVal)} đ</span>
                         </div>` : ''}
                         ${feeRowsHtml}
-                        <div class="flex justify-between text-sm font-black border-t border-slate-800 pt-1.5 text-white">
+                        <div class="flex justify-between font-bold text-slate-900 border-t border-slate-200 pt-1">
                             <span>Tổng thanh toán:</span>
                             <span>${fmt(currentTotal)} đ</span>
                         </div>
-                        <div class="flex justify-between text-slate-400 text-[11px]">
+                        <div class="flex justify-between text-slate-500 text-[11px]">
                             <span>Đã thanh toán:</span>
                             <span>${fmt(currentPaid)} đ</span>
                         </div>
-                        <div class="flex justify-between text-sm font-black text-rose-400 border-t border-slate-700 pt-1.5">
+                        <div class="flex justify-between text-sm font-black text-rose-600 border-t border-slate-300 pt-1">
                             <span>CÒN PHẢI THU:</span>
                             <span>${fmt(currentDebt)} đ</span>
                         </div>
                     </div>
                 </div>
 
-                <!-- NOTES -->
-                ${(() => {
-                    const hasNoWar = (o.items || []).some(i => i.warranty_type === 'NO_WARRANTY');
-                    const noWarClause = hasNoWar 
-                        ? `<div class="p-3.5 bg-rose-50 border border-rose-200 rounded-2xl text-[11px] text-rose-900 leading-relaxed mb-5 shadow-2xs">
-                            <strong class="font-black text-xs text-rose-700 uppercase block mb-1 flex items-center gap-1.5">
-                                <i class="fas fa-shield-xmark text-sm"></i> Cam Kết Điều Khoản Bán Sỉ Không Bảo Hành:
-                            </strong>
-                            Các thiết bị có ký hiệu <strong>[GIÁ SỈ KHÔNG BẢO HÀNH]</strong> được áp dụng mức giá chiết khấu đặc biệt để Quý Đại lý / Khách hàng tự chịu toàn bộ trách nhiệm kỹ thuật và bảo hành với người sử dụng cuối. Hệ thống SUNGO đã lưu vết số Serial vào cơ sở dữ liệu và <strong>TỪ CHỐI MỌI YÊU CẦU BẢO HÀNH MIỄN PHÍ</strong>. SUNGO chỉ cung cấp linh kiện hoặc dịch vụ sửa chữa có tính phí nếu Quý khách có yêu cầu. Việc ký xác nhận đơn hàng này đồng nghĩa với việc Quý khách hoàn toàn đồng thuận và cam kết thực hiện đúng điều khoản trên.
-                        </div>` 
-                        : '';
-                    const defaultNotes = sys.quote_notes ? `
-                        <div class="p-3 bg-amber-50/60 border border-amber-200/80 rounded-xl text-[11px] text-amber-900 italic mb-5">
-                            <strong>Ghi chú & Điều khoản:</strong> ${sys.quote_notes}
-                        </div>` : '';
-                    return noWarClause + defaultNotes;
-                })()}
+                <!-- ĐIỀU KHOẢN & GHI CHÚ -->
+                <div class="text-[11px] text-slate-600 mb-6 leading-relaxed border-t border-dashed border-slate-200 pt-2.5">
+                    <strong>Điều khoản & Ghi chú:</strong>
+                    <div>- Đơn giá đã bao gồm thuế.</div>
+                    <div>- Giá chưa bao gồm phí vận chuyển. Bàn giao hàng hoá tại kho khách có nhu cầu gửi chành vui lòng liên hệ với nhân viên.</div>
+                    ${(() => {
+                        const hasNoWar = (o.items || []).some(i => i.warranty_type === 'NO_WARRANTY');
+                        return hasNoWar ? `<div class="mt-1 text-rose-700 font-semibold">• Lưu ý: Các thiết bị giá sỉ không bảo hành theo thỏa thuận cam kết giữa hai bên.</div>` : '';
+                    })()}
+                </div>
 
-                <!-- SIGNATURE SECTION (2 CỘT ĐỐI XỨNG) -->
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-6 pt-4 border-t border-slate-200">
-                    <div class="space-y-2 text-center">
-                        <h4 class="font-black text-xs sm:text-sm uppercase text-slate-800 tracking-wide">
-                            ĐẠI DIỆN KHÁCH HÀNG
+                <!-- PHẦN CHỮ KÝ 2 CỘT CHUẨN XÁC NHƯ PDF -->
+                <div class="grid grid-cols-2 gap-8 pt-2 border-t border-slate-300 page-break-inside-avoid">
+                    <div class="text-center space-y-1.5">
+                        <h4 class="font-bold text-xs uppercase text-slate-900 tracking-wide">
+                            KHÁCH HÀNG
                         </h4>
-                        <p class="text-[10px] text-slate-400">(Ký và ghi rõ họ tên)</p>
-                        ${custSigBox}
+                        <p class="text-[10px] text-slate-400 italic">(Ký và ghi rõ họ tên)</p>
+                        ${quoteCustomerSigBox}
                     </div>
 
-                    <div class="space-y-2 text-center">
-                        <h4 class="font-black text-xs sm:text-sm uppercase text-slate-800 tracking-wide">
-                            ĐẠI DIỆN BÁN HÀNG (SUNGO)
+                    <div class="text-center space-y-1.5">
+                        <h4 class="font-bold text-xs uppercase text-slate-900 tracking-wide">
+                            ĐẠI DIỆN SUNGO
                         </h4>
-                        <p class="text-[10px] text-slate-400">(Ký và ghi rõ họ tên)</p>
-                        ${salesSigBox}
+                        <p class="text-[10px] text-slate-400 italic">(Ký và ghi rõ họ tên)</p>
+                        ${quoteSalesSigBox}
                     </div>
                 </div>
             `;
 
-            const sheetEl = document.getElementById('public-quote-sheet');
-            sheetEl.innerHTML = sheetHtml;
-            sheetEl.classList.remove('hidden');
+            // ==========================================
+            // 2. RENDER CHỨNG TỪ 2: BIÊN BẢN GIAO HÀNG (DELIVERY NOTE)
+            // ==========================================
+            const deliveryCustomerSig = o.delivery_customer_signature || o.customer_signature;
+            const deliveryCustomerName = o.delivery_customer_signed_name || o.customer_signed_name || customerName;
+            const deliveryCustomerDate = o.delivery_customer_signed_at ? new Date(o.delivery_customer_signed_at).toLocaleString('vi-VN') : (o.customer_signed_at ? new Date(o.customer_signed_at).toLocaleString('vi-VN') : '');
+
+            // Ô chữ ký Bên Nhận Hàng (Delivery)
+            let deliveryCustomerSigBox = '';
+            if (deliveryCustomerSig) {
+                deliveryCustomerSigBox = `
+                <div class="flex flex-col items-center justify-center p-3 rounded-xl bg-emerald-50/60 border border-emerald-300 space-y-1 min-h-[130px]">
+                    <span class="text-[10px] font-black uppercase text-emerald-800 tracking-wider">
+                        <i class="fas fa-check-circle mr-1"></i> ĐÃ KÝ NHẬN HÀNG
+                    </span>
+                    <img src="${deliveryCustomerSig}" class="max-h-20 object-contain my-1 filter drop-shadow-xs" alt="Chữ ký nhận hàng">
+                    <strong class="text-xs font-black text-slate-900 uppercase">${deliveryCustomerName}</strong>
+                    ${deliveryCustomerDate ? `<span class="text-[10px] text-slate-500">${deliveryCustomerDate}</span>` : ''}
+                    <button onclick="openCustomerSignModal('DELIVERY')" class="text-[10px] font-bold text-amber-700 hover:underline pt-1 no-print cursor-pointer">
+                        <i class="fas fa-pen-to-square"></i> Ký lại
+                    </button>
+                </div>`;
+            } else {
+                deliveryCustomerSigBox = `
+                <div onclick="openCustomerSignModal('DELIVERY')" class="flex flex-col items-center justify-center p-4 rounded-xl border-2 border-dashed border-amber-400 hover:bg-amber-50/50 transition cursor-pointer min-h-[130px] space-y-1.5 group no-print">
+                    <i class="fas fa-pen-nib text-amber-500 text-lg group-hover:scale-110 transition"></i>
+                    <span class="text-xs font-black text-amber-700">CHẠM ĐỂ KÝ NHẬN HÀNG</span>
+                    <span class="text-[10px] text-slate-400">Dùng ngón tay hoặc chuột để ký</span>
+                </div>
+                <div class="hidden print:block h-28 text-center text-xs text-slate-400 pt-16">
+                    (Ký và ghi rõ họ tên)
+                </div>`;
+            }
+
+            // Ô chữ ký Bên Giao Hàng (Thủ Kho Xuất)
+            let deliveryWhSigBox = '';
+            const whSigImg = o.warehouse_signature;
+            const whSigName = o.warehouse_signed_name || 'Thủ Kho Xuất Hàng';
+            const whSigDate = o.warehouse_signed_at ? new Date(o.warehouse_signed_at).toLocaleString('vi-VN') : '';
+
+            if (whSigImg) {
+                deliveryWhSigBox = `
+                <div class="flex flex-col items-center justify-center p-3 rounded-xl bg-blue-50/50 border border-blue-200 space-y-1 min-h-[130px]">
+                    <span class="text-[10px] font-bold uppercase text-blue-800">
+                        <i class="fas fa-warehouse mr-1"></i> THỦ KHO XUẤT HÀNG
+                    </span>
+                    <img src="${whSigImg}" class="max-h-20 object-contain my-1" alt="Chữ ký thủ kho">
+                    <strong class="text-xs font-black text-slate-900 uppercase">${whSigName}</strong>
+                    ${whSigDate ? `<span class="text-[10px] text-slate-500">${whSigDate}</span>` : ''}
+                </div>`;
+            } else {
+                deliveryWhSigBox = `
+                <div class="flex flex-col items-center justify-center p-3 rounded-xl border border-slate-200 min-h-[130px] space-y-1">
+                    <strong class="text-xs font-black text-slate-900 uppercase mt-auto">${whSigName}</strong>
+                    <span class="text-[10px] text-slate-400">(Xác nhận xuất kho)</span>
+                </div>`;
+            }
+
+            // Danh sách dòng sản phẩm Giao Nhận
+            let deliveryItemsRows = (o.items || []).map((i, idx) => {
+                const q = parseFloat(i.quantity) || 1;
+                const unitStr = getCleanUnit(i.unit, i.product_name);
+                const serialStr = (i.serial_number && i.serial_number.trim()) ? i.serial_number.trim() : '---';
+
+                return `
+                <tr class="border-b border-slate-200">
+                    <td class="text-center py-2.5 px-2 text-slate-600 font-medium">${idx + 1}</td>
+                    <td class="py-2.5 px-3">
+                        <strong class="text-slate-900 block font-bold leading-snug">${i.product_name || 'Sản phẩm'}</strong>
+                        <div class="text-[11px] text-slate-400 font-mono">SKU: ${i.sku || 'N/A'}</div>
+                    </td>
+                    <td class="text-center py-2.5 px-2 font-mono text-slate-800 uppercase font-semibold">${serialStr}</td>
+                    <td class="text-center py-2.5 px-2 font-black text-slate-900 text-sm">${q}</td>
+                    <td class="text-center py-2.5 px-2 text-slate-700">${unitStr}</td>
+                    <td class="py-2.5 px-3 text-slate-600 text-center">${i.note || 'Mới 100%'}</td>
+                </tr>`;
+            }).join('');
+
+            // LẮP GHÉP TÀI LIỆU 2: PHIẾU XUẤT KHO KIÊM BIÊN BẢN GIAO HÀNG
+            document.getElementById('paper-delivery-sheet').innerHTML = `
+                <!-- HEADER BIÊN BẢN GIAO HÀNG -->
+                <div class="flex justify-between items-start pb-3 border-b border-slate-300 gap-4">
+                    <div>
+                        ${storeLogo 
+                            ? `<img src="${storeLogo}" class="max-h-14 max-w-[180px] object-contain mb-1" alt="SUNGO Logo">` 
+                            : `<div class="font-black text-2xl text-amber-500 tracking-tight">SUNGO</div><div class="text-[10px] font-bold tracking-widest text-slate-500 uppercase">VISION IN ACTION</div>`
+                        }
+                    </div>
+                    <div class="text-right text-[11.5px] text-slate-700 leading-snug">
+                        <strong class="text-slate-900 text-xs sm:text-sm uppercase block font-bold">${storeName}</strong>
+                        <div>MST: <b>${storeTax}</b> • Hotline: <b>${storePhone}</b></div>
+                        <div>Địa chỉ kho: ${storeAddr}</div>
+                    </div>
+                </div>
+
+                <!-- TIÊU ĐỀ BIÊN BẢN GIAO HÀNG -->
+                <div class="text-center my-4">
+                    <h2 class="text-lg sm:text-xl font-bold uppercase text-slate-900 tracking-wide">
+                        PHIẾU XUẤT KHO KIÊM BIÊN BẢN GIAO HÀNG
+                    </h2>
+                    <p class="text-xs text-slate-600 mt-0.5">
+                        Mã Đơn: <strong class="font-mono text-slate-900">${o.order_code}</strong> | ${dateString}
+                    </p>
+                </div>
+
+                <!-- KHUNG THÔNG TIN BÀN GIAO & VẬN CHUYỂN -->
+                <div class="border border-slate-300 rounded-lg p-3 mb-4 text-xs bg-slate-50/60 leading-relaxed grid grid-cols-2 gap-2">
+                    <div>
+                        <span class="text-slate-500">Khách hàng nhận:</span> <strong class="text-slate-900 text-sm ml-1">${customerName}</strong>
+                    </div>
+                    <div>
+                        <span class="text-slate-500">Số điện thoại:</span> <strong class="text-slate-900 font-mono ml-1">${o.customer_phone || o.phone || '---'}</strong>
+                    </div>
+                    <div class="col-span-2">
+                        <span class="text-slate-500">Địa chỉ giao nhận:</span> <span class="text-slate-800 ml-1">${o.customer_address || o.address || 'Giao nhận tại kho SUNGO'}</span>
+                    </div>
+                    <div class="col-span-2 pt-1 border-t border-slate-200 text-slate-700">
+                        <span class="text-slate-500">Phương thức vận chuyển:</span> 
+                        <span class="font-semibold ml-1">${o.delivery_company || 'Tự vận chuyển'}</span>
+                        ${o.license_plate ? ` • Biển số: <b class="font-mono">${o.license_plate}</b>` : ''}
+                        ${o.driver_name ? ` • Tài xế: <b>${o.driver_name}</b>` : ''}
+                    </div>
+                </div>
+
+                <!-- BẢNG BÀN GIAO THIẾT BỊ & SERIAL NUMBER -->
+                <table class="w-full text-left text-xs border-collapse border border-slate-300 mb-4">
+                    <thead class="bg-slate-100 text-slate-800 font-bold uppercase text-[10.5px]">
+                        <tr class="border-b border-slate-300">
+                            <th class="py-2.5 px-2 text-center w-10">STT</th>
+                            <th class="py-2.5 px-3">Tên Thiết Bị / Hàng Hóa</th>
+                            <th class="py-2.5 px-2 text-center w-36">Mã Serial / IMEI</th>
+                            <th class="py-2.5 px-2 text-center w-14">Số Lượng</th>
+                            <th class="py-2.5 px-2 text-center w-14">ĐVT</th>
+                            <th class="py-2.5 px-3 text-center w-28">Tình Trạng</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        ${deliveryItemsRows}
+                    </tbody>
+                </table>
+
+                <!-- NỘI DUNG CAM KẾT NHẬN ĐỦ HÀNG HÓA -->
+                <div class="text-[11px] text-slate-600 mb-6 leading-relaxed border border-dashed border-slate-300 rounded-lg p-3 bg-slate-50/30">
+                    <strong class="text-slate-800 block mb-0.5">Xác nhận bàn giao & nhận hàng:</strong>
+                    <div>1. Bên Giao xác nhận đã kiểm đếm đúng chủng loại, quy cách đóng gói và chuyển giao toàn bộ hàng hóa nêu trên.</div>
+                    <div>2. Bên Nhận xác nhận đã kiểm tra thực tế, nhận đủ số lượng, hàng hóa nguyên vẹn và đồng thuận ký nhận bàn giao.</div>
+                </div>
+
+                <!-- CHỮ KÝ 2 BÊN GIAO & NHẬN (TINH GỌN 2 CHỮ KÝ) -->
+                <div class="grid grid-cols-2 gap-8 pt-2 border-t border-slate-300 page-break-inside-avoid">
+                    <div class="text-center space-y-1.5">
+                        <h4 class="font-bold text-xs uppercase text-slate-900 tracking-wide">
+                            BÊN GIAO / NGƯỜI GIAO HÀNG
+                        </h4>
+                        <p class="text-[10px] text-slate-400 italic">(Thủ kho xuất hàng)</p>
+                        ${deliveryWhSigBox}
+                    </div>
+
+                    <div class="text-center space-y-1.5">
+                        <h4 class="font-bold text-xs uppercase text-slate-900 tracking-wide">
+                            BÊN NHẬN / NGƯỜI NHẬN HÀNG
+                        </h4>
+                        <p class="text-[10px] text-slate-400 italic">(Ký và ghi rõ họ tên)</p>
+                        ${deliveryCustomerSigBox}
+                    </div>
+                </div>
+            `;
+
+            // Hiển thị khung tài liệu và ẩn loading
+            document.getElementById('doc-viewport-container').classList.remove('hidden');
             document.getElementById('loading-spinner').classList.add('hidden');
         }
 
         // ==========================================
         // CANVAS SIGNATURE PAD LOGIC
         // ==========================================
-        let canvas, ctx, isDrawing = false;
+        let signCanvas, signCtx, isSignDrawing = false, hasDrawnSignature = false;
+        let selectedDocTypeToSign = 'BOTH'; // 'BOTH' | 'QUOTE' | 'DELIVERY'
+        let currentSignInk = '#1e3a8a';
 
-        function initSignatureCanvas() {
-            canvas = document.getElementById('signature-canvas');
-            if (!canvas) return;
-            ctx = canvas.getContext('2d');
+        function initCustomerSignCanvas() {
+            signCanvas = document.getElementById('customer-sign-canvas');
+            if (!signCanvas) return;
+            signCtx = signCanvas.getContext('2d');
 
-            // Set Resolution
-            const rect = canvas.getBoundingClientRect();
-            canvas.width = rect.width * 2;
-            canvas.height = rect.height * 2;
-            ctx.scale(2, 2);
-            ctx.lineWidth = 2.5;
-            ctx.lineCap = 'round';
-            ctx.lineJoin = 'round';
-            ctx.strokeStyle = '#0f172a';
+            const rect = signCanvas.getBoundingClientRect();
+            const ratio = window.devicePixelRatio || 2;
+            signCanvas.width = rect.width * ratio;
+            signCanvas.height = rect.height * ratio;
+            signCtx.scale(ratio, ratio);
 
-            // Event Listeners for Mouse & Touch
+            signCtx.lineWidth = 2.5;
+            signCtx.lineCap = 'round';
+            signCtx.lineJoin = 'round';
+            signCtx.strokeStyle = currentSignInk;
+
             function getPos(e) {
-                const r = canvas.getBoundingClientRect();
+                const r = signCanvas.getBoundingClientRect();
                 const clientX = e.touches ? e.touches[0].clientX : e.clientX;
                 const clientY = e.touches ? e.touches[0].clientY : e.clientY;
                 return { x: clientX - r.left, y: clientY - r.top };
             }
 
             function startDraw(e) {
-                isDrawing = true;
+                isSignDrawing = true;
+                hasDrawnSignature = true;
                 const p = getPos(e);
-                ctx.beginPath();
-                ctx.moveTo(p.x, p.y);
-                document.getElementById('canvas-placeholder').classList.add('hidden');
+                signCtx.beginPath();
+                signCtx.moveTo(p.x, p.y);
+                const ph = document.getElementById('customer-canvas-placeholder');
+                if (ph) ph.classList.add('hidden');
                 if (e.cancelable) e.preventDefault();
             }
 
             function draw(e) {
-                if (!isDrawing) return;
+                if (!isSignDrawing) return;
                 const p = getPos(e);
-                ctx.lineTo(p.x, p.y);
-                ctx.stroke();
+                signCtx.lineTo(p.x, p.y);
+                signCtx.stroke();
                 if (e.cancelable) e.preventDefault();
             }
 
             function stopDraw() {
-                isDrawing = false;
+                isSignDrawing = false;
             }
 
-            canvas.addEventListener('mousedown', startDraw);
-            canvas.addEventListener('mousemove', draw);
-            window.addEventListener('mouseup', stopDraw);
+            signCanvas.onmousedown = startDraw;
+            signCanvas.onmousemove = draw;
+            window.onmouseup = stopDraw;
 
-            canvas.addEventListener('touchstart', startDraw, { passive: false });
-            canvas.addEventListener('touchmove', draw, { passive: false });
-            canvas.addEventListener('touchend', stopDraw);
+            signCanvas.ontouchstart = startDraw;
+            signCanvas.ontouchmove = draw;
+            signCanvas.ontouchend = stopDraw;
         }
 
-        function openSignModal(party) {
-            activeSignParty = party;
+        function openCustomerSignModal(specificDoc) {
             const modal = document.getElementById('signature-modal');
-            const title = document.getElementById('sign-modal-title');
-            const subtitle = document.getElementById('sign-modal-subtitle');
             const nameInput = document.getElementById('signer-name-input');
+            const bothCheckbox = document.getElementById('sign-both-docs-checkbox');
 
-            if (party === 'SALES') {
-                title.innerText = "Đại Diện Bán Hàng Ký Tên (SUNGO)";
-                subtitle.innerText = "Xác nhận báo giá và điều khoản cam kết cung cấp";
-                nameInput.value = currentOrderData?.sales_signed_name || currentOrderData?.salesperson_name || "Đại Diện SUNGO";
+            const customerName = currentOrderData?.customer_name_joined || currentOrderData?.customer_name || '';
+            nameInput.value = currentOrderData?.customer_signed_name || customerName;
+
+            if (specificDoc) {
+                selectedDocTypeToSign = specificDoc;
+                if (bothCheckbox) bothCheckbox.checked = false;
             } else {
-                title.innerText = "Khách Hàng Ký Xác Nhận Báo Giá";
-                subtitle.innerText = "Ký xác nhận đồng ý thông tin báo giá và phương thức giao dịch";
-                nameInput.value = currentOrderData?.customer_signed_name || currentOrderData?.customer_name_joined || currentOrderData?.customer_name || "";
+                selectedDocTypeToSign = 'BOTH';
+                if (bothCheckbox) bothCheckbox.checked = true;
             }
 
             modal.classList.remove('hidden');
             setTimeout(() => {
-                initSignatureCanvas();
-                clearSignaturePad();
-            }, 100);
+                initCustomerSignCanvas();
+                clearCustomerSignaturePad();
+            }, 80);
         }
 
-        function closeSignModal() {
+        function closeCustomerSignModal() {
             document.getElementById('signature-modal').classList.add('hidden');
         }
 
-        function clearSignaturePad() {
-            if (!canvas || !ctx) return;
-            ctx.clearRect(0, 0, canvas.width, canvas.height);
-            document.getElementById('canvas-placeholder').classList.remove('hidden');
+        function clearCustomerSignaturePad() {
+            if (!signCanvas || !signCtx) return;
+            signCtx.clearRect(0, 0, signCanvas.width, signCanvas.height);
+            const ph = document.getElementById('customer-canvas-placeholder');
+            if (ph) ph.classList.remove('hidden');
+            hasDrawnSignature = false;
         }
 
-        function isCanvasBlank(c) {
-            const blank = document.createElement('canvas');
-            blank.width = c.width;
-            blank.height = c.height;
-            return c.toDataURL() === blank.toDataURL();
+        function setSignPadInk(color) {
+            currentSignInk = color;
+            if (signCtx) signCtx.strokeStyle = color;
         }
 
-        async function submitSignature() {
-            if (!canvas || isCanvasBlank(canvas)) {
-                return alert("⚠️ Vui lòng ký tên vào khung vẽ trước khi bấm xác nhận!");
+        function handleCustomerSignFileUpload(input) {
+            if (!input.files || input.files.length === 0) return;
+            const file = input.files[0];
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                const img = new Image();
+                img.onload = function() {
+                    if (!signCanvas || !signCtx) return;
+                    clearCustomerSignaturePad();
+                    const ph = document.getElementById('customer-canvas-placeholder');
+                    if (ph) ph.classList.add('hidden');
+
+                    const rect = signCanvas.getBoundingClientRect();
+                    const w = rect.width;
+                    const h = rect.height;
+                    const scale = Math.min((w - 20) / img.width, (h - 20) / img.height, 1);
+                    const drawW = img.width * scale;
+                    const drawH = img.height * scale;
+                    const drawX = (w - drawW) / 2;
+                    const drawY = (h - drawH) / 2;
+
+                    signCtx.drawImage(img, drawX, drawY, drawW, drawH);
+                    hasDrawnSignature = true;
+                };
+                img.src = e.target.result;
+            };
+            reader.readAsDataURL(file);
+        }
+
+        async function submitCustomerSignature() {
+            if (!signCanvas || !hasDrawnSignature) {
+                return alert("⚠️ Quý khách vui lòng vẽ chữ ký vào khung trước khi bấm xác nhận!");
             }
 
             const signerName = document.getElementById('signer-name-input').value.trim();
             if (!signerName) {
-                return alert("⚠️ Vui lòng nhập họ và tên người ký!");
+                return alert("⚠️ Quý khách vui lòng nhập họ và tên người ký!");
             }
 
-            const sigBase64 = canvas.toDataURL('image/png');
+            const bothCheckbox = document.getElementById('sign-both-docs-checkbox');
+            const docType = (bothCheckbox && bothCheckbox.checked) ? 'BOTH' : (selectedDocTypeToSign || 'BOTH');
+
+            const sigBase64 = signCanvas.toDataURL('image/png');
             const token = getOrderTokenFromUrl();
 
-            const btn = document.getElementById('btn-save-sign');
+            const btn = document.getElementById('btn-save-customer-sign');
             const oldText = btn.innerHTML;
             btn.innerHTML = '<i class="fas fa-spinner fa-spin mr-1"></i> Đang lưu...';
             btn.classList.add('pointer-events-none', 'opacity-50');
@@ -674,7 +1083,8 @@
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
-                        party: activeSignParty,
+                        party: 'CUSTOMER',
+                        doc_type: docType,
                         signature_base64: sigBase64,
                         signer_name: signerName
                     })
@@ -682,9 +1092,9 @@
 
                 const json = await res.json();
                 if (json.success) {
-                    showToast(json.message || "✅ Đã lưu chữ ký thành công!");
-                    closeSignModal();
-                    loadPublicQuote(); // Tải lại tài liệu
+                    showToast(json.message || "✅ Quý khách đã ký xác nhận chứng từ thành công!");
+                    closeCustomerSignModal();
+                    loadPublicQuote(); // Tải lại dữ liệu ngay lập tức
                 } else {
                     alert("❌ Lỗi: " + (json.error || "Không thể lưu chữ ký"));
                 }
@@ -693,17 +1103,6 @@
             } finally {
                 btn.innerHTML = oldText;
                 btn.classList.remove('pointer-events-none', 'opacity-50');
-            }
-        }
-
-        function copyShareableLink() {
-            const currentUrl = window.location.href;
-            if (navigator.clipboard) {
-                navigator.clipboard.writeText(currentUrl).then(() => {
-                    showToast("📋 Đã sao chép link ký báo giá! Hãy gửi qua Zalo cho khách hàng.");
-                });
-            } else {
-                prompt("Sao chép liên kết ký báo giá dưới đây:", currentUrl);
             }
         }
 

@@ -2706,10 +2706,13 @@ router.get('/public-quote/:idOrToken', async (req, res) => {
                        c.tier as customer_tier,
                        e.full_name as salesperson_name,
                        e.emp_code as salesperson_code,
-                       e.phone as salesperson_phone
+                       e.phone as salesperson_phone,
+                       COALESCE(o.sales_signature, u.signature_url) as sales_signature,
+                       COALESCE(o.sales_signed_name, e.full_name, 'Đại Diện SUNGO') as sales_signed_name
                 FROM orders o 
                 LEFT JOIN customers c ON o.customer_id = c.id 
                 LEFT JOIN employees e ON o.employee_id = e.id
+                LEFT JOIN users u ON (e.user_id = u.id OR LOWER(e.email) = LOWER(u.username))
                 WHERE o.id = $1
                 LIMIT 1
             `, [parseInt(idOrToken)]);
@@ -2722,10 +2725,13 @@ router.get('/public-quote/:idOrToken', async (req, res) => {
                        c.tier as customer_tier,
                        e.full_name as salesperson_name,
                        e.emp_code as salesperson_code,
-                       e.phone as salesperson_phone
+                       e.phone as salesperson_phone,
+                       COALESCE(o.sales_signature, u.signature_url) as sales_signature,
+                       COALESCE(o.sales_signed_name, e.full_name, 'Đại Diện SUNGO') as sales_signed_name
                 FROM orders o 
                 LEFT JOIN customers c ON o.customer_id = c.id 
                 LEFT JOIN employees e ON o.employee_id = e.id
+                LEFT JOIN users u ON (e.user_id = u.id OR LOWER(e.email) = LOWER(u.username))
                 WHERE o.quote_sign_token = $1 OR UPPER(o.order_code) = UPPER($1)
                 LIMIT 1
             `, [idOrToken]);
@@ -2999,13 +3005,38 @@ router.post('/public-quote/:idOrToken/sign', async (req, res) => {
             `, [signature_base64, now, signer_name || 'Thủ kho xuất', order.id]);
         } else {
             // Mặc định là Khách Hàng (CUSTOMER)
-            await pool.query(`
-                UPDATE orders 
-                SET customer_signature = $1,
-                    customer_signed_at = $2,
-                    customer_signed_name = $3
-                WHERE id = $4
-            `, [signature_base64, now, signer_name || order.customer_name || 'Khách Hàng', order.id]);
+            const docType = String(req.body.doc_type || req.body.document_type || 'BOTH').toUpperCase();
+            const customerName = signer_name || order.customer_name || 'Khách Hàng';
+
+            if (docType === 'DELIVERY') {
+                await pool.query(`
+                    UPDATE orders 
+                    SET delivery_customer_signature = $1,
+                        delivery_customer_signed_at = $2,
+                        delivery_customer_signed_name = $3
+                    WHERE id = $4
+                `, [signature_base64, now, customerName, order.id]);
+            } else if (docType === 'QUOTE') {
+                await pool.query(`
+                    UPDATE orders 
+                    SET customer_signature = $1,
+                        customer_signed_at = $2,
+                        customer_signed_name = $3
+                    WHERE id = $4
+                `, [signature_base64, now, customerName, order.id]);
+            } else {
+                // BOTH: Áp dụng chữ ký cho cả Báo Giá và Biên Bản Giao Hàng
+                await pool.query(`
+                    UPDATE orders 
+                    SET customer_signature = $1,
+                        customer_signed_at = $2,
+                        customer_signed_name = $3,
+                        delivery_customer_signature = $1,
+                        delivery_customer_signed_at = $2,
+                        delivery_customer_signed_name = $3
+                    WHERE id = $4
+                `, [signature_base64, now, customerName, order.id]);
+            }
         }
 
         // Tùy chọn lưu làm chữ ký mặc định của tài khoản nhân viên (Sales hoặc Kho)
@@ -3024,7 +3055,12 @@ router.post('/public-quote/:idOrToken/sign', async (req, res) => {
         let respMsg = '✅ Đã lưu chữ ký thành công!';
         if (party === 'SALES') respMsg = '✅ Đại diện bán hàng đã ký thành công!';
         else if (party === 'WAREHOUSE') respMsg = '✅ Thủ kho đã ký xuất kho thành công!';
-        else respMsg = '✅ Khách hàng đã ký xác nhận thành công!';
+        else {
+            const docType = String(req.body.doc_type || req.body.document_type || 'BOTH').toUpperCase();
+            if (docType === 'DELIVERY') respMsg = '✅ Quý khách đã ký nhận Biên Bản Giao Hàng thành công!';
+            else if (docType === 'QUOTE') respMsg = '✅ Quý khách đã ký xác nhận Báo Giá thành công!';
+            else respMsg = '✅ Quý khách đã ký xác nhận Báo Giá & Biên Bản Giao Hàng thành công!';
+        }
 
         res.json({
             success: true,
@@ -3044,10 +3080,17 @@ router.post('/:id/reset-quote-signature', async (req, res) => {
         const { id } = req.params;
         const { party } = req.body; // 'CUSTOMER' | 'SALES' | 'ALL'
 
-        if (party === 'CUSTOMER') {
+        if (party === 'DELIVERY') {
             await pool.query(`
                 UPDATE orders 
-                SET customer_signature = NULL, customer_signed_at = NULL, customer_signed_name = NULL 
+                SET delivery_customer_signature = NULL, delivery_customer_signed_at = NULL, delivery_customer_signed_name = NULL 
+                WHERE id = $1
+            `, [id]);
+        } else if (party === 'CUSTOMER') {
+            await pool.query(`
+                UPDATE orders 
+                SET customer_signature = NULL, customer_signed_at = NULL, customer_signed_name = NULL,
+                    delivery_customer_signature = NULL, delivery_customer_signed_at = NULL, delivery_customer_signed_name = NULL
                 WHERE id = $1
             `, [id]);
             await pool.query(`
@@ -3071,6 +3114,7 @@ router.post('/:id/reset-quote-signature', async (req, res) => {
             await pool.query(`
                 UPDATE orders 
                 SET customer_signature = NULL, customer_signed_at = NULL, customer_signed_name = NULL,
+                    delivery_customer_signature = NULL, delivery_customer_signed_at = NULL, delivery_customer_signed_name = NULL,
                     sales_signature = NULL, sales_signed_at = NULL, sales_signed_name = NULL 
                 WHERE id = $1
             `, [id]);
