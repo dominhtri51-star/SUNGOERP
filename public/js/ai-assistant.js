@@ -16,7 +16,13 @@
         isRecording: false,
         isSpeaking: false,
         voiceEnabled: true,
-        sessionId: localStorage.getItem('sungo_ai_session_id') || ('sess_' + Date.now()),
+        // GIAI ĐOẠN 1 - BẢO MẬT: mã phiên cũ là 'sess_' + thời điểm, người ngoài đoán được
+        // và đọc hoặc xoá được hội thoại của khách. Nay dùng chuỗi ngẫu nhiên.
+        sessionId: localStorage.getItem('sungo_ai_session_id') || ('sess_' + (
+            (window.crypto && window.crypto.randomUUID)
+                ? window.crypto.randomUUID()
+                : (Date.now().toString(36) + Math.random().toString(36).slice(2, 12))
+        )),
         messages: [],
         recognition: null,
         synth: window.speechSynthesis || null,
@@ -64,14 +70,12 @@
         str = str.replace(/(?:gút\s+we|gút\s+guê)/gi, 'Goodwe');
         str = str.replace(/(?:sô\s+pha|so\s+fa)/gi, 'Sofar');
 
-        // Phục hồi dấu phẩy thập phân khi mic nuốt dấu
-        str = str.replace(/\b66\s*(?:kw|kilo\s*watt)\b/gi, '6.6kW');
-        str = str.replace(/\b65\s*(?:kw|kilo\s*watt)\b/gi, '6.5kW');
-        str = str.replace(/\b62\s*(?:kw|kilo\s*watt)\b/gi, '6.2kW');
-        str = str.replace(/\b55\s*(?:kw|kilo\s*watt)\b/gi, '5.5kW');
-        str = str.replace(/\b153\s*(?:kwh)\b/gi, '15.3kWh');
-        str = str.replace(/\b512\s*(?:kwh)\b/gi, '5.12kWh');
-        str = str.replace(/\b143\s*(?:kwh)\b/gi, '14.3kWh');
+        // GIAI ĐOẠN 1: KHÔNG tự sửa con số người dùng nói.
+        // Trước đây 7 dòng ở đây đổi 66kW thành 6.6kW, 55kW thành 5.5kW...
+        // Hệ 55kW và 66kW là công suất có thật, tự chia 10 làm sai báo giá mười lần.
+        // Nay máy chủ sẽ hỏi lại khi con số không rõ ràng, thay vì đoán.
+        // Chỉ giữ việc ghép dấu thập phân khi người dùng nói rõ chữ "phẩy".
+        str = str.replace(/(\d+)\s*(?:phẩy|phay|chấm)\s*(\d+)\s*(kw|kwh|kwp)/gi, '$1.$2$3');
         return str;
     }
 
@@ -788,9 +792,14 @@
                         actionsBox.innerHTML = `<span class="text-emerald-400 font-medium"><i class="fas fa-check-circle mr-1"></i>Đã ghi nhận (${rating === 'STANDARD' ? 'Mẫu chuẩn' : rating})</span>`;
                     }
                     try {
+                        const fbToken = localStorage.getItem('sungo_token') || '';
+                        if (!fbToken) return;   // khách chưa đăng nhập thì không gửi đánh giá
                         await fetch('/api/ai/feedback', {
                             method: 'POST',
-                            headers: { 'Content-Type': 'application/json' },
+                            headers: {
+                                'Content-Type': 'application/json',
+                                'Authorization': `Bearer ${fbToken}`
+                            },
                             body: JSON.stringify({
                                 sessionId: state.sessionId,
                                 userPrompt: '',

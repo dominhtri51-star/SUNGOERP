@@ -163,12 +163,14 @@ function checkPermission(userRole, intent) {
         return guestAllowed.includes(intent);
     }
     // Các thao tác đối thoại xác nhận, cập nhật, hủy bản nháp hoặc cấu hình AI được cho phép toàn quyền trong phiên của nhân viên đã đăng nhập
-    if (['CONFIRM_DRAFT_ORDER', 'UPDATE_DRAFT_ORDER', 'CANCEL_DRAFT_ORDER', 'RESUME_DRAFT_ORDER', 'SWITCH_TO_GOOGLE_AI', 'SWITCH_TO_CHATGPT', 'SET_OPENAI_KEY'].includes(intent)) {
+    if (['CONFIRM_DRAFT_ORDER', 'UPDATE_DRAFT_ORDER', 'CANCEL_DRAFT_ORDER', 'RESUME_DRAFT_ORDER', 'CANCEL_DRAFT_QUOTATION', 'SWITCH_TO_GOOGLE_AI', 'SWITCH_TO_CHATGPT', 'SET_OPENAI_KEY'].includes(intent)) {
         return true;
     }
     const perms = RBAC_PERMISSIONS[role] || [];
     if (perms.includes('*')) return true;
-    return perms.includes(intent);
+    // GIAI ĐOẠN 1: bước xác nhận ghi dữ liệu phải đòi đúng quyền của hành động gốc
+    const CONFIRM_ALIAS = { CONFIRM_DRAFT_QUOTATION: 'CREATE_QUOTATION' };
+    return perms.includes(CONFIRM_ALIAS[intent] || intent);
 }
 
 /**
@@ -206,10 +208,28 @@ function detectIntent(text, context) {
     // =========================================================================
     // 0. XỬ LÝ HỦY BỎ BẢN NHÁP HOẶC HỦY ĐƠN VỪA TẠO (CANCEL COMMAND)
     // =========================================================================
-    const isCancelCommand = norm.includes('huy') || norm.includes('khong tao nua') || norm.includes('bo qua') || 
-                            norm.includes('xoa nhap') || norm.includes('dung lai') || norm.includes('thoi') || norm.includes('xoa don');
+    // GIAI ĐOẠN 1 - CHẶN LỆNH MƠ HỒ:
+    // Trước đây chỉ cần câu CHỨA 'huy', 'thoi' hoặc 'dung lai' là huỷ sạch bản nháp.
+    //   - 'thoi'   trùng với từ đệm rất hay dùng: "anh lấy 10 cái thôi"
+    //   - 'huy'    trùng với tên riêng sau khi bỏ dấu: "tạo đơn cho anh Huy"
+    //   - 'dunglai' trùng cả "dừng lại" lẫn "dùng lại"
+    // Nay lệnh huỷ phải là MỘT CÂU ĐỨNG RIÊNG, không nhận khi nằm lẫn trong câu dài.
+    const bare = norm.replace(/[.!?,]+$/g, '').trim();
+    const isCancelCommand = /^(?:huy|huy don|huy bo|huy don nay|huy nhap|huy ban nhap|bo qua|bo don|xoa don|xoa nhap|xoa ban nhap|khong tao nua|khong lam nua|dung lai khong tao|thoi khong tao|khong tao don nua)$/.test(bare);
     if (isCancelCommand && context && (context.draft_order || context.active_so_draft || context.last_purchase || context.last_order)) {
         return 'CANCEL_DRAFT_ORDER';
+    }
+
+    // =========================================================================
+    // GIAI ĐOẠN 1: BẢN NHÁP BÁO GIÁ - tách hẳn khỏi đơn hàng để không lẫn nhau
+    // =========================================================================
+    if (context && context.draft_quotation) {
+        if (/^(?:xac nhan bao gia|xac nhan bg|dong y bao gia|luu bao gia|chot bao gia|tao bao gia ngay)$/.test(bare)) {
+            return 'CONFIRM_DRAFT_QUOTATION';
+        }
+        if (/^(?:huy bao gia|bo bao gia|xoa bao gia|khong bao gia nua)$/.test(bare)) {
+            return 'CANCEL_DRAFT_QUOTATION';
+        }
     }
 
     // =========================================================================
@@ -230,13 +250,13 @@ function detectIntent(text, context) {
 
         // B. XÁC NHẬN TẠO ĐƠN CHÍNH THỨC - CHỈ KÍCH HOẠT VỚI TỪ KHẲNG ĐỊNH TƯỜNG MINH!
         // TUYỆT ĐỐI KHÔNG DÙNG "tao don", "len don", "don hang" để tránh nuốt nhầm câu lệnh tạo đơn mới!
-        const isAffirmativeConfirm = 
-            norm.includes('xac nhan') || norm.includes('dong y') || norm.includes('chot don') || norm.includes('chot phieu') ||
-            norm.includes('tao don ngay') || norm.includes('tao phieu ngay') || norm.includes('tao luon di') || norm.includes('tao di') || 
-            norm.includes('luu don') || norm.includes('luu phieu') || norm.includes('dung roi tao di') || norm.includes('chuan roi tao di') || 
-            norm.includes('tien hanh tao') || norm.includes('bat dau lam') || norm.includes('lam di') ||
-            /^(?:ok|oke|okie|dong y|xac nhan|chot|luu|tao ngay)(?:\s+(?:luon|di|nhe|nha|em|nhen|nhé))?$/i.test(norm) ||
-            /^(?:dung roi|chuan roi|chinh xac|hop ly)(?:\s+(?:tao di|luu di|luon di))?$/i.test(norm);
+        // GIAI ĐOẠN 1 - BUỘC XÁC NHẬN RÕ RÀNG:
+        // Trước đây 'tao di' nằm lẫn ở bất kỳ đâu trong câu cũng tạo đơn THẬT.
+        // Người Việt xưng "tao", nên "tao đi họp" đã đủ để ghi một đơn hàng vào CSDL.
+        // Nay lệnh xác nhận phải là MỘT CÂU ĐỨNG RIÊNG và phải nói rõ "đơn"/"phiếu".
+        const isAffirmativeConfirm =
+            /^(?:xac nhan|xac nhan tao don|xac nhan tao phieu|xac nhan don|dong y tao don|dong y tao phieu|chot don|chot phieu|luu don|luu phieu|tao don ngay|tao phieu ngay|tien hanh tao don|tien hanh tao phieu)$/.test(bare) ||
+            /^(?:dung roi|chuan roi|chinh xac)\s+(?:tao don di|luu don di|chot don di)$/.test(bare);
 
         if (isAffirmativeConfirm) {
             return 'CONFIRM_DRAFT_ORDER';
@@ -286,6 +306,20 @@ function detectIntent(text, context) {
             // Người dùng đang trả lời thông tin đối tác, số lượng hoặc chỉnh sửa bản nháp
             return 'UPDATE_DRAFT_ORDER';
         }
+    }
+
+    // =========================================================================
+    // GIAI ĐOẠN 1 - LẬP BÁO GIÁ HỆ THỐNG
+    // Trước đây detectIntent KHÔNG hề có luật nào trả về CREATE_QUOTATION,
+    // nên nhánh báo giá trong bộ điều phối là code chết: câu "báo giá hệ 8kWp"
+    // rơi xuống GENERAL_CHAT. Bổ sung luật còn thiếu, đặt TRƯỚC luật đơn bán
+    // để "báo giá" không bị nuốt thành "tạo đơn".
+    // Loại trừ các câu thao tác trên báo giá đã có (in, gửi, xem, duyệt, ký...).
+    // =========================================================================
+    if (/\bbao gia\b/.test(norm) &&
+        !/\b(?:in|gui|xem|tai|duyet|ky|sua|doi|huy|xoa|tim|tra cuu|danh sach)\s+(?:lai\s+)?bao gia\b/.test(norm) &&
+        !/\bbao gia\s+(?:da|nay|cu|so)\b/.test(norm)) {
+        return 'CREATE_QUOTATION';
     }
 
     // =========================================================================
@@ -478,6 +512,36 @@ const VN_PROVINCES = [
  * 5. Loại bỏ từ đệm địa phương (nghe, nhen, nhé, nè, á, dùm...)
  * =========================================================================
  */
+/**
+ * GIAI ĐOẠN 1 - AN TOÀN SỐ LIỆU
+ * Phát hiện con số công suất có thể bị nghe nhầm khi nhập bằng giọng nói.
+ * Giọng nói hay nuốt dấu thập phân: "sáu phẩy sáu kW" -> "66 kW".
+ * Hệ thống KHÔNG tự đoán, chỉ đánh dấu để hỏi lại người dùng.
+ * Bỏ qua số tròn chục (10kW, 20kW, 120kW) vì không thể là số thập phân bị nuốt.
+ */
+function detectAmbiguousCapacity(text) {
+    const out = [];
+    const re = /\b(\d{2,3})\s*(kwh|kwp|kw)\b/gi;
+    let m;
+    while ((m = re.exec(String(text || ''))) !== null) {
+        const raw = m[1];
+        if (raw.endsWith('0')) continue;
+        const unit = m[2].toLowerCase() === 'kwh' ? 'kWh' : (m[2].toLowerCase() === 'kwp' ? 'kWp' : 'kW');
+        out.push({
+            key: raw + unit,
+            asInteger: raw + ' ' + unit,
+            asDecimal: raw.slice(0, -1) + ',' + raw.slice(-1) + ' ' + unit
+        });
+    }
+    return out;
+}
+
+// Các ý định có ghi dữ liệu hoặc dựng bản nháp - cần chắc chắn con số trước khi chạy
+const WRITE_INTENTS = [
+    'CREATE_ORDER', 'CREATE_PURCHASE', 'CREATE_QUOTATION', 'CREATE_CONTRACT',
+    'CREATE_PRODUCT', 'UPDATE_DRAFT_ORDER', 'UPDATE_QUANTITY', 'CONFIRM_DRAFT_ORDER'
+];
+
 function normalizeSolarInput(text) {
     if (!text) return '';
     let str = String(text);
@@ -547,15 +611,13 @@ function normalizeSolarInput(text) {
     // ah -> Ah
     str = str.replace(/\b(\d+(?:[.,]\d+)?)\s*(?:ah)\b/gi, '$1Ah');
 
-    // 4. PHỤC HỒI DẤU PHẨY THẬP PHÂN BỊ NUỐT TRONG GIỌNG NÓI STT (VOICE SPEECH-TO-TEXT RECOVERY)
-    // Ví dụ: Người dùng nói "sáu phẩy sáu kw" -> STT ghi "66 kw" hoặc "66kw" -> Phục hồi thành 6.6kW!
-    str = str.replace(/\b66\s*(?:kw|kilo\s*watt)\b/gi, '6.6kW');
-    str = str.replace(/\b65\s*(?:kw|kilo\s*watt)\b/gi, '6.5kW');
-    str = str.replace(/\b62\s*(?:kw|kilo\s*watt)\b/gi, '6.2kW');
-    str = str.replace(/\b55\s*(?:kw|kilo\s*watt)\b/gi, '5.5kW');
-    str = str.replace(/\b153\s*(?:kwh)\b/gi, '15.3kWh');
-    str = str.replace(/\b512\s*(?:kwh)\b/gi, '5.12kWh');
-    str = str.replace(/\b143\s*(?:kwh)\b/gi, '14.3kWh');
+    // 4. KHÔNG TỰ SỬA CON SỐ NGƯỜI DÙNG NÓI (GIAI ĐOẠN 1 - AN TOÀN DỮ LIỆU)
+    // Trước đây có 7 luật tự đổi 66kW -> 6.6kW, 55kW -> 5.5kW, 153kWh -> 15.3kWh...
+    // Các luật đó áp dụng cho CẢ văn bản gõ tay, làm sai công suất gấp 10 lần.
+    // 55kW và 66kW là công suất hệ thương mại có thật, không được phép tự chia 10.
+    // Thay vào đó: chỉ ĐÁNH DẤU con số dễ nhầm để tầng trên hỏi lại người dùng.
+    str = str.replace(/(\d+)\s*phay\s*(\d+)\s*(kw|kwh|kwp)/gi, '$1.$2$3');
+    str = str.replace(/(\d+)\s*(?:phẩy|chấm)\s*(\d+)\s*(kw|kwh|kwp)/gi, '$1.$2$3');
 
     // 5. Loại bỏ từ đệm địa phương miền Nam
     str = str.replace(/(?:^|\s)(?:nghe nhen|nghe nhé|nhen nhen|nhen|nhe|nhi|nè|á|dùm|giùm|giúp em|hộ em|coi nào|với nhé|nhé sếp|nè sếp)(?:\s|$|[.,!?])/gi, ' ');
@@ -633,7 +695,10 @@ function extractQuantity(text) {
         const numMatch = t.match(/^(\d+)$/);
         if (numMatch) {
             const num = parseInt(numMatch[1], 10);
-            if (num > 1000) continue; // SĐT, mã SKU
+            // GIAI ĐOẠN 1: trước đây mọi số > 1000 đều bị bỏ, nên "2000 mét dây" thành SL 1.
+            // Nay chỉ bỏ số trông như số điện thoại (7 chữ số trở lên) hoặc giá tiền.
+            if (numMatch[1].length >= 7) continue;
+            if (num >= 100000) continue;
 
             const nextTok = (tokens[i + 1] || '').toLowerCase();
             if (/^(w|kw|kwh|v|ah|hp|m3|pha|3pha|1pha|mm|cm|nam|thang|ngay|trieu|ty|k)$/.test(nextTok)) continue;
@@ -647,6 +712,19 @@ function extractQuantity(text) {
     }
 
     return 1;
+}
+
+/**
+ * GIAI ĐOẠN 1: người dùng có nói rõ số lượng không?
+ * Nếu không, hệ thống vẫn tạm hiểu là 1 nhưng PHẢI ghi rõ trên bản nháp
+ * để người duyệt nhìn thấy, thay vì âm thầm mặc định 1 như trước.
+ */
+function quantityWasExplicit(text) {
+    const t = String(text || '');
+    if (/(?:số lượng|sl)\s*[:=]?\s*\d+/i.test(t)) return true;
+    if (/\d+\s*(?:m\b|met\b|mét\b|tấm|bộ|cái|chiếc|con|cuộn|thùng|hộp|cặp|thanh|sợi)(?![a-zà-ỹ0-9])/i.test(t)) return true;
+    if (/(?:bán|mua|lấy|đặt|tạo đơn|lên đơn|thêm)\s+\d+\s+(?!w|kw|kwh|v|ah|hp|m3|pha|mm|cm|triệu|k\b)/i.test(t)) return true;
+    return false;
 }
 
 function getTrigrams(str) {
@@ -865,20 +943,36 @@ async function findMatchingProduct(text, norm, context, excludeTokens = []) {
             return { ...p, score };
         }).filter(p => p.score > 0).sort((a, b) => b.score - a.score);
 
-        if (scored.length > 0 && scored[0].score >= 35) {
-            // Kiểm tra mơ hồ (Disambiguation) nếu người dùng nói chung chung mà kho có 2 dòng tương đương
-            if (scored.length >= 2 && scored[1].score >= 120 && (scored[0].score - scored[1].score) <= 25 && scored[0].id !== scored[1].id) {
+        // GIAI ĐOẠN 1 - KHÔNG CHỌN BỪA SẢN PHẨM
+        // Trước đây chỉ cần 35 điểm là chọn (khớp trúng 1 từ bất kỳ đã được 35 điểm),
+        // và chỉ hỏi lại khi CẢ HAI ứng viên đều trên 120 điểm. Nghĩa là lúc mơ hồ
+        // nhất thì hệ thống lại im lặng chọn bừa.
+        // Nay: từ 120 điểm trở lên mới tự chọn; 35-120 điểm thì đưa danh sách để
+        // người dùng chỉ định; hai ứng viên sát nhau thì luôn hỏi.
+        const CONFIDENT_SCORE = 120;   // đủ chắc chắn để tự chọn
+        const SUGGEST_SCORE = 35;      // dưới mức này coi như không tìm thấy
+
+        if (scored.length > 0 && scored[0].score >= SUGGEST_SCORE) {
+            const top = scored[0];
+            const second = scored[1];
+
+            // Hai ứng viên sát điểm nhau -> luôn hỏi, không phụ thuộc điểm tuyệt đối
+            const isTooClose = second && second.id !== top.id &&
+                (top.score - second.score) <= Math.max(25, top.score * 0.15);
+
+            if (top.score < CONFIDENT_SCORE || isTooClose) {
                 return {
                     matched: false,
                     ambiguous: true,
-                    candidates: [scored[0], scored[1]],
+                    lowConfidence: top.score < CONFIDENT_SCORE,
+                    candidates: second ? [top, second] : [top],
                     suggestions: scored.slice(0, 3)
                 };
             }
 
             return {
                 matched: true,
-                product: scored[0],
+                product: top,
                 autoGuessed: true,
                 suggestions: scored.slice(0, 3)
             };
@@ -1548,6 +1642,7 @@ async function parseOrderItems(text, context, custTokens = [], isPurchase = fals
     preprocessed = preprocessed.replace(/\bapec\b/gi, 'apess');
     const rawSegments = preprocessed.split(/\s*(?:với|và|kèm theo|kèm|cộng|\+|voi|va|kem|cong)\s+|,\s*|\s+(?=\d+\s*(?:m\b|met\b|mét\b|cuộn\b|hộp\b|cặp\b|thanh\b|tấm\b|bộ\b|cái\b|chiếc\b|biến tần\b|inverter\b|pin\b|pack\b|cục\b|thùng\b))/i);
     const parsedItems = [];
+    const ambiguousSegments = [];   // GIAI ĐOẠN 1: gom các đoạn chưa chắc sản phẩm để hỏi lại
     let lastProductContext = null;
 
     for (let seg of rawSegments) {
@@ -1567,6 +1662,7 @@ async function parseOrderItems(text, context, custTokens = [], isPurchase = fals
         }
 
         const qty = extractQuantity(segTrim);
+        const qtyExplicit = quantityWasExplicit(segTrim);   // GIAI ĐOẠN 1: ghi rõ khi SL là do hệ thống tự hiểu
         const segExclude = [...custTokens];
         if (qty > 1) segExclude.push(String(qty));
 
@@ -1586,8 +1682,16 @@ async function parseOrderItems(text, context, custTokens = [], isPurchase = fals
         }
 
         if (pRes && pRes.ambiguous) {
-            p = pRes.candidates[0];
-            disambigNotice = `Nhiều dòng phù hợp: Tạm chọn ${pRes.candidates[0].product_name} (hoặc ${pRes.candidates[1].product_name})`;
+            // GIAI ĐOẠN 1: trước đây tự lấy candidates[0] rồi chỉ ghi chú "Tạm chọn".
+            // Nay dừng lại và hỏi người dùng, không đưa hàng đoán được vào đơn.
+            ambiguousSegments.push({
+                segment: segTrim,
+                qty: qty,
+                candidates: (pRes.candidates || []).filter(Boolean),
+                suggestions: pRes.suggestions || [],
+                lowConfidence: !!pRes.lowConfidence
+            });
+            continue;
         } else if (pRes && pRes.matched && pRes.product) {
             p = pRes.product;
         }
@@ -1629,6 +1733,7 @@ async function parseOrderItems(text, context, custTokens = [], isPurchase = fals
             }
 
             parsedItems.push({
+                qty_assumed: !qtyExplicit,
                 product: p,
                 id: p.id,
                 name: p.product_name,
@@ -1644,7 +1749,7 @@ async function parseOrderItems(text, context, custTokens = [], isPurchase = fals
         }
     }
 
-    return { items: parsedItems, disambiguations: [] };
+    return { items: parsedItems, disambiguations: ambiguousSegments };
 }
 
 // TẠO BẢN XEM TRƯỚC BẢN NHÁP (NGẮN GỌN, SÚC TÍCH, ĐA SẢN PHẨM & CẢNH BÁO NGHIỆP VỤ)
@@ -1680,7 +1785,8 @@ function buildDraftPreviewResponse(draft) {
         const u = it.unit || (it.product && it.product.unit) || 'Bộ';
         const pName = it.name || (it.product && it.product.product_name) || 'Thiết bị';
         const pSku = it.sku || (it.product && it.product.sku) || '';
-        itemsSummaryText += `• Hàng ${items.length > 1 ? (idx + 1) + ': ' : ''}**${pName}** (\`${pSku}\`)\n  SL: **${it.qty} ${u}** x **${formatVND(it.price)}** = **${formatVND(it.total)}**\n`;
+        const qtyNote = it.qty_assumed ? ' _(em tự hiểu là 1, anh/chị sửa nếu cần)_' : '';
+        itemsSummaryText += `• Hàng ${items.length > 1 ? (idx + 1) + ': ' : ''}**${pName}** (\`${pSku}\`)\n  SL: **${it.qty} ${u}**${qtyNote} x **${formatVND(it.price)}** = **${formatVND(it.total)}**\n`;
 
         if (it.stock_warning) warnings.push(`⚠️ ${it.stock_warning}`);
         if (it.price_warning) warnings.push(`⚠️ ${it.price_warning}`);
@@ -1694,6 +1800,7 @@ function buildDraftPreviewResponse(draft) {
     const notesText = draft.notes ? `\n• Ghi chú: ${draft.notes}\n` : '';
 
     const cardItems = items.map(it => ({
+        qty_assumed: !!it.qty_assumed,
         name: it.name || (it.product && it.product.product_name) || 'Thiết bị',
         sku: it.sku || (it.product && it.product.sku) || '',
         qty: it.qty || 1,
@@ -1705,7 +1812,7 @@ function buildDraftPreviewResponse(draft) {
     }));
 
     return {
-        text: `📋 **Xác nhận ${isSale ? 'Đơn Bán (SO)' : 'Phiếu Mua (PO)'}:**\n• ${partnerLabel}: ${partnerDisplay}\n${itemsSummaryText}• **Tổng cộng đơn hàng:** **${formatVND(draft.totalAmount)}**${notesText}${warningsText}👉 Đúng thông tin chưa anh/chị? Cần sửa gì hay **Tạo đơn ngay**?`,
+        text: `📋 **Xác nhận ${isSale ? 'Đơn Bán (SO)' : 'Phiếu Mua (PO)'}:**\n• ${partnerLabel}: ${partnerDisplay}\n${itemsSummaryText}• **Tổng cộng đơn hàng:** **${formatVND(draft.totalAmount)}**${notesText}${warningsText}👉 Đúng thông tin chưa anh/chị? Gõ **"xác nhận tạo đơn"** để em lưu, hoặc nói rõ cần sửa gì. Em chưa ghi gì vào hệ thống.`,
         card: {
             type: 'DRAFT_ORDER_CARD',
             order_type: draft.type,
@@ -1719,7 +1826,7 @@ function buildDraftPreviewResponse(draft) {
             compat_warning: draft.compat_warning
         },
         action_type: 'DRAFT_ORDER_PREVIEW',
-        quick_replies: ['Tạo đơn ngay', 'Sửa số lượng', 'Đổi khách hàng', 'Hủy đơn']
+        quick_replies: ['Xác nhận tạo đơn', 'Sửa số lượng', 'Đổi khách hàng', 'Hủy đơn']
     };
 }
 
@@ -1851,13 +1958,22 @@ async function handleCreateOrder(text, context, user) {
 
     const { items, disambiguations } = parseRes;
 
-    if (disambiguations.length > 0 && items.length === 0) {
-        const cands = disambiguations[0].candidates;
+    // GIAI ĐOẠN 1: còn bất kỳ món nào chưa chắc thì hỏi, không dựng đơn với hàng đoán
+    if (disambiguations && disambiguations.length > 0) {
+        const first = disambiguations[0];
+        const cands = (first.candidates || []).filter(Boolean);
+        const list = cands.length > 0
+            ? cands.map((c, i) => `${i + 1}. **${c.product_name}** (\`${c.sku || c.product_code || ''}\`)`).join('\n')
+            : (first.suggestions || []).slice(0, 3).map((c, i) => `${i + 1}. **${c.product_name}** (\`${c.sku || ''}\`)`).join('\n');
+        const lead = first.lowConfidence
+            ? `Dạ em chưa chắc "${first.segment}" là hàng nào`
+            : `Dạ bên mình có mấy dòng gần giống với "${first.segment}"`;
+        const others = disambiguations.length > 1 ? `\n\n*(Còn ${disambiguations.length - 1} món nữa em sẽ hỏi tiếp sau.)*` : '';
         return {
-            text: `Dạ bên mình có các dòng: **${cands[0].product_name}** (\`${cands[0].sku}\`) và **${cands[1].product_name}** (\`${cands[1].sku}\`). Anh/Chị muốn lấy loại nào ạ?`,
+            text: `${lead}. Anh/Chị chọn giúp em dòng nào ạ:\n\n${list || '_(không tìm thấy dòng nào phù hợp trong kho)_'}${others}\n\nEm chưa thêm món này vào đơn.`,
             card: null,
             action_type: 'ORDER_NEED_DISAMBIGUATION',
-            quick_replies: [cands[0].product_name, cands[1].product_name, 'Hủy đơn']
+            quick_replies: [...cands.slice(0, 3).map(c => c.product_name), 'Hủy đơn']
         };
     }
 
@@ -2226,6 +2342,17 @@ async function handleUpdateDraftOrder(text, context, user) {
     const cleanText = text.trim();
     const norm = removeVietnameseTones(cleanText).replace(/\b(?:dit me|dcm|dm|vcl|clgt|oc cho|ngu|me kiep|chac lac)\b/g, '').trim();
 
+    // GIAI ĐOẠN 1: "ok", "ừ", "đồng ý" trơ trọi KHÔNG còn đủ để ghi đơn vào hệ thống.
+    // Những tiếng đệm này trước đây tạo đơn thật. Nay hỏi lại cho chắc.
+    if (/^(?:ok|oke|okie|okey|u|uh|um|ua|dc|duoc|duoc roi|dong y|chuan|dung|dung roi|chinh xac|hop ly|vang|da)$/.test(norm.replace(/[.!?,]+$/g, '').trim())) {
+        return {
+            text: `Dạ để chắc chắn, anh/chị gõ hoặc bấm **"Xác nhận tạo đơn"** giúp em nhé. Em chỉ ghi đơn vào hệ thống khi có câu xác nhận rõ ràng ạ.`,
+            card: buildDraftPreviewResponse(draft).card,
+            action_type: 'NEED_EXPLICIT_CONFIRM',
+            quick_replies: ['Xác nhận tạo đơn', 'Sửa số lượng', 'Hủy đơn']
+        };
+    }
+
     // 0. BẢO VỆ PHẢN HỒI KHIẾU NẠI / CHỈ TRÍCH NHẦM LẪN (META-CORRECTION DEFENSE)
     // Khi người dùng bực dọc phản ánh bot sửa nhầm khách hàng thay vì sản phẩm
     const isMetaComplaint = /(?:cap\s+nhat|sua|doi)\s+san\s+pham\s+chu(?:\s+cap\s+nhat|\s+khong\s+phai|\s+chu|\s+khong|\s+sao|\s+lai)?\s+(?:ten\s+)?(?:khach|khach\s+hang)/i.test(norm) ||
@@ -2530,12 +2657,16 @@ async function handleUpdateDraftOrder(text, context, user) {
                 const comp = checkTechnicalCompatibility(draft.items);
                 draft.compat_warning = comp.compatWarning || comp.techTip || comp.accessoryTip;
             } else if (prodRes.ambiguous) {
-                const cands = prodRes.candidates || [];
+                // GIAI ĐOẠN 1: chống lỗi khi chỉ có 1 ứng viên
+                const cands = (prodRes.candidates || []).filter(Boolean);
+                const list = cands.length > 0
+                    ? cands.map((c, i) => `${i + 1}. **${c.product_name}** (\`${c.sku || c.product_code || ''}\`)`).join('\n')
+                    : (prodRes.suggestions || []).slice(0, 3).map((c, i) => `${i + 1}. **${c.product_name}** (\`${c.sku || ''}\`)`).join('\n');
                 return {
-                    text: `Dạ bên mình có các dòng: **${cands[0].product_name}** (\`${cands[0].sku}\`) và **${cands[1].product_name}** (\`${cands[1].sku}\`). Anh/Chị muốn chọn dòng nào ạ?`,
+                    text: `Dạ em chưa chắc anh/chị muốn dòng nào. Chọn giúp em ạ:\n\n${list || '_(không tìm thấy dòng nào phù hợp)_'}\n\nEm chưa sửa đơn nháp.`,
                     card: null,
                     action_type: 'ORDER_NEED_DISAMBIGUATION',
-                    quick_replies: [...cands.map(c => c.product_name), 'Hủy đơn']
+                    quick_replies: [...cands.slice(0, 3).map(c => c.product_name), 'Hủy đơn']
                 };
             } else if (prodRes.notFoundInCatalog) {
                 const topSugg = (prodRes.suggestions || []).filter(p => p.score >= 10).slice(0, 3);
@@ -2691,58 +2822,229 @@ async function handleCreateProduct(text, context, user) {
 }
 
 // 3. TẠO BÁO GIÁ NHANH
+/**
+ * GIAI ĐOẠN 1 - BÁO GIÁ AN TOÀN
+ * Thay đổi so với bản cũ:
+ *  1. BỎ GIÁ CỨNG. Trước đây giá là hằng số viết trong mã (15tr/10tr/18tr mỗi kWp),
+ *     lợi nhuận luôn 25%, giá vốn luôn bằng 75% doanh thu. Nay lấy đơn giá trung vị
+ *     từ chính các báo giá thật đã lập trong 12 tháng gần nhất. Không có dữ liệu thì
+ *     báo thiếu, KHÔNG tự bịa số.
+ *  2. KHÔNG GHI THẲNG VÀO CSDL. Dựng bản nháp, người dùng phải xác nhận rõ ràng.
+ *  3. GẮN MÃ KHÁCH HÀNG. Dùng chung bộ dò khách của đơn hàng (tra theo SĐT, mã KH,
+ *     tên trong bảng customers) thay vì mẫu chữ hoa cũ - mẫu đó gần như luôn trượt
+ *     với câu nhập bằng giọng nói vì giọng nói trả về chữ thường.
+ */
+async function getQuotationUnitPrice(sysType) {
+    const r = await pool.query(`
+        SELECT total_amount, system_kwp, total_cost
+        FROM quotations
+        WHERE system_type = $1
+          AND system_kwp > 0
+          AND total_amount > 0
+          AND COALESCE(status, '') NOT IN ('REJECTED', 'CANCELLED')
+          AND created_at >= NOW() - INTERVAL '12 months'
+        ORDER BY created_at DESC
+        LIMIT 50
+    `, [sysType]);
+
+    if (r.rows.length === 0) return { found: false, sampleCount: 0 };
+
+    const unitPrices = r.rows
+        .map(q => parseFloat(q.total_amount) / parseFloat(q.system_kwp))
+        .filter(v => Number.isFinite(v) && v > 0)
+        .sort((a, b) => a - b);
+    if (unitPrices.length === 0) return { found: false, sampleCount: 0 };
+
+    const mid = Math.floor(unitPrices.length / 2);
+    const median = unitPrices.length % 2 === 0
+        ? (unitPrices[mid - 1] + unitPrices[mid]) / 2
+        : unitPrices[mid];
+
+    // Tỷ lệ giá vốn thật, lấy trung vị từ các báo giá có ghi giá vốn
+    const costRatios = r.rows
+        .map(q => (parseFloat(q.total_cost) || 0) / (parseFloat(q.total_amount) || 1))
+        .filter(v => v > 0 && v < 1)
+        .sort((a, b) => a - b);
+    const costRatio = costRatios.length > 0 ? costRatios[Math.floor(costRatios.length / 2)] : null;
+
+    return {
+        found: true,
+        unitPrice: Math.round(median),
+        costRatio,
+        sampleCount: unitPrices.length,
+        minPrice: Math.round(unitPrices[0]),
+        maxPrice: Math.round(unitPrices[unitPrices.length - 1])
+    };
+}
+
 async function handleCreateQuotation(text, context, user) {
     const cleanText = text.trim();
     const norm = removeVietnameseTones(cleanText);
 
-    // Trích xuất công suất kWp
-    let kwp = 5;
-    const kwpMatch = cleanText.match(/(\d+(?:\.\d+)?)\s*(?:kw|kwp|kilo)/i);
-    if (kwpMatch) kwp = parseFloat(kwpMatch[1]);
+    // Công suất: bắt buộc phải nói rõ, không mặc định 5 kWp như trước
+    const kwpMatch = cleanText.match(/(\d+(?:[.,]\d+)?)\s*(?:kwp|kw|kilo)/i);
+    if (!kwpMatch) {
+        return {
+            text: `Dạ anh/chị cho em biết công suất hệ bao nhiêu kWp để em lập báo giá ạ? Ví dụ: *"báo giá hệ hybrid 8 kWp cho anh Nam"*.`,
+            card: null,
+            action_type: 'QUOTATION_NEED_KWP',
+            quick_replies: ['Báo giá hybrid 8 kWp', 'Báo giá on-grid 10 kWp']
+        };
+    }
+    const kwp = parseFloat(kwpMatch[1].replace(',', '.'));
 
-    // Trích xuất hệ thống: Hybrid, On-grid, Off-grid, Bơm nước
     let sysType = 'HYBRID';
     if (norm.includes('on grid') || norm.includes('ongrid') || norm.includes('bam tai')) sysType = 'ONGRID';
     else if (norm.includes('off grid') || norm.includes('offgrid') || norm.includes('doc lap')) sysType = 'OFFGRID';
     else if (norm.includes('bom') || norm.includes('pump')) sysType = 'PUMP';
 
-    // Trích xuất tên khách hàng
-    let customerName = 'Khách Hàng Dự Án';
-    const nameMatch = cleanText.match(/(?:cho|khách|chị|anh)\s+([A-ZÀ-Ỹ][a-zà-ỹ]+(?:\s+[A-ZÀ-Ỹ][a-zà-ỹ]+)*)/);
-    if (nameMatch) {
-        customerName = nameMatch[1];
+    // Khách hàng: tra thật trong bảng customers để lấy đúng mã
+    const custRes = await extractCustomer(cleanText, norm, context);
+    let customerName = null, customerId = null, customerCode = null, customerPhone = '';
+    if (custRes && custRes.found) {
+        customerName = custRes.customerName;
+        customerId = custRes.customerId;
+        customerCode = custRes.customerCode;
+        customerPhone = custRes.phone || '';
     } else if (context.active_customer) {
         customerName = context.active_customer.name || context.active_customer.full_name;
+        customerId = context.active_customer.id || null;
+        customerCode = context.active_customer.customer_code || null;
+    }
+    if (!customerName) {
+        return {
+            text: `Dạ báo giá này lập cho khách nào ạ? Anh/chị cho em tên, mã khách hàng hoặc số điện thoại để em gắn đúng hồ sơ.`,
+            card: null,
+            action_type: 'QUOTATION_NEED_CUSTOMER',
+            quick_replies: ['Hủy đơn']
+        };
     }
 
-    // Tính toán ước tính giá trị dựa trên công suất
-    let pricePerKwp = sysType === 'HYBRID' ? 15000000 : (sysType === 'ONGRID' ? 10000000 : 18000000);
-    let totalAmount = Math.round(kwp * pricePerKwp);
-    let totalCost = Math.round(totalAmount * 0.75);
-    let profitMargin = 25.0;
+    // Đơn giá lấy từ dữ liệu thật
+    const priceInfo = await getQuotationUnitPrice(sysType);
+    if (!priceInfo.found) {
+        return {
+            text: `⚠️ Em chưa có dữ liệu giá thật cho hệ **${sysType}** trong 12 tháng gần đây nên không dám tự đặt giá.\n\nTrước đây hệ thống dùng giá cứng viết sẵn trong mã nguồn, dễ báo sai. Anh/chị lập báo giá này bằng **module Báo giá / BOQ** để tính theo vật tư thật, hoặc lập một báo giá mẫu cho hệ ${sysType} để lần sau em có cơ sở tham chiếu.`,
+            card: null,
+            action_type: 'QUOTATION_NO_PRICE_DATA',
+            quick_replies: ['Mở module Báo giá', 'Kiểm tra tồn kho']
+        };
+    }
 
-    const quoteCode = 'BG-' + sysType.slice(0, 3) + '-' + Date.now().toString().slice(-5);
+    const totalAmount = Math.round(kwp * priceInfo.unitPrice);
+    const totalCost = priceInfo.costRatio ? Math.round(totalAmount * priceInfo.costRatio) : null;
+    const profitMargin = totalCost ? Math.round((1 - totalCost / totalAmount) * 1000) / 10 : null;
 
-    // Lưu vào bảng quotations
-    const insertRes = await pool.query(`
-        INSERT INTO quotations (
-            quotation_code, customer_name, system_type, system_kwp, 
-            total_amount, total_cost, profit_margin, status, created_by
-        ) VALUES ($1, $2, $3, $4, $5, $6, $7, 'PENDING_APPROVAL', $8)
-        RETURNING *
-    `, [quoteCode, customerName, sysType, kwp, totalAmount, totalCost, profitMargin, user.full_name || 'Trợ Lý AI']);
+    // Dựng BẢN NHÁP, chưa ghi vào CSDL
+    context.draft_quotation = {
+        system_type: sysType,
+        system_kwp: kwp,
+        customer_name: customerName,
+        customer_id: customerId,
+        customer_code: customerCode,
+        phone: customerPhone,
+        unit_price: priceInfo.unitPrice,
+        total_amount: totalAmount,
+        total_cost: totalCost,
+        profit_margin: profitMargin,
+        price_basis: `trung vị ${priceInfo.sampleCount} báo giá ${sysType} gần đây`
+    };
 
-    context.active_quotation = insertRes.rows[0];
+    const costLine = totalCost
+        ? `• Giá vốn ước tính: **${formatVND(totalCost)}** (biên lợi nhuận **${profitMargin}%**)\n`
+        : `• Chưa đủ dữ liệu giá vốn để ước tính biên lợi nhuận\n`;
 
     return {
-        text: `Đã tạo báo giá nhanh **${quoteCode}** hệ thống **${sysType} ${kwp} kWp** cho khách hàng **${customerName}**. Tổng giá trị: **${formatVND(totalAmount)}** (Biên lợi nhuận ước tính: **${profitMargin}%**).`,
+        text: `📋 **Bản nháp báo giá - chưa lưu**\n`
+            + `• Khách hàng: **${customerName}**${customerCode ? ' (`' + customerCode + '`)' : ''}\n`
+            + `• Hệ thống: **${sysType} ${kwp} kWp**\n`
+            + `• Đơn giá tham chiếu: **${formatVND(priceInfo.unitPrice)}/kWp** _(${priceInfo.price_basis || context.draft_quotation.price_basis}, dao động ${formatVND(priceInfo.minPrice)} - ${formatVND(priceInfo.maxPrice)})_\n`
+            + `• **Tổng giá trị: ${formatVND(totalAmount)}**\n`
+            + costLine
+            + `\n👉 Đúng chưa ạ? Gõ **"xác nhận báo giá"** để em lưu, hoặc **"hủy báo giá"** để bỏ.`,
+        card: {
+            type: 'QUOTATION_DRAFT_CARD',
+            title: `Bản nháp báo giá ${sysType} ${kwp} kWp`,
+            customer: customerName,
+            customer_code: customerCode || '',
+            system_type: sysType,
+            system_kwp: `${kwp} kWp`,
+            unit_price: formatVND(priceInfo.unitPrice),
+            total_amount: formatVND(totalAmount),
+            status: 'Bản nháp - chưa lưu'
+        },
+        action_type: 'QUOTATION_DRAFT_PREVIEW',
+        quick_replies: ['Xác nhận báo giá', 'Hủy báo giá']
+    };
+}
+
+/**
+ * GIAI ĐOẠN 1: chỉ bước này mới ghi báo giá vào CSDL, sau khi người dùng xác nhận rõ ràng.
+ */
+async function handleConfirmDraftQuotation(text, context, user) {
+    const d = context.draft_quotation;
+    if (!d) {
+        return {
+            text: `Dạ hiện không có bản nháp báo giá nào đang mở ạ.`,
+            card: null,
+            action_type: 'NO_DRAFT_QUOTATION',
+            quick_replies: ['Lập báo giá mới']
+        };
+    }
+
+    const quoteCode = 'BG-' + d.system_type.slice(0, 3) + '-' + Date.now().toString().slice(-5);
+
+    // Cột customer_id là phần mở rộng, chỉ dùng khi CSDL đã có cột đó
+    let hasCustomerIdCol = false;
+    try {
+        const colRes = await pool.query(`
+            SELECT 1 FROM information_schema.columns
+            WHERE table_name = 'quotations' AND column_name = 'customer_id' LIMIT 1
+        `);
+        hasCustomerIdCol = colRes.rows.length > 0;
+    } catch (e) {}
+
+    let insertRes;
+    if (hasCustomerIdCol && d.customer_id) {
+        insertRes = await pool.query(`
+            INSERT INTO quotations (
+                quotation_code, customer_id, customer_name, phone, system_type, system_kwp,
+                total_amount, total_cost, profit_margin, status, created_by
+            ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'PENDING_APPROVAL', $10)
+            RETURNING *
+        `, [quoteCode, d.customer_id, d.customer_name, d.phone || '', d.system_type, d.system_kwp,
+            d.total_amount, d.total_cost, d.profit_margin, user.full_name || 'Trợ Lý AI']);
+    } else {
+        insertRes = await pool.query(`
+            INSERT INTO quotations (
+                quotation_code, customer_name, phone, system_type, system_kwp,
+                total_amount, total_cost, profit_margin, status, created_by
+            ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'PENDING_APPROVAL', $9)
+            RETURNING *
+        `, [quoteCode, d.customer_name, d.phone || '', d.system_type, d.system_kwp,
+            d.total_amount, d.total_cost, d.profit_margin, user.full_name || 'Trợ Lý AI']);
+    }
+
+    context.active_quotation = insertRes.rows[0];
+    context.draft_quotation = null;
+
+    const linkNote = (hasCustomerIdCol && d.customer_id)
+        ? `\n• Đã gắn vào hồ sơ khách **${d.customer_code || d.customer_id}**`
+        : (d.customer_id ? `\n• _(Chưa gắn được mã khách: bảng quotations chưa có cột customer_id)_` : '');
+
+    return {
+        text: `✅ Đã lưu báo giá **${quoteCode}**\n`
+            + `• Khách hàng: **${d.customer_name}**\n`
+            + `• Hệ **${d.system_type} ${d.system_kwp} kWp** - **${formatVND(d.total_amount)}**\n`
+            + `• Trạng thái: Chờ duyệt${linkNote}`,
         card: {
             type: 'QUOTATION_CARD',
             title: `Báo Giá Solar: ${quoteCode}`,
-            customer: customerName,
-            system_type: sysType,
-            system_kwp: `${kwp} kWp`,
-            total_amount: formatVND(totalAmount),
+            customer: d.customer_name,
+            customer_code: d.customer_code || '',
+            system_type: d.system_type,
+            system_kwp: `${d.system_kwp} kWp`,
+            total_amount: formatVND(d.total_amount),
             status: 'Chờ Duyệt (PENDING_APPROVAL)',
             link: 'modules/boq-list.html'
         },
@@ -2750,6 +3052,18 @@ async function handleCreateQuotation(text, context, user) {
         quick_replies: ['Tạo hợp đồng từ báo giá này', 'Chuyển thành đơn hàng']
     };
 }
+
+async function handleCancelDraftQuotation(text, context, user) {
+    const had = !!context.draft_quotation;
+    context.draft_quotation = null;
+    return {
+        text: had ? `Dạ em đã bỏ bản nháp báo giá, chưa có gì được lưu ạ.` : `Dạ không có bản nháp báo giá nào đang mở ạ.`,
+        card: null,
+        action_type: 'QUOTATION_DRAFT_CANCELLED',
+        quick_replies: ['Lập báo giá mới', 'Tạo đơn bán hàng']
+    };
+}
+
 
 // 4. LÊN ĐƠN ĐẶT MUA HÀNG NHANH / PHIẾU MUA HÀNG (PO - PURCHASE ORDER)
 async function handleCreatePurchase(text, context, user) {
@@ -2804,12 +3118,16 @@ async function handleCreatePurchase(text, context, user) {
         };
     }
     if (prodRes.ambiguous) {
-        const cands = prodRes.candidates || [];
+        // GIAI ĐOẠN 1: có thể chỉ còn 1 ứng viên (điểm thấp) - không được đọc cands[1] mù quáng
+        const cands = (prodRes.candidates || []).filter(Boolean);
+        const list = cands.length > 0
+            ? cands.map((c, i) => `${i + 1}. **${c.product_name}** (\`${c.sku || c.product_code || ''}\`)`).join('\n')
+            : (prodRes.suggestions || []).slice(0, 3).map((c, i) => `${i + 1}. **${c.product_name}** (\`${c.sku || ''}\`)`).join('\n');
         return {
-            text: `Dạ bên mình có các dòng: **${cands[0].product_name}** (\`${cands[0].sku}\`) và **${cands[1].product_name}** (\`${cands[1].sku}\`). Anh/Chị muốn lập phiếu mua cho dòng nào ạ?`,
+            text: `Dạ em chưa chắc anh/chị muốn dòng nào. Chọn giúp em ạ:\n\n${list || '_(không tìm thấy dòng nào phù hợp)_'}\n\nEm chưa lập phiếu mua.`,
             card: null,
             action_type: 'PURCHASE_NEED_DISAMBIGUATION',
-            quick_replies: [...cands.map(c => c.product_name), 'Hủy đơn']
+            quick_replies: [...cands.slice(0, 3).map(c => c.product_name), 'Hủy đơn']
         };
     }
     if (prodRes.notFoundInCatalog) {
@@ -3668,7 +3986,7 @@ async function handleSetOpenAIKey(text, context, user) {
  * BỘ ĐIỀU PHỐI TRUNG TÂM (MAIN AI DISPATCHER)
  * =========================================================================
  */
-async function processChatMessage(userId, sessionId, messageText, userRole = 'ADMIN', userObj = {}) {
+async function processChatMessage(userId, sessionId, messageText, userRole = 'ADMIN', userObj = {}, opts = {}) {
     const startTime = Date.now();
     const conv = await getOrCreateConversation(userId, sessionId);
     const context = conv.context_state || {};
@@ -3691,6 +4009,30 @@ async function processChatMessage(userId, sessionId, messageText, userRole = 'AD
     const nluMs = Math.max(1, Date.now() - nluStartTime);
 
     const intent = detectIntent(cleanPrompt, context);
+
+    // =========================================================================
+    // GIAI ĐOẠN 1 - HỎI LẠI CON SỐ DỄ NGHE NHẦM (chỉ với câu nhập bằng giọng nói)
+    // Trước đây hệ thống tự đổi 66kW thành 6,6kW. Nay hỏi người dùng, mỗi con số
+    // chỉ hỏi một lần trong phiên để không làm phiền.
+    // =========================================================================
+    if (opts && opts.voiceMode && WRITE_INTENTS.includes(intent)) {
+        const amb = detectAmbiguousCapacity(cleanPrompt);
+        context.capacity_warned = Array.isArray(context.capacity_warned) ? context.capacity_warned : [];
+        const unwarned = amb.filter(a => !context.capacity_warned.includes(a.key));
+        if (unwarned.length > 0) {
+            unwarned.forEach(a => context.capacity_warned.push(a.key));
+            await updateContextState(conv.id, context);
+            const lines = unwarned.map(a => `• **${a.asInteger}** hay **${a.asDecimal}**?`).join('\n');
+            const askText = `🎙️ Em nghe được con số công suất nhưng chưa chắc chắn, nhờ anh/chị xác nhận giúp:\n\n${lines}\n\nAnh/chị gõ hoặc nói lại cả câu với con số đúng giúp em nhé. Em chưa tạo gì cả.`;
+            await saveMessage(conv.id, 'assistant', askText, intent, 'CAPACITY_CLARIFY', { figures: unwarned });
+            return {
+                reply: askText,
+                card: null,
+                action_type: 'CAPACITY_CLARIFY',
+                quick_replies: unwarned.slice(0, 2).flatMap(a => [a.asInteger, a.asDecimal])
+            };
+        }
+    }
 
     const isAllowed = checkPermission(userRole, intent);
     if (!isAllowed) {
@@ -3753,6 +4095,12 @@ async function processChatMessage(userId, sessionId, messageText, userRole = 'AD
             case 'CREATE_QUOTATION':
                 actionResult = await handleCreateQuotation(cleanPrompt, context, userObj);
                 break;
+            case 'CONFIRM_DRAFT_QUOTATION':
+                actionResult = await handleConfirmDraftQuotation(cleanPrompt, context, userObj);
+                break;
+            case 'CANCEL_DRAFT_QUOTATION':
+                actionResult = await handleCancelDraftQuotation(cleanPrompt, context, userObj);
+                break;
             case 'CREATE_PURCHASE':
                 actionResult = await handleCreatePurchase(cleanPrompt, context, userObj);
                 break;
@@ -3793,10 +4141,10 @@ async function processChatMessage(userId, sessionId, messageText, userRole = 'AD
                     const partnerName = draft.partner_name || (draft.type === 'SALE' ? 'khách hàng' : 'nhà cung cấp');
                     const itemsDesc = (draft.items || []).map(it => `${it.qty || it.quantity} ${it.name || it.product_name}`).join(', ');
                     actionResult = {
-                        text: `Dạ em vẫn đang giữ bản nháp đơn hàng cho **${partnerName}** (${itemsDesc || 'chưa chọn sản phẩm'}).\n\n👉 Anh/Chị muốn cập nhật số lượng, thêm bớt hàng hay bấm **Tạo đơn ngay** ạ?`,
+                        text: `Dạ em vẫn đang giữ bản nháp đơn hàng cho **${partnerName}** (${itemsDesc || 'chưa chọn sản phẩm'}).\n\n👉 Anh/Chị muốn cập nhật số lượng, thêm bớt hàng hay gõ **"xác nhận tạo đơn"** ạ?`,
                         card: draft.card || null,
                         action_type: 'DRAFT_RESUMED_PROMPT',
-                        quick_replies: ['Tạo đơn ngay', 'Sửa số lượng', 'Đổi khách hàng', 'Hủy đơn']
+                        quick_replies: ['Xác nhận tạo đơn', 'Sửa số lượng', 'Đổi khách hàng', 'Hủy đơn']
                     };
                 } else if (String(userRole || '').toUpperCase() === 'GUEST') {
                     actionResult = {
@@ -3833,7 +4181,7 @@ async function processChatMessage(userId, sessionId, messageText, userRole = 'AD
         const draft = context.active_so_draft || context.draft_order;
         const partnerName = draft.partner_name || (draft.type === 'SALE' ? 'khách hàng' : 'nhà cung cấp');
         actionResult.text = (actionResult.text || '') + `\n\n👉 *Anh/chị có muốn tiếp tục bản nháp đơn hàng cho **${partnerName}** không?*`;
-        actionResult.quick_replies = ['Tiếp tục đơn hàng', 'Tạo đơn ngay', 'Hủy đơn', ...(actionResult.quick_replies || [])];
+        actionResult.quick_replies = ['Tiếp tục đơn hàng', 'Xác nhận tạo đơn', 'Hủy đơn', ...(actionResult.quick_replies || [])];
     }
 
     // Đồng bộ an toàn lại trạng thái phiên hai chiều (Anti-zombie draft)

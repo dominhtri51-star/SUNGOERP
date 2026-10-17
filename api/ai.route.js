@@ -49,7 +49,8 @@ router.post('/chat', guestChatLimiter, async (req, res) => {
             finalSessionId, 
             message.trim(), 
             user.role || 'GUEST', 
-            user
+            user,
+            { voiceMode: !!voiceMode }
         );
 
         return res.json({
@@ -151,6 +152,10 @@ router.post('/reset', async (req, res) => {
  */
 router.get('/config', async (req, res) => {
     try {
+        // GIAI ĐOẠN 1 - BẢO MẬT: chỉ người đã đăng nhập mới xem được cấu hình trợ lý
+        if (!req.user || !req.user.id) {
+            return res.status(401).json({ success: false, error: 'Yêu cầu đăng nhập.' });
+        }
         const settingsRes = await pool.query(
             `SELECT setting_key, setting_value FROM system_settings WHERE setting_key IN ('ai_gemini_key', 'ai_voice_enabled', 'ai_tts_speed')`
         );
@@ -163,8 +168,11 @@ router.get('/config', async (req, res) => {
                 has_gemini_key: !!(process.env.GEMINI_API_KEY || map.ai_gemini_key),
                 voice_enabled: map.ai_voice_enabled !== 'false',
                 tts_speed: parseFloat(map.ai_tts_speed) || 1.0,
-                assistant_name: 'Trợ Lý SUNGO Google AI',
-                provider: 'Google Gemini'
+                assistant_name: 'Trợ Lý SUNGO',
+                // GIAI ĐOẠN 1: nói đúng sự thật. Hệ thống hiện chạy bằng bộ luật nội bộ,
+                // chưa nối với Gemini hay OpenAI. Việc nối thật thuộc Giai đoạn 2.
+                provider: 'Bộ luật nội bộ SUNGO (chưa nối LLM)',
+                llm_connected: false
             }
         });
     } catch (err) {
@@ -214,6 +222,11 @@ router.post('/config', async (req, res) => {
  */
 router.post('/feedback', async (req, res) => {
     try {
+        // GIAI ĐOẠN 1 - BẢO MẬT: trước đây endpoint này không kiểm tra đăng nhập,
+        // người ngoài có thể bơm dữ liệu rác vào bảng huấn luyện ai_correction_logs.
+        if (!req.user || !req.user.id) {
+            return res.status(401).json({ success: false, error: 'Yêu cầu đăng nhập để gửi đánh giá.' });
+        }
         const { sessionId, userPrompt, aiGeneratedSku, aiGeneratedName, userCorrectedSku, userCorrectedName, correctionType, feedbackRating } = req.body;
         const user = req.user || {};
 
