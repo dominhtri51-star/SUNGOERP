@@ -55,14 +55,10 @@ const JWT_EXPIRES_IN = '30d';
 const PORTAL_PUBLIC_URL = (process.env.PORTAL_PUBLIC_URL || 'https://app.sungo.vn').replace(/\/+$/, '');
 const HOTLINE = '0988.762.435';
 
-const TIER_NAMES = {
-    1: 'Khách Lẻ',
-    2: 'Đại Lý / Khách Sỉ',
-    3: 'Đại Lý Cấp 1',
-    4: 'Đại Lý VIP',
-    5: 'Nhà Phân Phối',
-    6: 'Đối Tác Chiến Lược'
-};
+// Tên 6 cấp giá nay lấy từ dịch vụ giá dùng chung, thống nhất với
+// màn hình Quản lý sản phẩm. Mã cấp 1..6 giữ nguyên, dữ liệu khách không đổi.
+const pricing = require('../services/pricing.service');
+const TIER_NAMES = pricing.TIER_NAMES;
 
 const BANK_INFO = {
     bank_id: 'TCB',
@@ -928,24 +924,12 @@ function sanitizeImageUrl(url) {
     return '/assets/no-image.svg';
 }
 
-function getPrice2(p) {
-    const retail = Number(p.retail_price) || 0;
-    if (Number(p.price_2) > 0) return Number(p.price_2);
-    if (Number(p.wholesale_price) > 0) return Number(p.wholesale_price);
-    return retail;
-}
+// Quy tắc giá đã chuyển sang services/pricing.service.js để BOQ, API báo giá
+// và trợ lý AI dùng chung một bản duy nhất. Hành vi giữ nguyên 100%.
+const getPrice2 = pricing.getPrice2;
 
 /** Giá áp dụng cho một hạng (0 = vãng lai → giá niêm yết) */
-function priceForTier(p, userTier) {
-    const retail = Number(p.retail_price) || 0;
-    if (userTier <= 0) return retail;
-    const price2 = getPrice2(p);
-    if (userTier >= 3 && userTier <= 6) {
-        const tp = Number(p['price_' + userTier]);
-        return tp > 0 ? tp : price2;
-    }
-    return price2;
-}
+const priceForTier = pricing.priceForTier;
 
 /** Gắn các trường giá vào item, CHỈ những trường mà hạng này được xem */
 function applyTierPricing(item, p, userTier) {

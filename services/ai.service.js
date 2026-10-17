@@ -1,4 +1,5 @@
 const pool = require('../config/database');
+const pricing = require('./pricing.service');
 
 /**
  * =========================================================================
@@ -2834,6 +2835,22 @@ async function handleCreateProduct(text, context, user) {
  *     tên trong bảng customers) thay vì mẫu chữ hoa cũ - mẫu đó gần như luôn trượt
  *     với câu nhập bằng giọng nói vì giọng nói trả về chữ thường.
  */
+/**
+ * GIAI ĐOẠN 1B - GIÁ THEO HẠNG KHÁCH
+ * Nạp hồ sơ khách đầy đủ từ CRM để đọc hạng giá (tier).
+ * extractCustomer() chỉ trả về vài trường rút gọn nên phải đọc lại bản đầy đủ.
+ */
+async function loadCustomerForPricing(customerId) {
+    if (!customerId) return null;
+    try {
+        const r = await pool.query('SELECT * FROM customers WHERE id = $1 LIMIT 1', [customerId]);
+        return r.rows[0] || null;
+    } catch (e) {
+        console.warn('loadCustomerForPricing:', e.message);
+        return null;
+    }
+}
+
 async function getQuotationUnitPrice(sysType) {
     const r = await pool.query(`
         SELECT total_amount, system_kwp, total_cost
@@ -2881,97 +2898,179 @@ async function handleCreateQuotation(text, context, user) {
     const cleanText = text.trim();
     const norm = removeVietnameseTones(cleanText);
 
-    // Công suất: bắt buộc phải nói rõ, không mặc định 5 kWp như trước
-    const kwpMatch = cleanText.match(/(\d+(?:[.,]\d+)?)\s*(?:kwp|kw|kilo)/i);
-    if (!kwpMatch) {
+    // ---- 1. NHẬN DIỆN KHÁCH TRONG CRM ----
+    const custRes = await extractCustomer(cleanText, norm, context);
+    let customerId = null, customerName = null, customerCode = null, customerPhone = '';
+    if (custRes && custRes.found) {
+        customerId = custRes.customerId;
+        customerName = custRes.customerName;
+        customerCode = custRes.customerCode;
+        customerPhone = custRes.phone || '';
+    } else if (context.active_customer) {
+        customerId = context.active_customer.id || null;
+        customerName = context.active_customer.name || context.active_customer.full_name;
+        customerCode = context.active_customer.customer_code || null;
+    }
+
+    if (!customerId) {
         return {
-            text: `Dạ anh/chị cho em biết công suất hệ bao nhiêu kWp để em lập báo giá ạ? Ví dụ: *"báo giá hệ hybrid 8 kWp cho anh Nam"*.`,
+            text: `Dạ báo giá này lập cho khách nào ạ? Em cần đúng hồ sơ trong CRM để lấy **đúng bảng giá đã gắn cho khách**.\n\nAnh/chị cho em **tên, mã khách hàng hoặc số điện thoại** nhé. Em chưa lập gì cả.`,
             card: null,
-            action_type: 'QUOTATION_NEED_KWP',
-            quick_replies: ['Báo giá hybrid 8 kWp', 'Báo giá on-grid 10 kWp']
+            action_type: 'QUOTATION_NEED_CUSTOMER',
+            quick_replies: ['Hủy báo giá']
         };
     }
-    const kwp = parseFloat(kwpMatch[1].replace(',', '.'));
+
+    // ---- 2. XÁC ĐỊNH HẠNG GIÁ CỦA KHÁCH ----
+    const custRow = await loadCustomerForPricing(customerId);
+    const tierInfo = pricing.resolveCustomerTier(custRow);
+
+    // ---- 3. BÓC TÁCH VẬT TƯ & LẤY GIÁ THEO HẠNG ----
+    const custTokens = removeVietnameseTones(String(customerName || '')).split(/\s+/).filter(Boolean);
+    const parseRes = await parseOrderItems(cleanText, context, custTokens, false);
+
+    if (parseRes.disambiguations && parseRes.disambiguations.length > 0) {
+        const first = parseRes.disambiguations[0];
+        const cands = (first.candidates || []).filter(Boolean);
+        const list = cands.map((c, i) => `${i + 1}. **${c.product_name}** (\`${c.sku || ''}\`)`).join('\n');
+        return {
+            text: `Dạ em chưa chắc "${first.segment}" là hàng nào. Anh/chị chọn giúp em ạ:\n\n${list || '_(không tìm thấy dòng nào phù hợp)_'}\n\nEm chưa lập báo giá.`,
+            card: null,
+            action_type: 'QUOTATION_NEED_DISAMBIGUATION',
+            quick_replies: [...cands.slice(0, 3).map(c => c.product_name), 'Hủy báo giá']
+        };
+    }
+
+    const rawItems = parseRes.items || [];
+
+    // Chưa nêu vật tư nào -> KHÔNG tự dựng cấu hình hệ thống, KHÔNG tự đặt giá
+    if (rawItems.length === 0) {
+        const kwpMatch = cleanText.match(/(\d+(?:[.,]\d+)?)\s*(?:kwp|kw)/i);
+        const kwp = kwpMatch ? parseFloat(kwpMatch[1].replace(',', '.')) : null;
+        let refLine = '';
+        if (kwp) {
+            const sysType = norm.includes('on grid') || norm.includes('ongrid') || norm.includes('bam tai') ? 'ONGRID'
+                : (norm.includes('off grid') || norm.includes('offgrid') || norm.includes('doc lap') ? 'OFFGRID'
+                : (norm.includes('bom') || norm.includes('pump') ? 'PUMP' : 'HYBRID'));
+            const ref = await getQuotationUnitPrice(sysType);
+            if (ref.found) {
+                refLine = `\n\n📊 *Chỉ để tham khảo, không phải giá bán:* ${ref.sampleCount} báo giá **${sysType}** gần đây trung bình **${formatVND(ref.unitPrice)}/kWp**, tức khoảng **${formatVND(Math.round(kwp * ref.unitPrice))}** cho hệ ${kwp} kWp.`;
+            }
+        }
+        return {
+            text: `Dạ em chưa dựng được báo giá vì chưa biết hệ gồm những thiết bị nào.\n\n`
+                + `Em **không tự đặt giá theo kWp** — giá phải lấy từ bảng giá SUNGO theo đúng hạng của khách.\n\n`
+                + `Anh/chị làm một trong hai cách:\n`
+                + `• Liệt kê vật tư để em lập ngay, ví dụ: *"báo giá cho ${customerName} 14 tấm pin Canadian 600W, 1 biến tần Deye 12kW, 1 pin Apess 15.3kWh"*\n`
+                + `• Hoặc mở **module Báo giá / BOQ** để chọn cấu hình chi tiết.`
+                + refLine,
+            card: null,
+            action_type: 'QUOTATION_NEED_ITEMS',
+            quick_replies: ['Mở module Báo giá', 'Kiểm tra tồn kho', 'Hủy báo giá']
+        };
+    }
+
+    // Tính lại giá từng dòng theo ĐÚNG hạng của khách
+    const lines = [];
+    const missing = [];
+    for (const it of rawItems) {
+        const prod = it.product;
+        if (!prod) continue;
+        const line = pricing.buildPricedLine(prod, tierInfo.tier, it.qty);
+        line.qty_assumed = !!it.qty_assumed;
+        line.stock_warning = it.stock_warning || null;
+        if (line.missing_price) missing.push(line);
+        lines.push(line);
+    }
+
+    if (lines.length === 0) {
+        return {
+            text: `Dạ em không khớp được thiết bị nào trong kho từ yêu cầu này. Anh/chị nêu rõ tên hàng giúp em nhé.`,
+            card: null,
+            action_type: 'QUOTATION_NEED_ITEMS',
+            quick_replies: ['Hủy báo giá']
+        };
+    }
+
+    if (missing.length > 0) {
+        const ds = missing.map(m => `• **${m.product_name}** (\`${m.sku}\`)`).join('\n');
+        return {
+            text: `⚠️ Em dừng lại vì có hàng **chưa có giá ở mức ${tierInfo.tier} - ${tierInfo.name}**:\n\n${ds}\n\n`
+                + `Em không lấy giá mức khác thay thế. Nhờ anh/chị cập nhật giá cho các mặt hàng này trong **Quản lý sản phẩm** rồi bảo em lập lại ạ.`,
+            card: null,
+            action_type: 'QUOTATION_MISSING_TIER_PRICE',
+            quick_replies: ['Mở quản lý sản phẩm', 'Hủy báo giá']
+        };
+    }
+
+    // ---- 4. TỔNG TIỀN & LỢI NHUẬN (chung công thức với API báo giá) ----
+    const totals = pricing.computeQuotationTotals(lines, [], false);
 
     let sysType = 'HYBRID';
     if (norm.includes('on grid') || norm.includes('ongrid') || norm.includes('bam tai')) sysType = 'ONGRID';
     else if (norm.includes('off grid') || norm.includes('offgrid') || norm.includes('doc lap')) sysType = 'OFFGRID';
     else if (norm.includes('bom') || norm.includes('pump')) sysType = 'PUMP';
+    const kwpMatch2 = cleanText.match(/(\d+(?:[.,]\d+)?)\s*(?:kwp|kw)\b/i);
+    const systemKwp = kwpMatch2 ? parseFloat(kwpMatch2[1].replace(',', '.')) : 0;
 
-    // Khách hàng: tra thật trong bảng customers để lấy đúng mã
-    const custRes = await extractCustomer(cleanText, norm, context);
-    let customerName = null, customerId = null, customerCode = null, customerPhone = '';
-    if (custRes && custRes.found) {
-        customerName = custRes.customerName;
-        customerId = custRes.customerId;
-        customerCode = custRes.customerCode;
-        customerPhone = custRes.phone || '';
-    } else if (context.active_customer) {
-        customerName = context.active_customer.name || context.active_customer.full_name;
-        customerId = context.active_customer.id || null;
-        customerCode = context.active_customer.customer_code || null;
-    }
-    if (!customerName) {
-        return {
-            text: `Dạ báo giá này lập cho khách nào ạ? Anh/chị cho em tên, mã khách hàng hoặc số điện thoại để em gắn đúng hồ sơ.`,
-            card: null,
-            action_type: 'QUOTATION_NEED_CUSTOMER',
-            quick_replies: ['Hủy đơn']
-        };
-    }
-
-    // Đơn giá lấy từ dữ liệu thật
-    const priceInfo = await getQuotationUnitPrice(sysType);
-    if (!priceInfo.found) {
-        return {
-            text: `⚠️ Em chưa có dữ liệu giá thật cho hệ **${sysType}** trong 12 tháng gần đây nên không dám tự đặt giá.\n\nTrước đây hệ thống dùng giá cứng viết sẵn trong mã nguồn, dễ báo sai. Anh/chị lập báo giá này bằng **module Báo giá / BOQ** để tính theo vật tư thật, hoặc lập một báo giá mẫu cho hệ ${sysType} để lần sau em có cơ sở tham chiếu.`,
-            card: null,
-            action_type: 'QUOTATION_NO_PRICE_DATA',
-            quick_replies: ['Mở module Báo giá', 'Kiểm tra tồn kho']
-        };
-    }
-
-    const totalAmount = Math.round(kwp * priceInfo.unitPrice);
-    const totalCost = priceInfo.costRatio ? Math.round(totalAmount * priceInfo.costRatio) : null;
-    const profitMargin = totalCost ? Math.round((1 - totalCost / totalAmount) * 1000) / 10 : null;
-
-    // Dựng BẢN NHÁP, chưa ghi vào CSDL
+    // ---- 5. BẢN NHÁP, CHƯA GHI VÀO CSDL ----
     context.draft_quotation = {
-        system_type: sysType,
-        system_kwp: kwp,
-        customer_name: customerName,
         customer_id: customerId,
+        customer_name: customerName,
         customer_code: customerCode,
         phone: customerPhone,
-        unit_price: priceInfo.unitPrice,
-        total_amount: totalAmount,
-        total_cost: totalCost,
-        profit_margin: profitMargin,
-        price_basis: `trung vị ${priceInfo.sampleCount} báo giá ${sysType} gần đây`
+        tier: tierInfo.tier,
+        tier_name: tierInfo.name,
+        tier_assumed: tierInfo.assumed,
+        tier_source: tierInfo.source,
+        system_type: sysType,
+        system_kwp: systemKwp,
+        items: lines,
+        total_amount: totals.total_amount,
+        total_cost: totals.total_cost,
+        profit_margin: totals.profit_margin,
+        is_below_floor: totals.is_below_floor,
+        suggested_status: totals.suggested_status
     };
 
-    const costLine = totalCost
-        ? `• Giá vốn ước tính: **${formatVND(totalCost)}** (biên lợi nhuận **${profitMargin}%**)\n`
-        : `• Chưa đủ dữ liệu giá vốn để ước tính biên lợi nhuận\n`;
+    const itemsText = lines.map((l, i) =>
+        `${i + 1}. **${l.product_name}** (\`${l.sku}\`)\n`
+        + `   ${l.quantity} ${l.unit}${l.qty_assumed ? ' _(em tự hiểu là 1)_' : ''} x **${formatVND(l.price)}** `
+        + `_(${l.price_field}${l.price_fallback ? ', lùi mức vì mức ' + tierInfo.tier + ' chưa có giá' : ''})_ = **${formatVND(l.total)}**`
+        + (l.stock_warning ? `\n   ⚠️ ${l.stock_warning}` : '')
+    ).join('\n');
+
+    const tierNote = tierInfo.assumed
+        ? ` ⚠️ _(khách chưa được gắn hạng, em áp mức 1 theo quy tắc hiện hành — anh/chị kiểm tra lại giúp em)_`
+        : '';
+
+    const floorNote = totals.is_below_floor
+        ? `\n\n🚩 Biên lợi nhuận **${totals.profit_margin}%** dưới mức sàn 15%, báo giá này sẽ vào diện **chờ duyệt**.`
+        : '';
 
     return {
         text: `📋 **Bản nháp báo giá - chưa lưu**\n`
             + `• Khách hàng: **${customerName}**${customerCode ? ' (`' + customerCode + '`)' : ''}\n`
-            + `• Hệ thống: **${sysType} ${kwp} kWp**\n`
-            + `• Đơn giá tham chiếu: **${formatVND(priceInfo.unitPrice)}/kWp** _(${priceInfo.price_basis || context.draft_quotation.price_basis}, dao động ${formatVND(priceInfo.minPrice)} - ${formatVND(priceInfo.maxPrice)})_\n`
-            + `• **Tổng giá trị: ${formatVND(totalAmount)}**\n`
-            + costLine
-            + `\n👉 Đúng chưa ạ? Gõ **"xác nhận báo giá"** để em lưu, hoặc **"hủy báo giá"** để bỏ.`,
+            + `• Bảng giá áp dụng: **Mức ${tierInfo.tier} - ${tierInfo.name}**${tierNote}\n`
+            + (systemKwp ? `• Hệ thống: **${sysType} ${systemKwp} kWp**\n` : '')
+            + `\n${itemsText}\n\n`
+            + `• **Tổng cộng: ${formatVND(totals.total_amount)}**\n`
+            + `• Giá vốn ước tính: ${formatVND(totals.total_cost)} — biên lợi nhuận **${totals.profit_margin}%**`
+            + floorNote
+            + `\n\n👉 Đúng chưa ạ? Gõ **"xác nhận báo giá"** để em lưu, hoặc **"hủy báo giá"** để bỏ.`,
         card: {
             type: 'QUOTATION_DRAFT_CARD',
-            title: `Bản nháp báo giá ${sysType} ${kwp} kWp`,
+            title: `Bản nháp báo giá${systemKwp ? ' ' + sysType + ' ' + systemKwp + ' kWp' : ''}`,
             customer: customerName,
             customer_code: customerCode || '',
-            system_type: sysType,
-            system_kwp: `${kwp} kWp`,
-            unit_price: formatVND(priceInfo.unitPrice),
-            total_amount: formatVND(totalAmount),
-            status: 'Bản nháp - chưa lưu'
+            tier: `Mức ${tierInfo.tier} - ${tierInfo.name}`,
+            items: lines.map(l => ({
+                name: l.product_name, sku: l.sku, qty: l.quantity, unit: l.unit,
+                price: formatVND(l.price), total: formatVND(l.total), price_field: l.price_field
+            })),
+            total_amount: formatVND(totals.total_amount),
+            profit_margin: `${totals.profit_margin}%`,
+            status: totals.is_below_floor ? 'Bản nháp - sẽ cần duyệt' : 'Bản nháp - chưa lưu'
         },
         action_type: 'QUOTATION_DRAFT_PREVIEW',
         quick_replies: ['Xác nhận báo giá', 'Hủy báo giá']
@@ -2979,7 +3078,8 @@ async function handleCreateQuotation(text, context, user) {
 }
 
 /**
- * GIAI ĐOẠN 1: chỉ bước này mới ghi báo giá vào CSDL, sau khi người dùng xác nhận rõ ràng.
+ * Chỉ bước này mới ghi báo giá vào CSDL, sau khi người dùng xác nhận rõ ràng.
+ * Lưu kèm BOQ chi tiết và dấu vết chính sách giá của từng dòng.
  */
 async function handleConfirmDraftQuotation(text, context, user) {
     const d = context.draft_quotation;
@@ -2992,9 +3092,21 @@ async function handleConfirmDraftQuotation(text, context, user) {
         };
     }
 
-    const quoteCode = 'BG-' + d.system_type.slice(0, 3) + '-' + Date.now().toString().slice(-5);
+    const prefix = d.system_type === 'ONGRID' ? 'ONG'
+        : (d.system_type === 'PUMP' ? 'PMP' : (d.system_type === 'OFFGRID' ? 'OFF' : 'HYB'));
+    const quoteCode = `${prefix}-${Math.floor(100000 + Math.random() * 900000)}`;
 
-    // Cột customer_id là phần mở rộng, chỉ dùng khi CSDL đã có cột đó
+    const itemsJson = (d.items || []).map(l => ({
+        product_id: l.product_id, sku: l.sku, product_name: l.product_name,
+        unit: l.unit, quantity: l.quantity, price: l.price, total: l.total,
+        wholesale_price: l.wholesale_price,
+        price_policy: {
+            tier: d.tier, tier_name: d.tier_name,
+            price_field: l.price_field, expected_price: l.price,
+            is_override: false, checked_at: new Date().toISOString()
+        }
+    }));
+
     let hasCustomerIdCol = false;
     try {
         const colRes = await pool.query(`
@@ -3004,26 +3116,20 @@ async function handleConfirmDraftQuotation(text, context, user) {
         hasCustomerIdCol = colRes.rows.length > 0;
     } catch (e) {}
 
-    let insertRes;
+    const status = d.is_below_floor ? 'PENDING_APPROVAL' : 'QUOTING';
+    const cols = ['quotation_code', 'customer_name', 'phone', 'system_type', 'system_kwp',
+        'total_amount', 'total_cost', 'profit_margin', 'is_below_floor', 'status', 'items', 'created_by'];
+    const vals = [quoteCode, d.customer_name, d.phone || '', d.system_type, d.system_kwp || 0,
+        d.total_amount, d.total_cost, d.profit_margin, !!d.is_below_floor, status,
+        JSON.stringify(itemsJson), (user && user.full_name) || 'Trợ Lý AI'];
     if (hasCustomerIdCol && d.customer_id) {
-        insertRes = await pool.query(`
-            INSERT INTO quotations (
-                quotation_code, customer_id, customer_name, phone, system_type, system_kwp,
-                total_amount, total_cost, profit_margin, status, created_by
-            ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'PENDING_APPROVAL', $10)
-            RETURNING *
-        `, [quoteCode, d.customer_id, d.customer_name, d.phone || '', d.system_type, d.system_kwp,
-            d.total_amount, d.total_cost, d.profit_margin, user.full_name || 'Trợ Lý AI']);
-    } else {
-        insertRes = await pool.query(`
-            INSERT INTO quotations (
-                quotation_code, customer_name, phone, system_type, system_kwp,
-                total_amount, total_cost, profit_margin, status, created_by
-            ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'PENDING_APPROVAL', $9)
-            RETURNING *
-        `, [quoteCode, d.customer_name, d.phone || '', d.system_type, d.system_kwp,
-            d.total_amount, d.total_cost, d.profit_margin, user.full_name || 'Trợ Lý AI']);
+        cols.splice(1, 0, 'customer_id');
+        vals.splice(1, 0, d.customer_id);
     }
+    const ph = vals.map((_, i) => '$' + (i + 1)).join(', ');
+
+    const insertRes = await pool.query(
+        `INSERT INTO quotations (${cols.join(', ')}) VALUES (${ph}) RETURNING *`, vals);
 
     context.active_quotation = insertRes.rows[0];
     context.draft_quotation = null;
@@ -3034,24 +3140,25 @@ async function handleConfirmDraftQuotation(text, context, user) {
 
     return {
         text: `✅ Đã lưu báo giá **${quoteCode}**\n`
-            + `• Khách hàng: **${d.customer_name}**\n`
-            + `• Hệ **${d.system_type} ${d.system_kwp} kWp** - **${formatVND(d.total_amount)}**\n`
-            + `• Trạng thái: Chờ duyệt${linkNote}`,
+            + `• Khách hàng: **${d.customer_name}** — bảng giá **Mức ${d.tier} - ${d.tier_name}**\n`
+            + `• Tổng giá trị: **${formatVND(d.total_amount)}** (biên **${d.profit_margin}%**)\n`
+            + `• Trạng thái: ${status === 'PENDING_APPROVAL' ? 'Chờ duyệt (biên dưới sàn 15%)' : 'Đang báo giá'}${linkNote}`,
         card: {
             type: 'QUOTATION_CARD',
-            title: `Báo Giá Solar: ${quoteCode}`,
+            title: `Báo Giá: ${quoteCode}`,
             customer: d.customer_name,
             customer_code: d.customer_code || '',
-            system_type: d.system_type,
-            system_kwp: `${d.system_kwp} kWp`,
+            tier: `Mức ${d.tier} - ${d.tier_name}`,
             total_amount: formatVND(d.total_amount),
-            status: 'Chờ Duyệt (PENDING_APPROVAL)',
+            status: status === 'PENDING_APPROVAL' ? 'Chờ Duyệt' : 'Đang Báo Giá',
             link: 'modules/boq-list.html'
         },
         action_type: 'QUOTATION_CREATED',
         quick_replies: ['Tạo hợp đồng từ báo giá này', 'Chuyển thành đơn hàng']
     };
 }
+
+
 
 async function handleCancelDraftQuotation(text, context, user) {
     const had = !!context.draft_quotation;

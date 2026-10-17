@@ -3,8 +3,81 @@ const fs = require('fs');
 const path = require('path');
 const router = express.Router();
 const pool = require('../config/database');
+const pricing = require('../services/pricing.service');
 
 const dbFile = path.join(__dirname, '../data/quotations.json');
+
+/**
+ * Bảng quotations vốn chỉ lưu tên khách dạng chữ, không có customer_id,
+ * nên báo giá không truy ngược được hồ sơ CRM và khi chuyển thành đơn hàng
+ * thì mất luôn mã khách. Cột customer_id là phần mở rộng, chỉ dùng khi CSDL
+ * đã được thêm cột (xem database/migrations/). Không có cột thì hệ thống
+ * vẫn chạy y như cũ.
+ */
+let _hasCustomerIdCol = null;
+async function quotationsHasCustomerId() {
+    if (_hasCustomerIdCol !== null) return _hasCustomerIdCol;
+    try {
+        const r = await pool.query(`
+            SELECT 1 FROM information_schema.columns
+            WHERE table_name = 'quotations' AND column_name = 'customer_id' LIMIT 1
+        `);
+        _hasCustomerIdCol = r.rows.length > 0;
+    } catch (e) {
+        _hasCustomerIdCol = false;
+    }
+    return _hasCustomerIdCol;
+}
+
+/** Tìm hồ sơ khách trong CRM theo id, số điện thoại hoặc tên chính xác */
+async function findCrmCustomer({ customer_id, phone, customer_name }) {
+    try {
+        if (customer_id) {
+            const r = await pool.query('SELECT * FROM customers WHERE id = $1 LIMIT 1', [parseInt(customer_id, 10)]);
+            if (r.rows.length) return r.rows[0];
+        }
+        const digits = String(phone || '').replace(/[^0-9]/g, '');
+        if (digits.length >= 9) {
+            const r = await pool.query(
+                "SELECT * FROM customers WHERE regexp_replace(COALESCE(phone,''), '[^0-9]', '', 'g') = $1 LIMIT 1",
+                [digits]
+            );
+            if (r.rows.length) return r.rows[0];
+        }
+        const nm = String(customer_name || '').trim();
+        if (nm.length >= 3) {
+            const r = await pool.query(
+                "SELECT * FROM customers WHERE LOWER(COALESCE(full_name, name, '')) = LOWER($1) LIMIT 1",
+                [nm]
+            );
+            if (r.rows.length) return r.rows[0];
+        }
+    } catch (e) {
+        console.warn('findCrmCustomer:', e.message);
+    }
+    return null;
+}
+
+/** Nạp sản phẩm theo id để đối chiếu giá chính sách */
+async function loadProductMap(items) {
+    const ids = [...new Set((items || [])
+        .map(it => it.product_id != null ? it.product_id : it.id)
+        .filter(v => v !== null && v !== undefined && String(v).trim() !== '' && !isNaN(parseInt(v, 10)))
+        .map(v => parseInt(v, 10)))];
+    if (ids.length === 0) return {};
+    try {
+        const r = await pool.query(
+            `SELECT id, sku, product_name, retail_price, price_2, price_3, price_4, price_5, price_6,
+                    wholesale_price, import_price
+             FROM products WHERE id = ANY($1::int[])`, [ids]);
+        const map = {};
+        r.rows.forEach(row => { map[row.id] = row; });
+        return map;
+    } catch (e) {
+        console.warn('loadProductMap:', e.message);
+        return {};
+    }
+}
 
 // Đảm bảo cấu trúc cột & index bảng quotations luôn đầy đủ và tương thích
 (async () => {
@@ -126,6 +199,62 @@ function rowToQuotation(row) {
     });
 }
 
+/**
+ * [GET] /api/quotations/tier-prices
+ * Trả về giá đúng hạng của khách cho một danh sách sản phẩm.
+ * Dành cho module BOQ và các màn hình khác lấy giá từ MỘT nguồn duy nhất
+ * thay vì tự chép lại quy tắc ở trình duyệt.
+ *   ?customer_id=123&product_ids=1,2,3
+ */
+router.get('/tier-prices', async (req, res) => {
+    try {
+        if (!req.user) {
+            return res.status(401).json({ success: false, error: 'Yêu cầu đăng nhập.' });
+        }
+        const customerId = parseInt(req.query.customer_id, 10) || null;
+        const ids = String(req.query.product_ids || '')
+            .split(',').map(v => parseInt(v, 10)).filter(Number.isFinite);
+
+        let customer = null;
+        if (customerId) {
+            const r = await pool.query('SELECT * FROM customers WHERE id = $1 LIMIT 1', [customerId]);
+            customer = r.rows[0] || null;
+        }
+        const tierInfo = pricing.resolveCustomerTier(customer);
+
+        let prices = [];
+        if (ids.length > 0) {
+            const pr = await pool.query(
+                `SELECT id, sku, product_name, unit, retail_price, price_2, price_3, price_4,
+                        price_5, price_6, wholesale_price, import_price
+                 FROM products WHERE id = ANY($1::int[])`, [ids]);
+            prices = pr.rows.map(row => ({
+                product_id: row.id,
+                sku: row.sku,
+                product_name: row.product_name,
+                unit: row.unit || 'Bộ',
+                price: pricing.priceForTier(row, tierInfo.tier),
+                price_field: pricing.priceFieldForTier(row, tierInfo.tier),
+                retail_price: pricing.num(row.retail_price),
+                wholesale_price: pricing.num(row.wholesale_price),
+                missing_price: pricing.priceForTier(row, tierInfo.tier) <= 0
+            }));
+        }
+
+        return res.json({
+            success: true,
+            customer_found: !!customer,
+            tier: tierInfo.tier,
+            tier_name: tierInfo.name,
+            tier_assumed: tierInfo.assumed,
+            tier_source: tierInfo.source,
+            prices
+        });
+    } catch (err) {
+        return res.status(500).json({ success: false, error: err.message });
+    }
+});
+
 // [GET] Lấy danh sách Báo giá (Đã đồng bộ đầy đủ thông số Lợi nhuận & Trạng thái)
 router.get('/', async (req, res) => {
     try {
@@ -172,21 +301,67 @@ router.post('/', async (req, res) => {
         const shopInfo = (payload.shop_info && typeof payload.shop_info === 'object') ? payload.shop_info : {};
         const includeLabor = payload.include_labor !== false;
 
-        // Tính toán chi phí vốn & biên lợi nhuận
-        let totalCost = 0;
+        // ---------------------------------------------------------------
+        // KIỂM TRA LẠI GIÁ THEO CHÍNH SÁCH HẠNG KHÁCH (server-side)
+        // Không chặn nghiệp vụ sửa giá đang tồn tại, chỉ phát hiện và ghi nhận
+        // để người duyệt nhìn thấy. Giá vốn và biên lợi nhuận dùng chung một
+        // công thức với BOQ và trợ lý AI qua services/pricing.service.js.
+        // ---------------------------------------------------------------
+        const crmCustomer = await findCrmCustomer({
+            customer_id: payload.customer_id,
+            phone,
+            customer_name: customerName
+        });
+        const tierInfo = pricing.resolveCustomerTier(crmCustomer);
+        const productMap = await loadProductMap(items);
+        const priceFindings = pricing.auditCartPricing(items, productMap, tierInfo.tier);
+
+        // Gắn dấu vết chính sách giá vào từng dòng hàng (items là JSONB, không đổi cấu trúc bảng)
         items.forEach(it => {
-            const qty = parseFloat(it.quantity || it.qty || 1) || 0;
-            const price = parseFloat(it.price || it.unit_price || 0) || 0;
-            const wsPrice = parseFloat(it.wholesale_price || (price * 0.85)) || 0;
-            totalCost += wsPrice * qty;
+            const pid = it.product_id != null ? it.product_id : it.id;
+            const prod = productMap[pid] || productMap[String(pid)];
+            if (!prod) return;
+            const chk = pricing.checkPriceAgainstPolicy(prod, tierInfo.tier, it.price != null ? it.price : it.unit_price);
+            it.price_policy = {
+                tier: tierInfo.tier,
+                tier_name: tierInfo.name,
+                price_field: chk.price_field,
+                expected_price: chk.expected_price,
+                is_override: chk.is_override,
+                difference: chk.difference,
+                below_import_price: chk.below_import_price,
+                overridden_by: chk.is_override ? (payload.created_by || 'Không rõ') : null,
+                checked_at: new Date().toISOString()
+            };
         });
 
-        const profitMargin = totalAmount > 0 ? parseFloat((((totalAmount - totalCost) / totalAmount) * 100).toFixed(1)) : 0;
-        const isBelowFloor = profitMargin < 15.0;
+        if (priceFindings.length > 0) {
+            console.warn(`[BÁO GIÁ] ${priceFindings.length} dòng lệch chính sách giá (hạng ${tierInfo.tier} - ${tierInfo.name}), người lập: ${payload.created_by || 'không rõ'}`);
+        }
+
+        const totals = pricing.computeQuotationTotals(items, laborItems, includeLabor);
+        let totalCost = totals.total_cost;
+        // Biên lợi nhuận vẫn tính trên TỔNG TIỀN do giao diện gửi lên, giữ đúng
+        // hành vi cũ (giao diện BOQ có thể đã trừ chiết khấu hoặc cộng VAT).
+        const profitMargin = totalAmount > 0
+            ? parseFloat((((totalAmount - totalCost) / totalAmount) * 100).toFixed(1))
+            : 0;
+        const isBelowFloor = profitMargin < pricing.MIN_PROFIT_MARGIN;
+
+        // Cảnh báo khi tổng tiền gửi lên lệch nhiều so với tổng các dòng hàng
+        const lineSum = totals.total_amount;
+        const amountGap = lineSum > 0 ? Math.abs(totalAmount - lineSum) / lineSum : 0;
+        if (lineSum > 0 && amountGap > 0.02) {
+            console.warn(`[BÁO GIÁ] Tổng tiền gửi lên ${totalAmount} lệch ${(amountGap * 100).toFixed(1)}% so với tổng dòng hàng ${lineSum}`);
+        }
 
         let status = payload.status;
         if (!status) {
-            status = isBelowFloor ? 'PENDING_APPROVAL' : 'QUOTING';
+            status = isBelowFloor ? 'PENDING_APPROVAL' : 'QUOTING';   // giữ nguyên quy tắc 15%
+        }
+        // Có dòng bán dưới giá vốn thì luôn phải duyệt, dù biên tổng vẫn đẹp
+        if (priceFindings.some(f => f.below_import_price)) {
+            status = 'PENDING_APPROVAL';
         }
 
         // Xác định tiền tố mã báo giá theo thương hiệu / loại hệ thống
@@ -245,6 +420,19 @@ router.post('/', async (req, res) => {
                 ]);
 
                 if (insertRes.rows && insertRes.rows.length > 0) {
+                    // Gắn mã khách CRM nếu CSDL đã có cột customer_id.
+                    // Làm bằng UPDATE riêng để hệ thống vẫn chạy khi chưa thêm cột.
+                    if (crmCustomer && crmCustomer.id && await quotationsHasCustomerId()) {
+                        try {
+                            const up = await pool.query(
+                                'UPDATE quotations SET customer_id = $1 WHERE id = $2 RETURNING *',
+                                [crmCustomer.id, insertRes.rows[0].id]
+                            );
+                            if (up.rows.length) insertRes.rows[0] = up.rows[0];
+                        } catch (e) {
+                            console.warn('Không gắn được customer_id cho báo giá:', e.message);
+                        }
+                    }
                     savedQuotation = rowToQuotation(insertRes.rows[0]);
                 }
             } catch (dbErr) {
@@ -326,7 +514,21 @@ router.post('/', async (req, res) => {
             console.warn('⚠️ Lỗi gửi thông báo báo giá:', notifErr.message);
         }
 
-        res.status(201).json({ success: true, quotation: savedQuotation });
+        res.status(201).json({
+            success: true,
+            quotation: savedQuotation,
+            // Kết quả đối chiếu chính sách giá, để giao diện hiển thị cho người lập
+            pricing_audit: {
+                customer_id: crmCustomer ? crmCustomer.id : null,
+                customer_found: !!crmCustomer,
+                tier: tierInfo.tier,
+                tier_name: tierInfo.name,
+                tier_assumed: tierInfo.assumed,
+                tier_source: tierInfo.source,
+                overrides: priceFindings,
+                override_count: priceFindings.length
+            }
+        });
         
     } catch (e) {
         console.error("❌ Lỗi khi lưu Báo Giá:", e);
@@ -674,9 +876,17 @@ router.post('/:id/convert-to-order', async (req, res) => {
                 const client = await pool.connect();
                 try {
                     await client.query('BEGIN');
+                    // Mang theo mã khách CRM sang đơn hàng. Trước đây chỉ chép tên và
+                    // số điện thoại nên đơn sinh ra từ báo giá luôn mất customer_id,
+                    // dù bảng orders có sẵn cột đó.
+                    let convCustomerId = (await quotationsHasCustomerId()) ? (q.customer_id || null) : null;
+                    if (!convCustomerId) {
+                        const found = await findCrmCustomer({ phone: q.phone, customer_name: q.customer_name });
+                        convCustomerId = found ? found.id : null;
+                    }
                     const orderRes = await client.query(
-                        "INSERT INTO orders (order_code, customer_name, customer_phone, total_amount, status, created_at, notes) VALUES ($1, $2, $3, $4, 'PENDING', NOW(), $5) RETURNING id",
-                        [order_code, q.customer_name, q.phone, q.total_amount, `Tạo tự động từ Báo Giá BOQ: ${q.quotation_code}`]
+                        "INSERT INTO orders (order_code, customer_id, customer_name, customer_phone, total_amount, status, created_at, notes) VALUES ($1, $2, $3, $4, $5, 'PENDING', NOW(), $6) RETURNING id",
+                        [order_code, convCustomerId, q.customer_name, q.phone, q.total_amount, `Tạo tự động từ Báo Giá BOQ: ${q.quotation_code}`]
                     );
                     orderId = orderRes.rows[0].id;
 
