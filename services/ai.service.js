@@ -678,7 +678,9 @@ function extractSpecs(str, excludeNums = []) {
     return specs;
 }
 
-function extractQuantity(text) {
+function extractQuantity(rawText) {
+    // Số đếm viết bằng chữ: "Một con Deye 6kW" -> "1 con Deye 6kW"
+    const text = productSpec.normalizeWordNumbers(rawText);
     // 1. Từ khóa rõ ràng: số lượng X, sl X, lấy X, bán X, mua X, đặt X
     const explicitWithUnit = text.match(/(?:số lượng|sl|lấy|bán|mua|đặt)\s*[:=]?\s*(\d+)\s*(?:m\b|met\b|mét\b|tấm|bộ|cái|chiếc|con|cuộn|thùng|hộp|cặp|thanh|sợi)(?![a-zà-ỹ0-9])/i);
     if (explicitWithUnit) return parseInt(explicitWithUnit[1], 10);
@@ -979,14 +981,17 @@ async function findMatchingProduct(text, norm, context, excludeTokens = []) {
         criteria.specs = criteria.specs.filter(sp => !excludeTokens.includes(String(sp.val)));
         criteria.spec = criteria.specs[0] || null;
 
-        const hasHardCriteria = criteria.brands.length > 0 || criteria.specs.length > 0 || !!criteria.model;
+        const hasHardCriteria = criteria.brands.length > 0 || criteria.specs.length > 0 ||
+                                !!criteria.model || !!criteria.deviceType;
         let pickPool = scored;
         if (hasHardCriteria) {
             const allowed = new Set(productSpec.filterProductsStrict(pRes.rows, {
                 brands: criteria.brands,
                 specs: criteria.specs,
                 deviceType: criteria.deviceType,
-                model: criteria.model
+                model: criteria.model,
+                phase: criteria.phase,
+                inverterKind: criteria.inverterKind
             }).map(p => p.id));
             pickPool = scored.filter(p => allowed.has(p.id));
 
@@ -1019,6 +1024,13 @@ async function findMatchingProduct(text, norm, context, excludeTokens = []) {
                 candidates: pickPool.slice(0, 2),
                 suggestions: pickPool.slice(0, 3)
             };
+        }
+
+        // Chỉ còn ĐÚNG MỘT ứng viên sau khi lọc cứng thì nhận luôn, không hỏi
+        // nữa: hãng, công suất, loại thiết bị, số pha đều đã khớp điều kiện
+        // người dùng nêu. "Chỉ hỏi lại nếu vẫn còn nhiều ứng viên."
+        if (hasHardCriteria && pickPool.length === 1) {
+            return { matched: true, product: pickPool[0], autoGuessed: true, suggestions: pickPool };
         }
 
         scored = pickPool;
@@ -1717,7 +1729,10 @@ function extractDeliveryNotes(text) {
     return { notes: '', cleanText: text };
 }
 
-async function parseOrderItems(text, context, custTokens = [], isPurchase = false) {
+async function parseOrderItems(rawText, context, custTokens = [], isPurchase = false) {
+    // Số đếm viết bằng chữ phải thành chữ số TRƯỚC khi tách đoạn, nếu không
+    // "Hai tấm pin 615Wp" sẽ không tách được số lượng.
+    const text = productSpec.normalizeWordNumbers(rawText);
     let preprocessed = text.replace(/^(?:lấy\s+)?(?:thêm|kèm\s+thêm|cộng\s+thêm|cho\s+thêm)\s+/i, '');
     preprocessed = preprocessed.replace(/\bapec\b/gi, 'apess');
     const rawSegments = preprocessed.split(/\s*(?:với|và|kèm theo|kèm|cộng|\+|voi|va|kem|cong)\s+|,\s*|\s+(?=\d+\s*(?:m\b|met\b|mét\b|cuộn\b|hộp\b|cặp\b|thanh\b|tấm\b|bộ\b|cái\b|chiếc\b|biến tần\b|inverter\b|pin\b|pack\b|cục\b|thùng\b))/i);
@@ -1725,6 +1740,11 @@ async function parseOrderItems(text, context, custTokens = [], isPurchase = fals
     const ambiguousSegments = [];   // GIAI ĐOẠN 1: gom các đoạn chưa chắc sản phẩm để hỏi lại
     const notFoundSegments = [];    // Đoạn không tìm được hàng nào khớp - phải báo, không bỏ qua
     let lastProductContext = null;
+    let segBrands = [];
+    try {
+        const vdSeg = await voiceDict.getDictionary(pool);
+        segBrands = vdSeg.tokens.filter(t => t.kind === 'BRAND').map(t => t.token);
+    } catch (e) { /* không có từ điển thì bỏ qua */ }
 
     for (let seg of rawSegments) {
         let segTrim = seg.trim().replace(/^[,.\s]+|[,.\s]+$/g, '');
@@ -1733,10 +1753,13 @@ async function parseOrderItems(text, context, custTokens = [], isPurchase = fals
         // XỬ LÝ CÂU TỈNH LƯỢC (ELLIPTICAL RESOLUTION):
         // Ví dụ: "100m dây dc apess đen 100m đỏ" -> phân đoạn sau là "100m đỏ"
         // Nếu phân đoạn không có tên thương hiệu và không có danh từ thiết bị, kế thừa từ phân đoạn trước
-        const BRANDS = ['deye', 'canadian', 'apess', 'jinko', 'longi', 'growatt', 'huawei', 'sungrow', 'solis', 'lumentree', 'luxpower', 'goodwe', 'sofar', 'xpower', 'voltique', 'solpump', 'anern', 'cergy', 'sunpeace', 'zeno', 'cadivi', 'leader', 'srne'];
+        // Hãng lấy từ danh mục thật, không viết cứng trong mã nguồn.
         const segNorm = removeVietnameseTones(segTrim);
-        const hasBrand = BRANDS.some(b => segNorm.includes(b));
-        const hasDeviceNoun = /bien tan|inverter|pin|day|mcb|mccb|ats|rail|kep|tu dien|chong set|combo|tam pin/i.test(segNorm);
+        const hasBrand = productSpec.detectBrands(segTrim, segBrands).length > 0;
+        // Đoạn tự nó đã nói rõ là loại hàng gì (jack, aptomat, dây, tấm pin...)
+        // thì KHÔNG kế thừa ngữ cảnh của đoạn trước nữa.
+        const hasDeviceNoun = productSpec.productGroup({ product_name: segTrim }) !== 'OTHER' ||
+                              /bien tan|inverter|pin|day|mcb|mccb|ats|rail|kep|tu dien|chong set|combo|tam pin/i.test(segNorm);
 
         if (!hasBrand && !hasDeviceNoun && lastProductContext) {
             segTrim = `${segTrim} ${lastProductContext}`;
@@ -2801,13 +2824,31 @@ async function handleUpdateDraftOrder(text, context, user, opts = {}) {
             delBrands = vd.tokens.filter(t => t.kind === 'BRAND').map(t => t.token);
         } catch (e) {}
         const delCrit = productSpec.extractCriteria(cleanText, delBrands);
+        const ordinal = draftEdit.readLineOrdinal(cleanText, draft.items.length);
 
-        if (delCrit.brand || delCrit.spec || delCrit.model) {
-            const t = draftEdit.findTargetLine(draft.items, {
-                brand: delCrit.brand,
-                rejectedSpec: delCrit.spec,
-                deviceType: delCrit.deviceType
-            });
+        if (ordinal || delCrit.brand || delCrit.spec || delCrit.model) {
+            // "Xóa dòng thứ hai" - chỉ định theo thứ tự, không cần tên hàng
+            let t;
+            if (ordinal) {
+                if (ordinal < 1 || ordinal > draft.items.length) {
+                    draft.pending_correction = { reason: 'LINE_NOT_FOUND', text: cleanText };
+                    return {
+                        text: `Dạ đơn nháp chỉ có **${draft.items.length} dòng**, không có dòng thứ ${ordinal}.\n\n`
+                            + draft.items.map((c, i) => `${i + 1}. **${c.name}**`).join('\n')
+                            + `\n\nEm chưa xoá gì cả.`,
+                        card: buildDraftPreviewResponse(draft).card,
+                        action_type: 'ITEM_UPDATE_LINE_NOT_FOUND',
+                        quick_replies: ['Hủy đơn']
+                    };
+                }
+                t = { found: true, line: draft.items[ordinal - 1] };
+            } else {
+                t = draftEdit.findTargetLine(draft.items, {
+                    brand: delCrit.brand,
+                    rejectedSpec: delCrit.spec,
+                    deviceType: delCrit.deviceType
+                });
+            }
             if (!t.found && t.reason === 'AMBIGUOUS') {
                 draft.pending_correction = { reason: 'AMBIGUOUS_LINE', text: cleanText };
                 const list = t.candidates.map((c, i) => `${i + 1}. **${c.name}**`).join('\n');
@@ -3027,6 +3068,28 @@ async function handleUpdateDraftOrder(text, context, user, opts = {}) {
                 card: buildDraftPreviewResponse(draft).card,
                 action_type: 'ITEM_ADD_NOT_FOUND',
                 quick_replies: ['Bỏ qua sửa', 'Kiểm tra tồn kho', 'Hủy đơn']
+            };
+        }
+
+        // Đoạn nào chưa chắc sản phẩm thì HỎI, không âm thầm bỏ qua.
+        // Trước đây nhánh sửa đơn bỏ hẳn parseRes.disambiguations, nên câu
+        // "thêm 2 tấm pin 615Wp và 3 jack MC4" chỉ thêm được tấm pin.
+        if (parseRes.disambiguations && parseRes.disambiguations.length > 0) {
+            const first = parseRes.disambiguations[0];
+            const cands = (first.candidates || first.suggestions || []).filter(Boolean);
+            const list = cands.length > 0
+                ? cands.map((c, i) => `${i + 1}. **${c.product_name}** (\`${c.sku || ''}\`)`).join('\n')
+                : '(không có ứng viên nào đủ gần)';
+            const addedNote = (parseRes.items && parseRes.items.length > 0)
+                ? `\n\nEm **chưa thêm** mục nào cả, kể cả ${parseRes.items.map(i => `**${i.name}**`).join(', ')}, để tránh làm nửa vời.`
+                : '';
+            draft.pending_correction = { reason: 'AMBIGUOUS_PRODUCT', text: cleanText };
+            return {
+                text: `Dạ với **${first.segment.trim()}** em chưa chắc là sản phẩm nào:\n\n${list}`
+                    + `\n\nAnh/Chị chọn giúp em ạ.${addedNote}`,
+                card: buildDraftPreviewResponse(draft).card,
+                action_type: 'ITEM_UPDATE_AMBIGUOUS_PRODUCT',
+                quick_replies: [...cands.slice(0, 3).map(c => c.product_name), 'Bỏ qua sửa', 'Hủy đơn']
             };
         }
 

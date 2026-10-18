@@ -30,6 +30,8 @@ const CATALOG = [
     { id: 615, sku: 'SP0615', product_name: 'Tấm pin Canadian 615Wp TOPBiHiKu6',           unit: 'Tấm', retail_price: 2400000, price_2: 2250000, price_3: 2182500, price_4: 2115000, price_5: 2047500, price_6: 1980000, import_price: 1900000, stock_qty: 120 },
     { id: 550, sku: 'SP0550', product_name: 'Tấm pin Jinko 550W',                          unit: 'Tấm', retail_price: 2100000, price_2: 1980000, price_3: 1920600, price_4: 1861200, price_5: 1801800, price_6: 1742400, import_price: 1700000, stock_qty: 80 },
     { id: 66,  sku: 'SP0066', product_name: 'Biến tần Lumentree 5,5kW bám tải',            unit: 'Bộ', retail_price: 15000000, price_2: 14200000, price_3: 13774000, price_4: 13348000, price_5: 12922000, price_6: 12496000, import_price: 12000000, stock_qty: 6 },
+    { id: 68,  sku: 'SP0068', product_name: 'Biến tần Hybrid Lumentree 6.6kW ULTRA',         unit: 'Bộ', retail_price: 17000000, price_2: 16000000, price_3: 15520000, price_4: 15040000, price_5: 14560000, price_6: 14080000, import_price: 13000000, stock_qty: 9 },
+    { id: 70,  sku: 'SP0070', product_name: 'Jack MC4 cặp đực cái',                          unit: 'Cái', retail_price: 25000, price_2: 22000, price_3: 21340, price_4: 20680, price_5: 20020, price_6: 19360, import_price: 15000, stock_qty: 500 },
     { id: 61,  sku: 'SP0061', product_name: 'Pin lưu trữ Apess 6kWh LV',                   unit: 'Bộ', retail_price: 24000000, price_2: 22500000, price_3: 21825000, price_4: 21150000, price_5: 20475000, price_6: 19800000, import_price: 19000000, stock_qty: 5 }
 ];
 
@@ -92,6 +94,7 @@ test('B2. Nói Deye 6kW thì KHÔNG được ra Deye 50kW', () => {
 test('B3. Nói Deye 6kW thì KHÔNG được ra Zeno 6kW', () => {
     const r = de.filterProductsStrict(CATALOG, { brand: 'deye', spec: { val: 6, unit: 'kw' } });
     assert.ok(r.every(p => p.sku !== 'SP0156'), 'Zeno 6kW vẫn lọt');
+    // danh mục có hai model Deye 6kW (1 pha và 3 pha) -> đều hợp lệ, AI sẽ hỏi chọn
     assert.deepStrictEqual(r.map(p => p.sku), ['SP0090']);
 });
 
@@ -100,6 +103,7 @@ test('B4. Không chọn sản phẩm chỉ vì tên có chữ Hybrid', () => {
     // không phải toàn bộ hàng "Hybrid"
     const r = de.filterProductsStrict(CATALOG, { spec: { val: 6, unit: 'kw' } });
     assert.deepStrictEqual(r.map(p => p.sku).sort(), ['SP0090', 'SP0156']);
+    assert.ok(!r.some(p => p.sku === 'SP0061'), 'pin 6kWh lọt vào kết quả 6kW');
 });
 
 test('B5. Không có hàng phù hợp thì trả về rỗng, không thay bằng hàng khác', () => {

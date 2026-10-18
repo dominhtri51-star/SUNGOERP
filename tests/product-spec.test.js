@@ -105,6 +105,7 @@ test('T1. draft-edit và product-spec dùng đúng một hàm lọc', () => {
 test('T2. Hỏi Deye 6kW không bao giờ ra Zeno, 12kW hay 50K', () => {
     const got = ps.filterProductsStrict(CATALOG, { brand: 'deye', spec: one('6kW') });
     assert.deepStrictEqual(got.map(p => p.sku), ['SP0090']);
+    assert.ok(got.every(p => !['SP0156', 'SP0047', 'SP0338', 'SP0061'].includes(p.sku)));
 });
 
 test('T3. Linh kiện không được trả về khi người dùng hỏi thiết bị', () => {
@@ -130,8 +131,16 @@ test('U2. Mọi sản phẩm đọc được công suất đều tự khớp v�
     }
 });
 
-test('U3. Script đối chiếu danh mục chỉ đọc, không có lệnh ghi', () => {
+test('U3. Script đối chiếu danh mục không ghi gì vào cơ sở dữ liệu', () => {
     const src = require('node:fs').readFileSync(require.resolve('../scripts/kiem-tra-danh-muc.js'), 'utf8');
-    assert.ok(!/\b(INSERT|UPDATE|DELETE|DROP|ALTER|TRUNCATE)\b/i.test(src), 'script có lệnh ghi');
-    assert.ok(!/writeFileSync|unlink|rmSync/.test(src), 'script có lệnh ghi tệp');
+    assert.ok(!/\b(INSERT|UPDATE|DELETE|DROP|ALTER|TRUNCATE)\b/i.test(src), 'script có lệnh SQL ghi');
+    assert.ok(!/require\(['"]pg['"]\)|config\/database/.test(src), 'script có kết nối CSDL');
+    assert.ok(!/unlink|rmSync|rmdir/.test(src), 'script có lệnh xoá tệp');
+    // Lần ghi tệp duy nhất được phép là bản sao danh mục khi người dùng
+    // chủ động truyền --dump, và bản sao đó không được chứa giá.
+    const writes = src.match(/writeFileSync/g) || [];
+    assert.strictEqual(writes.length, 1, 'có lệnh ghi tệp ngoài --dump');
+    const dumpBlock = src.slice(src.indexOf("const dump = getArg('dump')"), src.indexOf('=== 1. TỔNG QUAN'));
+    assert.ok(/if \(dump\)/.test(dumpBlock), 'ghi tệp không được bảo vệ bởi --dump');
+    assert.ok(!/price|gia_|retail|import_price|cost/i.test(dumpBlock), 'bản sao danh mục có chứa giá');
 });

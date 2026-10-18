@@ -144,6 +144,26 @@ function findTargetLine(items = [], criteria = {}) {
     return { found: true, line: cands[0] };
 }
 
+
+/**
+ * "Xóa dòng thứ hai", "bỏ dòng 2", "xoá mục cuối" -> chỉ số dòng (bắt đầu từ 1).
+ * Trả null nếu câu không nói tới thứ tự dòng.
+ */
+const ORDINAL_WORDS = { nhat: 1, mot: 1, hai: 2, ba: 3, bon: 4, tu: 4, nam: 5, sau: 6, bay: 7, tam: 8, chin: 9, muoi: 10 };
+function readLineOrdinal(text, lineCount) {
+    const s = strip(text);
+    if (/\b(?:dong|muc|mat hang|san pham|cai|con)\s+(?:cuoi cung|cuoi)\b/.test(s)) return lineCount || null;
+    if (/\b(?:dong|muc|mat hang|san pham|cai|con)\s+(?:dau tien|dau)\b/.test(s)) return 1;
+
+    let m = s.match(/\b(?:dong|muc|mat hang|san pham|cai|con)\s+(?:thu\s+)?(\d+)\b/);
+    if (m) return parseInt(m[1], 10);
+
+    m = s.match(/\b(?:dong|muc|mat hang|san pham|cai|con)\s+thu\s+([a-z]+)\b/);
+    if (m && ORDINAL_WORDS[m[1]]) return ORDINAL_WORDS[m[1]];
+
+    return null;
+}
+
 /**
  * Thay sản phẩm của ĐÚNG MỘT dòng, giữ nguyên số lượng và các dòng khác.
  * Trả về mảng MỚI, không sửa mảng gốc.
@@ -259,6 +279,7 @@ module.exports = {
     strip,
     classifyOperation,
     splitOperations,
+    readLineOrdinal,
     newLineId,
     ensureLineIds,
     readSpecs,

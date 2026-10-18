@@ -146,15 +146,17 @@ function productHasBrand(product, brand) {
     return new RegExp('(^| )' + strip(brand).replace(/[^a-z0-9]+/g, ' ') + '( |$)').test(hay);
 }
 
-/** Loại thiết bị của một sản phẩm, đọc từ tên và nhóm hàng */
+/**
+ * Loại thiết bị của một sản phẩm, suy từ nhóm hàng để chỉ có MỘT bộ phân loại.
+ * Trả null cho những nhóm không thuộc bốn loại chính (dây, aptomat, công tơ,
+ * tủ điện...) để chúng KHÔNG bị bộ lọc loại oan.
+ */
+const GROUP_TO_DEVICE = {
+    PANEL: 'PANEL', INVERTER: 'INVERTER', BATTERY: 'BATTERY', PUMP: 'PUMP',
+    CELL: 'COMPONENT', CONNECTOR: 'COMPONENT', MOUNT: 'COMPONENT'
+};
 function productDeviceType(product) {
-    const n = strip((product && (product.product_name || product.name)) || '') + ' ' +
-              strip((product && product.category) || '');
-    if (/\bcell pin\b|32140|\bjack\b|\bmc4\b|\bkep\b|\bray\b|\bphu kien\b|\blinh kien\b/.test(n)) return 'COMPONENT';
-    if (/\btam pin\b|\bpanel\b|\bwp\b|\bkwp\b/.test(n)) return 'PANEL';
-    if (/\bbien tan\b|\binverter\b/.test(n)) return 'INVERTER';
-    if (/\bpin luu tru\b|\bkwh\b|\bbattery\b|\blifepo4\b|\blithium\b/.test(n)) return 'BATTERY';
-    return null;
+    return GROUP_TO_DEVICE[productGroup(product)] || null;
 }
 
 /** Loại thiết bị người dùng đang nói tới, đọc từ câu */
@@ -185,18 +187,196 @@ function detectModel(rawText) {
     return m ? m[1] : null;
 }
 
+
+
+/* =========================================================================
+ * SỐ ĐẾM VIẾT BẰNG CHỮ
+ * =======================================================================*/
+const WORD_NUMBERS = {
+    mot: 1, hai: 2, ba: 3, bon: 4, tu: 4, nam: 5, sau: 6, bay: 7, tam: 8,
+    chin: 9, muoi: 10, 'muoi hai': 12, 'muoi lam': 15, 'hai muoi': 20, chuc: 10
+};
+/** Đơn vị đếm đứng sau số, dùng để biết chắc đó là số lượng */
+const COUNT_UNITS = 'con|bo|cai|chiec|tam|cuc|thanh|soi|cuon|thung|hop|cap|doi|jack|bich|vi|pack|mon|dong|tam pin';
+
+/** Bản tiếng Việt bỏ dấu nhưng GIỮ NGUYÊN độ dài, để ánh xạ vị trí 1-1 */
+function flatten(text) {
+    return String(text || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+        .replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase();
+}
+
+/**
+ * "Một con Deye 6kW" -> "1 con Deye 6kW".
+ * Chỉ đổi khi chắc chắn là số lượng: đứng trước đơn vị đếm, hoặc đứng ngay
+ * sau động từ thêm/lấy/mua/bán/đặt. Không đụng "năm" trong "bảo hành năm năm".
+ */
+function normalizeWordNumbers(text) {
+    const src = String(text || '');
+    const flat = flatten(src);
+    const words = Object.keys(WORD_NUMBERS).sort((a, b) => b.length - a.length)
+        .map(w => w.replace(/ /g, '\\s+')).join('|');
+    const re = new RegExp(
+        `(^|[^a-z0-9])(${words})(?=\\s+(?:${COUNT_UNITS})\\b)|` +
+        `(\\b(?:them|lay|mua|ban|dat)\\s+)(${words})\\b`, 'g');
+
+    const edits = [];
+    let m;
+    while ((m = re.exec(flat)) !== null) {
+        const word = (m[2] || m[4] || '').replace(/\s+/g, ' ');
+        const val = WORD_NUMBERS[word];
+        if (!val) continue;
+        const start = m.index + (m[1] || m[3] || '').length;
+        edits.push({ start, end: start + (m[2] || m[4]).length, val });
+    }
+    let out = src;
+    for (let i = edits.length - 1; i >= 0; i--) {
+        out = out.slice(0, edits[i].start) + edits[i].val + out.slice(edits[i].end);
+    }
+    return out;
+}
+
+/* =========================================================================
+ * NHẬN DIỆN THƯƠNG HIỆU
+ * =======================================================================*/
+
+/**
+ * Từ PHỔ BIẾN trong tên hàng, tuyệt đối không được coi là thương hiệu.
+ * Gồm từ loại thiết bị, từ mô tả, từ kỹ thuật và từ tiếng Việt không dấu.
+ */
+const GENERIC_WORDS = new Set((
+    // loại thiết bị và nhóm hàng
+    'solar panel inverter hybrid battery pin tam cell module string micro ' +
+    'bien tan luu tru acquy ac quy bom bomb pump may mach bo cuc tam thanh ' +
+    // kiểu hoạt động
+    'grid ongrid offgrid off on hoa luoi doc lap bam tai backup ups mppt pwm ' +
+    // từ mô tả
+    'max min new pro plus ultra lite mini smart standard premium series type ' +
+    'model set kit combo full half mono poly perc topcon bifacial ' +
+    'lithium lifepo4 lipo agm gel chi axit ' +
+    // vật liệu, phụ kiện chung
+    'inox nhom thep nhua dong day cap cable jack dau noi kep khung ray rail ' +
+    'bolt oc vit mount gia do tu dien vo box ' +
+    // linh tinh
+    'wifi bluetooth remote meter controller dieu khien man hinh led display bms mcb mccb mc4 spd ' +
+    'made china vietnam viet nam nhap khau chinh hang bao hanh moi cu ' +
+    'pha phase pcs chiec cai bo tui thung cuon met mm cm ' +
+    'cho tho dong khi cao chi ngo sna gia ban le si'
+).split(/\s+/).filter(Boolean));
+
+/** Đơn vị và hậu tố kỹ thuật, không phải hãng */
+const UNIT_TOKENS = new Set('kw kwh kwp wp kva ah hp m3 vdc vac mah mm cm m2 a v w'.split(' '));
+
+function isGenericWord(tok) {
+    const t = strip(tok);
+    return GENERIC_WORDS.has(t) || UNIT_TOKENS.has(t) || /^\d/.test(t) || t.length < 3;
+}
+
+/**
+ * Danh sách thương hiệu của một danh mục.
+ * 1. Nếu dữ liệu gốc có trường brand -> DÙNG LUÔN, không suy đoán.
+ * 2. Nếu không, suy ra từ tên hàng nhưng loại hết từ phổ biến, và loại cả
+ *    những từ xuất hiện ở quá nhiều sản phẩm (đó là từ loại hàng, không
+ *    phải tên hãng).
+ */
+function deriveBrands(products = [], opts = {}) {
+    const list = (products || []).filter(Boolean);
+    if (list.length === 0) return { brands: [], source: 'empty' };
+
+    const fromField = new Set();
+    for (const p of list) {
+        const b = String(p.brand || p.brand_name || p.manufacturer || '').trim();
+        if (b && !isGenericWord(b)) fromField.add(strip(b));
+    }
+    if (fromField.size >= 3) {
+        return { brands: [...fromField].sort(), source: 'brand_field' };
+    }
+
+    const maxShare = opts.maxShare != null ? opts.maxShare : 0.3;
+    const minCount = opts.minCount != null ? opts.minCount : 2;
+    const count = new Map();
+    for (const p of list) {
+        const seen = new Set();
+        for (const tok of strip(p.product_name || '').split(/[^a-z]+/)) {
+            if (isGenericWord(tok) || seen.has(tok)) continue;
+            seen.add(tok);
+            count.set(tok, (count.get(tok) || 0) + 1);
+        }
+    }
+    const cap = Math.max(minCount, Math.floor(list.length * maxShare));
+    const brands = [...count.entries()]
+        .filter(([, n]) => n >= minCount && n <= cap)
+        .map(([t]) => t)
+        .sort();
+    return { brands, source: 'derived', rejectedCommon: [...count.entries()].filter(([, n]) => n > cap).map(([t]) => t).sort() };
+}
+
+/* =========================================================================
+ * NHÓM HÀNG & YÊU CẦU CÔNG SUẤT
+ * =======================================================================*/
+
+/**
+ * Nhóm hàng chi tiết. Dùng để biết sản phẩm nào BẮT BUỘC phải có công suất
+ * và sản phẩm nào không (phụ kiện, dây, aptomat, jack...).
+ */
+function productGroup(product) {
+    const n = strip((product && (product.product_name || product.name)) || '') + ' ' +
+              strip((product && product.category) || '');
+    if (/\bcell pin\b|\b32140\b|\b18650\b|\b32700\b/.test(n)) return 'CELL';
+    if (/\bmc4\b|\bjack\b|\bdau noi\b|\bconnector\b|\banderson\b/.test(n)) return 'CONNECTOR';
+    if (/\bmcb\b|\bmccb\b|\brcbo\b|\brccb\b|\baptomat\b|\bcb \b|\bcau chi\b|\bspd\b|\bchong set\b/.test(n)) return 'BREAKER';
+    if (/\bday\b|\bcap\b|\bcable\b|\bday dc\b|\bday ac\b/.test(n)) return 'CABLE';
+    if (/\brail\b|\bkep\b|\bkhung\b|\bgia do\b|\bchan l\b|\bbat z\b|\bthanh nhom\b/.test(n)) return 'MOUNT';
+    if (/\bbms\b|\bmach bao ve\b/.test(n)) return 'BMS';
+    if (/\bbo dieu khien\b|\bcontroller\b|\bdieu khien\b/.test(n)) return 'CONTROLLER';
+    if (/\bcong to\b|\bmeter\b|\bdong ho\b|\bct kep\b|\bsmart meter\b/.test(n)) return 'METER';
+    if (/\btu dien\b|\bvo tu\b|\bbox\b/.test(n)) return 'ENCLOSURE';
+    if (/\bmay bom\b|\bbom\b|\bpump\b/.test(n)) return 'PUMP';
+    if (/\btam pin\b|\bpanel\b|\bwp\b|\bkwp\b/.test(n)) return 'PANEL';
+    if (/\bbien tan\b|\binverter\b/.test(n)) return 'INVERTER';
+    if (/\bpin luu tru\b|\bkwh\b|\bbattery\b|\blifepo4\b|\blithium\b|\bac quy\b/.test(n)) return 'BATTERY';
+    return 'OTHER';
+}
+
+/** Chỉ bốn nhóm này mới bắt buộc có công suất trong tên */
+const GROUPS_NEED_CAPACITY = new Set(['INVERTER', 'BATTERY', 'PANEL', 'PUMP']);
+function needsCapacity(product) {
+    return GROUPS_NEED_CAPACITY.has(productGroup(product));
+}
+
+/* =========================================================================
+ * SỐ PHA, ĐIỆN ÁP, KIỂU INVERTER - LỌC THÊM KHI CÓ NHIỀU MODEL
+ * =======================================================================*/
+
+/** 1 pha / 3 pha. null nghĩa là không nói tới. */
+function readPhase(text) {
+    const s = strip(text);
+    if (/\b(3|ba)\s*pha\b|\b3p\b|\bthree phase\b/.test(s)) return 3;
+    if (/\b(1|mot)\s*pha\b|\b1p\b|\bsingle phase\b/.test(s)) return 1;
+    return null;
+}
+
+/** hybrid / hoà lưới / độc lập / bơm */
+function readInverterKind(text) {
+    const s = strip(text);
+    if (/\bbom\b|\bpump\b|\bpumping\b/.test(s)) return 'PUMP';
+    if (/\bhybrid\b/.test(s)) return 'HYBRID';
+    if (/\bhoa luoi\b|\bongrid\b|\bon grid\b|\bgrid tie\b|\bbam tai\b/.test(s)) return 'ONGRID';
+    if (/\bdoc lap\b|\boffgrid\b|\boff grid\b\b/.test(s)) return 'OFFGRID';
+    return null;
+}
+
 /**
  * LỌC CỨNG. Đây là điều kiện BẮT BUỘC, không phải điểm cộng trừ:
  * nói Deye thì không bao giờ ra Zeno, nói 6kW thì không bao giờ ra 12kW,
  * nói 6kW thì không bao giờ ra pin 6kWh.
  */
 function filterProductsStrict(products = [], criteria = {}) {
-    const { brand, brands, spec, specs, deviceType, model } = criteria;
+    const { brand, brands, spec, specs, deviceType, model, phase, inverterKind } = criteria;
     const brandList = (brands && brands.length ? brands : (brand ? [brand] : []));
     const specList = (specs && specs.length ? specs : (spec ? [spec] : []));
     const panelContext = deviceType === 'PANEL';
 
-    return (products || []).filter(p => {
+    const kept = (products || []).filter(p => {
         if (brandList.length > 0 && !brandList.some(b => productHasBrand(p, b))) return false;
 
         if (deviceType) {
@@ -212,12 +392,37 @@ function filterProductsStrict(products = [], criteria = {}) {
             if (!productHasSpec(p, sp, { panelContext })) return false;
         }
 
+        // Số pha: chỉ loại khi sản phẩm GHI RÕ số pha khác với yêu cầu.
+        // Tên hàng không ghi pha thì giữ lại để hỏi, không tự loại.
+        if (phase) {
+            const pp = readPhase((p.product_name || p.name || '') + ' ' + (p.sku || ''));
+            if (pp && pp !== phase) return false;
+        }
+
+        // Kiểu inverter: hybrid / hoà lưới / độc lập / bơm
+        if (inverterKind) {
+            const pk = readInverterKind((p.product_name || p.name || '') + ' ' + (p.category || ''));
+            if (pk && pk !== inverterKind) return false;
+        }
+
         if (model) {
             const n = strip((p.product_name || p.name || '') + ' ' + (p.sku || '')).replace(/[^a-z0-9]+/g, '');
             if (!n.includes(strip(model).replace(/[^a-z0-9]+/g, ''))) return false;
         }
         return true;
     });
+
+    // THU HẸP: nếu có hàng GHI RÕ đúng số pha / đúng kiểu inverter thì chỉ
+    // giữ những hàng đó. Hàng không ghi chỉ được giữ khi không có hàng nào
+    // ghi rõ - để không loại oan sản phẩm đặt tên thiếu.
+    const narrow = (list, want, reader) => {
+        if (!want) return list;
+        const exact = list.filter(p => reader((p.product_name || p.name || '') + ' ' + (p.category || '') + ' ' + (p.sku || '')) === want);
+        return exact.length > 0 ? exact : list;
+    };
+    let out = narrow(kept, phase, readPhase);
+    out = narrow(out, inverterKind, readInverterKind);
+    return out;
 }
 
 
@@ -287,6 +492,8 @@ function extractCriteria(text, knownBrands = [], opts = {}) {
         spec: specs[0] || null,
         deviceType,
         model: detectModel(text),
+        phase: readPhase(text),
+        inverterKind: readInverterKind(text),
         unverifiedNumbers: unverified
     };
 }
@@ -306,6 +513,16 @@ module.exports = {
     detectBrands,
     detectModel,
     findUnverifiedCapacities,
+    GENERIC_WORDS,
+    isGenericWord,
+    deriveBrands,
+    productGroup,
+    needsCapacity,
+    readPhase,
+    readInverterKind,
+    normalizeWordNumbers,
+    flatten,
+    WORD_NUMBERS,
     filterProductsStrict,
     extractCriteria
 };
