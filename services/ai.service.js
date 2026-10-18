@@ -1,5 +1,6 @@
 const pool = require('../config/database');
 const pricing = require('./pricing.service');
+const dateRange = require('./date-range.service');
 const priceAudit = require('./price-audit.service');
 
 /**
@@ -322,6 +323,14 @@ function detectIntent(text, context) {
         !/\b(?:in|gui|xem|tai|duyet|ky|sua|doi|huy|xoa|tim|tra cuu|danh sach)\s+(?:lai\s+)?bao gia\b/.test(norm) &&
         !/\bbao gia\s+(?:da|nay|cu|so)\b/.test(norm)) {
         return 'CREATE_QUOTATION';
+    }
+
+    // =========================================================================
+    // Câu HỎI BÁO CÁO phải được nhận trước luật tạo đơn, nếu không thì
+    // "báo cáo bán hàng hôm qua" bị nuốt thành lệnh tạo đơn vì chứa "ban hang".
+    // =========================================================================
+    if (/\b(?:doanh thu|doanh so|bao cao ban hang|bao cao doanh|ban duoc bao nhieu|kpi doanh thu)\b/.test(norm)) {
+        return 'REPORT_REVENUE';
     }
 
     // =========================================================================
@@ -3323,35 +3332,52 @@ async function handleCreatePurchase(text, context, user) {
 
 // 5. BÁO CÁO DOANH THU
 async function handleReportRevenue(text, context, user) {
-    const norm = removeVietnameseTones(text);
+    // ---- 1. ĐỌC KHOẢNG THỜI GIAN TỪ CÂU HỎI ----
+    // Trước đây hàm này chỉ nhận ra "tháng này", "tuần này", "năm nay".
+    // Mọi câu khác, kể cả "hôm qua" và "hôm kia", đều rơi xuống mặc định
+    // created_at >= CURRENT_DATE và bị dán nhãn "Hôm Nay".
+    // Nay dùng bộ xử lý thời gian dùng chung, tính theo lịch Việt Nam.
+    const period = dateRange.parseVietnamesePeriod(text) || dateRange.defaultPeriod();
 
-    let dateFilter = "created_at >= CURRENT_DATE";
-    let periodText = "Hôm Nay";
+    // ---- 2. PHÂN QUYỀN: không cho ai xem rộng hơn quyền của chính họ ----
+    const role = String((user && user.role) || '').toUpperCase();
+    const isFullAdmin = ['ADMIN', 'SUPER_ADMIN', 'GIAM_DOC', 'TONG_GIAM_DOC', 'DIRECTOR', 'KE_TOAN'].includes(role);
 
-    if (norm.includes('thang nay') || norm.includes('trong thang')) {
-        dateFilter = "created_at >= date_trunc('month', CURRENT_DATE)";
-        periodText = "Tháng Này (" + (new Date().getMonth() + 1) + "/" + new Date().getFullYear() + ")";
-    } else if (norm.includes('tuan nay')) {
-        dateFilter = "created_at >= date_trunc('week', CURRENT_DATE)";
-        periodText = "Tuần Này";
-    } else if (norm.includes('nam nay')) {
-        dateFilter = "created_at >= date_trunc('year', CURRENT_DATE)";
-        periodText = "Năm " + new Date().getFullYear();
-    }
+    const params = [period.start, period.end];
+    let userFilter = '';
+    let scopeNote = 'Toàn công ty';
 
-    let userFilter = "";
-    const params = [];
-    const isFullAdmin = ['ADMIN', 'SUPER_ADMIN', 'GIAM_DOC', 'KE_TOAN'].includes(String(user.role).toUpperCase());
-    
-    if (!isFullAdmin && user.id) {
-        const empRes = await pool.query('SELECT id FROM employees WHERE user_id = $1 LIMIT 1', [user.id]);
-        if (empRes.rows.length > 0) {
-            params.push(empRes.rows[0].id);
-            userFilter = ` AND employee_id = $${params.length}`;
-            periodText += ` (Cá nhân: ${user.full_name})`;
+    if (!isFullAdmin) {
+        // Nhân viên chỉ được xem doanh thu của chính mình.
+        // Trước đây nếu không tìm thấy hồ sơ nhân viên thì bộ lọc bị bỏ trống,
+        // nghĩa là người đó xem được doanh thu TOÀN CÔNG TY. Nay chặn lại.
+        if (!user || !user.id) {
+            return {
+                text: `🔒 Cần đăng nhập để xem báo cáo doanh thu ạ.`,
+                card: null, action_type: 'PERMISSION_DENIED', quick_replies: []
+            };
         }
+        let empId = null;
+        try {
+            const empRes = await pool.query('SELECT id FROM employees WHERE user_id = $1 LIMIT 1', [user.id]);
+            if (empRes.rows.length > 0) empId = empRes.rows[0].id;
+        } catch (e) {
+            console.warn('handleReportRevenue - tra hồ sơ nhân viên:', e.message);
+        }
+        if (!empId) {
+            return {
+                text: `🔒 Tài khoản của anh/chị chưa gắn với hồ sơ nhân viên nên em chưa xác định được phạm vi doanh thu được xem.\n\nNhờ Quản trị viên gắn tài khoản vào hồ sơ nhân viên, hoặc cấp quyền xem báo cáo toàn công ty ạ.`,
+                card: null, action_type: 'PERMISSION_DENIED', quick_replies: ['Kiểm tra tồn kho']
+            };
+        }
+        params.push(empId);
+        userFilter = ` AND employee_id = $${params.length}`;
+        scopeNote = `Cá nhân: ${(user && user.full_name) || 'bạn'}`;
     }
 
+    // ---- 3. TRUY VẤN ĐÚNG KHOẢNG [start, end) ----
+    // Giữ nguyên định nghĩa doanh thu đang dùng: lọc theo ngày tạo đơn,
+    // bỏ đơn đã huỷ và đơn trả hàng.
     const query = `
         SELECT 
             COUNT(id) AS total_orders,
@@ -3359,22 +3385,60 @@ async function handleReportRevenue(text, context, user) {
             COALESCE(SUM(paid_amount), 0) AS total_paid,
             COALESCE(SUM(CASE WHEN (status IN ('SHIPPING_CMD', 'PACKED', 'SHIPPED', 'COMPLETED') OR dispatched_at IS NOT NULL) THEN (total_amount - paid_amount) ELSE 0 END), 0) AS total_receivable
         FROM orders 
-        WHERE status NOT IN ('CANCELLED', 'RETURNED') AND ${dateFilter} ${userFilter}
+        WHERE status NOT IN ('CANCELLED', 'RETURNED')
+          AND created_at >= $1 AND created_at < $2
+          ${userFilter}
     `;
 
-    const res = await pool.query(query, params);
-    const stat = res.rows[0];
+    let stat;
+    try {
+        const res = await pool.query(query, params);
+        stat = res.rows[0];
+    } catch (err) {
+        // KHÔNG trả về số 0 khi truy vấn lỗi - phải báo lỗi rõ ràng
+        console.error('handleReportRevenue - lỗi truy vấn:', err.message);
+        return {
+            text: `⚠️ Em không lấy được số liệu doanh thu **${period.label}** vì lỗi truy vấn cơ sở dữ liệu.\n\n`
+                + `Đây là lỗi hệ thống, **không phải doanh thu bằng 0**. Nhờ anh/chị thử lại sau ít phút hoặc báo bộ phận kỹ thuật.\n\n`
+                + `_Chi tiết: ${err.message}_`,
+            card: null,
+            action_type: 'REVENUE_REPORT_ERROR',
+            quick_replies: ['Thử lại', 'Kiểm tra tồn kho']
+        };
+    }
 
     const totalOrders = parseInt(stat.total_orders, 10) || 0;
     const totalRev = parseFloat(stat.total_revenue) || 0;
     const totalPaid = parseFloat(stat.total_paid) || 0;
     const totalRec = parseFloat(stat.total_receivable) || 0;
 
+    // Truy vấn thành công nhưng không có đơn nào -> mới được hiển thị 0
+    const emptyNote = totalOrders === 0
+        ? `\n\n_Khoảng thời gian này không có đơn hàng nào. Truy vấn chạy bình thường, số liệu thật sự bằng 0._`
+        : '';
+
+    const rangeLine = period.days > 1
+        ? `${period.start_display} đến ${period.end_date_inclusive}`
+        : period.start_display;
+
     return {
-        text: `Báo cáo doanh thu **${periodText}**:\n- Tổng đơn hàng: **${totalOrders} đơn**\n- Doanh số phát sinh: **${formatVND(totalRev)}**\n- Đã thực thu: **${formatVND(totalPaid)}**\n- Công nợ phát sinh: **${formatVND(totalRec)}**`,
+        text: `📊 Báo cáo doanh thu **${period.label}**\n`
+            + `• Khoảng đã truy vấn: **${rangeLine}** (giờ Việt Nam)\n`
+            + `• Phạm vi: ${scopeNote}\n`
+            + `• Tổng đơn hàng: **${totalOrders} đơn**\n`
+            + `• Doanh số phát sinh: **${formatVND(totalRev)}**\n`
+            + `• Đã thực thu: **${formatVND(totalPaid)}** _(của các đơn tạo trong kỳ)_\n`
+            + `• Công nợ phát sinh: **${formatVND(totalRec)}**`
+            + emptyNote,
         card: {
             type: 'REVENUE_REPORT_CARD',
-            period: periodText,
+            period: period.label,
+            period_key: period.key,
+            range_from: period.start,
+            range_to: period.end,
+            range_display: rangeLine,
+            timezone: period.timezone,
+            scope: scopeNote,
             orders_count: totalOrders,
             total_revenue: formatVND(totalRev),
             total_paid: formatVND(totalPaid),
@@ -3382,9 +3446,11 @@ async function handleReportRevenue(text, context, user) {
             link: 'modules/admin-dash.html'
         },
         action_type: 'REVENUE_REPORT',
-        quick_replies: ['Doanh thu tháng này', 'Kiểm tra công nợ khách hàng', 'Sức khoẻ doanh nghiệp']
+        quick_replies: ['Doanh thu hôm qua', 'Doanh thu tháng này', 'Kiểm tra công nợ khách hàng']
     };
 }
+
+
 
 // 6. BÁO CÁO SỨC KHOẺ DOANH NGHIỆP (CFO DASHBOARD)
 async function handleReportBusinessHealth(text, context, user) {
