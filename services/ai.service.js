@@ -3,6 +3,7 @@ const pricing = require('./pricing.service');
 const dateRange = require('./date-range.service');
 const voiceDict = require('./voice-dictionary.service');
 const draftEdit = require('./draft-edit.service');
+const productSpec = require('./product-spec.service');
 const priceAudit = require('./price-audit.service');
 
 /**
@@ -805,12 +806,17 @@ async function findMatchingProduct(text, norm, context, excludeTokens = []) {
             return { matched: false, missing: true };
         }
 
-        const isBatteryQuery = /pin|luu tru|lithium|lifepo4|kwh/i.test(cleanNorm);
-        const isInverterQuery = /bien tan|inverter|hybrid|hoa luoi|doc lap|pumping/i.test(cleanNorm);
-        const isPanelQuery = /tam pin|panel|canadian|jinko|longi|rapd/i.test(cleanNorm);
+        // LỖI CŨ: "tấm pin" chứa chữ "pin" nên bị coi là hỏi PIN LƯU TRỮ, khiến
+        // mọi tấm pin bị trừ 1000 điểm và không bao giờ được chọn. Nay dùng
+        // chung bộ nhận diện loại thiết bị với luồng sửa dòng, trong đó tấm pin
+        // được xét trước pin lưu trữ.
+        const queryDevice = productSpec.textDeviceType(cleanNorm);
+        const isPanelQuery = queryDevice === 'PANEL' || /\bcanadian\b|\bjinko\b|\blongi\b|\brapd\b/i.test(cleanNorm);
+        const isBatteryQuery = queryDevice === 'BATTERY' && !isPanelQuery;
+        const isInverterQuery = queryDevice === 'INVERTER' || /\bhoa luoi\b|\bdoc lap\b|\bpumping\b/i.test(cleanNorm);
 
         // 3. Tự đoán & Chấm điểm theo trọng số + độ tương đồng (Fuzzy Matching & Strict Specs)
-        const scored = pRes.rows.map(p => {
+        let scored = pRes.rows.map(p => {
             const pNameNorm = removeVietnameseTones(p.product_name || '');
             const pCatNorm = removeVietnameseTones(p.category || '');
             const nameWords = new Set(pNameNorm.split(/[^a-z0-9]+/i).filter(Boolean));
@@ -955,6 +961,67 @@ async function findMatchingProduct(text, norm, context, excludeTokens = []) {
 
             return { ...p, score };
         }).filter(p => p.score > 0).sort((a, b) => b.score - a.score);
+
+        // =============================================================
+        // LỌC CỨNG - DÙNG CHUNG VỚI LUỒNG SỬA DÒNG (UPDATE_ITEM)
+        // =============================================================
+        // Bảng điểm ở trên chỉ là điểm cộng trừ: hàng sai hãng hoặc sai
+        // công suất vẫn lọt nếu tên đủ giống. Từ đây là điều kiện BẮT BUỘC,
+        // dùng chung đúng một bộ luật với services/draft-edit.service.js.
+        let knownBrands = [];
+        try {
+            const vd = await voiceDict.getDictionary(pool);
+            knownBrands = vd.tokens.filter(t => t.kind === 'BRAND').map(t => t.token);
+        } catch (e) { /* chưa có từ điển thì bỏ qua bước lọc theo hãng */ }
+
+        const criteria = productSpec.extractCriteria(cleanNorm, knownBrands);
+        // Số lượng đã tách ra ngoài thì không được coi là công suất
+        criteria.specs = criteria.specs.filter(sp => !excludeTokens.includes(String(sp.val)));
+        criteria.spec = criteria.specs[0] || null;
+
+        const hasHardCriteria = criteria.brands.length > 0 || criteria.specs.length > 0 || !!criteria.model;
+        let pickPool = scored;
+        if (hasHardCriteria) {
+            const allowed = new Set(productSpec.filterProductsStrict(pRes.rows, {
+                brands: criteria.brands,
+                specs: criteria.specs,
+                deviceType: criteria.deviceType,
+                model: criteria.model
+            }).map(p => p.id));
+            pickPool = scored.filter(p => allowed.has(p.id));
+
+            // Có tiêu chí rõ ràng mà không còn ứng viên nào -> BÁO KHÔNG TÌM THẤY.
+            // Tuyệt đối không tụt xuống lấy hàng khác hãng hay khác công suất.
+            if (pickPool.length === 0) {
+                return {
+                    matched: false,
+                    missing: true,
+                    strictNoMatch: true,
+                    criteria: {
+                        brand: criteria.brand,
+                        spec: criteria.spec ? (criteria.spec.val + criteria.spec.unit) : null,
+                        deviceType: criteria.deviceType,
+                        model: criteria.model
+                    },
+                    nearMisses: scored.slice(0, 3)
+                };
+            }
+        }
+
+        // Có con số trông như công suất nhưng không xác minh được đơn vị
+        // (ví dụ "Deye 8") -> không tự chọn, hỏi lại.
+        if (criteria.unverifiedNumbers.length > 0 && pickPool.length > 0) {
+            return {
+                matched: false,
+                ambiguous: true,
+                lowConfidence: true,
+                unverifiedSpec: criteria.unverifiedNumbers.map(u => u.val).join(', '),
+                candidates: pickPool.slice(0, 2),
+                suggestions: pickPool.slice(0, 3)
+            };
+        }
+
+        scored = pickPool;
 
         // GIAI ĐOẠN 1 - KHÔNG CHỌN BỪA SẢN PHẨM
         // Trước đây chỉ cần 35 điểm là chọn (khớp trúng 1 từ bất kỳ đã được 35 điểm),
@@ -1656,6 +1723,7 @@ async function parseOrderItems(text, context, custTokens = [], isPurchase = fals
     const rawSegments = preprocessed.split(/\s*(?:với|và|kèm theo|kèm|cộng|\+|voi|va|kem|cong)\s+|,\s*|\s+(?=\d+\s*(?:m\b|met\b|mét\b|cuộn\b|hộp\b|cặp\b|thanh\b|tấm\b|bộ\b|cái\b|chiếc\b|biến tần\b|inverter\b|pin\b|pack\b|cục\b|thùng\b))/i);
     const parsedItems = [];
     const ambiguousSegments = [];   // GIAI ĐOẠN 1: gom các đoạn chưa chắc sản phẩm để hỏi lại
+    const notFoundSegments = [];    // Đoạn không tìm được hàng nào khớp - phải báo, không bỏ qua
     let lastProductContext = null;
 
     for (let seg of rawSegments) {
@@ -1687,11 +1755,25 @@ async function parseOrderItems(text, context, custTokens = [], isPurchase = fals
             return {
                 items: [],
                 disambiguations: [],
+                notFound: notFoundSegments,
                 outOfStockCapacity: true,
                 requestedSpec: pRes.requestedSpec,
                 suggestedSpec: pRes.suggestedSpec,
                 suggestedProduct: pRes.suggestedProduct
             };
+        }
+
+        // KHÔNG TÌM THẤY: trước đây đoạn này bị bỏ qua IM LẶNG, người dùng
+        // tưởng đã thêm được hàng. Nay ghi lại để báo rõ.
+        if (pRes && !pRes.matched && !pRes.ambiguous) {
+            notFoundSegments.push({
+                segment: segTrim,
+                qty: qty,
+                strict: !!pRes.strictNoMatch,
+                criteria: pRes.criteria || null,
+                nearMisses: (pRes.nearMisses || []).map(p => p.product_name).filter(Boolean)
+            });
+            continue;
         }
 
         if (pRes && pRes.ambiguous) {
@@ -1763,7 +1845,26 @@ async function parseOrderItems(text, context, custTokens = [], isPurchase = fals
     }
 
     draftEdit.ensureLineIds(parsedItems);
-    return { items: parsedItems, disambiguations: ambiguousSegments };
+    return { items: parsedItems, disambiguations: ambiguousSegments, notFound: notFoundSegments };
+}
+
+/**
+ * Dựng câu thông báo cho những mặt hàng KHÔNG tìm thấy.
+ * Không bao giờ im lặng bỏ qua một phần yêu cầu của người dùng.
+ */
+function buildNotFoundNotice(notFound = []) {
+    if (!notFound || notFound.length === 0) return '';
+    const lines = notFound.map(nf => {
+        const what = [
+            nf.criteria && nf.criteria.brand,
+            nf.criteria && nf.criteria.spec,
+            nf.criteria && nf.criteria.model
+        ].filter(Boolean).join(' ');
+        return `• **${nf.segment.trim()}**${what ? ` (tìm theo: ${what})` : ''}`;
+    });
+    return `⚠️ Em **không tìm thấy** trong danh mục ${notFound.length} mục sau, nên KHÔNG đưa vào đơn:\n`
+        + lines.join('\n')
+        + `\n\nEm không tự lấy hàng khác hãng hay khác công suất để thay. Anh/Chị cho em tên hoặc mã sản phẩm chính xác nhé.`;
 }
 
 // TẠO BẢN XEM TRƯỚC BẢN NHÁP (NGẮN GỌN, SÚC TÍCH, ĐA SẢN PHẨM & CẢNH BÁO NGHIỆP VỤ)
@@ -1971,6 +2072,20 @@ async function handleCreateOrder(text, context, user) {
     }
 
     const { items, disambiguations } = parseRes;
+
+    // KHÔNG IM LẶNG BỎ QUA: có mục nào không tìm thấy thì báo ngay, kể cả
+    // khi những mục khác đã tìm được.
+    if (parseRes.notFound && parseRes.notFound.length > 0) {
+        const done = items.length > 0
+            ? `\n\nNhững mục em **đã** tìm được: ${items.map(i => `**${i.qty} ${i.name}**`).join(', ')}. Em giữ lại chờ anh/chị xác nhận phần còn thiếu.`
+            : '';
+        return {
+            text: buildNotFoundNotice(parseRes.notFound) + done,
+            card: null,
+            action_type: 'ORDER_ITEM_NOT_FOUND',
+            quick_replies: ['Kiểm tra tồn kho', 'Hủy đơn']
+        };
+    }
 
     // GIAI ĐOẠN 1: còn bất kỳ món nào chưa chắc thì hỏi, không dựng đơn với hàng đoán
     if (disambiguations && disambiguations.length > 0) {
@@ -2378,7 +2493,7 @@ async function handleCancelDraftOrder(text, context, user) {
 }
 
 // CHỈNH SỬA / BỔ SUNG BẢN NHÁP (UPDATE DRAFT ORDER)
-async function handleUpdateDraftOrder(text, context, user) {
+async function handleUpdateDraftOrder(text, context, user, opts = {}) {
     const draft = context.draft_order;
     if (!draft) {
         return handleCreateOrder(text, context, user);
@@ -2611,15 +2726,153 @@ async function handleUpdateDraftOrder(text, context, user) {
     // Nay: tìm đúng dòng Deye 12kW, đổi thành Deye 6kW, giữ nguyên số lượng
     // và các dòng khác. Lọc CỨNG theo hãng và công suất.
     // =====================================================================
+    // =====================================================================
+    // 3A. CÂU CÓ NHIỀU THAO TÁC
+    // "Sửa con Deye 12kW thành Deye 6kW rồi thêm 2 tấm pin 615Wp."
+    // Tách ra, chạy từng thao tác, xác minh từng sản phẩm. Thao tác nào chưa
+    // rõ thì DỪNG ở đó, giữ nguyên phần liên quan và hỏi lại - đồng thời báo
+    // rõ cái gì đã làm và cái gì chưa.
+    // =====================================================================
+    if (!opts._noSplit) {
+        const ops = draftEdit.splitOperations(cleanText);
+        if (ops.length >= 2) {
+            const BLOCKING = /^(ITEM_UPDATE_(?!D$)|ITEM_ADD_NOT_FOUND|ORDER_ITEM_NOT_FOUND|ORDER_NEED_|NEED_EXPLICIT_CONFIRM|CONFIRM_BLOCKED_|SPEC_OUT_OF_STOCK|ORDER_OUT_OF_STOCK)/;
+            const done = [];
+            let blocked = null;
+            let blockedIdx = -1;
+
+            for (let i = 0; i < ops.length; i++) {
+                const r = await handleUpdateDraftOrder(ops[i].text, context, user, { ...opts, _noSplit: true });
+                if (r && BLOCKING.test(r.action_type || '')) {
+                    blocked = r; blockedIdx = i; break;
+                }
+                done.push({ op: ops[i], res: r });
+            }
+
+            const doneLines = done.map(d => `✅ ${d.op.text}`);
+            if (!blocked) {
+                const res = buildDraftPreviewResponse(draft);
+                res.text = `Đã xử lý **${done.length} thao tác**:\n${doneLines.join('\n')}\n\n` + res.text;
+                res.action_type = 'MULTI_OP_DONE';
+                draft.pending_ops = null;
+                return res;
+            }
+
+            const pending = ops.slice(blockedIdx + 1).map(o => `⏸️ ${o.text}`);
+            const parts = [];
+            if (doneLines.length > 0) parts.push(`**Đã làm:**\n${doneLines.join('\n')}`);
+            parts.push(`**Đang vướng:** ${ops[blockedIdx].text}\n\n${blocked.text}`);
+            if (pending.length > 0) {
+                parts.push(`**Chưa xử lý** (em sẽ làm tiếp sau khi anh/chị trả lời):\n${pending.join('\n')}`);
+            }
+            draft.pending_ops = ops.slice(blockedIdx).map(o => o.text);
+            return {
+                text: parts.join('\n\n'),
+                card: blocked.card || buildDraftPreviewResponse(draft).card,
+                action_type: blocked.action_type,
+                quick_replies: blocked.quick_replies || ['Hủy đơn']
+            };
+        }
+    }
+
     draftEdit.ensureLineIds(draft.items);
 
     // Lối thoát: người dùng muốn bỏ yêu cầu sửa đang treo
     if (draft.pending_correction && /\b(bo qua sua|bo qua|thoi khong sua|khong sua nua|giu nguyen)\b/.test(norm)) {
         draft.pending_correction = null;
+        draft.pending_ops = null;
         const res0 = buildDraftPreviewResponse(draft);
         res0.text = `Dạ em bỏ qua yêu cầu sửa, giữ nguyên đơn nháp ạ.\n\n` + res0.text;
         res0.action_type = 'ITEM_UPDATE_DISCARDED';
         return res0;
+    }
+
+    // =====================================================================
+    // 3C. XOÁ ĐÚNG MỘT DÒNG HÀNG (REMOVE_ITEM)
+    // Trước đây trợ lý chỉ huỷ được CẢ đơn nháp, không bỏ được một dòng.
+    // =====================================================================
+    if (draft.items && draft.items.length > 0 &&
+        /\b(?:xoa|loai|go|bo)\s+(?:dong|cai|con|thang|mon|san pham|item|giup)?\s*/.test(norm) &&
+        /\b(?:xoa|loai bo|loai|go)\b/.test(norm) && !/\bbo qua\b/.test(norm)) {
+
+        let delBrands = [];
+        try {
+            const vd = await voiceDict.getDictionary(pool);
+            delBrands = vd.tokens.filter(t => t.kind === 'BRAND').map(t => t.token);
+        } catch (e) {}
+        const delCrit = productSpec.extractCriteria(cleanText, delBrands);
+
+        if (delCrit.brand || delCrit.spec || delCrit.model) {
+            const t = draftEdit.findTargetLine(draft.items, {
+                brand: delCrit.brand,
+                rejectedSpec: delCrit.spec,
+                deviceType: delCrit.deviceType
+            });
+            if (!t.found && t.reason === 'AMBIGUOUS') {
+                draft.pending_correction = { reason: 'AMBIGUOUS_LINE', text: cleanText };
+                const list = t.candidates.map((c, i) => `${i + 1}. **${c.name}**`).join('\n');
+                return {
+                    text: `Dạ có ${t.candidates.length} dòng cùng khớp, anh/chị muốn xoá dòng nào ạ:\n\n${list}\n\nEm chưa xoá gì cả.`,
+                    card: buildDraftPreviewResponse(draft).card,
+                    action_type: 'ITEM_UPDATE_AMBIGUOUS_LINE',
+                    quick_replies: [...t.candidates.slice(0, 3).map(c => `Xoá ${c.name}`), 'Hủy đơn']
+                };
+            }
+            if (!t.found) {
+                draft.pending_correction = { reason: 'LINE_NOT_FOUND', text: cleanText };
+                return {
+                    text: `Dạ em không thấy dòng nào khớp để xoá. Đơn nháp đang có:\n\n`
+                        + draft.items.map((c, i) => `${i + 1}. **${c.name}**`).join('\n')
+                        + `\n\nEm chưa xoá gì cả.`,
+                    card: buildDraftPreviewResponse(draft).card,
+                    action_type: 'ITEM_UPDATE_LINE_NOT_FOUND',
+                    quick_replies: ['Hủy đơn']
+                };
+            }
+
+            const removedName = t.line.name;
+            const rm = draftEdit.removeLine(draft.items, t.line.line_id);
+            draft.items = rm.items;
+
+            if (draft.items.length === 0) {
+                draft.product = null;
+                draft.qty = 0;
+                draft.unitPrice = 0;
+                draft.totalAmount = 0;
+                draft.status = 'NEED_PRODUCT';
+                draft.pending_correction = null;
+                return {
+                    text: `✅ Đã xoá **${removedName}**. Đơn nháp không còn dòng hàng nào.\n\nAnh/Chị cho em biết sản phẩm cần thêm, hoặc nhắn **"Hủy đơn"** ạ.`,
+                    card: null,
+                    action_type: 'ITEM_REMOVED_EMPTY',
+                    quick_replies: ['Hủy đơn']
+                };
+            }
+
+            const tt = draftEdit.recalcDraftTotals(draft.items);
+            draft.totalAmount = tt.total_amount;
+            draft.qty = tt.total_qty;
+            draft.product = draft.items[0].product;
+            draft.unitPrice = draft.items[0].price;
+            draft.pending_correction = null;
+
+            const resRm = buildDraftPreviewResponse(draft);
+            resRm.text = `✅ Đã xoá **1 dòng**: ~~${removedName}~~ (còn ${draft.items.length} dòng, các dòng khác giữ nguyên).\n\n` + resRm.text;
+            resRm.action_type = 'ITEM_REMOVED';
+            return resRm;
+        }
+
+        // Có lệnh xoá nhưng không nhận ra dòng nào -> hỏi, KHÔNG rơi xuống
+        // nhánh thêm hàng và cũng không xoá bừa.
+        draft.pending_correction = { reason: 'LINE_NOT_FOUND', text: cleanText };
+        return {
+            text: `Dạ em chưa rõ anh/chị muốn xoá dòng nào. Đơn nháp đang có:\n\n`
+                + draft.items.map((c, i) => `${i + 1}. **${c.name}**`).join('\n')
+                + `\n\nAnh/Chị nhắc tên hoặc mã dòng cần xoá giúp em. Em chưa xoá gì cả.`,
+            card: buildDraftPreviewResponse(draft).card,
+            action_type: 'ITEM_UPDATE_LINE_NOT_FOUND',
+            quick_replies: [...draft.items.slice(0, 3).map(c => `Xoá ${c.name}`), 'Hủy đơn']
+        };
     }
 
     if (draft.items && draft.items.length > 0) {
@@ -2763,6 +3016,17 @@ async function handleUpdateDraftOrder(text, context, user) {
                 card: null,
                 action_type: 'SPEC_OUT_OF_STOCK',
                 quick_replies: [`Lấy ${parseRes.suggestedProduct.product_name}`, 'Hủy đơn']
+            };
+        }
+
+        // Không im lặng bỏ qua mục không tìm thấy, kể cả khi vẫn thêm được mục khác
+        if (parseRes.notFound && parseRes.notFound.length > 0) {
+            draft.pending_correction = { reason: 'PRODUCT_NOT_FOUND', text: cleanText };
+            return {
+                text: buildNotFoundNotice(parseRes.notFound) + `\n\nĐơn nháp giữ nguyên, em chưa thêm gì cả.`,
+                card: buildDraftPreviewResponse(draft).card,
+                action_type: 'ITEM_ADD_NOT_FOUND',
+                quick_replies: ['Bỏ qua sửa', 'Kiểm tra tồn kho', 'Hủy đơn']
             };
         }
 

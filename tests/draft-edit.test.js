@@ -22,11 +22,15 @@ const BRANDS = ['deye', 'zeno', 'lumentree', 'apess', 'luxpower', 'growatt'];
 
 /** Danh mục rút gọn, tên đúng như trên hệ thống thật */
 const CATALOG = [
-    { id: 47,  sku: 'SP0047', product_name: 'Biến tần Deye Hybrid 12kW SUN-12K-SG04LP3-EU', unit: 'Bộ', retail_price: 32000000, price_2: 30000000, import_price: 26000000, stock_qty: 5 },
-    { id: 156, sku: 'SP0156', product_name: 'Biến tần Zeno Hybrid 6kW ZN-6K',               unit: 'Bộ', retail_price: 18000000, price_2: 17000000, import_price: 14000000, stock_qty: 4 },
-    { id: 338, sku: 'SP0338', product_name: 'Biến tần Deye Hybrid 50K SUN-50K-SG01HP3',     unit: 'Bộ', retail_price: 85000000, price_2: 82000000, import_price: 70000000, stock_qty: 2 },
-    { id: 90,  sku: 'SP0090', product_name: 'Biến tần Deye Hybrid 6kW SUN-6K-SG03LP1-EU',   unit: 'Bộ', retail_price: 21000000, price_2: 20000000, import_price: 17000000, stock_qty: 7 },
-    { id: 12,  sku: 'SP0012', product_name: 'Pin lưu trữ Apess 15.3kWh LV',                 unit: 'Bộ', retail_price: 45000000, price_2: 43000000, import_price: 38000000, stock_qty: 3 }
+    { id: 47,  sku: 'SP0047', product_name: 'Biến tần Deye Hybrid 12kW SUN-12K-SG04LP3-EU', unit: 'Bộ', retail_price: 32000000, price_2: 30000000, price_3: 29100000, price_4: 28200000, price_5: 27300000, price_6: 26400000, import_price: 26000000, stock_qty: 5 },
+    { id: 156, sku: 'SP0156', product_name: 'Biến tần Zeno Hybrid 6kW ZN-6K',               unit: 'Bộ', retail_price: 18000000, price_2: 17000000, price_3: 16490000, price_4: 15980000, price_5: 15470000, price_6: 14960000, import_price: 14000000, stock_qty: 4 },
+    { id: 338, sku: 'SP0338', product_name: 'Biến tần Deye Hybrid 50K SUN-50K-SG01HP3',     unit: 'Bộ', retail_price: 85000000, price_2: 82000000, price_3: 79540000, price_4: 77080000, price_5: 74620000, price_6: 72160000, import_price: 70000000, stock_qty: 2 },
+    { id: 90,  sku: 'SP0090', product_name: 'Biến tần Deye Hybrid 6kW SUN-6K-SG03LP1-EU',   unit: 'Bộ', retail_price: 21000000, price_2: 20000000, price_3: 19400000, price_4: 18800000, price_5: 18200000, price_6: 17600000, import_price: 17000000, stock_qty: 7 },
+    { id: 12,  sku: 'SP0012', product_name: 'Pin lưu trữ Apess 15.3kWh LV',                 unit: 'Bộ', retail_price: 45000000, price_2: 43000000, price_3: 41710000, price_4: 40420000, price_5: 39130000, price_6: 37840000, import_price: 38000000, stock_qty: 3 },
+    { id: 615, sku: 'SP0615', product_name: 'Tấm pin Canadian 615Wp TOPBiHiKu6',           unit: 'Tấm', retail_price: 2400000, price_2: 2250000, price_3: 2182500, price_4: 2115000, price_5: 2047500, price_6: 1980000, import_price: 1900000, stock_qty: 120 },
+    { id: 550, sku: 'SP0550', product_name: 'Tấm pin Jinko 550W',                          unit: 'Tấm', retail_price: 2100000, price_2: 1980000, price_3: 1920600, price_4: 1861200, price_5: 1801800, price_6: 1742400, import_price: 1700000, stock_qty: 80 },
+    { id: 66,  sku: 'SP0066', product_name: 'Biến tần Lumentree 5,5kW bám tải',            unit: 'Bộ', retail_price: 15000000, price_2: 14200000, price_3: 13774000, price_4: 13348000, price_5: 12922000, price_6: 12496000, import_price: 12000000, stock_qty: 6 },
+    { id: 61,  sku: 'SP0061', product_name: 'Pin lưu trữ Apess 6kWh LV',                   unit: 'Bộ', retail_price: 24000000, price_2: 22500000, price_3: 21825000, price_4: 21150000, price_5: 20475000, price_6: 19800000, import_price: 19000000, stock_qty: 5 }
 ];
 
 /** Đơn nháp 3 dòng đúng như bằng chứng người dùng gửi */

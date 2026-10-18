@@ -167,3 +167,42 @@ test('F11. Câu gõ bàn phím và câu từ micro dùng cùng một bộ xử l
     assert.deepStrictEqual(byMicrophone, byKeyboard);
     assert.deepStrictEqual(byKeyboard.skus, ['SP0090', 'SP0156', 'SP0338']);
 });
+
+// =========================================================================
+// G. CÂU NHIỀU THAO TÁC
+// =========================================================================
+test('G1. "Sửa con Deye 12kW thành Deye 6kW rồi thêm 2 tấm pin 615Wp" làm cả hai việc', async () => {
+    const { ai, calls } = loadAi();
+    const ctx = { draft_order: makeDraft() };
+    const r = await ai.handleUpdateDraftOrder('Sửa con Deye 12kW thành Deye 6kW rồi thêm 2 tấm pin 615Wp', ctx, USER);
+    const skus = ctx.draft_order.items.map(i => i.sku);
+    assert.ok(skus.includes('SP0090'), 'chưa sửa thành Deye 6kW: ' + JSON.stringify(skus));
+    assert.ok(skus.includes('SP0615'), 'chưa thêm tấm pin 615Wp: ' + JSON.stringify(skus));
+    assert.ok(!skus.includes('SP0047'), 'Deye 12kW vẫn còn');
+    assert.strictEqual(ctx.draft_order.items.length, 4, 'số dòng sai: ' + JSON.stringify(skus));
+    assert.strictEqual(r.action_type, 'MULTI_OP_DONE', r.text);
+    assert.strictEqual(writes(calls).length, 0, 'ghi CSDL khi chưa xác nhận');
+});
+
+test('G2. Thao tác thứ hai không tìm thấy thì BÁO RÕ, không im lặng bỏ qua', async () => {
+    const { ai, calls } = loadAi();
+    const ctx = { draft_order: makeDraft() };
+    const r = await ai.handleUpdateDraftOrder('Sửa con Deye 12kW thành Deye 6kW rồi thêm 2 tấm pin 999Wp', ctx, USER);
+    assert.match(r.text, /Đã làm/, r.text);
+    assert.match(r.text, /không tìm thấy/i, r.text);
+    assert.match(r.text, /999/, r.text);
+    // thao tác 1 vẫn được giữ, thao tác 2 không tự thay bằng hàng khác
+    const skus = ctx.draft_order.items.map(i => i.sku);
+    assert.ok(skus.includes('SP0090'));
+    assert.strictEqual(ctx.draft_order.items.length, 3, 'tự thêm hàng sai: ' + JSON.stringify(skus));
+    assert.strictEqual(writes(calls).length, 0);
+});
+
+test('G3. Đang vướng một thao tác thì không cho xác nhận tạo đơn', async () => {
+    const { ai, calls } = loadAi();
+    const ctx = { draft_order: makeDraft() };
+    await ai.handleUpdateDraftOrder('Sửa con Deye 12kW thành Deye 6kW rồi thêm 2 tấm pin 999Wp', ctx, USER);
+    const c = await ai.handleConfirmDraftOrder('xác nhận tạo đơn', ctx, USER);
+    assert.strictEqual(c.action_type, 'CONFIRM_BLOCKED_PENDING_EDIT', c.text);
+    assert.strictEqual(writes(calls).length, 0);
+});

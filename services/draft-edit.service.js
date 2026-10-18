@@ -21,12 +21,16 @@
  * =========================================================================
  */
 
-function strip(s) {
-    return String(s || '')
-        .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
-        .replace(/đ/g, 'd').replace(/Đ/g, 'D')
-        .toLowerCase();
-}
+const spec = require('./product-spec.service');
+
+// MỘT bộ luật dùng chung với luồng THÊM hàng (findMatchingProduct).
+// Không nhân bản luật ở đây nữa, để hai luồng không bao giờ lệch nhau.
+const strip = spec.strip;
+const readSpecs = spec.readSpecs;
+const productHasBrand = spec.productHasBrand;
+const productHasSpec = spec.productHasSpec;
+const productDeviceType = spec.productDeviceType;
+const filterProductsStrict = spec.filterProductsStrict;
 
 /** Mã dòng ổn định, để sửa đúng dòng chứ không sửa nhầm dòng khác */
 let _lineSeq = 0;
@@ -39,18 +43,6 @@ function newLineId() {
 function ensureLineIds(items = []) {
     (items || []).forEach(it => { if (it && !it.line_id) it.line_id = newLineId(); });
     return items;
-}
-
-/** Đọc mọi thông số công suất trong câu, kèm vị trí để biết cái nào bị phủ định */
-function readSpecs(text) {
-    const s = strip(text).replace(/,/g, '.');
-    const out = [];
-    const re = /(\d+(?:\.\d+)?)\s*(kwh|kwp|kw|wp|w|kva|ah|hp|m3|v)\b/g;
-    let m;
-    while ((m = re.exec(s)) !== null) {
-        out.push({ val: parseFloat(m[1]), unit: m[2], index: m.index, raw: m[0].trim() });
-    }
-    return out;
 }
 
 /**
@@ -85,26 +77,28 @@ function parseCorrection(text, knownBrands = []) {
         wanted = before.length > 0 ? before[before.length - 1] : null;
         // "không phải 12kw mà là 6kw" - cái muốn nằm sau cái bị từ chối
         if (!wanted && after.length > 1) { rejected = after[0]; wanted = after[after.length - 1]; }
-    } else if (specs.length > 0) {
-        wanted = specs[specs.length - 1];
+    } else {
+        // "sửa con Deye 12kW THÀNH Deye 6kW": vế trước "thành" là dòng cần tìm,
+        // vế sau là thứ người dùng muốn.
+        const toPos = s.search(/\b(?:thanh|sang|qua|ra)\b/);
+        if (toPos > -1 && specs.length > 0) {
+            const before = specs.filter(sp => sp.index < toPos);
+            const after = specs.filter(sp => sp.index > toPos);
+            if (after.length > 0) {
+                wanted = after[after.length - 1];
+                rejected = before.length > 0 ? before[before.length - 1] : null;
+            } else if (before.length > 0) {
+                wanted = before[before.length - 1];
+            }
+        } else if (specs.length > 0) {
+            wanted = specs[specs.length - 1];
+        }
     }
 
-    // Thương hiệu: chỉ lấy hãng CÓ THẬT trong danh mục
-    let brand = null;
-    for (const b of knownBrands) {
-        const bs = strip(b);
-        if (bs.length >= 3 && new RegExp('\\b' + bs + '\\b').test(s)) { brand = b; break; }
-    }
-
-    // Loại thiết bị
-    let deviceType = null;
-    if (/\bbien tan\b|\binverter\b|\bhybrid\b/.test(s)) deviceType = 'INVERTER';
-    else if (/\bpin luu tru\b|\bpin\b|\bkwh\b|\bbattery\b/.test(s)) deviceType = 'BATTERY';
-    else if (/\btam pin\b|\bpanel\b/.test(s)) deviceType = 'PANEL';
-
-    // Model dạng chữ + số, ví dụ GS04, SG04LP3, YK6000
-    const modelM = raw.match(/\b([A-Za-z]{2,}[0-9]{2,}[A-Za-z0-9-]*)\b/);
-    const model = modelM ? modelM[1] : null;
+    // Thương hiệu, loại thiết bị, model: dùng chung bộ nhận diện với luồng thêm hàng
+    const brand = spec.detectBrands(s, knownBrands)[0] || null;
+    const deviceType = spec.textDeviceType(s);
+    const model = spec.detectModel(raw);
 
     return {
         isCorrection: true,
@@ -115,49 +109,6 @@ function parseCorrection(text, knownBrands = []) {
         deviceType,
         model
     };
-}
-
-/** Sản phẩm có đúng thương hiệu này không (so khớp token, không so chuỗi con) */
-function productHasBrand(product, brand) {
-    if (!brand) return true;
-    const name = strip((product && product.product_name) || '') + ' ' + strip((product && product.sku) || '');
-    return new RegExp('\\b' + strip(brand) + '\\b').test(name.replace(/[^a-z0-9]+/g, ' '));
-}
-
-/** Sản phẩm có đúng thông số này không */
-function productHasSpec(product, spec, tolerance = 0.01) {
-    if (!spec) return true;
-    const specs = readSpecs((product && product.product_name) || '');
-    return specs.some(ps => ps.unit === spec.unit && Math.abs(ps.val - spec.val) <= tolerance);
-}
-
-function productDeviceType(product) {
-    const n = strip((product && product.product_name) || '');
-    if (/\bbien tan\b|\binverter\b/.test(n)) return 'INVERTER';
-    if (/\bpin luu tru\b|\bkwh\b|\bcell pin\b/.test(n)) return 'BATTERY';
-    if (/\btam pin\b/.test(n)) return 'PANEL';
-    return null;
-}
-
-/**
- * LỌC CỨNG danh mục. Khác hàm chấm điểm cũ ở chỗ đây là điều kiện BẮT BUỘC:
- * nói Deye thì không bao giờ ra Zeno, nói 6kW thì không bao giờ ra 12kW.
- */
-function filterProductsStrict(products = [], criteria = {}) {
-    const { brand, spec, deviceType, model } = criteria;
-    return (products || []).filter(p => {
-        if (brand && !productHasBrand(p, brand)) return false;
-        if (spec && !productHasSpec(p, spec)) return false;
-        if (deviceType) {
-            const dt = productDeviceType(p);
-            if (dt && dt !== deviceType) return false;
-        }
-        if (model) {
-            const n = strip((p.product_name || '') + ' ' + (p.sku || '')).replace(/[^a-z0-9]+/g, '');
-            if (!n.includes(strip(model).replace(/[^a-z0-9]+/g, ''))) return false;
-        }
-        return true;
-    });
 }
 
 /**
@@ -235,8 +186,79 @@ function recalcDraftTotals(items = []) {
     return { total_amount: Math.round(totalAmount), total_qty: totalQty, line_count: list.length };
 }
 
+
+/**
+ * =========================================================================
+ * TÁCH CÂU NHIỀU THAO TÁC
+ * =========================================================================
+ * "Sửa con Deye 12kW thành Deye 6kW rồi thêm 2 tấm pin 615Wp."
+ *   -> [ {kind:'EDIT', text:'Sửa con Deye 12kW thành Deye 6kW'},
+ *        {kind:'ADD',  text:'thêm 2 tấm pin 615Wp'} ]
+ *
+ * Chỉ tách ở những từ nối RÕ RÀNG, và chỉ khi cả hai vế đều có động từ thao
+ * tác. "Biến tần 6kw và pin 15kwh" là MỘT yêu cầu hai món, không phải hai
+ * thao tác, nên không tách.
+ * =========================================================================
+ */
+const ADD_VERB = /\b(them|lay them|lay|mua|ban|dat|bo sung|kem|gan)\b/;
+const EDIT_VERB = /\b(sua|doi|thay|chinh|cap nhat)\b/;
+const DEL_VERB = /\b(xoa|bo|loai|go|huy dong|bot)\b/;
+
+function classifyOperation(text) {
+    const s = strip(text);
+    if (EDIT_VERB.test(s) || /\bchu\s*(k|ko|khong)\s*phai\b|\bkhong phai\b/.test(s)) return 'EDIT';
+    if (DEL_VERB.test(s)) return 'REMOVE';
+    if (ADD_VERB.test(s)) return 'ADD';
+    return 'UNKNOWN';
+}
+
+function splitOperations(text) {
+    const raw = String(text || '').trim();
+    if (!raw) return [];
+
+    // Từ nối mạnh. "va" chỉ tính khi vế sau mở đầu bằng động từ thao tác.
+    const SEP = /\s*(?:,\s*)?\b(?:roi|sau do|xong roi|xong|tiep theo|dong thoi|tien the)\b\s*|\s*;\s*|\s*(?:,\s*)?\bva\b(?=\s*(?:them|lay|mua|ban|dat|bo sung|sua|doi|thay|chinh|xoa|bo|loai|go)\b)\s*/;
+
+    const normalized = strip(raw);
+    const parts = [];
+    let cursor = 0;
+    let probe = normalized;
+    let offset = 0;
+    while (true) {
+        const m = probe.match(SEP);
+        if (!m || m.index === undefined) break;
+        const cut = offset + m.index;
+        parts.push(raw.slice(cursor, cut));
+        cursor = cut + m[0].length;
+        offset = cursor;
+        probe = normalized.slice(cursor);
+    }
+    parts.push(raw.slice(cursor));
+
+    const segs = parts.map(t => t.trim()).filter(t => t.length > 0);
+    if (segs.length < 2) return [{ kind: classifyOperation(raw), text: raw }];
+
+    const ops = segs.map(t => ({ kind: classifyOperation(t), text: t }));
+
+    // Vế nào không có động từ thao tác thì nối lại vế trước - đó là phần bổ
+    // nghĩa chứ không phải thao tác mới.
+    const merged = [];
+    for (const op of ops) {
+        if (op.kind === 'UNKNOWN' && merged.length > 0) {
+            const prev = merged[merged.length - 1];
+            prev.text = `${prev.text} ${op.text}`.trim();
+        } else {
+            merged.push({ ...op });
+        }
+    }
+    if (merged.length < 2) return [{ kind: classifyOperation(raw), text: raw }];
+    return merged;
+}
+
 module.exports = {
     strip,
+    classifyOperation,
+    splitOperations,
     newLineId,
     ensureLineIds,
     readSpecs,
