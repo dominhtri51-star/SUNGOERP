@@ -119,7 +119,14 @@ if (require.main !== module) return;
         const j = JSON.parse(raw);
         products = (j.products || j.data || j).map(normalizeRow);
     } else {
-        const base = getArg('url', 'http://localhost:3000');
+        let base = getArg('url');
+        if (!base) {
+            try {
+                const testRes = await fetch('http://localhost:3000/api/portal/products?limit=1', { signal: AbortSignal.timeout(1200) });
+                if (testRes.ok) base = 'http://localhost:3000';
+            } catch (_) {}
+            if (!base) base = 'https://app.sungo.vn';
+        }
         console.log(`Đang đọc danh mục từ ${base} (chỉ đọc)...`);
         products = (await loadFromApi(base)).map(normalizeRow);
     }
