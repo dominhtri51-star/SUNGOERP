@@ -2,6 +2,7 @@ const pool = require('../config/database');
 const pricing = require('./pricing.service');
 const dateRange = require('./date-range.service');
 const voiceDict = require('./voice-dictionary.service');
+const draftEdit = require('./draft-edit.service');
 const priceAudit = require('./price-audit.service');
 
 /**
@@ -1761,6 +1762,7 @@ async function parseOrderItems(text, context, custTokens = [], isPurchase = fals
         }
     }
 
+    draftEdit.ensureLineIds(parsedItems);
     return { items: parsedItems, disambiguations: ambiguousSegments };
 }
 
@@ -2161,6 +2163,36 @@ async function handleConfirmDraftOrder(text, context, user) {
             card: null,
             action_type: 'DRAFT_MISSING_INFO',
             quick_replies: draft.type === 'SALE' ? ['Khách Võ Anh Phong', 'Khách Bin Bụng Bự'] : ['Công ty Solar E', 'Công ty Cergy']
+        };
+    }
+
+    // CHẶN XÁC NHẬN KHI CÒN THAO TÁC SỬA ĐANG CHỜ GIẢI QUYẾT
+    if (draft.pending_correction) {
+        const why = {
+            NEED_TARGET: 'em chưa biết anh/chị muốn đổi dòng đó thành sản phẩm nào',
+            AMBIGUOUS_LINE: 'em chưa biết anh/chị muốn sửa dòng nào',
+            LINE_NOT_FOUND: 'em chưa tìm được dòng cần sửa',
+            AMBIGUOUS_PRODUCT: 'em chưa biết anh/chị chọn model nào',
+            PRODUCT_NOT_FOUND: 'em chưa tìm thấy sản phẩm thay thế phù hợp'
+        }[draft.pending_correction.reason] || 'còn một yêu cầu sửa chưa xử lý xong';
+        return {
+            text: `⚠️ Em chưa thể tạo đơn vì ${why}.\n\nAnh/Chị trả lời giúp em yêu cầu sửa ở trên, hoặc nhắn **"bỏ qua sửa"** để giữ nguyên đơn nháp hiện tại ạ.`,
+            card: buildDraftPreviewResponse(draft).card,
+            action_type: 'CONFIRM_BLOCKED_PENDING_EDIT',
+            quick_replies: ['Bỏ qua sửa', 'Hủy đơn']
+        };
+    }
+
+    // CHẶN XÁC NHẬN KHI CÒN SẢN PHẨM CHƯA ĐƯỢC SERVER XÁC MINH
+    const unverified = items.filter(it => !((it.product && it.product.id) || it.id));
+    if (unverified.length > 0) {
+        return {
+            text: `⚠️ Có ${unverified.length} dòng chưa xác định được đúng sản phẩm trong danh mục: `
+                + unverified.map(it => `**${it.name || it.raw || '?'}**`).join(', ')
+                + `.\n\nEm không tự đoán sản phẩm thay thế. Anh/Chị nói rõ model giúp em trước khi tạo đơn ạ.`,
+            card: buildDraftPreviewResponse(draft).card,
+            action_type: 'CONFIRM_BLOCKED_UNVERIFIED_ITEM',
+            quick_replies: ['Hủy đơn']
         };
     }
 
@@ -2569,6 +2601,142 @@ async function handleUpdateDraftOrder(text, context, user) {
             draft.supplier_code = supRes.supplierCode;
             supTokens = removeVietnameseTones(supRes.supplierName || '').split(/[^a-z0-9]+/i).filter(Boolean);
             updatedFields.push(`Nhà cung cấp là **${supRes.supplierName}**`);
+        }
+    }
+
+    // =====================================================================
+    // 3B. SỬA ĐÚNG MỘT DÒNG HÀNG (UPDATE_ITEM)
+    // Ví dụ: "còn deye kia 6kw chứ k phải 12kw"
+    // Trước đây câu này rơi vào nhánh THÊM và sinh ra một dòng Deye 50K mới.
+    // Nay: tìm đúng dòng Deye 12kW, đổi thành Deye 6kW, giữ nguyên số lượng
+    // và các dòng khác. Lọc CỨNG theo hãng và công suất.
+    // =====================================================================
+    draftEdit.ensureLineIds(draft.items);
+
+    // Lối thoát: người dùng muốn bỏ yêu cầu sửa đang treo
+    if (draft.pending_correction && /\b(bo qua sua|bo qua|thoi khong sua|khong sua nua|giu nguyen)\b/.test(norm)) {
+        draft.pending_correction = null;
+        const res0 = buildDraftPreviewResponse(draft);
+        res0.text = `Dạ em bỏ qua yêu cầu sửa, giữ nguyên đơn nháp ạ.\n\n` + res0.text;
+        res0.action_type = 'ITEM_UPDATE_DISCARDED';
+        return res0;
+    }
+
+    if (draft.items && draft.items.length > 0) {
+        // Nếu đang treo một yêu cầu sửa, ghép câu trả lời mới vào câu gốc
+        // để giữ nguyên ngữ cảnh (hãng / công suất bị từ chối) đã phân tích trước đó.
+        const corrSource = draft.pending_correction
+            ? `${draft.pending_correction.text} ${cleanText}`
+            : cleanText;
+        let knownBrands = [];
+        try {
+            const vd = await voiceDict.getDictionary(pool);
+            knownBrands = vd.tokens.filter(t => t.kind === 'BRAND' && t.count >= 1).map(t => t.token);
+        } catch (e) { /* không có từ điển thì bỏ qua bước lọc theo hãng */ }
+
+        const corr = draftEdit.parseCorrection(corrSource, knownBrands);
+        if (corr.isCorrection) {
+            // Phải biết muốn đổi thành gì
+            if (!corr.wantedSpec && !corr.model) {
+                draft.pending_correction = { reason: 'NEED_TARGET', text: corrSource };
+                return {
+                    text: `Dạ anh/chị muốn đổi dòng đó thành công suất hay model nào ạ? Em chưa sửa gì cả.`,
+                    card: buildDraftPreviewResponse(draft).card,
+                    action_type: 'ITEM_UPDATE_NEED_TARGET',
+                    quick_replies: ['Hủy đơn']
+                };
+            }
+
+            const target = draftEdit.findTargetLine(draft.items, {
+                brand: corr.brand,
+                rejectedSpec: corr.rejectedSpec,
+                deviceType: corr.deviceType
+            });
+
+            if (!target.found && target.reason === 'AMBIGUOUS') {
+                draft.pending_correction = { reason: 'AMBIGUOUS_LINE', text: corrSource };
+                const list = target.candidates.map((c, i) => `${i + 1}. **${c.name}** (\`${c.sku}\`) - SL ${c.qty}`).join('\n');
+                return {
+                    text: `Dạ có ${target.candidates.length} dòng cùng phù hợp, anh/chị muốn sửa dòng nào ạ:\n\n${list}\n\nEm chưa sửa gì cả.`,
+                    card: buildDraftPreviewResponse(draft).card,
+                    action_type: 'ITEM_UPDATE_AMBIGUOUS_LINE',
+                    quick_replies: [...target.candidates.slice(0, 3).map(c => `Sửa ${c.name}`), 'Hủy đơn']
+                };
+            }
+            if (!target.found) {
+                draft.pending_correction = { reason: 'LINE_NOT_FOUND', text: corrSource };
+                const list = draft.items.map((c, i) => `${i + 1}. **${c.name}**`).join('\n');
+                return {
+                    text: `Dạ em không thấy dòng nào khớp để sửa. Đơn nháp đang có:\n\n${list}\n\nAnh/chị nói rõ dòng nào giúp em. Em chưa sửa gì cả.`,
+                    card: buildDraftPreviewResponse(draft).card,
+                    action_type: 'ITEM_UPDATE_LINE_NOT_FOUND',
+                    quick_replies: ['Hủy đơn']
+                };
+            }
+
+            // Tìm sản phẩm thay thế với điều kiện LỌC CỨNG
+            const allProds = await pool.query(
+                `SELECT id, sku, product_name, category, unit, stock_qty, retail_price, price_2,
+                        price_3, price_4, price_5, price_6, wholesale_price, import_price
+                 FROM products`);
+            const matches = draftEdit.filterProductsStrict(allProds.rows, {
+                brand: corr.brand,
+                spec: corr.wantedSpec,
+                deviceType: corr.deviceType,
+                model: corr.model
+            });
+
+            if (matches.length === 0) {
+                draft.pending_correction = { reason: 'PRODUCT_NOT_FOUND', text: corrSource };
+                const what = [corr.brand, corr.wantedSpec && corr.wantedSpec.raw, corr.model].filter(Boolean).join(' ');
+                return {
+                    text: `⚠️ Em **không tìm thấy** sản phẩm nào khớp **${what}** trong kho.\n\n`
+                        + `Em KHÔNG lấy hàng khác hãng hay khác công suất để thay thế. Đơn nháp giữ nguyên, chưa sửa gì.`,
+                    card: buildDraftPreviewResponse(draft).card,
+                    action_type: 'ITEM_UPDATE_PRODUCT_NOT_FOUND',
+                    quick_replies: ['Hủy đơn']
+                };
+            }
+            if (matches.length > 1) {
+                draft.pending_correction = { reason: 'AMBIGUOUS_PRODUCT', text: corrSource };
+                const list = matches.slice(0, 5).map((m, i) => `${i + 1}. **${m.product_name}** (\`${m.sku || ''}\`)`).join('\n');
+                return {
+                    text: `Dạ có ${matches.length} model khớp, anh/chị chọn giúp em ạ:\n\n${list}\n\nEm chưa sửa gì cả.`,
+                    card: buildDraftPreviewResponse(draft).card,
+                    action_type: 'ITEM_UPDATE_AMBIGUOUS_PRODUCT',
+                    quick_replies: [...matches.slice(0, 3).map(m => m.product_name), 'Hủy đơn']
+                };
+            }
+
+            // Đúng một kết quả - thay đúng dòng đó
+            const newProd = matches[0];
+            let unitPrice;
+            if (draft.type === 'PURCHASE') {
+                unitPrice = parseFloat(newProd.import_price) || 0;
+            } else {
+                let custRow = null;
+                if (draft.customer_id) custRow = await loadCustomerForPricing(draft.customer_id);
+                const tierInfo = pricing.resolveCustomerTier(custRow);
+                unitPrice = pricing.priceForTier(newProd, tierInfo.tier);
+            }
+
+            const oldName = target.line.name;
+            const rep = draftEdit.replaceLineProduct(draft.items, target.line.line_id, newProd, unitPrice);
+            draft.items = rep.items;
+            const totals = draftEdit.recalcDraftTotals(draft.items);
+            draft.totalAmount = totals.total_amount;
+            draft.qty = totals.total_qty;
+            draft.product = draft.items[0].product;
+            draft.unitPrice = draft.items[0].price;
+            draft.pending_correction = null;
+            const comp = checkTechnicalCompatibility(draft.items);
+            draft.compat_warning = comp.compatWarning || comp.techTip || comp.accessoryTip;
+
+            const res = buildDraftPreviewResponse(draft);
+            res.text = `✅ Đã sửa **1 dòng**: ~~${oldName}~~ → **${newProd.product_name}**`
+                + ` (giữ nguyên số lượng ${target.line.qty} ${target.line.unit || 'Bộ'}, ${draft.items.length} dòng không đổi).\n\n` + res.text;
+            res.action_type = 'ITEM_UPDATED';
+            return res;
         }
     }
 
@@ -4448,6 +4616,9 @@ module.exports = {
     checkPermission,
     detectIntent,
     normalizeSolarInput,
+    // Lộ ra để kiểm thử tự động (không thay đổi hành vi chạy thật)
+    handleUpdateDraftOrder,
+    handleConfirmDraftOrder,
     // 4 Standardized Tools for Antigravity Agentic Workflow
     tool_match_customer,
     tool_search_inventory_item,
