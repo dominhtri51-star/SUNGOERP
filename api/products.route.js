@@ -188,6 +188,25 @@ router.get('/', async (req, res) => {
         }
 
         let rows;
+        if (!req.user) {
+            // =========================================================================
+            // BẢO MẬT: TRUY CẬP CÔNG KHAI / TRA CỨU BẢO HÀNH (KHÔNG CÓ TOKEN NHÂN VIÊN)
+            // =========================================================================
+            // Chỉ trả danh sách trắng (whitelist) tối thiểu phục vụ gợi ý tra cứu:
+            // id, sku, product_name, category, unit, image_url.
+            // TUYỆT ĐỐI KHÔNG LỘ BẤT KỲ CỘT GIÁ NÀO (retail_price, wholesale_price, price_2..6, import_price, price_vip*)
+            // VÀ KHÔNG LỘ THÔNG TIN NỘI BỘ (bin_location, accounting_code/name, stocks, suppliers, tenant...)
+            rows = allRows.map(p => ({
+                id: p.id,
+                sku: p.sku || '',
+                product_name: p.product_name || '',
+                category: p.category || '',
+                unit: p.unit || 'Bộ',
+                image_url: p.image_url || ''
+            }));
+            return res.json({ success: true, data: rows });
+        }
+
         if (isPos) {
             rows = allRows.map(p => ({
                 id: p.id,
@@ -209,7 +228,16 @@ router.get('/', async (req, res) => {
                 description: p.description
             }));
         } else {
-            rows = allRows.map(p => ({ ...p }));
+            rows = allRows.map(p => {
+                const r = { ...p };
+                // Dọn sạch các cột rác cũ price_vip1..price_vip5 không còn sử dụng
+                delete r.price_vip1;
+                delete r.price_vip2;
+                delete r.price_vip3;
+                delete r.price_vip4;
+                delete r.price_vip5;
+                return r;
+            });
         }
 
         // Bảo vệ bí mật kinh doanh: Chỉ cho phép Admin/Kế toán/Thu mua xem giá vốn nhập hàng

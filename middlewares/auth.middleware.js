@@ -132,7 +132,7 @@ async function authMiddleware(req, res, next) {
         }
     }
 
-    // Cho phép GET /api/products công khai (để tra cứu bảo hành, giá vốn đã được ẩn)
+    // Cho phép GET /api/products công khai (chỉ phục vụ tra cứu bảo hành: route tự lọc danh sách trắng, TUYỆT ĐỐI KHÔNG chứa giá hay thông tin nội bộ)
     if (req.method === "GET" && reqPath === "/api/products") {
         return next();
     }
