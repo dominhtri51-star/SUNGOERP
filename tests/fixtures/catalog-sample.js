@@ -1,0 +1,45 @@
+/**
+ * Mẫu danh mục rút từ API công khai đang phục vụ shop.sungo.vn (18/10/2026).
+ * Dùng làm dữ liệu kiểm thử cho từ điển ngữ âm.
+ * Danh mục thật có 349 sản phẩm; đây là mẫu phủ hết các thương hiệu tìm thấy.
+ */
+module.exports = [
+    { id: 1,  sku: 'INV-DEYE-12K',   product_name: 'Biến tần Hybrid Deye 12kw 3 pha SUN-12K-SG04LP3', unit: 'Bộ' },
+    { id: 2,  sku: 'INV-DEYE-6K',    product_name: 'Biến tần Deye 6kw 1 pha GS04', unit: 'Bộ' },
+    { id: 3,  sku: 'INV-DEYE-5K',    product_name: 'Biến tần Deye 5kw hoà lưới', unit: 'Bộ' },
+    { id: 4,  sku: 'BAT-APESS-153',  product_name: 'Pin lưu trữ Apess 15.3kwh', unit: 'Bộ' },
+    { id: 5,  sku: 'BAT-APESS-16',   product_name: 'Pin lưu trữ Apess 16kwh BMS Daly', unit: 'Bộ' },
+    { id: 6,  sku: 'INV-LUM-66',     product_name: 'Biến tần Hybrid Lumentree 6.6kw ULTRA', unit: 'Bộ' },
+    { id: 7,  sku: 'INV-LUM-5K',     product_name: 'Biến tần Lumentree 5kw bám tải', unit: 'Bộ' },
+    { id: 8,  sku: 'INV-SOLIS-10K',  product_name: 'Biến tần Solis 10kw 3 pha', unit: 'Bộ' },
+    { id: 9,  sku: 'INV-SOLIS-5K',   product_name: 'Biến tần Solis 5kw hoà lưới', unit: 'Bộ' },
+    { id: 10, sku: 'INV-SUNG-8K',    product_name: 'Biến tần Sungrow 8kw 1 pha', unit: 'Bộ' },
+    { id: 11, sku: 'INV-SENER-15K',  product_name: 'Biến tần Senergy 15kw 3 pha', unit: 'Bộ' },
+    { id: 12, sku: 'INV-SUNW-20K',   product_name: 'Biến tần Sunways 20kw 3 pha', unit: 'Bộ' },
+    { id: 13, sku: 'INV-VOLT-5K',    product_name: 'Biến tần Voltique 5kw độc lập', unit: 'Bộ' },
+    { id: 14, sku: 'INV-ANERN-3K',   product_name: 'Biến tần Anern 3kw offgrid', unit: 'Bộ' },
+    { id: 15, sku: 'INV-LUX-6K',     product_name: 'Biến tần Luxpower 6kw hybrid', unit: 'Bộ' },
+    { id: 16, sku: 'INV-CERGY-6K',   product_name: 'Biến tần Cergy 6kw 1 pha', unit: 'Bộ' },
+    { id: 17, sku: 'INV-SINOVO-4K',  product_name: 'Biến tần bơm Sinovo 4kw', unit: 'Bộ' },
+    { id: 18, sku: 'PMP-SOLP-2200',  product_name: 'Máy bơm Solpump 2200w 30m3', unit: 'Bộ' },
+    { id: 19, sku: 'PMP-SOLP-1500',  product_name: 'Máy bơm Solpump 1500w 75m', unit: 'Bộ' },
+    { id: 20, sku: 'PMP-SOLP-5500',  product_name: 'Máy bơm Solpump 5500w 35m', unit: 'Bộ' },
+    { id: 21, sku: 'PV-JINKO-600',   product_name: 'Tấm pin Jinko 600W mono', unit: 'Tấm' },
+    { id: 22, sku: 'PV-SUNP-580',    product_name: 'Tấm pin Sunpeace 580W', unit: 'Tấm' },
+    { id: 23, sku: 'PV-SUNP-610',    product_name: 'Tấm pin Sunpeace 610W 2 mặt kính', unit: 'Tấm' },
+    { id: 24, sku: 'CB-CHINT-63',    product_name: 'MCB Chint 63A 2P', unit: 'Cái' },
+    { id: 25, sku: 'CB-CHINT-100',   product_name: 'MCCB Chint 100A 3P', unit: 'Cái' },
+    { id: 26, sku: 'ATS-OMLIKA-63',  product_name: 'ATS Omlika 63A 220V', unit: 'Cái' },
+    { id: 27, sku: 'WIRE-CADIVI-4',  product_name: 'Dây DC Cadivi 4mm đỏ', unit: 'Mét' },
+    { id: 28, sku: 'WIRE-CADIVI-4D', product_name: 'Dây DC Cadivi 4mm đen', unit: 'Mét' },
+    { id: 29, sku: 'CTRL-YK6000',    product_name: 'Bộ điều khiển YK6000 cho máy bơm', unit: 'Bộ' },
+    { id: 30, sku: 'CTRL-YK500',     product_name: 'Bộ điều khiển YK500 remote', unit: 'Bộ' },
+    { id: 31, sku: 'BMS-JBD-100',    product_name: 'Mạch BMS JBD 100A bluetooth', unit: 'Cái' },
+    { id: 32, sku: 'BMS-DALY-200',   product_name: 'Mạch BMS Daly 200A', unit: 'Cái' },
+    { id: 33, sku: 'CONN-ANDERSON',  product_name: 'Jack Anderson 120A', unit: 'Cái' },
+    { id: 34, sku: 'EBOX-GENIX',     product_name: 'Ebox Genix 16kwh vỏ inox', unit: 'Bộ' },
+    { id: 35, sku: 'CELL-JAIXI-280', product_name: 'Cell pin Jaixi 280Ah', unit: 'Cái' },
+    { id: 36, sku: 'CELL-XINPZ-314', product_name: 'Cell pin Xinpz 314Ah', unit: 'Cái' },
+    { id: 37, sku: 'RAIL-LEADER-4M', product_name: 'Thanh rail nhôm Leader 4.2 mét', unit: 'Thanh' },
+    { id: 38, sku: 'KIT-SUNGO-5K',   product_name: 'Combo Sungo 5kw trọn gói', unit: 'Bộ' }
+];

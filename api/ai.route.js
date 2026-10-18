@@ -119,6 +119,37 @@ router.get('/history', async (req, res) => {
 });
 
 /**
+ * GET /api/ai/voice-dictionary
+ * Từ điển ngữ âm dựng từ danh mục sản phẩm thật, cho giao diện sửa câu nói
+ * ngay trên trình duyệt. Thay cho danh sách regex viết cứng trước đây.
+ */
+router.get('/voice-dictionary', async (req, res) => {
+    try {
+        if (!req.user || !req.user.id) {
+            return res.status(401).json({ success: false, error: 'Yêu cầu đăng nhập.' });
+        }
+        const voiceDict = require('../services/voice-dictionary.service');
+        const dict = await voiceDict.getDictionary(pool, { force: req.query.force === '1' });
+        return res.json({
+            success: true,
+            built_at: dict.built_at,
+            stats: {
+                products: dict.product_count,
+                tokens: dict.tokens.length,
+                brands: dict.brand_count,
+                models: dict.model_count,
+                aliases: dict.alias_count
+            },
+            // Chỉ gửi phần giao diện cần, không gửi id sản phẩm
+            tokens: dict.tokens.map(t => ({ t: t.token, k: t.key, c: t.count, kind: t.kind })),
+            aliases: Object.fromEntries(dict.aliases)
+        });
+    } catch (err) {
+        return res.status(500).json({ success: false, error: err.message });
+    }
+});
+
+/**
  * POST /api/ai/reset
  * Làm mới phiên đối thoại và xóa bộ nhớ ngữ cảnh hiện tại
  */

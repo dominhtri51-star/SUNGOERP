@@ -1,6 +1,7 @@
 const pool = require('../config/database');
 const pricing = require('./pricing.service');
 const dateRange = require('./date-range.service');
+const voiceDict = require('./voice-dictionary.service');
 const priceAudit = require('./price-audit.service');
 
 /**
@@ -4198,7 +4199,23 @@ async function processChatMessage(userId, sessionId, messageText, userRole = 'AD
     // Loại bỏ chửi thề, trợ từ địa phương, chuẩn hóa đơn vị đo lường và sửa lỗi gõ Telex Solar
     // =========================================================================
     const nluStartTime = Date.now();
-    const cleanPrompt = normalizeSolarInput(messageText);
+
+    // SỬA TÊN HÃNG / MODEL NGHE NHẦM (chỉ với câu nhập bằng giọng nói).
+    // Từ điển dựng từ chính bảng products nên hãng mới không cần sửa code.
+    let workingText = messageText;
+    let voiceCorrections = [];
+    if (opts && opts.voiceMode) {
+        try {
+            const dict = await voiceDict.getDictionary(pool);
+            const vr = voiceDict.correctTranscript(messageText, dict);
+            workingText = vr.text;
+            voiceCorrections = vr.corrections || [];
+        } catch (e) {
+            console.warn('Từ điển giọng nói:', e.message);
+        }
+    }
+
+    const cleanPrompt = normalizeSolarInput(workingText);
     const nluMs = Math.max(1, Date.now() - nluStartTime);
 
     const intent = detectIntent(cleanPrompt, context);
@@ -4375,6 +4392,12 @@ async function processChatMessage(userId, sessionId, messageText, userRole = 'AD
         const partnerName = draft.partner_name || (draft.type === 'SALE' ? 'khách hàng' : 'nhà cung cấp');
         actionResult.text = (actionResult.text || '') + `\n\n👉 *Anh/chị có muốn tiếp tục bản nháp đơn hàng cho **${partnerName}** không?*`;
         actionResult.quick_replies = ['Tiếp tục đơn hàng', 'Xác nhận tạo đơn', 'Hủy đơn', ...(actionResult.quick_replies || [])];
+    }
+
+    // Cho người dùng thấy em đã nghe thành gì, để sửa ngay nếu nhầm
+    if (voiceCorrections.length > 0 && actionResult && actionResult.text) {
+        const list = voiceCorrections.map(c => `"${c.from}" → **${c.to}**`).join(', ');
+        actionResult.text += `\n\n🎙️ _Em nghe và hiểu là: ${list}. Nếu sai anh/chị gõ lại giúp em._`;
     }
 
     // Đồng bộ an toàn lại trạng thái phiên hai chiều (Anti-zombie draft)

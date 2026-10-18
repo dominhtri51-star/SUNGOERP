@@ -51,32 +51,110 @@
         }
     }
 
-    // Tiền xử lý âm vị học giọng nói Solar trên Giao diện (Frontend Voice STT Normalizer)
+    // =====================================================================
+    // TỪ ĐIỂN NGỮ ÂM TẢI TỪ MÁY CHỦ
+    // Trước đây chỗ này là 14 dòng regex viết cứng cho 14 thương hiệu, trong
+    // khi danh mục thật có hơn 25 hãng và 6 hãng trong danh sách đó đã ngừng
+    // bán. Nay từ điển dựng từ chính bảng sản phẩm: nhập hãng mới là nhận
+    // được ngay, không phải sửa mã nguồn.
+    // =====================================================================
+    let voiceDict = null;
+
+    async function loadVoiceDictionary() {
+        try {
+            const token = localStorage.getItem('sungo_token') || '';
+            if (!token) return null;
+            const res = await fetch('/api/ai/voice-dictionary', {
+                headers: { 'Authorization': `Bearer ${token}` }
+            });
+            const data = await res.json();
+            if (!data.success) return null;
+            voiceDict = {
+                aliases: new Map(Object.entries(data.aliases || {})),
+                byKey: new Map(),
+                exact: new Set(),
+                tokens: data.tokens || []
+            };
+            (data.tokens || []).forEach(t => {
+                voiceDict.exact.add(exactNormVoice(t.t));
+                if (!t.k) return;
+                if (!voiceDict.byKey.has(t.k)) voiceDict.byKey.set(t.k, []);
+                voiceDict.byKey.get(t.k).push(t);
+            });
+            return voiceDict;
+        } catch (e) {
+            return null;
+        }
+    }
+
+    function stripTonesVoice(str) {
+        return String(str || '')
+            .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+            .replace(/đ/g, 'd').replace(/Đ/g, 'D');
+    }
+    function exactNormVoice(str) {
+        return stripTonesVoice(str).toLowerCase().replace(/[^a-z0-9]/g, '');
+    }
+    /** Khoá ngữ âm - phải khớp y hệt services/voice-dictionary.service.js */
+    function phoneticKeyVoice(str) {
+        let v = stripTonesVoice(str).toLowerCase().replace(/[^a-z0-9]/g, '');
+        if (!v) return '';
+        const digits = v.replace(/[^0-9]/g, '');
+        v = v.replace(/[0-9]/g, '')
+            .replace(/ph/g, 'f').replace(/qu/g, 'kv').replace(/gh/g, 'g')
+            .replace(/kh/g, 'k').replace(/th/g, 't').replace(/tr/g, 'r')
+            .replace(/ch/g, 'c').replace(/nh/g, 'n').replace(/ng/g, 'n')
+            .replace(/gi/g, 'z').replace(/[jg]/g, 'z').replace(/[cqk]/g, 'k')
+            .replace(/[sxz]/g, 's').replace(/w/g, 'v').replace(/y/g, 'i')
+            .replace(/[aeiou]+/g, '').replace(/(.)\1+/g, '$1');
+        return v + (digits ? '#' + digits : '');
+    }
+
+    /**
+     * Sửa tên hãng / model nghe nhầm ngay trên trình duyệt.
+     * Máy chủ cũng chạy một lượt nữa, đây chỉ để người dùng thấy sớm và sửa.
+     */
     function cleanSpeechTranscript(text) {
         if (!text) return '';
         let str = String(text);
-        // Nhận diện chuẩn xác thương hiệu biến tần & pin từ phiên âm giọng nói
-        str = str.replace(/(?:lung\s+linh\s+chi|lưu\s+minh\s+chi|luu\s+minh\s+chi|lemon\s+tree|lemon\s+tri|lumen\s+tri|lumen\s+tree|lumentri|lumen\s+tre)/gi, 'Lumentree');
-        str = str.replace(/(?:đầy\s+e|đê\s+e|đây\s+e|đề\s+e|de\s+ye|đê\s+dê)/gi, 'Deye');
-        str = str.replace(/(?:sô\s+lít|so\s+lit|xô\s+lít|xo\s+lit|sô\s+li)/gi, 'Solis');
-        str = str.replace(/(?:lúc\s+pao\s+quơ|lúc\s+pao|lắc\s+pao|luc\s+pao|lắc\s+pao\s+uơ)/gi, 'Luxpower');
-        str = str.replace(/(?:gờ\s+rô\s+oat|gơ\s+rô\s+wat|gô\s+gát|gro\s+oat|gờ\s+rô\s+wat)/gi, 'Growatt');
-        str = str.replace(/(?:hua\s+way|hoa\s+vĩ|hu\s+oa\s+oay|hua\s+oay)/gi, 'Huawei');
-        str = str.replace(/(?:sun\s+gâu|sun\s+gờ\s+rô|săn\s+gâu)/gi, 'Sungrow');
-        str = str.replace(/(?:jin\s+cô|gin\s+cô|din\s+cô|jinkosolar)/gi, 'Jinko');
-        str = str.replace(/(?:lon\s+gi|long\s+gi|longji)/gi, 'Longi');
-        str = str.replace(/(?:a\s+pét|a\s+bét|a\s+pếch|apec|a\s+péc)/gi, 'Apess');
-        str = str.replace(/(?:ca\s+na\s+đi\s+an|ca\s+na\s+đa|canadain)/gi, 'Canadian');
-        str = str.replace(/(?:gút\s+we|gút\s+guê)/gi, 'Goodwe');
-        str = str.replace(/(?:sô\s+pha|so\s+fa)/gi, 'Sofar');
 
-        // GIAI ĐOẠN 1: KHÔNG tự sửa con số người dùng nói.
-        // Trước đây 7 dòng ở đây đổi 66kW thành 6.6kW, 55kW thành 5.5kW...
-        // Hệ 55kW và 66kW là công suất có thật, tự chia 10 làm sai báo giá mười lần.
-        // Nay máy chủ sẽ hỏi lại khi con số không rõ ràng, thay vì đoán.
-        // Chỉ giữ việc ghép dấu thập phân khi người dùng nói rõ chữ "phẩy".
+        // Chỉ ghép dấu thập phân khi người dùng nói rõ chữ "phẩy".
+        // KHÔNG tự đổi 66kW thành 6.6kW như bản cũ.
         str = str.replace(/(\d+)\s*(?:phẩy|phay|chấm)\s*(\d+)\s*(kw|kwh|kwp)/gi, '$1.$2$3');
-        return str;
+
+        if (!voiceDict) return str;
+
+        const words = str.split(/\s+/);
+        const out = [];
+        let i = 0;
+        while (i < words.length) {
+            const selfBare = exactNormVoice(words[i]);
+            if (selfBare && voiceDict.exact.has(selfBare)) { out.push(words[i]); i++; continue; }
+
+            let hit = null;
+            for (let span = Math.min(4, words.length - i); span >= 1; span--) {
+                const phraseWords = words.slice(i, i + span);
+                if (span > 1 && phraseWords.some(w => {
+                    const b = exactNormVoice(w);
+                    return b && voiceDict.exact.has(b);
+                })) continue;
+                const phrase = phraseWords.join(' ');
+                const bare = stripTonesVoice(phrase).toLowerCase().replace(/[^a-z0-9\s]/g, '').trim();
+                if (!bare) continue;
+                if (voiceDict.aliases.has(bare)) {
+                    const to = voiceDict.aliases.get(bare);
+                    if (exactNormVoice(to) !== exactNormVoice(phrase)) { hit = { span, to }; break; }
+                }
+                const key = phoneticKeyVoice(bare);
+                if (key && key.replace(/[^a-z]/g, '').length >= 3 && voiceDict.byKey.has(key)) {
+                    const cand = voiceDict.byKey.get(key).slice().sort((x, y) => y.c - x.c)[0];
+                    if (exactNormVoice(cand.t) !== exactNormVoice(phrase)) { hit = { span, to: cand.t }; break; }
+                }
+            }
+            if (hit) { out.push(hit.to); i += hit.span; }
+            else { out.push(words[i]); i++; }
+        }
+        return out.join(' ');
     }
 
     // Khởi tạo Web Speech Recognition (Ghi âm giọng nói Tiếng Việt)
@@ -147,6 +225,9 @@
 
     // Bật/Tắt ghi âm
     function toggleRecording() {
+        // Nạp từ điển lần đầu bấm ghi âm; các lần sau dùng bản đã nạp
+        if (!voiceDict) loadVoiceDictionary();
+
         if (!state.recognition) {
             showToast('⚠️ Trình duyệt của bạn không hỗ trợ tính năng Ghi âm giọng nói!', 'warning');
             return;
