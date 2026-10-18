@@ -1,6 +1,8 @@
 const express = require('express');
 const router = express.Router();
 const pool = require('../config/database');
+const pricing = require('../services/pricing.service');
+const priceAudit = require('../services/price-audit.service');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
@@ -758,6 +760,70 @@ router.post('/', async (req, res) => {
             }
         }
 
+        // ---------------------------------------------------------------
+        // ĐỐI CHIẾU GIÁ THEO CHÍNH SÁCH HẠNG KHÁCH (áp dụng cho cả POS và BOQ,
+        // vì hai màn hình đó đều lên đơn qua endpoint này).
+        // Không chặn sửa giá. Chỉ ghi nhận, và đánh dấu khi bán dưới giá vốn.
+        // ---------------------------------------------------------------
+        let priceAuditResult = { tier: null, tier_name: null, overrides: [], requires_approval: false, below_cost_lines: [], total_loss: 0 };
+        try {
+            let custRow = null;
+            if (customer_id) {
+                const cr = await client.query('SELECT * FROM customers WHERE id = $1 LIMIT 1', [parseInt(customer_id, 10)]);
+                custRow = cr.rows[0] || null;
+            }
+            const tierInfo = pricing.resolveCustomerTier(custRow);
+
+            const auditIds = (items || [])
+                .map(it => parseInt(it.product_id, 10))
+                .filter(Number.isFinite);
+            let priceMap = {};
+            if (auditIds.length > 0) {
+                const pr = await client.query(
+                    `SELECT id, sku, product_name, retail_price, price_2, price_3, price_4,
+                            price_5, price_6, wholesale_price, import_price
+                     FROM products WHERE id = ANY($1::int[])`, [[...new Set(auditIds)]]);
+                pr.rows.forEach(r => { priceMap[r.id] = r; });
+            }
+
+            const auditLines = (items || []).map(it => {
+                const prod = priceMap[parseInt(it.product_id, 10)];
+                return {
+                    product_id: it.product_id,
+                    sku: it.sku || (prod && prod.sku) || '',
+                    product_name: it.product_name || (prod && prod.product_name) || '',
+                    price: parseSafeNum(it.price),
+                    quantity: parseSafeNum(it.quantity) || 1,
+                    import_price: it.import_price != null ? parseSafeNum(it.import_price) : (prod ? Number(prod.import_price) || 0 : 0)
+                };
+            });
+
+            const findings = pricing.auditCartPricing(auditLines, priceMap, tierInfo.tier);
+            const approval = pricing.evaluateApproval(auditLines);
+            priceAuditResult = {
+                tier: tierInfo.tier,
+                tier_name: tierInfo.name,
+                tier_assumed: tierInfo.assumed,
+                overrides: findings,
+                override_count: findings.length,
+                requires_approval: approval.requires_approval,
+                approval_rule: approval.rule,
+                below_cost_lines: approval.below_cost_lines,
+                total_loss: approval.total_loss
+            };
+            priceAuditResult._ctx = {
+                customer_id: customer_id || null,
+                tier: tierInfo.tier,
+                tier_name: tierInfo.name,
+                user_id: req.user ? req.user.id : null,
+                user_name: (req.user && (req.user.full_name || req.user.username)) || 'Không rõ'
+            };
+            priceAuditResult._findings = findings;
+            priceAuditResult._belowCost = approval.below_cost_lines;
+        } catch (auditErr) {
+            console.warn('Đối chiếu giá đơn hàng:', auditErr.message);
+        }
+
         const genSignToken = 'qt_' + crypto.randomBytes(16).toString('hex');
         const orderRes = await client.query(`
             INSERT INTO orders (
@@ -781,6 +847,15 @@ router.post('/', async (req, res) => {
             fundSource, shouldSync, finalFeePayer, genSignToken
         ]);
         const orderId = orderRes.rows[0].id;
+
+        // Nhật ký chỉnh sửa giá để Giám đốc kiểm tra
+        if (priceAuditResult._ctx) {
+            await priceAudit.logPriceOverrides(
+                { ...priceAuditResult._ctx, doc_type: 'ORDER', doc_code: order_code, doc_id: orderId },
+                priceAuditResult._findings || [],
+                priceAuditResult._belowCost || []
+            ).catch(() => {});
+        }
 
         // Tự động chèn chữ ký của nhân viên kinh doanh nếu tài khoản đã có chữ ký cá nhân
         if (req.user && req.user.id) {
@@ -972,7 +1047,22 @@ router.post('/', async (req, res) => {
             console.warn('⚠️ Lỗi gửi thông báo đơn hàng:', notifErr.message);
         }
 
-        res.json({ success: true, orderId, order_code });
+        res.json({
+            success: true,
+            orderId,
+            order_code,
+            // Kết quả đối chiếu chính sách giá để giao diện hiển thị cảnh báo
+            pricing_audit: {
+                tier: priceAuditResult.tier,
+                tier_name: priceAuditResult.tier_name,
+                tier_assumed: priceAuditResult.tier_assumed,
+                override_count: priceAuditResult.override_count || 0,
+                overrides: priceAuditResult.overrides || [],
+                requires_approval: !!priceAuditResult.requires_approval,
+                below_cost_lines: priceAuditResult.below_cost_lines || [],
+                total_loss: priceAuditResult.total_loss || 0
+            }
+        });
     } catch (err) { 
         await client.query('ROLLBACK'); 
         res.status(500).json({ success: false, error: err.message }); 

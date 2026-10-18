@@ -31,7 +31,8 @@ function buildQuote(customer, cart) {
     const tierInfo = P.resolveCustomerTier(customer);
     const lines = cart.map(c => P.buildPricedLine(c.product, tierInfo.tier, c.qty));
     const totals = P.computeQuotationTotals(lines, [], false);
-    return { tierInfo, lines, totals };
+    const approval = P.evaluateApproval(lines);
+    return { tierInfo, lines, totals, approval };
 }
 
 test('Khách hạng 5 (Sỉ VIP) được đúng giá cấp 5 cho mọi dòng', () => {
@@ -77,22 +78,30 @@ test('Không tìm thấy khách thì vẫn không được lấy giá niêm yế
     assert.notStrictEqual(q.lines[0].price, PANEL.retail_price);
 });
 
-test('Biên lợi nhuận và cờ duyệt khớp quy tắc 15%', () => {
+test('Biên lợi nhuận vẫn được tính và hiển thị như cũ', () => {
     const q = buildQuote({ tier: 6 }, [{ product: INV, qty: 1 }]);
-    // giá bán 25.000.000, giá vốn lấy wholesale_price 24.000.000 -> biên 4%
+    // giá bán 25.000.000, giá vốn sổ sách lấy wholesale_price 24.000.000 -> biên 4%
     assert.strictEqual(q.totals.total_cost, 24000000);
     assert.strictEqual(q.totals.profit_margin, 4.0);
-    assert.strictEqual(q.totals.is_below_floor, true);
-    assert.strictEqual(q.totals.suggested_status, 'PENDING_APPROVAL');
 });
 
-test('Hạng cao vẫn trên sàn 15% thì không cần duyệt', () => {
-    const q = buildQuote({ tier: 2 }, [{ product: PANEL, qty: 10 }]);
-    // 2.300.000 bán, 2.000.000 vốn -> biên 13% -> dưới sàn
-    assert.strictEqual(q.totals.is_below_floor, true);
-    const q2 = buildQuote({ tier: 1 }, [{ product: INV, qty: 1 }]);
-    // 28.000.000 bán, 24.000.000 vốn -> biên 14.3% -> vẫn dưới sàn
-    assert.ok(q2.totals.profit_margin < 15);
+test('Biên 4% nhưng vẫn trên giá vốn thì KHÔNG phải duyệt', () => {
+    const q = buildQuote({ tier: 6 }, [{ product: INV, qty: 1 }]);
+    // giá hạng 6 là 25.000.000, giá vốn import_price 23.000.000
+    assert.strictEqual(q.approval.requires_approval, false);
+});
+
+test('Giá hạng thấp hơn giá vốn thì bắt buộc duyệt', () => {
+    const CHEAP = { ...INV, price_6: 22000000 };   // thấp hơn import_price 23.000.000
+    const q = buildQuote({ tier: 6 }, [{ product: CHEAP, qty: 2 }]);
+    assert.strictEqual(q.approval.requires_approval, true);
+    assert.strictEqual(q.approval.below_cost_lines.length, 1);
+    assert.strictEqual(q.approval.total_loss, 2 * 1000000);
+});
+
+test('Quy tắc duyệt dùng chung một tên cho mọi kênh', () => {
+    const q = buildQuote({ tier: 1 }, [{ product: PANEL, qty: 1 }]);
+    assert.strictEqual(q.approval.rule, 'BAN_DUOI_GIA_VON');
 });
 
 test('Giá vốn lấy wholesale_price, không lấy import_price', () => {

@@ -1,5 +1,6 @@
 const pool = require('../config/database');
 const pricing = require('./pricing.service');
+const priceAudit = require('./price-audit.service');
 
 /**
  * =========================================================================
@@ -3005,6 +3006,8 @@ async function handleCreateQuotation(text, context, user) {
 
     // ---- 4. TỔNG TIỀN & LỢI NHUẬN (chung công thức với API báo giá) ----
     const totals = pricing.computeQuotationTotals(lines, [], false);
+    // Quy tắc duyệt: CHỈ khi bán dưới giá vốn. Biên lợi nhuận vẫn tính và hiển thị.
+    const approval = pricing.evaluateApproval(lines);
 
     let sysType = 'HYBRID';
     if (norm.includes('on grid') || norm.includes('ongrid') || norm.includes('bam tai')) sysType = 'ONGRID';
@@ -3029,8 +3032,9 @@ async function handleCreateQuotation(text, context, user) {
         total_amount: totals.total_amount,
         total_cost: totals.total_cost,
         profit_margin: totals.profit_margin,
-        is_below_floor: totals.is_below_floor,
-        suggested_status: totals.suggested_status
+        requires_approval: approval.requires_approval,
+        below_cost_lines: approval.below_cost_lines,
+        total_loss: approval.total_loss
     };
 
     const itemsText = lines.map((l, i) =>
@@ -3044,8 +3048,10 @@ async function handleCreateQuotation(text, context, user) {
         ? ` ⚠️ _(khách chưa được gắn hạng, em áp mức 1 theo quy tắc hiện hành — anh/chị kiểm tra lại giúp em)_`
         : '';
 
-    const floorNote = totals.is_below_floor
-        ? `\n\n🚩 Biên lợi nhuận **${totals.profit_margin}%** dưới mức sàn 15%, báo giá này sẽ vào diện **chờ duyệt**.`
+    const floorNote = approval.requires_approval
+        ? `\n\n🚩 Có ${approval.below_cost_lines.length} mặt hàng **bán thấp hơn giá vốn**`
+          + ` (lỗ khoảng ${formatVND(approval.total_loss)}), báo giá này sẽ vào diện **chờ duyệt**:\n`
+          + approval.below_cost_lines.map(b => `   • ${b.product_name}: bán ${formatVND(b.price)} / vốn ${formatVND(b.import_price)}`).join('\n')
         : '';
 
     return {
@@ -3070,7 +3076,7 @@ async function handleCreateQuotation(text, context, user) {
             })),
             total_amount: formatVND(totals.total_amount),
             profit_margin: `${totals.profit_margin}%`,
-            status: totals.is_below_floor ? 'Bản nháp - sẽ cần duyệt' : 'Bản nháp - chưa lưu'
+            status: approval.requires_approval ? 'Bản nháp - sẽ cần duyệt (bán dưới giá vốn)' : 'Bản nháp - chưa lưu'
         },
         action_type: 'QUOTATION_DRAFT_PREVIEW',
         quick_replies: ['Xác nhận báo giá', 'Hủy báo giá']
@@ -3116,11 +3122,11 @@ async function handleConfirmDraftQuotation(text, context, user) {
         hasCustomerIdCol = colRes.rows.length > 0;
     } catch (e) {}
 
-    const status = d.is_below_floor ? 'PENDING_APPROVAL' : 'QUOTING';
+    const status = d.requires_approval ? 'PENDING_APPROVAL' : 'QUOTING';
     const cols = ['quotation_code', 'customer_name', 'phone', 'system_type', 'system_kwp',
         'total_amount', 'total_cost', 'profit_margin', 'is_below_floor', 'status', 'items', 'created_by'];
     const vals = [quoteCode, d.customer_name, d.phone || '', d.system_type, d.system_kwp || 0,
-        d.total_amount, d.total_cost, d.profit_margin, !!d.is_below_floor, status,
+        d.total_amount, d.total_cost, d.profit_margin, !!d.requires_approval, status,
         JSON.stringify(itemsJson), (user && user.full_name) || 'Trợ Lý AI'];
     if (hasCustomerIdCol && d.customer_id) {
         cols.splice(1, 0, 'customer_id');
@@ -3134,6 +3140,20 @@ async function handleConfirmDraftQuotation(text, context, user) {
     context.active_quotation = insertRes.rows[0];
     context.draft_quotation = null;
 
+    // Nhật ký chỉnh sửa giá để Giám đốc kiểm tra.
+    // AI luôn lấy đúng giá chính sách nên không có dòng "sửa giá";
+    // chỉ ghi các dòng mà chính giá hạng đã thấp hơn giá vốn.
+    await priceAudit.logPriceOverrides({
+        doc_type: 'QUOTATION',
+        doc_code: quoteCode,
+        doc_id: insertRes.rows[0].id,
+        customer_id: d.customer_id || null,
+        tier: d.tier,
+        tier_name: d.tier_name,
+        user_id: (user && user.id) || null,
+        user_name: (user && user.full_name) || 'Trợ Lý AI'
+    }, [], d.below_cost_lines || []).catch(() => {});
+
     const linkNote = (hasCustomerIdCol && d.customer_id)
         ? `\n• Đã gắn vào hồ sơ khách **${d.customer_code || d.customer_id}**`
         : (d.customer_id ? `\n• _(Chưa gắn được mã khách: bảng quotations chưa có cột customer_id)_` : '');
@@ -3142,7 +3162,7 @@ async function handleConfirmDraftQuotation(text, context, user) {
         text: `✅ Đã lưu báo giá **${quoteCode}**\n`
             + `• Khách hàng: **${d.customer_name}** — bảng giá **Mức ${d.tier} - ${d.tier_name}**\n`
             + `• Tổng giá trị: **${formatVND(d.total_amount)}** (biên **${d.profit_margin}%**)\n`
-            + `• Trạng thái: ${status === 'PENDING_APPROVAL' ? 'Chờ duyệt (biên dưới sàn 15%)' : 'Đang báo giá'}${linkNote}`,
+            + `• Trạng thái: ${status === 'PENDING_APPROVAL' ? 'Chờ duyệt (có hàng bán dưới giá vốn)' : 'Đang báo giá'}${linkNote}`,
         card: {
             type: 'QUOTATION_CARD',
             title: `Báo Giá: ${quoteCode}`,

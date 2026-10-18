@@ -34,8 +34,13 @@ const TIER_NAMES = {
 const GUEST_TIER = 0;
 const GUEST_TIER_NAME = 'Khách Vãng Lai';
 
-/** Ngưỡng biên lợi nhuận bắt buộc duyệt, theo api/quotations.route.js */
-const MIN_PROFIT_MARGIN = 15.0;
+/**
+ * QUY TẮC DUYỆT (cập nhật theo chỉ đạo ngày 18/10/2026)
+ * Bỏ điều kiện bắt buộc duyệt khi biên lợi nhuận dưới 15%.
+ * Biên lợi nhuận VẪN được tính và hiển thị như cũ, chỉ không còn chặn.
+ * Nay CHỈ bắt buộc duyệt khi GIÁ BÁN THẤP HƠN GIÁ VỐN (import_price).
+ */
+const APPROVAL_RULE = 'BAN_DUOI_GIA_VON';
 
 /** Hạng mặc định khi khách chưa được gắn hạng - theo quy tắc hiện hành */
 const DEFAULT_TIER = 1;
@@ -174,6 +179,7 @@ function computeQuotationTotals(items = [], laborItems = [], includeLabor = true
 
     totalAmount = Math.round(totalAmount);
     totalCost = Math.round(totalCost);
+    // Công thức biên lợi nhuận giữ nguyên, chỉ còn mang tính thông tin
     const profitMargin = totalAmount > 0
         ? parseFloat((((totalAmount - totalCost) / totalAmount) * 100).toFixed(1))
         : 0;
@@ -181,9 +187,42 @@ function computeQuotationTotals(items = [], laborItems = [], includeLabor = true
     return {
         total_amount: totalAmount,
         total_cost: totalCost,
-        profit_margin: profitMargin,
-        is_below_floor: profitMargin < MIN_PROFIT_MARGIN,
-        suggested_status: profitMargin < MIN_PROFIT_MARGIN ? 'PENDING_APPROVAL' : 'QUOTING'
+        profit_margin: profitMargin
+    };
+}
+
+/**
+ * Quyết định một chứng từ (báo giá, đơn hàng, phiếu POS) có phải chờ duyệt không.
+ * CHỈ một điều kiện: có dòng nào bán thấp hơn giá vốn.
+ * Giá vốn lấy từ products.import_price. Hàng chưa khai giá vốn thì không
+ * kết luận được, nên không chặn.
+ */
+function evaluateApproval(lines = []) {
+    const belowCost = [];
+    (lines || []).forEach((ln, idx) => {
+        const cost = num(ln.import_price);
+        if (cost <= 0) return;
+        const price = num(ln.price != null ? ln.price : ln.unit_price);
+        if (price > 0 && price < cost) {
+            belowCost.push({
+                line_index: idx,
+                product_id: ln.product_id != null ? ln.product_id : ln.id,
+                sku: ln.sku || '',
+                product_name: ln.product_name || ln.name || '',
+                price,
+                import_price: cost,
+                loss_per_unit: Math.round(cost - price),
+                quantity: num(ln.quantity != null ? ln.quantity : ln.qty) || 1,
+                total_loss: Math.round((cost - price) * (num(ln.quantity != null ? ln.quantity : ln.qty) || 1))
+            });
+        }
+    });
+    return {
+        requires_approval: belowCost.length > 0,
+        rule: APPROVAL_RULE,
+        below_cost_lines: belowCost,
+        total_loss: belowCost.reduce((s2, b) => s2 + b.total_loss, 0),
+        suggested_status: belowCost.length > 0 ? 'PENDING_APPROVAL' : 'QUOTING'
     };
 }
 
@@ -236,7 +275,8 @@ module.exports = {
     GUEST_TIER,
     GUEST_TIER_NAME,
     DEFAULT_TIER,
-    MIN_PROFIT_MARGIN,
+    APPROVAL_RULE,
+    evaluateApproval,
     num,
     tierName,
     getPrice2,

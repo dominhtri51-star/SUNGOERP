@@ -166,21 +166,54 @@ test('Tổng tiền và giá vốn khớp công thức của API báo giá', () 
     assert.strictEqual(r.total_amount, 25000000);
     assert.strictEqual(r.total_cost, 2 * 8000000 + 1 * 4250000);
     assert.strictEqual(r.profit_margin, 19.0);
-    assert.strictEqual(r.is_below_floor, false);
+});
+
+test('Công thức biên lợi nhuận giữ nguyên dù biên thấp', () => {
+    const r = P.computeQuotationTotals([{ quantity: 1, price: 10000000, wholesale_price: 9000000 }], [], false);
+    assert.strictEqual(r.profit_margin, 10.0);
+});
+
+test('Biên thấp KHÔNG còn là lý do bắt duyệt', () => {
+    // biên 4% nhưng vẫn bán trên giá vốn -> không phải duyệt
+    const lines = [{ product_id: 1, price: 10000000, quantity: 1, import_price: 9500000 }];
+    const r = P.evaluateApproval(lines);
+    const t = P.computeQuotationTotals([{ quantity: 1, price: 10000000, wholesale_price: 9600000 }], [], false);
+    assert.strictEqual(t.profit_margin, 4.0);
+    assert.strictEqual(r.requires_approval, false);
     assert.strictEqual(r.suggested_status, 'QUOTING');
 });
 
-test('Biên dưới 15% thì bắt buộc chuyển trạng thái chờ duyệt', () => {
-    const r = P.computeQuotationTotals([{ quantity: 1, price: 10000000, wholesale_price: 9000000 }], [], false);
-    assert.strictEqual(r.profit_margin, 10.0);
-    assert.strictEqual(r.is_below_floor, true);
+test('CHỈ bán dưới giá vốn mới bắt buộc duyệt', () => {
+    const r = P.evaluateApproval([
+        { product_id: 1, sku: 'A', product_name: 'Hàng A', price: 9000000, quantity: 2, import_price: 9500000 }
+    ]);
+    assert.strictEqual(r.requires_approval, true);
+    assert.strictEqual(r.rule, 'BAN_DUOI_GIA_VON');
+    assert.strictEqual(r.below_cost_lines.length, 1);
+    assert.strictEqual(r.below_cost_lines[0].loss_per_unit, 500000);
+    assert.strictEqual(r.total_loss, 1000000);
     assert.strictEqual(r.suggested_status, 'PENDING_APPROVAL');
 });
 
-test('Đúng mốc 15% thì KHÔNG phải duyệt', () => {
-    const r = P.computeQuotationTotals([{ quantity: 1, price: 10000000, wholesale_price: 8500000 }], [], false);
-    assert.strictEqual(r.profit_margin, 15.0);
-    assert.strictEqual(r.is_below_floor, false);
+test('Bán đúng bằng giá vốn thì KHÔNG phải duyệt', () => {
+    const r = P.evaluateApproval([{ product_id: 1, price: 9500000, quantity: 1, import_price: 9500000 }]);
+    assert.strictEqual(r.requires_approval, false);
+});
+
+test('Hàng chưa khai giá vốn thì không kết luận, không chặn', () => {
+    const r = P.evaluateApproval([{ product_id: 1, price: 100, quantity: 1, import_price: 0 }]);
+    assert.strictEqual(r.requires_approval, false);
+    assert.strictEqual(r.below_cost_lines.length, 0);
+});
+
+test('Nhiều dòng lỗ thì cộng dồn tổng lỗ', () => {
+    const r = P.evaluateApproval([
+        { product_id: 1, price: 900, quantity: 2, import_price: 1000 },
+        { product_id: 2, price: 500, quantity: 3, import_price: 700 },
+        { product_id: 3, price: 2000, quantity: 1, import_price: 1500 }
+    ]);
+    assert.strictEqual(r.below_cost_lines.length, 2);
+    assert.strictEqual(r.total_loss, 200 + 600);
 });
 
 test('Nhân công được cộng khi bật, bỏ qua khi tắt', () => {

@@ -4,6 +4,7 @@ const path = require('path');
 const router = express.Router();
 const pool = require('../config/database');
 const pricing = require('../services/pricing.service');
+const priceAudit = require('../services/price-audit.service');
 
 const dbFile = path.join(__dirname, '../data/quotations.json');
 
@@ -148,7 +149,9 @@ function enrichQuotation(q) {
     const totalAmount = parseFloat(q.total_amount || q.total_value || 0) || 0;
     const totalCost = q.total_cost !== undefined && q.total_cost !== null ? parseFloat(q.total_cost) : Math.round(calculatedCost);
     const profitMargin = totalAmount > 0 ? parseFloat((((totalAmount - totalCost) / totalAmount) * 100).toFixed(1)) : 0;
-    const isBelowFloor = profitMargin < 15.0;
+    // Cờ cần duyệt: bản đọc dự phòng từ file JSON không có giá vốn từng dòng,
+    // nên giữ nguyên giá trị đã lưu thay vì tính lại theo mốc 15% đã bỏ.
+    const isBelowFloor = q.is_below_floor === true;
 
     const brand = (q.brand_name || '').toUpperCase();
     let sysType = q.system_type;
@@ -341,12 +344,27 @@ router.post('/', async (req, res) => {
 
         const totals = pricing.computeQuotationTotals(items, laborItems, includeLabor);
         let totalCost = totals.total_cost;
-        // Biên lợi nhuận vẫn tính trên TỔNG TIỀN do giao diện gửi lên, giữ đúng
-        // hành vi cũ (giao diện BOQ có thể đã trừ chiết khấu hoặc cộng VAT).
+        // Công thức biên lợi nhuận GIỮ NGUYÊN, vẫn tính trên tổng tiền do giao
+        // diện gửi lên (BOQ có thể đã trừ chiết khấu hoặc cộng VAT).
         const profitMargin = totalAmount > 0
             ? parseFloat((((totalAmount - totalCost) / totalAmount) * 100).toFixed(1))
             : 0;
-        const isBelowFloor = profitMargin < pricing.MIN_PROFIT_MARGIN;
+
+        // QUY TẮC DUYỆT MỚI: bỏ điều kiện biên dưới 15%.
+        // Chỉ bắt buộc duyệt khi có dòng bán THẤP HƠN GIÁ VỐN.
+        const approvalItems = items.map(it => {
+            const pid = it.product_id != null ? it.product_id : it.id;
+            const prod = productMap[pid] || productMap[String(pid)];
+            return {
+                ...it,
+                product_id: pid,
+                product_name: it.product_name || (prod && prod.product_name) || '',
+                sku: it.sku || (prod && prod.sku) || '',
+                import_price: it.import_price != null ? it.import_price : (prod ? prod.import_price : 0)
+            };
+        });
+        const approval = pricing.evaluateApproval(approvalItems);
+        const isBelowFloor = approval.requires_approval;   // cột cũ nay mang nghĩa "cần duyệt"
 
         // Cảnh báo khi tổng tiền gửi lên lệch nhiều so với tổng các dòng hàng
         const lineSum = totals.total_amount;
@@ -357,11 +375,9 @@ router.post('/', async (req, res) => {
 
         let status = payload.status;
         if (!status) {
-            status = isBelowFloor ? 'PENDING_APPROVAL' : 'QUOTING';   // giữ nguyên quy tắc 15%
-        }
-        // Có dòng bán dưới giá vốn thì luôn phải duyệt, dù biên tổng vẫn đẹp
-        if (priceFindings.some(f => f.below_import_price)) {
-            status = 'PENDING_APPROVAL';
+            status = approval.requires_approval ? 'PENDING_APPROVAL' : 'QUOTING';
+        } else if (approval.requires_approval) {
+            status = 'PENDING_APPROVAL';   // bán dưới giá vốn thì luôn phải duyệt
         }
 
         // Xác định tiền tố mã báo giá theo thương hiệu / loại hệ thống
@@ -434,6 +450,18 @@ router.post('/', async (req, res) => {
                         }
                     }
                     savedQuotation = rowToQuotation(insertRes.rows[0]);
+
+                    // Nhật ký chỉnh sửa giá để Giám đốc kiểm tra
+                    await priceAudit.logPriceOverrides({
+                        doc_type: 'QUOTATION',
+                        doc_code: quotationCode,
+                        doc_id: insertRes.rows[0].id,
+                        customer_id: crmCustomer ? crmCustomer.id : null,
+                        tier: tierInfo.tier,
+                        tier_name: tierInfo.name,
+                        user_id: req.user ? req.user.id : null,
+                        user_name: (req.user && (req.user.full_name || req.user.username)) || payload.created_by || 'Không rõ'
+                    }, priceFindings, approval.below_cost_lines);
                 }
             } catch (dbErr) {
                 console.error("Lỗi insert DB quotations:", dbErr.message);
@@ -526,7 +554,12 @@ router.post('/', async (req, res) => {
                 tier_assumed: tierInfo.assumed,
                 tier_source: tierInfo.source,
                 overrides: priceFindings,
-                override_count: priceFindings.length
+                override_count: priceFindings.length,
+                requires_approval: approval.requires_approval,
+                approval_rule: approval.rule,
+                below_cost_lines: approval.below_cost_lines,
+                total_loss: approval.total_loss,
+                profit_margin: profitMargin
             }
         });
         
@@ -668,11 +701,26 @@ router.put('/:id', async (req, res) => {
         const monthlyBill = payload.monthly_bill !== undefined ? (Number(payload.monthly_bill) || 0) : (Number(base.monthly_bill) || 0);
         const systemKwp = payload.system_kwp !== undefined ? (Number(payload.system_kwp) || 0) : (Number(base.system_kwp) || 0);
         const profitMargin = totalAmount > 0 ? parseFloat((((totalAmount - totalCost) / totalAmount) * 100).toFixed(1)) : 0;
-        const isBelowFloor = profitMargin < 15.0;
+
+        // QUY TẮC DUYỆT MỚI: bỏ mốc biên 15%, chỉ xét bán dưới giá vốn.
+        const putProductMap = await loadProductMap(parsedItems);
+        const putApprovalLines = parsedItems.map(it => {
+            const pid = it.product_id != null ? it.product_id : it.id;
+            const prod = putProductMap[pid] || putProductMap[String(pid)];
+            return {
+                ...it,
+                product_id: pid,
+                import_price: it.import_price != null ? it.import_price : (prod ? prod.import_price : 0)
+            };
+        });
+        const putApproval = pricing.evaluateApproval(putApprovalLines);
+        const isBelowFloor = putApproval.requires_approval;
 
         let status = payload.status || base.status || 'QUOTING';
         if (payload.status_reset) {
-            status = isBelowFloor ? 'PENDING_APPROVAL' : 'QUOTING';
+            status = putApproval.requires_approval ? 'PENDING_APPROVAL' : 'QUOTING';
+        } else if (putApproval.requires_approval && status !== 'APPROVED') {
+            status = 'PENDING_APPROVAL';
         }
 
         let updatedQuotation = null;
