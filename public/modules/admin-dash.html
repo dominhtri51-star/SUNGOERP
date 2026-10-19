@@ -119,7 +119,10 @@
                 <p class="text-[11px] sm:text-xs text-cyan-100 flex items-center gap-1 font-semibold">
                     <i class="fas fa-chart-line"></i> Tỷ suất ròng: <span id="d-net-margin" class="font-bold text-white">0%</span>
                 </p>
-                <p id="d-net-profit-sub" class="text-[10px] sm:text-[11px] text-cyan-200 font-medium">(LN Gộp - Chi Phí)</p>
+                <p id="d-net-profit-sub" class="text-[10px] sm:text-[11px] text-cyan-200 font-medium">(LN Gộp - OPEX - Lãi Vay)</p>
+                <p id="d-loan-interest-row" class="text-[10px] sm:text-[11px] text-amber-200 font-bold hidden flex items-center gap-1 mt-0.5 pt-1 border-t border-cyan-500/30">
+                    <i class="fas fa-university"></i> Lãi vay: <span id="d-loan-interest-val">0 đ</span>
+                </p>
             </div>
         </div>
 
@@ -265,14 +268,41 @@
             </div>
         </div>
 
-        <!-- CỘT 2: BÓC TÁCH CƠ CẤU CHI PHÍ HOẠT ĐỘNG -->
+        <!-- CỘT 2: BÓC TÁCH CƠ CẤU CHI PHÍ HOẠT ĐỘNG & LÃI VAY -->
         <div class="lg:col-span-5 bg-white rounded-2xl shadow-xs border border-slate-200 p-4 sm:p-6 flex flex-col justify-between">
             <div class="flex items-center justify-between mb-3">
                 <h4 class="font-black text-slate-800 text-sm sm:text-base flex items-center gap-2">
-                    <i class="fas fa-receipt text-rose-600"></i> Cơ Cấu Chi Phí Hoạt Động (OPEX)
+                    <i class="fas fa-receipt text-rose-600"></i> Cơ Cấu Chi Phí & Lãi Vay
                 </h4>
-                <span id="expense-total-display" class="text-xs font-black text-rose-600 bg-rose-50 border border-rose-100 px-2.5 py-0.5 rounded-lg">0 đ</span>
+                <div class="flex items-center gap-1.5">
+                    <span id="expense-total-display" class="text-xs font-black text-rose-600 bg-rose-50 border border-rose-100 px-2.5 py-0.5 rounded-lg">0 đ</span>
+                </div>
             </div>
+
+            <!-- Thẻ Chi Phí Lãi Vay Ngân Hàng (Hiển thị nổi bật) -->
+            <div id="dash-loan-interest-card" class="mb-3 p-3 rounded-xl bg-gradient-to-r from-amber-50 to-orange-50 border border-amber-200 shadow-xs hidden">
+                <div class="flex items-start justify-between gap-2">
+                    <div class="flex items-start gap-2.5">
+                        <div class="w-8 h-8 rounded-lg bg-amber-500 text-white flex items-center justify-center text-sm font-black shrink-0 mt-0.5 shadow-xs">
+                            <i class="fas fa-university"></i>
+                        </div>
+                        <div>
+                            <div class="text-xs font-black text-slate-800 flex items-center gap-1.5 flex-wrap">
+                                <span>Chi Phí Lãi Vay Ngân Hàng</span>
+                                <span id="dash-loan-interest-badge" class="text-[9px] bg-amber-200 text-amber-900 font-black px-1.5 py-0.5 rounded">0 khoản vay</span>
+                            </div>
+                            <p id="dash-loan-interest-desc" class="text-[10px] text-slate-500 mt-0.5">Dư nợ: 0 đ · Lãi suất bình quân: 0%/năm</p>
+                        </div>
+                    </div>
+                    <div class="text-right shrink-0">
+                        <div id="dash-loan-interest-amt" class="text-xs sm:text-sm font-black text-amber-700">0 đ</div>
+                        <a href="#finance-loans" class="text-[10px] text-blue-600 hover:text-blue-800 font-bold flex items-center justify-end gap-0.5 mt-0.5 cursor-pointer">
+                            <span>Xem khế ước</span> <i class="fas fa-arrow-right text-[8px]"></i>
+                        </a>
+                    </div>
+                </div>
+            </div>
+
             <div id="expense-category-list" class="space-y-2">
                 <div class="text-center py-6 text-slate-400 text-xs font-medium">Đang tải chi phí hoạt động...</div>
             </div>
@@ -439,10 +469,21 @@
                 const data = await res.json();
                 
                 if (data.success) {
-                    const fmt = (num) => new Intl.NumberFormat('vi-VN').format(num || 0);
+                    const fmt = (num) => new Intl.NumberFormat('vi-VN').format(Math.round(num || 0));
+                    const fmtShort = (n) => {
+                        if (!n) return '0đ';
+                        const sign = n < 0 ? '-' : '';
+                        const abs = Math.abs(n);
+                        if (abs >= 1e9) return sign + (abs / 1e9).toFixed(1) + ' tỷ';
+                        if (abs >= 1e6) return sign + (abs / 1e6).toFixed(1) + ' tr';
+                        if (abs >= 1e3) return sign + (abs / 1e3).toFixed(0) + ' k';
+                        return fmt(n) + ' đ';
+                    };
                     const rev = data.data.revenue || 0;
                     const prof = data.data.profit || 0; // Gross Profit
                     const opEx = data.data.operatingExpenses || 0;
+                    const intExp = data.data.interestExpenses || 0;
+                    const intDetails = data.data.interestExpensesDetails || {};
                     const netProf = data.data.netProfit || 0;
                     const zeroCount = data.data.zeroCostProductsCount || 0;
                     const zeroProfit = data.data.zeroCostProfit || 0;
@@ -497,9 +538,38 @@
                         if (netProf < 0) {
                             netProfitSub.innerText = '(Âm dòng tiền / Lỗ ròng trong kỳ)';
                             netProfitSub.className = 'text-[10px] sm:text-[11px] text-amber-200 font-bold';
+                        } else if (intExp > 0) {
+                            netProfitSub.innerText = `(LN Gộp - OPEX: ${fmtShort(opEx)} - Lãi vay: ${fmtShort(intExp)})`;
+                            netProfitSub.className = 'text-[10px] sm:text-[11px] text-cyan-200 font-medium';
                         } else {
                             netProfitSub.innerText = '(LN Gộp - Chi Phí)';
                             netProfitSub.className = 'text-[10px] sm:text-[11px] text-cyan-200 font-medium';
+                        }
+                    }
+
+                    // Dòng chi tiết Lãi vay trong thẻ Lợi nhuận ròng
+                    const loanRow = document.getElementById('d-loan-interest-row');
+                    const loanVal = document.getElementById('d-loan-interest-val');
+                    if (loanRow && loanVal) {
+                        if (intExp > 0) {
+                            loanRow.classList.remove('hidden');
+                            loanVal.innerText = '-' + fmt(intExp) + ' đ';
+                        } else {
+                            loanRow.classList.add('hidden');
+                        }
+                    }
+
+                    // Khối thẻ Chi Phí Lãi Vay Ngân Hàng trong Cơ Cấu Chi Phí
+                    const loanCard = document.getElementById('dash-loan-interest-card');
+                    if (loanCard) {
+                        if (intExp > 0) {
+                            loanCard.classList.remove('hidden');
+                            document.getElementById('dash-loan-interest-amt').innerText = fmt(intExp) + ' đ';
+                            const badgeText = intDetails.isActual ? `${intDetails.activeLoansCount || 0} khoản vay (Đã thanh toán)` : `${intDetails.activeLoansCount || 0} khế ước vay Techcombank`;
+                            document.getElementById('dash-loan-interest-badge').innerText = badgeText;
+                            document.getElementById('dash-loan-interest-desc').innerText = `Dư nợ: ${fmt(intDetails.totalPrincipal || 0)} đ · Lãi suất bình quân: ${intDetails.avgRate || 11.29}%/năm`;
+                        } else {
+                            loanCard.classList.add('hidden');
                         }
                     }
 

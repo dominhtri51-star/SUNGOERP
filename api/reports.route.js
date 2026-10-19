@@ -3,8 +3,8 @@ const router = express.Router();
 const pool = require('../config/database');
 const classifier = require('../services/expenseClassifier.service');
 
-// Helper định dạng timeline theo chu kỳ
-function formatTimelineData(period, rows, startDate = null, endDate = null, expenseRows = []) {
+// Helper định dạng timeline theo chu kỳ (đã trừ chi phí hoạt động OPEX & chi phí lãi vay)
+function formatTimelineData(period, rows, startDate = null, endDate = null, expenseRows = [], interestExpenses = 0, interestData = null) {
     const now = new Date();
     const yyyy = now.getFullYear();
     const mm = now.getMonth(); // 0-indexed
@@ -29,13 +29,28 @@ function formatTimelineData(period, rows, startDate = null, endDate = null, expe
         const profit = [];
         const expenses = [];
         const netProfit = [];
+        const loanDetails = (interestData && interestData.details) || [];
+
         for (let m = 1; m <= 12; m++) {
             labels.push(`Tháng ${m}`);
             const item = map[String(m)] || { rev: 0, prof: 0, exp: 0 };
             revenue.push(item.rev);
             profit.push(item.prof);
             expenses.push(item.exp);
-            netProfit.push(item.prof - item.exp);
+
+            // Tính lãi vay phát sinh trong tháng m
+            let monthInterest = 0;
+            const mStart = new Date(yyyy, m - 1, 1);
+            const mEnd = new Date(yyyy, m, 0); // ngày cuối tháng m
+            loanDetails.forEach(ld => {
+                const disb = ld.disbursement_date ? new Date(ld.disbursement_date) : null;
+                const mat = ld.maturity_date ? new Date(ld.maturity_date) : null;
+                if ((!disb || disb <= mEnd) && (!mat || mat >= mStart)) {
+                    monthInterest += Math.round((ld.principal || 0) * ((ld.rate || 0) / 100) / 12);
+                }
+            });
+
+            netProfit.push(item.prof - item.exp - monthInterest);
         }
         return { labels, revenue, profit, expenses, netProfit };
     }
@@ -53,6 +68,7 @@ function formatTimelineData(period, rows, startDate = null, endDate = null, expe
         const profit = [];
         const expenses = [];
         const netProfit = [];
+        const dailyInterest = interestExpenses > 0 ? Math.round(interestExpenses / 7) : 0;
 
         for (let i = 0; i < 7; i++) {
             const d = new Date(monday);
@@ -66,7 +82,7 @@ function formatTimelineData(period, rows, startDate = null, endDate = null, expe
             revenue.push(item.rev);
             profit.push(item.prof);
             expenses.push(item.exp);
-            netProfit.push(item.prof - item.exp);
+            netProfit.push(item.prof - item.exp - dailyInterest);
         }
         return { labels, revenue, profit, expenses, netProfit };
     }
@@ -80,6 +96,7 @@ function formatTimelineData(period, rows, startDate = null, endDate = null, expe
         const expenses = [];
         const netProfit = [];
         const monthStr = String(mm + 1).padStart(2, '0');
+        const dailyInterest = daysInMonth > 0 ? Math.round(interestExpenses / daysInMonth) : 0;
 
         for (let d = 1; d <= daysInMonth; d++) {
             const dateStr = String(d).padStart(2, '0');
@@ -89,7 +106,7 @@ function formatTimelineData(period, rows, startDate = null, endDate = null, expe
             revenue.push(item.rev);
             profit.push(item.prof);
             expenses.push(item.exp);
-            netProfit.push(item.prof - item.exp);
+            netProfit.push(item.prof - item.exp - dailyInterest);
         }
         return { labels, revenue, profit, expenses, netProfit };
     }
@@ -110,6 +127,7 @@ function formatTimelineData(period, rows, startDate = null, endDate = null, expe
         const profit = [];
         const expenses = [];
         const netProfit = [];
+        const dailyInterest = daysInLastMonth > 0 ? Math.round(interestExpenses / daysInLastMonth) : 0;
 
         for (let d = 1; d <= daysInLastMonth; d++) {
             const dateStr = String(d).padStart(2, '0');
@@ -119,7 +137,7 @@ function formatTimelineData(period, rows, startDate = null, endDate = null, expe
             revenue.push(item.rev);
             profit.push(item.prof);
             expenses.push(item.exp);
-            netProfit.push(item.prof - item.exp);
+            netProfit.push(item.prof - item.exp - dailyInterest);
         }
         return { labels, revenue, profit, expenses, netProfit };
     }
@@ -135,8 +153,10 @@ function formatTimelineData(period, rows, startDate = null, endDate = null, expe
         const profit = [];
         const expenses = [];
         const netProfit = [];
+        const dailyInterest = diffDays > 0 ? Math.round(interestExpenses / diffDays) : 0;
 
         if (diffDays <= 1) {
+            const intPerSlot = Math.round(interestExpenses / 9);
             for (let h = 6; h <= 22; h += 2) {
                 const hourStr = String(h).padStart(2, '0') + ':00';
                 labels.push(hourStr);
@@ -152,7 +172,7 @@ function formatTimelineData(period, rows, startDate = null, endDate = null, expe
                 revenue.push(revSum);
                 profit.push(profSum);
                 expenses.push(expSum);
-                netProfit.push(profSum - expSum);
+                netProfit.push(profSum - expSum - intPerSlot);
             }
         } else if (diffDays <= 31) {
             let curr = new Date(start);
@@ -166,12 +186,15 @@ function formatTimelineData(period, rows, startDate = null, endDate = null, expe
                 revenue.push(item.rev);
                 profit.push(item.prof);
                 expenses.push(item.exp);
-                netProfit.push(item.prof - item.exp);
+                netProfit.push(item.prof - item.exp - dailyInterest);
                 curr.setDate(curr.getDate() + 1);
             }
         } else {
             let curr = new Date(start.getFullYear(), start.getMonth(), 1);
             const endMonth = new Date(end.getFullYear(), end.getMonth(), 1);
+            const monthCount = Math.max(1, Math.round(diffDays / 30));
+            const monthInterest = Math.round(interestExpenses / monthCount);
+
             while (curr <= endMonth) {
                 const dY = curr.getFullYear();
                 const dM = String(curr.getMonth() + 1).padStart(2, '0');
@@ -181,7 +204,7 @@ function formatTimelineData(period, rows, startDate = null, endDate = null, expe
                 revenue.push(item.rev);
                 profit.push(item.prof);
                 expenses.push(item.exp);
-                netProfit.push(item.prof - item.exp);
+                netProfit.push(item.prof - item.exp - monthInterest);
                 curr.setMonth(curr.getMonth() + 1);
             }
         }
@@ -195,6 +218,7 @@ function formatTimelineData(period, rows, startDate = null, endDate = null, expe
     const profit = [];
     const expenses = [];
     const netProfit = [];
+    const intPerSlot = Math.round(interestExpenses / 9);
 
     for (let h = 6; h <= 22; h += 2) {
         const hourStr = String(h).padStart(2, '0') + ':00';
@@ -211,9 +235,167 @@ function formatTimelineData(period, rows, startDate = null, endDate = null, expe
         revenue.push(revSum);
         profit.push(profSum);
         expenses.push(expSum);
-        netProfit.push(profSum - expSum);
+        netProfit.push(profSum - expSum - intPerSlot);
     }
     return { labels, revenue, profit, expenses, netProfit };
+}
+
+/**
+ * Tính toán Chi phí Lãi vay ngân hàng (Interest Expense) trong kỳ báo cáo
+ * - Đối với các khoản vay đang hoạt động trong kỳ:
+ *   + Nếu đã phát sinh chứng từ thanh toán lãi thực tế (loan_repayments): lấy theo thực tế đã trả.
+ *   + Nếu chưa ghi nhận chứng từ thanh toán lãi: tính lãi suất phát sinh theo khế ước vay
+ *     (current_principal * interest_rate / 100 * activeDays / 365, hoặc / 12 đối với kỳ trọn tháng).
+ * - Kết hợp thêm các chi phí lãi vay độc lập trong bảng expenses (category = 'CHI PHÍ LÃI VAY').
+ */
+async function calculateInterestExpenses(pool, period, customStart = null, customEnd = null) {
+    try {
+        const boundsRes = await pool.query(`
+            SELECT 
+                (NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date AS today_vn,
+                date_trunc('week', NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date AS week_start,
+                (date_trunc('week', NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date + 6) AS week_end,
+                date_trunc('month', NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date AS month_start,
+                (date_trunc('month', NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh' + INTERVAL '1 month')::date - 1) AS month_end,
+                date_trunc('month', NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh' - INTERVAL '1 month')::date AS last_month_start,
+                (date_trunc('month', NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date - 1) AS last_month_end,
+                date_trunc('year', NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date AS year_start,
+                (date_trunc('year', NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh' + INTERVAL '1 year')::date - 1) AS year_end
+        `);
+        const b = boundsRes.rows[0];
+        let pStart, pEnd, isFullMonth = false, diffDays = 1;
+
+        if (period === 'day') {
+            pStart = b.today_vn;
+            pEnd = b.today_vn;
+            diffDays = 1;
+        } else if (period === 'week') {
+            pStart = b.week_start;
+            pEnd = b.week_end;
+            diffDays = 7;
+        } else if (period === 'month') {
+            pStart = b.month_start;
+            pEnd = b.month_end;
+            isFullMonth = true;
+            diffDays = Math.round((new Date(pEnd) - new Date(pStart)) / (1000 * 60 * 60 * 24)) + 1;
+        } else if (period === 'last_month') {
+            pStart = b.last_month_start;
+            pEnd = b.last_month_end;
+            isFullMonth = true;
+            diffDays = Math.round((new Date(pEnd) - new Date(pStart)) / (1000 * 60 * 60 * 24)) + 1;
+        } else if (period === 'year') {
+            pStart = b.year_start;
+            pEnd = b.year_end;
+            diffDays = 365;
+        } else if (period === 'custom' && customStart && customEnd) {
+            pStart = customStart;
+            pEnd = customEnd;
+            diffDays = Math.max(1, Math.ceil((new Date(pEnd) - new Date(pStart)) / (1000 * 60 * 60 * 24)) + 1);
+            if (diffDays >= 28 && diffDays <= 31) isFullMonth = true;
+        } else {
+            pStart = b.today_vn;
+            pEnd = b.today_vn;
+            diffDays = 1;
+        }
+
+        const loansRes = await pool.query(`
+            SELECT * FROM bank_loans 
+            WHERE disbursement_date <= $2 AND (status = 'ACTIVE' OR maturity_date >= $1)
+            ORDER BY id ASC
+        `, [pStart, pEnd]);
+
+        const repsRes = await pool.query(`
+            SELECT loan_id, COALESCE(SUM(interest_paid), 0) AS total_interest_paid
+            FROM loan_repayments
+            WHERE repayment_date >= $1 AND repayment_date <= $2
+            GROUP BY loan_id
+        `, [pStart, pEnd]);
+        const repsMap = {};
+        repsRes.rows.forEach(r => {
+            repsMap[r.loan_id] = parseFloat(r.total_interest_paid) || 0;
+        });
+
+        let totalInterest = 0;
+        let totalPrincipal = 0;
+        let weightedRateSum = 0;
+        let actualPaidCount = 0;
+        const details = [];
+
+        const pStartDate = new Date(pStart);
+        const pEndDate = new Date(pEnd);
+
+        for (const l of loansRes.rows) {
+            const curP = parseFloat(l.current_principal) || 0;
+            const rate = parseFloat(l.interest_rate) || 0;
+            const disbDate = new Date(l.disbursement_date);
+            const matDate = l.maturity_date ? new Date(l.maturity_date) : null;
+
+            totalPrincipal += curP;
+            weightedRateSum += curP * rate;
+
+            const actualInterest = repsMap[l.id] || 0;
+            let loanInterest = 0;
+            let isActual = false;
+
+            if (actualInterest > 0) {
+                loanInterest = actualInterest;
+                isActual = true;
+                actualPaidCount++;
+            } else {
+                if (isFullMonth) {
+                    loanInterest = Math.round(curP * (rate / 100) / 12);
+                } else {
+                    const activeStart = disbDate > pStartDate ? disbDate : pStartDate;
+                    const activeEnd = (matDate && matDate < pEndDate) ? matDate : pEndDate;
+                    const activeDays = Math.max(1, Math.min(diffDays, Math.ceil((activeEnd - activeStart) / (1000 * 60 * 60 * 24)) + 1));
+                    loanInterest = Math.round(curP * (rate / 100) * activeDays / 365);
+                }
+            }
+
+            totalInterest += loanInterest;
+            details.push({
+                id: l.id,
+                code: l.loan_code,
+                lender: l.lender_name,
+                principal: curP,
+                rate: rate,
+                disbursement_date: l.disbursement_date,
+                maturity_date: l.maturity_date,
+                interest: loanInterest,
+                is_actual: isActual
+            });
+        }
+
+        const expInterestRes = await pool.query(`
+            SELECT COALESCE(SUM(total_amount), 0) AS standalone_interest
+            FROM expenses
+            WHERE UPPER(category) = 'CHI PHÍ LÃI VAY'
+              AND expense_date >= $1 AND expense_date <= $2
+              AND (description IS NULL OR description NOT LIKE '%[Mã TT: #%')
+        `, [pStart, pEnd]);
+        const standaloneInterest = parseFloat(expInterestRes.rows[0]?.standalone_interest) || 0;
+        totalInterest += standaloneInterest;
+
+        const avgRate = totalPrincipal > 0 ? parseFloat((weightedRateSum / totalPrincipal).toFixed(2)) : 0;
+
+        return {
+            totalInterest,
+            standaloneInterest,
+            totalPrincipal,
+            avgRate,
+            activeLoansCount: loansRes.rows.length,
+            actualPaidCount,
+            isActual: actualPaidCount > 0 && actualPaidCount === loansRes.rows.length,
+            details,
+            pStart,
+            pEnd,
+            diffDays,
+            isFullMonth
+        };
+    } catch (e) {
+        console.error("Lỗi calculateInterestExpenses:", e.message);
+        return { totalInterest: 0, standaloneInterest: 0, totalPrincipal: 0, avgRate: 0, activeLoansCount: 0, actualPaidCount: 0, isActual: false, details: [], pStart: null, pEnd: null, diffDays: 1, isFullMonth: false };
+    }
 }
 
 router.get('/quick', async (req, res) => {
@@ -363,16 +545,32 @@ router.get('/quick', async (req, res) => {
             console.error("Lỗi operatingExpenses:", e.message);
         }
 
+        // 4. TÍNH TOÁN CHI PHÍ LÃI VAY NGÂN HÀNG (INTEREST EXPENSE)
+        // Lấy chi phí lãi vay phát sinh từ các hợp đồng vay ngân hàng đang hoạt động (bank_loans)
+        // hoặc các chứng từ thanh toán lãi thực tế trong kỳ (loan_repayments / expenses)
+        const interestData = await calculateInterestExpenses(pool, period, customStart, customEnd);
+        const interestExpenses = interestData.totalInterest || 0;
+
+        // Nếu trong operatingExpenses đã có khoản thuộc 'CHI PHÍ LÃI VAY' thì khấu trừ ra để không cộng trùng,
+        // giúp operatingExpenses thuần túy là chi phí vận hành (OPEX), còn chi phí lãi vay được hạch toán riêng (FinEx)
+        const interestInOpEx = expenseCategories.find(c => String(c.category || '').toUpperCase() === 'CHI PHÍ LÃI VAY');
+        if (interestInOpEx) {
+            operatingExpenses = Math.max(0, operatingExpenses - interestInOpEx.total);
+            expenseCategories = expenseCategories.filter(c => String(c.category || '').toUpperCase() !== 'CHI PHÍ LÃI VAY');
+        }
+
         // LỢI NHUẬN GỘP & LỢI NHUẬN RÒNG
         const profit = revenue - cogs; // Lợi nhuận gộp (Gross Profit)
-        const netProfit = profit - operatingExpenses; // Lợi nhuận ròng (Net Profit)
+        const netProfit = profit - operatingExpenses - interestExpenses; // Lợi nhuận ròng thực tế (Net Profit = Lợi nhuận gộp - OPEX - Lãi vay)
         const grossMarginPct = revenue > 0 ? parseFloat(((profit / revenue) * 100).toFixed(1)) : 0;
         const netMarginPct = revenue > 0 ? parseFloat(((netProfit / revenue) * 100).toFixed(1)) : 0;
         const expenseRatioPct = revenue > 0 ? parseFloat(((operatingExpenses / revenue) * 100).toFixed(1)) : 0;
+        const interestRatioPct = revenue > 0 ? parseFloat(((interestExpenses / revenue) * 100).toFixed(1)) : 0;
+        const totalExpenses = operatingExpenses + interestExpenses;
         const thu = revenue;
-        const chi = cogs + operatingExpenses; // Tổng chi ra (Giá vốn hàng bán + Chi phí hoạt động)
+        const chi = cogs + operatingExpenses + interestExpenses; // Tổng chi ra (Giá vốn hàng bán + Chi phí hoạt động + Chi phí lãi vay)
 
-        // 4. TRUY VẤN TIMELINE CHO BIỂU ĐỒ (Line/Bar Chart)
+        // 5. TRUY VẤN TIMELINE CHO BIỂU ĐỒ (Line/Bar Chart)
         let timelineQuery = '';
         let timelineExpenseQuery = '';
 
@@ -576,7 +774,7 @@ router.get('/quick', async (req, res) => {
                     console.log("Lỗi timelineExpenseQuery:", eExp.message);
                 }
             }
-            timeline = formatTimelineData(period, timelineRes.rows, customStart, customEnd, expenseTimelineRows);
+            timeline = formatTimelineData(period, timelineRes.rows, customStart, customEnd, expenseTimelineRows, interestExpenses, interestData);
         } catch(e) {
             console.error("Lỗi timelineQuery:", e.message);
         }
@@ -666,6 +864,10 @@ router.get('/quick', async (req, res) => {
                 cogs,
                 operatingExpenses,
                 operatingExpensesCount,
+                interestExpenses,
+                interestExpensesDetails: interestData,
+                interestRatioPct,
+                totalExpenses,
                 expenseCategories,
                 excludedOutflows,
                 cashOutTotal,
