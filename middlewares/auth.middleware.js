@@ -82,7 +82,8 @@ const PUBLIC_PREFIXES = [
     "/api/workplace/proxy-image",
     "/api/zalo-crm",
     "/api/zalo",
-    "/api/fb-fanpage"
+    "/api/fb-fanpage",
+    "/api/vattusolar-gateway" // Cổng API chỉ đọc cho vattusolar.com (tự xác thực bằng X-VattuSolar-Key SHA-256 + Rate Limit)
 ];
 
 /**

@@ -1,0 +1,956 @@
+/**
+ * SUNGO ERP – Phân Hệ Quản Trị & Cổng API Bảo Mật cho vattusolar.com
+ *
+ * KIẾN TRÚC BẢO MẬT & CÔ LẬP TUYỆT ĐỐI:
+ *  1. Hoàn toàn độc lập với CSDL vận hành cốt lõi của SUNGO ERP:
+ *     - Chỉ ĐỌC (READ-ONLY) bảng `products` và `categories` qua bộ lọc Whitelist nghiêm ngặt.
+ *     - KHÔNG BAO GIỜ thực hiện INSERT / UPDATE / DELETE vào bảng `products`, `orders`, `customers` của ERP.
+ *     - Cấu hình xuất bản và trạng thái hiển thị của từng SKU được lưu riêng biệt trong `system_settings`
+ *       (key: `vattusolar_config` và `vattusolar_product_overrides`) và nhật ký tại `portal_audit_log`.
+ *  2. Chống lộ bí mật kinh doanh (Zero Cost/Tier Leakage):
+ *     - Cổng API `/api/vattusolar-gateway/*` dùng cơ chế Whitelist cứng (`sanitizePublicProduct`).
+ *     - TUYỆT ĐỐI KHÔNG BAO GIỜ trả về `import_price`, `cost_price`, `wholesale_price`, `price_2..6`,
+ *       `price_vip1..5`, `bin_location`, `accounting_code`, `supplier_stock`, `defective_qty`.
+ *  3. Bảo vệ Cổng API (`/api/vattusolar-gateway/*`):
+ *     - Yêu cầu API Key (`X-VattuSolar-Key` hoặc `Authorization: Bearer <key>`) khớp với khóa SHA-256
+ *       do Admin cấp (hoặc biến môi trường `VATTUSOLAR_API_KEY`) sử dụng `crypto.timingSafeEqual`.
+ *     - Có công tắc Khẩn Cấp (Kill-Switch `api_enabled`) để ngắt kết nối ngay lập tức khi cần.
+ *     - Giới hạn tần suất (Rate Limiting) theo IP để chống cào dữ liệu hoặc DDoS làm ảnh hưởng ERP.
+ */
+const express = require('express');
+const crypto = require('crypto');
+const pool = require('../config/database');
+
+const adminRouter = express.Router();
+const gatewayRouter = express.Router();
+
+const ALLOWED_ADMIN_ROLES = [
+    'ADMIN', 'SUPER_ADMIN', 'GIAM_DOC', 'TONG_GIAM_DOC', 'DIRECTOR',
+    'SALE_ADMIN', 'TRUONG_PHONG_KD', 'SALE_LEAD'
+];
+
+const KEY_MANAGER_ROLES = ['ADMIN', 'SUPER_ADMIN', 'GIAM_DOC', 'TONG_GIAM_DOC', 'DIRECTOR'];
+
+const DEFAULT_VATTUSOLAR_CONFIG = {
+    // 1. Trạng thái & Bảo mật Cổng API
+    api_enabled: true,
+    require_api_key: true,
+    api_key_hash: '',          // SHA-256 của khóa API đang kích hoạt
+    api_key_masked: '',        // Ví dụ: vts_live_8f9a...c31b
+    api_key_rotated_at: null,
+    api_key_rotated_by: '',
+    allowed_origins: 'https://vattusolar.com, http://localhost:3000, http://localhost:3008',
+    rate_limit_per_minute: 60,
+
+    // 2. Chính sách hiển thị sản phẩm công khai trên vattusolar.com
+    sync_mode: 'all_except_hidden', // 'all_except_hidden' | 'selected_only'
+    hide_zero_price_products: false,
+    hide_out_of_stock: false,
+    expose_exact_stock_qty: false,  // Mặc định FALSE: chỉ báo trạng thái IN_STOCK / CONTACT, không lộ số lượng tồn thật
+    excluded_categories: [],        // Danh mục ERP không đồng bộ sang vattusolar.com
+
+    // 3. Thông tin quảng cáo & Liên hệ trên vattusolar.com
+    site_name: 'VattuSolar.com - Tổng Kho Thiết Bị Điện Mặt Trời Chính Hãng',
+    hotline_sales: '0988.762.435',
+    hotline_tech: '0988.762.435',
+    zalo_phone: '0988762435',
+    banner_enabled: true,
+    banner_text: '⚡ TỔNG KHO PHÂN PHỐI PIN MẶT TRỜI, BIẾN TẦN HYBRID & PIN LƯU TRỮ CHÍNH HÃNG • CO/CQ ĐẦY ĐỦ • GIAO NHANH TOÀN QUỐC',
+    webhook_url: 'https://vattusolar.com/api/sungo/webhook',
+    updated_at: null,
+    updated_by: ''
+};
+
+// Danh sách các trường CẤM TUYỆT ĐỐI không bao giờ được xuất hiện trên API vattusolar.com
+const FORBIDDEN_SENSITIVE_FIELDS = Object.freeze([
+    'import_price', 'cost_price', 'wholesale_price',
+    'price_2', 'price_3', 'price_4', 'price_5', 'price_6',
+    'price_vip1', 'price_vip2', 'price_vip3', 'price_vip4', 'price_vip5',
+    'bin_location', 'accounting_code', 'accounting_name',
+    'supplier_stock', 'defective_qty', 'virtual_stock', 'stocks', 'tenant_id'
+]);
+
+// Danh sách trắng (Allowlist) duy nhất được phép trả ra ngoài cho vattusolar.com
+const ALLOWED_PUBLIC_PRODUCT_FIELDS = Object.freeze([
+    'id', 'sku', 'product_name', 'category', 'brand', 'image_url', 'unit',
+    'short_desc', 'description', 'doc_datasheet', 'doc_manual', 'doc_catalog',
+    'retail_price', 'price', 'contact_for_price',
+    'stock_qty', 'stock_status', 'is_featured', 'custom_badge'
+]);
+
+function sha256(str) {
+    return crypto.createHash('sha256').update(String(str || '')).digest('hex');
+}
+
+function timingSafeCompareHash(hashA, hashB) {
+    if (!hashA || !hashB || typeof hashA !== 'string' || typeof hashB !== 'string') return false;
+    if (hashA.length !== 64 || hashB.length !== 64) return false;
+    try {
+        return crypto.timingSafeEqual(Buffer.from(hashA, 'hex'), Buffer.from(hashB, 'hex'));
+    } catch (_) {
+        return false;
+    }
+}
+
+function sanitizeImageUrl(url) {
+    if (!url || typeof url !== 'string') return '/assets/no-image.svg';
+    const trimmed = url.trim();
+    if (!trimmed || trimmed === 'null' || trimmed === 'undefined' || trimmed === '/assets/no-image.png') {
+        return '/assets/no-image.svg';
+    }
+    if (trimmed.startsWith('http://') || trimmed.startsWith('https://') || trimmed.startsWith('/')) {
+        return trimmed;
+    }
+    return '/assets/no-image.svg';
+}
+
+/**
+ * Hàm lọc Whitelist tuyệt đối cho sản phẩm xuất ra vattusolar.com.
+ * Được export để kiểm thử độc lập (Unit Test) chứng minh không rò rỉ giá vốn / giá đại lý.
+ */
+function sanitizePublicProduct(rawProduct, config = {}, override = {}) {
+    const retailPrice = Math.max(0, Number(rawProduct.retail_price) || 0);
+    const promotionalPrice = override.promo_retail_price !== undefined && override.promo_retail_price !== null && Number(override.promo_retail_price) > 0
+        ? Math.max(0, Number(override.promo_retail_price))
+        : retailPrice;
+
+    const rawStockQty = Math.max(0, Number(rawProduct.stock_qty) || 0);
+    const inStock = rawStockQty > 0 && override.force_out_of_stock !== true;
+
+    // Nếu không bật expose_exact_stock_qty, chỉ trả về 1 (còn hàng) hoặc 0 (liên hệ) để giữ bí mật quy mô kho ERP
+    const safeStockQty = config.expose_exact_stock_qty === true
+        ? (inStock ? rawStockQty : 0)
+        : (inStock ? 1 : 0);
+
+    const safeItem = {
+        id: Number(rawProduct.id) || 0,
+        sku: String(rawProduct.sku || '').trim(),
+        product_name: String(override.custom_title || rawProduct.product_name || '').trim(),
+        category: String(rawProduct.category || 'Vật tư năng lượng mặt trời').trim(),
+        brand: String(rawProduct.brand || 'Chính Hãng').trim(),
+        image_url: sanitizeImageUrl(override.custom_image_url || rawProduct.image_url),
+        unit: String(rawProduct.unit || 'Bộ').trim(),
+        short_desc: String(override.custom_short_desc || rawProduct.short_desc || '').trim(),
+        description: String(rawProduct.description || '').trim(),
+        doc_datasheet: rawProduct.doc_datasheet || null,
+        doc_manual: rawProduct.doc_manual || null,
+        doc_catalog: rawProduct.doc_catalog || null,
+        retail_price: promotionalPrice,
+        price: promotionalPrice,
+        contact_for_price: promotionalPrice <= 0,
+        stock_qty: safeStockQty,
+        stock_status: inStock ? 'IN_STOCK' : 'OUT_OF_STOCK',
+        is_featured: Boolean(override.is_featured),
+        custom_badge: String(override.custom_badge || '').trim()
+    };
+
+    // Chốt chặn kép: xóa bất kỳ khóa nào không nằm trong ALLOWED_PUBLIC_PRODUCT_FIELDS
+    for (const key of Object.keys(safeItem)) {
+        if (!ALLOWED_PUBLIC_PRODUCT_FIELDS.includes(key)) {
+            delete safeItem[key];
+        }
+    }
+    return safeItem;
+}
+
+// ============================================================================
+// BỘ NHỚ ĐỆM (CACHE) CẤU HÌNH & OVERRIDES (ĐỌC NHANH, GIẢM TẢI DB ERP)
+// ============================================================================
+let cachedConfig = null;
+let cachedConfigTime = 0;
+let cachedOverrides = null;
+let cachedOverridesTime = 0;
+const CONFIG_CACHE_TTL_MS = 15 * 1000;
+
+async function getVattuSolarConfig(forceRefresh = false) {
+    const now = Date.now();
+    if (!forceRefresh && cachedConfig && (now - cachedConfigTime < CONFIG_CACHE_TTL_MS)) {
+        return cachedConfig;
+    }
+    try {
+        const r = await pool.query("SELECT setting_value FROM system_settings WHERE setting_key = 'vattusolar_config'");
+        if (r.rows[0] && r.rows[0].setting_value) {
+            let parsed = {};
+            try { parsed = JSON.parse(r.rows[0].setting_value); } catch (_) {}
+            cachedConfig = { ...DEFAULT_VATTUSOLAR_CONFIG, ...parsed };
+        } else {
+            cachedConfig = { ...DEFAULT_VATTUSOLAR_CONFIG };
+        }
+    } catch (e) {
+        console.warn('[VattuSolar] Lỗi đọc vattusolar_config:', e.message);
+        cachedConfig = { ...DEFAULT_VATTUSOLAR_CONFIG };
+    }
+
+    // Nếu môi trường có đặt VATTUSOLAR_API_KEY mà trong DB chưa tạo key, tự động nhận diện
+    if (!cachedConfig.api_key_hash && process.env.VATTUSOLAR_API_KEY && process.env.VATTUSOLAR_API_KEY.length >= 24) {
+        const envKey = String(process.env.VATTUSOLAR_API_KEY).trim();
+        cachedConfig.api_key_hash = sha256(envKey);
+        cachedConfig.api_key_masked = envKey.slice(0, 8) + '...' + envKey.slice(-4);
+    }
+
+    cachedConfigTime = now;
+    return cachedConfig;
+}
+
+async function getProductOverrides(forceRefresh = false) {
+    const now = Date.now();
+    if (!forceRefresh && cachedOverrides && (now - cachedOverridesTime < CONFIG_CACHE_TTL_MS)) {
+        return cachedOverrides;
+    }
+    try {
+        const r = await pool.query("SELECT setting_value FROM system_settings WHERE setting_key = 'vattusolar_product_overrides'");
+        if (r.rows[0] && r.rows[0].setting_value) {
+            let parsed = {};
+            try { parsed = JSON.parse(r.rows[0].setting_value); } catch (_) {}
+            cachedOverrides = parsed && typeof parsed === 'object' ? parsed : {};
+        } else {
+            cachedOverrides = {};
+        }
+    } catch (e) {
+        cachedOverrides = {};
+    }
+    cachedOverridesTime = now;
+    return cachedOverrides;
+}
+
+async function saveVattuSolarConfig(newConfig) {
+    const jsonStr = JSON.stringify(newConfig);
+    await pool.query(
+        `INSERT INTO system_settings (setting_key, setting_value)
+         VALUES ('vattusolar_config', $1)
+         ON CONFLICT (setting_key) DO UPDATE SET setting_value = EXCLUDED.setting_value`,
+        [jsonStr]
+    );
+    cachedConfig = newConfig;
+    cachedConfigTime = Date.now();
+}
+
+async function saveProductOverrides(overridesMap) {
+    const jsonStr = JSON.stringify(overridesMap);
+    await pool.query(
+        `INSERT INTO system_settings (setting_key, setting_value)
+         VALUES ('vattusolar_product_overrides', $1)
+         ON CONFLICT (setting_key) DO UPDATE SET setting_value = EXCLUDED.setting_value`,
+        [jsonStr]
+    );
+    cachedOverrides = overridesMap;
+    cachedOverridesTime = Date.now();
+}
+
+async function writeAuditLog(req, action, detail, actorType = 'staff') {
+    try {
+        const staffName = req.user?.full_name || req.user?.username || (actorType === 'gateway' ? 'VattuSolar-Gateway' : 'System');
+        const staffId = req.user?.id || null;
+        const ip = String(req.headers['x-forwarded-for'] || req.ip || '').split(',')[0].trim().slice(0, 60);
+        await pool.query(
+            `INSERT INTO portal_audit_log (actor_type, actor_id, actor_name, action, detail, ip)
+             VALUES ($1, $2, $3, $4, $5, $6)`,
+            [actorType, staffId, staffName, action, detail ? JSON.stringify(detail) : null, ip]
+        );
+    } catch (_) {
+        // Không làm gián đoạn luồng chính nếu bảng audit chưa sẵn sàng
+    }
+}
+
+/**
+ * Kiểm tra sản phẩm có được phép xuất bản lên vattusolar.com hay không
+ */
+function isProductPublishedForVattuSolar(rawProduct, config = {}, overridesMap = {}) {
+    if (!rawProduct || !rawProduct.sku) return false;
+    const sku = String(rawProduct.sku).trim().toUpperCase();
+    const ov = overridesMap[sku] || {};
+
+    // 1. Nếu bị ẩn tường minh trong overrides
+    if (ov.hidden === true) return false;
+
+    // 2. Nếu chế độ chỉ đồng bộ sản phẩm được chọn ('selected_only')
+    if (config.sync_mode === 'selected_only' && ov.published !== true) {
+        return false;
+    }
+
+    // 3. Kiểm tra danh mục bị loại trừ
+    if (Array.isArray(config.excluded_categories) && config.excluded_categories.length > 0) {
+        const cat = String(rawProduct.category || '').trim().toLowerCase();
+        const isExcluded = config.excluded_categories.some(ex => String(ex).trim().toLowerCase() === cat);
+        if (isExcluded && ov.published !== true) return false;
+    }
+
+    // 4. Kiểm tra ẩn sản phẩm giá 0đ
+    const effectivePrice = ov.promo_retail_price > 0 ? Number(ov.promo_retail_price) : (Number(rawProduct.retail_price) || 0);
+    if (config.hide_zero_price_products === true && effectivePrice <= 0) {
+        return false;
+    }
+
+    // 5. Kiểm tra ẩn sản phẩm hết hàng
+    const inStock = (Number(rawProduct.stock_qty) || 0) > 0 && ov.force_out_of_stock !== true;
+    if (config.hide_out_of_stock === true && !inStock) {
+        return false;
+    }
+
+    return true;
+}
+
+// ============================================================================
+// PHẦN 1: API QUẢN TRỊ NỘI BỘ TRONG SUNGO ERP (/api/vattusolar-admin/*)
+// Bắt buộc đăng nhập JWT nhân viên có vai trò phù hợp
+// ============================================================================
+function checkAdminPermission(req, res, next) {
+    const u = req.user || {};
+    const role = String(u.role || '').toUpperCase().trim();
+    if (!u.id || !ALLOWED_ADMIN_ROLES.includes(role)) {
+        return res.status(403).json({
+            success: false,
+            message: 'Bạn không có quyền truy cập phân hệ Quản trị VattuSolar.com. Vui lòng liên hệ Admin / Giám đốc.'
+        });
+    }
+    next();
+}
+
+adminRouter.use(checkAdminPermission);
+
+/**
+ * GET /api/vattusolar-admin/overview
+ * Lấy toàn bộ cấu hình, thống kê số lượng sản phẩm xuất bản, trạng thái khóa bảo mật và nhật ký truy cập API
+ */
+adminRouter.get('/overview', async (req, res) => {
+    try {
+        const config = await getVattuSolarConfig(true);
+        const overrides = await getProductOverrides(true);
+
+        const prodRes = await pool.query(`
+            SELECT id, sku, product_name, category, brand, image_url, unit,
+                   retail_price, stock_qty, doc_datasheet, doc_manual
+            FROM products
+            ORDER BY id DESC
+        `);
+        const allProducts = prodRes.rows;
+
+        let publishedCount = 0;
+        let hiddenCount = 0;
+        let featuredCount = 0;
+        let withDatasheetCount = 0;
+        const categorySet = new Set();
+
+        for (const p of allProducts) {
+            if (p.category) categorySet.add(p.category.trim());
+            const sku = String(p.sku || '').trim().toUpperCase();
+            const ov = overrides[sku] || {};
+            if (ov.is_featured) featuredCount++;
+            if (p.doc_datasheet) withDatasheetCount++;
+
+            if (isProductPublishedForVattuSolar(p, config, overrides)) {
+                publishedCount++;
+            } else {
+                hiddenCount++;
+            }
+        }
+
+        // Lấy 20 dòng nhật ký mới nhất liên quan đến vattusolar
+        let logs = [];
+        try {
+            const logRes = await pool.query(`
+                SELECT id, actor_type, actor_name, action, detail, ip, created_at
+                FROM portal_audit_log
+                WHERE action LIKE 'vattusolar_%'
+                ORDER BY created_at DESC
+                LIMIT 20
+            `);
+            logs = logRes.rows;
+        } catch (_) {}
+
+        const role = String(req.user?.role || '').toUpperCase().trim();
+        const safeConfig = { ...config };
+        delete safeConfig.api_key_hash; // Không bao giờ trả hash về phía client
+
+        return res.json({
+            success: true,
+            can_manage_keys: KEY_MANAGER_ROLES.includes(role),
+            config: safeConfig,
+            stats: {
+                total_erp_products: allProducts.length,
+                published_products: publishedCount,
+                hidden_products: hiddenCount,
+                featured_products: featuredCount,
+                with_datasheet: withDatasheetCount,
+                categories: Array.from(categorySet).sort()
+            },
+            recent_logs: logs
+        });
+    } catch (err) {
+        return res.status(500).json({ success: false, message: 'Lỗi tải tổng quan VattuSolar: ' + err.message });
+    }
+});
+
+/**
+ * PUT /api/vattusolar-admin/settings
+ * Lưu cấu hình hiển thị, bảo mật và thông tin quảng cáo cho vattusolar.com
+ */
+adminRouter.put('/settings', async (req, res) => {
+    try {
+        const b = req.body || {};
+        const current = await getVattuSolarConfig(true);
+
+        const syncMode = ['all_except_hidden', 'selected_only'].includes(b.sync_mode)
+            ? b.sync_mode
+            : current.sync_mode;
+
+        const rateLimitNum = Math.min(600, Math.max(10, parseInt(b.rate_limit_per_minute, 10) || current.rate_limit_per_minute || 60));
+
+        const excludedCats = Array.isArray(b.excluded_categories)
+            ? b.excluded_categories.map(c => String(c).trim()).filter(Boolean)
+            : current.excluded_categories;
+
+        const staffName = req.user?.full_name || req.user?.username || ('NV #' + req.user?.id);
+
+        const updated = {
+            ...current,
+            api_enabled: b.api_enabled !== undefined ? Boolean(b.api_enabled) : current.api_enabled,
+            require_api_key: b.require_api_key !== undefined ? Boolean(b.require_api_key) : current.require_api_key,
+            allowed_origins: b.allowed_origins !== undefined ? String(b.allowed_origins).trim() : current.allowed_origins,
+            rate_limit_per_minute: rateLimitNum,
+
+            sync_mode: syncMode,
+            hide_zero_price_products: b.hide_zero_price_products !== undefined ? Boolean(b.hide_zero_price_products) : current.hide_zero_price_products,
+            hide_out_of_stock: b.hide_out_of_stock !== undefined ? Boolean(b.hide_out_of_stock) : current.hide_out_of_stock,
+            expose_exact_stock_qty: b.expose_exact_stock_qty !== undefined ? Boolean(b.expose_exact_stock_qty) : current.expose_exact_stock_qty,
+            excluded_categories: excludedCats,
+
+            site_name: b.site_name !== undefined ? String(b.site_name).trim() : current.site_name,
+            hotline_sales: b.hotline_sales !== undefined ? String(b.hotline_sales).trim() : current.hotline_sales,
+            hotline_tech: b.hotline_tech !== undefined ? String(b.hotline_tech).trim() : current.hotline_tech,
+            zalo_phone: b.zalo_phone !== undefined ? String(b.zalo_phone).trim() : current.zalo_phone,
+            banner_enabled: b.banner_enabled !== undefined ? Boolean(b.banner_enabled) : current.banner_enabled,
+            banner_text: b.banner_text !== undefined ? String(b.banner_text).trim() : current.banner_text,
+            webhook_url: b.webhook_url !== undefined ? String(b.webhook_url).trim() : current.webhook_url,
+
+            updated_at: new Date().toISOString(),
+            updated_by: staffName
+        };
+
+        await saveVattuSolarConfig(updated);
+        await writeAuditLog(req, 'vattusolar_update_settings', {
+            api_enabled: updated.api_enabled,
+            require_api_key: updated.require_api_key,
+            sync_mode: updated.sync_mode
+        });
+
+        const safeConfig = { ...updated };
+        delete safeConfig.api_key_hash;
+
+        return res.json({
+            success: true,
+            message: 'Đã lưu cấu hình quản trị VattuSolar.com thành công!',
+            config: safeConfig
+        });
+    } catch (err) {
+        return res.status(500).json({ success: false, message: 'Lỗi lưu cấu hình: ' + err.message });
+    }
+});
+
+/**
+ * POST /api/vattusolar-admin/api-key/rotate
+ * Tạo mới hoặc cấp lại Khóa Bảo Mật API (API Key) cho vattusolar.com.
+ * Chỉ hiển thị khóa gốc đúng 1 lần duy nhất khi tạo, trong DB chỉ lưu mã băm SHA-256.
+ */
+adminRouter.post('/api-key/rotate', async (req, res) => {
+    try {
+        const role = String(req.user?.role || '').toUpperCase().trim();
+        if (!KEY_MANAGER_ROLES.includes(role)) {
+            return res.status(403).json({
+                success: false,
+                message: 'Chỉ Admin hoặc Giám Đốc mới có quyền tạo / đổi khóa bảo mật API.'
+            });
+        }
+
+        const rawKey = 'vts_live_' + crypto.randomBytes(24).toString('hex');
+        const keyHash = sha256(rawKey);
+        const masked = rawKey.slice(0, 12) + '••••••••••••••••' + rawKey.slice(-6);
+        const staffName = req.user?.full_name || req.user?.username || ('NV #' + req.user?.id);
+        const now = new Date().toISOString();
+
+        const current = await getVattuSolarConfig(true);
+        const updated = {
+            ...current,
+            api_key_hash: keyHash,
+            api_key_masked: masked,
+            api_key_rotated_at: now,
+            api_key_rotated_by: staffName,
+            require_api_key: true
+        };
+
+        await saveVattuSolarConfig(updated);
+        await writeAuditLog(req, 'vattusolar_rotate_api_key', { masked, rotated_by: staffName });
+
+        return res.json({
+            success: true,
+            message: 'Đã khởi tạo Khóa API Bảo Mật mới! Hãy sao chép ngay vì khóa này chỉ hiển thị 1 lần duy nhất.',
+            api_key: rawKey,
+            api_key_masked: masked,
+            rotated_at: now,
+            rotated_by: staffName
+        });
+    } catch (err) {
+        return res.status(500).json({ success: false, message: 'Lỗi tạo khóa API: ' + err.message });
+    }
+});
+
+/**
+ * GET /api/vattusolar-admin/products
+ * Danh sách sản phẩm để Admin kiểm duyệt hiển thị trên vattusolar.com (ẩn/hiện, gắn nhãn nổi bật, giá khuyến mãi web)
+ * Lưu ý: Mọi điều chỉnh ở đây chỉ lưu vào `vattusolar_product_overrides`, TUYỆT ĐỐI KHÔNG chạm vào bảng `products` của ERP!
+ */
+adminRouter.get('/products', async (req, res) => {
+    try {
+        const { search = '', category = 'ALL', status = 'ALL', page = 1, limit = 30 } = req.query;
+        const config = await getVattuSolarConfig();
+        const overrides = await getProductOverrides();
+
+        const prodRes = await pool.query(`
+            SELECT id, sku, product_name, category, brand, image_url, unit,
+                   short_desc, description, doc_datasheet, doc_manual,
+                   retail_price, stock_qty
+            FROM products
+            WHERE sku IS NOT NULL AND TRIM(sku) <> ''
+            ORDER BY id DESC
+        `);
+
+        const q = String(search || '').trim().toLowerCase();
+        const catFilter = String(category || 'ALL').trim();
+        const statusFilter = String(status || 'ALL').trim();
+
+        const mapped = [];
+        for (const p of prodRes.rows) {
+            const sku = String(p.sku || '').trim().toUpperCase();
+            const ov = overrides[sku] || {};
+            const isPublished = isProductPublishedForVattuSolar(p, config, overrides);
+
+            if (catFilter !== 'ALL' && String(p.category || '').trim() !== catFilter) continue;
+            if (statusFilter === 'PUBLISHED' && !isPublished) continue;
+            if (statusFilter === 'HIDDEN' && isPublished) continue;
+            if (statusFilter === 'FEATURED' && !ov.is_featured) continue;
+
+            if (q) {
+                const hay = `${p.sku || ''} ${p.product_name || ''} ${p.brand || ''} ${p.category || ''}`.toLowerCase();
+                if (!hay.includes(q)) continue;
+            }
+
+            mapped.push({
+                id: p.id,
+                sku: p.sku,
+                product_name: p.product_name,
+                category: p.category || 'Khác',
+                brand: p.brand || '',
+                image_url: sanitizeImageUrl(ov.custom_image_url || p.image_url),
+                unit: p.unit || 'Bộ',
+                erp_retail_price: Number(p.retail_price) || 0,
+                web_retail_price: ov.promo_retail_price > 0 ? Number(ov.promo_retail_price) : (Number(p.retail_price) || 0),
+                promo_retail_price: ov.promo_retail_price || null,
+                erp_stock_qty: Math.max(0, Number(p.stock_qty) || 0),
+                has_datasheet: Boolean(p.doc_datasheet),
+                is_published: isPublished,
+                hidden: Boolean(ov.hidden),
+                published_explicit: Boolean(ov.published),
+                is_featured: Boolean(ov.is_featured),
+                custom_badge: ov.custom_badge || '',
+                custom_title: ov.custom_title || ''
+            });
+        }
+
+        const pageNum = Math.max(1, parseInt(page, 10) || 1);
+        const limitNum = Math.min(100, Math.max(5, parseInt(limit, 10) || 30));
+        const total = mapped.length;
+        const start = (pageNum - 1) * limitNum;
+        const items = mapped.slice(start, start + limitNum);
+
+        return res.json({
+            success: true,
+            items,
+            pagination: {
+                total,
+                page: pageNum,
+                limit: limitNum,
+                total_pages: Math.ceil(total / limitNum) || 1
+            }
+        });
+    } catch (err) {
+        return res.status(500).json({ success: false, message: 'Lỗi tải danh sách sản phẩm VattuSolar: ' + err.message });
+    }
+});
+
+/**
+ * PUT /api/vattusolar-admin/products/:sku
+ * Cập nhật cấu hình hiển thị riêng trên vattusolar.com cho 1 SKU (ẩn/hiện, nổi bật, badge, giá web)
+ * TUYỆT ĐỐI KHÔNG sửa bảng `products` của SUNGO ERP.
+ */
+adminRouter.put('/products/:sku', async (req, res) => {
+    try {
+        const sku = String(req.params.sku || '').trim().toUpperCase();
+        if (!sku) return res.status(400).json({ success: false, message: 'Thiếu mã SKU!' });
+
+        const b = req.body || {};
+        const overrides = await getProductOverrides(true);
+        const currentOv = overrides[sku] || {};
+
+        const updatedOv = {
+            ...currentOv,
+            hidden: b.hidden !== undefined ? Boolean(b.hidden) : Boolean(currentOv.hidden),
+            published: b.published !== undefined ? Boolean(b.published) : Boolean(currentOv.published),
+            is_featured: b.is_featured !== undefined ? Boolean(b.is_featured) : Boolean(currentOv.is_featured),
+            force_out_of_stock: b.force_out_of_stock !== undefined ? Boolean(b.force_out_of_stock) : Boolean(currentOv.force_out_of_stock),
+            custom_badge: b.custom_badge !== undefined ? String(b.custom_badge || '').trim().slice(0, 60) : (currentOv.custom_badge || ''),
+            custom_title: b.custom_title !== undefined ? String(b.custom_title || '').trim().slice(0, 200) : (currentOv.custom_title || ''),
+            promo_retail_price: b.promo_retail_price !== undefined
+                ? (Number(b.promo_retail_price) > 0 ? Math.round(Number(b.promo_retail_price)) : null)
+                : (currentOv.promo_retail_price || null),
+            updated_at: new Date().toISOString()
+        };
+
+        overrides[sku] = updatedOv;
+        await saveProductOverrides(overrides);
+        await writeAuditLog(req, 'vattusolar_override_product', { sku, ...updatedOv });
+
+        return res.json({
+            success: true,
+            message: `Đã cập nhật hiển thị web cho mã ${sku} (Không ảnh hưởng dữ liệu gốc ERP).`,
+            override: updatedOv
+        });
+    } catch (err) {
+        return res.status(500).json({ success: false, message: 'Lỗi cập nhật sản phẩm: ' + err.message });
+    }
+});
+
+/**
+ * POST /api/vattusolar-admin/products/bulk-visibility
+ * Bật/tắt hiển thị hàng loạt cho danh sách SKU trên vattusolar.com
+ */
+adminRouter.post('/products/bulk-visibility', async (req, res) => {
+    try {
+        const { skus, action } = req.body || {};
+        if (!Array.isArray(skus) || skus.length === 0) {
+            return res.status(400).json({ success: false, message: 'Vui lòng chọn ít nhất 1 sản phẩm!' });
+        }
+
+        const overrides = await getProductOverrides(true);
+        const now = new Date().toISOString();
+        let count = 0;
+
+        for (const rawSku of skus) {
+            const sku = String(rawSku || '').trim().toUpperCase();
+            if (!sku) continue;
+            const cur = overrides[sku] || {};
+            if (action === 'hide') {
+                overrides[sku] = { ...cur, hidden: true, published: false, updated_at: now };
+            } else if (action === 'publish') {
+                overrides[sku] = { ...cur, hidden: false, published: true, updated_at: now };
+            } else if (action === 'feature') {
+                overrides[sku] = { ...cur, is_featured: true, hidden: false, updated_at: now };
+            } else if (action === 'unfeature') {
+                overrides[sku] = { ...cur, is_featured: false, updated_at: now };
+            }
+            count++;
+        }
+
+        await saveProductOverrides(overrides);
+        await writeAuditLog(req, 'vattusolar_bulk_visibility', { action, count });
+
+        return res.json({
+            success: true,
+            message: `Đã cập nhật trạng thái cho ${count} sản phẩm trên VattuSolar.com!`
+        });
+    } catch (err) {
+        return res.status(500).json({ success: false, message: 'Lỗi thao tác hàng loạt: ' + err.message });
+    }
+});
+
+// ============================================================================
+// PHẦN 2: CỔNG API CÔNG KHAI BẢO MẬT CHO VATTUSOLAR.COM (/api/vattusolar-gateway/*)
+// Chỉ ĐỌC (GET), bảo vệ bằng API Key + Rate Limit + CORS + Whitelist
+// ============================================================================
+const gatewayRateMap = new Map();
+
+function checkGatewayRateLimit(ip, maxPerMinute) {
+    const now = Date.now();
+    const windowMs = 60 * 1000;
+    let bucket = gatewayRateMap.get(ip);
+    if (!bucket || bucket.resetAt < now) {
+        bucket = { count: 0, resetAt: now + windowMs };
+        gatewayRateMap.set(ip, bucket);
+    }
+    bucket.count++;
+    if (gatewayRateMap.size > 10000) {
+        for (const [k, v] of gatewayRateMap.entries()) {
+            if (v.resetAt < now) gatewayRateMap.delete(k);
+        }
+    }
+    return bucket.count <= maxPerMinute;
+}
+
+function getClientIp(req) {
+    const xff = String(req.headers['x-forwarded-for'] || '');
+    if (xff) {
+        const parts = xff.split(',').map(s => s.trim()).filter(Boolean);
+        if (parts.length > 0) return parts[parts.length - 1];
+    }
+    return String(req.ip || req.socket?.remoteAddress || 'unknown');
+}
+
+function extractApiKeyFromRequest(req) {
+    const headerKey = req.headers['x-vattusolar-key'] || req.headers['x-api-key'];
+    if (headerKey && typeof headerKey === 'string') return headerKey.trim();
+
+    const auth = req.headers['authorization'] || '';
+    if (typeof auth === 'string' && auth.startsWith('Bearer ')) {
+        return auth.slice(7).trim();
+    }
+    return '';
+}
+
+/**
+ * Middleware bảo mật cổng API VattuSolar Gateway
+ */
+async function gatewaySecurityMiddleware(req, res, next) {
+    try {
+        // Chỉ cho phép phương thức GET / OPTIONS (Read-Only tuyệt đối)
+        if (req.method === 'OPTIONS') {
+            res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
+            res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-VattuSolar-Key, X-API-Key');
+            return res.status(204).end();
+        }
+
+        if (req.method !== 'GET') {
+            return res.status(405).json({
+                success: false,
+                error: 'METHOD_NOT_ALLOWED',
+                message: 'Cổng dữ liệu VattuSolar Gateway chỉ cho phép truy vấn ĐỌC (GET)!'
+            });
+        }
+
+        const config = await getVattuSolarConfig();
+
+        // 1. Kiểm tra CORS theo danh sách tên miền cho phép
+        const origin = String(req.headers.origin || '').trim();
+        if (origin) {
+            const allowedList = String(config.allowed_origins || '')
+                .split(',')
+                .map(s => s.trim().toLowerCase())
+                .filter(Boolean);
+            if (allowedList.includes('*') || allowedList.includes(origin.toLowerCase())) {
+                res.setHeader('Access-Control-Allow-Origin', origin);
+                res.setHeader('Vary', 'Origin');
+            }
+        }
+
+        // 2. Kiểm tra công tắc Khẩn Cấp (Kill-Switch)
+        if (!config.api_enabled) {
+            return res.status(503).json({
+                success: false,
+                error: 'GATEWAY_DISABLED',
+                message: 'Cổng API VattuSolar hiện đang tạm khóa bởi Quản trị viên SUNGO ERP.'
+            });
+        }
+
+        // 3. Giới hạn tần suất (Rate Limiting)
+        const ip = getClientIp(req);
+        const maxPerMin = Math.max(10, Number(config.rate_limit_per_minute) || 60);
+        if (!checkGatewayRateLimit(ip, maxPerMin)) {
+            return res.status(429).json({
+                success: false,
+                error: 'TOO_MANY_REQUESTS',
+                message: 'Vượt quá giới hạn tần suất gọi API. Vui lòng thử lại sau 1 phút.'
+            });
+        }
+
+        // 4. Kiểm tra Khóa API Bảo Mật (API Key Authentication)
+        if (config.require_api_key) {
+            if (!config.api_key_hash) {
+                return res.status(403).json({
+                    success: false,
+                    error: 'API_KEY_NOT_CONFIGURED',
+                    message: 'Quản trị viên SUNGO ERP chưa khởi tạo Khóa API cho VattuSolar.com. Vui lòng vào phân hệ Quản Trị VattuSolar để cấp khóa.'
+                });
+            }
+
+            const providedKey = extractApiKeyFromRequest(req);
+            if (!providedKey) {
+                return res.status(401).json({
+                    success: false,
+                    error: 'MISSING_API_KEY',
+                    message: 'Yêu cầu thiếu Khóa Bảo Mật API (Header X-VattuSolar-Key hoặc Authorization: Bearer).'
+                });
+            }
+
+            const providedHash = sha256(providedKey);
+            const isValid = timingSafeCompareHash(providedHash, config.api_key_hash);
+            if (!isValid) {
+                await writeAuditLog(req, 'vattusolar_gateway_unauthorized', { path: req.originalUrl }, 'gateway');
+                return res.status(401).json({
+                    success: false,
+                    error: 'INVALID_API_KEY',
+                    message: 'Khóa API không hợp lệ hoặc đã bị thu hồi.'
+                });
+            }
+        }
+
+        req.vattuSolarConfig = config;
+        next();
+    } catch (err) {
+        return res.status(500).json({
+            success: false,
+            error: 'INTERNAL_GATEWAY_ERROR',
+            message: 'Lỗi kiểm tra bảo mật cổng API.'
+        });
+    }
+}
+
+gatewayRouter.use(gatewaySecurityMiddleware);
+
+/**
+ * GET /api/vattusolar-gateway/config
+ * Trả về cấu hình hiển thị công khai (Hotline, Zalo, Banner) cho vattusolar.com
+ */
+gatewayRouter.get('/config', async (req, res) => {
+    const cfg = req.vattuSolarConfig || await getVattuSolarConfig();
+    return res.json({
+        success: true,
+        site_config: {
+            site_name: cfg.site_name,
+            hotline_sales: cfg.hotline_sales,
+            hotline_tech: cfg.hotline_tech,
+            zalo_phone: cfg.zalo_phone,
+            banner_enabled: Boolean(cfg.banner_enabled),
+            banner_text: cfg.banner_text
+        }
+    });
+});
+
+/**
+ * GET /api/vattusolar-gateway/products
+ * Trả về danh sách sản phẩm đã qua kiểm duyệt & lọc Whitelist tuyệt đối cho vattusolar.com
+ * Tương thích 100% với cấu trúc đồng bộ của vattusolar.com (page, limit, category, search, brand, in_stock)
+ */
+gatewayRouter.get('/products', async (req, res) => {
+    try {
+        const config = req.vattuSolarConfig || await getVattuSolarConfig();
+        const overrides = await getProductOverrides();
+
+        const { category, brand, search, in_stock, featured, page = 1, limit = 100 } = req.query;
+        const pageNum = Math.max(1, parseInt(page, 10) || 1);
+        const limitNum = Math.min(200, Math.max(1, parseInt(limit, 10) || 100));
+
+        // Chỉ SELECT đúng các cột công khai cần thiết từ bảng products (Tối ưu & An toàn từ tầng SQL)
+        const queryRes = await pool.query(`
+            SELECT id, sku, product_name, category, brand, image_url, unit,
+                   short_desc, description, doc_datasheet, doc_manual, doc_catalog,
+                   retail_price, stock_qty
+            FROM products
+            WHERE sku IS NOT NULL AND TRIM(sku) <> '' AND retail_price IS NOT NULL
+            ORDER BY id DESC
+        `);
+
+        const catFilter = category && category !== 'all' && category !== 'ALL' ? String(category).trim().toLowerCase() : '';
+        const brandFilter = brand && brand !== 'all' && brand !== 'ALL' ? String(brand).trim().toLowerCase() : '';
+        const searchFilter = search ? String(search).trim().toLowerCase() : '';
+        const inStockOnly = in_stock === 'true' || in_stock === '1';
+        const featuredOnly = featured === 'true' || featured === '1';
+
+        const safeList = [];
+        for (const row of queryRes.rows) {
+            if (!isProductPublishedForVattuSolar(row, config, overrides)) continue;
+
+            const skuKey = String(row.sku || '').trim().toUpperCase();
+            const ov = overrides[skuKey] || {};
+            const sanitized = sanitizePublicProduct(row, config, ov);
+
+            if (catFilter && sanitized.category.toLowerCase() !== catFilter) continue;
+            if (brandFilter && sanitized.brand.toLowerCase() !== brandFilter) continue;
+            if (inStockOnly && sanitized.stock_status !== 'IN_STOCK') continue;
+            if (featuredOnly && !sanitized.is_featured) continue;
+
+            if (searchFilter) {
+                const hay = `${sanitized.sku} ${sanitized.product_name} ${sanitized.brand} ${sanitized.category}`.toLowerCase();
+                if (!hay.includes(searchFilter)) continue;
+            }
+
+            safeList.push(sanitized);
+        }
+
+        const total = safeList.length;
+        const offset = (pageNum - 1) * limitNum;
+        const paginated = safeList.slice(offset, offset + limitNum);
+
+        return res.json({
+            success: true,
+            products: paginated,
+            pagination: {
+                total,
+                page: pageNum,
+                limit: limitNum,
+                totalPages: Math.ceil(total / limitNum) || 1
+            }
+        });
+    } catch (err) {
+        console.error('[VattuSolar Gateway] Products Error:', err.message);
+        return res.status(500).json({
+            success: false,
+            error: 'SERVER_ERROR',
+            message: 'Lỗi truy xuất danh mục sản phẩm.'
+        });
+    }
+});
+
+/**
+ * GET /api/vattusolar-gateway/products/:skuOrId
+ * Chi tiết 1 sản phẩm theo mã SKU hoặc ID (Chỉ trả trường Whitelist công khai)
+ */
+gatewayRouter.get('/products/:skuOrId', async (req, res) => {
+    try {
+        const config = req.vattuSolarConfig || await getVattuSolarConfig();
+        const overrides = await getProductOverrides();
+        const param = String(req.params.skuOrId || '').trim();
+        if (!param) {
+            return res.status(400).json({ success: false, message: 'Thiếu mã sản phẩm!' });
+        }
+
+        const isNumericId = /^\d+$/.test(param);
+        const queryRes = await pool.query(
+            `SELECT id, sku, product_name, category, brand, image_url, unit,
+                    short_desc, description, doc_datasheet, doc_manual, doc_catalog,
+                    retail_price, stock_qty
+             FROM products
+             WHERE ${isNumericId ? 'id = $1' : 'UPPER(TRIM(sku)) = UPPER(TRIM($1))'}
+             LIMIT 1`,
+            [isNumericId ? parseInt(param, 10) : param]
+        );
+
+        if (queryRes.rows.length === 0) {
+            return res.status(404).json({ success: false, message: 'Không tìm thấy sản phẩm!' });
+        }
+
+        const row = queryRes.rows[0];
+        if (!isProductPublishedForVattuSolar(row, config, overrides)) {
+            return res.status(404).json({ success: false, message: 'Sản phẩm hiện không hiển thị công khai!' });
+        }
+
+        const skuKey = String(row.sku || '').trim().toUpperCase();
+        const ov = overrides[skuKey] || {};
+        const product = sanitizePublicProduct(row, config, ov);
+
+        return res.json({
+            success: true,
+            product
+        });
+    } catch (err) {
+        return res.status(500).json({
+            success: false,
+            error: 'SERVER_ERROR',
+            message: 'Lỗi truy xuất chi tiết sản phẩm.'
+        });
+    }
+});
+
+module.exports = adminRouter;
+module.exports.gatewayRouter = gatewayRouter;
+module.exports.sanitizePublicProduct = sanitizePublicProduct;
+module.exports.isProductPublishedForVattuSolar = isProductPublishedForVattuSolar;
+module.exports.FORBIDDEN_SENSITIVE_FIELDS = FORBIDDEN_SENSITIVE_FIELDS;
+module.exports.ALLOWED_PUBLIC_PRODUCT_FIELDS = ALLOWED_PUBLIC_PRODUCT_FIELDS;

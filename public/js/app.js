@@ -191,6 +191,7 @@ const ALL_SYSTEM_GROUPS = [
             { id: 'admin-products', icon: 'fa-solar-panel', title: 'Danh Mục Sản Phẩm', desc: 'Bảng giá, tấm pin & inverter' }, 
             { id: 'cost-price', icon: 'fa-lock-open text-red-500', title: 'Giá Vốn Sản Phẩm', desc: 'Quyền xem và chỉnh sửa giá vốn nhập hàng thiết bị (#admin-products)', noMenu: true }, 
             { id: 'admin-approve', icon: 'fa-check-double', title: 'Duyệt Báo Giá', desc: 'Phê duyệt giá bán & chiết khấu sale' }, 
+            { id: 'vattusolar-admin', icon: 'fa-globe text-emerald-400', title: 'Quản Trị VattuSolar.com', desc: 'Quản lý danh mục sản phẩm & cổng API bảo mật cho web quảng cáo vattusolar.com' },
             { id: 'settings', icon: 'fa-cogs', title: 'Cài Đặt Hệ Thống', desc: 'Cấu hình công ty, kho & phân quyền' }, 
             { id: 'admin-users', icon: 'fa-user-shield', title: 'Quản Lý Tài Khoản (RBAC)', desc: 'Tài khoản nhân viên, mật khẩu & quyền' }, 
             { id: 'security-center', icon: 'fa-shield-halved', title: 'Trung Tâm Bảo Mật', desc: 'Nhật ký đăng nhập, IP lạ & cảnh báo tấn công' } 
@@ -205,6 +206,7 @@ const ALL_SYSTEM_GROUPS = [
             { id: 'sale-crm', icon: 'fa-users', title: 'Khách Hàng (CRM)', desc: 'Quản lý thông tin & lịch sử khách hàng' }, 
             { id: 'portal-accounts', icon: 'fa-user-check', title: 'Duyệt Tài Khoản Portal', desc: 'Duyệt khách đăng ký cổng giá sỉ & gắn hồ sơ CRM' }, 
             { id: 'portal-settings', icon: 'fa-sliders', title: 'Cấu Hình Cổng Khách Hàng', desc: 'Hotline, chân trang footer, VietQR & banner shop' },
+            { id: 'vattusolar-admin', icon: 'fa-globe text-emerald-400', title: 'Quản Trị VattuSolar.com', desc: 'Quản lý danh mục sản phẩm & cổng API bảo mật cho web quảng cáo vattusolar.com' },
             { id: 'sale-orders', icon: 'fa-shopping-cart', title: 'Tạo Đơn Hàng', desc: 'Lập đơn bán buôn & bán sỉ' }, 
             { id: 'order-history', icon: 'fa-receipt', title: 'Quản Lý Đơn Hàng', desc: 'Theo dõi tiến độ đơn hàng' }, 
             { id: 'return-orders', icon: 'fa-boxes', title: 'Kho QC & Trả Hàng', desc: 'Quản lý hàng lỗi & đổi trả' }, 
@@ -307,6 +309,7 @@ const DEFAULT_ROLE_PERMISSIONS = {
         'sale-crm': 'EDIT',
         'portal-accounts': 'EDIT',
         'portal-settings': 'EDIT',
+        'vattusolar-admin': 'EDIT',
         'sale-orders': 'EDIT',
         'order-history': 'EDIT',
         'debt-book': 'EDIT',

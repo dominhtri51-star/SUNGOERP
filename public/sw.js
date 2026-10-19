@@ -1,5 +1,5 @@
 // SUNGO ERP - Service Worker for PWA
-const CACHE_NAME = 'sungo-erp-v6-multifile-docs-20261016';
+const CACHE_NAME = 'sungo-erp-v7-vattusolar-20261019';
 const STATIC_ASSETS = [
   '/',
   '/index.html',

@@ -43,9 +43,9 @@ app.use((req, res, next) => {
         const p = req.path || '/';
         const pLower = p.toLowerCase();
 
-        // 1. Kiểm soát chặt chẽ API trên domain shop.sungo.vn: CHỈ mở /api/portal/* và /api/warranties/public/*
+        // 1. Kiểm soát chặt chẽ API trên domain shop.sungo.vn: CHỈ mở /api/portal/*, /api/vattusolar-gateway/* và /api/warranties/public/*
         if (pLower.startsWith('/api/')) {
-            if (pLower === '/api/portal' || pLower.startsWith('/api/portal/') || pLower.startsWith('/api/warranties/public/')) {
+            if (pLower === '/api/portal' || pLower.startsWith('/api/portal/') || pLower === '/api/vattusolar-gateway' || pLower.startsWith('/api/vattusolar-gateway/') || pLower.startsWith('/api/warranties/public/')) {
                 return next();
             }
             return res.status(403).json({
