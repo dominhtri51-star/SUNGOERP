@@ -51,25 +51,25 @@
             </div>
         </div>
 
-        <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-xs flex items-center justify-between">
+        <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-xs flex items-center justify-between cursor-pointer hover:border-amber-300 transition" onclick="window.modVattuSolarAdmin.switchTab('orders')">
             <div>
-                <span class="text-[11px] font-bold text-slate-400 uppercase block">Sản Phẩm Nổi Bật</span>
-                <div id="vts-kpi-featured" class="text-base sm:text-lg font-black text-slate-900 mt-1">0 SP</div>
-                <span id="vts-kpi-datasheet" class="text-[11px] text-emerald-600 font-semibold">0 SP có Datasheet</span>
+                <span class="text-[11px] font-bold text-slate-400 uppercase block">Đơn Hàng Từ Web</span>
+                <div id="vts-kpi-orders" class="text-base sm:text-lg font-black text-amber-600 mt-1">0 đơn mới</div>
+                <span id="vts-kpi-orders-sub" class="text-[11px] text-slate-500 font-semibold">Tổng: 0 đơn đặt hàng</span>
             </div>
             <div class="w-11 h-11 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center text-lg shrink-0">
-                <i class="fas fa-star"></i>
+                <i class="fas fa-cart-shopping"></i>
             </div>
         </div>
 
-        <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-xs flex items-center justify-between">
+        <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-xs flex items-center justify-between cursor-pointer hover:border-emerald-300 transition" onclick="window.modVattuSolarAdmin.switchTab('leads')">
             <div>
-                <span class="text-[11px] font-bold text-slate-400 uppercase block">Bảo Vệ Giá Vốn ERP</span>
-                <div class="text-base sm:text-lg font-black text-emerald-700 mt-1">100% Cô Lập</div>
-                <span class="text-[11px] text-slate-500 font-medium">Chặn giá vốn &amp; giá Cấp 2..6</span>
+                <span class="text-[11px] font-bold text-slate-400 uppercase block">Khách Điền Form / Lead</span>
+                <div id="vts-kpi-leads" class="text-base sm:text-lg font-black text-emerald-700 mt-1">0 khách mới</div>
+                <span id="vts-kpi-leads-sub" class="text-[11px] text-slate-500 font-medium">Báo giá Combo &amp; Đại lý</span>
             </div>
             <div class="w-11 h-11 rounded-2xl bg-purple-50 text-purple-600 flex items-center justify-center text-lg shrink-0">
-                <i class="fas fa-user-shield"></i>
+                <i class="fas fa-address-book"></i>
             </div>
         </div>
     </div>
@@ -77,13 +77,21 @@
     <!-- NAVIGATION TABS -->
     <div class="bg-white rounded-2xl border border-slate-200 p-1.5 flex flex-wrap gap-1.5 shadow-xs">
         <button type="button" id="vts-tab-btn-products" onclick="window.modVattuSolarAdmin.switchTab('products')" class="flex-1 sm:flex-none px-4 py-2.5 rounded-xl font-extrabold text-xs transition flex items-center justify-center gap-2 bg-emerald-600 text-white shadow-xs cursor-pointer">
-            <i class="fas fa-boxes-stacked"></i> 1. Kiểm Duyệt Sản Phẩm Xuất Lên Web
+            <i class="fas fa-boxes-stacked"></i> 1. Sản Phẩm Xuất Lên Web
+        </button>
+        <button type="button" id="vts-tab-btn-orders" onclick="window.modVattuSolarAdmin.switchTab('orders')" class="flex-1 sm:flex-none px-4 py-2.5 rounded-xl font-extrabold text-xs transition flex items-center justify-center gap-2 text-slate-600 hover:bg-slate-100 cursor-pointer">
+            <i class="fas fa-cart-shopping text-amber-500"></i> 2. Đơn Hàng Đặt Từ Web
+            <span id="vts-badge-orders" class="hidden px-1.5 py-0.5 rounded-full bg-amber-500 text-slate-950 text-[10px] font-black">0</span>
+        </button>
+        <button type="button" id="vts-tab-btn-leads" onclick="window.modVattuSolarAdmin.switchTab('leads')" class="flex-1 sm:flex-none px-4 py-2.5 rounded-xl font-extrabold text-xs transition flex items-center justify-center gap-2 text-slate-600 hover:bg-slate-100 cursor-pointer">
+            <i class="fas fa-user-plus text-emerald-600"></i> 3. Khách Điền Form &amp; Báo Giá
+            <span id="vts-badge-leads" class="hidden px-1.5 py-0.5 rounded-full bg-emerald-500 text-white text-[10px] font-black">0</span>
         </button>
         <button type="button" id="vts-tab-btn-security" onclick="window.modVattuSolarAdmin.switchTab('security')" class="flex-1 sm:flex-none px-4 py-2.5 rounded-xl font-extrabold text-xs transition flex items-center justify-center gap-2 text-slate-600 hover:bg-slate-100 cursor-pointer">
-            <i class="fas fa-key"></i> 2. Cổng API &amp; Khóa Bảo Mật
+            <i class="fas fa-key"></i> 4. Cổng API &amp; Khóa Bảo Mật
         </button>
         <button type="button" id="vts-tab-btn-branding" onclick="window.modVattuSolarAdmin.switchTab('branding')" class="flex-1 sm:flex-none px-4 py-2.5 rounded-xl font-extrabold text-xs transition flex items-center justify-center gap-2 text-slate-600 hover:bg-slate-100 cursor-pointer">
-            <i class="fas fa-bullhorn"></i> 3. Cấu Hình Quảng Cáo &amp; Nhật Ký
+            <i class="fas fa-bullhorn"></i> 5. Quảng Cáo &amp; Nhật Ký
         </button>
     </div>
 
@@ -162,7 +170,118 @@
         </div>
     </div>
 
-    <!-- TAB 2: CỔNG API & KHÓA BẢO MẬT -->
+    <!-- TAB 2: QUẢN TRỊ ĐƠN HÀNG ĐẶT TỪ WEB VATTUSOLAR.COM -->
+    <div id="vts-tab-orders" class="hidden space-y-4">
+        <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs space-y-3">
+            <div class="flex flex-col lg:flex-row justify-between items-stretch lg:items-center gap-3">
+                <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 flex-1">
+                    <div class="relative flex-1">
+                        <input type="text" id="vts-order-search" oninput="window.modVattuSolarAdmin.loadOrders()" placeholder="Tìm theo Mã đơn (VTS-...), Tên khách, SĐT hoặc Mã vận đơn chành xe..." class="w-full pl-9 pr-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-semibold text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                        <i class="fas fa-search absolute left-3 top-2.5 text-slate-400 text-xs"></i>
+                    </div>
+                    <select id="vts-order-status" onchange="window.modVattuSolarAdmin.loadOrders()" class="px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-bold text-slate-700 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                        <option value="ALL">Mọi trạng thái đơn hàng</option>
+                        <option value="PENDING">🟡 Chờ Xử Lý (Mới đặt)</option>
+                        <option value="CONFIRMED">🔵 Đã Xác Nhận</option>
+                        <option value="SHIPPING">🚚 Đang Giao / Gửi Chành</option>
+                        <option value="COMPLETED">🟢 Đã Hoàn Thành</option>
+                        <option value="CANCELLED">🔴 Đã Hủy</option>
+                    </select>
+                </div>
+                <button type="button" onclick="window.modVattuSolarAdmin.loadOrders()" class="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs transition cursor-pointer flex items-center justify-center gap-1.5">
+                    <i class="fas fa-rotate"></i> Làm Mới Đơn Hàng
+                </button>
+            </div>
+
+            <div class="text-[11px] text-slate-500 flex items-center justify-between pt-1 border-t border-slate-100">
+                <span><i class="fas fa-shield-halved text-emerald-600 mr-1"></i> Đơn hàng từ <strong>vattusolar.com</strong> được lưu tại vùng đệm độc lập, <strong>tuyệt đối không tự động trừ kho hay ghi đè đơn hàng ERP</strong> khi chưa được nhân viên xác nhận.</span>
+                <span id="vts-order-count-label" class="font-bold text-slate-700">0 đơn hàng</span>
+            </div>
+
+            <div class="overflow-x-auto rounded-xl border border-slate-200">
+                <table class="w-full text-left border-collapse text-xs">
+                    <thead>
+                        <tr class="bg-slate-50 text-slate-600 border-b border-slate-200 font-extrabold uppercase text-[10.5px]">
+                            <th class="p-3">Mã Đơn / Ngày Đặt</th>
+                            <th class="p-3">Khách Hàng &amp; SĐT</th>
+                            <th class="p-3">Kho Xuất &amp; Giao Nhận</th>
+                            <th class="p-3">Thiết Bị Đặt Mua</th>
+                            <th class="p-3 text-right">Tổng Tiền</th>
+                            <th class="p-3 text-center">Thanh Toán</th>
+                            <th class="p-3 text-center">Trạng Thái</th>
+                            <th class="p-3 text-right">Xử Lý</th>
+                        </tr>
+                    </thead>
+                    <tbody id="vts-orders-tbody" class="divide-y divide-slate-100">
+                        <tr>
+                            <td colspan="8" class="p-8 text-center text-slate-400 font-medium">Chưa có đơn hàng nào từ vattusolar.com</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- TAB 3: DANH SÁCH KHÁCH ĐIỀN FORM (BÁO GIÁ COMBO, LIÊN HỆ, ĐĂNG KÝ ĐẠI LÝ) -->
+    <div id="vts-tab-leads" class="hidden space-y-4">
+        <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs space-y-3">
+            <div class="flex flex-col lg:flex-row justify-between items-stretch lg:items-center gap-3">
+                <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 flex-1">
+                    <div class="relative flex-1">
+                        <input type="text" id="vts-lead-search" oninput="window.modVattuSolarAdmin.loadLeads()" placeholder="Tìm theo Tên khách, SĐT, Tỉnh thành, Công ty hoặc Nội dung yêu cầu..." class="w-full pl-9 pr-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-semibold text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                        <i class="fas fa-search absolute left-3 top-2.5 text-slate-400 text-xs"></i>
+                    </div>
+                    <select id="vts-lead-type" onchange="window.modVattuSolarAdmin.loadLeads()" class="px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-bold text-slate-700 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                        <option value="ALL">Tất cả loại Form khách điền</option>
+                        <option value="COMBO_QUOTE">⚡ Tự Tính Báo Giá Combo</option>
+                        <option value="TURNKEY_LEAD">🏠 Yêu Cầu Khảo Sát Trọn Gói</option>
+                        <option value="EQUIPMENT_LEAD">📦 Hỏi Mua Vật Tư Thiết Bị</option>
+                        <option value="WHOLESALE_REGISTER">🤝 Đăng Ký Đại Lý / Thợ B2B</option>
+                        <option value="CONTACT_FORM">📞 Form Liên Hệ Tư Vấn</option>
+                    </select>
+                    <select id="vts-lead-status" onchange="window.modVattuSolarAdmin.loadLeads()" class="px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-bold text-slate-700 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                        <option value="ALL">Mọi trạng thái chăm sóc</option>
+                        <option value="NEW">🟡 Mới Gửi (Cần gọi ngay)</option>
+                        <option value="CONTACTED">🔵 Đã Liên Hệ Tư Vấn</option>
+                        <option value="CONVERTED">🟢 Đã Chốt Đơn / Hợp Đồng</option>
+                        <option value="CANCELLED">⚪ Khách Hủy / Chưa Nhu Cầu</option>
+                    </select>
+                </div>
+                <button type="button" onclick="window.modVattuSolarAdmin.loadLeads()" class="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs transition cursor-pointer flex items-center justify-center gap-1.5">
+                    <i class="fas fa-rotate"></i> Làm Mới Danh Sách
+                </button>
+            </div>
+
+            <div class="text-[11px] text-slate-500 flex items-center justify-between pt-1 border-t border-slate-100">
+                <span><i class="fas fa-circle-info text-emerald-600 mr-1"></i> Toàn bộ khách điền form Tính Combo Điện Mặt Trời, Đăng Ký Đại Lý Sỉ và Liên Hệ trên <strong>vattusolar.com</strong> tự động đổ về đây để Sale gọi điện &amp; nhắn Zalo chốt đơn.</span>
+                <span id="vts-lead-count-label" class="font-bold text-slate-700">0 khách hàng</span>
+            </div>
+
+            <div class="overflow-x-auto rounded-xl border border-slate-200">
+                <table class="w-full text-left border-collapse text-xs">
+                    <thead>
+                        <tr class="bg-slate-50 text-slate-600 border-b border-slate-200 font-extrabold uppercase text-[10.5px]">
+                            <th class="p-3">Mã / Thời Gian</th>
+                            <th class="p-3">Loại Form</th>
+                            <th class="p-3">Khách Hàng &amp; SĐT</th>
+                            <th class="p-3">Khu Vực / Đơn Vị</th>
+                            <th class="p-3">Nhu Cầu / Cấu Hình Hệ Thống</th>
+                            <th class="p-3 text-right">Dự Toán / Tiền Điện</th>
+                            <th class="p-3 text-center">Trạng Thái</th>
+                            <th class="p-3 text-right">Tư Vấn</th>
+                        </tr>
+                    </thead>
+                    <tbody id="vts-leads-tbody" class="divide-y divide-slate-100">
+                        <tr>
+                            <td colspan="8" class="p-8 text-center text-slate-400 font-medium">Chưa có khách hàng điền form từ vattusolar.com</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- TAB 4: CỔNG API & KHÓA BẢO MẬT -->
     <div id="vts-tab-security" class="hidden space-y-4">
         <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
 
@@ -281,28 +400,33 @@
                 <h4 class="font-black text-slate-800 text-sm flex items-center gap-2">
                     <i class="fas fa-code text-emerald-600"></i> Thông Số Cổng API Dành Cho VattuSolar.com
                 </h4>
-                <div class="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+                <div class="grid grid-cols-1 md:grid-cols-4 gap-3 text-xs">
                     <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
                         <span class="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-mono font-bold text-[10px]">GET ONLY</span>
                         <div class="font-mono font-bold text-slate-900 break-all">/api/vattusolar-gateway/products</div>
-                        <p class="text-[11px] text-slate-500">Lấy danh sách sản phẩm đã lọc bảo mật. Hỗ trợ <code class="font-mono">?page=1&amp;limit=100&amp;category=&amp;search=</code></p>
+                        <p class="text-[11px] text-slate-500">Lấy danh sách sản phẩm đã lọc bảo mật.</p>
                     </div>
                     <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
                         <span class="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-mono font-bold text-[10px]">GET ONLY</span>
                         <div class="font-mono font-bold text-slate-900 break-all">/api/vattusolar-gateway/products/:sku</div>
-                        <p class="text-[11px] text-slate-500">Tra cứu chi tiết 1 sản phẩm theo mã SKU hoặc ID (kèm Datasheet &amp; giá bán lẻ).</p>
+                        <p class="text-[11px] text-slate-500">Tra cứu chi tiết 1 sản phẩm theo mã SKU.</p>
                     </div>
                     <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
-                        <span class="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-mono font-bold text-[10px]">GET ONLY</span>
-                        <div class="font-mono font-bold text-slate-900 break-all">/api/vattusolar-gateway/config</div>
-                        <p class="text-[11px] text-slate-500">Lấy cấu hình Hotline, Zalo và thông báo Banner quảng cáo cho VattuSolar.com.</p>
+                        <span class="px-2 py-0.5 rounded bg-amber-100 text-amber-800 font-mono font-bold text-[10px]">POST INBOX</span>
+                        <div class="font-mono font-bold text-slate-900 break-all">/api/vattusolar-gateway/orders</div>
+                        <p class="text-[11px] text-slate-500">Đẩy đơn khách đặt trên Web về hộp thư ERP.</p>
+                    </div>
+                    <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
+                        <span class="px-2 py-0.5 rounded bg-purple-100 text-purple-800 font-mono font-bold text-[10px]">POST INBOX</span>
+                        <div class="font-mono font-bold text-slate-900 break-all">/api/vattusolar-gateway/leads</div>
+                        <p class="text-[11px] text-slate-500">Đẩy khách điền Form báo giá / Đại lý về ERP.</p>
                     </div>
                 </div>
             </div>
         </div>
     </div>
 
-    <!-- TAB 3: CẤU HÌNH QUẢNG CÁO & NHẬT KÝ -->
+    <!-- TAB 5: CẤU HÌNH QUẢNG CÁO & NHẬT KÝ -->
     <div id="vts-tab-branding" class="hidden space-y-4">
         <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
             <div class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 space-y-4 shadow-xs">
@@ -404,6 +528,113 @@
         </div>
     </div>
 
+    <!-- MODAL CHI TIẾT & XỬ LÝ ĐƠN HÀNG WEB -->
+    <div id="vts-order-modal" class="hidden fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto p-5 space-y-4 shadow-xl border border-slate-200">
+            <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+                <div>
+                    <h4 class="font-black text-slate-900 text-sm">Chi Tiết &amp; Xử Lý Đơn Đặt Hàng VattuSolar.com</h4>
+                    <p id="vts-ord-modal-code" class="text-[11px] font-mono text-emerald-700 font-bold"></p>
+                </div>
+                <button type="button" onclick="window.modVattuSolarAdmin.closeOrderModal()" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 cursor-pointer">
+                    <i class="fas fa-xmark text-base"></i>
+                </button>
+            </div>
+
+            <div id="vts-ord-modal-body" class="space-y-3 text-xs"></div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-slate-100 text-xs">
+                <div>
+                    <label class="block font-bold text-slate-700 uppercase text-[10.5px] mb-1">Trạng Thái Đơn</label>
+                    <select id="vts-ord-modal-status" class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl font-bold text-slate-800">
+                        <option value="PENDING">🟡 Chờ Xử Lý</option>
+                        <option value="CONFIRMED">🔵 Đã Xác Nhận</option>
+                        <option value="SHIPPING">🚚 Đang Giao Chành</option>
+                        <option value="COMPLETED">🟢 Đã Hoàn Thành</option>
+                        <option value="CANCELLED">🔴 Đã Hủy Đơn</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block font-bold text-slate-700 uppercase text-[10.5px] mb-1">Thanh Toán</label>
+                    <select id="vts-ord-modal-pay" class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl font-bold text-slate-800">
+                        <option value="unpaid">Chưa Thanh Toán</option>
+                        <option value="paid_vietqr">Đã Chuyển Khoản VietQR</option>
+                        <option value="cod">Thu Hộ COD</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block font-bold text-slate-700 uppercase text-[10.5px] mb-1">Mã Vận Đơn / Nhà Xe</label>
+                    <input type="text" id="vts-ord-modal-tracking" placeholder="VD: PT-SG-889" class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl font-mono font-bold text-slate-800">
+                </div>
+            </div>
+            <div class="text-xs">
+                <label class="block font-bold text-slate-700 uppercase text-[10.5px] mb-1">Ghi Chú Xử Lý Nội Bộ</label>
+                <input type="text" id="vts-ord-modal-note" placeholder="Ghi chú nhân viên liên hệ, kho xuất..." class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-slate-800">
+            </div>
+
+            <div class="flex items-center justify-between pt-3 border-t border-slate-100">
+                <button type="button" onclick="window.modVattuSolarAdmin.deleteOrderModal()" class="px-3 py-2 rounded-xl text-red-600 hover:bg-red-50 font-bold text-xs cursor-pointer">
+                    <i class="fas fa-trash-can mr-1"></i> Xóa Đơn
+                </button>
+                <div class="flex items-center gap-2">
+                    <button type="button" onclick="window.modVattuSolarAdmin.closeOrderModal()" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs cursor-pointer">
+                        Đóng
+                    </button>
+                    <button type="button" onclick="window.modVattuSolarAdmin.saveOrderModal()" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs cursor-pointer">
+                        Cập Nhật Đơn Hàng
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL CHI TIẾT & CHĂM SÓC KHÁCH ĐIỀN FORM (LEAD) -->
+    <div id="vts-lead-modal" class="hidden fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-xl w-full max-h-[90vh] overflow-y-auto p-5 space-y-4 shadow-xl border border-slate-200">
+            <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+                <div>
+                    <h4 class="font-black text-slate-900 text-sm">Chăm Sóc Khách Điền Form VattuSolar.com</h4>
+                    <p id="vts-lead-modal-code" class="text-[11px] font-mono text-emerald-700 font-bold"></p>
+                </div>
+                <button type="button" onclick="window.modVattuSolarAdmin.closeLeadModal()" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 cursor-pointer">
+                    <i class="fas fa-xmark text-base"></i>
+                </button>
+            </div>
+
+            <div id="vts-lead-modal-body" class="space-y-3 text-xs"></div>
+
+            <div class="space-y-3 pt-2 border-t border-slate-100 text-xs">
+                <div>
+                    <label class="block font-bold text-slate-700 uppercase text-[10.5px] mb-1">Trạng Thái Chăm Sóc</label>
+                    <select id="vts-lead-modal-status" class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl font-bold text-slate-800">
+                        <option value="NEW">🟡 Mới Gửi (Cần Gọi Tư Vấn)</option>
+                        <option value="CONTACTED">🔵 Đã Liên Hệ / Đã Báo Giá</option>
+                        <option value="CONVERTED">🟢 Đã Chốt Đơn / Hợp Đồng</option>
+                        <option value="CANCELLED">⚪ Khách Hủy / Chưa Nhu Cầu</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block font-bold text-slate-700 uppercase text-[10.5px] mb-1">Ghi Chú Tư Vấn Của Sale / Kỹ Sư</label>
+                    <textarea id="vts-lead-modal-note" rows="3" placeholder="Ghi lại nội dung đã trao đổi với khách, lịch hẹn khảo sát hoặc mức chiết khấu đã báo..." class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-slate-800"></textarea>
+                </div>
+            </div>
+
+            <div class="flex items-center justify-between pt-3 border-t border-slate-100">
+                <button type="button" onclick="window.modVattuSolarAdmin.deleteLeadModal()" class="px-3 py-2 rounded-xl text-red-600 hover:bg-red-50 font-bold text-xs cursor-pointer">
+                    <i class="fas fa-trash-can mr-1"></i> Xóa Form
+                </button>
+                <div class="flex items-center gap-2">
+                    <button type="button" onclick="window.modVattuSolarAdmin.closeLeadModal()" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs cursor-pointer">
+                        Đóng
+                    </button>
+                    <button type="button" onclick="window.modVattuSolarAdmin.saveLeadModal()" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs cursor-pointer">
+                        Lưu Tiến Độ Chăm Sóc
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
 </div>
 
 <script>
@@ -419,8 +650,12 @@
     let currentPage = 1;
     let totalPages = 1;
     let currentItems = [];
+    let currentOrders = [];
+    let currentLeads = [];
     let selectedSkus = new Set();
     let editingSku = null;
+    let editingOrderCode = null;
+    let editingLeadCode = null;
     let lastGeneratedPlainKey = '';
     let searchTimer = null;
 
@@ -433,7 +668,7 @@
         },
 
         switchTab(tab) {
-            ['products', 'security', 'branding'].forEach(t => {
+            ['products', 'orders', 'leads', 'security', 'branding'].forEach(t => {
                 const panel = document.getElementById('vts-tab-' + t);
                 const btn = document.getElementById('vts-tab-btn-' + t);
                 if (panel) panel.classList.toggle('hidden', t !== tab);
@@ -445,6 +680,8 @@
                     }
                 }
             });
+            if (tab === 'orders') this.loadOrders();
+            if (tab === 'leads') this.loadLeads();
         },
 
         async init() {
@@ -479,11 +716,26 @@
                 const hidEl = document.getElementById('vts-kpi-hidden');
                 if (hidEl) hidEl.textContent = `${st.hidden_products || 0} SP đang ẩn khỏi Web`;
 
-                const featEl = document.getElementById('vts-kpi-featured');
-                if (featEl) featEl.textContent = `${st.featured_products || 0} SP Nổi Bật`;
+                const ordKpi = document.getElementById('vts-kpi-orders');
+                if (ordKpi) ordKpi.textContent = `${st.pending_orders || 0} đơn chờ xử lý`;
+                const ordSub = document.getElementById('vts-kpi-orders-sub');
+                if (ordSub) ordSub.textContent = `Tổng cộng: ${st.total_orders || 0} đơn đặt từ Web`;
 
-                const dsEl = document.getElementById('vts-kpi-datasheet');
-                if (dsEl) dsEl.textContent = `${st.with_datasheet || 0} SP có Datasheet`;
+                const leadKpi = document.getElementById('vts-kpi-leads');
+                if (leadKpi) leadKpi.textContent = `${st.new_leads || 0} khách mới gửi`;
+                const leadSub = document.getElementById('vts-kpi-leads-sub');
+                if (leadSub) leadSub.textContent = `Tổng cộng: ${st.total_leads || 0} form đăng ký`;
+
+                const badgeOrd = document.getElementById('vts-badge-orders');
+                if (badgeOrd) {
+                    badgeOrd.textContent = st.pending_orders || 0;
+                    badgeOrd.classList.toggle('hidden', !(st.pending_orders > 0));
+                }
+                const badgeLead = document.getElementById('vts-badge-leads');
+                if (badgeLead) {
+                    badgeLead.textContent = st.new_leads || 0;
+                    badgeLead.classList.toggle('hidden', !(st.new_leads > 0));
+                }
 
                 // Populate Category Filter
                 const catSelect = document.getElementById('vts-prod-category');
@@ -867,7 +1119,7 @@
                 const res = await fetch('/api/vattusolar-gateway/products?limit=2', { headers });
                 const json = await res.json();
                 if (res.status === 401 || res.status === 403) {
-                    toast(`🔒 Cổng API đang chặn truy cập không có khóa hợp lệ (HTTP ${res.status}: ${json.message}). Để thử nghiệm có khóa, hãy bấm "Cấp Khóa API Mới" ở Tab 2.`, 'success');
+                    toast(`🔒 Cổng API đang chặn truy cập không có khóa hợp lệ (HTTP ${res.status}: ${json.message}). Để thử nghiệm có khóa, hãy bấm "Cấp Khóa API Mới" ở Tab 4.`, 'success');
                     return;
                 }
                 if (json.success) {
@@ -883,6 +1135,390 @@
                 }
             } catch (e) {
                 toast('Lỗi kiểm thử: ' + e.message, 'error');
+            }
+        },
+
+        // ====================================================================
+        // QUẢN TRỊ ĐƠN HÀNG ĐẶT TỪ WEB VATTUSOLAR.COM
+        // ====================================================================
+        async loadOrders() {
+            const search = document.getElementById('vts-order-search')?.value || '';
+            const status = document.getElementById('vts-order-status')?.value || 'ALL';
+            try {
+                const res = await fetch(`/api/vattusolar-admin/orders?status=${encodeURIComponent(status)}&search=${encodeURIComponent(search)}&t=${Date.now()}`, {
+                    headers: this.getHeaders()
+                });
+                const json = await res.json();
+                if (!json.success) return;
+
+                currentOrders = json.orders || [];
+                const countEl = document.getElementById('vts-order-count-label');
+                if (countEl) countEl.textContent = `Hiển thị ${currentOrders.length} đơn hàng`;
+
+                const tbody = document.getElementById('vts-orders-tbody');
+                if (!tbody) return;
+
+                if (currentOrders.length === 0) {
+                    tbody.innerHTML = '<tr><td colspan="8" class="p-8 text-center text-slate-400">Chưa có đơn hàng nào từ vattusolar.com phù hợp bộ lọc.</td></tr>';
+                    return;
+                }
+
+                const statusMap = {
+                    PENDING: { label: '🟡 Chờ Xử Lý', cls: 'bg-amber-100 text-amber-800' },
+                    CONFIRMED: { label: '🔵 Đã Xác Nhận', cls: 'bg-blue-100 text-blue-800' },
+                    SHIPPING: { label: '🚚 Đang Giao', cls: 'bg-purple-100 text-purple-800' },
+                    COMPLETED: { label: '🟢 Hoàn Thành', cls: 'bg-emerald-100 text-emerald-800' },
+                    CANCELLED: { label: '🔴 Đã Hủy', cls: 'bg-red-100 text-red-800' }
+                };
+
+                tbody.innerHTML = currentOrders.map(ord => {
+                    const st = statusMap[String(ord.order_status || 'PENDING').toUpperCase()] || statusMap.PENDING;
+                    const items = Array.isArray(ord.items) ? ord.items : [];
+                    const summaryItems = items.slice(0, 2).map(i => `${esc(i.product_name || i.sku)} (x${i.quantity})`).join(', ')
+                        + (items.length > 2 ? ` +${items.length - 2} SP khác` : '');
+                    const cleanPhone = String(ord.customer_phone || '').replace(/\D/g, '');
+                    const payBadge = ord.payment_status === 'paid_vietqr'
+                        ? '<span class="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-bold text-[10px]">✓ VietQR</span>'
+                        : '<span class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 font-semibold text-[10px]">COD / Chưa TT</span>';
+
+                    return `
+                        <tr class="hover:bg-slate-50/80 transition">
+                            <td class="p-3">
+                                <div class="font-mono font-black text-slate-900">${esc(ord.order_code)}</div>
+                                <div class="text-[10.5px] text-slate-400">${new Date(ord.created_at).toLocaleString('vi-VN')}</div>
+                            </td>
+                            <td class="p-3">
+                                <div class="font-bold text-slate-900">${esc(ord.customer_name)}</div>
+                                <div class="flex items-center gap-2 mt-0.5">
+                                    <a href="tel:${esc(cleanPhone)}" class="font-mono font-bold text-emerald-700 hover:underline"><i class="fas fa-phone mr-1"></i>${esc(ord.customer_phone)}</a>
+                                    <a href="https://zalo.me/${esc(cleanPhone)}" target="_blank" class="px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 font-bold text-[10px] hover:bg-blue-100">Zalo</a>
+                                </div>
+                            </td>
+                            <td class="p-3">
+                                <div class="font-semibold text-slate-800">${esc(ord.warehouse || 'Kho TP.HCM')}</div>
+                                <div class="text-[11px] text-slate-500 truncate max-w-[180px]" title="${esc(ord.customer_address)}">${esc(ord.customer_address || '')}</div>
+                            </td>
+                            <td class="p-3">
+                                <div class="text-slate-800 font-medium max-w-[220px] truncate" title="${esc(summaryItems)}">${summaryItems || 'Chi tiết trong đơn'}</div>
+                                ${ord.need_vat ? '<span class="text-[10px] px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 font-bold">Yêu cầu xuất VAT</span>' : ''}
+                            </td>
+                            <td class="p-3 text-right font-mono font-black text-emerald-700">${fmtMoney(ord.total_amount)}</td>
+                            <td class="p-3 text-center">${payBadge}</td>
+                            <td class="p-3 text-center">
+                                <span class="px-2.5 py-1 rounded-full text-[10.5px] font-bold ${st.cls}">${st.label}</span>
+                            </td>
+                            <td class="p-3 text-right">
+                                <button type="button" onclick="window.modVattuSolarAdmin.openOrderModal('${esc(ord.order_code)}')" class="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-emerald-600 text-white font-bold text-[11px] cursor-pointer transition">
+                                    Chi Tiết &amp; Xử Lý
+                                </button>
+                            </td>
+                        </tr>
+                    `;
+                }).join('');
+            } catch (e) {
+                console.error(e);
+            }
+        },
+
+        openOrderModal(orderCode) {
+            const ord = currentOrders.find(o => o.order_code === orderCode);
+            if (!ord) return;
+            editingOrderCode = orderCode;
+            document.getElementById('vts-ord-modal-code').textContent = `${ord.order_code} • Đặt lúc ${new Date(ord.created_at).toLocaleString('vi-VN')}`;
+            document.getElementById('vts-ord-modal-status').value = String(ord.order_status || 'PENDING').toUpperCase();
+            document.getElementById('vts-ord-modal-pay').value = String(ord.payment_status || 'unpaid').toLowerCase();
+            document.getElementById('vts-ord-modal-tracking').value = ord.tracking_code || '';
+            document.getElementById('vts-ord-modal-note').value = ord.admin_note || '';
+
+            const items = Array.isArray(ord.items) ? ord.items : [];
+            const itemsRows = items.map(it => `
+                <tr class="border-b border-slate-100">
+                    <td class="p-2 font-semibold text-slate-800">${esc(it.product_name || it.sku)} <span class="font-mono text-[10px] text-slate-400">(${esc(it.sku)})</span></td>
+                    <td class="p-2 text-center font-mono font-bold">${it.quantity} ${esc(it.unit || '')}</td>
+                    <td class="p-2 text-right font-mono">${fmtMoney(it.unit_price)}</td>
+                    <td class="p-2 text-right font-mono font-bold text-slate-900">${fmtMoney(it.total_price || (it.unit_price * it.quantity))}</td>
+                </tr>
+            `).join('');
+
+            const cleanPhone = String(ord.customer_phone || '').replace(/\D/g, '');
+            document.getElementById('vts-ord-modal-body').innerHTML = `
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 rounded-xl bg-slate-50 border border-slate-200">
+                    <div class="space-y-1">
+                        <div class="text-[10px] font-bold uppercase text-slate-400">Thông Tin Khách Hàng</div>
+                        <div class="font-black text-slate-900 text-sm">${esc(ord.customer_name)}</div>
+                        <div class="flex items-center gap-2">
+                            <a href="tel:${esc(cleanPhone)}" class="font-mono font-bold text-emerald-700"><i class="fas fa-phone mr-1"></i>${esc(ord.customer_phone)}</a>
+                            <a href="https://zalo.me/${esc(cleanPhone)}" target="_blank" class="px-2 py-0.5 rounded bg-blue-600 text-white font-bold text-[10px]">Nhắn Zalo</a>
+                        </div>
+                        <div class="text-slate-600">${esc(ord.customer_address || '')}</div>
+                    </div>
+                    <div class="space-y-1">
+                        <div class="text-[10px] font-bold uppercase text-slate-400">Giao Nhận &amp; Hóa Đơn</div>
+                        <div>Kho xuất: <strong>${esc(ord.warehouse || 'Kho TP.HCM')}</strong></div>
+                        <div>Hình thức: <strong>${esc(ord.shipping_method || 'Giao hàng / Chành xe')}</strong></div>
+                        ${ord.need_vat ? `<div class="text-blue-700 font-bold">VAT: ${esc(ord.company_vat_name)} (MST: ${esc(ord.vat_tax_id)})</div>` : ''}
+                        ${ord.customer_note ? `<div class="text-amber-700 font-semibold">Ghi chú khách: "${esc(ord.customer_note)}"</div>` : ''}
+                    </div>
+                </div>
+                <div class="border border-slate-200 rounded-xl overflow-hidden">
+                    <table class="w-full text-left text-xs">
+                        <thead class="bg-slate-100 text-slate-600 font-bold text-[10px] uppercase">
+                            <tr>
+                                <th class="p-2">Thiết Bị</th>
+                                <th class="p-2 text-center">SL</th>
+                                <th class="p-2 text-right">Đơn Giá</th>
+                                <th class="p-2 text-right">Thành Tiền</th>
+                            </tr>
+                        </thead>
+                        <tbody>${itemsRows}</tbody>
+                        <tfoot class="bg-slate-50 font-black">
+                            <tr>
+                                <td colspan="3" class="p-2 text-right">Tổng Cộng Thanh Toán:</td>
+                                <td class="p-2 text-right font-mono text-emerald-700 text-sm">${fmtMoney(ord.total_amount)}</td>
+                            </tr>
+                        </tfoot>
+                    </table>
+                </div>
+            `;
+
+            document.getElementById('vts-order-modal').classList.remove('hidden');
+        },
+
+        closeOrderModal() {
+            editingOrderCode = null;
+            document.getElementById('vts-order-modal').classList.add('hidden');
+        },
+
+        async saveOrderModal() {
+            if (!editingOrderCode) return;
+            const payload = {
+                order_status: document.getElementById('vts-ord-modal-status').value,
+                payment_status: document.getElementById('vts-ord-modal-pay').value,
+                tracking_code: document.getElementById('vts-ord-modal-tracking').value.trim(),
+                admin_note: document.getElementById('vts-ord-modal-note').value.trim()
+            };
+            try {
+                const res = await fetch(`/api/vattusolar-admin/orders/${encodeURIComponent(editingOrderCode)}`, {
+                    method: 'PUT',
+                    headers: this.getHeaders(),
+                    body: JSON.stringify(payload)
+                });
+                const json = await res.json();
+                if (json.success) {
+                    toast('✅ ' + json.message);
+                    this.closeOrderModal();
+                    this.loadOrders();
+                    this.loadOverview();
+                } else {
+                    toast(json.message || 'Lỗi cập nhật đơn hàng', 'error');
+                }
+            } catch (e) {
+                toast('Lỗi: ' + e.message, 'error');
+            }
+        },
+
+        async deleteOrderModal() {
+            if (!editingOrderCode || !confirm(`Xác nhận xóa đơn hàng ${editingOrderCode} khỏi hộp thư VattuSolar?`)) return;
+            try {
+                const res = await fetch(`/api/vattusolar-admin/orders/${encodeURIComponent(editingOrderCode)}`, {
+                    method: 'DELETE',
+                    headers: this.getHeaders()
+                });
+                const json = await res.json();
+                if (json.success) {
+                    toast(json.message);
+                    this.closeOrderModal();
+                    this.loadOrders();
+                    this.loadOverview();
+                }
+            } catch (e) {
+                toast('Lỗi: ' + e.message, 'error');
+            }
+        },
+
+        // ====================================================================
+        // QUẢN TRỊ DANH SÁCH KHÁCH ĐIỀN FORM (BÁO GIÁ COMBO, ĐẠI LÝ, LIÊN HỆ)
+        // ====================================================================
+        async loadLeads() {
+            const search = document.getElementById('vts-lead-search')?.value || '';
+            const type = document.getElementById('vts-lead-type')?.value || 'ALL';
+            const status = document.getElementById('vts-lead-status')?.value || 'ALL';
+            try {
+                const res = await fetch(`/api/vattusolar-admin/leads?type=${encodeURIComponent(type)}&status=${encodeURIComponent(status)}&search=${encodeURIComponent(search)}&t=${Date.now()}`, {
+                    headers: this.getHeaders()
+                });
+                const json = await res.json();
+                if (!json.success) return;
+
+                currentLeads = json.leads || [];
+                const countEl = document.getElementById('vts-lead-count-label');
+                if (countEl) countEl.textContent = `Hiển thị ${currentLeads.length} khách hàng`;
+
+                const tbody = document.getElementById('vts-leads-tbody');
+                if (!tbody) return;
+
+                if (currentLeads.length === 0) {
+                    tbody.innerHTML = '<tr><td colspan="8" class="p-8 text-center text-slate-400">Chưa có khách điền form nào từ vattusolar.com phù hợp bộ lọc.</td></tr>';
+                    return;
+                }
+
+                const typeBadgeMap = {
+                    COMBO_QUOTE: { label: '⚡ Báo Giá Combo', cls: 'bg-amber-100 text-amber-800' },
+                    TURNKEY_LEAD: { label: '🏠 Khảo Sát Lắp Đặt', cls: 'bg-emerald-100 text-emerald-800' },
+                    EQUIPMENT_LEAD: { label: '📦 Mua Thiết Bị', cls: 'bg-blue-100 text-blue-800' },
+                    WHOLESALE_REGISTER: { label: '🤝 Đăng Ký Đại Lý Sỉ', cls: 'bg-purple-100 text-purple-800' },
+                    CONTACT_FORM: { label: '📞 Liên Hệ Tư Vấn', cls: 'bg-slate-100 text-slate-700' }
+                };
+
+                const stMap = {
+                    NEW: { label: '🟡 Mới Gửi', cls: 'bg-amber-100 text-amber-800' },
+                    CONTACTED: { label: '🔵 Đã Tư Vấn', cls: 'bg-blue-100 text-blue-800' },
+                    CONVERTED: { label: '🟢 Đã Chốt HĐ', cls: 'bg-emerald-100 text-emerald-800' },
+                    CANCELLED: { label: '⚪ Hủy / Cân Nhắc', cls: 'bg-slate-100 text-slate-600' }
+                };
+
+                tbody.innerHTML = currentLeads.map(lead => {
+                    const tp = typeBadgeMap[String(lead.lead_type || '').toUpperCase()] || typeBadgeMap.COMBO_QUOTE;
+                    const st = stMap[String(lead.status || 'NEW').toUpperCase()] || stMap.NEW;
+                    const cleanPhone = String(lead.customer_phone || '').replace(/\D/g, '');
+                    const kwpInfo = lead.recommended_kwp > 0 ? `Hệ ${lead.recommended_kwp} kWp • ` : '';
+                    const msgPreview = lead.customer_message || (lead.details && lead.details.products_of_interest) || lead.solution_type || 'Yêu cầu kỹ sư tư vấn';
+
+                    return `
+                        <tr class="hover:bg-slate-50/80 transition">
+                            <td class="p-3">
+                                <div class="font-mono font-black text-slate-900">${esc(lead.lead_code)}</div>
+                                <div class="text-[10.5px] text-slate-400">${new Date(lead.created_at).toLocaleString('vi-VN')}</div>
+                            </td>
+                            <td class="p-3">
+                                <span class="px-2 py-0.5 rounded-full text-[10.5px] font-bold ${tp.cls}">${tp.label}</span>
+                            </td>
+                            <td class="p-3">
+                                <div class="font-bold text-slate-900">${esc(lead.customer_name)}</div>
+                                <div class="flex items-center gap-2 mt-0.5">
+                                    <a href="tel:${esc(cleanPhone)}" class="font-mono font-bold text-emerald-700 hover:underline"><i class="fas fa-phone mr-1"></i>${esc(lead.customer_phone)}</a>
+                                    <a href="https://zalo.me/${esc(cleanPhone)}" target="_blank" class="px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 font-bold text-[10px] hover:bg-blue-100">Zalo</a>
+                                </div>
+                            </td>
+                            <td class="p-3">
+                                <div class="font-semibold text-slate-800">${esc(lead.region || 'Toàn quốc')}</div>
+                                ${lead.company_name ? `<div class="text-[11px] text-purple-700 font-bold">${esc(lead.company_name)}</div>` : ''}
+                                ${lead.role_title ? `<div class="text-[10.5px] text-slate-500">${esc(lead.role_title)}</div>` : ''}
+                            </td>
+                            <td class="p-3">
+                                <div class="text-slate-800 font-semibold">${esc(kwpInfo)}${esc(msgPreview).slice(0, 80)}</div>
+                                ${lead.admin_note ? `<div class="text-[10.5px] text-emerald-700 italic mt-0.5">Sale: "${esc(lead.admin_note)}"</div>` : ''}
+                            </td>
+                            <td class="p-3 text-right font-mono">
+                                ${lead.estimated_cost > 0 ? `<div class="font-black text-emerald-700">~${fmtMoney(lead.estimated_cost)}</div>` : '<div class="text-slate-400">Chưa tính</div>'}
+                                ${lead.monthly_bill > 0 ? `<div class="text-[10.5px] text-amber-600">Điện: ${fmtMoney(lead.monthly_bill)}/th</div>` : ''}
+                            </td>
+                            <td class="p-3 text-center">
+                                <span class="px-2.5 py-1 rounded-full text-[10.5px] font-bold ${st.cls}">${st.label}</span>
+                            </td>
+                            <td class="p-3 text-right">
+                                <button type="button" onclick="window.modVattuSolarAdmin.openLeadModal('${esc(lead.lead_code)}')" class="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-emerald-600 text-white font-bold text-[11px] cursor-pointer transition">
+                                    Chăm Sóc
+                                </button>
+                            </td>
+                        </tr>
+                    `;
+                }).join('');
+            } catch (e) {
+                console.error(e);
+            }
+        },
+
+        openLeadModal(leadCode) {
+            const lead = currentLeads.find(l => l.lead_code === leadCode);
+            if (!lead) return;
+            editingLeadCode = leadCode;
+            document.getElementById('vts-lead-modal-code').textContent = `${lead.lead_code} • Gửi lúc ${new Date(lead.created_at).toLocaleString('vi-VN')}`;
+            document.getElementById('vts-lead-modal-status').value = String(lead.status || 'NEW').toUpperCase();
+            document.getElementById('vts-lead-modal-note').value = lead.admin_note || '';
+
+            const cleanPhone = String(lead.customer_phone || '').replace(/\D/g, '');
+            const details = lead.details || {};
+            const eqLines = Array.isArray(details.equipment_lines) ? details.equipment_lines : [];
+            const eqHtml = eqLines.length > 0
+                ? `<div class="mt-2 pt-2 border-t border-slate-200"><div class="font-bold text-slate-700 mb-1">Cấu hình thiết bị khách chọn:</div>` +
+                  eqLines.map(l => `<div class="text-[11px] text-slate-700">• <strong>${esc(l.name || l.id)}</strong> (SL: ${l.quantity || 1})</div>`).join('') +
+                  `</div>`
+                : '';
+
+            document.getElementById('vts-lead-modal-body').innerHTML = `
+                <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+                    <div class="flex items-center justify-between">
+                        <div class="font-black text-slate-900 text-sm">${esc(lead.customer_name)}</div>
+                        <div class="flex items-center gap-2">
+                            <a href="tel:${esc(cleanPhone)}" class="px-2.5 py-1 rounded-lg bg-emerald-600 text-white font-bold text-xs"><i class="fas fa-phone mr-1"></i>Gọi ${esc(lead.customer_phone)}</a>
+                            <a href="https://zalo.me/${esc(cleanPhone)}" target="_blank" class="px-2.5 py-1 rounded-lg bg-blue-600 text-white font-bold text-xs">Mở Zalo</a>
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-2 gap-2 text-xs pt-1">
+                        <div>Khu vực: <strong>${esc(lead.region || 'Toàn quốc')}</strong></div>
+                        <div>Phân loại: <strong>${esc(lead.lead_type)}</strong></div>
+                        ${lead.company_name ? `<div>Đơn vị/Cửa hàng: <strong>${esc(lead.company_name)}</strong></div>` : ''}
+                        ${lead.role_title ? `<div>Vai trò: <strong>${esc(lead.role_title)}</strong></div>` : ''}
+                        ${lead.monthly_bill > 0 ? `<div>Tiền điện/tháng: <strong class="text-amber-600">${fmtMoney(lead.monthly_bill)}</strong></div>` : ''}
+                        ${lead.recommended_kwp > 0 ? `<div>Công suất đề xuất: <strong class="text-emerald-700">${lead.recommended_kwp} kWp</strong></div>` : ''}
+                        ${lead.estimated_cost > 0 ? `<div>Dự toán đầu tư: <strong class="text-emerald-700">~${fmtMoney(lead.estimated_cost)}</strong></div>` : ''}
+                    </div>
+                    ${lead.customer_message ? `<div class="p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-900"><strong>Lời nhắn của khách:</strong> "${esc(lead.customer_message)}"</div>` : ''}
+                    ${eqHtml}
+                </div>
+            `;
+
+            document.getElementById('vts-lead-modal').classList.remove('hidden');
+        },
+
+        closeLeadModal() {
+            editingLeadCode = null;
+            document.getElementById('vts-lead-modal').classList.add('hidden');
+        },
+
+        async saveLeadModal() {
+            if (!editingLeadCode) return;
+            const payload = {
+                status: document.getElementById('vts-lead-modal-status').value,
+                admin_note: document.getElementById('vts-lead-modal-note').value.trim()
+            };
+            try {
+                const res = await fetch(`/api/vattusolar-admin/leads/${encodeURIComponent(editingLeadCode)}`, {
+                    method: 'PUT',
+                    headers: this.getHeaders(),
+                    body: JSON.stringify(payload)
+                });
+                const json = await res.json();
+                if (json.success) {
+                    toast('✅ ' + json.message);
+                    this.closeLeadModal();
+                    this.loadLeads();
+                    this.loadOverview();
+                } else {
+                    toast(json.message || 'Lỗi cập nhật thông tin', 'error');
+                }
+            } catch (e) {
+                toast('Lỗi: ' + e.message, 'error');
+            }
+        },
+
+        async deleteLeadModal() {
+            if (!editingLeadCode || !confirm(`Xác nhận xóa thông tin khách hàng ${editingLeadCode}?`)) return;
+            try {
+                const res = await fetch(`/api/vattusolar-admin/leads/${encodeURIComponent(editingLeadCode)}`, {
+                    method: 'DELETE',
+                    headers: this.getHeaders()
+                });
+                const json = await res.json();
+                if (json.success) {
+                    toast(json.message);
+                    this.closeLeadModal();
+                    this.loadLeads();
+                    this.loadOverview();
+                }
+            } catch (e) {
+                toast('Lỗi: ' + e.message, 'error');
             }
         }
     };

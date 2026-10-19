@@ -358,6 +358,33 @@ adminRouter.get('/overview', async (req, res) => {
             logs = logRes.rows;
         } catch (_) {}
 
+        // Đếm số lượng đơn hàng Web và khách điền form (Lead) đang chờ xử lý
+        let pendingOrdersCount = 0;
+        let totalOrdersCount = 0;
+        let newLeadsCount = 0;
+        let totalLeadsCount = 0;
+        try {
+            await ensureVattuSolarInboxTables();
+            const ordCnt = await pool.query(`
+                SELECT COUNT(*) AS total,
+                       COUNT(*) FILTER (WHERE UPPER(order_status) = 'PENDING') AS pending
+                FROM vattusolar_web_orders
+            `);
+            if (ordCnt.rows[0]) {
+                totalOrdersCount = parseInt(ordCnt.rows[0].total, 10) || 0;
+                pendingOrdersCount = parseInt(ordCnt.rows[0].pending, 10) || 0;
+            }
+            const leadCnt = await pool.query(`
+                SELECT COUNT(*) AS total,
+                       COUNT(*) FILTER (WHERE UPPER(status) = 'NEW') AS new_leads
+                FROM vattusolar_web_leads
+            `);
+            if (leadCnt.rows[0]) {
+                totalLeadsCount = parseInt(leadCnt.rows[0].total, 10) || 0;
+                newLeadsCount = parseInt(leadCnt.rows[0].new_leads, 10) || 0;
+            }
+        } catch (_) {}
+
         const role = String(req.user?.role || '').toUpperCase().trim();
         const safeConfig = { ...config };
         delete safeConfig.api_key_hash; // Không bao giờ trả hash về phía client
@@ -372,6 +399,10 @@ adminRouter.get('/overview', async (req, res) => {
                 hidden_products: hiddenCount,
                 featured_products: featuredCount,
                 with_datasheet: withDatasheetCount,
+                pending_orders: pendingOrdersCount,
+                total_orders: totalOrdersCount,
+                new_leads: newLeadsCount,
+                total_leads: totalLeadsCount,
                 categories: Array.from(categorySet).sort()
             },
             recent_logs: logs
@@ -710,18 +741,20 @@ function extractApiKeyFromRequest(req) {
  */
 async function gatewaySecurityMiddleware(req, res, next) {
     try {
-        // Chỉ cho phép phương thức GET / OPTIONS (Read-Only tuyệt đối)
         if (req.method === 'OPTIONS') {
-            res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
+            res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
             res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-VattuSolar-Key, X-API-Key');
             return res.status(204).end();
         }
 
-        if (req.method !== 'GET') {
+        const subPath = String(req.path || '').toLowerCase();
+        const isAllowedPostInbox = req.method === 'POST' && (subPath === '/orders' || subPath === '/leads');
+
+        if (req.method !== 'GET' && !isAllowedPostInbox) {
             return res.status(405).json({
                 success: false,
                 error: 'METHOD_NOT_ALLOWED',
-                message: 'Cổng dữ liệu VattuSolar Gateway chỉ cho phép truy vấn ĐỌC (GET)!'
+                message: 'Cổng dữ liệu sản phẩm VattuSolar Gateway chỉ cho phép truy vấn ĐỌC (GET)!'
             });
         }
 
@@ -899,6 +932,354 @@ gatewayRouter.get('/products', async (req, res) => {
 });
 
 /**
+ * ============================================================================
+ * PHẦN 1.B: HỘP THƯ ĐƠN HÀNG WEB & DANH SÁCH KHÁCH ĐIỀN FORM (VÙNG ĐỆM CÔ LẬP)
+ * - Lưu trong 2 bảng độc lập `vattusolar_web_orders` & `vattusolar_web_leads`.
+ * - TUYỆT ĐỐI KHÔNG GHI VÀO BẢNG `orders` HAY `customers` CỦA SUNGO ERP LÕI.
+ * ============================================================================
+ */
+let inboxTablesInitialized = false;
+
+async function ensureVattuSolarInboxTables() {
+    if (inboxTablesInitialized) return;
+    try {
+        await pool.query(`
+            CREATE TABLE IF NOT EXISTS vattusolar_web_orders (
+                id SERIAL PRIMARY KEY,
+                order_code VARCHAR(80) UNIQUE NOT NULL,
+                customer_name VARCHAR(200) NOT NULL,
+                customer_phone VARCHAR(40) NOT NULL,
+                customer_address TEXT,
+                warehouse VARCHAR(150) DEFAULT 'Kho TP.HCM (Thủ Đức)',
+                need_vat BOOLEAN DEFAULT FALSE,
+                company_vat_name VARCHAR(255),
+                vat_tax_id VARCHAR(80),
+                shipping_method VARCHAR(150),
+                payment_method VARCHAR(60) DEFAULT 'cod',
+                payment_status VARCHAR(40) DEFAULT 'unpaid',
+                order_status VARCHAR(40) DEFAULT 'PENDING',
+                tracking_code VARCHAR(100),
+                total_amount NUMERIC(15, 2) DEFAULT 0,
+                discount_amount NUMERIC(15, 2) DEFAULT 0,
+                items_json TEXT DEFAULT '[]',
+                customer_note TEXT,
+                admin_note TEXT,
+                handled_by VARCHAR(120),
+                source_ip VARCHAR(80),
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+        `);
+        await pool.query(`
+            CREATE TABLE IF NOT EXISTS vattusolar_web_leads (
+                id SERIAL PRIMARY KEY,
+                lead_code VARCHAR(80) UNIQUE NOT NULL,
+                lead_type VARCHAR(60) DEFAULT 'COMBO_QUOTE',
+                customer_name VARCHAR(200) NOT NULL,
+                customer_phone VARCHAR(40) NOT NULL,
+                customer_email VARCHAR(150),
+                region VARCHAR(150),
+                company_name VARCHAR(255),
+                role_title VARCHAR(150),
+                monthly_bill NUMERIC(15, 2) DEFAULT 0,
+                recommended_kwp NUMERIC(10, 2) DEFAULT 0,
+                estimated_cost NUMERIC(15, 2) DEFAULT 0,
+                solution_type VARCHAR(120),
+                details_json TEXT DEFAULT '{}',
+                customer_message TEXT,
+                status VARCHAR(40) DEFAULT 'NEW',
+                admin_note TEXT,
+                handled_by VARCHAR(120),
+                source_ip VARCHAR(80),
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+        `);
+        inboxTablesInitialized = true;
+    } catch (err) {
+        console.warn('[VattuSolar Inbox] Lỗi khởi tạo bảng vùng đệm:', err.message);
+    }
+}
+
+/**
+ * GET /api/vattusolar-admin/orders
+ * Lấy danh sách đơn hàng đặt từ website vattusolar.com (vùng đệm độc lập)
+ */
+adminRouter.get('/orders', async (req, res) => {
+    try {
+        await ensureVattuSolarInboxTables();
+        const { status = 'ALL', search = '', limit = 100 } = req.query;
+        const limitNum = Math.min(200, Math.max(5, parseInt(limit, 10) || 100));
+
+        const r = await pool.query(
+            `SELECT * FROM vattusolar_web_orders ORDER BY created_at DESC LIMIT $1`,
+            [limitNum]
+        );
+
+        const q = String(search || '').trim().toLowerCase();
+        const stFilter = String(status || 'ALL').trim().toUpperCase();
+
+        let pendingCount = 0;
+        let confirmedCount = 0;
+        let completedCount = 0;
+        const orders = [];
+
+        for (const row of r.rows) {
+            const st = String(row.order_status || 'PENDING').toUpperCase();
+            if (st === 'PENDING') pendingCount++;
+            else if (st === 'CONFIRMED' || st === 'SHIPPING') confirmedCount++;
+            else if (st === 'COMPLETED') completedCount++;
+
+            if (stFilter !== 'ALL' && st !== stFilter) continue;
+            if (q) {
+                const hay = `${row.order_code || ''} ${row.customer_name || ''} ${row.customer_phone || ''} ${row.customer_address || ''} ${row.tracking_code || ''}`.toLowerCase();
+                if (!hay.includes(q)) continue;
+            }
+
+            let items = [];
+            try { items = JSON.parse(row.items_json || '[]'); } catch (_) {}
+
+            orders.push({
+                ...row,
+                total_amount: Number(row.total_amount) || 0,
+                discount_amount: Number(row.discount_amount) || 0,
+                items
+            });
+        }
+
+        return res.json({
+            success: true,
+            summary: {
+                total: r.rows.length,
+                pending: pendingCount,
+                processing: confirmedCount,
+                completed: completedCount
+            },
+            orders
+        });
+    } catch (err) {
+        return res.status(500).json({ success: false, message: 'Lỗi tải đơn hàng VattuSolar: ' + err.message });
+    }
+});
+
+/**
+ * PUT /api/vattusolar-admin/orders/:orderCode
+ * Cập nhật trạng thái xử lý, thanh toán, mã vận đơn hoặc ghi chú cho đơn hàng Web
+ */
+adminRouter.put('/orders/:orderCode', async (req, res) => {
+    try {
+        await ensureVattuSolarInboxTables();
+        const orderCode = String(req.params.orderCode || '').trim();
+        if (!orderCode) return res.status(400).json({ success: false, message: 'Thiếu mã đơn hàng!' });
+
+        const { order_status, payment_status, tracking_code, admin_note } = req.body || {};
+        const staffName = req.user?.full_name || req.user?.username || ('NV #' + req.user?.id);
+
+        const validOrderStatuses = ['PENDING', 'CONFIRMED', 'SHIPPING', 'COMPLETED', 'CANCELLED'];
+        const cleanStatus = validOrderStatuses.includes(String(order_status || '').toUpperCase())
+            ? String(order_status).toUpperCase()
+            : 'PENDING';
+
+        const validPayStatuses = ['unpaid', 'paid_vietqr', 'cod'];
+        const cleanPay = validPayStatuses.includes(String(payment_status || '').toLowerCase())
+            ? String(payment_status).toLowerCase()
+            : 'unpaid';
+
+        const r = await pool.query(
+            `UPDATE vattusolar_web_orders
+             SET order_status = $1,
+                 payment_status = $2,
+                 tracking_code = COALESCE($3, tracking_code),
+                 admin_note = COALESCE($4, admin_note),
+                 handled_by = $5,
+                 updated_at = CURRENT_TIMESTAMP
+             WHERE order_code = $6 OR CAST(id AS TEXT) = $6
+             RETURNING *`,
+            [
+                cleanStatus,
+                cleanPay,
+                tracking_code !== undefined ? String(tracking_code).trim().slice(0, 100) : null,
+                admin_note !== undefined ? String(admin_note).trim().slice(0, 1000) : null,
+                staffName,
+                orderCode
+            ]
+        );
+
+        if (r.rows.length === 0) {
+            return res.status(404).json({ success: false, message: 'Không tìm thấy đơn hàng Web!' });
+        }
+
+        await writeAuditLog(req, 'vattusolar_update_order', {
+            order_code: r.rows[0].order_code,
+            order_status: cleanStatus,
+            payment_status: cleanPay
+        });
+
+        return res.json({
+            success: true,
+            message: `Đã cập nhật đơn hàng ${r.rows[0].order_code} thành công!`,
+            order: r.rows[0]
+        });
+    } catch (err) {
+        return res.status(500).json({ success: false, message: 'Lỗi cập nhật đơn hàng: ' + err.message });
+    }
+});
+
+/**
+ * DELETE /api/vattusolar-admin/orders/:orderCode
+ * Xóa đơn hàng rác/test trong vùng đệm VattuSolar
+ */
+adminRouter.delete('/orders/:orderCode', async (req, res) => {
+    try {
+        await ensureVattuSolarInboxTables();
+        const orderCode = String(req.params.orderCode || '').trim();
+        await pool.query(
+            `DELETE FROM vattusolar_web_orders WHERE order_code = $1 OR CAST(id AS TEXT) = $1`,
+            [orderCode]
+        );
+        await writeAuditLog(req, 'vattusolar_delete_order', { order_code: orderCode });
+        return res.json({ success: true, message: 'Đã xóa đơn hàng khỏi hộp thư VattuSolar.' });
+    } catch (err) {
+        return res.status(500).json({ success: false, message: 'Lỗi xóa đơn hàng: ' + err.message });
+    }
+});
+
+/**
+ * GET /api/vattusolar-admin/leads
+ * Lấy danh sách khách điền form (Tự tính Combo, Liên hệ tư vấn, Đăng ký Đại lý/Thợ B2B)
+ */
+adminRouter.get('/leads', async (req, res) => {
+    try {
+        await ensureVattuSolarInboxTables();
+        const { type = 'ALL', status = 'ALL', search = '', limit = 100 } = req.query;
+        const limitNum = Math.min(200, Math.max(5, parseInt(limit, 10) || 100));
+
+        const r = await pool.query(
+            `SELECT * FROM vattusolar_web_leads ORDER BY created_at DESC LIMIT $1`,
+            [limitNum]
+        );
+
+        const q = String(search || '').trim().toLowerCase();
+        const typeFilter = String(type || 'ALL').trim().toUpperCase();
+        const stFilter = String(status || 'ALL').trim().toUpperCase();
+
+        let newCount = 0;
+        let contactedCount = 0;
+        let convertedCount = 0;
+        const leads = [];
+
+        for (const row of r.rows) {
+            const st = String(row.status || 'NEW').toUpperCase();
+            if (st === 'NEW') newCount++;
+            else if (st === 'CONTACTED') contactedCount++;
+            else if (st === 'CONVERTED') convertedCount++;
+
+            if (typeFilter !== 'ALL' && String(row.lead_type || '').toUpperCase() !== typeFilter) continue;
+            if (stFilter !== 'ALL' && st !== stFilter) continue;
+            if (q) {
+                const hay = `${row.lead_code || ''} ${row.customer_name || ''} ${row.customer_phone || ''} ${row.company_name || ''} ${row.region || ''} ${row.customer_message || ''}`.toLowerCase();
+                if (!hay.includes(q)) continue;
+            }
+
+            let details = {};
+            try { details = JSON.parse(row.details_json || '{}'); } catch (_) {}
+
+            leads.push({
+                ...row,
+                monthly_bill: Number(row.monthly_bill) || 0,
+                recommended_kwp: Number(row.recommended_kwp) || 0,
+                estimated_cost: Number(row.estimated_cost) || 0,
+                details
+            });
+        }
+
+        return res.json({
+            success: true,
+            summary: {
+                total: r.rows.length,
+                new_leads: newCount,
+                contacted: contactedCount,
+                converted: convertedCount
+            },
+            leads
+        });
+    } catch (err) {
+        return res.status(500).json({ success: false, message: 'Lỗi tải danh sách khách điền form: ' + err.message });
+    }
+});
+
+/**
+ * PUT /api/vattusolar-admin/leads/:leadCode
+ * Cập nhật trạng thái chăm sóc và ghi chú cho khách điền form
+ */
+adminRouter.put('/leads/:leadCode', async (req, res) => {
+    try {
+        await ensureVattuSolarInboxTables();
+        const leadCode = String(req.params.leadCode || '').trim();
+        if (!leadCode) return res.status(400).json({ success: false, message: 'Thiếu mã khách hàng/lead!' });
+
+        const { status, admin_note } = req.body || {};
+        const staffName = req.user?.full_name || req.user?.username || ('NV #' + req.user?.id);
+
+        const validStatuses = ['NEW', 'CONTACTED', 'CONVERTED', 'CANCELLED'];
+        const cleanStatus = validStatuses.includes(String(status || '').toUpperCase())
+            ? String(status).toUpperCase()
+            : 'CONTACTED';
+
+        const r = await pool.query(
+            `UPDATE vattusolar_web_leads
+             SET status = $1,
+                 admin_note = COALESCE($2, admin_note),
+                 handled_by = $3,
+                 updated_at = CURRENT_TIMESTAMP
+             WHERE lead_code = $4 OR CAST(id AS TEXT) = $4
+             RETURNING *`,
+            [
+                cleanStatus,
+                admin_note !== undefined ? String(admin_note).trim().slice(0, 1000) : null,
+                staffName,
+                leadCode
+            ]
+        );
+
+        if (r.rows.length === 0) {
+            return res.status(404).json({ success: false, message: 'Không tìm thấy thông tin khách hàng!' });
+        }
+
+        await writeAuditLog(req, 'vattusolar_update_lead', {
+            lead_code: r.rows[0].lead_code,
+            status: cleanStatus
+        });
+
+        return res.json({
+            success: true,
+            message: `Đã cập nhật trạng thái chăm sóc cho khách ${r.rows[0].customer_name}!`,
+            lead: r.rows[0]
+        });
+    } catch (err) {
+        return res.status(500).json({ success: false, message: 'Lỗi cập nhật lead: ' + err.message });
+    }
+});
+
+/**
+ * DELETE /api/vattusolar-admin/leads/:leadCode
+ */
+adminRouter.delete('/leads/:leadCode', async (req, res) => {
+    try {
+        await ensureVattuSolarInboxTables();
+        const leadCode = String(req.params.leadCode || '').trim();
+        await pool.query(
+            `DELETE FROM vattusolar_web_leads WHERE lead_code = $1 OR CAST(id AS TEXT) = $1`,
+            [leadCode]
+        );
+        await writeAuditLog(req, 'vattusolar_delete_lead', { lead_code: leadCode });
+        return res.json({ success: true, message: 'Đã xóa thông tin form khỏi hộp thư.' });
+    } catch (err) {
+        return res.status(500).json({ success: false, message: 'Lỗi xóa lead: ' + err.message });
+    }
+});
+
+/**
  * GET /api/vattusolar-gateway/products/:skuOrId
  * Chi tiết 1 sản phẩm theo mã SKU hoặc ID (Chỉ trả trường Whitelist công khai)
  */
@@ -948,9 +1329,157 @@ gatewayRouter.get('/products/:skuOrId', async (req, res) => {
     }
 });
 
+/**
+ * POST /api/vattusolar-gateway/orders
+ * Nhận đơn đặt hàng từ website vattusolar.com đẩy vào hộp thư vùng đệm `vattusolar_web_orders`.
+ * Bảo mật bằng X-VattuSolar-Key + Rate Limit + Kiểm tra kích thước dữ liệu.
+ * TUYỆT ĐỐI KHÔNG GHI VÀO BẢNG `orders` HAY TRỪ KHO `products` CỦA SUNGO ERP.
+ */
+gatewayRouter.post('/orders', async (req, res) => {
+    try {
+        await ensureVattuSolarInboxTables();
+        const b = req.body || {};
+        const customerName = String(b.customer_name || b.customerName || '').trim().slice(0, 200);
+        const customerPhone = String(b.customer_phone || b.customerPhone || '').trim().replace(/\s+/g, '').slice(0, 40);
+
+        if (!customerName || !customerPhone) {
+            return res.status(400).json({
+                success: false,
+                message: 'Thiếu họ tên hoặc số điện thoại người đặt hàng!'
+            });
+        }
+
+        const orderCode = String(b.order_code || b.id || ('VTS-' + Date.now().toString(36).toUpperCase())).trim().slice(0, 80);
+        const rawItems = Array.isArray(b.items) ? b.items.slice(0, 50) : [];
+        const cleanItems = rawItems.map(it => ({
+            sku: String(it.sku || it.productId || '').trim().slice(0, 60),
+            product_name: String(it.product_name || it.productName || '').trim().slice(0, 200),
+            unit: String(it.unit || 'Bộ').trim().slice(0, 30),
+            quantity: Math.max(1, Math.min(10000, parseInt(it.quantity, 10) || 1)),
+            unit_price: Math.max(0, Number(it.unit_price || it.unitPrice) || 0),
+            total_price: Math.max(0, Number(it.total_price) || ((Number(it.unit_price || it.unitPrice) || 0) * (parseInt(it.quantity, 10) || 1))),
+            is_wholesale: Boolean(it.is_wholesale || it.isWholesale)
+        }));
+
+        const totalAmount = Math.max(0, Number(b.total_amount || b.totalPrice) || cleanItems.reduce((s, i) => s + i.total_price, 0));
+        const discountAmount = Math.max(0, Number(b.discount_amount || b.totalSavings) || 0);
+        const ip = getClientIp(req);
+
+        const r = await pool.query(
+            `INSERT INTO vattusolar_web_orders (
+                order_code, customer_name, customer_phone, customer_address, warehouse,
+                need_vat, company_vat_name, vat_tax_id, shipping_method, payment_method,
+                payment_status, order_status, total_amount, discount_amount, items_json,
+                customer_note, source_ip
+             ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,'PENDING',$12,$13,$14,$15,$16)
+             ON CONFLICT (order_code) DO UPDATE SET
+                updated_at = CURRENT_TIMESTAMP
+             RETURNING id, order_code, created_at`,
+            [
+                orderCode,
+                customerName,
+                customerPhone,
+                String(b.customer_address || b.customerAddress || '').trim().slice(0, 500),
+                String(b.warehouse || 'Kho TP.HCM (Thủ Đức)').trim().slice(0, 150),
+                Boolean(b.need_vat || b.needVat),
+                String(b.company_vat_name || b.companyVatName || '').trim().slice(0, 250) || null,
+                String(b.vat_tax_id || b.vatTaxId || '').trim().slice(0, 60) || null,
+                String(b.shipping_method || b.shippingMethod || 'Giao hàng / Chành xe').trim().slice(0, 150),
+                String(b.payment_method || b.paymentMethod || 'cod').trim().slice(0, 50),
+                String(b.payment_status || b.paymentStatus || 'unpaid').trim().slice(0, 40),
+                totalAmount,
+                discountAmount,
+                JSON.stringify(cleanItems),
+                String(b.note || b.customer_note || '').trim().slice(0, 1000) || null,
+                ip
+            ]
+        );
+
+        return res.json({
+            success: true,
+            message: 'Đã tiếp nhận đơn hàng vào hộp thư Quản Trị VattuSolar trên SUNGO ERP.',
+            order_code: r.rows[0].order_code
+        });
+    } catch (err) {
+        return res.status(500).json({
+            success: false,
+            message: 'Lỗi tiếp nhận đơn hàng VattuSolar: ' + err.message
+        });
+    }
+});
+
+/**
+ * POST /api/vattusolar-gateway/leads
+ * Nhận thông tin khách điền form (Báo giá Combo, Liên hệ kỹ thuật, Đăng ký Đại lý B2B) từ vattusolar.com
+ * Đẩy vào bảng vùng đệm `vattusolar_web_leads` hoàn toàn tách biệt với CRM chính.
+ */
+gatewayRouter.post('/leads', async (req, res) => {
+    try {
+        await ensureVattuSolarInboxTables();
+        const b = req.body || {};
+        const customerName = String(b.customer_name || b.full_name || b.name || 'Khách hàng VattuSolar').trim().slice(0, 200);
+        const customerPhone = String(b.customer_phone || b.phone || '').trim().replace(/\s+/g, '').slice(0, 40);
+
+        if (!customerPhone) {
+            return res.status(400).json({
+                success: false,
+                message: 'Thiếu số điện thoại khách hàng!'
+            });
+        }
+
+        const leadCode = String(b.lead_code || b.id || ('LEAD-' + Date.now().toString(36).toUpperCase())).trim().slice(0, 80);
+        const allowedLeadTypes = ['COMBO_QUOTE', 'TURNKEY_LEAD', 'EQUIPMENT_LEAD', 'WHOLESALE_REGISTER', 'CONTACT_FORM'];
+        const rawType = String(b.lead_type || 'COMBO_QUOTE').toUpperCase().trim();
+        const leadType = allowedLeadTypes.includes(rawType) ? rawType : 'COMBO_QUOTE';
+
+        const detailsObj = typeof b.details === 'object' && b.details !== null ? b.details : {};
+        const ip = getClientIp(req);
+
+        const r = await pool.query(
+            `INSERT INTO vattusolar_web_leads (
+                lead_code, lead_type, customer_name, customer_phone, customer_email,
+                region, company_name, role_title, monthly_bill, recommended_kwp,
+                estimated_cost, solution_type, details_json, customer_message, status, source_ip
+             ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,'NEW',$15)
+             ON CONFLICT (lead_code) DO UPDATE SET
+                updated_at = CURRENT_TIMESTAMP
+             RETURNING id, lead_code, created_at`,
+            [
+                leadCode,
+                leadType,
+                customerName,
+                customerPhone,
+                String(b.customer_email || b.email || '').trim().slice(0, 150) || null,
+                String(b.region || 'Toàn quốc').trim().slice(0, 150),
+                String(b.company_name || b.companyName || '').trim().slice(0, 250) || null,
+                String(b.role_title || b.role || '').trim().slice(0, 150) || null,
+                Math.max(0, Number(b.monthly_bill) || 0),
+                Math.max(0, Number(b.recommended_kwp) || 0),
+                Math.max(0, Number(b.estimated_cost) || 0),
+                String(b.solution_type || '').trim().slice(0, 120) || null,
+                JSON.stringify(detailsObj).slice(0, 8000),
+                String(b.customer_message || b.note || b.notes || '').trim().slice(0, 2000) || null,
+                ip
+            ]
+        );
+
+        return res.json({
+            success: true,
+            message: 'Đã tiếp nhận thông tin khách hàng vào hộp thư VattuSolar.',
+            lead_code: r.rows[0].lead_code
+        });
+    } catch (err) {
+        return res.status(500).json({
+            success: false,
+            message: 'Lỗi tiếp nhận form khách hàng: ' + err.message
+        });
+    }
+});
+
 module.exports = adminRouter;
 module.exports.gatewayRouter = gatewayRouter;
 module.exports.sanitizePublicProduct = sanitizePublicProduct;
 module.exports.isProductPublishedForVattuSolar = isProductPublishedForVattuSolar;
 module.exports.FORBIDDEN_SENSITIVE_FIELDS = FORBIDDEN_SENSITIVE_FIELDS;
 module.exports.ALLOWED_PUBLIC_PRODUCT_FIELDS = ALLOWED_PUBLIC_PRODUCT_FIELDS;
+
