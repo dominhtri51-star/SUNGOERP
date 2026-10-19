@@ -857,7 +857,7 @@
                 return `
                     <tr class="hover:bg-slate-50/80 transition">
                         <td class="p-3 text-center">
-                            <input type="checkbox" data-sku="${esc(item.sku)}" onchange="window.modVattuSolarAdmin.toggleSelectSku('${esc(item.sku)}', this.checked)" class="vts-row-chk rounded border-slate-300">
+                            <input type="checkbox" data-sku="${esc(item.sku)}" onchange="window.modVattuSolarAdmin.toggleSelectSku(this.dataset.sku, this.checked)" class="vts-row-chk rounded border-slate-300">
                         </td>
                         <td class="p-3">
                             <div class="font-bold text-slate-900">${esc(item.custom_title || item.product_name)}${badgeHtml}</div>
@@ -874,17 +874,17 @@
                             </span>
                         </td>
                         <td class="p-3 text-center">
-                            <button type="button" onclick="window.modVattuSolarAdmin.quickToggleVisibility('${esc(item.sku)}', ${isPub})" class="px-2.5 py-1 rounded-full text-[10.5px] font-extrabold cursor-pointer transition ${isPub ? 'bg-emerald-100 text-emerald-800 hover:bg-emerald-200' : 'bg-slate-200 text-slate-600 hover:bg-slate-300'}">
+                            <button type="button" data-sku="${esc(item.sku)}" onclick="window.modVattuSolarAdmin.quickToggleVisibility(this.dataset.sku, ${Boolean(isPub)})" class="px-2.5 py-1 rounded-full text-[10.5px] font-extrabold cursor-pointer transition ${isPub ? 'bg-emerald-100 text-emerald-800 hover:bg-emerald-200' : 'bg-slate-200 text-slate-600 hover:bg-slate-300'}">
                                 ${isPub ? '✓ Đang Mở API' : '✕ Đang Ẩn'}
                             </button>
                         </td>
                         <td class="p-3 text-center">
-                            <button type="button" onclick="window.modVattuSolarAdmin.quickToggleFeatured('${esc(item.sku)}', ${!item.is_featured})" class="text-sm cursor-pointer ${item.is_featured ? 'text-amber-500' : 'text-slate-300 hover:text-amber-400'}" title="Đánh dấu nổi bật">
+                            <button type="button" data-sku="${esc(item.sku)}" onclick="window.modVattuSolarAdmin.quickToggleFeatured(this.dataset.sku, ${!item.is_featured})" class="text-sm cursor-pointer ${item.is_featured ? 'text-amber-500' : 'text-slate-300 hover:text-amber-400'}" title="Đánh dấu nổi bật">
                                 <i class="fas fa-star"></i>
                             </button>
                         </td>
                         <td class="p-3 text-right">
-                            <button type="button" onclick="window.modVattuSolarAdmin.openEditModal('${esc(item.sku)}')" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-[11px] cursor-pointer">
+                            <button type="button" data-sku="${esc(item.sku)}" onclick="window.modVattuSolarAdmin.openEditModal(this.dataset.sku)" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-[11px] cursor-pointer">
                                 <i class="fas fa-pen-to-square"></i> Sửa Web
                             </button>
                         </td>
@@ -1208,7 +1208,7 @@
                                 <span class="px-2.5 py-1 rounded-full text-[10.5px] font-bold ${st.cls}">${st.label}</span>
                             </td>
                             <td class="p-3 text-right">
-                                <button type="button" onclick="window.modVattuSolarAdmin.openOrderModal('${esc(ord.order_code)}')" class="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-emerald-600 text-white font-bold text-[11px] cursor-pointer transition">
+                                <button type="button" data-code="${esc(ord.order_code)}" onclick="window.modVattuSolarAdmin.openOrderModal(this.dataset.code)" class="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-emerald-600 text-white font-bold text-[11px] cursor-pointer transition">
                                     Chi Tiết &amp; Xử Lý
                                 </button>
                             </td>
@@ -1417,7 +1417,7 @@
                                 <span class="px-2.5 py-1 rounded-full text-[10.5px] font-bold ${st.cls}">${st.label}</span>
                             </td>
                             <td class="p-3 text-right">
-                                <button type="button" onclick="window.modVattuSolarAdmin.openLeadModal('${esc(lead.lead_code)}')" class="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-emerald-600 text-white font-bold text-[11px] cursor-pointer transition">
+                                <button type="button" data-code="${esc(lead.lead_code)}" onclick="window.modVattuSolarAdmin.openLeadModal(this.dataset.code)" class="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-emerald-600 text-white font-bold text-[11px] cursor-pointer transition">
                                     Chăm Sóc
                                 </button>
                             </td>

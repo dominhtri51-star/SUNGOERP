@@ -412,14 +412,26 @@ adminRouter.get('/overview', async (req, res) => {
     }
 });
 
+const DANGEROUS_KEYS = new Set(['__PROTO__', 'CONSTRUCTOR', 'PROTOTYPE']);
+function sanitizeSafeIdentifier(raw, fallbackPrefix = 'ID') {
+    const cleaned = String(raw || '').trim().replace(/[^A-Za-z0-9_\-\.]/g, '').slice(0, 80);
+    if (!cleaned || DANGEROUS_KEYS.has(cleaned.toUpperCase())) {
+        return `${fallbackPrefix}-${Date.now().toString(36).toUpperCase()}`;
+    }
+    return cleaned;
+}
+
 /**
  * PUT /api/vattusolar-admin/settings
  * Lưu cấu hình hiển thị, bảo mật và thông tin quảng cáo cho vattusolar.com
+ * Lưu ý: Chỉ ADMIN / GIÁM ĐỐC (KEY_MANAGER_ROLES) mới được thay đổi các cờ bảo mật cổng API.
  */
 adminRouter.put('/settings', async (req, res) => {
     try {
         const b = req.body || {};
         const current = await getVattuSolarConfig(true);
+        const role = String(req.user?.role || '').toUpperCase().trim();
+        const canManageSecurity = KEY_MANAGER_ROLES.includes(role);
 
         const syncMode = ['all_except_hidden', 'selected_only'].includes(b.sync_mode)
             ? b.sync_mode
@@ -435,24 +447,25 @@ adminRouter.put('/settings', async (req, res) => {
 
         const updated = {
             ...current,
-            api_enabled: b.api_enabled !== undefined ? Boolean(b.api_enabled) : current.api_enabled,
-            require_api_key: b.require_api_key !== undefined ? Boolean(b.require_api_key) : current.require_api_key,
-            allowed_origins: b.allowed_origins !== undefined ? String(b.allowed_origins).trim() : current.allowed_origins,
-            rate_limit_per_minute: rateLimitNum,
+            // Chỉ KEY_MANAGER_ROLES mới được phép thay đổi cấu hình bảo mật Cổng API & Tồn kho
+            api_enabled: canManageSecurity && b.api_enabled !== undefined ? Boolean(b.api_enabled) : current.api_enabled,
+            require_api_key: canManageSecurity && b.require_api_key !== undefined ? Boolean(b.require_api_key) : current.require_api_key,
+            allowed_origins: canManageSecurity && b.allowed_origins !== undefined ? String(b.allowed_origins).trim().slice(0, 500) : current.allowed_origins,
+            rate_limit_per_minute: canManageSecurity ? rateLimitNum : current.rate_limit_per_minute,
+            expose_exact_stock_qty: canManageSecurity && b.expose_exact_stock_qty !== undefined ? Boolean(b.expose_exact_stock_qty) : current.expose_exact_stock_qty,
 
             sync_mode: syncMode,
             hide_zero_price_products: b.hide_zero_price_products !== undefined ? Boolean(b.hide_zero_price_products) : current.hide_zero_price_products,
             hide_out_of_stock: b.hide_out_of_stock !== undefined ? Boolean(b.hide_out_of_stock) : current.hide_out_of_stock,
-            expose_exact_stock_qty: b.expose_exact_stock_qty !== undefined ? Boolean(b.expose_exact_stock_qty) : current.expose_exact_stock_qty,
             excluded_categories: excludedCats,
 
-            site_name: b.site_name !== undefined ? String(b.site_name).trim() : current.site_name,
-            hotline_sales: b.hotline_sales !== undefined ? String(b.hotline_sales).trim() : current.hotline_sales,
-            hotline_tech: b.hotline_tech !== undefined ? String(b.hotline_tech).trim() : current.hotline_tech,
-            zalo_phone: b.zalo_phone !== undefined ? String(b.zalo_phone).trim() : current.zalo_phone,
+            site_name: b.site_name !== undefined ? String(b.site_name).trim().slice(0, 200) : current.site_name,
+            hotline_sales: b.hotline_sales !== undefined ? String(b.hotline_sales).trim().slice(0, 50) : current.hotline_sales,
+            hotline_tech: b.hotline_tech !== undefined ? String(b.hotline_tech).trim().slice(0, 50) : current.hotline_tech,
+            zalo_phone: b.zalo_phone !== undefined ? String(b.zalo_phone).trim().slice(0, 50) : current.zalo_phone,
             banner_enabled: b.banner_enabled !== undefined ? Boolean(b.banner_enabled) : current.banner_enabled,
-            banner_text: b.banner_text !== undefined ? String(b.banner_text).trim() : current.banner_text,
-            webhook_url: b.webhook_url !== undefined ? String(b.webhook_url).trim() : current.webhook_url,
+            banner_text: b.banner_text !== undefined ? String(b.banner_text).trim().slice(0, 500) : current.banner_text,
+            webhook_url: b.webhook_url !== undefined ? String(b.webhook_url).trim().slice(0, 300) : current.webhook_url,
 
             updated_at: new Date().toISOString(),
             updated_by: staffName
@@ -552,7 +565,7 @@ adminRouter.get('/products', async (req, res) => {
         const mapped = [];
         for (const p of prodRes.rows) {
             const sku = String(p.sku || '').trim().toUpperCase();
-            const ov = overrides[sku] || {};
+            const ov = Object.prototype.hasOwnProperty.call(overrides, sku) ? overrides[sku] : {};
             const isPublished = isProductPublishedForVattuSolar(p, config, overrides);
 
             if (catFilter !== 'ALL' && String(p.category || '').trim() !== catFilter) continue;
@@ -615,12 +628,15 @@ adminRouter.get('/products', async (req, res) => {
  */
 adminRouter.put('/products/:sku', async (req, res) => {
     try {
-        const sku = String(req.params.sku || '').trim().toUpperCase();
-        if (!sku) return res.status(400).json({ success: false, message: 'Thiếu mã SKU!' });
+        const rawSku = String(req.params.sku || '').trim().toUpperCase();
+        if (!rawSku || DANGEROUS_KEYS.has(rawSku) || !/^[A-Z0-9_\-\.]{1,80}$/.test(rawSku)) {
+            return res.status(400).json({ success: false, message: 'Mã SKU không hợp lệ!' });
+        }
+        const sku = rawSku;
 
         const b = req.body || {};
         const overrides = await getProductOverrides(true);
-        const currentOv = overrides[sku] || {};
+        const currentOv = Object.prototype.hasOwnProperty.call(overrides, sku) ? overrides[sku] : {};
 
         const updatedOv = {
             ...currentOv,
@@ -665,10 +681,10 @@ adminRouter.post('/products/bulk-visibility', async (req, res) => {
         const now = new Date().toISOString();
         let count = 0;
 
-        for (const rawSku of skus) {
+        for (const rawSku of skus.slice(0, 500)) {
             const sku = String(rawSku || '').trim().toUpperCase();
-            if (!sku) continue;
-            const cur = overrides[sku] || {};
+            if (!sku || DANGEROUS_KEYS.has(sku) || !/^[A-Z0-9_\-\.]{1,80}$/.test(sku)) continue;
+            const cur = Object.prototype.hasOwnProperty.call(overrides, sku) ? overrides[sku] : {};
             if (action === 'hide') {
                 overrides[sku] = { ...cur, hidden: true, published: false, updated_at: now };
             } else if (action === 'publish') {
@@ -737,10 +753,27 @@ function extractApiKeyFromRequest(req) {
 }
 
 /**
+ * Chuẩn hóa mã đơn hàng / mã lead chỉ chấp nhận chuỗi khớp hoàn toàn /^[A-Za-z0-9_\-\.]{3,64}$/
+ * Nếu rỗng hoặc chứa bất kỳ ký tự lạ nào (<, >, ', ", ;, khoảng trắng...), lập tức hủy bỏ và cấp mã mới an toàn.
+ */
+function sanitizeSafeIdentifier(raw, prefix = 'VTS') {
+    const trimmed = String(raw || '').trim();
+    if (/^[A-Za-z0-9_\-\.]{3,64}$/.test(trimmed)) {
+        return trimmed;
+    }
+    return `${prefix}-${Date.now().toString(36).toUpperCase()}-${crypto.randomBytes(2).toString('hex').toUpperCase()}`;
+}
+
+/**
  * Middleware bảo mật cổng API VattuSolar Gateway
  */
 async function gatewaySecurityMiddleware(req, res, next) {
     try {
+        // Security Headers chuẩn cho API Gateway
+        res.setHeader('X-Content-Type-Options', 'nosniff');
+        res.setHeader('X-Frame-Options', 'DENY');
+        res.setHeader('Cache-Control', 'no-store, max-age=0');
+
         if (req.method === 'OPTIONS') {
             res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
             res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-VattuSolar-Key, X-API-Key');
@@ -782,7 +815,7 @@ async function gatewaySecurityMiddleware(req, res, next) {
             });
         }
 
-        // 3. Giới hạn tần suất (Rate Limiting)
+        // 3. Giới hạn tần suất (Rate Limiting) + Giới hạn riêng nghiêm ngặt cho POST Inbox
         const ip = getClientIp(req);
         const maxPerMin = Math.max(10, Number(config.rate_limit_per_minute) || 60);
         if (!checkGatewayRateLimit(ip, maxPerMin)) {
@@ -793,8 +826,31 @@ async function gatewaySecurityMiddleware(req, res, next) {
             });
         }
 
+        if (isAllowedPostInbox) {
+            // Giới hạn tối đa 15 lệnh POST / phút / IP để chống spam đơn hàng / form rác
+            if (!checkGatewayRateLimit(`${ip}:post_inbox`, 15)) {
+                return res.status(429).json({
+                    success: false,
+                    error: 'TOO_MANY_POST_REQUESTS',
+                    message: 'Gửi dữ liệu quá nhanh. Vui lòng thử lại sau 1 phút.'
+                });
+            }
+
+            // Kiểm tra kích thước payload tối đa 32KB
+            const rawBodySize = Buffer.byteLength(JSON.stringify(req.body || {}), 'utf8');
+            if (rawBodySize > 32768) {
+                return res.status(413).json({
+                    success: false,
+                    error: 'PAYLOAD_TOO_LARGE',
+                    message: 'Kích thước dữ liệu gửi lên vượt quá giới hạn an toàn (32KB).'
+                });
+            }
+        }
+
         // 4. Kiểm tra Khóa API Bảo Mật (API Key Authentication)
-        if (config.require_api_key) {
+        // LƯU Ý BẢO MẬT: Các endpoint ghi hộp thư (POST /orders, POST /leads) LUÔN BẮT BUỘC X-VattuSolar-Key
+        // bất kể tùy chọn require_api_key của GET /products đang bật hay tắt.
+        if (config.require_api_key || isAllowedPostInbox) {
             if (!config.api_key_hash) {
                 return res.status(403).json({
                     success: false,
@@ -815,7 +871,7 @@ async function gatewaySecurityMiddleware(req, res, next) {
             const providedHash = sha256(providedKey);
             const isValid = timingSafeCompareHash(providedHash, config.api_key_hash);
             if (!isValid) {
-                await writeAuditLog(req, 'vattusolar_gateway_unauthorized', { path: req.originalUrl }, 'gateway');
+                await writeAuditLog(req, 'vattusolar_gateway_unauthorized', { path: req.originalUrl, method: req.method }, 'gateway');
                 return res.status(401).json({
                     success: false,
                     error: 'INVALID_API_KEY',
@@ -1349,10 +1405,10 @@ gatewayRouter.post('/orders', async (req, res) => {
             });
         }
 
-        const orderCode = String(b.order_code || b.id || ('VTS-' + Date.now().toString(36).toUpperCase())).trim().slice(0, 80);
+        const orderCode = sanitizeSafeIdentifier(b.order_code || b.id, 'VTS');
         const rawItems = Array.isArray(b.items) ? b.items.slice(0, 50) : [];
         const cleanItems = rawItems.map(it => ({
-            sku: String(it.sku || it.productId || '').trim().slice(0, 60),
+            sku: String(it.sku || it.productId || '').trim().replace(/[^A-Za-z0-9_\-\.]/g, '').slice(0, 60),
             product_name: String(it.product_name || it.productName || '').trim().slice(0, 200),
             unit: String(it.unit || 'Bộ').trim().slice(0, 30),
             quantity: Math.max(1, Math.min(10000, parseInt(it.quantity, 10) || 1)),
@@ -1427,7 +1483,7 @@ gatewayRouter.post('/leads', async (req, res) => {
             });
         }
 
-        const leadCode = String(b.lead_code || b.id || ('LEAD-' + Date.now().toString(36).toUpperCase())).trim().slice(0, 80);
+        const leadCode = sanitizeSafeIdentifier(b.lead_code || b.id, 'LEAD');
         const allowedLeadTypes = ['COMBO_QUOTE', 'TURNKEY_LEAD', 'EQUIPMENT_LEAD', 'WHOLESALE_REGISTER', 'CONTACT_FORM'];
         const rawType = String(b.lead_type || 'COMBO_QUOTE').toUpperCase().trim();
         const leadType = allowedLeadTypes.includes(rawType) ? rawType : 'COMBO_QUOTE';
@@ -1480,6 +1536,7 @@ module.exports = adminRouter;
 module.exports.gatewayRouter = gatewayRouter;
 module.exports.sanitizePublicProduct = sanitizePublicProduct;
 module.exports.isProductPublishedForVattuSolar = isProductPublishedForVattuSolar;
+module.exports.sanitizeSafeIdentifier = sanitizeSafeIdentifier;
 module.exports.FORBIDDEN_SENSITIVE_FIELDS = FORBIDDEN_SENSITIVE_FIELDS;
 module.exports.ALLOWED_PUBLIC_PRODUCT_FIELDS = ALLOWED_PUBLIC_PRODUCT_FIELDS;
 

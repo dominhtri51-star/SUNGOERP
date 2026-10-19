@@ -15,6 +15,7 @@ const assert = require('node:assert');
 const {
     sanitizePublicProduct,
     isProductPublishedForVattuSolar,
+    sanitizeSafeIdentifier,
     FORBIDDEN_SENSITIVE_FIELDS,
     ALLOWED_PUBLIC_PRODUCT_FIELDS
 } = require('../api/vattusolar-admin.route');
@@ -132,3 +133,17 @@ test('VATTUSOLAR GATEWAY: Bộ lọc ẩn/hiện sản phẩm và danh mục lo�
         false
     );
 });
+
+test('VATTUSOLAR GATEWAY: Khử sạch mã độc XSS / SQL Injection trong order_code và lead_code', () => {
+    const maliciousOrder = `VTS-99');alert(1);//<script>DROP TABLE orders;</script>`;
+    const safeOrder = sanitizeSafeIdentifier(maliciousOrder, 'VTS');
+
+    assert.ok(/^[A-Za-z0-9_\-\.]+$/.test(safeOrder), 'Mã sau làm sạch chỉ được phép chứa ký tự an toàn');
+    assert.ok(!safeOrder.includes("'") && !safeOrder.includes('<') && !safeOrder.includes(';'));
+
+    // Nếu chuỗi truyền vào rỗng hoặc chỉ toàn ký tự đặc biệt thì tự sinh mã mới an toàn
+    const fallbackCode = sanitizeSafeIdentifier(`'"><script>`, 'LEAD');
+    assert.ok(fallbackCode.startsWith('LEAD-'));
+    assert.ok(/^[A-Za-z0-9_\-\.]+$/.test(fallbackCode));
+});
+
