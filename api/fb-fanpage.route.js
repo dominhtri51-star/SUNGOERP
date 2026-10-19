@@ -1867,10 +1867,7 @@ const FB_REQUIRED_SCOPES = [
     'pages_manage_metadata',
     'pages_read_user_content',
     'pages_manage_posts',
-    'pages_manage_engagement',
-    'business_management',
-    'instagram_basic',
-    'instagram_manage_messages'
+    'pages_manage_engagement'
 ];
 
 const FB_SCOPE_LABELS = {
