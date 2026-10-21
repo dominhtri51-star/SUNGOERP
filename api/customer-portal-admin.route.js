@@ -15,6 +15,7 @@
 const express = require('express');
 const router = express.Router();
 const crypto = require('crypto');
+const bcrypt = require('bcryptjs');
 const pool = require('../config/database');
 const { ensurePortalSchema } = require('../services/portalSchema.service');
 
@@ -96,7 +97,10 @@ function searchClause(q, startIndex, fields) {
 }
 
 const CRM_COLS = `c.id, c.customer_code, COALESCE(NULLIF(c.full_name, ''), c.name, 'Khách Lẻ') AS full_name,
-    c.phone, c.email, c.address, c.vat_taxcode, COALESCE(c.tier, c.vip_level, 1) AS tier,
+    c.name, c.phone, c.email, c.address, c.nickname,
+    COALESCE(c.company_name, c.vat_company, '') AS company_name,
+    COALESCE(c.tax_code, c.vat_taxcode, '') AS tax_code,
+    COALESCE(c.tier, c.vip_level, 1) AS tier,
     COALESCE(c.debt_limit, 0) AS debt_limit, COALESCE(c.current_debt, 0) AS current_debt,
     c.portal_status, c.portal_last_login_at, c.portal_approved_at,
     (c.password_hash IS NOT NULL) AS has_password, (c.google_id IS NOT NULL) AS has_google,
@@ -480,6 +484,166 @@ router.post('/accounts/:id/unlock', async (req, res) => {
         return fail(res, err, 'Portal Admin Unlock Error:');
     }
 });
+
+/**
+ * GET /accounts/:id — Lấy chi tiết tài khoản khách hàng để sửa cấu hình
+ */
+router.get('/accounts/:id', async (req, res) => {
+    try {
+        const id = parseInt(req.params.id, 10);
+        if (!id) return res.status(400).json({ success: false, message: 'ID không hợp lệ.' });
+        const r = await pool.query(
+            `SELECT ${CRM_COLS} FROM customers c WHERE c.id = $1`,
+            [id]
+        );
+        const cust = r.rows[0];
+        if (!cust) return res.status(404).json({ success: false, message: 'Không tìm thấy khách hàng.' });
+        const staff = staffOf(req);
+        return res.json({
+            success: true,
+            account: cust,
+            can_set_tier: TIER_ADMIN_ROLES.includes(staff.role)
+        });
+    } catch (err) {
+        return fail(res, err, 'Portal Admin Get Account Error:');
+    }
+});
+
+/**
+ * PUT /accounts/:id & POST /accounts/:id/update-config
+ * Cập nhật cấu hình tài khoản khách hàng (Hạng giá sỉ, hạn mức nợ, trạng thái portal, thông tin, đổi mật khẩu)
+ */
+async function handleUpdateAccountConfig(req, res) {
+    try {
+        const staff = staffOf(req);
+        const canSetTier = TIER_ADMIN_ROLES.includes(staff.role);
+        const id = parseInt(req.params.id, 10);
+        if (!id) return res.status(400).json({ success: false, message: 'ID khách hàng không hợp lệ.' });
+
+        const curRes = await pool.query(
+            `SELECT id, customer_code, COALESCE(NULLIF(full_name, ''), name) AS full_name,
+                    phone, email, address, COALESCE(company_name, vat_company) AS company_name,
+                    COALESCE(tax_code, vat_taxcode) AS tax_code,
+                    COALESCE(tier, vip_level, 1) AS tier, COALESCE(debt_limit, 0) AS debt_limit,
+                    portal_status, portal_token_version, password_hash
+             FROM customers WHERE id = $1`,
+            [id]
+        );
+        const cur = curRes.rows[0];
+        if (!cur) return res.status(404).json({ success: false, message: 'Không tìm thấy khách hàng.' });
+
+        const body = req.body || {};
+        const newTier = body.tier !== undefined && body.tier !== '' ? parseTier(body.tier) : null;
+        const debtLimit = body.debt_limit !== undefined && body.debt_limit !== '' ? Math.max(0, parseFloat(body.debt_limit) || 0) : null;
+        const portalStatus = body.portal_status !== undefined && body.portal_status !== '' ? String(body.portal_status).toLowerCase().trim() : null;
+        const fullName = body.full_name !== undefined ? str(body.full_name, 150) : null;
+        const phone = body.phone !== undefined ? str(body.phone, 30) : null;
+        const email = body.email !== undefined ? str(body.email, 150) : null;
+        const companyName = body.company_name !== undefined ? str(body.company_name, 255) : null;
+        const taxCode = body.tax_code !== undefined ? str(body.tax_code, 50) : null;
+        const address = body.address !== undefined ? str(body.address, 255) : null;
+        const newPassword = body.new_password ? String(body.new_password).trim() : null;
+        const note = str(body.note, 255);
+
+        // Kiểm tra quyền đổi hạng giá sỉ
+        if (newTier !== null && newTier !== Number(cur.tier) && !canSetTier) {
+            throw new HttpError(403, 'Chỉ Admin / Giám đốc mới có quyền thay đổi hạng giá sỉ của khách.');
+        }
+
+        if (portalStatus && !['active', 'locked', 'none'].includes(portalStatus)) {
+            throw new HttpError(400, 'Trạng thái portal không hợp lệ (chỉ chấp nhận active, locked, none).');
+        }
+
+        if (newPassword && newPassword.length < 6) {
+            throw new HttpError(400, 'Mật khẩu mới phải có ít nhất 6 ký tự.');
+        }
+
+        let passwordHash = null;
+        if (newPassword) {
+            passwordHash = await bcrypt.hash(newPassword, 10);
+        }
+
+        const targetTier = newTier !== null ? (canSetTier ? newTier : cur.tier) : cur.tier;
+        const targetDebtLimit = debtLimit !== null ? debtLimit : cur.debt_limit;
+        const targetStatus = portalStatus || cur.portal_status;
+        const targetName = fullName || cur.full_name;
+        const targetPhone = phone !== null ? phone : cur.phone;
+        const targetEmail = email !== null ? (email || null) : cur.email;
+        const targetCompany = companyName !== null ? (companyName || null) : cur.company_name;
+        const targetTax = taxCode !== null ? (taxCode || null) : cur.tax_code;
+        const targetAddress = address !== null ? (address || null) : cur.address;
+
+        let shouldBumpToken = false;
+        if (newPassword || (portalStatus === 'locked' && cur.portal_status !== 'locked')) {
+            shouldBumpToken = true;
+        }
+
+        await pool.query(
+            `UPDATE customers SET
+                tier = $2,
+                vip_level = $2,
+                debt_limit = $3,
+                portal_status = $4::varchar,
+                full_name = $5::text,
+                name = $5::text,
+                phone = $6::text,
+                email = $7::text,
+                company_name = $8::text,
+                vat_company = $8::varchar,
+                tax_code = $9::text,
+                vat_taxcode = $9::varchar,
+                address = $10::text,
+                password_hash = COALESCE($11::text, password_hash),
+                password_set_at = CASE WHEN $11::text IS NOT NULL THEN NOW() ELSE password_set_at END,
+                portal_token_version = CASE WHEN $12::boolean THEN portal_token_version + 1 ELSE portal_token_version END,
+                portal_failed_logins = CASE WHEN $11::text IS NOT NULL OR $4::varchar = 'active' THEN 0 ELSE portal_failed_logins END,
+                portal_locked_until = CASE WHEN $11::text IS NOT NULL OR $4::varchar = 'active' THEN NULL ELSE portal_locked_until END
+             WHERE id = $1`,
+            [
+                id, targetTier, targetDebtLimit, targetStatus, targetName,
+                targetPhone, targetEmail, targetCompany, targetTax, targetAddress,
+                passwordHash, shouldBumpToken
+            ]
+        );
+
+        // Ghi nhật ký audit & CRM
+        const changes = [];
+        if (Number(cur.tier) !== Number(targetTier)) {
+            changes.push(`Hạng giá: Cấp ${cur.tier} (${TIER_NAMES[cur.tier] || ''}) ➔ Cấp ${targetTier} (${TIER_NAMES[targetTier] || ''})`);
+        }
+        if (Number(cur.debt_limit) !== Number(targetDebtLimit)) {
+            changes.push(`Hạn mức nợ: ${Math.round(cur.debt_limit).toLocaleString('vi-VN')} đ ➔ ${Math.round(targetDebtLimit).toLocaleString('vi-VN')} đ`);
+        }
+        if (cur.portal_status !== targetStatus) {
+            changes.push(`Trạng thái portal: ${cur.portal_status} ➔ ${targetStatus}`);
+        }
+        if (newPassword) {
+            changes.push('Đặt lại mật khẩu trực tiếp');
+        }
+        if (note) changes.push(`Ghi chú: ${note}`);
+
+        const changeDesc = changes.length ? changes.join('; ') : 'Cập nhật thông tin cấu hình tài khoản';
+
+        await audit(pool, {
+            customerId: id,
+            staff,
+            action: 'update_account_config',
+            detail: { changes, note }
+        });
+        await crmLog(id, `⚙️ ${changeDesc} — bởi ${staff.name}.`, staff);
+
+        return res.json({
+            success: true,
+            message: 'Đã cập nhật cấu hình tài khoản khách hàng thành công!',
+            changes
+        });
+    } catch (err) {
+        return fail(res, err, 'Portal Admin Update Account Error:');
+    }
+}
+
+router.put('/accounts/:id', handleUpdateAccountConfig);
+router.post('/accounts/:id/update-config', handleUpdateAccountConfig);
 
 // ---------------------------------------------------------------------------
 // Nhật ký

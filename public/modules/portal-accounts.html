@@ -104,6 +104,166 @@
             </div>
         </div>
     </div>
+
+    <!-- ========== MODAL: CÀI ĐẶT CẤU HÌNH KHÁCH HÀNG ========== -->
+    <div id="pa-edit-modal" class="fixed inset-0 z-[9990] bg-slate-900/60 backdrop-blur-sm hidden flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
+        <div class="bg-white rounded-3xl max-w-xl w-full p-5 sm:p-6 shadow-2xl border border-slate-200 my-auto flex flex-col max-h-[92vh]">
+            <!-- Header -->
+            <div class="flex items-start justify-between gap-3 pb-3 border-b border-slate-100 shrink-0">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-10 h-10 rounded-2xl bg-emerald-500/10 text-emerald-600 flex items-center justify-center text-lg font-black shrink-0">
+                        <i class="fas fa-user-gear"></i>
+                    </div>
+                    <div>
+                        <h4 class="font-black text-slate-900 text-base flex items-center gap-1.5">Cài Đặt Cấu Hình Khách Hàng</h4>
+                        <p class="text-xs text-slate-500 mt-0.5" id="pa-edit-who">Đang tải...</p>
+                    </div>
+                </div>
+                <button type="button" onclick="window.modPortalAcc.closeEditModal()" class="w-8 h-8 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center cursor-pointer transition" aria-label="Đóng"><i class="fas fa-xmark"></i></button>
+            </div>
+
+            <!-- Body (Scrollable) -->
+            <div class="space-y-4 py-3 overflow-y-auto pr-1 flex-1 text-xs">
+                <input type="hidden" id="pa-edit-id" />
+
+                <!-- Thẻ tóm tắt tài chính & trạng thái hiện tại -->
+                <div class="p-3 rounded-2xl bg-slate-50 border border-slate-200/80 flex flex-wrap items-center justify-between gap-2">
+                    <div class="flex items-center gap-2">
+                        <span class="font-mono text-xs font-bold text-slate-600" id="pa-edit-badge-code"></span>
+                        <span id="pa-edit-badge-status"></span>
+                        <span id="pa-edit-badge-methods" class="text-[11px] text-slate-500"></span>
+                    </div>
+                    <div class="text-[11px] text-slate-600">
+                        <span>Dư nợ hiện tại: <strong id="pa-edit-current-debt" class="text-rose-600 font-black">0 đ</strong></span>
+                    </div>
+                </div>
+
+                <!-- PHẦN 1: HẠNG GIÁ & HẠN MỨC CÔNG NỢ (TRỌNG TÂM CẤU HÌNH) -->
+                <div class="p-3.5 rounded-2xl bg-emerald-50/50 border border-emerald-200/80 space-y-3">
+                    <div class="flex items-center justify-between">
+                        <span class="font-black text-emerald-950 uppercase tracking-tight flex items-center gap-1.5">
+                            <i class="fas fa-layer-group text-emerald-600"></i> Phân Hạng Giá Sỉ & Hạn Mức Nợ
+                        </span>
+                        <span class="text-[10px] font-bold text-emerald-800 bg-emerald-100/80 px-2 py-0.5 rounded-md">Ưu tiên cao</span>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <!-- Hạng Giá Sỉ (Tier) -->
+                        <div>
+                            <label class="block font-bold text-slate-700 mb-1">Hạng Giá Cổng Portal <span class="text-rose-500">*</span></label>
+                            <select id="pa-edit-tier" class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500 disabled:bg-slate-100 disabled:text-slate-500">
+                                <option value="1">1 – Khách Lẻ (Giá niêm yết)</option>
+                                <option value="2">2 – Đại Lý / Khách Sỉ (Cấp 2 Mặc định)</option>
+                                <option value="3">3 – Đại Lý Cấp 1</option>
+                                <option value="4">4 – Đại Lý VIP</option>
+                                <option value="5">5 – Nhà Phân Phối (NPP)</option>
+                                <option value="6">6 – Đối Tác Chiến Lược / Cắt Lô</option>
+                            </select>
+                            <p id="pa-edit-tier-hint" class="text-[10px] text-slate-500 mt-1"></p>
+                        </div>
+
+                        <!-- Trạng Thái Cổng Portal -->
+                        <div>
+                            <label class="block font-bold text-slate-700 mb-1">Trạng Thái Cổng Khách Hàng</label>
+                            <select id="pa-edit-status" class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                                <option value="active">● Đang hoạt động (Được đăng nhập)</option>
+                                <option value="locked">🔒 Bị khoá (Đăng xuất phiên ngay)</option>
+                                <option value="none">○ Chưa kích hoạt</option>
+                            </select>
+                            <p class="text-[10px] text-slate-500 mt-1">Khoá tài khoản sẽ lập tức vô hiệu hoá token đăng nhập của khách.</p>
+                        </div>
+                    </div>
+
+                    <!-- Hạn mức công nợ -->
+                    <div>
+                        <div class="flex items-center justify-between mb-1">
+                            <label class="font-bold text-slate-700">Hạn Mức Công Nợ Tối Đa (VND)</label>
+                            <span id="pa-edit-debt-words" class="text-[10px] text-emerald-700 font-bold"></span>
+                        </div>
+                        <div class="relative">
+                            <input type="text" id="pa-edit-debt-limit" oninput="window.modPortalAcc.onDebtInput(this)" class="w-full pl-3 pr-8 py-2 bg-white border border-slate-300 rounded-xl font-mono font-black text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500" placeholder="0" />
+                            <span class="absolute right-3 top-2 font-bold text-slate-400">đ</span>
+                        </div>
+                        <!-- Nút chọn nhanh hạn mức -->
+                        <div class="flex flex-wrap items-center gap-1.5 mt-1.5">
+                            <span class="text-[10px] text-slate-400 font-medium">Chọn nhanh:</span>
+                            <button type="button" onclick="window.modPortalAcc.setDebtQuick(0)" class="px-2 py-0.5 rounded-lg bg-white hover:bg-slate-100 border border-slate-200 text-[10px] font-bold text-slate-600 transition cursor-pointer">0 đ</button>
+                            <button type="button" onclick="window.modPortalAcc.setDebtQuick(20000000)" class="px-2 py-0.5 rounded-lg bg-white hover:bg-emerald-50 border border-slate-200 hover:border-emerald-300 text-[10px] font-bold text-slate-700 transition cursor-pointer">20 tr</button>
+                            <button type="button" onclick="window.modPortalAcc.setDebtQuick(50000000)" class="px-2 py-0.5 rounded-lg bg-white hover:bg-emerald-50 border border-slate-200 hover:border-emerald-300 text-[10px] font-bold text-slate-700 transition cursor-pointer">50 tr</button>
+                            <button type="button" onclick="window.modPortalAcc.setDebtQuick(100000000)" class="px-2 py-0.5 rounded-lg bg-white hover:bg-emerald-50 border border-slate-200 hover:border-emerald-300 text-[10px] font-bold text-slate-700 transition cursor-pointer">100 tr</button>
+                            <button type="button" onclick="window.modPortalAcc.setDebtQuick(200000000)" class="px-2 py-0.5 rounded-lg bg-white hover:bg-emerald-50 border border-slate-200 hover:border-emerald-300 text-[10px] font-bold text-slate-700 transition cursor-pointer">200 tr</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- PHẦN 2: THÔNG TIN HỒ SƠ KHÁCH HÀNG & DOANH NGHIỆP -->
+                <div class="space-y-3">
+                    <span class="font-black text-slate-800 uppercase tracking-tight flex items-center gap-1.5">
+                        <i class="fas fa-id-card text-blue-500"></i> Thông Tin Hồ Sơ Khách Hàng
+                    </span>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        <div>
+                            <label class="block font-bold text-slate-700 mb-1">Tên khách / Người đại diện <span class="text-rose-500">*</span></label>
+                            <input type="text" id="pa-edit-fullname" class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-slate-800 font-semibold focus:outline-none focus:ring-2 focus:ring-emerald-500" placeholder="Họ và tên" />
+                        </div>
+                        <div>
+                            <label class="block font-bold text-slate-700 mb-1">Số điện thoại đăng nhập <span class="text-rose-500">*</span></label>
+                            <input type="text" id="pa-edit-phone" class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl font-mono text-slate-800 font-bold focus:outline-none focus:ring-2 focus:ring-emerald-500" placeholder="0988..." />
+                        </div>
+                        <div>
+                            <label class="block font-bold text-slate-700 mb-1">Email</label>
+                            <input type="email" id="pa-edit-email" class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500" placeholder="email@gmail.com" />
+                        </div>
+                        <div>
+                            <label class="block font-bold text-slate-700 mb-1">Tên Công Ty / Cửa Hàng</label>
+                            <input type="text" id="pa-edit-company" class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500" placeholder="Công ty / Cửa hàng Solar" />
+                        </div>
+                        <div>
+                            <label class="block font-bold text-slate-700 mb-1">Mã số thuế (MST)</label>
+                            <input type="text" id="pa-edit-taxcode" class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl font-mono text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500" placeholder="MST doanh nghiệp" />
+                        </div>
+                        <div>
+                            <label class="block font-bold text-slate-700 mb-1">Địa chỉ kinh doanh / Tỉnh thành</label>
+                            <input type="text" id="pa-edit-address" class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500" placeholder="Địa chỉ, Tỉnh/Thành phố" />
+                        </div>
+                    </div>
+                </div>
+
+                <!-- PHẦN 3: ĐẶT MẬT KHẨU TRỰC TIẾP (NẾU KHÁCH YÊU CẦU ĐẶT HỘ) -->
+                <div class="p-3 rounded-2xl bg-amber-50/70 border border-amber-200/80 space-y-2">
+                    <div class="flex items-center justify-between">
+                        <label class="font-bold text-amber-950 flex items-center gap-1.5">
+                            <i class="fas fa-key text-amber-600"></i> Đặt Lại Mật Khẩu Trực Tiếp
+                        </label>
+                        <span class="text-[10px] text-amber-700 italic">Để trống nếu giữ nguyên</span>
+                    </div>
+                    <div class="flex items-center gap-1.5">
+                        <div class="relative flex-1">
+                            <input type="password" id="pa-edit-password" class="w-full pl-3 pr-8 py-2 bg-white border border-amber-300 rounded-xl font-mono text-xs focus:outline-none focus:ring-2 focus:ring-amber-500" placeholder="Nhập mật khẩu mới (tối thiểu 6 ký tự)..." />
+                            <button type="button" onclick="window.modPortalAcc.togglePasswordVisibility()" class="absolute right-2.5 top-2 text-slate-400 hover:text-slate-600 cursor-pointer" title="Ẩn/hiện mật khẩu"><i id="pa-edit-pwd-icon" class="fas fa-eye"></i></button>
+                        </div>
+                        <button type="button" onclick="window.modPortalAcc.generateRandomPassword()" class="px-3 py-2 bg-amber-200 hover:bg-amber-300 text-amber-900 rounded-xl font-bold text-[11px] shrink-0 transition cursor-pointer" title="Tạo mật khẩu ngẫu nhiên"><i class="fas fa-wand-magic-sparkles"></i> Tạo nhanh</button>
+                    </div>
+                    <p class="text-[10px] text-amber-800">Dùng khi khách nhờ nhân viên đặt hộ ngay. Nếu đổi mật khẩu, khách sẽ phải đăng nhập lại bằng mật khẩu mới này.</p>
+                </div>
+
+                <!-- Ghi chú lý do -->
+                <div>
+                    <label class="block font-bold text-slate-700 mb-1">Ghi chú lý do thay đổi (Lưu vào nhật ký CRM)</label>
+                    <input type="text" id="pa-edit-note" class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500" placeholder="VD: Nâng hạng giá lên Cấp 5 NPP theo doanh số tháng 10..." />
+                </div>
+            </div>
+
+            <!-- Footer -->
+            <div class="flex items-center justify-end gap-2 pt-3 border-t border-slate-100 shrink-0">
+                <button type="button" onclick="window.modPortalAcc.closeEditModal()" class="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold transition cursor-pointer">Huỷ bỏ</button>
+                <button type="button" id="pa-edit-btn-save" onclick="window.modPortalAcc.saveEditModal()" class="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white font-black shadow-md shadow-emerald-600/30 transition flex items-center gap-1.5 cursor-pointer">
+                    <i class="fas fa-floppy-disk"></i> Lưu Cấu Hình
+                </button>
+            </div>
+        </div>
+    </div>
 </div>
 
 <script>
@@ -121,7 +281,7 @@
         register: '📝 Gửi yêu cầu đăng ký', approve_link: '✅ Duyệt – gắn hồ sơ CRM', approve_new: '✅ Duyệt – tạo khách mới',
         reject: '⛔ Từ chối yêu cầu', password_link: '🔗 Tạo link đặt mật khẩu', password_set: '🔑 Khách đặt mật khẩu',
         lock: '🔒 Khoá tài khoản', unlock: '🔓 Mở khoá', login_ok: '➡️ Đăng nhập', login_fail: '⚠️ Đăng nhập sai',
-        google_linked: '🔗 Liên kết Google'
+        google_linked: '🔗 Liên kết Google', update_account_config: '⚙️ Sửa cấu hình tài khoản'
     };
 
     const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -427,13 +587,19 @@
 
         accountRow(c) {
             const methods = [c.has_password ? '<i class="fas fa-key" title="Có mật khẩu"></i>' : '', c.has_google ? '<i class="fab fa-google" title="Liên kết Google"></i>' : ''].filter(Boolean).join(' ') || '<span class="text-amber-600" title="Chưa có cách đăng nhập">chưa có mật khẩu</span>';
+            const editBtn = `<button type="button" onclick="window.modPortalAcc.openEditModal(${c.id})" class="bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 font-bold px-3 py-1.5 rounded-lg text-[11px] cursor-pointer shadow-2xs transition flex items-center gap-1.5" title="Sửa thông tin, hạng giá, hạn mức nợ, mật khẩu"><i class="fas fa-user-gear text-emerald-600"></i> Cài đặt</button>`;
             let actions = '';
             if (c.portal_status === 'none') {
-                actions = `<button type="button" onclick="window.modPortalAcc.makeLink(${c.id})" class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-3 py-1.5 rounded-lg text-[11px] cursor-pointer"><i class="fas fa-user-plus"></i> Cấp tài khoản</button>`;
+                actions = `
+                    ${editBtn}
+                    <button type="button" onclick="window.modPortalAcc.makeLink(${c.id})" class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-3 py-1.5 rounded-lg text-[11px] cursor-pointer"><i class="fas fa-user-plus"></i> Cấp tài khoản</button>`;
             } else if (c.portal_status === 'locked') {
-                actions = `<button type="button" onclick="window.modPortalAcc.unlock(${c.id})" class="bg-white hover:bg-emerald-50 text-emerald-700 border border-emerald-200 font-bold px-3 py-1.5 rounded-lg text-[11px] cursor-pointer"><i class="fas fa-lock-open"></i> Mở khoá</button>`;
+                actions = `
+                    ${editBtn}
+                    <button type="button" onclick="window.modPortalAcc.unlock(${c.id})" class="bg-white hover:bg-emerald-50 text-emerald-700 border border-emerald-200 font-bold px-3 py-1.5 rounded-lg text-[11px] cursor-pointer"><i class="fas fa-lock-open"></i> Mở khoá</button>`;
             } else {
                 actions = `
+                    ${editBtn}
                     <button type="button" onclick="window.modPortalAcc.makeLink(${c.id})" class="bg-white hover:bg-blue-50 text-blue-700 border border-blue-200 font-bold px-3 py-1.5 rounded-lg text-[11px] cursor-pointer" title="Dùng khi khách quên mật khẩu"><i class="fas fa-link"></i> Link đặt mật khẩu</button>
                     ${c.temp_locked ? `<button type="button" onclick="window.modPortalAcc.unlock(${c.id})" class="bg-white hover:bg-amber-50 text-amber-700 border border-amber-200 font-bold px-3 py-1.5 rounded-lg text-[11px] cursor-pointer" title="Đang bị khoá tạm do nhập sai mật khẩu"><i class="fas fa-unlock"></i> Gỡ khoá tạm</button>` : ''}
                     <button type="button" onclick="window.modPortalAcc.lock(${c.id})" class="bg-white hover:bg-rose-50 text-rose-600 border border-rose-200 font-bold px-3 py-1.5 rounded-lg text-[11px] cursor-pointer"><i class="fas fa-lock"></i> Khoá</button>`;
@@ -444,6 +610,7 @@
                     <div class="flex flex-wrap items-center gap-1.5">
                         <span class="font-mono text-[11px] font-bold text-slate-500">${esc(c.customer_code)}</span>
                         <span class="font-black text-slate-900 text-sm">${esc(c.full_name)}</span>
+                        ${c.company_name ? `<span class="text-[11px] text-slate-500 font-medium">(${esc(c.company_name)})</span>` : ''}
                         ${tierBadge(c.tier)} ${statusBadge(c.portal_status)}
                         ${c.temp_locked ? '<span class="px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-amber-100 text-amber-800">Khoá tạm (sai MK)</span>' : ''}
                     </div>
@@ -451,7 +618,7 @@
                         <span>${esc(c.phone || 'không SĐT')}</span>${c.email ? `<span>${esc(c.email)}</span>` : ''}
                         <span>Đăng nhập bằng: ${methods}</span>
                         <span>Lần cuối: ${fmtTime(c.portal_last_login_at)}</span>
-                        <span>Nợ ${fmtMoney(c.current_debt)} / HM ${fmtMoney(c.debt_limit)}</span>
+                        <span>Nợ ${fmtMoney(c.current_debt)} / HM <strong class="text-slate-800">${fmtMoney(c.debt_limit)}</strong></span>
                     </div>
                 </div>
                 <div class="flex flex-wrap gap-1.5 shrink-0">${actions}</div>
@@ -504,6 +671,176 @@
             const d = await api(`/accounts/${id}/unlock`, { method: 'POST', body: {} });
             toast(d.message || (d.success ? 'Đã mở khoá' : 'Lỗi'), d.success ? 'success' : 'error');
             if (d.success) { this.loadSummary(); this.loadAccounts(); }
+        },
+
+        // ------------------------------------------------------------------ CÀI ĐẶT CẤU HÌNH TÀI KHOẢN
+        async openEditModal(id) {
+            const modal = document.getElementById('pa-edit-modal');
+            modal.classList.remove('hidden');
+            document.getElementById('pa-edit-who').textContent = 'Đang tải thông tin...';
+            document.getElementById('pa-edit-id').value = id;
+
+            // Đặt trạng thái ban đầu
+            document.getElementById('pa-edit-password').value = '';
+            document.getElementById('pa-edit-password').type = 'password';
+            document.getElementById('pa-edit-pwd-icon').className = 'fas fa-eye text-slate-400';
+            document.getElementById('pa-edit-note').value = '';
+
+            const d = await api('/accounts/' + id);
+            if (!d.success || !d.account) {
+                toast(d.message || 'Không tải được thông tin khách hàng', 'error');
+                this.closeEditModal();
+                return;
+            }
+            const c = d.account;
+            state.editingCust = c;
+
+            document.getElementById('pa-edit-who').textContent = `${c.customer_code} – ${c.full_name}`;
+            document.getElementById('pa-edit-badge-code').textContent = c.customer_code;
+            document.getElementById('pa-edit-badge-status').innerHTML = statusBadge(c.portal_status);
+            document.getElementById('pa-edit-current-debt').textContent = fmtMoney(c.current_debt);
+
+            const methods = [c.has_password ? '<i class="fas fa-key" title="Có mật khẩu"></i>' : '', c.has_google ? '<i class="fab fa-google" title="Liên kết Google"></i>' : ''].filter(Boolean).join(' ') || 'Chưa đặt MK';
+            document.getElementById('pa-edit-badge-methods').innerHTML = `Đăng nhập: ${methods}`;
+
+            // Hạng giá (tier)
+            const tierSel = document.getElementById('pa-edit-tier');
+            tierSel.value = String(c.tier || 2);
+            tierSel.disabled = !d.can_set_tier;
+            const hint = document.getElementById('pa-edit-tier-hint');
+            if (d.can_set_tier) {
+                hint.innerHTML = '<span class="text-emerald-700 font-semibold"><i class="fas fa-check"></i> Bạn có quyền Admin/Giám đốc để thay đổi hạng giá sỉ.</span>';
+            } else {
+                hint.innerHTML = '<span class="text-amber-700 font-semibold"><i class="fas fa-lock"></i> Chỉ Admin / Giám đốc mới có quyền đổi hạng giá sỉ.</span>';
+            }
+
+            // Trạng thái portal
+            document.getElementById('pa-edit-status').value = c.portal_status || 'active';
+
+            // Hạn mức nợ
+            const debtLimitInput = document.getElementById('pa-edit-debt-limit');
+            debtLimitInput.value = (Number(c.debt_limit) || 0).toLocaleString('vi-VN');
+            this.updateDebtWords(Number(c.debt_limit) || 0);
+
+            // Thông tin hồ sơ
+            document.getElementById('pa-edit-fullname').value = c.full_name || '';
+            document.getElementById('pa-edit-phone').value = c.phone || '';
+            document.getElementById('pa-edit-email').value = c.email || '';
+            document.getElementById('pa-edit-company').value = c.company_name || '';
+            document.getElementById('pa-edit-taxcode').value = c.tax_code || '';
+            document.getElementById('pa-edit-address').value = c.address || '';
+        },
+
+        closeEditModal() {
+            document.getElementById('pa-edit-modal').classList.add('hidden');
+            state.editingCust = null;
+        },
+
+        onDebtInput(input) {
+            const raw = input.value.replace(/\D/g, '');
+            const num = parseInt(raw, 10) || 0;
+            input.value = num ? num.toLocaleString('vi-VN') : '0';
+            this.updateDebtWords(num);
+        },
+
+        setDebtQuick(amount) {
+            const input = document.getElementById('pa-edit-debt-limit');
+            input.value = (Number(amount) || 0).toLocaleString('vi-VN');
+            this.updateDebtWords(amount);
+        },
+
+        updateDebtWords(num) {
+            const el = document.getElementById('pa-edit-debt-words');
+            if (!el) return;
+            if (!num || num === 0) { el.textContent = '0 đồng (không cho nợ)'; return; }
+            if (num >= 1e9) { el.textContent = (num / 1e9).toFixed(1).replace('.0', '') + ' tỷ đồng'; }
+            else if (num >= 1e6) { el.textContent = (num / 1e6).toFixed(1).replace('.0', '') + ' triệu đồng'; }
+            else if (num >= 1e3) { el.textContent = (num / 1e3).toFixed(0) + ' nghìn đồng'; }
+            else { el.textContent = num.toLocaleString('vi-VN') + ' đ'; }
+        },
+
+        togglePasswordVisibility() {
+            const input = document.getElementById('pa-edit-password');
+            const icon = document.getElementById('pa-edit-pwd-icon');
+            if (input.type === 'password') {
+                input.type = 'text';
+                icon.className = 'fas fa-eye-slash text-emerald-600';
+            } else {
+                input.type = 'password';
+                icon.className = 'fas fa-eye text-slate-400';
+            }
+        },
+
+        generateRandomPassword() {
+            const chars = '23456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz';
+            let pwd = 'Sg@';
+            for (let i = 0; i < 6; i++) {
+                pwd += chars.charAt(Math.floor(Math.random() * chars.length));
+            }
+            const input = document.getElementById('pa-edit-password');
+            input.type = 'text';
+            input.value = pwd;
+            document.getElementById('pa-edit-pwd-icon').className = 'fas fa-eye-slash text-emerald-600';
+            toast('Đã tạo mật khẩu ngẫu nhiên: ' + pwd, 'info');
+        },
+
+        async saveEditModal() {
+            const id = document.getElementById('pa-edit-id').value;
+            if (!id) return;
+            const btn = document.getElementById('pa-edit-btn-save');
+            const originalText = btn.innerHTML;
+
+            const fullName = document.getElementById('pa-edit-fullname').value.trim();
+            const phone = document.getElementById('pa-edit-phone').value.trim();
+            if (!fullName) { toast('Vui lòng nhập họ và tên khách hàng.', 'error'); return; }
+            if (!phone) { toast('Vui lòng nhập số điện thoại đăng nhập.', 'error'); return; }
+
+            const tier = parseInt(document.getElementById('pa-edit-tier').value, 10);
+            const portal_status = document.getElementById('pa-edit-status').value;
+            const debtRaw = document.getElementById('pa-edit-debt-limit').value.replace(/\D/g, '');
+            const debt_limit = parseFloat(debtRaw) || 0;
+            const email = document.getElementById('pa-edit-email').value.trim();
+            const company_name = document.getElementById('pa-edit-company').value.trim();
+            const tax_code = document.getElementById('pa-edit-taxcode').value.trim();
+            const address = document.getElementById('pa-edit-address').value.trim();
+            const new_password = document.getElementById('pa-edit-password').value.trim();
+            const note = document.getElementById('pa-edit-note').value.trim();
+
+            if (new_password && new_password.length < 6) {
+                toast('Mật khẩu mới phải có ít nhất 6 ký tự.', 'error');
+                return;
+            }
+
+            const body = {
+                tier,
+                portal_status,
+                debt_limit,
+                full_name: fullName,
+                phone,
+                email,
+                company_name,
+                tax_code,
+                address,
+                new_password,
+                note
+            };
+
+            btn.disabled = true;
+            btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Đang lưu...';
+
+            const d = await api('/accounts/' + id, { method: 'PUT', body });
+            btn.disabled = false;
+            btn.innerHTML = originalText;
+
+            if (!d.success) {
+                toast(d.message || 'Không lưu được cấu hình', 'error');
+                return;
+            }
+
+            toast(d.message || 'Đã lưu cấu hình tài khoản thành công!', 'success');
+            this.closeEditModal();
+            this.loadSummary();
+            this.loadAccounts();
         },
 
         // ------------------------------------------------------------------ NHẬT KÝ
