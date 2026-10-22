@@ -39,7 +39,7 @@ const DEFAULT_VATTUSOLAR_CONFIG = {
     api_key_masked: '',        // Ví dụ: vts_live_8f9a...c31b
     api_key_rotated_at: null,
     api_key_rotated_by: '',
-    allowed_origins: 'https://vattusolar.com, http://localhost:3000, http://localhost:3008',
+    allowed_origins: 'https://vattusolar.vn, https://www.vattusolar.vn, https://vattusolar.com, https://www.vattusolar.com, http://localhost:3000, http://localhost:3008',
     rate_limit_per_minute: 60,
 
     // 2. Chính sách hiển thị sản phẩm công khai trên vattusolar.com
@@ -774,6 +774,21 @@ async function gatewaySecurityMiddleware(req, res, next) {
         res.setHeader('X-Frame-Options', 'DENY');
         res.setHeader('Cache-Control', 'no-store, max-age=0');
 
+        const config = await getVattuSolarConfig();
+
+        // 1. Kiểm tra CORS theo danh sách tên miền cho phép
+        const origin = String(req.headers.origin || '').trim();
+        if (origin) {
+            const allowedList = String(config.allowed_origins || '')
+                .split(',')
+                .map(s => s.trim().toLowerCase())
+                .filter(Boolean);
+            if (allowedList.includes('*') || allowedList.includes(origin.toLowerCase())) {
+                res.setHeader('Access-Control-Allow-Origin', origin);
+                res.setHeader('Vary', 'Origin');
+            }
+        }
+
         if (req.method === 'OPTIONS') {
             res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
             res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-VattuSolar-Key, X-API-Key');
@@ -789,21 +804,6 @@ async function gatewaySecurityMiddleware(req, res, next) {
                 error: 'METHOD_NOT_ALLOWED',
                 message: 'Cổng dữ liệu sản phẩm VattuSolar Gateway chỉ cho phép truy vấn ĐỌC (GET)!'
             });
-        }
-
-        const config = await getVattuSolarConfig();
-
-        // 1. Kiểm tra CORS theo danh sách tên miền cho phép
-        const origin = String(req.headers.origin || '').trim();
-        if (origin) {
-            const allowedList = String(config.allowed_origins || '')
-                .split(',')
-                .map(s => s.trim().toLowerCase())
-                .filter(Boolean);
-            if (allowedList.includes('*') || allowedList.includes(origin.toLowerCase())) {
-                res.setHeader('Access-Control-Allow-Origin', origin);
-                res.setHeader('Vary', 'Origin');
-            }
         }
 
         // 2. Kiểm tra công tắc Khẩn Cấp (Kill-Switch)
