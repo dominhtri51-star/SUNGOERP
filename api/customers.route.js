@@ -21,6 +21,72 @@ function isAuthorizedAdmin(req) {
     return false;
 }
 
+let _crmRolePermsCache = null;
+let _crmRolePermsCacheAt = 0;
+
+async function getRolePermissionsFromDB() {
+    const now = Date.now();
+    if (_crmRolePermsCache && now - _crmRolePermsCacheAt < 60000) {
+        return _crmRolePermsCache;
+    }
+    try {
+        const { rows } = await pool.query("SELECT setting_value FROM system_settings WHERE setting_key = 'role_permissions'");
+        if (rows.length > 0) {
+            _crmRolePermsCache = typeof rows[0].setting_value === 'string' ? JSON.parse(rows[0].setting_value) : rows[0].setting_value;
+            _crmRolePermsCacheAt = now;
+            return _crmRolePermsCache;
+        }
+    } catch (e) {}
+    return null;
+}
+
+/**
+ * Kiểm tra xem tài khoản nhân viên có quyền CHỈNH SỬA CRM (sale-crm) hay không
+ * Hỗ trợ cả Role Admin, Phân quyền vai trò (role_permissions) và Phân quyền riêng (custom_modules)
+ */
+async function canUserEditCRM(req) {
+    if (isAuthorizedAdmin(req)) return true;
+    if (!req.user) return false;
+
+    // 1. Kiểm tra quyền gán riêng cho từng nhân viên (custom_modules)
+    let customMods = req.user.custom_modules;
+    if (!customMods && req.user.id && pool && typeof pool.query === 'function') {
+        try {
+            const uRes = await pool.query("SELECT custom_modules FROM users WHERE id = $1", [req.user.id]);
+            if (uRes.rows.length > 0) {
+                const raw = uRes.rows[0].custom_modules;
+                customMods = Array.isArray(raw) ? raw : (typeof raw === 'string' ? JSON.parse(raw) : []);
+            }
+        } catch (e) {
+            customMods = [];
+        }
+    }
+    if (Array.isArray(customMods)) {
+        if (customMods.includes('sale-crm:NONE') || customMods.includes('crm:NONE')) return false;
+        if (customMods.some(m => ['sale-crm:EDIT', 'sale-crm', 'crm:EDIT', 'crm', 'admin-crm:EDIT', 'admin-crm'].includes(m))) return true;
+        if (customMods.includes('sale-crm:VIEW') || customMods.includes('crm:VIEW')) return false;
+    }
+
+    // 2. Kiểm tra theo Vai trò (role_permissions trong CSDL)
+    const userRole = String(req.user.role || '').toUpperCase().trim();
+    const rolePerms = await getRolePermissionsFromDB();
+    if (rolePerms) {
+        const perms = rolePerms[userRole] || rolePerms[req.user.role];
+        if (perms) {
+            if (Array.isArray(perms)) {
+                if (perms.includes('*') || perms.includes('sale-crm:EDIT') || perms.includes('sale-crm')) return true;
+                if (perms.includes('sale-crm:NONE') || perms.includes('sale-crm:VIEW')) return false;
+            } else if (typeof perms === 'object') {
+                if (perms['*'] === 'EDIT' || perms['sale-crm'] === 'EDIT') return true;
+                if (perms['sale-crm'] === 'NONE' || perms['sale-crm'] === 'VIEW') return false;
+            }
+        }
+    }
+
+    // 3. Fallback cho các vai trò kinh doanh mặc định
+    return ['SALE_ADMIN', 'SALE', 'SALES', 'TRUONG_PHONG_KD', 'SALE_LEAD'].includes(userRole);
+}
+
 /**
  * Đồng bộ công nợ & doanh số khách hàng chuẩn xác theo Sổ Nợ (Khấu trừ cả debt_transactions)
  */
@@ -738,8 +804,8 @@ router.post('/sync-shipping-from-orders', async (req, res) => {
 // CẬP NHẬT HẠNG & HẠN MỨC CÔNG NỢ & ĐIỂM (CÔNG NỢ TỒN ĐỌNG TỰ ĐỘNG ĐỒNG BỘ TỪ ĐƠN HÀNG, KHÔNG SỬA TAY)
 router.put('/:id/tier', async (req, res) => {
     try {
-        if (!isAuthorizedAdmin(req)) {
-            return res.status(403).json({ success: false, error: "⛔ TỪ CHỐI TRUY CẬP: Chỉ Quản trị viên (Admin) hoặc Giám đốc mới có quyền điều chỉnh phân hạng và hạn mức tín dụng!" });
+        if (!isAuthorizedAdmin(req) && !(await canUserEditCRM(req))) {
+            return res.status(403).json({ success: false, error: "⛔ TỪ CHỐI TRUY CẬP: Tài khoản của bạn chưa được cấp quyền điều chỉnh phân hạng và hạn mức tín dụng khách hàng!" });
         }
         const { id } = req.params;
         const { tier, points, debt_limit } = req.body;
@@ -841,6 +907,9 @@ router.post('/bulk-delete', async (req, res) => {
 // NÂNG HẠNG HÀNG LOẠT (BULK TIER UPGRADE)
 router.post('/bulk-tier', async (req, res) => {
     try {
+        if (!isAuthorizedAdmin(req) && !(await canUserEditCRM(req))) {
+            return res.status(403).json({ success: false, error: "⛔ TỪ CHỐI TRUY CẬP: Tài khoản của bạn chưa được cấp quyền cập nhật phân hạng khách hàng hàng loạt!" });
+        }
         const { ids, tier } = req.body;
         if (!Array.isArray(ids) || ids.length === 0) {
             return res.status(400).json({ success: false, error: 'Chưa chọn khách hàng nào!' });

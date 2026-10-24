@@ -316,7 +316,7 @@
 
                     <div id="tier-permission-notice" class="hidden bg-amber-50 border border-amber-200 p-3 rounded-xl text-amber-900 text-xs font-bold flex items-center gap-2 mb-3">
                         <i class="fas fa-lock text-amber-600 text-base"></i>
-                        <span>Chỉ tài khoản Quản trị viên (Admin) hoặc Giám đốc mới có quyền điều chỉnh phân hạng và hạn mức tín dụng đối tác.</span>
+                        <span>Chỉ tài khoản Quản trị viên hoặc nhân viên được phân quyền Chỉnh sửa CRM mới có quyền điều chỉnh phân hạng và hạn mức tín dụng đối tác.</span>
                     </div>
                     <div class="flex justify-end pt-2 border-t">
                         <button id="btn-save-tier" onclick="window.modCRM.saveTier()" class="w-full sm:w-auto bg-slate-900 hover:bg-black text-white px-8 py-3 rounded-xl font-black shadow-md text-xs sm:text-sm flex items-center justify-center gap-2 transition cursor-pointer">
@@ -1265,6 +1265,19 @@
                 return false;
             }
         },
+        canEditCRM: () => {
+            if (window.modCRM.isAdminUser()) return true;
+            if (typeof window.canEditModule === 'function') {
+                return window.canEditModule('sale-crm');
+            }
+            try {
+                const uStr = localStorage.getItem("sungo_user") || localStorage.getItem("currentUser") || sessionStorage.getItem("sungo_user");
+                if (!uStr) return false;
+                const u = JSON.parse(uStr);
+                const r = String(u.role || "").toUpperCase().trim();
+                return ["SALE_ADMIN", "SALE", "SALES", "TRUONG_PHONG_KD", "SALE_LEAD"].includes(r);
+            } catch(e) { return false; }
+        },
         getCurrentUserRole: () => {
             try {
                 const uStr = localStorage.getItem("sungo_user") || localStorage.getItem("currentUser") || sessionStorage.getItem("sungo_user");
@@ -1334,6 +1347,9 @@
 
         // 1. Bulk Tier
         openBulkTierModal: () => {
+            if (!window.modCRM.canEditCRM()) {
+                return alert("⛔ TỪ CHỐI: Tài khoản của bạn chưa được cấp quyền chỉnh sửa phân hạng khách hàng!");
+            }
             const count = window.modCRM.selectedIds.size;
             if (count === 0) return alert("Vui lòng chọn ít nhất 1 khách hàng!");
             const countEl = document.getElementById("bulk-tier-count");
@@ -1709,13 +1725,14 @@
             const slice = filtered.slice(0, count);
             const fmt = (num) => new Intl.NumberFormat("vi-VN").format(parseFloat(num) || 0);
             const isAdmin = window.modCRM.isAdminUser();
+            const canEdit = window.modCRM.canEditCRM();
 
             // Update Master Checkbox in table header
             const theadEl = document.querySelector("#tbl-crm")?.closest("table")?.querySelector("thead");
             if (theadEl) {
                 const headerRow = theadEl.querySelector("tr");
                 if (headerRow) {
-                    headerRow.innerHTML = (isAdmin ? '<th class="p-4 border-b w-10 text-center"><input type="checkbox" id="crm-select-all" onchange="window.modCRM.toggleSelectAll(this.checked)" class="w-4 h-4 rounded text-blue-600 cursor-pointer accent-blue-600" title="Chọn tất cả"></th>' : '') +
+                    headerRow.innerHTML = (canEdit ? '<th class="p-4 border-b w-10 text-center"><input type="checkbox" id="crm-select-all" onchange="window.modCRM.toggleSelectAll(this.checked)" class="w-4 h-4 rounded text-blue-600 cursor-pointer accent-blue-600" title="Chọn tất cả"></th>' : '') +
                         '<th class="p-4 border-b w-[28%]">Hồ Sơ Đối Tác</th>' +
                         '<th class="p-4 border-b w-[18%]">Thông Tin VAT</th>' +
                         '<th class="p-4 border-b text-center">Hạng & Cấp Bậc</th>' +
@@ -1784,7 +1801,7 @@
                 // Desktop row
                 desktopHtml += `
                 <tr class="hover:bg-amber-50/30 transition">
-                    ${isAdmin ? `<td class="p-4 text-center border-b"><input type="checkbox" value="${c.id}" onchange="window.modCRM.toggleSelectRow(${c.id}, this.checked)" class="crm-cust-cb w-4 h-4 rounded text-blue-600 cursor-pointer accent-blue-600" ${window.modCRM.selectedIds.has(c.id) ? "checked" : ""}></td>` : ""} 
+                    ${canEdit ? `<td class="p-4 text-center border-b"><input type="checkbox" value="${c.id}" onchange="window.modCRM.toggleSelectRow(${c.id}, this.checked)" class="crm-cust-cb w-4 h-4 rounded text-blue-600 cursor-pointer accent-blue-600" ${window.modCRM.selectedIds.has(c.id) ? "checked" : ""}></td>` : ""} 
                     <td class="p-4 border-b">
                         <p class="font-black text-slate-800 text-sm">${displayName} ${nicknameHTML}</p>
                         <p class="text-[11px] font-mono font-bold text-slate-500 mt-1 whitespace-nowrap"><i class="fas fa-phone-alt opacity-50 mr-1"></i> ${c.phone || '---'} ${addressHTML}</p>
@@ -1810,7 +1827,7 @@
                 <div class="bg-white rounded-2xl border border-slate-200 shadow-xs p-3.5 space-y-2.5">
                     <div class="flex justify-between items-start gap-2">
                         <div class="flex items-start gap-2.5 min-w-0 flex-1">
-                            ${isAdmin ? `<input type="checkbox" value="${c.id}" onchange="window.modCRM.toggleSelectRow(${c.id}, this.checked)" class="crm-cust-cb w-4 h-4 rounded text-blue-600 cursor-pointer accent-blue-600 mt-1 shrink-0" ${window.modCRM.selectedIds.has(c.id) ? "checked" : ""}>` : ""}
+                            ${canEdit ? `<input type="checkbox" value="${c.id}" onchange="window.modCRM.toggleSelectRow(${c.id}, this.checked)" class="crm-cust-cb w-4 h-4 rounded text-blue-600 cursor-pointer accent-blue-600 mt-1 shrink-0" ${window.modCRM.selectedIds.has(c.id) ? "checked" : ""}>` : ""}
                             <div class="min-w-0 flex-1">
                                 <h4 class="font-black text-slate-900 text-sm flex items-center gap-1">
                                     ${displayName} ${nicknameHTML}
@@ -1933,29 +1950,37 @@
                 window.modCRM.loadDocuments(id);
                 window.modCRM.renderCustomerShippingAddresses(c.shipping_addresses, id);
 
-                // Check Admin permissions for Tab 2 (Tier & Debt Limit)
-                const isAdmin = window.modCRM.isAdminUser();
+                // Check permissions for Tab 2 (Tier & Debt Limit)
+                const canEdit = window.modCRM.canEditCRM();
                 const drTier = document.getElementById("dr-tier");
                 const drDebtLimit = document.getElementById("dr-debt-limit");
                 const drPoints = document.getElementById("dr-points");
                 const btnSaveTier = document.getElementById("btn-save-tier");
                 const tierNotice = document.getElementById("tier-permission-notice");
 
-                if (drTier) drTier.disabled = !isAdmin;
-                if (drDebtLimit) drDebtLimit.disabled = !isAdmin;
-                if (drPoints) drPoints.disabled = !isAdmin;
+                if (drTier) drTier.disabled = !canEdit;
+                if (drDebtLimit) drDebtLimit.disabled = !canEdit;
+                if (drPoints) drPoints.disabled = !canEdit;
                 if (btnSaveTier) {
-                    if (isAdmin) {
+                    if (canEdit) {
                         btnSaveTier.classList.remove("hidden");
                     } else {
                         btnSaveTier.classList.add("hidden");
                     }
                 }
                 if (tierNotice) {
-                    if (!isAdmin) {
+                    if (!canEdit) {
                         tierNotice.classList.remove("hidden");
                     } else {
                         tierNotice.classList.add("hidden");
+                    }
+                }
+                if (btnSave) {
+                    if (canEdit) {
+                        btnSave.classList.remove("hidden");
+                        btnSave.innerHTML = '<i class="fas fa-save"></i> LƯU HỒ SƠ';
+                    } else {
+                        btnSave.classList.add("hidden");
                     }
                 }
             } else {
@@ -1963,7 +1988,15 @@
                 document.getElementById('dr-subtitle').innerText = "Vui lòng nhập thông tin cơ bản để lưu vào CSDL.";
                 if (tabs) tabs.classList.add('hidden');
                 if (btnDel) btnDel.classList.add('hidden');
-                if (btnSave) btnSave.innerHTML = '<i class="fas fa-plus mr-1"></i> TẠO MỚI NGAY';
+                const canEdit = window.modCRM.canEditCRM();
+                if (btnSave) {
+                    if (canEdit) {
+                        btnSave.classList.remove('hidden');
+                        btnSave.innerHTML = '<i class="fas fa-plus mr-1"></i> TẠO MỚI NGAY';
+                    } else {
+                        btnSave.classList.add('hidden');
+                    }
+                }
                 
                 ['dr-id', 'p-name', 'p-phone', 'p-nickname', 'p-address', 'p-vat-company', 'p-vat-tax', 'p-vat-address', 'p-vat-email'].forEach(elId => {
                     const el = document.getElementById(elId);
