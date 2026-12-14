@@ -69,6 +69,14 @@ jobs:
           BUNDLE_ID: "vn.sungo.erp"
           RELEASE_NOTES: ${{ inputs.release_notes }}
         run: |
+          MISSING=""
+          [ -z "$APP_STORE_CONNECT_API_KEY_ID" ] && MISSING="${MISSING} APP_STORE_CONNECT_API_KEY_ID"
+          [ -z "$APP_STORE_CONNECT_API_ISSUER_ID" ] && MISSING="${MISSING} APP_STORE_CONNECT_API_ISSUER_ID"
+          [ -z "$APP_STORE_CONNECT_API_KEY_CONTENT" ] && MISSING="${MISSING} APP_STORE_CONNECT_API_KEY_CONTENT"
+          if [ -n "$MISSING" ]; then
+            echo "::error title=Missing GitHub Secrets::Chưa cấu hình các GitHub Secrets bắt buộc trên repo:${MISSING}. Vui lòng vào Settings -> Secrets and variables -> Actions để thêm."
+            exit 1
+          fi
           command -v fastlane >/dev/null 2>&1 || gem install fastlane --no-document
           fastlane --version
           cd ios/App
