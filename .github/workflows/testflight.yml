@@ -15,6 +15,10 @@ on:
         required: false
         default: 'SUNGO ERP iOS v1.0: Hỗ trợ Đa chi nhánh, Face ID, AirPrint, Quét mã Serial QR & APNs Push'
 
+concurrency:
+  group: ios-appstore-testflight
+  cancel-in-progress: true
+
 jobs:
   build-and-upload-ios:
     name: Build iOS IPA (Xcode 26+) & Upload to App Store Connect
@@ -23,19 +27,15 @@ jobs:
       - name: 📥 Checkout Source Code
         uses: actions/checkout@v4
 
-      - name: ⚙️ Setup Node.js 20
+      - name: ⚙️ Setup Node.js 24
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: '24'
           cache: 'npm'
-
-      - name: 💎 Setup Ruby 3.3
-        uses: ruby/setup-ruby@v1
-        with:
-          ruby-version: '3.3'
 
       - name: 📦 Install NPM Dependencies & Sync Capacitor iOS Shell
         run: |
+          node -v
           npm ci || npm install --legacy-peer-deps
           npx cap sync ios
 
@@ -69,6 +69,7 @@ jobs:
           BUNDLE_ID: "vn.sungo.erp"
           RELEASE_NOTES: ${{ inputs.release_notes }}
         run: |
-          gem install fastlane --no-document
+          command -v fastlane >/dev/null 2>&1 || gem install fastlane --no-document
+          fastlane --version
           cd ios/App
           fastlane beta
