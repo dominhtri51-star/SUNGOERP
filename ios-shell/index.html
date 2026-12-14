@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <title>SUNGO ERP</title>
+  <link rel="stylesheet" href="shell.css">
+</head>
+<body>
+  <div class="shell-wrap">
+    <div>
+      <div class="top-bar">
+        <div id="net-status" class="net-pill">
+          <span class="net-dot"></span>
+          <span id="net-status-text">Trực tuyến</span>
+        </div>
+        <button type="button" id="btn-quick-scan" class="tool-btn">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><line x1="7" y1="12" x2="17" y2="12"/></svg>
+          <span>Quét Serial / QR</span>
+        </button>
+      </div>
+
+      <div class="brand-header">
+        <div class="brand-logo" aria-hidden="true">
+          <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="2" y="4" width="20" height="12" rx="2"/>
+            <line x1="2" y1="10" x2="22" y2="10"/>
+            <line x1="9" y1="4" x2="8" y2="16"/>
+            <line x1="15" y1="4" x2="16" y2="16"/>
+            <line x1="12" y1="16" x2="12" y2="21"/>
+            <line x1="8" y1="21" x2="16" y2="21"/>
+          </svg>
+        </div>
+        <h1 class="brand-title"><span>SUNGO</span> ERP</h1>
+        <p id="brand-subtitle" class="brand-sub">Hệ thống Quản trị Năng lượng Thông minh</p>
+      </div>
+
+      <div class="card">
+        <label class="section-label">Đơn vị làm việc (Workspace)</label>
+        <div class="branch-grid" id="branch-grid">
+          <button type="button" class="branch-chip active" data-origin="https://app.sungo.vn" data-label="SUNGO Tổng">
+            SUNGO Tổng
+            <small>app.sungo.vn</small>
+          </button>
+          <button type="button" class="branch-chip" data-origin="https://gialai.sungo.vn" data-label="SUNGO Gia Lai">
+            Gia Lai
+            <small>gialai.sungo.vn</small>
+          </button>
+          <button type="button" class="branch-chip" data-origin="https://bmt.sungo.vn" data-label="SUNGO BMT">
+            Buôn Ma Thuột
+            <small>bmt.sungo.vn</small>
+          </button>
+        </div>
+
+        <div class="custom-domain-row">
+          <button type="button" id="btn-toggle-custom" class="custom-domain-toggle">+ Nhập máy chủ chi nhánh khác (*.sungo.vn)</button>
+          <div id="custom-domain-wrap" class="hidden">
+            <input type="url" id="custom-origin-input" class="input-box" placeholder="https://chinhanh.sungo.vn" autocapitalize="none" autocorrect="off">
+          </div>
+        </div>
+
+        <div id="alert-box" class="alert-box alert-error hidden"></div>
+
+        <form id="login-form">
+          <div class="field">
+            <label class="section-label" for="username">Tên đăng nhập</label>
+            <input type="text" id="username" class="input-box" placeholder="Nhập tài khoản nhân sự / đối tác" autocomplete="username" autocapitalize="none" autocorrect="off" required>
+          </div>
+
+          <div class="field">
+            <label class="section-label" for="password">Mật khẩu</label>
+            <input type="password" id="password" class="input-box" placeholder="••••••••" autocomplete="current-password" required>
+          </div>
+
+          <div class="row-between">
+            <label class="check-label">
+              <input type="checkbox" id="chk-biometric" checked>
+              <span id="biometric-label-text">Lưu mở khóa nhanh bằng Face ID</span>
+            </label>
+          </div>
+
+          <button type="submit" id="btn-submit" class="btn-primary">
+            <span>Đăng nhập hệ thống</span>
+          </button>
+        </form>
+
+        <button type="button" id="btn-faceid" class="btn-faceid hidden">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M16 3h3a2 2 0 0 1 2 2v3"/><path d="M8 21H5a2 2 0 0 1-2-2v-3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/><line x1="9" y1="9" x2="9" y2="10"/><line x1="15" y1="9" x2="15" y2="10"/><path d="M12 9v4h-1"/><path d="M9.5 15.5a3.5 3.5 0 0 0 5 0"/></svg>
+          <span id="btn-faceid-text">Mở khóa bằng Face ID</span>
+        </button>
+
+        <div id="scan-result-box" class="scan-result-card hidden">
+          <span class="section-label">Mã Serial / QR vừa quét</span>
+          <div id="scan-result-value" class="scan-code-text"></div>
+          <button type="button" id="btn-copy-scan" class="btn-secondary" style="margin-top:0;padding:9px 12px;font-size:12px;">Sao chép mã</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="footer-links">
+      <button type="button" id="btn-open-warranty">Bảo hành</button>
+      <span>•</span>
+      <button type="button" id="btn-open-support">Trung tâm Hỗ trợ</button>
+      <span>•</span>
+      <button type="button" id="btn-open-privacy">Quyền riêng tư</button>
+    </div>
+  </div>
+
+  <script src="shell.js"></script>
+</body>
+</html>

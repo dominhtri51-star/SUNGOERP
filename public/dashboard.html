@@ -61,11 +61,16 @@
 
         body.device-modal-open #mobile-bottom-nav,
         body.order-detail-open #mobile-bottom-nav,
+        body.exp-modal-open #mobile-bottom-nav,
         body.zcrm-chat-active #mobile-bottom-nav,
         body.fbfp-chat-active #mobile-bottom-nav,
         body:has(#view-detail:not(.hidden)) #mobile-bottom-nav,
         body:has(#modal-device-manager:not(.hidden)) #mobile-bottom-nav,
-        body:has(#modal-labor-manager:not(.hidden)) #mobile-bottom-nav {
+        body:has(#modal-labor-manager:not(.hidden)) #mobile-bottom-nav,
+        body:has(#exp-modal:not(.hidden)) #mobile-bottom-nav,
+        body:has(#exp-qa.is-open) #mobile-bottom-nav,
+        body:has(#exp-voucher-modal:not(.hidden)) #mobile-bottom-nav,
+        body:has(#cb-modal:not(.hidden)) #mobile-bottom-nav {
             display: none !important;
         }
 
@@ -235,12 +240,57 @@
             -webkit-overflow-scrolling: touch;
         }
 
-        /* Tối ưu hiệu ứng thu gọn / mở rộng Sidebar bên phải trên Desktop */
+        /* ========================================================= */
+        /* APPLE iOS 26 LIQUID GLASS CHROME (SIDEBAR, TAB BAR, SHEETS) */
+        /* ========================================================= */
+        #mobile-bottom-nav {
+            background-color: rgba(11, 18, 36, 0.78) !important;
+            background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.11) 0%, rgba(255, 255, 255, 0.02) 100%) !important;
+            -webkit-backdrop-filter: blur(32px) saturate(195%) !important;
+            backdrop-filter: blur(32px) saturate(195%) !important;
+            border-top: 1px solid rgba(255, 255, 255, 0.18) !important;
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24), 0 -12px 34px rgba(0, 0, 0, 0.38) !important;
+            padding-top: 0.4rem !important;
+            padding-bottom: max(0.45rem, env(safe-area-inset-bottom, 0px)) !important;
+        }
+        #mobile-profile-sheet {
+            background-color: rgba(11, 18, 36, 0.84) !important;
+            background-image: linear-gradient(155deg, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0.03) 55%, rgba(56, 189, 248, 0.05) 100%) !important;
+            -webkit-backdrop-filter: blur(36px) saturate(195%) !important;
+            backdrop-filter: blur(36px) saturate(195%) !important;
+            border-top: 1px solid rgba(255, 255, 255, 0.22) !important;
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.32), 0 -20px 50px rgba(0, 0, 0, 0.52) !important;
+            padding-bottom: max(1.25rem, calc(env(safe-area-inset-bottom, 0px) + 0.75rem)) !important;
+        }
+        #app-sidebar,
+        #notif-drawer {
+            background-color: rgba(11, 18, 36, 0.88) !important;
+            background-image: linear-gradient(165deg, rgba(255, 255, 255, 0.09) 0%, rgba(255, 255, 255, 0.02) 48%, rgba(56, 189, 248, 0.04) 100%) !important;
+            -webkit-backdrop-filter: blur(34px) saturate(190%) !important;
+            backdrop-filter: blur(34px) saturate(190%) !important;
+            border-left: 1px solid rgba(255, 255, 255, 0.16) !important;
+            box-shadow: inset 1px 0 0 rgba(255, 255, 255, 0.14), -16px 0 44px rgba(0, 0, 0, 0.42) !important;
+        }
+        header.md\:flex {
+            background-color: rgba(255, 255, 255, 0.82) !important;
+            -webkit-backdrop-filter: blur(24px) saturate(185%) !important;
+            backdrop-filter: blur(24px) saturate(185%) !important;
+            border-bottom: 1px solid rgba(226, 232, 240, 0.85) !important;
+            box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.65), 0 4px 20px rgba(15, 23, 42, 0.04) !important;
+        }
+
+        /* Tối ưu hiệu ứng thu gọn / mở rộng Sidebar bên phải trên Desktop + Thanh chuyển Shop kiểu Sổ Bán Hàng */
+        #app-sidebar.ws-has-rail {
+            width: 21rem;
+        }
         @media (min-width: 768px) {
             #app-sidebar {
                 transition: width 0.3s cubic-bezier(0.4, 0, 0.2, 1), 
                             opacity 0.25s ease, 
                             transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            }
+            #app-sidebar.ws-has-rail {
+                width: 19.75rem;
             }
             #app-sidebar.desktop-collapsed {
                 width: 0 !important;
@@ -269,11 +319,34 @@
 
         <!-- HEADER TRÊN DESKTOP (TABLET / DESKTOP ONLY - TRÊN MOBILE ĐÃ LOẠI BỎ ĐỂ DÀNH TRỌN MÀN HÌNH) -->
         <header class="hidden md:flex bg-white shadow-xs py-3.5 px-6 justify-between items-center border-b border-slate-200 shrink-0">
-            <div class="flex items-center gap-3">
-                <div class="w-2.5 h-6 bg-amber-500 rounded-full"></div>
-                <div>
-                    <h2 class="text-lg font-black text-slate-900 tracking-tight" id="page-title">...</h2>
-                    <p class="text-[11px] text-slate-400 font-medium">Hệ thống Điều hành Năng Lượng Mặt Trời Toàn Diện</p>
+            <div class="flex items-center gap-3 min-w-0">
+                <div id="desktop-header-accent" class="w-2.5 h-6 bg-amber-500 rounded-full shrink-0 transition-colors"></div>
+                <div class="min-w-0">
+                    <h2 class="text-lg font-black text-slate-900 tracking-tight truncate" id="page-title">...</h2>
+                    <p class="text-[11px] text-slate-400 font-medium truncate">Hệ thống Điều hành Năng Lượng Mặt Trời Toàn Diện</p>
+                </div>
+                <!-- BỘ CHUYỂN SHOP / CÔNG TY NHANH TRÊN HEADER DESKTOP -->
+                <div id="desktop-company-switcher-wrap" class="hidden relative ml-2 shrink-0">
+                    <button id="desktop-ws-btn" type="button" onclick="window.SungoWorkspace && window.SungoWorkspace.toggleDesktopDropdown()"
+                        class="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-white hover:bg-slate-50 border-2 border-amber-400 text-xs shadow-2xs transition cursor-pointer">
+                    </button>
+                    <div id="desktop-ws-dropdown" class="hidden absolute left-0 top-full mt-2 w-80 bg-white rounded-2xl shadow-2xl border border-slate-200 p-2.5 z-[120]">
+                        <div class="px-2 py-1.5 flex items-center justify-between border-b border-slate-100 mb-1.5">
+                            <span class="text-[10px] font-black uppercase tracking-wider text-slate-400">Chuyển Công Ty / Chi Nhánh</span>
+                            <span class="text-[10px] font-bold text-emerald-600">1 tài khoản · Kế toán tách riêng</span>
+                        </div>
+                        <div id="desktop-ws-dropdown-list" class="space-y-1 max-h-72 overflow-y-auto"></div>
+                        <div id="desktop-ws-dropdown-admin" class="hidden mt-2 pt-2 border-t border-slate-100 grid grid-cols-2 gap-1.5">
+                            <button type="button" onclick="window.SungoWorkspace && window.SungoWorkspace.openAddCompanyModal()"
+                                class="py-2 px-2.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-[11px] font-black flex items-center justify-center gap-1.5 cursor-pointer transition">
+                                <i class="fas fa-plus-circle"></i> Thêm Shop Mới
+                            </button>
+                            <button type="button" onclick="window.SungoWorkspace && window.SungoWorkspace.openCompanyPermissions()"
+                                class="py-2 px-2.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 text-[11px] font-black flex items-center justify-center gap-1.5 cursor-pointer transition">
+                                <i class="fas fa-user-shield"></i> Phân Quyền Shop
+                            </button>
+                        </div>
+                    </div>
                 </div>
             </div>
             <div class="flex items-center gap-3">
@@ -352,6 +425,13 @@
         </div>
 
         <div class="space-y-2 text-xs">
+            <button id="mobile-sheet-switch-shop-btn" onclick="toggleMobileProfileSheet(false); window.SungoWorkspace && window.SungoWorkspace.openMobileShopSheet();" class="hidden w-full bg-emerald-500/15 hover:bg-emerald-500/25 active:bg-emerald-500/30 text-emerald-300 border border-emerald-500/40 py-3 px-4 rounded-xl font-bold text-left flex items-center justify-between transition cursor-pointer">
+                <span class="flex items-center gap-2.5 min-w-0">
+                    <i class="fas fa-store text-emerald-400 shrink-0"></i>
+                    <span class="truncate">Đổi Shop: <b id="mobile-sheet-shop-label" class="text-white">SUNGO Hội Sở</b></span>
+                </span>
+                <i class="fas fa-exchange-alt text-emerald-400 text-xs shrink-0 ml-2"></i>
+            </button>
             <button onclick="toggleMobileProfileSheet(false); window.openChangeAvatarModal && window.openChangeAvatarModal('avatar');" class="w-full bg-amber-500/15 hover:bg-amber-500/25 active:bg-amber-500/30 text-amber-400 border border-amber-500/30 py-3 px-4 rounded-xl font-bold text-left flex items-center justify-between transition cursor-pointer">
                 <span class="flex items-center gap-2.5"><i class="fas fa-camera"></i> Đổi Ảnh Đại Diện (Avatar)</span>
                 <i class="fas fa-chevron-right text-amber-500/60 text-[10px]"></i>
@@ -359,6 +439,10 @@
             <button onclick="toggleMobileProfileSheet(false); window.openChangeAvatarModal && window.openChangeAvatarModal('signature');" class="w-full bg-indigo-500/15 hover:bg-indigo-500/25 active:bg-indigo-500/30 text-indigo-300 border border-indigo-500/30 py-3 px-4 rounded-xl font-bold text-left flex items-center justify-between transition cursor-pointer">
                 <span class="flex items-center gap-2.5"><i class="fas fa-signature text-amber-400"></i> Cài Đặt Chữ Ký Điện Tử Cá Nhân</span>
                 <i class="fas fa-chevron-right text-indigo-400/60 text-[10px]"></i>
+            </button>
+            <button onclick="toggleMobileProfileSheet(false); if(window.openChangeAvatarModal){window.openChangeAvatarModal('avatar'); window.switchGlobalProfileTab && window.switchGlobalProfileTab('privacy');}" class="w-full bg-rose-500/15 hover:bg-rose-500/25 active:bg-rose-500/30 text-rose-300 border border-rose-500/30 py-3 px-4 rounded-xl font-bold text-left flex items-center justify-between transition cursor-pointer">
+                <span class="flex items-center gap-2.5"><i class="fas fa-user-shield text-rose-400"></i> Tài Khoản &amp; Quyền Riêng Tư</span>
+                <i class="fas fa-chevron-right text-rose-400/60 text-[10px]"></i>
             </button>
             <button onclick="toggleMobileProfileSheet(false); window.modNotifications && window.modNotifications.togglePanel(true);" class="w-full bg-slate-800 hover:bg-slate-700 py-3 px-4 rounded-xl font-bold text-left flex items-center justify-between text-slate-200">
                 <span class="flex items-center gap-2.5"><i class="fas fa-bell text-amber-400"></i> Xem Thông Báo Hệ Thống</span>
@@ -386,23 +470,34 @@
         <i class="fas fa-chevron-left text-sm group-hover:-translate-x-0.5 transition-transform"></i>
     </button>
 
-    <!-- SIDEBAR BÊN PHẢI (DRAWER TRÊN MOBILE, CỐ ĐỊNH & CÓ THỂ THU GỌN TRÊN DESKTOP) -->
-    <aside id="app-sidebar" class="fixed inset-y-0 right-0 z-50 w-72 md:w-64 bg-slate-900 text-white flex flex-col shadow-2xl transition-all duration-300 ease-in-out transform translate-x-full md:translate-x-0 md:static md:shadow-xl shrink-0 border-l border-slate-800/80">
+    <!-- SIDEBAR BÊN PHẢI (DRAWER TRÊN MOBILE, CỐ ĐỊNH & CÓ THỂ THU GỌN TRÊN DESKTOP — KÈM THANH RAIL CHUYỂN SHOP KIỂU SỔ BÁN HÀNG) -->
+    <aside id="app-sidebar" class="fixed inset-y-0 right-0 z-50 w-72 md:w-64 bg-slate-900 text-white flex flex-row shadow-2xl transition-all duration-300 ease-in-out transform translate-x-full md:translate-x-0 md:static md:shadow-xl shrink-0 border-l border-slate-800/80">
         
+        <!-- THANH RAIL DỌC CHUYỂN SHOP / CÔNG TY (CHUẨN SỔ BÁN HÀNG) -->
+        <div id="ws-sidebar-rail" class="hidden w-[62px] shrink-0 bg-slate-950 border-r border-slate-800/90 flex flex-col items-center gap-1 py-3 px-1 overflow-y-auto no-scrollbar" style="padding-top: max(0.85rem, calc(env(safe-area-inset-top, 0px) + 0.65rem)); padding-bottom: max(1rem, calc(env(safe-area-inset-bottom, 0px) + 0.75rem));"></div>
+
+        <!-- CỘT MENU CHÍNH CỦA SHOP ĐANG CHỌN -->
+        <div class="flex-1 min-w-0 flex flex-col h-full overflow-hidden">
         <!-- HEADER CỦA SIDEBAR -->
-        <div class="p-4 md:p-5 pt-safe md:pt-5 flex items-center justify-between border-b border-slate-800" style="padding-top: max(1rem, calc(env(safe-area-inset-top, 0px) + 0.75rem));">
-            <div class="flex items-center gap-2.5">
-                <div class="w-8 h-8 rounded-lg bg-amber-500 flex items-center justify-center text-slate-900 shadow-md">
+        <div class="p-4 md:p-4 pt-safe md:pt-4 flex items-center justify-between border-b border-slate-800 shrink-0" style="padding-top: max(1rem, calc(env(safe-area-inset-top, 0px) + 0.75rem));">
+            <div class="flex items-center gap-2.5 min-w-0">
+                <div class="w-8 h-8 rounded-lg bg-amber-500 flex items-center justify-center text-slate-900 shadow-md shrink-0">
                     <i class="fas fa-solar-panel text-sm"></i>
                 </div>
-                <h1 class="text-xl font-black text-amber-500 tracking-wider">SUNGO<span class="text-white">ERP</span></h1>
+                <div class="min-w-0">
+                    <h1 id="sidebar-brand-title" class="text-lg font-black text-amber-500 tracking-wider leading-none">SUNGO<span class="text-white">ERP</span></h1>
+                    <div class="flex items-center gap-1 mt-1 flex-wrap">
+                        <div id="sidebar-company-pill" class="hidden inline-block px-2 py-0.5 rounded-md text-[9.5px] font-black uppercase tracking-wider text-white truncate max-w-[135px]"></div>
+                        <div id="sidebar-shop-role-pill" class="hidden inline-block px-1.5 py-0.5 rounded bg-slate-800 text-amber-300 text-[9px] font-bold"></div>
+                    </div>
+                </div>
             </div>
             <!-- NÚT THU GỌN TRÊN DESKTOP -->
-            <button onclick="toggleDesktopSidebar(true)" class="hidden md:flex w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-amber-400 items-center justify-center transition cursor-pointer" title="Thu gọn Menu (Ctrl + B)">
+            <button onclick="toggleDesktopSidebar(true)" class="hidden md:flex w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-amber-400 items-center justify-center transition cursor-pointer shrink-0" title="Thu gọn Menu (Ctrl + B)">
                 <i class="fas fa-chevron-right text-xs"></i>
             </button>
             <!-- NÚT ĐÓNG DRAWER (CHỈ HIỆN TRÊN MOBILE) -->
-            <button onclick="closeMobileSidebar()" class="md:hidden w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white flex items-center justify-center transition">
+            <button onclick="closeMobileSidebar()" class="md:hidden w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white flex items-center justify-center transition shrink-0">
                 <i class="fas fa-times text-sm"></i>
             </button>
         </div>
@@ -411,7 +506,7 @@
         <nav class="flex-1 overflow-y-auto py-3 space-y-1" id="sidebar-menu"></nav>
 
         <!-- USER PROFILE FOOTER TRONG SIDEBAR -->
-        <div class="p-4 border-t border-slate-800 bg-slate-950/40 pb-safe md:pb-4" style="padding-bottom: max(1rem, calc(env(safe-area-inset-bottom, 0px) + 0.75rem));">
+        <div class="p-4 border-t border-slate-800 bg-slate-950/40 pb-safe md:pb-4 shrink-0" style="padding-bottom: max(1rem, calc(env(safe-area-inset-bottom, 0px) + 0.75rem));">
             <div class="flex items-center gap-3 mb-3">
                 <div class="relative group cursor-pointer" onclick="window.openChangeAvatarModal && window.openChangeAvatarModal()" title="Nhấn để đổi ảnh đại diện">
                     <div class="w-10 h-10 rounded-full bg-gradient-to-tr from-amber-500 to-amber-600 flex items-center justify-center font-black text-slate-900 shadow-md overflow-hidden transition group-hover:ring-2 group-hover:ring-amber-400" id="user-avatar-badge">AD</div>
@@ -431,6 +526,7 @@
             <button onclick="logout()" class="w-full bg-red-600/90 hover:bg-red-600 active:bg-red-700 text-xs py-2.5 rounded-xl text-white font-bold transition flex items-center justify-center gap-2 shadow-sm">
                 <i class="fas fa-sign-out-alt"></i> Đăng Xuất
             </button>
+        </div>
         </div>
     </aside>
 
@@ -523,15 +619,19 @@
             </div>
 
             <!-- Tab Navigation Buttons -->
-            <div class="flex border-b border-slate-200 bg-slate-50 px-4 pt-2 shrink-0 gap-2">
-                <button id="global-tab-btn-avatar" type="button" onclick="window.switchGlobalProfileTab('avatar')" class="px-4 py-2.5 text-xs font-bold border-b-2 border-amber-500 text-amber-600 flex items-center gap-2 cursor-pointer transition">
+            <div class="flex border-b border-slate-200 bg-slate-50 px-4 pt-2 shrink-0 gap-1 overflow-x-auto">
+                <button id="global-tab-btn-avatar" type="button" onclick="window.switchGlobalProfileTab('avatar')" class="px-3.5 py-2.5 text-xs font-bold border-b-2 border-amber-500 text-amber-600 flex items-center gap-1.5 cursor-pointer transition whitespace-nowrap">
                     <i class="fas fa-user-circle text-sm"></i>
-                    <span>📷 Ảnh Đại Diện</span>
+                    <span>Ảnh Đại Diện</span>
                 </button>
-                <button id="global-tab-btn-signature" type="button" onclick="window.switchGlobalProfileTab('signature')" class="px-4 py-2.5 text-xs font-bold border-b-2 border-transparent text-slate-500 hover:text-slate-800 flex items-center gap-2 cursor-pointer transition relative">
+                <button id="global-tab-btn-signature" type="button" onclick="window.switchGlobalProfileTab('signature')" class="px-3.5 py-2.5 text-xs font-bold border-b-2 border-transparent text-slate-500 hover:text-slate-800 flex items-center gap-1.5 cursor-pointer transition relative whitespace-nowrap">
                     <i class="fas fa-signature text-sm"></i>
-                    <span>✍️ Chữ Ký Điện Tử Cá Nhân</span>
+                    <span>Chữ Ký Điện Tử</span>
                     <span id="global-tab-signature-badge" class="hidden w-2 h-2 rounded-full bg-emerald-500 ml-0.5" title="Đã có chữ ký"></span>
+                </button>
+                <button id="global-tab-btn-privacy" type="button" onclick="window.switchGlobalProfileTab('privacy')" class="px-3.5 py-2.5 text-xs font-bold border-b-2 border-transparent text-slate-500 hover:text-slate-800 flex items-center gap-1.5 cursor-pointer transition whitespace-nowrap">
+                    <i class="fas fa-shield-alt text-sm"></i>
+                    <span>Tài Khoản &amp; Riêng Tư</span>
                 </button>
             </div>
 
@@ -642,12 +742,148 @@
                     </button>
                 </div>
             </div>
+
+            <!-- TAB 3: TÀI KHOẢN & QUYỀN RIÊNG TƯ (CHUẨN APPLE APP STORE 5.1.1) -->
+            <div id="global-tab-pane-privacy" class="p-5 space-y-4 overflow-y-auto hidden">
+                <div class="bg-slate-50 border border-slate-200 rounded-2xl p-3.5 text-xs text-slate-700 space-y-2">
+                    <div class="flex items-center justify-between">
+                        <span class="font-bold text-slate-800"><i class="fas fa-file-shield text-amber-500 mr-1.5"></i>Chính sách Quyền riêng tư &amp; Bảo mật</span>
+                        <a href="/privacy-erp" target="_blank" rel="noopener" class="text-indigo-600 hover:text-indigo-700 font-bold underline">Xem chi tiết</a>
+                    </div>
+                    <p class="text-[11px] text-slate-500 leading-relaxed">
+                        SUNGO ERP không thu thập dữ liệu quảng cáo và không chia sẻ thông tin cá nhân cho bên thứ ba. Bạn có quyền quản lý thiết bị đăng nhập sinh trắc học hoặc xóa quyền truy cập tài khoản cá nhân bất cứ lúc nào.
+                    </p>
+                </div>
+
+                <div class="border border-rose-200 bg-rose-50/50 rounded-2xl p-4 space-y-3">
+                    <div class="flex items-start gap-2.5">
+                        <i class="fas fa-user-slash text-rose-600 mt-0.5 text-sm shrink-0"></i>
+                        <div>
+                            <h4 class="text-xs font-black text-rose-900 uppercase">Xóa / Vô hiệu hóa tài khoản truy cập</h4>
+                            <p class="text-[11px] text-rose-700 mt-1 leading-relaxed">
+                                Hành động này sẽ <strong>khóa vĩnh viễn quyền đăng nhập</strong>, gỡ bỏ dữ liệu ảnh đại diện, chữ ký cá nhân, thông báo đẩy (APNs) và đăng xuất ngay lập tức trên mọi thiết bị.
+                            </p>
+                        </div>
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-bold text-rose-900 mb-1">Nhập mật khẩu hiện tại để xác nhận:</label>
+                        <input type="text" id="global-deactivate-password" name="deactivate_confirm_secret" autocomplete="new-password" autocorrect="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" data-form-type="other" readonly onfocus="this.removeAttribute('readonly'); this.type='password';" onblur="if(!this.value){ this.type='text'; this.setAttribute('readonly','readonly'); }" placeholder="Nhập mật khẩu của bạn..." class="w-full border border-rose-300 rounded-xl px-3 py-2 text-xs font-semibold bg-white text-slate-900 outline-none focus:border-rose-500">
+                    </div>
+                    <button type="button" id="global-btn-deactivate-account" onclick="window.requestDeactivateMyAccount()" class="w-full py-2.5 px-4 rounded-xl bg-rose-600 hover:bg-rose-700 active:bg-rose-800 text-white font-bold text-xs flex items-center justify-center gap-2 transition cursor-pointer shadow-xs">
+                        <i class="fas fa-trash-alt"></i> Xác Nhận Xóa / Vô Hiệu Hóa Tài Khoản
+                    </button>
+                </div>
+            </div>
         </div>
     </div>
 
+    <!-- ======================================================== -->
+    <!-- MODAL CHUYỂN SHOP / CÔNG TY NHANH (MOBILE & LAUNCHPAD)   -->
+    <!-- ======================================================== -->
+    <div id="global-modal-shop-sheet" onclick="if(event.target===this) window.SungoWorkspace && window.SungoWorkspace.closeMobileShopSheet()" class="fixed inset-0 bg-slate-950/75 backdrop-blur-xs z-[980] hidden items-end sm:items-center justify-center p-0 sm:p-4 select-none">
+        <div class="w-full sm:max-w-md bg-slate-900 text-white rounded-t-3xl sm:rounded-3xl border border-slate-800 shadow-2xl overflow-hidden flex flex-col max-h-[85vh]">
+            <div class="px-5 pt-4 pb-3 border-b border-slate-800 flex items-center justify-between">
+                <div>
+                    <h3 class="text-sm font-black text-white flex items-center gap-2"><i class="fas fa-store text-amber-400"></i> Chọn Công Ty / Chi Nhánh</h3>
+                    <p class="text-[11px] text-slate-400 mt-0.5">1 tài khoản đăng nhập · Tách riêng sổ kế toán &amp; tồn kho</p>
+                </div>
+                <button type="button" onclick="window.SungoWorkspace && window.SungoWorkspace.closeMobileShopSheet()" class="w-8 h-8 rounded-xl bg-slate-800 text-slate-400 hover:text-white flex items-center justify-center cursor-pointer">
+                    <i class="fas fa-times text-xs"></i>
+                </button>
+            </div>
+            <div id="global-shop-sheet-list" class="p-4 space-y-2.5 overflow-y-auto flex-1"></div>
+            <div id="global-shop-sheet-admin" class="hidden p-4 pt-2 border-t border-slate-800 grid grid-cols-2 gap-2" style="padding-bottom: max(1rem, calc(env(safe-area-inset-bottom, 0px) + 0.75rem));">
+                <button type="button" onclick="window.SungoWorkspace && window.SungoWorkspace.openAddCompanyModal()"
+                    class="py-2.5 px-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer transition">
+                    <i class="fas fa-plus-circle"></i> Thêm Shop Mới
+                </button>
+                <button type="button" onclick="window.SungoWorkspace && window.SungoWorkspace.openCompanyPermissions()"
+                    class="py-2.5 px-3 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-400/40 text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer transition">
+                    <i class="fas fa-user-shield"></i> Phân Quyền Shop
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ======================================================== -->
+    <!-- MODAL TẠO CÔNG TY / CHI NHÁNH MỚI (+ THÊM)               -->
+    <!-- ======================================================== -->
+    <div id="global-modal-add-company" onclick="if(event.target===this) window.SungoWorkspace && window.SungoWorkspace.closeAddCompanyModal()" class="fixed inset-0 bg-slate-950/75 backdrop-blur-xs z-[990] hidden items-center justify-center p-3 sm:p-4 select-none">
+        <div class="w-full max-w-lg bg-white rounded-3xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[92vh]">
+            <div class="bg-slate-900 px-5 py-4 flex items-center justify-between text-white border-b border-slate-800 shrink-0">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-9 h-9 rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center text-base">
+                        <i class="fas fa-building-circle-check"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-sm sm:text-base font-black text-white">Tạo Công Ty / Chi Nhánh Mới</h3>
+                        <p class="text-[11px] text-slate-400">Tự động khởi tạo CSDL kế toán độc lập + đồng bộ sẵn toàn bộ sản phẩm</p>
+                    </div>
+                </div>
+                <button type="button" onclick="window.SungoWorkspace && window.SungoWorkspace.closeAddCompanyModal()" class="w-8 h-8 rounded-xl bg-slate-800 text-slate-400 hover:text-white flex items-center justify-center cursor-pointer">
+                    <i class="fas fa-times text-xs"></i>
+                </button>
+            </div>
+            <div class="p-5 space-y-3.5 overflow-y-auto text-xs">
+                <div id="ws-new-error" class="hidden bg-rose-50 border border-rose-200 text-rose-700 font-bold rounded-xl px-3 py-2"></div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-[11px] font-black text-slate-600 uppercase mb-1">Mã viết tắt (không dấu) *</label>
+                        <input id="ws-new-code" type="text" placeholder="VD: CANTHO, DANANG" class="w-full border border-slate-300 rounded-xl px-3 py-2.5 font-mono font-bold uppercase focus:border-emerald-500 outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-black text-slate-600 uppercase mb-1">Tên ngắn hiển thị *</label>
+                        <input id="ws-new-short" type="text" placeholder="VD: SUNGO Cần Thơ" class="w-full border border-slate-300 rounded-xl px-3 py-2.5 font-bold focus:border-emerald-500 outline-none">
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-[11px] font-black text-slate-600 uppercase mb-1">Tên đầy đủ pháp nhân (theo ĐKKD) *</label>
+                    <input id="ws-new-name" type="text" placeholder="VD: CÔNG TY TNHH SUNGO CẦN THƠ" class="w-full border border-slate-300 rounded-xl px-3 py-2.5 font-bold focus:border-emerald-500 outline-none">
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-[11px] font-black text-slate-600 uppercase mb-1">Mã Số Thuế (MST)</label>
+                        <input id="ws-new-tax" type="text" placeholder="VD: 1801234567" class="w-full border border-slate-300 rounded-xl px-3 py-2.5 font-mono font-bold focus:border-emerald-500 outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-black text-slate-600 uppercase mb-1">Hotline / SĐT Kho</label>
+                        <input id="ws-new-phone" type="text" placeholder="VD: 0901..." class="w-full border border-slate-300 rounded-xl px-3 py-2.5 font-semibold focus:border-emerald-500 outline-none">
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-[11px] font-black text-slate-600 uppercase mb-1">Địa chỉ chi nhánh / kho</label>
+                    <input id="ws-new-address" type="text" placeholder="VD: Ninh Kiều, Cần Thơ" class="w-full border border-slate-300 rounded-xl px-3 py-2.5 focus:border-emerald-500 outline-none">
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-[11px] font-black text-slate-600 uppercase mb-1">Tên Kho mặc định</label>
+                        <input id="ws-new-wh-name" type="text" placeholder="VD: Kho SUNGO Cần Thơ" class="w-full border border-slate-300 rounded-xl px-3 py-2.5 font-semibold focus:border-emerald-500 outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-black text-slate-600 uppercase mb-1">Màu nhận diện Shop</label>
+                        <input id="ws-new-color" type="color" value="#059669" class="w-full h-10 border border-slate-300 rounded-xl p-1 cursor-pointer">
+                    </div>
+                </div>
+                <div class="bg-emerald-50 border border-emerald-200 rounded-xl p-3 text-[11px] text-emerald-900 leading-relaxed">
+                    <i class="fas fa-shield-halved text-emerald-600 mr-1"></i>
+                    <b>Tự động hoàn toàn:</b> Không cần cài thêm server hay app mới. Sau vài giây, công ty mới sẽ xuất hiện ngay trên thanh chuyển Shop (Web &amp; App Store) với sổ kế toán, tồn kho &amp; hóa đơn VAT tách biệt 100%.
+                </div>
+                <div class="pt-2 flex items-center justify-end gap-2 border-t border-slate-100">
+                    <button type="button" onclick="window.SungoWorkspace && window.SungoWorkspace.closeAddCompanyModal()" class="px-4 py-2.5 rounded-xl font-bold text-slate-600 hover:bg-slate-100 cursor-pointer">Hủy</button>
+                    <button type="button" id="ws-btn-create-company" onclick="window.SungoWorkspace && window.SungoWorkspace.submitCreateCompany()" class="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black shadow-md flex items-center gap-1.5 cursor-pointer transition">
+                        <i class="fas fa-rocket"></i> Khởi Tạo Công Ty Mới
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="/js/workspace-switcher.js?v=20261214_ws2"></script>
     <script src="/js/notifications.js?v=20261008_sse"></script>
-    <script src="/js/app.js?v=20261019_vattusolar1"></script>
-    <script src="/js/launcher.js?v=20261019_vattusolar1"></script>
+    <script src="/js/price-formula.js?v=20261123_1"></script>
+    <script src="/js/boq-combo-ai-pdf.js?v=20261031_v2_a4"></script>
+    <script src="/js/app.js?v=20261213_ws1"></script>
+    <script src="/js/launcher.js?v=20261214_ws2"></script>
     <script src="/js/ai-assistant.js?v=20260924_v1"></script>
 </body>
 </html>

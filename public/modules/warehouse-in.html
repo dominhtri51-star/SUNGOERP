@@ -24,6 +24,7 @@
                             <th class="p-4 py-3">Mã Lệnh Nhập (PO)</th>
                             <th class="p-4 py-3">Đơn vị cung cấp</th>
                             <th class="p-4 py-3 text-center">Ngày ghi nhận</th>
+                            <th class="p-4 py-3 text-center">Thời gian nhận hàng</th>
                             <th class="p-4 py-3">Ghi chú vận đơn</th>
                             <th class="p-4 py-3 text-center">Trạng Thái</th>
                         </tr>
@@ -71,12 +72,20 @@
                 </h3>
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4 text-xs">
                     <div>
-                        <label class="block font-black text-slate-700 mb-1">Ngày nhập kho thực tế <span class="text-red-500">*</span></label>
-                        <input type="date" id="actual-receive-date" class="w-full border border-slate-300 rounded-xl p-2.5 outline-none focus:border-blue-500 font-bold bg-white shadow-2xs">
+                        <div class="flex items-center justify-between gap-2 mb-1">
+                            <label class="block font-black text-slate-700">Ngày &amp; Giờ nhận hàng thực tế <span class="text-red-500">*</span></label>
+                            <button type="button" onclick="window.modWmsIn.setReceiveNow()" class="px-2 py-0.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 text-[10px] font-black cursor-pointer transition">
+                                <i class="far fa-clock mr-0.5"></i> Giờ hiện tại
+                            </button>
+                        </div>
+                        <input type="datetime-local" id="actual-receive-date" class="w-full border border-slate-300 rounded-xl p-2.5 outline-none focus:border-blue-500 font-bold bg-white shadow-2xs">
                     </div>
                     <div>
                         <label class="block font-black text-slate-700 mb-1">Số phiếu giao hàng / Vận đơn</label>
-                        <input type="text" id="delivery-note" placeholder="VD: PXK-99923 (Nếu có)..." class="w-full border border-slate-300 rounded-xl p-2.5 outline-none focus:border-blue-500 font-bold bg-white shadow-2xs">
+                        <div class="flex items-center gap-1.5">
+                            <input type="text" id="delivery-note" placeholder="VD: PXK-99923 (Nếu có)..." class="w-full border border-slate-300 rounded-xl p-2.5 outline-none focus:border-blue-500 font-bold bg-white shadow-2xs">
+                            <button type="button" onclick="if(window.SungoIOS&&window.SungoIOS.isNative){window.SungoIOS.scanBarcode().then(function(r){if(r&&r.code){window.SungoIOS.hapticSuccess();document.getElementById('delivery-note').value=r.code.trim();}}).catch(function(){});}else{document.getElementById('delivery-note').focus();}" title="Quét mã vận đơn" class="shrink-0 px-3 py-2.5 rounded-xl bg-slate-900 hover:bg-blue-600 text-amber-400 hover:text-white text-xs font-bold transition cursor-pointer shadow-2xs"><i class="fas fa-qrcode"></i></button>
+                        </div>
                     </div>
                     <div>
                         <label class="block font-black text-slate-700 mb-1">Thông tin Nhà xe / Biển số / SĐT</label>
@@ -130,10 +139,32 @@ window.modWmsIn = {
     currentItems: [],
     warehouses: [],
 
+    toDateTimeLocalValue: (raw) => {
+        const d = raw ? new Date(raw) : new Date();
+        if (isNaN(d.getTime())) return '';
+        const pad = (n) => String(n).padStart(2, '0');
+        return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    },
+
+    formatDateTimeParts: (raw) => {
+        if (!raw) return null;
+        const d = new Date(raw);
+        if (isNaN(d.getTime())) return null;
+        const pad = (n) => String(n).padStart(2, '0');
+        const date = `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}`;
+        const time = `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+        return { date, time, full: `${time} · ${date}` };
+    },
+
+    setReceiveNow: () => {
+        const el = document.getElementById('actual-receive-date');
+        if (el) el.value = window.modWmsIn.toDateTimeLocalValue(new Date());
+    },
+
     load: async () => {
         const tbody = document.getElementById('wms-in-tbody');
         const mobileContainer = document.getElementById('wms-in-mobile-cards');
-        if (tbody) tbody.innerHTML = '<tr><td colspan="5" class="p-10 text-center"><i class="fas fa-spinner fa-spin text-slate-400 text-2xl"></i></td></tr>';
+        if (tbody) tbody.innerHTML = '<tr><td colspan="6" class="p-10 text-center"><i class="fas fa-spinner fa-spin text-slate-400 text-2xl"></i></td></tr>';
         if (mobileContainer) mobileContainer.innerHTML = '<div class="p-8 text-center text-slate-400"><i class="fas fa-spinner fa-spin text-2xl text-blue-500"></i></div>';
         
         try {
@@ -173,21 +204,26 @@ window.modWmsIn = {
 
                 if(displayPOs.length === 0) {
                     const emptyMsg = '<div class="p-8 text-center text-slate-400 font-bold text-xs bg-white rounded-2xl border border-dashed border-slate-200"><i class="fas fa-box-open text-2xl mb-2 text-slate-300 block"></i>Không có lệnh nhập kho hoặc công việc chờ lên kệ nào.</div>';
-                    if (tbody) tbody.innerHTML = '<tr><td colspan="5" class="p-10 text-center font-bold text-slate-400">Không có lệnh nhập kho nào.</td></tr>';
+                    if (tbody) tbody.innerHTML = '<tr><td colspan="6" class="p-10 text-center font-bold text-slate-400">Không có lệnh nhập kho nào.</td></tr>';
                     if (mobileContainer) mobileContainer.innerHTML = emptyMsg;
                     return;
                 }
 
                 let mappedPOs = displayPOs.map(po => {
-                    const dStr = po.updated_at 
-                        ? (window.formatVietnamDate ? window.formatVietnamDate(po.updated_at) : new Date(po.updated_at).toLocaleDateString('vi-VN'))
-                        : (window.formatVietnamDate ? window.formatVietnamDate(po.created_at) : new Date(po.created_at).toLocaleDateString('vi-VN'));
+                    const createdParts = window.modWmsIn.formatDateTimeParts(po.created_at || po.updated_at);
+                    const recRaw = po.receive_date || (po.status === 'Hoàn Tất Nhập Kho' ? (po.updated_at || po.created_at) : null);
+                    const recParts = window.modWmsIn.formatDateTimeParts(recRaw);
+                    const isExplicitReceiveDate = Boolean(po.receive_date);
+                    const dStr = createdParts ? createdParts.date : '';
+                    const dTime = createdParts ? createdParts.time : '';
                     
                     const mappedPo = {
                         id: po.id,
                         po_code: po.po_code,
                         supplier_name: po.supplier_name,
                         receive_date: po.receive_date,
+                        created_at: po.created_at,
+                        updated_at: po.updated_at,
                         delivery_note: po.delivery_note || '',
                         vehicle_info: po.vehicle_info || '',
                         notes: po.note,
@@ -202,7 +238,12 @@ window.modWmsIn = {
                             bin_location: i.bin_location || '',
                             shelf_status: i.shelf_status || 'PENDING_SHELF'
                         })),
-                        dStr: dStr
+                        dStr: dStr,
+                        dTime: dTime,
+                        recDateStr: recParts ? recParts.date : '',
+                        recTimeStr: recParts ? recParts.time : '',
+                        recFullStr: recParts ? recParts.full : '',
+                        isExplicitReceiveDate: isExplicitReceiveDate
                     };
 
                     let sortPriority = 1;
@@ -234,15 +275,32 @@ window.modWmsIn = {
 
                 // Desktop Table
                 if (tbody) {
-                    tbody.innerHTML = mappedPOs.map(mappedPo => `
+                    tbody.innerHTML = mappedPOs.map(mappedPo => {
+                        const recCellHtml = mappedPo.recFullStr
+                            ? `<div class="inline-flex flex-col items-center">
+                                   <span class="px-2 py-0.5 rounded-lg ${mappedPo.isExplicitReceiveDate ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' : 'bg-slate-100 text-slate-700 border border-slate-200'} font-bold text-[11px] flex items-center gap-1">
+                                       <i class="far fa-clock text-[10px] ${mappedPo.isExplicitReceiveDate ? 'text-emerald-600' : 'text-slate-400'}"></i>
+                                       <span>${mappedPo.recTimeStr}</span>
+                                       <span class="opacity-50">•</span>
+                                       <span>${mappedPo.recDateStr}</span>
+                                   </span>
+                                   ${!mappedPo.isExplicitReceiveDate ? '<span class="text-[9px] text-slate-400 font-semibold mt-0.5">Theo lúc chốt kho</span>' : ''}
+                               </div>`
+                            : `<span class="px-2 py-0.5 rounded-lg bg-amber-50 text-amber-700 border border-amber-200 text-[10px] font-bold">⏳ Chưa nhận</span>`;
+
+                        return `
                         <tr class="hover:bg-blue-50/50 cursor-pointer border-b border-slate-50 transition" onclick='window.modWmsIn.showDetail(${JSON.stringify(mappedPo).replace(/'/g, "\\'")})'>
                             <td class="p-4 py-3 font-mono font-black text-blue-600 text-xs"><i class="fas fa-file-import mr-2 text-slate-300"></i>${mappedPo.po_code}</td>
                             <td class="p-4 py-3 font-bold text-slate-800 text-xs">${mappedPo.supplier_name}</td>
-                            <td class="p-4 py-3 text-center text-slate-500 font-medium text-xs">${mappedPo.dStr}</td>
+                            <td class="p-4 py-3 text-center text-slate-500 font-medium text-xs">
+                                <div>${mappedPo.dStr}</div>
+                                ${mappedPo.dTime ? `<div class="text-[10px] text-slate-400 font-mono">${mappedPo.dTime}</div>` : ''}
+                            </td>
+                            <td class="p-4 py-3 text-center text-xs">${recCellHtml}</td>
                             <td class="p-4 py-3 text-xs text-slate-500">${mappedPo.notes || ''}</td>
                             <td class="p-4 py-3 text-center">${mappedPo._stBadge}</td>
-                        </tr>
-                    `).join('');
+                        </tr>`;
+                    }).join('');
                 }
 
                 // Mobile Cards
@@ -250,19 +308,26 @@ window.modWmsIn = {
                     mobileContainer.innerHTML = mappedPOs.map(mappedPo => `
                         <div class="bg-white rounded-2xl border border-slate-200 p-3.5 shadow-2xs space-y-2.5 cursor-pointer active:bg-slate-50 transition" onclick='window.modWmsIn.showDetail(${JSON.stringify(mappedPo).replace(/'/g, "\\'")})'>
                             <div class="flex justify-between items-start gap-2">
-                                <div class="flex items-center gap-1.5">
+                                <div class="flex items-center gap-1.5 flex-wrap">
                                     <span class="px-2 py-0.5 rounded-lg bg-blue-50 text-blue-800 border border-blue-200 font-mono font-black text-xs">
                                         ${mappedPo.po_code}
                                     </span>
-                                    <span class="text-[10px] text-slate-400 font-medium">${mappedPo.dStr}</span>
+                                    <span class="text-[10px] text-slate-400 font-medium">${mappedPo.dTime ? mappedPo.dTime + ' · ' : ''}${mappedPo.dStr}</span>
                                 </div>
-                                <div>${mappedPo._stBadge}</div>
+                                <div class="shrink-0">${mappedPo._stBadge}</div>
                             </div>
 
-                            <div>
+                            <div class="space-y-1">
                                 <h4 class="font-black text-slate-900 text-xs leading-snug">${mappedPo.supplier_name || 'Nhà Cung Cấp'}</h4>
-                                ${mappedPo.delivery_note ? `<p class="text-[10px] text-slate-500 mt-0.5"><i class="fas fa-file-alt text-slate-400 mr-1"></i>Số phiếu: ${mappedPo.delivery_note}</p>` : ''}
+                                <div class="flex flex-wrap items-center gap-1.5 text-[10px]">
+                                    ${mappedPo.recFullStr
+                                        ? `<span class="px-2 py-0.5 rounded-lg ${mappedPo.isExplicitReceiveDate ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' : 'bg-slate-100 text-slate-700 border border-slate-200'} font-bold"><i class="far fa-clock mr-1"></i>Nhận hàng: ${mappedPo.recFullStr}</span>`
+                                        : `<span class="px-2 py-0.5 rounded-lg bg-amber-50 text-amber-700 border border-amber-200 font-bold">⏳ Chưa ghi nhận giờ nhận hàng</span>`
+                                    }
+                                </div>
+                                ${mappedPo.delivery_note ? `<p class="text-[10px] text-slate-500"><i class="fas fa-file-alt text-slate-400 mr-1"></i>Số phiếu: ${mappedPo.delivery_note}</p>` : ''}
                                 ${mappedPo.vehicle_info ? `<p class="text-[10px] text-slate-500"><i class="fas fa-truck text-slate-400 mr-1"></i>Xe: ${mappedPo.vehicle_info}</p>` : ''}
+                                ${mappedPo.notes ? `<p class="text-[10px] text-slate-500 italic"><i class="fas fa-sticky-note text-slate-400 mr-1"></i>${mappedPo.notes}</p>` : ''}
                             </div>
 
                             <div class="flex justify-between items-center pt-2 border-t border-slate-100 text-xs">
@@ -276,7 +341,7 @@ window.modWmsIn = {
                 }
             }
         } catch(e) { 
-            if (tbody) tbody.innerHTML = '<tr><td colspan="5" class="p-10 text-center text-red-500 font-bold">Lỗi kết nối dữ liệu</td></tr>';
+            if (tbody) tbody.innerHTML = '<tr><td colspan="6" class="p-10 text-center text-red-500 font-bold">Lỗi kết nối dữ liệu</td></tr>';
         }
     },
 
@@ -297,7 +362,7 @@ window.modWmsIn = {
         if (po.status === 'RECEIVED') {
             btnConfirm.innerHTML = '<i class="fas fa-check-double mr-1"></i> CẬP NHẬT KỆ';
             btnConfirm.className = 'bg-blue-600 hover:bg-blue-700 text-white px-4 sm:px-6 py-2 rounded-xl text-xs font-black shadow-sm transition';
-            document.getElementById('actual-receive-date').value = po.receive_date ? po.receive_date.split('T')[0] : new Date().toISOString().split('T')[0];
+            document.getElementById('actual-receive-date').value = window.modWmsIn.toDateTimeLocalValue(po.receive_date || po.updated_at || po.created_at || new Date());
             if (warningTxt) warningTxt.classList.add('hidden'); 
             
             document.getElementById('delivery-note').disabled = true;
@@ -307,7 +372,7 @@ window.modWmsIn = {
         } else {
             btnConfirm.innerHTML = '<i class="fas fa-check-double mr-1"></i> XÁC NHẬN NHẬP';
             btnConfirm.className = 'bg-emerald-600 hover:bg-emerald-700 text-white px-4 sm:px-6 py-2 rounded-xl text-xs font-black shadow-sm transition';
-            document.getElementById('actual-receive-date').value = new Date().toISOString().split('T')[0];
+            document.getElementById('actual-receive-date').value = window.modWmsIn.toDateTimeLocalValue(po.receive_date || new Date());
             if (warningTxt) warningTxt.classList.remove('hidden'); 
             
             document.getElementById('delivery-note').disabled = false;

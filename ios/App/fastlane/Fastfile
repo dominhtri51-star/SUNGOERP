@@ -1,45 +1,160 @@
 default_platform(:ios)
 
-platform :ios do
-  desc "Tự động build và upload ứng dụng SUNGO ERP lên Apple TestFlight"
-  lane :beta do
-    # 1. Xác thực tự động với App Store Connect qua API Key
-    api_key = app_store_connect_api_key(
-      key_id: ENV["APP_STORE_CONNECT_API_KEY_ID"],
-      issuer_id: ENV["APP_STORE_CONNECT_API_ISSUER_ID"],
-      key_content: ENV["APP_STORE_CONNECT_API_KEY_CONTENT"],
-      is_key_content_base64: false,
-      in_house: false
-    )
+def load_asc_api_key
+  raw_key = (ENV["APP_STORE_CONNECT_API_KEY_CONTENT"] || "").strip
+  is_b64 = (ENV["APP_STORE_CONNECT_API_KEY_IS_BASE64"] == "true") || (!raw_key.empty? && !raw_key.include?("BEGIN PRIVATE KEY"))
+  clean_key = is_b64 ? raw_key.gsub(/\s+/, "") : raw_key.gsub("\\n", "\n")
 
-    # 2. Tự động tăng build number theo bản mới nhất trên TestFlight
-    begin
-      current_build = latest_testflight_build_number(api_key: api_key)
-      increment_build_number(
-        build_number: (current_build ? current_build + 1 : 1),
-        xcodeproj: "App.xcodeproj"
+  app_store_connect_api_key(
+    key_id: (ENV["APP_STORE_CONNECT_API_KEY_ID"] || "").strip,
+    issuer_id: (ENV["APP_STORE_CONNECT_API_ISSUER_ID"] || "").strip,
+    key_content: clean_key,
+    is_key_content_base64: is_b64,
+    in_house: false
+  )
+end
+
+def set_pbxproj_build_number(xcodeproj_path, next_build)
+  pbx_file = File.join(xcodeproj_path, "project.pbxproj")
+  content = File.read(pbx_file)
+  updated = content.gsub(/CURRENT_PROJECT_VERSION = [^;]+;/, "CURRENT_PROJECT_VERSION = #{next_build};")
+  File.write(pbx_file, updated)
+  UI.success("📌 Đã cập nhật CURRENT_PROJECT_VERSION = #{next_build} trong #{pbx_file}")
+end
+
+platform :ios do
+  desc "Đồng bộ chứng chỉ ký số, build IPA SUNGO ERP (Xcode 26) & đẩy lên App Store Connect"
+  lane :beta do
+    setup_ci if ENV["CI"]
+
+    app_id = (ENV["BUNDLE_ID"] || "vn.sungo.erp").strip
+    team_id = (ENV["APPLE_TEAM_ID"] || "").strip
+    team_id = nil if team_id.empty?
+
+    # 1. Xác thực App Store Connect API (.p8 - tự động nhận diện PEM hoặc Base64)
+    api_key = load_asc_api_key
+
+    # 2. Nạp hoặc cấp tự động Chứng chỉ Apple Distribution & Provisioning Profile
+    ci_keychain = ENV["MATCH_KEYCHAIN_NAME"]
+    ci_keychain = "fastlane_tmp_keychain" if (ci_keychain.nil? || ci_keychain.empty?) && ENV["CI"]
+    ci_keychain_pass = ENV["MATCH_KEYCHAIN_PASSWORD"] || ""
+
+    if ENV["IOS_DIST_CERT_P12_BASE64"] && !ENV["IOS_DIST_CERT_P12_BASE64"].strip.empty?
+      p12_path = File.join(Dir.tmpdir, "sungo_dist.p12")
+      File.binwrite(p12_path, Base64.decode64(ENV["IOS_DIST_CERT_P12_BASE64"].gsub(/\s+/, "")))
+      import_certificate(
+        certificate_path: p12_path,
+        certificate_password: ENV["IOS_DIST_CERT_PASSWORD"] || "",
+        keychain_name: ci_keychain,
+        keychain_password: ci_keychain_pass
       )
-    rescue => ex
-      UI.message("Chưa có bản build nào trên TestFlight, đặt build number mặc định là 1: #{ex}")
-      increment_build_number(
-        build_number: 1,
-        xcodeproj: "App.xcodeproj"
+      File.delete(p12_path) if File.exist?(p12_path)
+    else
+      get_certificates(
+        api_key: api_key,
+        platform: "ios",
+        team_id: team_id,
+        keychain_path: (ci_keychain ? FastlaneCore::Helper.keychain_path(ci_keychain) : nil),
+        keychain_password: ci_keychain_pass
       )
     end
 
-    # 3. Đóng gói bản cài đặt IPA
+    get_provisioning_profile(
+      api_key: api_key,
+      app_identifier: app_id,
+      platform: "ios",
+      team_id: team_id
+    )
+
+    resolved_team_id = team_id || Actions.lane_context[SharedValues::SIGH_PROFILE_TEAM_ID]
+    resolved_profile_name = Actions.lane_context[SharedValues::SIGH_NAME]
+
+    update_code_signing_settings(
+      use_automatic_signing: false,
+      path: "App.xcodeproj",
+      team_id: resolved_team_id,
+      bundle_identifier: app_id,
+      code_sign_identity: "Apple Distribution",
+      profile_name: resolved_profile_name
+    )
+
+    # 3. Tự động tăng Build Number theo bản mới nhất trên App Store Connect (không phụ thuộc agvtool)
+    next_build = 1
+    begin
+      current_build = latest_testflight_build_number(
+        api_key: api_key,
+        app_identifier: app_id,
+        team_id: resolved_team_id
+      )
+      next_build = (current_build ? current_build.to_i + 1 : 1)
+    rescue => ex
+      UI.message("Chưa có build trước đó trên TestFlight, khởi tạo build number = 1 (#{ex})")
+      next_build = 1
+    end
+    set_pbxproj_build_number("App.xcodeproj", next_build)
+
+    # 4. Biên dịch và đóng gói IPA chuẩn App Store (Xcode 26+)
     build_app(
       project: "App.xcodeproj",
       scheme: "App",
       clean: true,
-      export_method: "app-store"
+      export_method: "app-store",
+      xcargs: "CURRENT_PROJECT_VERSION=#{next_build} MARKETING_VERSION=1.0",
+      export_options: {
+        method: "app-store",
+        teamID: resolved_team_id,
+        signingStyle: "manual",
+        provisioningProfiles: {
+          app_id => resolved_profile_name
+        }
+      }
     )
 
-    # 4. Tải lên Apple TestFlight
+    # 5. Đẩy bản IPA lên TestFlight / App Store Connect
     upload_to_testflight(
       api_key: api_key,
+      app_identifier: app_id,
+      changelog: ENV["RELEASE_NOTES"] || "SUNGO ERP iOS v1.0 (Liquid Glass): Đa chi nhánh, Face ID, QuickLook PDF, AirPrint, Quét QR Serial & APNs Push",
       skip_waiting_for_build_processing: true,
       distribute_external: false
+    )
+
+    # 6. Tự động đồng bộ Metadata tiếng Việt & Ghi chú xét duyệt lên App Store Connect (không chặn pipeline nếu phiên bản đang khóa)
+    begin
+      deliver(
+        api_key: api_key,
+        app_identifier: app_id,
+        metadata_path: "./fastlane/metadata",
+        skip_binary_upload: true,
+        skip_screenshots: true,
+        skip_app_version_update: false,
+        submit_for_review: false,
+        force: true
+      )
+      UI.success("✅ Đã tự động điền Metadata & Review Notes lên App Store Connect!")
+    rescue => meta_err
+      UI.important("ℹ️ Bỏ qua bước đồng bộ Metadata tự động (IPA đã lên App Store Connect thành công): #{meta_err}")
+    end
+  end
+
+  desc "Đẩy metadata và ảnh chụp màn hình chuẩn bị gửi xét duyệt App Store chính thức"
+  lane :prepare_release do
+    api_key = load_asc_api_key
+
+    review_info = {}
+    if ENV["APPLE_REVIEW_DEMO_PASSWORD"] && !ENV["APPLE_REVIEW_DEMO_PASSWORD"].strip.empty?
+      review_info[:demo_password] = ENV["APPLE_REVIEW_DEMO_PASSWORD"].strip
+    end
+
+    deliver(
+      api_key: api_key,
+      app_identifier: (ENV["BUNDLE_ID"] || "vn.sungo.erp").strip,
+      metadata_path: "./fastlane/metadata",
+      app_review_information: review_info,
+      skip_binary_upload: true,
+      skip_screenshots: (ENV["UPLOAD_SCREENSHOTS"] != "true"),
+      submit_for_review: false,
+      force: true
     )
   end
 end

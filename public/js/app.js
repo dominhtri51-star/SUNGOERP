@@ -13,20 +13,29 @@
             } catch(e) {}
         }
 
-        if (token && typeof url === 'string' && url.startsWith('/api/')) {
+        if (typeof url === 'string' && url.startsWith('/api/')) {
+            const activeCompany = (localStorage.getItem('sungo_active_company') || '').toUpperCase().trim();
             options.headers = options.headers || {};
             if (options.headers instanceof Headers) {
-                if (!options.headers.has('Authorization')) {
+                if (token && !options.headers.has('Authorization')) {
                     options.headers.set('Authorization', 'Bearer ' + token);
                 }
+                if (activeCompany && !options.headers.has('X-Company-Code')) {
+                    options.headers.set('X-Company-Code', activeCompany);
+                }
             } else if (Array.isArray(options.headers)) {
-                const hasAuth = options.headers.some(([k]) => k.toLowerCase() === 'authorization');
-                if (!hasAuth) {
+                if (token && !options.headers.some(([k]) => k.toLowerCase() === 'authorization')) {
                     options.headers.push(['Authorization', 'Bearer ' + token]);
                 }
+                if (activeCompany && !options.headers.some(([k]) => k.toLowerCase() === 'x-company-code')) {
+                    options.headers.push(['X-Company-Code', activeCompany]);
+                }
             } else {
-                if (!options.headers['Authorization'] && !options.headers['authorization']) {
+                if (token && !options.headers['Authorization'] && !options.headers['authorization']) {
                     options.headers['Authorization'] = 'Bearer ' + token;
+                }
+                if (activeCompany && !options.headers['X-Company-Code'] && !options.headers['x-company-code']) {
+                    options.headers['X-Company-Code'] = activeCompany;
                 }
             }
         }
@@ -35,6 +44,7 @@
                 console.warn('🔒 [Security] Phiên đăng nhập cần làm mới, chuyển hướng về trang đăng nhập...');
                 localStorage.removeItem('sungo_user');
                 localStorage.removeItem('sungo_token');
+                localStorage.removeItem('sungo_active_company');
                 if (!window.location.pathname.endsWith('index.html') && !window.location.pathname.endsWith('/')) {
                     window.location.href = '/index.html';
                 }
@@ -56,8 +66,15 @@ window.escapeHtml = function(str) {
 };
 
 // ==========================================
-// CÔNG CỤ TÌM KIẾM THÔNG MINH TIẾNG VIỆT (SMART SEARCH)
-// Bỏ dấu tiếng Việt, tìm không phân biệt hoa thường, tách từ đa từ khóa (token-based)
+// CÔNG CỤ TÌM KIẾM & XẾP HẠNG THÔNG MINH TIẾNG VIỆT (SMART SEARCH & RANKING ENGINE)
+// Hỗ trợ:
+// 1. Bỏ dấu tiếng Việt, chuẩn hóa Unicode (NFC/NFD), không phân biệt hoa thường.
+// 2. Tìm kiếm đa từ khóa (token-based) không phụ thuộc thứ tự từ.
+// 3. Khớp thông minh cả dữ liệu có dấu lẫn dữ liệu nhập thiếu dấu trong CSDL.
+// 4. Tìm theo tên viết tắt / chữ cái đầu (Acronym: vd "nlx", "mc" -> "NL Xanh Mạnh Cường", "nlmt" -> "Năng lượng mặt trời").
+// 5. Tìm theo SĐT (bỏ khoảng trắng/dấu chấm/+84, tìm 4 số cuối), mã đơn, mã SKU, công suất (6kw / 6 kw / 615w).
+// 6. Chịu lỗi chính tả nhẹ (Fuzzy/Typo tolerance: sai/đảo 1 ký tự với từ >= 4 ký tự).
+// 7. Chấm điểm độ liên quan (smartSearchScore) & ưu tiên Khách VIP / Sản phẩm còn tồn kho nổi lên đầu.
 // ==========================================
 window.removeVietnameseTones = function(str) {
     if (str === null || str === undefined) return '';
@@ -71,40 +88,296 @@ window.removeVietnameseTones = function(str) {
         .trim();
 };
 
+window._normPhoneQuery = function(str) {
+    const s = String(str || '').trim();
+    if (/^\+?84\d{7,10}$/.test(s.replace(/[\s.\-()]/g, ''))) {
+        return '0' + s.replace(/[\s.\-()]/g, '').replace(/^\+?84/, '');
+    }
+    return s;
+};
+
+window._buildSearchAcronyms = function(words) {
+    if (!words || words.length < 2) return [];
+    const firstChars = words.map(w => w[0]).join('');
+    const expanded = words.map(w => (w.length <= 2 ? w : w[0])).join('');
+    const result = [firstChars];
+    if (expanded !== firstChars) result.push(expanded);
+    return result;
+};
+
+window._isOneEditOrTransposition = function(a, b) {
+    const la = a.length;
+    const lb = b.length;
+    if (Math.abs(la - lb) > 1) return false;
+    if (a === b) return true;
+
+    let i = 0;
+    let j = 0;
+    let edits = 0;
+    while (i < la && j < lb) {
+        if (a[i] === b[j]) {
+            i++;
+            j++;
+        } else {
+            edits++;
+            if (edits > 1) return false;
+            if (i + 1 < la && j + 1 < lb && a[i] === b[j + 1] && a[i + 1] === b[j]) {
+                i += 2;
+                j += 2;
+            } else if (la > lb) {
+                i++;
+            } else if (lb > la) {
+                j++;
+            } else {
+                i++;
+                j++;
+            }
+        }
+    }
+    if (i < la || j < lb) edits++;
+    return edits <= 1;
+};
+
+window.smartSearchScore = function(targets, query, options = {}) {
+    if (!query || !String(query).trim()) return 1;
+    if (!targets) return 0;
+
+    const rawQueryInput = window._normPhoneQuery(String(query).normalize('NFC').toLowerCase().trim());
+    const cleanQuery = window.removeVietnameseTones(rawQueryInput);
+    if (!cleanQuery) return 1;
+
+    const spacedQuery = cleanQuery.replace(/[-_./,;:()[\]{}+]+/g, ' ').replace(/\s+/g, ' ').trim();
+    const rawSpacedQuery = rawQueryInput.replace(/[-_./,;:()[\]{}+]+/g, ' ').replace(/\s+/g, ' ').trim();
+    const compactQuery = cleanQuery.replace(/[^a-z0-9]/g, '');
+
+    const rawFields = (Array.isArray(targets) ? targets : [targets])
+        .filter(v => v !== null && v !== undefined && String(v).trim() !== '')
+        .map((v, idx) => {
+            const raw = String(v).normalize('NFC').toLowerCase().trim();
+            const clean = window.removeVietnameseTones(raw);
+            const spaced = clean.replace(/[-_./,;:()[\]{}+]+/g, ' ').replace(/\s+/g, ' ').trim();
+            const rawSpaced = raw.replace(/[-_./,;:()[\]{}+]+/g, ' ').replace(/\s+/g, ' ').trim();
+            const compact = clean.replace(/[^a-z0-9]/g, '');
+            const words = spaced ? spaced.split(' ').filter(Boolean) : [];
+            const rawWords = rawSpaced ? rawSpaced.split(' ').filter(Boolean) : [];
+            const acronyms = window._buildSearchAcronyms(words);
+            const weight = idx === 0 ? 1.6 : (idx === 1 ? 1.45 : (idx === 2 ? 1.2 : (idx <= 4 ? 1.0 : 0.75)));
+            return { idx, raw, clean, spaced, rawSpaced, compact, words, rawWords, acronyms, weight };
+        });
+
+    if (rawFields.length === 0) return 0;
+
+    let compactDirectBonus = 0;
+    if (compactQuery.length >= 3) {
+        for (const f of rawFields) {
+            if (f.compact === compactQuery) {
+                compactDirectBonus = Math.max(compactDirectBonus, 240 * f.weight);
+            } else if (f.compact.includes(compactQuery)) {
+                compactDirectBonus = Math.max(compactDirectBonus, 95 * f.weight);
+            }
+        }
+        if (compactDirectBonus > 0 && /^\d+$/.test(compactQuery) && spacedQuery.includes(' ')) {
+            return Math.round(compactDirectBonus);
+        }
+    }
+
+    const cleanTokens = spacedQuery.split(' ').filter(Boolean);
+    const rawTokens = rawSpacedQuery.split(' ').filter(Boolean);
+    if (cleanTokens.length === 0) return compactDirectBonus > 0 ? Math.round(compactDirectBonus) : 1;
+
+    let totalScore = 0;
+
+    for (let tkIdx = 0; tkIdx < cleanTokens.length; tkIdx++) {
+        const tok = cleanTokens[tkIdx];
+        const rawTok = rawTokens[tkIdx] || tok;
+        const tokIsAccented = rawTok !== tok;
+
+        let bestTokenScore = 0;
+
+        for (const f of rawFields) {
+            let fieldTokenScore = 0;
+
+            // 1. Khớp nguyên từ (Whole word match)
+            if (f.words.indexOf(tok) !== -1) {
+                for (let wIdx = 0; wIdx < f.words.length; wIdx++) {
+                    if (f.words[wIdx] !== tok) continue;
+                    const rw = f.rawWords[wIdx] || tok;
+                    const rwIsAccented = rw !== tok;
+
+                    // Nếu người dùng gõ có dấu (vd: 'tủ'), tránh khớp nhầm từ có dấu khác (vd: 'từ', 'tự') ở các trường phụ
+                    if (tokIsAccented && rwIsAccented && rw !== rawTok) {
+                        if (f.idx >= 2) continue;
+                        fieldTokenScore = Math.max(fieldTokenScore, 12 * f.weight);
+                        continue;
+                    }
+
+                    let sc = 65 * f.weight;
+                    if (f.idx <= 1 && wIdx === f.words.length - 1) sc += 38;
+                    else if (f.idx <= 1 && wIdx === 0) sc += 22;
+
+                    if (tokIsAccented && rw === rawTok) sc += 48;
+
+                    fieldTokenScore = Math.max(fieldTokenScore, sc);
+                }
+            }
+
+            // 2. Khớp tiền tố đầu từ (Word prefix match)
+            if (fieldTokenScore < 40 * f.weight) {
+                for (let wIdx = 0; wIdx < f.words.length; wIdx++) {
+                    const w = f.words[wIdx];
+                    if (w.length > tok.length && w.startsWith(tok)) {
+                        const rw = f.rawWords[wIdx] || w;
+                        const rwPrefix = rw.slice(0, rawTok.length);
+                        const rwPrefixIsAccented = window.removeVietnameseTones(rwPrefix) !== rwPrefix;
+
+                        if (tokIsAccented && rwPrefixIsAccented && rwPrefix !== rawTok && f.idx >= 2) {
+                            continue;
+                        }
+
+                        let sc = 45 * f.weight;
+                        if (f.idx <= 1 && wIdx === f.words.length - 1) sc += 18;
+                        if (tokIsAccented && rwPrefix === rawTok) sc += 30;
+                        fieldTokenScore = Math.max(fieldTokenScore, sc);
+                    }
+                }
+            }
+
+            // 3. Khớp chuỗi con (Substring hoặc Compact substring: vd "7715" trong "0984997715", "615" trong "jkm615n", "6kw" trong "6 kw")
+            if (fieldTokenScore === 0 && tok.length >= 3) {
+                if (f.spaced.includes(tok) || f.clean.includes(tok)) {
+                    if (tokIsAccented && !f.raw.includes(rawTok) && f.raw !== f.clean && f.idx >= 3) {
+                        // Bỏ qua khớp chuỗi con lệch dấu ở trường mô tả dài
+                    } else {
+                        let sc = 30 * f.weight;
+                        if (tokIsAccented && f.raw.includes(rawTok)) sc += 25;
+                        fieldTokenScore = Math.max(fieldTokenScore, sc);
+                    }
+                } else if (f.compact.includes(tok.replace(/[^a-z0-9]/g, ''))) {
+                    fieldTokenScore = Math.max(fieldTokenScore, 26 * f.weight);
+                }
+            }
+
+            // 4. Khớp chữ cái viết tắt (Acronym: vd "nlx", "nlxmc", "mc" -> "NL Xanh Mạnh Cường")
+            if (fieldTokenScore === 0 && tok.length >= 2 && f.idx <= 2 && f.acronyms.length > 0) {
+                for (const ac of f.acronyms) {
+                    if (ac === tok) {
+                        fieldTokenScore = Math.max(fieldTokenScore, 55 * f.weight);
+                    } else if (ac.startsWith(tok)) {
+                        fieldTokenScore = Math.max(fieldTokenScore, 42 * f.weight);
+                    } else if (tok.length >= 3 && ac.includes(tok)) {
+                        fieldTokenScore = Math.max(fieldTokenScore, 30 * f.weight);
+                    }
+                }
+            }
+
+            bestTokenScore = Math.max(bestTokenScore, fieldTokenScore);
+        }
+
+        // 5. Chịu lỗi chính tả nhẹ (Typo / Fuzzy match: từ chữ cái >= 4 ký tự trên trường Tên/SKU chính)
+        if (bestTokenScore === 0 && tok.length >= 4 && /^[a-z]+$/.test(tok)) {
+            for (const f of rawFields) {
+                if (f.idx > 1) continue;
+                for (const w of f.words) {
+                    if (w.length >= 4 && /^[a-z]+$/.test(w) && w[0] === tok[0]) {
+                        if (window._isOneEditOrTransposition(tok, w)) {
+                            bestTokenScore = Math.max(bestTokenScore, 14 * f.weight);
+                        }
+                    }
+                }
+            }
+        }
+
+        if (bestTokenScore === 0) {
+            return compactDirectBonus > 0 ? Math.round(compactDirectBonus) : 0;
+        }
+
+        totalScore += bestTokenScore;
+    }
+
+    // Thưởng điểm khớp nguyên cụm (Phrase / Exact / Prefix bonus)
+    for (const f of rawFields) {
+        if (f.idx > 2) break;
+        if (f.spaced === spacedQuery || f.clean === cleanQuery) {
+            totalScore += 180 * f.weight;
+            if (rawSpacedQuery !== spacedQuery && f.rawSpaced === rawSpacedQuery) totalScore += 65;
+            break;
+        } else if (cleanTokens.length > 1 && (f.spaced.startsWith(spacedQuery) || f.clean.startsWith(cleanQuery))) {
+            totalScore += 95 * f.weight;
+            if (rawSpacedQuery !== spacedQuery && f.rawSpaced.startsWith(rawSpacedQuery)) totalScore += 45;
+            break;
+        } else if (cleanTokens.length > 1 && (f.spaced.includes(spacedQuery) || f.clean.includes(cleanQuery))) {
+            totalScore += 70 * f.weight;
+            if (rawSpacedQuery !== spacedQuery && f.rawSpaced.includes(rawSpacedQuery)) totalScore += 35;
+            break;
+        }
+    }
+
+    return Math.round(totalScore > 0 ? totalScore : compactDirectBonus);
+};
+
 window.smartSearchMatch = function(targets, query) {
-    if (!query) return true;
-    if (!targets) return false;
+    if (!query || !String(query).trim()) return true;
+    return window.smartSearchScore(targets, query) > 0;
+};
 
-    let combinedRaw = '';
-    if (Array.isArray(targets)) {
-        combinedRaw = targets.filter(v => v !== null && v !== undefined).map(String).join(' ').toLowerCase();
-    } else {
-        combinedRaw = String(targets).toLowerCase();
-    }
-    const combinedClean = window.removeVietnameseTones(combinedRaw);
-
-    const rawQuery = String(query).toLowerCase().trim();
-    const cleanQuery = window.removeVietnameseTones(rawQuery);
-    if (!cleanQuery) return true;
-
-    // 1. Khớp nguyên cụm trực tiếp (cả có dấu lẫn không dấu)
-    if (combinedRaw.includes(rawQuery) || combinedClean.includes(cleanQuery)) {
-        return true;
+window.smartSearchFilterAndSort = function(items, query, getTargetsFn, options = {}) {
+    if (!Array.isArray(items)) return [];
+    const q = String(query || '').trim();
+    if (!q) {
+        return options.limit ? items.slice(0, options.limit) : [...items];
     }
 
-    // 2. Khớp đa từ (token-based):
-    // Phân biệt có dấu hay không dấu: nếu người dùng gõ có dấu (ví dụ: 'tủ điện'),
-    // thì phải so khớp theo chuỗi gốc có dấu để tránh 'tủ' khớp nhầm với 'từ' hay 'tự'.
-    const isAccented = rawQuery !== cleanQuery;
-    const tokens = (isAccented ? rawQuery : cleanQuery).split(/\s+/).filter(Boolean);
-    const targetText = isAccented ? combinedRaw : combinedClean;
+    const scored = [];
+    for (let i = 0; i < items.length; i++) {
+        const item = items[i];
+        const targets = getTargetsFn(item);
+        const baseScore = window.smartSearchScore(targets, q, options);
+        if (baseScore > 0) {
+            const extra = typeof options.boostFn === 'function' ? (Number(options.boostFn(item, baseScore)) || 0) : 0;
+            scored.push({ item, score: baseScore + extra, idx: i });
+        }
+    }
 
-    // Mỗi token phải khớp ở đầu từ (word boundary) trong chuỗi đích, tránh khớp lung tung giữa các từ
-    return tokens.every(tok => {
-        const escaped = tok.replace(/[-\/\\^$*+?.()|[\]{}]/g, '\\$&');
-        const re = new RegExp('(^|[^a-z0-9àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ])' + escaped, 'i');
-        return re.test(targetText);
+    scored.sort((a, b) => {
+        if (b.score !== a.score) return b.score - a.score;
+        return a.idx - b.idx;
     });
+
+    const result = scored.map(x => x.item);
+    return options.limit ? result.slice(0, options.limit) : result;
+};
+
+window.smartSearchCustomerScore = function(c, query) {
+    if (!c) return 0;
+    const identityScore = window.smartSearchScore(
+        [c.full_name, c.name, c.nickname, c.phone, c.customer_code, c.vat_company, c.company_name, c.vat_taxcode, c.tax_code],
+        query
+    );
+    if (identityScore <= 0) {
+        const addrScore = c.address ? window.smartSearchScore([c.address], query) : 0;
+        return addrScore > 0 ? Math.min(45, Math.round(addrScore * 0.4)) : 0;
+    }
+    const tier = parseInt(c.tier || c.vip_level || c.customer_tier || 1, 10) || 1;
+    // Chỉ cộng mạnh điểm VIP khi khớp rõ ràng vào Tên / SĐT / Mã KH (identityScore >= 40)
+    const tierBoost = identityScore >= 40 ? (Math.max(0, tier - 1) * 38) : (Math.max(0, tier - 1) * 6);
+    const hasPhoneBoost = (c.phone && String(c.phone).trim().length >= 8) ? 18 : 0;
+    const hasActivityBoost = (Math.abs(parseFloat(c.current_debt || 0)) > 0 || parseFloat(c.total_sales || 0) > 0) ? 16 : 0;
+    return identityScore + tierBoost + hasPhoneBoost + hasActivityBoost;
+};
+
+window.smartSearchProductScore = function(p, query) {
+    if (!p) return 0;
+    const primaryScore = window.smartSearchScore(
+        [p.product_name || p.name, p.sku, p.category, p.brand, p.bin_location, p.accounting_name],
+        query
+    );
+    const stock = (parseFloat(p.stock_qty || 0) + parseFloat(p.virtual_stock || 0));
+    const stockBoost = stock > 0 ? 12 : 0;
+    if (primaryScore > 0) {
+        return primaryScore + stockBoost;
+    }
+    const descScore = p.description ? window.smartSearchScore([p.description], query) : 0;
+    return descScore > 0 ? Math.min(50, Math.round(descScore * 0.45)) + (stock > 0 ? 4 : 0) : 0;
 };
 
 // ==========================================
@@ -186,6 +459,7 @@ const ALL_SYSTEM_GROUPS = [
         group: 'Tổng Quan & Hệ Thống', 
         roles: ['ADMIN', 'SUPER_ADMIN', 'GIAM_DOC'], 
         items: [ 
+            { id: 'holding-hub', icon: 'fa-sitemap text-amber-400', title: 'Quản Lý Công Ty Con', desc: 'Tổng hợp Tập đoàn (Gia Lai, BMT...) & đồng bộ danh mục sản phẩm 1 chiều' },
             { id: 'admin-dash', icon: 'fa-chart-pie', title: 'Báo Cáo Doanh Thu', desc: 'KPI doanh thu, tăng trưởng & thống kê' }, 
             { id: 'business-health', icon: 'fa-heartbeat', title: 'Sức Khoẻ Doanh Nghiệp', desc: 'Báo cáo CFO, dòng tiền & tài chính' }, 
             { id: 'admin-products', icon: 'fa-solar-panel', title: 'Danh Mục Sản Phẩm', desc: 'Bảng giá, tấm pin & inverter' }, 
@@ -194,13 +468,16 @@ const ALL_SYSTEM_GROUPS = [
             { id: 'vattusolar-admin', icon: 'fa-globe text-emerald-400', title: 'Quản Trị VattuSolar.com', desc: 'Quản lý danh mục sản phẩm & cổng API bảo mật cho web quảng cáo vattusolar.com' },
             { id: 'settings', icon: 'fa-cogs', title: 'Cài Đặt Hệ Thống', desc: 'Cấu hình công ty, kho & phân quyền' }, 
             { id: 'admin-users', icon: 'fa-user-shield', title: 'Quản Lý Tài Khoản (RBAC)', desc: 'Tài khoản nhân viên, mật khẩu & quyền' }, 
-            { id: 'security-center', icon: 'fa-shield-halved', title: 'Trung Tâm Bảo Mật', desc: 'Nhật ký đăng nhập, IP lạ & cảnh báo tấn công' } 
+            { id: 'security-center', icon: 'fa-shield-halved', title: 'Trung Tâm Bảo Mật', desc: 'Nhật ký đăng nhập, IP lạ & cảnh báo tấn công' },
+            { id: 'trash-bin', icon: 'fa-trash-can-arrow-up text-rose-400', title: 'Thùng Rác Duyệt Xóa (2 Lớp)', desc: 'Giám đốc duyệt xóa vĩnh viễn một lượt hoặc khôi phục Sản phẩm, Đơn hàng, PO, KH, BOQ, Thu/Chi, Dự án & Hồ sơ' } 
         ] 
     },
     { 
         group: 'Bán Hàng & CRM', 
-        roles: ['ADMIN', 'SALE', 'SALES', 'TRUONG_PHONG_KD', 'SALE_LEAD', 'SALE_ADMIN', 'KE_TOAN', 'KE_TOAN_TRUONG'], 
+        roles: ['ADMIN', 'SALE', 'SALES', 'TRUONG_PHONG_KD', 'SALE_LEAD', 'SALE_ADMIN', 'KE_TOAN', 'KE_TOAN_TRUONG', 'THU_MUA', 'NHAN_VIEN_KHO', 'WAREHOUSE', 'KY_THUAT'], 
         items: [ 
+            { id: 'branch-pos', icon: 'fa-qrcode text-emerald-400', title: 'Lên Đơn Chi Nhánh (QR)', desc: 'Bán hàng chi nhánh siêu dễ bằng quét mã QR & in tem QR (giá mức 1–4)' },
+            { id: 'price-list', icon: 'fa-tags text-amber-400', title: 'Bảng Giá & Xuất PDF AI', desc: 'Tra cứu bảng giá 6 cấp & thiết kế xuất PDF bảng giá bằng AI' },
             { id: 'zalo-crm', icon: 'fa-comments text-amber-400', title: 'Zalo Bán Hàng & CSKH', desc: 'Quản lý đa Zalo cá nhân, chat khách hàng & nhắc nợ tự động' },
             { id: 'fb-fanpage', icon: 'fa-brands fa-facebook-f text-sky-400', title: 'Facebook Fanpage & CSKH', desc: 'Gộp Inbox & Bình luận đa Fanpage, ẩn SĐT chống cướp khách & tự đẩy CRM' },
             { id: 'sale-crm', icon: 'fa-users', title: 'Khách Hàng (CRM)', desc: 'Quản lý thông tin & lịch sử khách hàng' }, 
@@ -211,7 +488,8 @@ const ALL_SYSTEM_GROUPS = [
             { id: 'order-history', icon: 'fa-receipt', title: 'Quản Lý Đơn Hàng', desc: 'Theo dõi tiến độ đơn hàng' }, 
             { id: 'return-orders', icon: 'fa-boxes', title: 'Kho QC & Trả Hàng', desc: 'Quản lý hàng lỗi & đổi trả' }, 
             { id: 'sale-boq', icon: 'fa-file-invoice-dollar', title: 'Báo Giá Dự Án (BOQ)', desc: 'Công cụ tính toán công suất & giá BOQ' }, 
-            { id: 'boq-list', icon: 'fa-history', title: 'Danh Sách BOQ', desc: 'Lưu trữ & tra cứu hồ sơ BOQ' } 
+            { id: 'boq-list', icon: 'fa-history', title: 'Danh Sách BOQ', desc: 'Lưu trữ & tra cứu hồ sơ BOQ' },
+            { id: 'admin-boq-combos', icon: 'fa-wand-magic-sparkles text-amber-400', title: 'Mẫu Combo BOQ & Hàng Hot', desc: 'Cài đặt mẫu báo giá Hybrid, Bơm nước, Combo 5-10 năm & Hàng Hot sẵn kho' } 
         ] 
     },
     { 
@@ -277,12 +555,14 @@ const ALL_SYSTEM_GROUPS = [
         items: [ 
             { id: 'accounting-vault', icon: 'fa-vault', title: 'Két Sắt Hồ Sơ & Thuế', desc: 'Kho tài liệu quyết toán thuế' }, 
             { id: 'accounting-cashbook', icon: 'fa-book-journal-whills', title: 'Sổ Quỹ (Thu & Chi)', desc: 'Lưu lại các giao dịch thu và chi tiền mặt / NH' }, 
+            { id: 'accounting-bank-recon', icon: 'fa-building-columns', title: 'So Khớp Dòng Tiền & Sao Kê NH', desc: 'Tải Sổ phụ PDF/Excel • So khớp trả NCC (331) & Thu tiền chưa xuất HĐ VAT' }, 
             { id: 'expense-book', icon: 'fa-receipt', title: 'Sổ Chi (Chi Phí Công Ty)', desc: 'Ghi nhận chi phí, tính toán chi phí công ty & OPEX' }, 
             { id: 'debt-book', icon: 'fa-book-bookmark', title: 'Sổ Nợ (Giao Dịch Nhanh)', desc: 'Ghi nhận cọc, thu chi nhanh, nợ khách hàng' },
             { id: 'accounting-cash', icon: 'fa-wallet', title: 'Công Nợ Phải Thu (131)', desc: 'Theo dõi nợ khách hàng' }, 
             { id: 'accounting-payments', icon: 'fa-file-invoice-dollar', title: 'Phải Trả NCC & UNC (331)', desc: 'Lệnh chi tiền & UNC nhà cung cấp' }, 
             { id: 'contract-billing', icon: 'fa-file-contract', title: 'Hợp Đồng & Thanh Toán', desc: 'Soạn thảo & ký hợp đồng online' }, 
-            { id: 'accounting-vat', icon: 'fa-file-invoice', title: 'Quản Lý Hóa Đơn VAT', desc: 'Hóa đơn điện tử VAT e-Invoice' }, 
+            { id: 'accounting-vat', icon: 'fa-file-invoice', title: 'Quản Lý Hóa Đơn Điện Tử Bán Hàng', desc: 'Hóa đơn điện tử bán ra VAT e-Invoice' }, 
+            { id: 'accounting-input-vat', icon: 'fa-file-import', title: 'Quản Lý Hóa Đơn Đầu Vào', desc: 'Kéo HĐĐT từ Tổng cục Thuế • Liên kết PO & Tờ khai Nhập khẩu' }, 
             { id: 'accounting-tax', icon: 'fa-file-excel', title: 'Báo Cáo Thuế (HTKK)', desc: 'Kết xuất dữ liệu thuế HTKK' } 
         ] 
     },
@@ -303,6 +583,8 @@ const DEFAULT_ROLE_PERMISSIONS = {
     'GIAM_DOC': { '*': 'EDIT' },
     'SALE_ADMIN': {
         'admin-products': 'EDIT',
+        'branch-pos': 'EDIT',
+        'price-list': 'EDIT',
         'cost-price': 'EDIT',
         'zalo-crm': 'EDIT',
         'fb-fanpage': 'EDIT',
@@ -322,6 +604,7 @@ const DEFAULT_ROLE_PERMISSIONS = {
         'sale-boq-offgrid': 'EDIT',
         'sale-boq-pump': 'EDIT',
         'boq-list': 'EDIT',
+        'admin-boq-combos': 'EDIT',
         'admin-approve': 'EDIT',
         'inventory-dash': 'VIEW',
         'marketplace': 'EDIT',
@@ -330,6 +613,8 @@ const DEFAULT_ROLE_PERMISSIONS = {
     },
     'SALE': {
         'admin-products': 'VIEW', // Nhân viên kinh doanh: Chỉ Xem sản phẩm (không sửa/xóa được)
+        'branch-pos': 'EDIT',     // Lên đơn chi nhánh quét mã QR (giới hạn mức giá 1–4)
+        'price-list': 'EDIT',     // Tra cứu bảng giá 6 cấp & xuất PDF AI gửi khách
         'cost-price': 'NONE',     // Mặc định không xem giá vốn, trừ khi được Admin phân quyền riêng
         'zalo-crm': 'EDIT',
         'fb-fanpage': 'EDIT',
@@ -345,11 +630,14 @@ const DEFAULT_ROLE_PERMISSIONS = {
         'sale-boq-offgrid': 'EDIT',
         'sale-boq-pump': 'EDIT',
         'boq-list': 'EDIT',
+        'admin-boq-combos': 'VIEW',
         'marketplace': 'EDIT',
         'bidding-marketplace': 'EDIT'
     },
     'SALES': {
         'admin-products': 'VIEW',
+        'branch-pos': 'EDIT',
+        'price-list': 'EDIT',
         'cost-price': 'NONE',
         'zalo-crm': 'EDIT',
         'fb-fanpage': 'EDIT',
@@ -365,11 +653,13 @@ const DEFAULT_ROLE_PERMISSIONS = {
         'sale-boq-offgrid': 'EDIT',
         'sale-boq-pump': 'EDIT',
         'boq-list': 'EDIT',
+        'admin-boq-combos': 'VIEW',
         'marketplace': 'EDIT',
         'bidding-marketplace': 'EDIT'
     },
     'THU_MUA': {
         'admin-products': 'EDIT',
+        'price-list': 'EDIT',
         'cost-price': 'EDIT',
         'suppliers': 'EDIT',
         'import-orders': 'EDIT',
@@ -379,6 +669,8 @@ const DEFAULT_ROLE_PERMISSIONS = {
     },
     'NHAN_VIEN_KHO': {
         'admin-products': 'VIEW',
+        'branch-pos': 'EDIT',
+        'price-list': 'EDIT',
         'cost-price': 'VIEW',
         'inventory-dash': 'EDIT',
         'warehouse-in': 'EDIT',
@@ -387,6 +679,7 @@ const DEFAULT_ROLE_PERMISSIONS = {
     },
     'WAREHOUSE': {
         'admin-products': 'VIEW',
+        'branch-pos': 'EDIT',
         'cost-price': 'VIEW',
         'inventory-dash': 'EDIT',
         'warehouse-in': 'EDIT',
@@ -395,17 +688,20 @@ const DEFAULT_ROLE_PERMISSIONS = {
     },
     'KE_TOAN_TRUONG': {
         'admin-products': 'VIEW',
+        'price-list': 'EDIT',
         'cost-price': 'EDIT',
         'zalo-crm': 'EDIT',
         'fb-fanpage': 'EDIT',
         'accounting-vault': 'EDIT',
         'accounting-cashbook': 'EDIT',
+        'accounting-bank-recon': 'EDIT',
         'expense-book': 'EDIT',
         'debt-book': 'EDIT',
         'accounting-cash': 'EDIT',
         'accounting-payments': 'EDIT',
         'contract-billing': 'EDIT',
         'accounting-vat': 'EDIT',
+        'accounting-input-vat': 'EDIT',
         'accounting-tax': 'EDIT',
         'business-health': 'EDIT',
         'hr-employees': 'EDIT',
@@ -418,16 +714,19 @@ const DEFAULT_ROLE_PERMISSIONS = {
     },
     'KE_TOAN': {
         'admin-products': 'VIEW',
+        'price-list': 'EDIT',
         'zalo-crm': 'EDIT',
         'fb-fanpage': 'EDIT',
         'accounting-vault': 'EDIT',
         'accounting-cashbook': 'EDIT',
+        'accounting-bank-recon': 'EDIT',
         'expense-book': 'EDIT',
         'debt-book': 'EDIT',
         'accounting-cash': 'EDIT',
         'accounting-payments': 'EDIT',
         'contract-billing': 'EDIT',
         'accounting-vat': 'EDIT',
+        'accounting-input-vat': 'EDIT',
         'accounting-tax': 'EDIT',
         'business-health': 'EDIT',
         'hr-employees': 'EDIT',
@@ -440,6 +739,7 @@ const DEFAULT_ROLE_PERMISSIONS = {
     },
     'KY_THUAT': {
         'admin-products': 'VIEW',
+        'price-list': 'EDIT',
         'project-list': 'EDIT',
         'om-schedule': 'EDIT',
         'warranty-list': 'EDIT'
@@ -692,6 +992,7 @@ const SUB_MODULE_MAP = {
     'sale-boq-ongrid': 'sale-boq',
     'sale-boq-offgrid': 'sale-boq',
     'sale-boq-pump': 'sale-boq',
+    'admin-boq-combos': 'sale-boq',
     
     // 2. Bán hàng & Đơn hàng
     'pos': 'sale-orders',
@@ -735,11 +1036,10 @@ function getModulePermission(moduleId, user = null) {
     if (!user) return 'NONE';
     const role = String(user.role || 'GUEST').toUpperCase().trim();
     if (['SUPER_ADMIN', 'ADMIN', 'GIAM_DOC', 'GIÁM ĐỐC', 'QUẢN TRỊ VIÊN'].includes(role)) return 'EDIT';
-    if (moduleId === 'workplace' || moduleId === 'ai-assistant' || moduleId === 'my-hub') return 'EDIT'; // Trang cá nhân: nhân viên nào cũng xem được dữ liệu của chính mình
 
     const parentModuleId = SUB_MODULE_MAP[moduleId] || null;
 
-    // 1. Kiểm tra quyền ghi đè riêng cho nhân viên (custom_modules hoặc custom_permissions)
+    // 1. Kiểm tra quyền ghi đè riêng cho nhân viên (custom_modules hoặc custom_permissions) TRƯỚC TIÊN
     const customMods = user.custom_modules || user.custom_permissions;
     if (customMods) {
         if (typeof customMods === 'object' && !Array.isArray(customMods)) {
@@ -753,6 +1053,8 @@ function getModulePermission(moduleId, user = null) {
             }
         }
     }
+
+    if (moduleId === 'workplace' || moduleId === 'ai-assistant' || moduleId === 'my-hub') return 'EDIT'; // Trang cá nhân mặc định cho nhân viên nội bộ (nếu không bị khóa :NONE)
 
     // 2. Kiểm tra quyền theo Vai trò (Role permissions)
     const permsMap = window.__rolePermissions || {};
@@ -880,9 +1182,52 @@ window.canEditCostPrice = function(user = null) {
     );
 };
 
-function logout() { 
+async function logout() {
+    try {
+        if (window.modNotifications && window.modNotifications.eventSource) {
+            window.modNotifications.eventSource.close();
+            window.modNotifications.eventSource = null;
+        }
+    } catch (e) {}
+
+    try {
+        if ('serviceWorker' in navigator) {
+            const regs = await navigator.serviceWorker.getRegistrations();
+            for (const reg of regs) {
+                try {
+                    if (reg.active) reg.active.postMessage({ type: 'SET_AUTH_STATE', loggedIn: false });
+                    const notifs = await reg.getNotifications();
+                    notifs.forEach(n => n.close());
+                    if (reg.pushManager) {
+                        const sub = await reg.pushManager.getSubscription();
+                        if (sub) {
+                            await fetch('/api/workplace/push-unsubscribe', {
+                                method: 'POST',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({ endpoint: sub.endpoint })
+                            }).catch(() => {});
+                            await sub.unsubscribe().catch(() => {});
+                        }
+                    }
+                } catch (e) {}
+            }
+        }
+    } catch (e) {}
+
     localStorage.removeItem('sungo_user'); 
     localStorage.removeItem('sungo_token'); 
+    localStorage.removeItem('sungo_active_company');
+    localStorage.removeItem('user');
+    try { document.cookie = 'sungo_company=; path=/; max-age=0'; } catch (_) {}
+
+    if (window.SungoIOS && window.SungoIOS.isNative && typeof window.SungoIOS.returnToShell === 'function') {
+        window.SungoIOS.returnToShell();
+        return;
+    }
+    if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.SungoNative) {
+        window.Capacitor.Plugins.SungoNative.returnToShell();
+        return;
+    }
     window.location.href = '/index.html'; 
 }
 window.logout = logout;
@@ -1059,20 +1404,24 @@ window.renderMobileBottomNav = function(role, activeModuleId) {
             const hasLauncher = !!window.SungoLauncher;
             const isMoreActive = activeModuleId === '__home__' || !hasActiveItem;
             if (hasLauncher) item = { ...item, icon: 'fa-grip', label: 'Ứng Dụng' };
-            const activeColor = isMoreActive ? 'text-amber-400' : 'text-slate-400 hover:text-slate-200';
-            const activeBg = isMoreActive ? 'bg-amber-500/20 text-amber-400 ring-1 ring-amber-400/40 shadow-xs' : 'text-slate-400';
+            const activeColor = isMoreActive ? 'text-amber-300' : 'text-slate-300/80 hover:text-white';
+            const activeBg = isMoreActive
+                ? 'bg-gradient-to-b from-white/25 to-amber-400/25 text-amber-300 border border-white/30 shadow-[inset_0_1px_0_rgba(255,255,255,0.45),0_4px_12px_rgba(245,158,11,0.22)]'
+                : 'text-slate-300/80';
             
             html += `
             <button onclick="${hasLauncher ? 'window.SungoLauncher.show()' : 'toggleMobileSidebar()'}" class="flex-1 flex flex-col items-center justify-center py-1 ${activeColor} transition active:scale-90 cursor-pointer group">
-                <div class="w-8 h-8 rounded-xl flex items-center justify-center transition ${activeBg}">
+                <div class="w-9 h-8 rounded-2xl flex items-center justify-center transition ${activeBg}">
                     <i class="fas ${item.icon} text-sm"></i>
                 </div>
                 <span class="text-[10px] ${isMoreActive ? 'font-black' : 'font-bold'} mt-0.5 tracking-tight">${item.label}</span>
             </button>`;
         } else {
             const isActive = item.id === activeModuleId;
-            const activeColor = isActive ? 'text-amber-400' : 'text-slate-400 hover:text-slate-200';
-            const activeBg = isActive ? 'bg-amber-500/20 text-amber-400 ring-1 ring-amber-400/40 shadow-xs' : 'text-slate-400';
+            const activeColor = isActive ? 'text-amber-300' : 'text-slate-300/80 hover:text-white';
+            const activeBg = isActive
+                ? 'bg-gradient-to-b from-white/25 to-amber-400/25 text-amber-300 border border-white/30 shadow-[inset_0_1px_0_rgba(255,255,255,0.45),0_4px_12px_rgba(245,158,11,0.22)]'
+                : 'text-slate-300/80';
             
             const isWp = item.id === 'workplace';
             const unreadCount = window.__wpUnreadCount || 0;
@@ -1081,11 +1430,11 @@ window.renderMobileBottomNav = function(role, activeModuleId) {
 
             html += `
             <button id="bottom-tab-${item.id}" onclick="loadModule('${item.id}', '${item.label}')" class="flex-1 flex flex-col items-center justify-center py-1 ${activeColor} transition active:scale-90 cursor-pointer group relative">
-                <div class="w-8 h-8 rounded-xl flex items-center justify-center transition ${activeBg} relative">
+                <div class="w-9 h-8 rounded-2xl flex items-center justify-center transition ${activeBg} relative">
                     <i class="fas ${item.icon} text-sm"></i>
-                    ${isWp ? `<span id="bottom-tab-badge-workplace" class="${badgeVisible ? '' : 'hidden'} absolute -top-1 -right-1 bg-red-500 text-white text-[9px] font-black min-w-4 h-4 px-1 rounded-full flex items-center justify-center border-2 border-slate-900 animate-pulse z-10 shadow-xs">${badgeText}</span>` : ''}
+                    ${isWp ? `<span id="bottom-tab-badge-workplace" class="${badgeVisible ? '' : 'hidden'} absolute -top-1 -right-1 bg-red-500 text-white text-[9px] font-black min-w-4 h-4 px-1 rounded-full flex items-center justify-center border border-white/70 animate-pulse z-10 shadow-xs">${badgeText}</span>` : ''}
                 </div>
-                <span class="text-[10px] ${isActive ? 'font-black' : 'font-semibold'} mt-0.5 tracking-tight truncate max-w-[64px] text-center">${item.label}</span>
+                <span class="text-[10px] ${isActive ? 'font-black' : 'font-semibold'} mt-0.5 tracking-tight truncate max-w-[66px] text-center">${item.label}</span>
             </button>`;
         }
     });
@@ -1160,32 +1509,85 @@ window.__selectedAvatarFile = null;
 window.switchGlobalProfileTab = function(tab) {
     const avatarPane = document.getElementById('global-tab-pane-avatar');
     const signPane = document.getElementById('global-tab-pane-signature');
+    const privacyPane = document.getElementById('global-tab-pane-privacy');
     const btnAvatar = document.getElementById('global-tab-btn-avatar');
     const btnSign = document.getElementById('global-tab-btn-signature');
+    const btnPrivacy = document.getElementById('global-tab-btn-privacy');
+
+    const inactiveCls = 'px-3.5 py-2.5 text-xs font-bold border-b-2 border-transparent text-slate-500 hover:text-slate-800 flex items-center gap-1.5 cursor-pointer transition whitespace-nowrap';
+
+    if (avatarPane) avatarPane.classList.toggle('hidden', tab !== 'avatar');
+    if (signPane) signPane.classList.toggle('hidden', tab !== 'signature');
+    if (privacyPane) privacyPane.classList.toggle('hidden', tab !== 'privacy');
+
+    if (btnAvatar) {
+        btnAvatar.className = tab === 'avatar'
+            ? 'px-3.5 py-2.5 text-xs font-bold border-b-2 border-amber-500 text-amber-600 flex items-center gap-1.5 cursor-pointer transition whitespace-nowrap'
+            : inactiveCls;
+    }
+    if (btnSign) {
+        btnSign.className = tab === 'signature'
+            ? 'px-3.5 py-2.5 text-xs font-bold border-b-2 border-indigo-600 text-indigo-600 flex items-center gap-1.5 cursor-pointer transition relative whitespace-nowrap'
+            : (inactiveCls + ' relative');
+    }
+    if (btnPrivacy) {
+        btnPrivacy.className = tab === 'privacy'
+            ? 'px-3.5 py-2.5 text-xs font-bold border-b-2 border-rose-600 text-rose-600 flex items-center gap-1.5 cursor-pointer transition whitespace-nowrap'
+            : inactiveCls;
+    }
 
     if (tab === 'signature') {
-        if (avatarPane) avatarPane.classList.add('hidden');
-        if (signPane) signPane.classList.remove('hidden');
-
-        if (btnAvatar) {
-            btnAvatar.className = 'px-4 py-2.5 text-xs font-bold border-b-2 border-transparent text-slate-500 hover:text-slate-800 flex items-center gap-2 cursor-pointer transition';
-        }
-        if (btnSign) {
-            btnSign.className = 'px-4 py-2.5 text-xs font-bold border-b-2 border-indigo-600 text-indigo-600 flex items-center gap-2 cursor-pointer transition relative';
-        }
-
         setTimeout(() => {
             window.initGlobalSignatureCanvas();
         }, 60);
-    } else {
-        if (avatarPane) avatarPane.classList.remove('hidden');
-        if (signPane) signPane.classList.add('hidden');
+    }
+};
 
-        if (btnAvatar) {
-            btnAvatar.className = 'px-4 py-2.5 text-xs font-bold border-b-2 border-amber-500 text-amber-600 flex items-center gap-2 cursor-pointer transition';
+window.requestDeactivateMyAccount = async function() {
+    const pwdInput = document.getElementById('global-deactivate-password');
+    const btn = document.getElementById('global-btn-deactivate-account');
+    const password = pwdInput ? pwdInput.value : '';
+    if (!password) {
+        alert('Vui lòng nhập mật khẩu hiện tại để xác nhận!');
+        if (pwdInput) pwdInput.focus();
+        return;
+    }
+    if (!confirm('CẢNH BÁO: Bạn có chắc chắn muốn XÓA / VÔ HIỆU HÓA vĩnh viễn tài khoản truy cập này không? Bạn sẽ bị đăng xuất ngay lập tức trên mọi thiết bị.')) {
+        return;
+    }
+    if (btn) {
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Đang xử lý...';
+    }
+    try {
+        const res = await fetch('/api/users/me/deactivate', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ password })
+        });
+        const json = await res.json();
+        if (json.success) {
+            try {
+                if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.SungoNative) {
+                    await window.Capacitor.Plugins.SungoNative.clearBiometricCredentials();
+                }
+            } catch (_) {}
+            alert(json.message || 'Đã xóa / vô hiệu hóa tài khoản thành công.');
+            if (typeof window.logout === 'function') {
+                window.logout();
+            } else {
+                localStorage.clear();
+                window.location.href = '/index.html';
+            }
+        } else {
+            alert('⚠️ ' + (json.error || 'Không thể thực hiện yêu cầu.'));
         }
-        if (btnSign) {
-            btnSign.className = 'px-4 py-2.5 text-xs font-bold border-b-2 border-transparent text-slate-500 hover:text-slate-800 flex items-center gap-2 cursor-pointer transition relative';
+    } catch (e) {
+        alert('Lỗi kết nối máy chủ: ' + e.message);
+    } finally {
+        if (btn) {
+            btn.disabled = false;
+            btn.innerHTML = '<i class="fas fa-trash-alt"></i> Xác Nhận Xóa / Vô Hiệu Hóa Tài Khoản';
         }
     }
 };
@@ -1545,6 +1947,9 @@ window.reloadAppMenu = function() {
     
     const sidebarEl = document.getElementById('sidebar-menu');
     if (sidebarEl) sidebarEl.innerHTML = menuHtml;
+    if (window.SungoWorkspace && window.SungoWorkspace.activeCompany) {
+        window.SungoWorkspace.updateChromeBranding(window.SungoWorkspace.activeCompany);
+    }
 };
 
 async function initApp() {
@@ -1557,7 +1962,23 @@ async function initApp() {
     const currentUser = JSON.parse(userDataStr);
     const roleInitials = (currentUser.name || currentUser.username || currentUser.role || 'AD').substring(0, 2).toUpperCase();
     
-    // Tải cấu hình phân quyền động từ settings
+    // Khởi tạo ngữ cảnh Đa Công Ty / Shop Switcher trước khi nạp quyền & menu
+    if (window.SungoWorkspace && typeof window.SungoWorkspace.init === 'function') {
+        try {
+            const wsInfo = await window.SungoWorkspace.init();
+            if (wsInfo && wsInfo.active_company) {
+                currentUser.role = wsInfo.active_company.my_role || currentUser.role;
+                currentUser.hq_role = wsInfo.hq_role || currentUser.hq_role || currentUser.role;
+                currentUser.is_holding_admin = Boolean(wsInfo.is_holding_admin);
+                currentUser.active_company_code = wsInfo.active_company.code;
+                localStorage.setItem('sungo_user', JSON.stringify(currentUser));
+            }
+        } catch (e) {
+            console.warn('Init SungoWorkspace warning:', e);
+        }
+    }
+
+    // Tải cấu hình phân quyền động từ settings (theo đúng Shop đang chọn)
     try {
         const setRes = await fetch('/api/settings?t=' + Date.now());
         const setJson = await setRes.json();
@@ -1568,7 +1989,31 @@ async function initApp() {
         console.warn("Không tải được role_permissions động, dùng mặc định");
     }
 
-    // Tự động đồng bộ tài khoản và avatar mới nhất từ CSDL máy chủ
+    // Helper toàn cục tra cứu phạm vi Chi nhánh / Kho của tài khoản hiện tại
+    window.getUserWarehouseScope = function(userObj) {
+        let u = userObj;
+        if (!u) {
+            try { u = JSON.parse(localStorage.getItem('sungo_user') || '{}'); } catch(e) { u = {}; }
+        }
+        const role = String(u.role || '').toUpperCase().trim();
+        const isAdmin = ['ADMIN', 'SUPER_ADMIN', 'GIAM_DOC'].includes(role);
+        const isKeeperRole = ['NHAN_VIEN_KHO', 'THU_KHO', 'KHO', 'WAREHOUSE'].includes(role);
+        const primaryWarehouseId = u.primary_warehouse_id ? String(u.primary_warehouse_id).trim() : null;
+        const rawAllowed = Array.isArray(u.allowed_warehouses) ? u.allowed_warehouses.map(x => String(x || '').trim()).filter(Boolean) : [];
+        const allowedWarehouses = rawAllowed.length > 0 ? rawAllowed : (primaryWarehouseId ? [primaryWarehouseId] : []);
+        return {
+            isAdmin,
+            role,
+            isKeeperRole,
+            primaryWarehouseId,
+            allowedWarehouses,
+            isRestrictedKeeper: isKeeperRole && allowedWarehouses.length > 0,
+            isBranchSale: ['SALE', 'SALES'].includes(role) && Boolean(primaryWarehouseId),
+            isBranchSaleAdmin: ['SALE_ADMIN', 'TRUONG_PHONG_KD', 'SALE_LEAD'].includes(role) && Boolean(primaryWarehouseId)
+        };
+    };
+
+    // Tự động đồng bộ tài khoản, chi nhánh kho và avatar mới nhất từ CSDL máy chủ
     fetch('/api/users/me')
         .then(r => r.json())
         .then(res => {
@@ -1594,6 +2039,28 @@ async function initApp() {
                         localUser.role = u.role;
                         changed = true;
                     }
+                    if (u.username && localUser.username !== u.username) {
+                        localUser.username = u.username;
+                        changed = true;
+                    }
+                    if (u.emp_id !== undefined && localUser.empId !== u.emp_id) {
+                        localUser.empId = u.emp_id;
+                        changed = true;
+                    }
+                    const nextPrimaryWh = u.primary_warehouse_id || null;
+                    if ((localUser.primary_warehouse_id || null) !== nextPrimaryWh) {
+                        localUser.primary_warehouse_id = nextPrimaryWh;
+                        changed = true;
+                    }
+                    const nextAllowedWhs = Array.isArray(u.allowed_warehouses) ? u.allowed_warehouses : [];
+                    if (JSON.stringify(localUser.allowed_warehouses || []) !== JSON.stringify(nextAllowedWhs)) {
+                        localUser.allowed_warehouses = nextAllowedWhs;
+                        changed = true;
+                    }
+                    if (Array.isArray(u.custom_modules) && JSON.stringify(localUser.custom_modules || []) !== JSON.stringify(u.custom_modules)) {
+                        localUser.custom_modules = u.custom_modules;
+                        changed = true;
+                    }
                     if (changed) {
                         localStorage.setItem('sungo_user', JSON.stringify(localUser));
                         if (typeof window.updateCurrentUserAvatar === 'function') {
@@ -1603,6 +2070,18 @@ async function initApp() {
                         if (uName && localUser.name) uName.innerText = localUser.name;
                         const sName = document.getElementById('sheet-user-name');
                         if (sName && localUser.name) sName.innerText = localUser.name;
+                        const uRole = document.getElementById('user-role');
+                        const lbl = (window.SungoWorkspace && window.SungoWorkspace.getRoleLabel) ? window.SungoWorkspace.getRoleLabel(localUser.role) : localUser.role;
+                        if (uRole) uRole.innerText = lbl;
+                        const sRole = document.getElementById('sheet-user-role');
+                        if (sRole) sRole.innerText = lbl;
+                        if (typeof window.reloadAppMenu === 'function') window.reloadAppMenu();
+                    }
+                    if (window.SungoWorkspace && Array.isArray(u.companies)) {
+                        window.SungoWorkspace.companies = u.companies;
+                        if (u.active_company) window.SungoWorkspace.activeCompany = u.active_company;
+                        window.SungoWorkspace.isHoldingAdmin = Boolean(u.is_holding_admin);
+                        window.SungoWorkspace.renderAll();
                     }
                 }
             }
@@ -1799,8 +2278,8 @@ async function loadModule(moduleId, title) {
     }
 
     try {
-        // Dọn dẹp các modal đã được đưa ra document.body từ module trước
-        document.querySelectorAll('.teleported-module-modal').forEach(el => el.remove());
+        // Dọn dẹp các modal/sheet đã được đưa ra document.body từ module trước
+        document.querySelectorAll('.teleported-module-modal, #mh-sheet, #mh-toast').forEach(el => el.remove());
         document.getElementById('mobile-bottom-nav')?.classList.remove('hidden');
 
         let targetFile = moduleId;
@@ -1904,6 +2383,17 @@ window.openZaloChatForCustomer = async function(phone, name) {
         }
     } catch(e) {}
     loadModule('zalo-crm', 'Zalo Bán Hàng & CSKH');
+};
+
+window.openTrashBinModule = function(filterType = 'ALL') {
+    window.__initialTrashBinFilter = filterType || 'ALL';
+    if (window.SungoLauncher && typeof window.SungoLauncher.isOpen === 'function' && window.SungoLauncher.isOpen()) {
+        window.SungoLauncher.hide();
+    }
+    window.location.hash = '#trash-bin';
+    if (typeof loadModule === 'function') {
+        loadModule('trash-bin', 'Thùng Rác Duyệt Xóa (2 Lớp)');
+    }
 };
 
 window.addEventListener('hashchange', () => {

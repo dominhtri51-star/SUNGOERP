@@ -1,59 +1,74 @@
-name: Build & Deploy iOS to TestFlight
+name: Build & Deploy iOS to App Store Connect (TestFlight)
 
 on:
   push:
     branches: [ main ]
     paths:
       - 'ios/**'
+      - 'ios-shell/**'
       - 'capacitor.config.json'
-      - 'public/**'
+      - '.github/workflows/testflight.yml'
   workflow_dispatch:
     inputs:
       release_notes:
-        description: 'Ghi chú bản phát hành TestFlight'
+        description: 'Ghi chú bản phát hành TestFlight / App Store'
         required: false
-        default: 'Cập nhật tính năng cuộc gọi nội bộ CallKit SUNGO ERP'
+        default: 'SUNGO ERP iOS v1.0: Hỗ trợ Đa chi nhánh, Face ID, AirPrint, Quét mã Serial QR & APNs Push'
 
 jobs:
-  build-and-upload:
-    name: Build iOS Native App & Push to TestFlight
-    runs-on: macos-14
+  build-and-upload-ios:
+    name: Build iOS IPA (Xcode 26+) & Upload to App Store Connect
+    runs-on: macos-26
     steps:
-      - name: 📥 Kiểm tra mã nguồn (Checkout Code)
+      - name: 📥 Checkout Source Code
         uses: actions/checkout@v4
 
-      - name: ⚙️ Cài đặt Node.js
+      - name: ⚙️ Setup Node.js 20
         uses: actions/setup-node@v4
         with:
           node-version: 20
           cache: 'npm'
 
-      - name: 📦 Cài đặt NPM Dependencies
-        run: |
-          npm ci || npm install
+      - name: 💎 Setup Ruby 3.3
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.3'
 
-      - name: 🔄 Đồng bộ Capacitor iOS
+      - name: 📦 Install NPM Dependencies & Sync Capacitor iOS Shell
         run: |
+          npm ci || npm install --legacy-peer-deps
           npx cap sync ios
 
-      - name: 🍎 Thiết lập môi trường Xcode
+      - name: 🍎 Select Xcode 26+ (iOS 26 SDK Requirement)
         run: |
-          sudo xcode-select -switch /Applications/Xcode_15.4.app/Contents/Developer || sudo xcode-select -switch /Applications/Xcode.app/Contents/Developer
+          LATEST_XCODE=$(ls -d /Applications/Xcode_26*.app /Applications/Xcode*.app 2>/dev/null | sort -V | tail -n 1)
+          if [ -n "$LATEST_XCODE" ]; then
+            sudo xcode-select -switch "$LATEST_XCODE/Contents/Developer"
+          fi
           xcodebuild -version
+          xcodebuild -showsdks
 
-      - name: 🔐 Tạo tệp App Store Connect API Key (.p8)
+      - name: 🔍 Validate iOS Plists, Storyboards & App Store Readiness
         run: |
-          mkdir -p ~/.appstoreconnect/private_keys
-          echo "${{ secrets.APP_STORE_CONNECT_API_KEY_CONTENT }}" > ~/.appstoreconnect/private_keys/AuthKey_${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}.p8
+          plutil -lint ios/App/App/Info.plist
+          plutil -lint ios/App/App/PrivacyInfo.xcprivacy
+          plutil -lint ios/App/App/App.entitlements
+          plutil -lint ios/App/App.xcodeproj/project.pbxproj
+          xmllint --noout ios/App/App/Base.lproj/Main.storyboard ios/App/App/Base.lproj/LaunchScreen.storyboard
+          node --test tests/ios-appstore-readiness.test.js
 
-      - name: 🚀 Cấu hình và Chạy Fastlane đẩy lên TestFlight
+      - name: 🚀 Build Signed IPA & Upload to App Store Connect via Fastlane
         env:
           APP_STORE_CONNECT_API_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
           APP_STORE_CONNECT_API_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_API_ISSUER_ID }}
           APP_STORE_CONNECT_API_KEY_CONTENT: ${{ secrets.APP_STORE_CONNECT_API_KEY_CONTENT }}
+          APP_STORE_CONNECT_API_KEY_IS_BASE64: ${{ secrets.APP_STORE_CONNECT_API_KEY_IS_BASE64 }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          IOS_DIST_CERT_P12_BASE64: ${{ secrets.IOS_DIST_CERT_P12_BASE64 }}
+          IOS_DIST_CERT_PASSWORD: ${{ secrets.IOS_DIST_CERT_PASSWORD }}
           BUNDLE_ID: "vn.sungo.erp"
-          APP_NAME: "SUNGO ERP"
+          RELEASE_NOTES: ${{ inputs.release_notes }}
         run: |
+          gem install fastlane --no-document
           cd ios/App
-          # Chạy Fastlane xây dựng và đưa bản IPA lên Apple TestFlight
-          bundle exec fastlane beta || npx fastlane beta || fastlane beta
+          fastlane beta

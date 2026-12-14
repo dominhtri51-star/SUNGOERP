@@ -19,6 +19,7 @@ try { require('./config/initDb')(); } catch (e) { console.error('InitDB Error:',
 app.use(helmet({
     contentSecurityPolicy: false,
     crossOriginEmbedderPolicy: false,
+    crossOriginResourcePolicy: { policy: 'cross-origin' },
     frameguard: { action: 'sameorigin' }
 }));
 
@@ -30,6 +31,100 @@ app.get(['/warranty', '/baohanh', '/tra-cuu-bao-hanh', '/bao-hanh', '/warranty-p
 });
 app.get(['/sign', '/ky-hop-dong'], (req, res) => {
     res.sendFile(path.join(__dirname, 'public', 'sign-contract.html'));
+});
+app.get(['/privacy-shop', '/privacy-shop.html'], (req, res) => {
+    res.sendFile(path.join(__dirname, 'public', 'privacy-shop.html'));
+});
+app.get(['/privacy-erp', '/privacy-erp.html'], (req, res) => {
+    res.sendFile(path.join(__dirname, 'public', 'privacy-erp.html'));
+});
+app.get(['/support', '/support.html', '/support-erp', '/support-erp.html', '/ho-tro'], (req, res) => {
+    res.sendFile(path.join(__dirname, 'public', 'support-erp.html'));
+});
+app.get(['/privacy', '/privacy.html', '/privacy-policy', '/chinh-sach-bao-mat', '/dieu-khoan'], (req, res) => {
+    const host = (req.headers['x-forwarded-host'] || req.headers.host || req.hostname || '').toLowerCase();
+    const isShopHost = host.startsWith('shop.') || host.startsWith('store.') || host.includes('shop.sungo.vn') || host.includes('store.sungo.vn');
+    res.sendFile(path.join(__dirname, 'public', isShopHost ? 'privacy-shop.html' : 'privacy-erp.html'));
+});
+app.get(['/delete-account', '/delete-account.html', '/xoa-tai-khoan'], (req, res) => {
+    res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+    res.sendFile(path.join(__dirname, 'public', 'delete-account.html'));
+});
+
+// ==========================================
+// CORS CÓ KIỂM SOÁT CHO ZALO MINI APP & MOBILE APP TRÊN CỔNG CÔNG KHAI
+// ==========================================
+const ALLOWED_SHOP_APP_ORIGINS = new Set([
+    'https://shop.sungo.vn',
+    'https://h5.zdn.vn',
+    'https://h5.zadn.vn',
+    'zbrowser://h5.zdn.vn',
+    'zbrowser://h5.zadn.vn',
+    'http://localhost:5173',
+    'http://localhost:5179',
+    'http://localhost:2999',
+    'http://localhost:8081'
+]);
+function isAllowedShopOrigin(origin) {
+    if (!origin) return false;
+    if (ALLOWED_SHOP_APP_ORIGINS.has(origin)) return true;
+    return /^https?:\/\/([a-z0-9-]+\.)?(zdn\.vn|zadn\.vn|zalo\.me|zaloplatforms\.com)$/i.test(origin)
+        || /^zbrowser:\/\/([a-z0-9-]+\.)?(zdn\.vn|zadn\.vn)$/i.test(origin);
+}
+app.use((req, res, next) => {
+    const pLower = (req.path || '/').toLowerCase();
+
+    // CORS riêng cho cổng Open API (/api/open/*) và Read-Only External Products API (/api/v1/external/*)
+    if (
+        pLower === '/api/open' ||
+        pLower.startsWith('/api/open/') ||
+        pLower === '/api/v1/external' ||
+        pLower.startsWith('/api/v1/external/')
+    ) {
+        const origin = req.headers.origin || '*';
+        res.setHeader('Access-Control-Allow-Origin', origin);
+        res.setHeader('Vary', 'Origin');
+        res.setHeader('Access-Control-Allow-Methods', pLower.startsWith('/api/v1/external') ? 'GET, HEAD, OPTIONS' : 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
+        res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-API-Key, X-Sungo-Api-Key, X-Idempotency-Key');
+        if (req.method === 'OPTIONS') {
+            return res.status(204).end();
+        }
+        return next();
+    }
+
+    const isPublicShopApi =
+        pLower === '/api/portal' ||
+        pLower.startsWith('/api/portal/') ||
+        pLower.startsWith('/api/warranties/public/') ||
+        (pLower === '/api/upload' && (req.method === 'POST' || req.method === 'OPTIONS'));
+    if (isPublicShopApi) {
+        const origin = req.headers.origin || '';
+        if (isAllowedShopOrigin(origin)) {
+            res.setHeader('Access-Control-Allow-Origin', origin);
+            res.setHeader('Vary', 'Origin');
+            res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
+            res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-ZEvent-Signature');
+        }
+        if (req.method === 'OPTIONS') {
+            return res.status(204).end();
+        }
+    }
+
+    // Cho phép vỏ khởi động Native iOS / Android (Capacitor) gọi tra cứu chi nhánh & xác thực
+    const capOrigin = req.headers.origin || '';
+    if (
+        (capOrigin === 'capacitor://localhost' || capOrigin === 'https://localhost' || capOrigin === 'http://localhost') &&
+        (pLower === '/api/company-info' || pLower === '/api/users/login' || pLower.startsWith('/api/notifications/apns-'))
+    ) {
+        res.setHeader('Access-Control-Allow-Origin', capOrigin);
+        res.setHeader('Vary', 'Origin');
+        res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+        res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+        if (req.method === 'OPTIONS') {
+            return res.status(204).end();
+        }
+    }
+    next();
 });
 
 // ==========================================
@@ -43,9 +138,20 @@ app.use((req, res, next) => {
         const p = req.path || '/';
         const pLower = p.toLowerCase();
 
-        // 1. Kiểm soát chặt chẽ API trên domain shop.sungo.vn: CHỈ mở /api/portal/*, /api/vattusolar-gateway/* và /api/warranties/public/*
+        // 1. Kiểm soát chặt chẽ API trên domain shop.sungo.vn: CHỈ mở /api/portal/*, /api/open/*, /api/vattusolar-gateway/*, /api/warranties/public/* và POST /api/upload (ảnh bảo hành)
         if (pLower.startsWith('/api/')) {
-            if (pLower === '/api/portal' || pLower.startsWith('/api/portal/') || pLower === '/api/vattusolar-gateway' || pLower.startsWith('/api/vattusolar-gateway/') || pLower.startsWith('/api/warranties/public/')) {
+            if (
+                pLower === '/api/portal' ||
+                pLower.startsWith('/api/portal/') ||
+                pLower === '/api/open' ||
+                pLower.startsWith('/api/open/') ||
+                pLower === '/api/v1/external' ||
+                pLower.startsWith('/api/v1/external/') ||
+                pLower === '/api/vattusolar-gateway' ||
+                pLower.startsWith('/api/vattusolar-gateway/') ||
+                pLower.startsWith('/api/warranties/public/') ||
+                (pLower === '/api/upload' && req.method === 'POST')
+            ) {
                 return next();
             }
             return res.status(403).json({
@@ -66,22 +172,47 @@ app.use((req, res, next) => {
             return res.status(404).end();
         }
 
-        // 3. Cho phép tải ảnh sản phẩm, logo, icon tĩnh cần thiết cho trang Shop
+        // 3. Phục vụ Manifest, Service Worker & App Icons chuẩn PWA riêng cho shop.sungo.vn
+        if (pLower === '/manifest.json' || pLower === '/shop-manifest.json') {
+            res.setHeader('Content-Type', 'application/manifest+json; charset=utf-8');
+            res.setHeader('Cache-Control', 'no-cache');
+            return res.sendFile(path.join(__dirname, 'public', 'shop-manifest.json'));
+        }
+        if (pLower === '/shop-sw.js') {
+            res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+            res.setHeader('Service-Worker-Allowed', '/');
+            res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+            return res.sendFile(path.join(__dirname, 'public', 'shop-sw.js'));
+        }
+        if (pLower === '/apple-touch-icon.png' || pLower === '/apple-touch-icon-precomposed.png') {
+            return res.sendFile(path.join(__dirname, 'public', 'icons', 'shop-apple-touch-icon.png'));
+        }
+        if (pLower === '/favicon.ico') {
+            return res.sendFile(path.join(__dirname, 'public', 'icons', 'shop-favicon-64.png'));
+        }
+
+        // 3b. Cho phép tải ảnh sản phẩm, logo, icon tĩnh cần thiết cho trang Shop
         if (
             pLower.startsWith('/uploads/') ||
             pLower.startsWith('/assets/') ||
             pLower.startsWith('/icons/') ||
-            pLower === '/favicon.ico' ||
-            pLower === '/robots.txt' ||
-            pLower === '/manifest.json'
+            pLower === '/robots.txt'
         ) {
             return next();
         }
 
-        // 4. Cho phép trang tra cứu bảo hành công khai (hoặc điều hướng sang cổng bảo hành)
+        // 4. Cho phép trang tra cứu bảo hành công khai & trang Chính sách Quyền riêng tư (bắt buộc cho App Store Connect & Zalo Mini App)
         if (['/warranty', '/warranty.html', '/baohanh', '/baohanh.html', '/tra-cuu-bao-hanh', '/bao-hanh'].includes(pLower)) {
             res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
             return res.sendFile(path.join(__dirname, 'public', 'warranty.html'));
+        }
+        if (['/privacy', '/privacy.html', '/chinh-sach-bao-mat', '/dieu-khoan'].includes(pLower)) {
+            res.setHeader('Cache-Control', 'public, max-age=3600');
+            return res.sendFile(path.join(__dirname, 'public', 'privacy-shop.html'));
+        }
+        if (['/delete-account', '/delete-account.html', '/xoa-tai-khoan'].includes(pLower)) {
+            res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+            return res.sendFile(path.join(__dirname, 'public', 'delete-account.html'));
         }
 
         // 5. Nếu truy cập bất kỳ đường dẫn nào khác (kể cả /index.html, /dashboard.html, /portal, /portal.html, /login...)
@@ -173,6 +304,7 @@ try { app.use('/api/warehouse-kpi', require('./api/warehouse-kpi.route')); } cat
 try { app.use('/api/debt-book', require('./api/debt-book.route')); } catch(e) {}
 try { app.use('/api/notifications', require('./api/notifications.route')); } catch(e) {}
 try { app.use('/api/zalo', require('./api/zalo-crm.route')); } catch(e) {}
+app.use('/api/v1/external', require('./routes/externalProducts.route'));
 
 // ==========================================
 // CỔNG DỊCH VỤ CÔNG KHAI (PORTAL ĐẶT HÀNG CHO APP.SUNGO.VN)

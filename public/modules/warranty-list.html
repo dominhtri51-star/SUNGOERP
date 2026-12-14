@@ -49,7 +49,10 @@
                 <i class="fas fa-search text-cyan-600"></i> Tra Cứu Nhanh Theo Mã Serial
             </h3>
             <div class="flex flex-col sm:flex-row gap-3">
-                <input type="text" id="search-sn" placeholder="Nhập mã Serial (VD: SN-DEYE-01, SN-ZEN-889234)..." class="w-full sm:w-1/2 border border-slate-300 p-2.5 text-sm font-mono outline-none rounded-xl focus:border-cyan-500 uppercase">
+                <div class="flex items-center gap-2 w-full sm:w-1/2">
+                    <input type="text" id="search-sn" placeholder="Nhập mã Serial (VD: SN-DEYE-01, SN-ZEN-889234)..." class="w-full border border-slate-300 p-2.5 text-sm font-mono outline-none rounded-xl focus:border-cyan-500 uppercase">
+                    <button type="button" onclick="window.modWarranty.scanSerial('search-sn', true)" title="Quét Camera QR / Serial" class="shrink-0 bg-slate-800 hover:bg-cyan-700 text-amber-400 hover:text-white font-bold py-2.5 px-3.5 rounded-xl text-sm transition cursor-pointer"><i class="fas fa-qrcode"></i></button>
+                </div>
                 <button onclick="window.modWarranty.check()" class="bg-slate-900 hover:bg-slate-800 text-white font-bold py-2.5 px-6 rounded-xl text-sm transition">Kiểm Tra</button>
             </div>
             <div id="search-result" class="mt-4 hidden"></div>
@@ -78,7 +81,10 @@
             <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-3">
                 <div>
                     <label class="block text-[11px] font-bold text-slate-600 uppercase mb-1">Mã Serial</label>
-                    <input type="text" id="w-sn" placeholder="SN-ZEN-889234" class="w-full border border-slate-300 p-2.5 text-sm font-mono uppercase outline-none rounded-xl focus:border-cyan-500">
+                    <div class="flex items-center gap-1.5">
+                        <input type="text" id="w-sn" placeholder="SN-ZEN-889234" class="w-full border border-slate-300 p-2.5 text-sm font-mono uppercase outline-none rounded-xl focus:border-cyan-500">
+                        <button type="button" onclick="window.modWarranty.scanSerial('w-sn', false)" title="Quét Serial thiết bị" class="shrink-0 bg-slate-800 hover:bg-cyan-700 text-amber-400 hover:text-white font-bold py-2.5 px-3 rounded-xl text-sm transition cursor-pointer"><i class="fas fa-qrcode"></i></button>
+                    </div>
                 </div>
                 <div>
                     <label class="block text-[11px] font-bold text-slate-600 uppercase mb-1">Thiết Bị / Model</label>
@@ -305,6 +311,34 @@
         crmCustomers: [],
         displayLimit: 50, 
         currentActiveTab: 'devices',
+
+        scanSerial: async (inputId, autoCheck) => {
+            const inp = document.getElementById(inputId);
+            if (window.SungoIOS && window.SungoIOS.isNative && typeof window.SungoIOS.scanBarcode === 'function') {
+                try {
+                    const res = await window.SungoIOS.scanBarcode();
+                    if (res && res.code) {
+                        if (typeof window.SungoIOS.hapticSuccess === 'function') window.SungoIOS.hapticSuccess();
+                        let clean = String(res.code).trim();
+                        try {
+                            if (/^https?:\/\//i.test(clean)) {
+                                const u = new URL(clean);
+                                clean = u.searchParams.get('sn') || u.searchParams.get('serial') || clean;
+                            }
+                        } catch (_) {}
+                        clean = clean.toUpperCase();
+                        if (inp) inp.value = clean;
+                        if (autoCheck) window.modWarranty.check();
+                    }
+                } catch (err) {
+                    const msg = String((err && err.message) || '');
+                    if (msg && !/cancel/i.test(msg)) alert('⚠️ ' + msg);
+                }
+                return;
+            }
+            if (inp) inp.focus();
+            alert('💡 Mở ứng dụng SUNGO ERP trên iPhone/iPad để quét trực tiếp mã vạch Serial bằng Camera gốc, hoặc dùng súng quét mã vạch trên máy tính!');
+        },
 
         load: async () => {
             const portalUrl = `${window.location.origin}/warranty.html`;
@@ -670,7 +704,9 @@
                 return;
             }
 
-            const matches = window.modWarranty.crmCustomers.filter(c => c.toLowerCase().includes(input));
+            const matches = window.modWarranty.crmCustomers.filter(c =>
+                window.smartSearchMatch ? window.smartSearchMatch(c, input) : c.toLowerCase().includes(input)
+            );
             
             if (matches.length > 0) {
                 suggestBox.innerHTML = matches.map(c => 
@@ -717,7 +753,9 @@
                 const custInfo = (w.customer_name || '').toLowerCase();
                 const snInfo = (w.serial_number || '').toLowerCase();
                 const phoneInfo = (w.customer_phone || '').toLowerCase();
-                const matchKeyword = (keyword === '') || custInfo.includes(keyword) || snInfo.includes(keyword) || phoneInfo.includes(keyword);
+                const matchKeyword = (keyword === '') || (window.smartSearchMatch
+                    ? window.smartSearchMatch([w.customer_name, w.serial_number, w.customer_phone, w.product_name, w.sku], keyword)
+                    : (custInfo.includes(keyword) || snInfo.includes(keyword) || phoneInfo.includes(keyword)));
 
                 const matchProduct = (productFilter === 'all') || (w.sku === productFilter);
 

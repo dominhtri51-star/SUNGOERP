@@ -1,6 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const notificationService = require('../services/notification.service');
+const pushService = require('../services/push.service');
 
 /**
  * 1. GET /api/notifications/stream
@@ -123,6 +124,42 @@ router.post('/test', async (req, res) => {
         });
 
         res.json({ success: true, data: notif });
+    } catch (err) {
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+
+/**
+ * 7. POST /api/notifications/apns-register
+ * Đăng ký thiết bị Apple APNs (iPhone / iPad App Store)
+ */
+router.post('/apns-register', async (req, res) => {
+    try {
+        if (!req.user || !req.user.id) {
+            return res.status(401).json({ success: false, error: 'Chưa đăng nhập!' });
+        }
+        const { token, platform, bundle_id, environment } = req.body || {};
+        if (!token) {
+            return res.status(400).json({ success: false, error: 'Thiếu APNs device token!' });
+        }
+        await pushService.saveApnsToken(req.user.id, { token, platform, bundle_id, environment });
+        res.json({ success: true });
+    } catch (err) {
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+
+/**
+ * 8. POST /api/notifications/apns-unregister
+ * Gỡ đăng ký APNs token khi người dùng đăng xuất trên thiết bị iOS
+ */
+router.post('/apns-unregister', async (req, res) => {
+    try {
+        const { token } = req.body || {};
+        if (token) {
+            await pushService.removeApnsToken(token);
+        }
+        res.json({ success: true });
     } catch (err) {
         res.status(500).json({ success: false, error: err.message });
     }

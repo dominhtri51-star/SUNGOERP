@@ -223,10 +223,45 @@
 
     state.recognition = initSpeechRecognition();
 
-    // Bật/Tắt ghi âm
-    function toggleRecording() {
+    // Bật/Tắt ghi âm (Ưu tiên SFSpeechRecognizer gốc trên iOS App Store khi Web Speech API không khả dụng)
+    async function toggleRecording() {
         // Nạp từ điển lần đầu bấm ghi âm; các lần sau dùng bản đã nạp
         if (!voiceDict) loadVoiceDictionary();
+
+        if (window.SungoIOS && window.SungoIOS.isNative && typeof window.SungoIOS.recognizeSpeech === 'function') {
+            if (state.isSpeaking) {
+                stopSpeaking();
+            }
+            if (state.isRecording) {
+                state.isRecording = false;
+                updateMicUI();
+                try { await window.SungoIOS.stopSpeech(); } catch (_) {}
+                return;
+            }
+            state.isRecording = true;
+            updateMicUI();
+            const inputEl = document.getElementById('sungo-ai-input');
+            if (inputEl) inputEl.value = '';
+            try {
+                const res = await window.SungoIOS.recognizeSpeech();
+                const transcript = cleanSpeechTranscript(String((res && res.transcript) || '').trim());
+                if (inputEl && transcript) {
+                    inputEl.value = transcript;
+                    if (transcript.length > 1) {
+                        sendMessage(transcript, true);
+                    }
+                }
+            } catch (err) {
+                const msg = String((err && err.message) || '');
+                if (msg && !/cancel/i.test(msg)) {
+                    showToast('⚠️ ' + msg, 'warning');
+                }
+            } finally {
+                state.isRecording = false;
+                updateMicUI();
+            }
+            return;
+        }
 
         if (!state.recognition) {
             showToast('⚠️ Trình duyệt của bạn không hỗ trợ tính năng Ghi âm giọng nói!', 'warning');

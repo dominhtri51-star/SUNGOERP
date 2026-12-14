@@ -2,12 +2,12 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-  <key>CAPACITOR_DEBUG</key>
+	<key>CAPACITOR_DEBUG</key>
 	<string>$(CAPACITOR_DEBUG)</string>
 	<key>CFBundleDevelopmentRegion</key>
-	<string>en</string>
+	<string>vi</string>
 	<key>CFBundleDisplayName</key>
-        <string>SUNGO ERP</string>
+	<string>SUNGO ERP</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -22,26 +22,39 @@
 	<string>$(MARKETING_VERSION)</string>
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>vn.sungo.erp</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>sungoerp</string>
+			</array>
+		</dict>
+	</array>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>
-    <false/>
-    <key>UISceneConfigurations</key>
-    <dict>
-      <key>UIWindowSceneSessionRoleApplication</key>
-      <array>
-        <dict>
-            <key>UISceneConfigurationName</key>
-            <string>Default Configuration</string>
-            <key>UISceneDelegateClassName</key>
-            <string>$(PRODUCT_MODULE_NAME).SceneDelegate</string>
-            <key>UISceneStoryboardFile</key>
-            <string>Main</string>
-        </dict>
-      </array>
-    </dict>
+		<false/>
+		<key>UISceneConfigurations</key>
+		<dict>
+			<key>UIWindowSceneSessionRoleApplication</key>
+			<array>
+				<dict>
+					<key>UISceneConfigurationName</key>
+					<string>Default Configuration</string>
+					<key>UISceneDelegateClassName</key>
+					<string>$(PRODUCT_MODULE_NAME).SceneDelegate</string>
+					<key>UISceneStoryboardFile</key>
+					<string>Main</string>
+				</dict>
+			</array>
+		</dict>
 	</dict>
 	<key>UILaunchStoryboardName</key>
 	<string>LaunchScreen</string>
@@ -49,7 +62,7 @@
 	<string>Main</string>
 	<key>UIRequiredDeviceCapabilities</key>
 	<array>
-		<string>armv7</string>
+		<string>arm64</string>
 	</array>
 	<key>UISupportedInterfaceOrientations</key>
 	<array>
@@ -64,20 +77,60 @@
 		<string>UIInterfaceOrientationLandscapeLeft</string>
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
+	<key>UIStatusBarStyle</key>
+	<string>UIStatusBarStyleLightContent</string>
 	<key>UIViewControllerBasedStatusBarAppearance</key>
 	<true/>
+	<key>UIApplicationShortcutItems</key>
+	<array>
+		<dict>
+			<key>UIApplicationShortcutItemType</key>
+			<string>vn.sungo.erp.action.scan</string>
+			<key>UIApplicationShortcutItemTitle</key>
+			<string>Quét Serial / QR</string>
+			<key>UIApplicationShortcutItemSubtitle</key>
+			<string>Quét nhanh mã thiết bị kho &amp; bảo hành</string>
+			<key>UIApplicationShortcutItemIconSymbolName</key>
+			<string>qrcode.viewfinder</string>
+		</dict>
+		<dict>
+			<key>UIApplicationShortcutItemType</key>
+			<string>vn.sungo.erp.action.checkin</string>
+			<key>UIApplicationShortcutItemTitle</key>
+			<string>Chấm công GPS</string>
+			<key>UIApplicationShortcutItemSubtitle</key>
+			<string>Mở nhanh phân hệ cá nhân &amp; chấm công</string>
+			<key>UIApplicationShortcutItemIconSymbolName</key>
+			<string>location.fill</string>
+		</dict>
+		<dict>
+			<key>UIApplicationShortcutItemType</key>
+			<string>vn.sungo.erp.action.pos</string>
+			<key>UIApplicationShortcutItemTitle</key>
+			<string>Bán hàng POS</string>
+			<key>UIApplicationShortcutItemSubtitle</key>
+			<string>Tạo nhanh đơn hàng tại quầy chi nhánh</string>
+			<key>UIApplicationShortcutItemIconSymbolName</key>
+			<string>cart.fill</string>
+		</dict>
+	</array>
 	<key>UIBackgroundModes</key>
 	<array>
-		<string>audio</string>
-		<string>voip</string>
 		<string>remote-notification</string>
-		<string>fetch</string>
 	</array>
-	<key>NSMicrophoneUsageDescription</key>
-	<string>SUNGO ERP cần quyền truy cập Micro để đàm thoại trong cuộc gọi nội bộ công ty.</string>
 	<key>NSCameraUsageDescription</key>
-	<string>SUNGO ERP cần quyền truy cập Camera để thực hiện cuộc gọi video và chụp ảnh báo cáo công trình.</string>
+	<string>SUNGO ERP sử dụng Camera để quét mã QR, mã vạch Serial tấm pin mặt trời / biến tần khi xuất nhập kho, tra cứu bảo hành và chụp ảnh biên bản nghiệm thu công trình.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>SUNGO ERP cần quyền truy cập thư viện ảnh để tải lên hóa đơn, biên bản nghiệm thu và ảnh vật tư.</string>
+	<string>SUNGO ERP cần truy cập Thư viện ảnh để bạn chọn và tải lên ảnh chứng từ kế toán, hóa đơn, biên bản giao nhận vật tư và ảnh đại diện hồ sơ.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>SUNGO ERP cần quyền lưu ảnh chứng từ, phiếu xuất kho và mã QR bảo hành vào Thư viện ảnh khi bạn chọn tải xuống.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>SUNGO ERP sử dụng vị trí hiện tại của bạn tại thời điểm bấm Chấm công để xác thực tọa độ làm việc tại văn phòng hoặc công trình thi công.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>SUNGO ERP sử dụng Microphone khi bạn chủ động ghi âm nhập liệu bằng giọng nói với Trợ lý nghiệp vụ nội bộ hoặc đàm thoại công việc.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>SUNGO ERP sử dụng nhận dạng giọng nói để chuyển lời nói tiếng Việt thành văn bản tra cứu nhanh tồn kho, đơn hàng và báo cáo.</string>
+	<key>NSFaceIDUsageDescription</key>
+	<string>SUNGO ERP sử dụng Face ID để xác thực nhanh và mở khóa an toàn tài khoản làm việc của bạn trên thiết bị này.</string>
 </dict>
 </plist>

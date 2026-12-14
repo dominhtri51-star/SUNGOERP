@@ -2,6 +2,27 @@
 (function() {
     'use strict';
 
+    // Nếu đang chạy bên trong ứng dụng Native iOS / Android (Capacitor), tắt hoàn toàn PWA Banner & ServiceWorker cài đặt
+    const isCapacitorNative = Boolean(
+        window.__SUNGO_IOS_NATIVE__ ||
+        (window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform())
+    );
+    if (isCapacitorNative) {
+        window.triggerPwaInstall = function() {};
+        const hideNativeBtns = function() {
+            document.querySelectorAll('.pwa-install-trigger, #sidebar-install-pwa-btn, #pwa-install-banner').forEach(function(el) {
+                el.classList.add('hidden');
+                el.style.display = 'none';
+            });
+        };
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', hideNativeBtns);
+        } else {
+            hideNativeBtns();
+        }
+        return;
+    }
+
     // 1. Đăng ký Service Worker
     if ('serviceWorker' in navigator) {
         window.addEventListener('load', function() {
