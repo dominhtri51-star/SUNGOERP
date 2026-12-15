@@ -1,31 +1,28 @@
 (function () {
   'use strict';
 
-  const STORAGE_ORIGIN_KEY = 'sungo_ios_selected_origin';
+  // Khóa cứng duy nhất máy chủ nội bộ tập trung SUNGO ERP (chống giả mạo / chuyển hướng máy chủ)
+  const LOCKED_ORIGIN = 'https://app.sungo.vn';
   const STORAGE_LAST_USER_KEY = 'sungo_ios_last_username';
 
-  const netPill = document.getElementById('net-status');
-  const netText = document.getElementById('net-status-text');
-  const branchChips = Array.from(document.querySelectorAll('.branch-chip'));
-  const btnToggleCustom = document.getElementById('btn-toggle-custom');
-  const customWrap = document.getElementById('custom-domain-wrap');
-  const customInput = document.getElementById('custom-origin-input');
+  // Xóa mọi cấu hình chọn máy chủ chi nhánh cũ còn sót lại trên thiết bị
+  try { localStorage.removeItem('sungo_ios_selected_origin'); } catch (_) {}
+
   const alertBox = document.getElementById('alert-box');
   const loginForm = document.getElementById('login-form');
   const usernameInput = document.getElementById('username');
   const passwordInput = document.getElementById('password');
+  const biometricRow = document.getElementById('biometric-row');
   const chkBiometric = document.getElementById('chk-biometric');
   const biometricLabelText = document.getElementById('biometric-label-text');
   const btnSubmit = document.getElementById('btn-submit');
   const btnFaceId = document.getElementById('btn-faceid');
   const btnFaceIdText = document.getElementById('btn-faceid-text');
-  const btnQuickScan = document.getElementById('btn-quick-scan');
-  const scanBox = document.getElementById('scan-result-box');
-  const scanValue = document.getElementById('scan-result-value');
-  const btnCopyScan = document.getElementById('btn-copy-scan');
-  const brandSubtitle = document.getElementById('brand-subtitle');
 
-  let selectedOrigin = localStorage.getItem(STORAGE_ORIGIN_KEY) || 'https://app.sungo.vn';
+  const SUBMIT_DEFAULT_HTML =
+    '<span>Đăng Nhập Vào Hệ Thống</span>' +
+    '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>';
+
   let biometricMeta = { available: false, biometryType: 'faceId', hasSavedCredentials: false };
 
   function getNative() {
@@ -44,103 +41,12 @@
     alertBox.classList.add('hidden');
   }
 
-  function normalizeSungoOrigin(raw) {
-    const trimmed = String(raw || '').trim().replace(/\/+$/, '');
-    if (!trimmed) return null;
-    const withProto = /^https?:\/\//i.test(trimmed) ? trimmed : ('https://' + trimmed);
-    try {
-      const u = new URL(withProto);
-      if (u.protocol !== 'https:') return null;
-      const host = u.hostname.toLowerCase();
-      if (host !== 'sungo.vn' && !host.endsWith('.sungo.vn')) return null;
-      if (host.startsWith('shop.') || host.startsWith('store.')) return null;
-      return u.origin;
-    } catch (_) {
-      return null;
-    }
-  }
-
-  function syncBranchUI(origin) {
-    let matchedPreset = false;
-    branchChips.forEach(chip => {
-      if (chip.dataset.origin === origin) {
-        chip.classList.add('active');
-        matchedPreset = true;
-      } else {
-        chip.classList.remove('active');
-      }
-    });
-    if (!matchedPreset && origin) {
-      customWrap.classList.remove('hidden');
-      customInput.value = origin;
-    }
-    localStorage.setItem(STORAGE_ORIGIN_KEY, origin);
-    refreshCompanyBranding(origin);
-  }
-
-  async function refreshCompanyBranding(origin) {
-    try {
-      const native = getNative();
-      let company = null;
-      if (native && native.fetchCompanyInfo) {
-        const res = await native.fetchCompanyInfo({ origin });
-        company = res && res.company ? res.company : null;
-      } else {
-        const r = await fetch(origin + '/api/company-info');
-        const d = await r.json();
-        company = d && d.company ? d.company : null;
-      }
-      if (company && company.name) {
-        brandSubtitle.textContent = company.name;
-      }
-    } catch (_) {}
-  }
-
-  function updateNetworkBadge() {
-    const online = navigator.onLine !== false;
-    if (online) {
-      netPill.classList.remove('offline');
-      netText.textContent = 'Trực tuyến';
-    } else {
-      netPill.classList.add('offline');
-      netText.textContent = 'Ngoại tuyến';
-    }
-  }
-
-  branchChips.forEach(chip => {
-    chip.addEventListener('click', () => {
-      selectedOrigin = chip.dataset.origin;
-      customWrap.classList.add('hidden');
-      hideAlert();
-      syncBranchUI(selectedOrigin);
-    });
-  });
-
-  btnToggleCustom.addEventListener('click', () => {
-    customWrap.classList.toggle('hidden');
-    if (!customWrap.classList.contains('hidden')) {
-      customInput.focus();
-    }
-  });
-
-  customInput.addEventListener('change', () => {
-    const valid = normalizeSungoOrigin(customInput.value);
-    if (!valid) {
-      showAlert('Vui lòng nhập đúng tên miền nội bộ HTTPS thuộc *.sungo.vn (không dùng shop.sungo.vn).');
-      return;
-    }
-    hideAlert();
-    selectedOrigin = valid;
-    syncBranchUI(selectedOrigin);
-  });
-
-  window.addEventListener('online', updateNetworkBadge);
-  window.addEventListener('offline', updateNetworkBadge);
-  updateNetworkBadge();
-
   const savedUser = localStorage.getItem(STORAGE_LAST_USER_KEY);
   if (savedUser) usernameInput.value = savedUser;
-  syncBranchUI(selectedOrigin);
+
+  window.addEventListener('pageshow', () => {
+    passwordInput.value = '';
+  });
 
   function buildErpSessionPayload(u, token, defaultCompany) {
     const defComp = String(defaultCompany || u.active_company_code || 'HQ').toUpperCase();
@@ -172,21 +78,16 @@
       let bioName = 'Face ID';
       if (status.biometryType === 'touchId') bioName = 'Touch ID';
       else if (status.biometryType === 'androidBiometric') bioName = 'Vân tay / Mã khóa';
-      biometricLabelText.textContent = 'Lưu mở khóa nhanh bằng ' + bioName;
 
       if (!status.available) {
         chkBiometric.checked = false;
-        chkBiometric.parentElement.parentElement.classList.add('hidden');
+        biometricRow.classList.add('hidden');
         return;
       }
 
-      if (status.savedOrigin) {
-        const norm = normalizeSungoOrigin(status.savedOrigin);
-        if (norm) {
-          selectedOrigin = norm;
-          syncBranchUI(selectedOrigin);
-        }
-      }
+      biometricLabelText.textContent = 'Lưu mở khóa nhanh bằng ' + bioName;
+      biometricRow.classList.remove('hidden');
+
       if (status.savedUsername && !usernameInput.value) {
         usernameInput.value = status.savedUsername;
       }
@@ -203,7 +104,6 @@
         btnFaceId.classList.remove('hidden');
 
         if (params.get('logged_out') !== '1' && navigator.onLine !== false) {
-          // Tự động gợi ý mở khóa sinh trắc học khi mở app lần đầu
           setTimeout(() => { triggerBiometricLogin(true); }, 280);
         }
       }
@@ -221,11 +121,11 @@
     btnFaceId.disabled = true;
     try {
       const res = await native.biometricLogin();
-      if (res && res.success && res.origin && res.token && res.user) {
+      if (res && res.success && res.token && res.user) {
         const defComp = String(res.default_company || res.user.active_company_code || 'HQ').toUpperCase();
         const sessionObj = buildErpSessionPayload(res.user, res.token, defComp);
         await native.openErpSession({
-          origin: res.origin,
+          origin: LOCKED_ORIGIN,
           token: res.token,
           companyCode: defComp,
           sessionJson: JSON.stringify(sessionObj)
@@ -249,16 +149,6 @@
     e.preventDefault();
     hideAlert();
 
-    if (!customWrap.classList.contains('hidden') && customInput.value.trim()) {
-      const validCustom = normalizeSungoOrigin(customInput.value);
-      if (!validCustom) {
-        showAlert('Tên miền máy chủ chi nhánh không hợp lệ (chỉ chấp nhận https://*.sungo.vn).');
-        return;
-      }
-      selectedOrigin = validCustom;
-      localStorage.setItem(STORAGE_ORIGIN_KEY, selectedOrigin);
-    }
-
     const username = usernameInput.value.trim();
     const password = passwordInput.value;
     if (!username || !password) {
@@ -272,46 +162,49 @@
     }
 
     btnSubmit.disabled = true;
-    btnSubmit.innerHTML = '<span>Đang xác thực...</span>';
+    btnSubmit.innerHTML = '<span>Đang kiểm tra...</span>';
 
     try {
       const native = getNative();
       if (native && native.loginToServer) {
         const data = await native.loginToServer({
-          origin: selectedOrigin,
+          origin: LOCKED_ORIGIN,
           username,
           password,
           saveBiometric: !!(chkBiometric.checked && biometricMeta.available)
         });
 
         if (!data || !data.success) {
-          showAlert((data && data.error) || 'Sai tài khoản hoặc mật khẩu.');
+          passwordInput.value = '';
+          showAlert((data && data.error) || 'Sai tên đăng nhập hoặc mật khẩu.');
           return;
         }
 
         localStorage.setItem(STORAGE_LAST_USER_KEY, username);
+        passwordInput.value = '';
         const defComp = String(data.default_company || data.user.active_company_code || 'HQ').toUpperCase();
         const sessionObj = buildErpSessionPayload(data.user, data.token, defComp);
         await native.openErpSession({
-          origin: selectedOrigin,
+          origin: LOCKED_ORIGIN,
           token: data.token,
           companyCode: defComp,
           sessionJson: JSON.stringify(sessionObj)
         });
       } else {
-        // Fallback khi chạy thử trên trình duyệt
-        const r = await fetch(selectedOrigin + '/api/users/login', {
+        const r = await fetch(LOCKED_ORIGIN + '/api/users/login', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ username, password })
         });
         const data = await r.json();
         if (!data || !data.success) {
-          showAlert((data && data.error) || 'Đăng nhập thất bại.');
+          passwordInput.value = '';
+          showAlert((data && data.error) || 'Sai tên đăng nhập hoặc mật khẩu.');
           return;
         }
         localStorage.setItem(STORAGE_LAST_USER_KEY, username);
-        window.location.href = selectedOrigin + '/dashboard.html';
+        passwordInput.value = '';
+        window.location.href = LOCKED_ORIGIN + '/dashboard.html';
       }
     } catch (err) {
       const msg = String((err && err.message) || '');
@@ -319,76 +212,16 @@
         window.location.href = 'offline.html';
         return;
       }
-      showAlert(msg || 'Không thể kết nối đến máy chủ SUNGO ERP. Vui lòng kiểm tra kết nối mạng!');
+      showAlert(msg || 'Không thể kết nối đến máy chủ SUNGO ERP. Vui lòng kiểm tra kết nối mạng.');
     } finally {
       btnSubmit.disabled = false;
-      btnSubmit.innerHTML = '<span>Đăng nhập hệ thống</span>';
+      btnSubmit.innerHTML = SUBMIT_DEFAULT_HTML;
     }
-  });
-
-  btnQuickScan.addEventListener('click', async () => {
-    const native = getNative();
-    const scanFn = (native && native.scanBarcode)
-      ? () => native.scanBarcode()
-      : (window.SungoIOS && window.SungoIOS.scanBarcode ? () => window.SungoIOS.scanBarcode() : null);
-    if (!scanFn) {
-      showAlert('Tính năng quét Camera gốc sẽ hoạt động khi chạy trên ứng dụng di động SUNGO ERP.');
-      return;
-    }
-    try {
-      const res = await scanFn();
-      if (res && res.code) {
-        scanValue.textContent = res.code;
-        scanBox.classList.remove('hidden');
-      }
-    } catch (err) {
-      const msg = String((err && err.message) || '');
-      if (msg && !/cancel/i.test(msg)) {
-        showAlert(msg);
-      }
-    }
-  });
-
-  btnCopyScan.addEventListener('click', async () => {
-    try {
-      await navigator.clipboard.writeText(scanValue.textContent || '');
-      btnCopyScan.textContent = 'Đã sao chép mã!';
-      setTimeout(() => { btnCopyScan.textContent = 'Sao chép mã'; }, 1500);
-    } catch (_) {}
-  });
-
-  document.getElementById('btn-open-warranty').addEventListener('click', () => {
-    if (navigator.onLine === false) {
-      window.location.href = 'offline.html';
-      return;
-    }
-    window.location.href = selectedOrigin + '/warranty';
-  });
-
-  const btnOpenSupport = document.getElementById('btn-open-support');
-  if (btnOpenSupport) {
-    btnOpenSupport.addEventListener('click', () => {
-      if (navigator.onLine === false) {
-        window.location.href = 'offline.html';
-        return;
-      }
-      window.location.href = selectedOrigin + '/support';
-    });
-  }
-
-  document.getElementById('btn-open-privacy').addEventListener('click', () => {
-    window.location.href = 'privacy.html';
   });
 
   const params = new URLSearchParams(window.location.search);
   if (params.get('logged_out') === '1') {
-    const isAndroid = window.Capacitor && typeof window.Capacitor.getPlatform === 'function' && window.Capacitor.getPlatform() === 'android';
-    showAlert(
-      isAndroid
-        ? 'Đã đăng xuất an toàn. Bạn có thể chuyển đổi Chi nhánh hoặc mở khóa sinh trắc học để vào lại.'
-        : 'Đã đăng xuất an toàn. Bạn có thể chuyển đổi Chi nhánh hoặc chạm Face ID để vào lại.',
-      'info'
-    );
+    showAlert('Đã đăng xuất an toàn.', 'info');
   }
 
   initBiometrics();

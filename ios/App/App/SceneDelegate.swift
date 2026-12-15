@@ -206,7 +206,7 @@ class SungoBridgeViewController: CAPBridgeViewController {
             DispatchQueue.main.async {
                 let host = wv.url?.host?.lowercased() ?? ""
                 let path = wv.url?.path.lowercased() ?? ""
-                let onErpDashboard = host.hasSuffix("sungo.vn") && path.contains("dashboard")
+                let onErpDashboard = host == "app.sungo.vn" && path.contains("dashboard")
                 self?.glassDock?.setDockVisible(onErpDashboard)
             }
         }
@@ -215,14 +215,13 @@ class SungoBridgeViewController: CAPBridgeViewController {
     func handleShortcutAction(_ actionType: String) {
         switch actionType {
         case "vn.sungo.erp.action.scan":
-            if let host = webView?.url?.host?.lowercased(), host.hasSuffix("sungo.vn") {
+            // Chỉ cho phép quét mã sau khi đã đăng nhập vào hệ thống nội bộ app.sungo.vn
+            if let host = webView?.url?.host?.lowercased(),
+               host == "app.sungo.vn",
+               let path = webView?.url?.path.lowercased(),
+               path.contains("dashboard") {
                 webView?.evaluateJavaScript(
                     "if (window.SungoIOS && window.SungoIOS.triggerQuickScan) { window.SungoIOS.triggerQuickScan(); }",
-                    completionHandler: nil
-                )
-            } else {
-                webView?.evaluateJavaScript(
-                    "var b = document.getElementById('btn-quick-scan'); if (b) b.click();",
                     completionHandler: nil
                 )
             }
@@ -238,17 +237,16 @@ class SungoBridgeViewController: CAPBridgeViewController {
     private func navigateOrStageModule(hash: String) {
         if let currentURL = webView?.url,
            let host = currentURL.host?.lowercased(),
-           host.hasSuffix("sungo.vn"),
+           host == "app.sungo.vn",
            currentURL.path.contains("dashboard") {
-            let origin = "\(currentURL.scheme ?? "https")://\(host)"
-            if let dest = URL(string: "\(origin)/dashboard.html\(hash)") {
+            if let dest = URL(string: "https://app.sungo.vn/dashboard.html\(hash)") {
                 webView?.load(URLRequest(url: dest))
             }
             return
         }
         if let active = SungoSessionStore.shared.load() {
             stageSessionAndLoad(
-                origin: active.origin,
+                origin: "https://app.sungo.vn",
                 token: active.token,
                 sessionJson: active.sessionJson,
                 companyCode: active.effectiveCompany,
@@ -1301,12 +1299,13 @@ public class SungoNativePlugin: CAPPlugin, CAPBridgedPlugin {
         instance?.notifyListeners("apnsToken", data: ["token": token])
     }
 
+    private static let lockedErpOrigin = "https://app.sungo.vn"
+
     static func emitNotificationOpen(url: String) {
         guard let webView = instance?.bridge?.webView else { return }
-        if let currentHost = webView.url?.host, currentHost.hasSuffix("sungo.vn") {
+        if let currentHost = webView.url?.host?.lowercased(), currentHost == "app.sungo.vn" {
             let safePath = url.hasPrefix("/") ? url : "/\(url)"
-            if let origin = webView.url.flatMap({ "\($0.scheme ?? "https")://\($0.host ?? "app.sungo.vn")" }),
-               let dest = URL(string: "\(origin)\(safePath)") {
+            if let dest = URL(string: "\(lockedErpOrigin)\(safePath)") {
                 webView.load(URLRequest(url: dest))
             }
         }
@@ -1316,12 +1315,10 @@ public class SungoNativePlugin: CAPPlugin, CAPBridgedPlugin {
         guard let url = URL(string: raw),
               url.scheme?.lowercased() == "https",
               let host = url.host?.lowercased(),
-              (host == "sungo.vn" || host.hasSuffix(".sungo.vn")),
-              !host.hasPrefix("shop."),
-              !host.hasPrefix("store.") else {
+              host == "app.sungo.vn" else {
             return nil
         }
-        return "https://\(host)"
+        return Self.lockedErpOrigin
     }
 
     @objc func getBiometricStatus(_ call: CAPPluginCall) {
@@ -1345,7 +1342,7 @@ public class SungoNativePlugin: CAPPlugin, CAPBridgedPlugin {
             "biometryType": bioType,
             "hasSavedCredentials": saved != nil,
             "hasActiveSession": activeSession != nil,
-            "savedOrigin": (saved?.origin ?? activeSession?.origin) as Any,
+            "savedOrigin": Self.lockedErpOrigin,
             "savedUsername": saved?.username as Any
         ])
     }
@@ -1357,13 +1354,12 @@ public class SungoNativePlugin: CAPPlugin, CAPBridgedPlugin {
     }
 
     @objc func loginToServer(_ call: CAPPluginCall) {
-        guard let rawOrigin = call.getString("origin"),
-              let origin = isAllowedSungoOrigin(rawOrigin),
-              let username = call.getString("username"),
+        guard let username = call.getString("username"),
               let password = call.getString("password") else {
-            call.reject("Thông tin đăng nhập hoặc máy chủ không hợp lệ.")
+            call.reject("Thông tin đăng nhập không hợp lệ.")
             return
         }
+        let origin = Self.lockedErpOrigin
         let saveBio = call.getBool("saveBiometric") ?? false
 
         performServerLogin(origin: origin, username: username, password: password) { result in
@@ -1403,11 +1399,11 @@ public class SungoNativePlugin: CAPPlugin, CAPBridgedPlugin {
                 return
             }
 
-            self.performServerLogin(origin: saved.origin, username: saved.username, password: saved.password) { result in
+            self.performServerLogin(origin: Self.lockedErpOrigin, username: saved.username, password: saved.password) { result in
                 switch result {
                 case .success(let payload):
                     var enriched = payload
-                    enriched["origin"] = saved.origin
+                    enriched["origin"] = Self.lockedErpOrigin
                     if (payload["success"] as? Bool) != true {
                         SungoKeychainStore.shared.delete()
                         SungoSessionStore.shared.delete()
@@ -1458,13 +1454,12 @@ public class SungoNativePlugin: CAPPlugin, CAPBridgedPlugin {
     }
 
     @objc func openErpSession(_ call: CAPPluginCall) {
-        guard let rawOrigin = call.getString("origin"),
-              let origin = isAllowedSungoOrigin(rawOrigin),
-              let token = call.getString("token"),
+        guard let token = call.getString("token"),
               let sessionJson = call.getString("sessionJson") else {
             call.reject("Thiếu dữ liệu phiên đăng nhập.")
             return
         }
+        let origin = Self.lockedErpOrigin
         let companyCode = call.getString("companyCode") ?? "HQ"
 
         DispatchQueue.main.async { [weak self] in
@@ -1479,11 +1474,11 @@ public class SungoNativePlugin: CAPPlugin, CAPBridgedPlugin {
 
     @objc func resumeActiveSession(_ call: CAPPluginCall) {
         guard let active = SungoSessionStore.shared.load(),
-              let origin = isAllowedSungoOrigin(active.origin),
               !active.token.isEmpty else {
             call.resolve(["resumed": false])
             return
         }
+        let origin = Self.lockedErpOrigin
 
         DispatchQueue.main.async { [weak self] in
             if let vc = self?.bridge?.viewController as? SungoBridgeViewController {
@@ -1529,14 +1524,12 @@ public class SungoNativePlugin: CAPPlugin, CAPBridgedPlugin {
     }
 
     @objc func checkServerReachable(_ call: CAPPluginCall) {
-        let rawOrigin = call.getString("origin") ?? "https://app.sungo.vn"
-        guard let origin = isAllowedSungoOrigin(rawOrigin),
-              let url = URL(string: "\(origin)/api/company-info") else {
+        guard let url = URL(string: "\(Self.lockedErpOrigin)/manifest.json") else {
             call.resolve(["reachable": false])
             return
         }
         var req = URLRequest(url: url, timeoutInterval: 6)
-        req.httpMethod = "GET"
+        req.httpMethod = "HEAD"
         URLSession.shared.dataTask(with: req) { _, response, error in
             if error == nil, let http = response as? HTTPURLResponse, (200...499).contains(http.statusCode) {
                 call.resolve(["reachable": true])

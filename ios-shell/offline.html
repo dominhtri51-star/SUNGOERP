@@ -7,10 +7,10 @@
   <link rel="stylesheet" href="shell.css">
 </head>
 <body>
-  <div class="shell-wrap" style="justify-content: center; gap: 20px;">
+  <div class="shell-wrap">
     <div class="card" style="text-align: center;">
-      <div class="brand-logo" style="background: rgba(244, 63, 94, 0.16); color: #fb7185; box-shadow: none; border: 1px solid rgba(244, 63, 94, 0.35);">
-        <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+      <div class="brand-logo" style="background: #fef2f2; color: #dc2626; box-shadow: none; border: 1px solid #fecaca;">
+        <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
           <line x1="1" y1="1" x2="23" y2="23"/>
           <path d="M16.72 11.06A10.94 10.94 0 0 1 19 12.55"/>
           <path d="M5 12.55a10.94 10.94 0 0 1 5.17-2.39"/>
@@ -20,49 +20,28 @@
           <line x1="12" y1="20" x2="12.01" y2="20"/>
         </svg>
       </div>
-      <h2 style="margin: 6px 0 8px; font-size: 20px; font-weight: 800;">Không có kết nối Internet</h2>
-      <p style="margin: 0 0 18px; font-size: 13.5px; color: #94a3b8; line-height: 1.55;">
-        Thiết bị của bạn hiện đang ngoại tuyến. Vui lòng kiểm tra Wi-Fi hoặc dữ liệu di động 4G/5G để đồng bộ dữ liệu trực tiếp với máy chủ SUNGO ERP.
+      <h2 style="margin: 4px 0 8px; font-size: 20px; font-weight: 800; color: #0f172a;">Không có kết nối Internet</h2>
+      <p style="margin: 0 0 18px; font-size: 13.5px; color: #64748b; line-height: 1.55;">
+        Thiết bị hiện đang ngoại tuyến. Vui lòng kiểm tra Wi-Fi hoặc 4G/5G để kết nối với hệ thống SUNGO ERP.
       </p>
 
       <div id="offline-alert" class="alert-box alert-error hidden"></div>
 
       <button type="button" id="btn-retry" class="btn-primary">Thử kết nối lại</button>
-      <button type="button" id="btn-offline-scan" class="btn-faceid">Quét tạm mã Serial / QR Ngoại tuyến</button>
-      <button type="button" id="btn-back-login" class="btn-secondary">Quay về màn hình Chọn Chi Nhánh</button>
-
-      <div id="offline-scan-box" class="scan-result-card hidden" style="text-align: left;">
-        <span class="section-label">Danh sách mã Serial đã quét ngoại tuyến</span>
-        <div id="offline-scan-list" class="scan-code-text" style="white-space: pre-wrap;"></div>
-        <button type="button" id="btn-copy-offline-scans" class="btn-secondary" style="margin-top: 6px; padding: 9px 12px; font-size: 12px;">Sao chép toàn bộ danh sách</button>
-      </div>
+      <button type="button" id="btn-back-login" class="btn-secondary">Quay về màn hình Đăng nhập</button>
     </div>
   </div>
 
   <script>
     (function () {
-      const originKey = 'sungo_ios_selected_origin';
-      const scanStoreKey = 'sungo_ios_offline_scans';
+      const LOCKED_ORIGIN = 'https://app.sungo.vn';
       const alertEl = document.getElementById('offline-alert');
-      const scanBox = document.getElementById('offline-scan-box');
-      const scanListEl = document.getElementById('offline-scan-list');
 
       function getNative() {
         return window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.SungoNative
           ? window.Capacitor.Plugins.SungoNative
           : null;
       }
-
-      function renderOfflineScans() {
-        try {
-          const list = JSON.parse(localStorage.getItem(scanStoreKey) || '[]');
-          if (Array.isArray(list) && list.length > 0) {
-            scanListEl.textContent = list.join('\n');
-            scanBox.classList.remove('hidden');
-          }
-        } catch (_) {}
-      }
-      renderOfflineScans();
 
       async function tryReconnectOrResume() {
         const native = getNative();
@@ -83,11 +62,10 @@
         btn.disabled = true;
         btn.textContent = 'Đang kiểm tra mạng...';
         alertEl.classList.add('hidden');
-        const targetOrigin = localStorage.getItem(originKey) || 'https://app.sungo.vn';
         try {
           const native = getNative();
           if (native && native.checkServerReachable) {
-            const res = await native.checkServerReachable({ origin: targetOrigin });
+            const res = await native.checkServerReachable({ origin: LOCKED_ORIGIN });
             if (res && res.reachable) {
               await tryReconnectOrResume();
               return;
@@ -96,7 +74,7 @@
             await tryReconnectOrResume();
             return;
           }
-          alertEl.textContent = 'Vẫn chưa kết nối được tới máy chủ ' + targetOrigin + '. Vui lòng kiểm tra mạng!';
+          alertEl.textContent = 'Chưa kết nối được tới máy chủ SUNGO ERP. Vui lòng kiểm tra mạng.';
           alertEl.classList.remove('hidden');
         } catch (err) {
           alertEl.textContent = 'Thiết bị vẫn đang ngoại tuyến.';
@@ -109,37 +87,6 @@
 
       document.getElementById('btn-back-login').addEventListener('click', function () {
         window.location.href = 'index.html';
-      });
-
-      document.getElementById('btn-offline-scan').addEventListener('click', async function () {
-        const native = getNative();
-        if (!native || !native.scanBarcode) {
-          alertEl.textContent = 'Tính năng quét Camera chỉ khả dụng trên thiết bị iPhone/iPad thật.';
-          alertEl.classList.remove('hidden');
-          return;
-        }
-        try {
-          const res = await native.scanBarcode();
-          if (res && res.code) {
-            const list = JSON.parse(localStorage.getItem(scanStoreKey) || '[]');
-            list.unshift(res.code);
-            localStorage.setItem(scanStoreKey, JSON.stringify(list.slice(0, 100)));
-            renderOfflineScans();
-          }
-        } catch (e) {
-          if (e && !String(e.message || e).toLowerCase().includes('cancel')) {
-            alertEl.textContent = e.message || 'Không thể mở Camera quét mã.';
-            alertEl.classList.remove('hidden');
-          }
-        }
-      });
-
-      document.getElementById('btn-copy-offline-scans').addEventListener('click', async function () {
-        try {
-          await navigator.clipboard.writeText(scanListEl.textContent || '');
-          this.textContent = 'Đã sao chép!';
-          setTimeout(() => { this.textContent = 'Sao chép toàn bộ danh sách'; }, 1500);
-        } catch (_) {}
       });
 
       window.addEventListener('online', function () {

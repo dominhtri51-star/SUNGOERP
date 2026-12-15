@@ -7,103 +7,6 @@
         }
     </script>
 
-    <!-- UNIFIED RBAC SYSTEM (5 LEVELS) -->
-    <script>
-    (function() {
-        // Cấu hình từ khóa nhận diện Menu cho từng Quyền
-        const rolePermissions = {
-            'ADMIN': ['all'],
-            'SALES': ['bán hàng', 'crm', 'khách hàng', 'đơn hàng', 'báo giá', 'boq', 'hoa hồng', 'sổ nợ', 'debt-book', 'sales-commissions', 'sàn công trình', 'đấu thầu', 'zalo', 'zalo-crm', 'facebook', 'fanpage', 'fb-fanpage', 'vattusolar', 'vattusolar-admin', 'portal-settings', 'portal-accounts'],
-            'TECH': ['kỹ thuật', 'thi công', 'dự án', 'bảo trì', 'o&m', 'serial', 'sàn công trình', 'đấu thầu'],
-            'INVENTORY': ['thu mua', 'vật tư', 'tồn kho', 'nhập kho', 'nhà cung cấp', 'sơ đồ', 'sàn công trình'],
-            'WAREHOUSE': ['kho vận', 'đóng gói', 'lệnh xuất', 'giao hàng'],
-            'KE_TOAN_TRUONG': ['kế toán', 'kế toán trưởng', 'hợp đồng', 'chữ ký số', 'usb token', 'sổ quỹ', 'sổ chi', 'chi phí', 'phiếu chi', 'sổ nợ', 'debt-book', 'két sắt', 'thuế', 'hóa đơn', 'hóa đơn đầu vào', 'tờ khai', 'vat', 'nhân sự', 'tiền lương', 'bảo hiểm', 'hoa hồng', 'lãi vay', 'khoản vay', 'nguồn vốn', 'cổ đông', 'contract-billing', 'accounting-vault', 'accounting-cashbook', 'accounting-bank-recon', 'so khop', 'sao ke', 'so phu', 'expense-book', 'accounting-cash', 'accounting-vat', 'accounting-input-vat', 'accounting-tax', 'hr-employees', 'sales-commissions', 'payroll-manager', 'finance-loans', 'finance-capital', 'zalo', 'zalo-crm', 'facebook', 'fanpage', 'fb-fanpage'],
-            'KE_TOAN': ['kế toán', 'sổ quỹ', 'sổ chi', 'chi phí', 'phiếu chi', 'sổ nợ', 'debt-book', 'két sắt', 'thuế', 'hóa đơn', 'hóa đơn đầu vào', 'tờ khai', 'hợp đồng', 'vat', 'nhân sự', 'tiền lương', 'bảo hiểm', 'hoa hồng', 'lãi vay', 'khoản vay', 'nguồn vốn', 'cổ đông', 'accounting-vault', 'accounting-cashbook', 'accounting-bank-recon', 'so khop', 'sao ke', 'so phu', 'expense-book', 'accounting-cash', 'accounting-vat', 'accounting-input-vat', 'accounting-tax', 'hr-employees', 'sales-commissions', 'payroll-manager', 'finance-loans', 'finance-capital', 'zalo', 'zalo-crm', 'facebook', 'fanpage', 'fb-fanpage'],
-            'NHA_THAU_THI_CONG': ['dự án', 'nghiệm thu', 'tư liệu', 'hồ sơ năng lực', 'contractor-portal', 'contractor-my-profile'],
-            'NHA_THAU_GIAM_SAT': ['dự án', 'nghiệm thu', 'tư liệu', 'hồ sơ năng lực', 'contractor-portal', 'contractor-my-profile'],
-            'NHA_CUNG_CAP': ['dự án', 'nghiệm thu', 'tư liệu', 'hồ sơ năng lực', 'contractor-portal', 'contractor-my-profile']
-        };
-
-        // Cấu hình màn hình khởi động tự động cho từng Quyền
-        const defaultModules = {
-            'ADMIN': 'dashboard',
-            'SALES': 'crm-list',
-            'TECH': 'project-list',
-            'INVENTORY': 'inventory-map',
-            'WAREHOUSE': 'warehouse-out',
-            'KE_TOAN_TRUONG': 'contract-billing',
-            'KE_TOAN': 'accounting-vault',
-            'NHA_THAU_THI_CONG': 'contractor-portal',
-            'NHA_THAU_GIAM_SAT': 'contractor-portal',
-            'NHA_CUNG_CAP': 'contractor-portal'
-        };
-
-        function applyRBAC() {
-            try {
-                const uStr = localStorage.getItem('user');
-                if (!uStr) return;
-                const user = JSON.parse(uStr);
-                const role = user.role || 'GUEST';
-                const perms = rolePermissions[role] || [];
-                
-                // Sếp tổng (ADMIN) thì thấy sạch sẽ mọi thứ
-                if (perms.includes('all')) {
-                    document.querySelectorAll('.hidden[data-role], li, .menu-item').forEach(el => {
-                        if (el.style.display === 'none') el.style.display = '';
-                    });
-                    return;
-                }
-
-                // Các nhân viên khác: Lọc menu gắt gao
-                document.querySelectorAll('a, li, button, .menu-item, .nav-item').forEach(el => {
-                    const txt = (el.innerText || '').toLowerCase();
-                    const onclick = (el.getAttribute('onclick') || '').toLowerCase();
-                    
-                    // Chỉ xét những menu có chức năng chuyển trang
-                    if (onclick.includes('loadmodule') || el.hasAttribute('data-module')) {
-                        let isAllowed = false;
-                        for (let p of perms) {
-                            if (txt.includes(p) || onclick.includes(p)) {
-                                isAllowed = true; 
-                                break;
-                            }
-                        }
-
-                        if (isAllowed) {
-                            el.classList.remove('hidden');
-                            el.style.display = '';
-                            if(el.parentElement && el.parentElement.tagName !== 'BODY') {
-                                el.parentElement.style.display = '';
-                                el.parentElement.classList.remove('hidden');
-                            }
-                        } else {
-                            if (txt.length > 2) { // Giấu sạch những cái không thuộc thẩm quyền
-                                el.style.display = 'none';
-                                el.classList.add('hidden');
-                            }
-                        }
-                    }
-                });
-
-                // Auto-Focus: Vừa login xong là ném thẳng vào đúng nơi làm việc
-                if (typeof loadModule === 'function' && document.getElementById('main-content').innerHTML.trim().length < 500) {
-                    const defMod = defaultModules[role];
-                    if(defMod) loadModule(defMod);
-                }
-
-            } catch(e) {}
-        }
-
-        // Kích hoạt tường lửa Menu
-        window.addEventListener('DOMContentLoaded', () => {
-            setInterval(applyRBAC, 400); // Quét bảo vệ mỗi 0.4s
-            applyRBAC();
-        });
-    })();
-    </script>
-    <!-- END UNIFIED RBAC SYSTEM -->
-
-    
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     <meta name="apple-mobile-web-app-capable" content="yes">
@@ -111,6 +14,7 @@
     <meta name="theme-color" content="#0f172a">
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="application-name" content="SUNGO ERP">
+    <meta name="robots" content="noindex, nofollow">
     <title>Đăng Nhập - SUNGO ERP</title>
 
     <!-- PWA Settings & Icons -->
@@ -124,109 +28,53 @@
     <style>
         .pb-safe { padding-bottom: max(1rem, env(safe-area-inset-bottom, 0px)); }
         .pt-safe { padding-top: max(1rem, env(safe-area-inset-top, 0px)); }
-        body.sungo-lg-bg {
-            background-color: #070b15;
-            background-image:
-                radial-gradient(circle at 18% 14%, rgba(251, 191, 36, 0.24), transparent 45%),
-                radial-gradient(circle at 84% 20%, rgba(56, 189, 248, 0.22), transparent 48%),
-                radial-gradient(circle at 50% 88%, rgba(99, 102, 241, 0.16), transparent 52%),
-                linear-gradient(180deg, #0b1326 0%, #050811 100%);
-            background-attachment: fixed;
-        }
-        .sungo-lg-card {
-            background-color: rgba(15, 23, 42, 0.50);
-            background-image: linear-gradient(145deg, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0.04) 50%, rgba(56, 189, 248, 0.06) 100%);
-            border: 1px solid rgba(255, 255, 255, 0.20);
-            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.36), 0 28px 64px rgba(0, 0, 0, 0.54);
-            -webkit-backdrop-filter: blur(36px) saturate(195%);
-            backdrop-filter: blur(36px) saturate(195%);
-        }
-        .sungo-lg-emblem {
-            background: linear-gradient(145deg, rgba(255, 255, 255, 0.34) 0%, rgba(251, 191, 36, 0.24) 48%, rgba(2, 132, 199, 0.28) 100%);
-            border: 1px solid rgba(255, 255, 255, 0.44);
-            box-shadow: inset 0 1.5px 1px rgba(255, 255, 255, 0.55), 0 14px 32px rgba(245, 158, 11, 0.24);
-            -webkit-backdrop-filter: blur(24px) saturate(195%);
-            backdrop-filter: blur(24px) saturate(195%);
-        }
-        .sungo-lg-input {
-            background: rgba(7, 12, 24, 0.55);
-            border: 1px solid rgba(255, 255, 255, 0.18);
-            box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.38), 0 1px 0 rgba(255, 255, 255, 0.08);
-            color: #ffffff;
-        }
-        .sungo-lg-input::placeholder { color: rgba(148, 163, 184, 0.72); }
-        .sungo-lg-input:focus {
-            background: rgba(10, 17, 34, 0.75);
-            border-color: rgba(251, 191, 36, 0.75);
-            box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.14), 0 0 0 3.5px rgba(251, 191, 36, 0.22);
-        }
     </style>
 </head>
-<body class="sungo-lg-bg min-h-screen flex flex-col items-center justify-center font-sans p-4 pt-safe pb-safe text-slate-100">
-    <div class="sungo-lg-card rounded-[28px] w-full max-w-md p-6 sm:p-8 transform transition-all">
+<body class="bg-gradient-to-br from-slate-950 via-slate-900 to-slate-950 min-h-screen flex flex-col items-center justify-center font-sans p-4 pt-safe pb-safe">
+    <div class="bg-white rounded-3xl shadow-2xl w-full max-w-md p-6 sm:p-8 transform transition-all border border-slate-100">
         <div class="text-center mb-6 sm:mb-8">
-            <div class="sungo-lg-emblem inline-flex w-16 h-16 rounded-[22px] items-center justify-center text-amber-300 mb-3">
+            <div class="inline-flex w-14 h-14 rounded-2xl bg-gradient-to-tr from-amber-500 to-amber-600 items-center justify-center text-slate-900 shadow-lg shadow-amber-500/20 mb-3">
                 <i class="fas fa-solar-panel text-2xl"></i>
             </div>
-            <h1 id="login-brand-title" class="text-3xl sm:text-4xl font-black text-amber-400 tracking-widest drop-shadow">SUNGO<span class="text-white">ERP</span></h1>
-            <div id="login-company-badge" class="hidden mt-2 inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-black text-white shadow-sm"></div>
-            <p id="login-company-sub" class="text-slate-300/85 text-xs sm:text-sm font-medium mt-1">Hệ thống Quản trị Năng lượng Thông minh</p>
+            <h1 id="login-brand-title" class="text-3xl sm:text-4xl font-black text-amber-500 tracking-widest">SUNGO<span class="text-slate-900">ERP</span></h1>
+            <p class="text-slate-500 text-xs sm:text-sm font-semibold mt-1">Hệ thống Quản trị Năng lượng Thông minh</p>
         </div>
         
-        <!-- BÊN TRONG FILE index.html (Phần nút bấm & Script) -->
-        <!-- FORM ĐĂNG NHẬP THẬT -->
         <div class="space-y-4">
-            <!-- Khu vực hiển thị lỗi -->
-            <div id="login-error" class="hidden bg-rose-500/20 text-rose-200 p-3.5 rounded-2xl text-xs sm:text-sm font-bold text-center border border-rose-400/40 shadow-xs"></div>
+            <div id="login-error" class="hidden bg-red-50 text-red-600 p-3.5 rounded-xl text-xs sm:text-sm font-bold text-center border border-red-200 shadow-xs"></div>
             
             <div>
-                <label class="block text-[11px] font-extrabold text-slate-300/85 uppercase tracking-wider mb-1.5 flex items-center gap-1.5">
-                    <i class="fas fa-user text-amber-400 text-xs"></i> Tên đăng nhập (Username)
+                <label class="block text-[11px] font-bold text-slate-600 uppercase mb-1.5 flex items-center gap-1.5" for="username">
+                    <i class="fas fa-user text-amber-500 text-xs"></i> Tên đăng nhập (Username)
                 </label>
-                <input type="text" id="username" autocomplete="username" autocapitalize="none" class="sungo-lg-input w-full rounded-2xl p-3.5 outline-none text-base sm:text-sm font-bold transition" placeholder="Nhập tài khoản nhân sự / đối tác...">
+                <input type="text" id="username" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" class="w-full border border-slate-300 bg-slate-50 focus:bg-white rounded-xl p-3.5 outline-none focus:border-amber-500 focus:ring-4 focus:ring-amber-500/10 text-base sm:text-sm font-bold text-slate-800 transition" placeholder="Nhập tài khoản nội bộ...">
             </div>
             
             <div>
-                <label class="block text-[11px] font-extrabold text-slate-300/85 uppercase tracking-wider mb-1.5 flex items-center gap-1.5">
-                    <i class="fas fa-lock text-amber-400 text-xs"></i> Mật khẩu (Password)
+                <label class="block text-[11px] font-bold text-slate-600 uppercase mb-1.5 flex items-center gap-1.5" for="password">
+                    <i class="fas fa-lock text-amber-500 text-xs"></i> Mật khẩu (Password)
                 </label>
-                <input type="password" id="password" autocomplete="current-password" class="sungo-lg-input w-full rounded-2xl p-3.5 outline-none text-base sm:text-sm font-bold transition" placeholder="••••••••">
+                <input type="password" id="password" autocomplete="current-password" class="w-full border border-slate-300 bg-slate-50 focus:bg-white rounded-xl p-3.5 outline-none focus:border-amber-500 focus:ring-4 focus:ring-amber-500/10 text-base sm:text-sm font-bold text-slate-800 transition" placeholder="••••••••">
             </div>
             
-            <button onclick="performLogin()" id="btn-login" class="w-full bg-gradient-to-b from-yellow-300 via-amber-400 to-amber-600 hover:brightness-105 active:scale-[0.985] text-slate-950 font-black py-4 rounded-2xl mt-4 border border-yellow-200/60 shadow-[inset_0_1.5px_0_rgba(255,255,255,0.65),0_12px_28px_rgba(245,158,11,0.32)] transition uppercase tracking-wider text-sm flex items-center justify-center gap-2 cursor-pointer">
+            <button onclick="performLogin()" id="btn-login" class="w-full bg-amber-500 hover:bg-amber-600 active:scale-[0.98] text-slate-900 font-black py-4 rounded-xl mt-4 shadow-lg shadow-amber-500/30 transition uppercase tracking-wider text-sm flex items-center justify-center gap-2 cursor-pointer">
                 <span>Đăng Nhập Vào Hệ Thống</span>
                 <i class="fas fa-arrow-right text-xs"></i>
             </button>
         </div>
-    </div> <!-- Kết thúc thẻ div form card -->
-
-    <div class="mt-5 px-4 py-2 rounded-full bg-white/5 border border-white/10 backdrop-blur-md flex flex-wrap items-center justify-center gap-3 text-xs text-slate-300 font-semibold">
-        <a href="/warranty" class="hover:text-amber-300 transition">Bảo hành</a>
-        <span class="text-slate-500">•</span>
-        <a href="/support" class="hover:text-amber-300 transition">Trung tâm Hỗ trợ</a>
-        <span class="text-slate-500">•</span>
-        <a href="/privacy-erp" class="hover:text-amber-300 transition">Quyền riêng tư</a>
     </div>
 
     <script>
-        // Tự động hiển thị nhận diện Công ty Con (VD: SUNGO GIA LAI / SUNGO BMT) ngay tại màn hình Đăng nhập
-        fetch('/api/company-info').then(r => r.json()).then(d => {
-            const c = d && d.company;
-            if (!c || !c.is_subsidiary) return;
-            document.title = `Đăng Nhập - ${c.short_name}`;
-            const badge = document.getElementById('login-company-badge');
-            const sub = document.getElementById('login-company-sub');
-            if (badge) {
-                badge.textContent = c.short_name;
-                badge.style.background = c.color || '#059669';
-                badge.classList.remove('hidden');
-            }
-            if (sub) sub.textContent = c.name || c.tagline;
-        }).catch(() => {});
-
         // Xóa phiên đăng nhập cũ và NGẮT TRIỆT ĐỂ mọi thông báo đẩy (Web Push / Service Worker) khi ở màn hình đăng nhập
         localStorage.removeItem('sungo_user');
         localStorage.removeItem('sungo_token');
+        localStorage.removeItem('user');
+
+        window.addEventListener('pageshow', function () {
+            var passEl = document.getElementById('password');
+            if (passEl) passEl.value = '';
+        });
+
         (async function cleanupUnauthenticatedPushOnLoginScreen() {
             try {
                 if ('serviceWorker' in navigator) {
@@ -262,26 +110,27 @@
             } catch (e) {}
         })();
 
+        const BTN_LOGIN_DEFAULT_HTML = '<span>Đăng Nhập Vào Hệ Thống</span><i class="fas fa-arrow-right text-xs"></i>';
+
         async function performLogin() {
-            const user = document.getElementById('username').value;
-            const pass = document.getElementById('password').value;
+            const userEl = document.getElementById('username');
+            const passEl = document.getElementById('password');
+            const user = (userEl.value || '').trim();
+            const pass = passEl.value || '';
             const btn = document.getElementById('btn-login');
             const err = document.getElementById('login-error');
 
-            // Kiểm tra rỗng
-            if(!user || !pass) {
+            if (!user || !pass) {
                 err.innerText = "⚠️ Vui lòng nhập đầy đủ tên đăng nhập và mật khẩu!";
                 err.classList.remove('hidden');
                 return;
             }
 
-            // Hiệu ứng đang xử lý
             btn.innerHTML = '<i class="fas fa-spinner fa-spin mr-2"></i> ĐANG KIỂM TRA...';
             btn.classList.add('opacity-50', 'pointer-events-none');
             err.classList.add('hidden');
 
             try {
-                // Gọi API backend chúng ta vừa tạo
                 const res = await fetch('/api/users/login', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
@@ -290,17 +139,15 @@
                 
                 const data = await res.json();
 
-                if(data.success) {
+                if (data.success) {
                     const u = data.user;
-                    // Lưu JWT token an toàn
+                    passEl.value = '';
                     if (data.token) {
                         localStorage.setItem('sungo_token', data.token);
                     }
-                    // Thiết lập Shop / Công ty mặc định cho tài khoản này (VD: Thủ kho Gia Lai tự vào thẳng SUNGO Gia Lai)
                     const defComp = (data.default_company || u.active_company_code || 'HQ').toUpperCase();
                     localStorage.setItem('sungo_active_company', defComp);
                     document.cookie = 'sungo_company=' + encodeURIComponent(defComp) + '; path=/; SameSite=Lax; max-age=2592000';
-                    // Đóng gói data để lưu vào localStorage đúng chuẩn hệ thống đang dùng
                     const sessionData = {
                         id: u.id,
                         username: u.username || '',
@@ -325,30 +172,26 @@
                         }
                     } catch (e) {}
                     
-                    // Thành công -> Bắn thẳng vào Dashboard
                     window.location.href = '/dashboard.html';
                 } else {
-                    // Trả về lỗi sai pass từ server
-                    err.innerText = "❌ " + data.error;
+                    passEl.value = '';
+                    err.innerText = "❌ " + (data.error || "Sai tên đăng nhập hoặc mật khẩu!");
                     err.classList.remove('hidden');
                 }
-            } catch(e) {
+            } catch (e) {
                 err.innerText = "⚠️ Lỗi không thể kết nối đến Máy chủ (Server)!";
                 err.classList.remove('hidden');
             } finally {
-                // Trả lại trạng thái nút
-                btn.innerHTML = 'Đăng Nhập Vào Hệ Thống';
+                btn.innerHTML = BTN_LOGIN_DEFAULT_HTML;
                 btn.classList.remove('opacity-50', 'pointer-events-none');
             }
         }
 
-        // Bắt sự kiện nhấn phím Enter để login cho nhanh
-        document.addEventListener('keypress', function (e) {
+        document.addEventListener('keydown', function (e) {
             if (e.key === 'Enter') {
                 performLogin();
             }
         });
     </script>
-    <script src="/js/ai-assistant.js?v=20260909_v7"></script>
 </body>
 </html>
