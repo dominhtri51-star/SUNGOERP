@@ -1,3 +1,6 @@
+const fs = require('fs');
+const path = require('path');
+const https = require('https');
 const http2 = require('http2');
 const jwt = require('jsonwebtoken');
 const webpush = require('web-push');
@@ -13,31 +16,357 @@ try {
     console.warn('[PushService] Khởi tạo VAPID warning:', e.message);
 }
 
-// Khởi tạo tự động bảng lưu thiết bị Apple APNs (iOS / iPadOS App Store)
-let apnsSchemaReady = null;
-function ensureApnsSchema() {
-    if (!apnsSchemaReady && pool && typeof pool.query === 'function') {
-        apnsSchemaReady = pool.query(`
-            CREATE TABLE IF NOT EXISTS user_apns_tokens (
-                id SERIAL PRIMARY KEY,
-                user_id INTEGER NOT NULL,
-                token VARCHAR(255) UNIQUE NOT NULL,
-                platform VARCHAR(20) DEFAULT 'ios',
-                bundle_id VARCHAR(120) DEFAULT 'vn.sungo.erp',
-                environment VARCHAR(20) DEFAULT 'production',
-                updated_at TIMESTAMPTZ DEFAULT NOW()
-            );
-            CREATE INDEX IF NOT EXISTS idx_user_apns_tokens_uid ON user_apns_tokens (user_id);
-        `).catch(err => {
-            apnsSchemaReady = null;
-            console.warn('[PushService] ensureApnsSchema warning:', err.message);
+// ============================================================================
+// 1. KHỞI TẠO LƯỢC ĐỒ CSDL (FCM ANDROID + APNs iOS + CỜ BẬT/TẮT ZALO THEO MÁY)
+// ============================================================================
+let pushSchemasReady = null;
+function ensurePushSchemas() {
+    if (!pushSchemasReady && pool && typeof pool.query === 'function') {
+        pushSchemasReady = (async () => {
+            await pool.query(`
+                CREATE TABLE IF NOT EXISTS user_apns_tokens (
+                    id SERIAL PRIMARY KEY,
+                    user_id INTEGER NOT NULL,
+                    token VARCHAR(255) UNIQUE NOT NULL,
+                    platform VARCHAR(20) DEFAULT 'ios',
+                    bundle_id VARCHAR(120) DEFAULT 'vn.sungo.erp',
+                    environment VARCHAR(20) DEFAULT 'production',
+                    zalo_push_enabled BOOLEAN DEFAULT TRUE,
+                    updated_at TIMESTAMPTZ DEFAULT NOW()
+                );
+                CREATE INDEX IF NOT EXISTS idx_user_apns_tokens_uid ON user_apns_tokens (user_id);
+
+                CREATE TABLE IF NOT EXISTS user_fcm_tokens (
+                    id SERIAL PRIMARY KEY,
+                    user_id INTEGER NOT NULL,
+                    token TEXT UNIQUE NOT NULL,
+                    platform VARCHAR(20) DEFAULT 'android',
+                    device_name VARCHAR(120) DEFAULT 'Android',
+                    zalo_push_enabled BOOLEAN DEFAULT TRUE,
+                    updated_at TIMESTAMPTZ DEFAULT NOW()
+                );
+                CREATE INDEX IF NOT EXISTS idx_user_fcm_tokens_uid ON user_fcm_tokens (user_id);
+            `);
+            await pool.query(`ALTER TABLE user_apns_tokens ADD COLUMN IF NOT EXISTS zalo_push_enabled BOOLEAN DEFAULT TRUE`).catch(() => {});
+            await pool.query(`ALTER TABLE user_push_subscriptions ADD COLUMN IF NOT EXISTS zalo_push_enabled BOOLEAN DEFAULT TRUE`).catch(() => {});
+        })().catch(err => {
+            pushSchemasReady = null;
+            console.warn('[PushService] ensurePushSchemas warning:', err.message);
         });
     }
-    return apnsSchemaReady;
+    return pushSchemasReady;
 }
-ensureApnsSchema();
+ensurePushSchemas();
 
-// Bộ đệm JWT ES256 xác thực với máy chủ Apple APNs (hiệu lực 50 phút theo khuyến nghị của Apple)
+// ============================================================================
+// 2. FIREBASE CLOUD MESSAGING (FCM HTTP v1) — ĐÁNH THỨC ANDROID NATIVE & CALL
+// ============================================================================
+let cachedFirebaseSa = undefined;
+let cachedFcmToken = { accessToken: null, expiresAt: 0 };
+
+function loadFirebaseServiceAccount() {
+    if (cachedFirebaseSa !== undefined) return cachedFirebaseSa;
+    try {
+        const rawEnv = process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
+        if (rawEnv && rawEnv.trim()) {
+            let text = rawEnv.trim();
+            if (!text.startsWith('{')) {
+                text = Buffer.from(text, 'base64').toString('utf8');
+            }
+            const parsed = JSON.parse(text);
+            if (parsed.project_id && parsed.client_email && parsed.private_key) {
+                parsed.private_key = String(parsed.private_key).replace(/\\n/g, '\n');
+                cachedFirebaseSa = parsed;
+                return cachedFirebaseSa;
+            }
+        }
+        const saPath = process.env.FIREBASE_SERVICE_ACCOUNT_PATH
+            || path.join(__dirname, '../config/firebase-service-account.json');
+        if (fs.existsSync(saPath)) {
+            const parsed = JSON.parse(fs.readFileSync(saPath, 'utf8'));
+            if (parsed.project_id && parsed.client_email && parsed.private_key) {
+                parsed.private_key = String(parsed.private_key).replace(/\\n/g, '\n');
+                cachedFirebaseSa = parsed;
+                return cachedFirebaseSa;
+            }
+        }
+    } catch (err) {
+        console.warn('[PushService] Không đọc được cấu hình Firebase Service Account:', err.message);
+    }
+    cachedFirebaseSa = null;
+    return null;
+}
+
+function getFcmAccessToken() {
+    return new Promise((resolve) => {
+        const sa = loadFirebaseServiceAccount();
+        if (!sa) return resolve(null);
+
+        const now = Math.floor(Date.now() / 1000);
+        if (cachedFcmToken.accessToken && cachedFcmToken.expiresAt > now + 60) {
+            return resolve({ accessToken: cachedFcmToken.accessToken, projectId: sa.project_id });
+        }
+
+        let assertion;
+        try {
+            assertion = jwt.sign(
+                {
+                    iss: sa.client_email,
+                    sub: sa.client_email,
+                    aud: 'https://oauth2.googleapis.com/token',
+                    scope: 'https://www.googleapis.com/auth/firebase.messaging',
+                    iat: now,
+                    exp: now + 3600
+                },
+                sa.private_key,
+                { algorithm: 'RS256' }
+            );
+        } catch (signErr) {
+            console.warn('[PushService] Lỗi ký JWT OAuth2 FCM:', signErr.message);
+            return resolve(null);
+        }
+
+        const postBody = new URLSearchParams({
+            grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer',
+            assertion
+        }).toString();
+
+        const req = https.request(
+            'https://oauth2.googleapis.com/token',
+            {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/x-www-form-urlencoded',
+                    'Content-Length': Buffer.byteLength(postBody)
+                },
+                timeout: 8000
+            },
+            (res) => {
+                let body = '';
+                res.setEncoding('utf8');
+                res.on('data', (chunk) => { body += chunk; });
+                res.on('end', () => {
+                    try {
+                        const json = JSON.parse(body || '{}');
+                        if (json.access_token) {
+                            cachedFcmToken = {
+                                accessToken: json.access_token,
+                                expiresAt: now + (parseInt(json.expires_in, 10) || 3500)
+                            };
+                            return resolve({ accessToken: json.access_token, projectId: sa.project_id });
+                        }
+                    } catch (_) {}
+                    resolve(null);
+                });
+            }
+        );
+        req.on('error', () => resolve(null));
+        req.on('timeout', () => { try { req.destroy(); } catch (_) {} resolve(null); });
+        req.write(postBody);
+        req.end();
+    });
+}
+
+function sendSingleFcmMessage({ accessToken, projectId, deviceToken, dataMap, isCall }) {
+    return new Promise((resolve) => {
+        const cleanData = {};
+        for (const [k, v] of Object.entries(dataMap || {})) {
+            if (v === undefined || v === null) continue;
+            cleanData[String(k)] = typeof v === 'string' ? v : JSON.stringify(v);
+        }
+
+        const bodyStr = JSON.stringify({
+            message: {
+                token: deviceToken,
+                data: cleanData,
+                android: {
+                    priority: 'HIGH',
+                    ttl: isCall ? '60s' : '86400s'
+                }
+            }
+        });
+
+        const req = https.request(
+            `https://fcm.googleapis.com/v1/projects/${encodeURIComponent(projectId)}/messages:send`,
+            {
+                method: 'POST',
+                headers: {
+                    'Authorization': `Bearer ${accessToken}`,
+                    'Content-Type': 'application/json; charset=UTF-8',
+                    'Content-Length': Buffer.byteLength(bodyStr)
+                },
+                timeout: 8000
+            },
+            (res) => {
+                let respText = '';
+                res.setEncoding('utf8');
+                res.on('data', (c) => { respText += c; });
+                res.on('end', () => {
+                    const status = res.statusCode || 0;
+                    const unregistered = status === 404 || respText.includes('UNREGISTERED') || respText.includes('INVALID_ARGUMENT') && respText.includes('registration token');
+                    resolve({ ok: status >= 200 && status < 300, status, unregistered, respText });
+                });
+            }
+        );
+        req.on('error', (err) => resolve({ ok: false, error: err.message }));
+        req.on('timeout', () => { try { req.destroy(); } catch (_) {} resolve({ ok: false, error: 'timeout' }); });
+        req.write(bodyStr);
+        req.end();
+    });
+}
+
+async function saveFcmToken(userId, { token, platform = 'android', device_name = 'Android', zalo_push_enabled } = {}) {
+    const uid = parseInt(userId, 10);
+    const cleanToken = String(token || '').trim();
+    if (!uid || uid <= 0 || cleanToken.length < 20) return null;
+    await ensurePushSchemas();
+
+    const hasExplicitZaloPref = typeof zalo_push_enabled === 'boolean';
+    const res = hasExplicitZaloPref
+        ? await pool.query(`
+            INSERT INTO user_fcm_tokens (user_id, token, platform, device_name, zalo_push_enabled, updated_at)
+            VALUES ($1, $2, $3, $4, $5, NOW())
+            ON CONFLICT (token)
+            DO UPDATE SET user_id = EXCLUDED.user_id,
+                          platform = EXCLUDED.platform,
+                          device_name = EXCLUDED.device_name,
+                          zalo_push_enabled = EXCLUDED.zalo_push_enabled,
+                          updated_at = NOW()
+            RETURNING *
+        `, [uid, cleanToken, String(platform || 'android').slice(0, 20), String(device_name || 'Android').slice(0, 120), zalo_push_enabled])
+        : await pool.query(`
+            INSERT INTO user_fcm_tokens (user_id, token, platform, device_name, updated_at)
+            VALUES ($1, $2, $3, $4, NOW())
+            ON CONFLICT (token)
+            DO UPDATE SET user_id = EXCLUDED.user_id,
+                          platform = EXCLUDED.platform,
+                          device_name = EXCLUDED.device_name,
+                          updated_at = NOW()
+            RETURNING *
+        `, [uid, cleanToken, String(platform || 'android').slice(0, 20), String(device_name || 'Android').slice(0, 120)]);
+
+    return res.rows[0];
+}
+
+async function removeFcmToken(token = null, userId = null) {
+    try {
+        await ensurePushSchemas();
+        if (token && typeof token === 'string') {
+            await pool.query(`DELETE FROM user_fcm_tokens WHERE token = $1`, [token.trim()]);
+        } else if (userId) {
+            const uid = parseInt(userId, 10);
+            if (uid > 0) {
+                await pool.query(`DELETE FROM user_fcm_tokens WHERE user_id = $1`, [uid]);
+            }
+        }
+        return true;
+    } catch (e) {
+        console.warn('[PushService] removeFcmToken warning:', e.message);
+        return false;
+    }
+}
+
+async function sendFcmPushToUsers(cleanIds, payload, excludeUserId = null) {
+    try {
+        const auth = await getFcmAccessToken();
+        if (!auth) return { sent: 0, expired: 0 };
+        await ensurePushSchemas();
+
+        const isZaloSource = payload && payload.source === 'zalo_crm';
+        const permNotLike = isZaloSource ? '%"zalo-crm:NONE"%' : '%"workplace:NONE"%';
+
+        let query = `
+            SELECT f.token
+            FROM user_fcm_tokens f
+            JOIN users u ON u.id = f.user_id
+            WHERE f.user_id = ANY($1::int[])
+              AND COALESCE((to_jsonb(u)->>'is_active')::boolean, TRUE) = TRUE
+              AND UPPER(COALESCE(to_jsonb(u)->>'status', '')) NOT IN ('INACTIVE', 'DISABLED', 'LOCKED', 'DELETED')
+              AND (u.role IN ('ADMIN', 'SUPER_ADMIN', 'GIAM_DOC') OR COALESCE(u.custom_modules::text, '') NOT LIKE $2)
+        `;
+        const params = [cleanIds, permNotLike];
+
+        if (isZaloSource) {
+            query += ` AND COALESCE(f.zalo_push_enabled, TRUE) = TRUE`;
+        }
+        if (excludeUserId) {
+            params.push(parseInt(excludeUserId, 10));
+            query += ` AND f.user_id != $${params.length}`;
+        }
+
+        const res = await pool.query(query, params);
+        if (!res.rows.length) return { sent: 0, expired: 0 };
+
+        const isCall = Boolean(payload && payload.is_call && !payload.is_missed_call);
+        const dataMap = {
+            title: String(payload.title || 'SUNGO ERP'),
+            body: String(payload.body || 'Bạn có thông báo mới'),
+            url: String(payload.url || '/dashboard.html#workplace'),
+            tag: String(payload.tag || 'sungo-erp'),
+            source: String(payload.source || 'workplace'),
+            signal_type: String(payload.signal_type || (isCall ? 'INCOMING_CALL' : 'NOTIFICATION')),
+            is_call: isCall ? 'true' : 'false',
+            is_missed_call: payload.is_missed_call ? 'true' : 'false',
+            call_id: payload.call_id ? String(payload.call_id) : '',
+            caller_id: payload.caller_id ? String(payload.caller_id) : '',
+            caller_name: payload.caller_name ? String(payload.caller_name) : '',
+            caller_role: payload.caller_role ? String(payload.caller_role) : '',
+            call_type: payload.call_type ? String(payload.call_type) : '',
+            channel_id: payload.channel_id ? String(payload.channel_id) : '',
+            channel_name: payload.channel_name ? String(payload.channel_name) : '',
+            conversation_id: payload.conversation_id ? String(payload.conversation_id) : ''
+        };
+
+        let sent = 0;
+        const deadTokens = [];
+
+        await Promise.all(res.rows.map(async (row) => {
+            const out = await sendSingleFcmMessage({
+                accessToken: auth.accessToken,
+                projectId: auth.projectId,
+                deviceToken: row.token,
+                dataMap,
+                isCall: isCall || payload.signal_type === 'CALL_CANCELLED'
+            });
+            if (out.ok) {
+                sent++;
+            } else if (out.unregistered) {
+                deadTokens.push(row.token);
+            }
+        }));
+
+        if (deadTokens.length > 0) {
+            await pool.query(`DELETE FROM user_fcm_tokens WHERE token = ANY($1)`, [deadTokens]).catch(() => {});
+        }
+        return { sent, expired: deadTokens.length };
+    } catch (e) {
+        console.warn('[PushService] sendFcmPushToUsers warning:', e.message);
+        return { sent: 0, expired: 0 };
+    }
+}
+
+async function sendCallCancelPushToUsers(targetUserIds, { call_id, reason = 'CALL_ENDED', source = 'workplace' } = {}, excludeUserId = null) {
+    try {
+        if (!call_id || !Array.isArray(targetUserIds) || targetUserIds.length === 0) return { sent: 0 };
+        const cleanIds = targetUserIds.map(id => parseInt(id, 10)).filter(id => Number.isFinite(id) && id > 0);
+        if (!cleanIds.length) return { sent: 0 };
+        return await sendFcmPushToUsers(cleanIds, {
+            title: 'Cuộc gọi đã kết thúc',
+            body: reason,
+            tag: `wp-call-${call_id}`,
+            source,
+            signal_type: 'CALL_CANCELLED',
+            is_call: false,
+            call_id
+        }, excludeUserId);
+    } catch (e) {
+        return { sent: 0 };
+    }
+}
+
+// ============================================================================
+// 3. APPLE APNs (iOS / iPadOS)
+// ============================================================================
 let cachedApnsJwt = { token: null, expiresAt: 0 };
 
 function normalizeP8PrivateKey(raw) {
@@ -139,22 +468,28 @@ function sendSingleApnsHttp2({ deviceToken, topic, pushType = 'alert', priority 
     });
 }
 
-/**
- * Lấy VAPID Public Key để trình duyệt đăng ký PushManager
- */
 function getPublicKey() {
     return VAPID_PUBLIC_KEY;
 }
 
-/**
- * Lưu đăng ký Web Push từ trình duyệt (Bắt buộc phải có userId đã xác thực)
- */
-async function saveSubscription(userId, subscription, userAgent = '') {
+async function saveSubscription(userId, subscription, userAgent = '', zaloPushEnabled = undefined) {
     const uid = parseInt(userId, 10);
     if (!uid || uid <= 0 || !subscription || !subscription.endpoint) return null;
+    await ensurePushSchemas();
     const endpoint = subscription.endpoint;
     const p256dh = subscription.keys ? subscription.keys.p256dh : '';
     const auth = subscription.keys ? subscription.keys.auth : '';
+
+    if (typeof zaloPushEnabled === 'boolean') {
+        const res = await pool.query(`
+            INSERT INTO user_push_subscriptions (user_id, endpoint, p256dh, auth, user_agent, zalo_push_enabled, updated_at)
+            VALUES ($1, $2, $3, $4, $5, $6, NOW())
+            ON CONFLICT (endpoint)
+            DO UPDATE SET user_id = EXCLUDED.user_id, p256dh = EXCLUDED.p256dh, auth = EXCLUDED.auth, user_agent = EXCLUDED.user_agent, zalo_push_enabled = EXCLUDED.zalo_push_enabled, updated_at = NOW()
+            RETURNING *
+        `, [uid, endpoint, p256dh, auth, userAgent, zaloPushEnabled]);
+        return res.rows[0];
+    }
 
     const res = await pool.query(`
         INSERT INTO user_push_subscriptions (user_id, endpoint, p256dh, auth, user_agent, updated_at)
@@ -167,9 +502,6 @@ async function saveSubscription(userId, subscription, userAgent = '') {
     return res.rows[0];
 }
 
-/**
- * Xóa đăng ký Web Push khi người dùng đăng xuất hoặc ở màn hình đăng nhập
- */
 async function removeSubscription(endpoint, userId = null) {
     try {
         if (endpoint && typeof endpoint === 'string') {
@@ -187,16 +519,29 @@ async function removeSubscription(endpoint, userId = null) {
     }
 }
 
-/**
- * Lưu APNs Device Token từ ứng dụng iOS / iPadOS SUNGO ERP
- */
-async function saveApnsToken(userId, { token, platform = 'ios', bundle_id = 'vn.sungo.erp', environment = 'production' } = {}) {
+async function saveApnsToken(userId, { token, platform = 'ios', bundle_id = 'vn.sungo.erp', environment = 'production', zalo_push_enabled } = {}) {
     const uid = parseInt(userId, 10);
     const cleanToken = String(token || '').trim().toLowerCase();
     if (!uid || uid <= 0 || !/^[a-f0-9]{32,200}$/.test(cleanToken)) return null;
-    await ensureApnsSchema();
+    await ensurePushSchemas();
     const envNorm = environment === 'sandbox' ? 'sandbox' : 'production';
     const bundleNorm = String(bundle_id || process.env.APNS_BUNDLE_ID || 'vn.sungo.erp').slice(0, 120);
+
+    if (typeof zalo_push_enabled === 'boolean') {
+        const res = await pool.query(`
+            INSERT INTO user_apns_tokens (user_id, token, platform, bundle_id, environment, zalo_push_enabled, updated_at)
+            VALUES ($1, $2, $3, $4, $5, $6, NOW())
+            ON CONFLICT (token)
+            DO UPDATE SET user_id = EXCLUDED.user_id,
+                          platform = EXCLUDED.platform,
+                          bundle_id = EXCLUDED.bundle_id,
+                          environment = EXCLUDED.environment,
+                          zalo_push_enabled = EXCLUDED.zalo_push_enabled,
+                          updated_at = NOW()
+            RETURNING *
+        `, [uid, cleanToken, String(platform || 'ios').slice(0, 20), bundleNorm, envNorm, zalo_push_enabled]);
+        return res.rows[0];
+    }
 
     const res = await pool.query(`
         INSERT INTO user_apns_tokens (user_id, token, platform, bundle_id, environment, updated_at)
@@ -212,12 +557,9 @@ async function saveApnsToken(userId, { token, platform = 'ios', bundle_id = 'vn.
     return res.rows[0];
 }
 
-/**
- * Xóa APNs Device Token khi đăng xuất hoặc vô hiệu hóa tài khoản
- */
 async function removeApnsToken(token = null, userId = null) {
     try {
-        await ensureApnsSchema();
+        await ensurePushSchemas();
         if (token && typeof token === 'string') {
             await pool.query(`DELETE FROM user_apns_tokens WHERE token = $1`, [token.trim().toLowerCase()]);
         } else if (userId) {
@@ -233,14 +575,12 @@ async function removeApnsToken(token = null, userId = null) {
     }
 }
 
-/**
- * Gửi thông báo đẩy qua Apple APNs HTTP/2 tới thiết bị iOS / iPadOS
- */
 async function sendApnsPushToUsers(cleanIds, payload, excludeUserId = null) {
     try {
         if (!getApnsAuthToken()) return { sent: 0, expired: 0 };
-        await ensureApnsSchema();
+        await ensurePushSchemas();
 
+        const isZaloSource = payload && payload.source === 'zalo_crm';
         let query = `
             SELECT a.token, a.bundle_id, a.environment
             FROM user_apns_tokens a
@@ -250,6 +590,9 @@ async function sendApnsPushToUsers(cleanIds, payload, excludeUserId = null) {
               AND UPPER(COALESCE(to_jsonb(u)->>'status', '')) NOT IN ('INACTIVE', 'DISABLED', 'LOCKED', 'DELETED')
         `;
         const params = [cleanIds];
+        if (isZaloSource) {
+            query += ` AND COALESCE(a.zalo_push_enabled, TRUE) = TRUE`;
+        }
         if (excludeUserId) {
             params.push(parseInt(excludeUserId, 10));
             query += ` AND a.user_id != $${params.length}`;
@@ -270,7 +613,10 @@ async function sendApnsPushToUsers(cleanIds, payload, excludeUserId = null) {
                 'mutable-content': 1
             },
             url: payload.url || '/dashboard.html#workplace',
-            tag: payload.tag || 'sungo-erp'
+            tag: payload.tag || 'sungo-erp',
+            source: payload.source || 'workplace',
+            is_call: Boolean(payload.is_call),
+            call_id: payload.call_id || ''
         });
 
         let sent = 0;
@@ -303,22 +649,82 @@ async function sendApnsPushToUsers(cleanIds, payload, excludeUserId = null) {
     }
 }
 
-/**
- * Gửi thông báo đẩy ngầm tới danh sách người dùng (Web Push + iOS Native APNs song song)
- * BẢO MẬT: Bắt buộc phải có targetUserIds cụ thể (mảng không rỗng). Tuyệt đối không gửi đại trà.
- */
+// ============================================================================
+// 4. BẬT / TẮT THÔNG BÁO & CHUÔNG ZALO CRM TRÊN TỪNG THIẾT BỊ (CHỐNG TRÙNG ZALO GỐC)
+// ============================================================================
+async function setZaloPushPreference(userId, { enabled, fcm_token, apns_token, endpoint } = {}) {
+    const uid = parseInt(userId, 10);
+    if (!uid || uid <= 0) return { updated: 0 };
+    await ensurePushSchemas();
+    const boolVal = Boolean(enabled);
+    let updated = 0;
+
+    if (fcm_token && String(fcm_token).trim()) {
+        const r = await pool.query(
+            `UPDATE user_fcm_tokens SET zalo_push_enabled = $1, updated_at = NOW() WHERE user_id = $2 AND token = $3`,
+            [boolVal, uid, String(fcm_token).trim()]
+        );
+        updated += r.rowCount || 0;
+    }
+    if (apns_token && String(apns_token).trim()) {
+        const r = await pool.query(
+            `UPDATE user_apns_tokens SET zalo_push_enabled = $1, updated_at = NOW() WHERE user_id = $2 AND token = $3`,
+            [boolVal, uid, String(apns_token).trim().toLowerCase()]
+        );
+        updated += r.rowCount || 0;
+    }
+    if (endpoint && String(endpoint).trim()) {
+        const r = await pool.query(
+            `UPDATE user_push_subscriptions SET zalo_push_enabled = $1, updated_at = NOW() WHERE user_id = $2 AND endpoint = $3`,
+            [boolVal, uid, String(endpoint).trim()]
+        );
+        updated += r.rowCount || 0;
+    }
+
+    return { updated, zalo_push_enabled: boolVal };
+}
+
+async function getZaloPushPreference(userId, { fcm_token, apns_token, endpoint } = {}) {
+    const uid = parseInt(userId, 10);
+    if (!uid || uid <= 0) return { zalo_push_enabled: true };
+    await ensurePushSchemas();
+
+    if (fcm_token && String(fcm_token).trim()) {
+        const r = await pool.query(`SELECT zalo_push_enabled FROM user_fcm_tokens WHERE user_id = $1 AND token = $2 LIMIT 1`, [uid, String(fcm_token).trim()]);
+        if (r.rows.length) return { zalo_push_enabled: r.rows[0].zalo_push_enabled !== false };
+    }
+    if (apns_token && String(apns_token).trim()) {
+        const r = await pool.query(`SELECT zalo_push_enabled FROM user_apns_tokens WHERE user_id = $1 AND token = $2 LIMIT 1`, [uid, String(apns_token).trim().toLowerCase()]);
+        if (r.rows.length) return { zalo_push_enabled: r.rows[0].zalo_push_enabled !== false };
+    }
+    if (endpoint && String(endpoint).trim()) {
+        const r = await pool.query(`SELECT zalo_push_enabled FROM user_push_subscriptions WHERE user_id = $1 AND endpoint = $2 LIMIT 1`, [uid, String(endpoint).trim()]);
+        if (r.rows.length) return { zalo_push_enabled: r.rows[0].zalo_push_enabled !== false };
+    }
+    return { zalo_push_enabled: true };
+}
+
+// ============================================================================
+// 5. HÀM GỬI HỢP NHẤT (ANDROID FCM + iOS APNs + BROWSER WEB PUSH SONG SONG)
+// ============================================================================
 async function sendPushToUsers(targetUserIds, payload, excludeUserId = null) {
     try {
         if (!Array.isArray(targetUserIds) || targetUserIds.length === 0) {
             return { sent: 0, failed: 0 };
         }
-        const cleanIds = targetUserIds.map(id => parseInt(id, 10)).filter(id => Number.isFinite(id) && id > 0);
+        const cleanIds = [...new Set(targetUserIds.map(id => parseInt(id, 10)).filter(id => Number.isFinite(id) && id > 0))];
         if (cleanIds.length === 0) {
             return { sent: 0, failed: 0 };
         }
 
-        // Gửi song song tới cả Web Push (trình duyệt/Android) và Apple APNs (iPhone/iPad App Store)
+        await ensurePushSchemas();
+
+        // Gửi song song tới Android Native (FCM), iOS Native (APNs) và Trình duyệt (Web Push)
+        const fcmPromise = sendFcmPushToUsers(cleanIds, payload, excludeUserId);
         const apnsPromise = sendApnsPushToUsers(cleanIds, payload, excludeUserId);
+
+        const isZaloSource = payload && payload.source === 'zalo_crm';
+        const permNotLike = isZaloSource ? '%"zalo-crm:NONE"%' : '%"workplace:NONE"%';
 
         let query = `
             SELECT s.id, s.user_id, s.endpoint, s.p256dh, s.auth
@@ -327,18 +733,21 @@ async function sendPushToUsers(targetUserIds, payload, excludeUserId = null) {
             WHERE s.user_id = ANY($1::int[])
               AND COALESCE((to_jsonb(u)->>'is_active')::boolean, TRUE) = TRUE
               AND UPPER(COALESCE(to_jsonb(u)->>'status', '')) NOT IN ('INACTIVE', 'DISABLED', 'LOCKED', 'DELETED')
-              AND COALESCE(u.custom_modules::text, '') NOT LIKE '%"workplace:NONE"%'
+              AND (u.role IN ('ADMIN', 'SUPER_ADMIN', 'GIAM_DOC') OR COALESCE(u.custom_modules::text, '') NOT LIKE $2)
         `;
-        const params = [cleanIds];
+        const params = [cleanIds, permNotLike];
 
+        if (isZaloSource) {
+            query += ` AND COALESCE(s.zalo_push_enabled, TRUE) = TRUE`;
+        }
         if (excludeUserId) {
             params.push(parseInt(excludeUserId, 10));
             query += ` AND s.user_id != $${params.length}`;
         }
 
         const subsRes = await pool.query(query, params);
-        let sentCount = 0;
-        let expiredEndpoints = [];
+        let webSentCount = 0;
+        const expiredEndpoints = [];
 
         if (subsRes.rows.length > 0) {
             const stringPayload = JSON.stringify({
@@ -353,38 +762,33 @@ async function sendPushToUsers(targetUserIds, payload, excludeUserId = null) {
 
             const ttl = payload.is_call ? 60 : (payload.ttl || 86400);
 
-            for (const sub of subsRes.rows) {
-                const pushConfig = {
-                    endpoint: sub.endpoint,
-                    keys: {
-                        p256dh: sub.p256dh,
-                        auth: sub.auth
-                    }
-                };
-
+            await Promise.all(subsRes.rows.map(async (sub) => {
                 try {
-                    await webpush.sendNotification(pushConfig, stringPayload, {
-                        TTL: ttl,
-                        urgency: 'high'
-                    });
-                    sentCount++;
+                    await webpush.sendNotification(
+                        { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
+                        stringPayload,
+                        { TTL: ttl, urgency: 'high' }
+                    );
+                    webSentCount++;
                 } catch (pushErr) {
                     if (pushErr.statusCode === 410 || pushErr.statusCode === 404) {
                         expiredEndpoints.push(sub.endpoint);
                     }
                 }
-            }
+            }));
 
             if (expiredEndpoints.length > 0) {
-                await pool.query(`DELETE FROM user_push_subscriptions WHERE endpoint = ANY($1)`, [expiredEndpoints]);
+                await pool.query(`DELETE FROM user_push_subscriptions WHERE endpoint = ANY($1)`, [expiredEndpoints]).catch(() => {});
             }
         }
 
-        const apnsRes = await apnsPromise;
+        const [fcmRes, apnsRes] = await Promise.all([fcmPromise, apnsPromise]);
         return {
-            sent: sentCount + (apnsRes.sent || 0),
+            sent: webSentCount + (fcmRes.sent || 0) + (apnsRes.sent || 0),
+            web_sent: webSentCount,
+            fcm_sent: fcmRes.sent || 0,
             apns_sent: apnsRes.sent || 0,
-            expired: expiredEndpoints.length + (apnsRes.expired || 0)
+            expired: expiredEndpoints.length + (fcmRes.expired || 0) + (apnsRes.expired || 0)
         };
     } catch (e) {
         console.warn('[PushService] sendPushToUsers warning:', e.message);
@@ -392,9 +796,6 @@ async function sendPushToUsers(targetUserIds, payload, excludeUserId = null) {
     }
 }
 
-/**
- * Lưu VoIP Device Token từ iOS Native App (dự phòng cho v1.1 CallKit)
- */
 async function saveVoipToken(userId, token, platform = 'ios') {
     const uid = parseInt(userId, 10);
     if (!uid || uid <= 0 || !token) return null;
@@ -408,9 +809,6 @@ async function saveVoipToken(userId, token, platform = 'ios') {
     return res.rows[0];
 }
 
-/**
- * Gửi Apple VoIP Push (APNs HTTP/2) khi bật CallKit ở v1.1, hoặc fallback sang thông báo APNs chuẩn ở v1.0
- */
 async function sendVoipPushToUsers(targetUserIds, callData, excludeUserId = null) {
     try {
         if (!Array.isArray(targetUserIds) || targetUserIds.length === 0) {
@@ -421,13 +819,14 @@ async function sendVoipPushToUsers(targetUserIds, callData, excludeUserId = null
             return { sent: 0 };
         }
 
-        // Gửi thông báo cuộc gọi đến qua APNs chuẩn cho phiên bản v1.0 trên App Store
         const callerName = callData?.caller_name || callData?.caller?.full_name || 'Đồng nghiệp SUNGO';
         const apnsAlert = await sendApnsPushToUsers(cleanIds, {
             title: `📞 Cuộc gọi đến từ ${callerName}`,
             body: 'Chạm để mở SUNGO ERP và trả lời cuộc gọi ngay',
             url: `/dashboard.html#workplace?incoming_call_id=${encodeURIComponent(callData?.call_id || '')}`,
-            is_call: true
+            is_call: true,
+            call_id: callData?.call_id || '',
+            source: callData?.source || 'workplace'
         }, excludeUserId);
 
         return { sent: apnsAlert.sent || 0 };
@@ -441,9 +840,15 @@ module.exports = {
     getPublicKey,
     saveSubscription,
     removeSubscription,
+    saveFcmToken,
+    removeFcmToken,
+    sendFcmPushToUsers,
+    sendCallCancelPushToUsers,
     saveApnsToken,
     removeApnsToken,
     sendApnsPushToUsers,
+    setZaloPushPreference,
+    getZaloPushPreference,
     sendPushToUsers,
     saveVoipToken,
     sendVoipPushToUsers

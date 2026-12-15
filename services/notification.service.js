@@ -1,8 +1,9 @@
 const pool = require('../config/database');
+const hqPool = pool && pool.hq ? pool.hq : pool;
 
 (async function initNotificationTable() {
     try {
-        await pool.query(`
+        await hqPool.query(`
             CREATE TABLE IF NOT EXISTS app_notification_reads (
                 user_id INTEGER NOT NULL,
                 notification_id INTEGER NOT NULL,
@@ -26,24 +27,18 @@ function registerSSEClient(user, res) {
     if (!user || !user.id) return;
     const userId = parseInt(user.id, 10);
     const role = String(user.role || '').toUpperCase().trim();
+    const customModules = Array.isArray(user.custom_modules) ? user.custom_modules : [];
 
-    const clientObj = { res, role, userId };
+    const clientObj = { res, role, userId, customModules };
 
     if (!activeClients.has(userId)) {
         activeClients.set(userId, new Set());
     }
     activeClients.get(userId).add(clientObj);
 
-    // Giới hạn tuổi kết nối ~25 phút: kết nối bỏ quên sẽ tự đóng; tab đang mở sẽ tự kết nối lại sau 5 giây
-    // (tránh 1 tab bỏ quên giữ Cloud Run "thức" và bị tính tiền suốt đêm)
-    const maxAge = setTimeout(() => {
-        try { res.end(); } catch (e) {}
-    }, (25 + Math.random() * 5) * 60 * 1000);
-    if (maxAge.unref) maxAge.unref();
-
-    // Xóa khi ngắt kết nối
+    // VPS Dedicated 24/7 Mode: Giữ luồng SSE mở liên tục (không tự cắt sau 25 phút như thời Cloud Run)
+    // Xóa khi client ngắt kết nối thật sự
     res.on('close', () => {
-        clearTimeout(maxAge);
         const clientSet = activeClients.get(userId);
         if (clientSet) {
             clientSet.delete(clientObj);
@@ -54,18 +49,23 @@ function registerSSEClient(user, res) {
     });
 }
 
-// Gửi tín hiệu Heartbeat ping định kỳ 20 giây chống ngắt kết nối (Cloud Run / Nginx)
+// Gửi tín hiệu Heartbeat ping định kỳ 15 giây giữ kết nối sống 24/7 qua Nginx / 4G / Wi-Fi NAT
 setInterval(() => {
     for (const [userId, clientSet] of activeClients.entries()) {
         for (const client of clientSet) {
             try {
                 client.res.write(': ping\n\n');
             } catch (e) {
-                // Ignore write error on closed sockets
+                // Dọn socket đã đứt ngầm để giải phóng RAM ngay lập tức
+                clientSet.delete(client);
+                try { client.res.end(); } catch (_) {}
             }
         }
+        if (clientSet.size === 0) {
+            activeClients.delete(userId);
+        }
     }
-}, 20000);
+}, 15000);
 
 /**
  * Kiểm tra xem một vai trò người dùng có khớp với danh sách vai trò mục tiêu không
@@ -81,6 +81,35 @@ function roleMatches(userRole, targetRoles) {
     }
     const upperTargets = targetRoles.map(r => String(r).toUpperCase().trim());
     return upperTargets.includes(uRole);
+}
+
+/**
+ * Kiểm tra quyền truy cập phân hệ của client trước khi bắn thông báo SSE
+ */
+function isClientAllowedForNotification(clientObj, cleanType, safeData, link) {
+    if (!clientObj) return false;
+    const uRole = String(clientObj.role || '').toUpperCase().trim();
+    if (uRole === 'ADMIN' || uRole === 'SUPER_ADMIN' || uRole === 'GIAM_DOC') {
+        return true;
+    }
+    const mods = Array.isArray(clientObj.customModules) ? clientObj.customModules : [];
+    if (link && String(link).startsWith('#')) {
+        const targetMod = String(link).replace(/^#/, '').split('?')[0].trim();
+        if (targetMod && mods.includes(`${targetMod}:NONE`)) return false;
+    }
+    if (cleanType === 'MESSAGE') {
+        const isFanpage = (safeData && safeData.module === 'fb-fanpage') || String(link || '').startsWith('#fb-fanpage');
+        if (isFanpage) {
+            if (mods.includes('fb-fanpage:NONE')) return false;
+        } else {
+            if (mods.includes('workplace:NONE')) return false;
+        }
+    } else if (cleanType === 'ORDER') {
+        if (mods.includes('order-history:NONE') || mods.includes('sale-orders:NONE')) return false;
+    } else if (cleanType === 'QUOTATION') {
+        if (mods.includes('boq-list:NONE') || mods.includes('sale-boq:NONE') || mods.includes('quote-builder:NONE')) return false;
+    }
+    return true;
 }
 
 /**
@@ -110,16 +139,25 @@ async function createNotification({
 }) {
     try {
         const cleanType = String(type || 'SYSTEM').toUpperCase().trim();
-        const cleanTitle = String(title || 'Thông báo mới').trim();
+        const activeCtx = pool && typeof pool.getCompanyContext === 'function' ? pool.getCompanyContext() : null;
+        let cleanTitle = String(title || 'Thông báo mới').trim();
         const cleanBody = String(body || '').trim();
         const safeRoles = Array.isArray(target_roles) ? target_roles : [];
-        const safeData = (typeof data === 'object' && data !== null) ? data : {};
+        const safeData = (typeof data === 'object' && data !== null) ? { ...data } : {};
+        if (activeCtx && activeCtx.company && !activeCtx.company.is_hq) {
+            const compLabel = activeCtx.company.short_name || activeCtx.code;
+            if (!safeData.company_code) safeData.company_code = activeCtx.code;
+            if (!safeData.company_short_name) safeData.company_short_name = compLabel;
+            if (!cleanTitle.includes(compLabel)) {
+                cleanTitle = `[${compLabel}] ${cleanTitle}`;
+            }
+        }
         const safeTargetUserIds = Array.isArray(target_user_ids) ? target_user_ids.map(Number) : null;
 
-        // 1. Ghi vào CSDL PostgreSQL
+        // 1. Ghi vào CSDL trung tâm HQ (chuông thông báo hợp nhất toàn hệ thống)
         let insertedNotif = null;
         try {
-            const insertRes = await pool.query(`
+            const insertRes = await hqPool.query(`
                 INSERT INTO app_notifications (
                     type, title, body, link, sender_id, sender_name, recipient_id, target_roles, data
                 ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
@@ -178,8 +216,13 @@ async function createNotification({
                 continue;
             }
 
+            const sampleClient = clientSet.values().next().value;
+            if (!isClientAllowedForNotification(sampleClient, cleanType, safeData, link)) {
+                continue;
+            }
+
             // A. Nếu có danh sách người nhận cụ thể (nhóm tham gia hoặc tin nhắn riêng)
-            if (safeTargetUserIds) {
+            if (Array.isArray(safeTargetUserIds)) {
                 if (!safeTargetUserIds.includes(uId)) {
                     continue; // Người này không tham gia nhóm hoặc không phải người nhận -> BỎ QUA
                 }
@@ -190,9 +233,12 @@ async function createNotification({
                     continue;
                 }
             } 
-            // C. Nếu là thông báo theo vai trò hoặc toàn công ty
+            // C. Nếu là tin nhắn kênh Workplace nhưng không truyền target_user_ids -> chặn phát đại trà
+            else if (cleanType === 'MESSAGE' && safeData && safeData.channel_id) {
+                continue;
+            }
+            // D. Nếu là thông báo theo vai trò hoặc toàn công ty
             else {
-                const sampleClient = clientSet.values().next().value;
                 if (!sampleClient || !roleMatches(sampleClient.role, safeRoles)) {
                     continue;
                 }
@@ -220,15 +266,37 @@ async function createNotification({
  */
 function broadcastToUsers(targetUserIds, eventName, data) {
     try {
+        // BẢO MẬT: Nếu truyền mảng rỗng [] -> không có người nhận hợp lệ, thoát ngay (TUYỆT ĐỐI không biến thành null để gửi cho toàn hệ thống)
+        if (Array.isArray(targetUserIds) && targetUserIds.length === 0) {
+            return;
+        }
+        // Với sự kiện tin nhắn/cuộc gọi Workplace, bắt buộc phải có danh sách người nhận cụ thể
+        if ((eventName === 'workplace_message' || eventName === 'call_signal') && !Array.isArray(targetUserIds)) {
+            return;
+        }
+
         const payloadStr = JSON.stringify(data || {});
         const sseMessage = `event: ${eventName}\ndata: ${payloadStr}\n\n`;
-        const targets = Array.isArray(targetUserIds) && targetUserIds.length > 0 
+        const targets = Array.isArray(targetUserIds)
             ? new Set(targetUserIds.map(id => parseInt(id, 10))) 
             : null;
 
         for (const [uId, clientSet] of activeClients.entries()) {
             if (targets && !targets.has(uId)) {
                 continue;
+            }
+            const sampleClient = clientSet.values().next().value;
+            if (sampleClient && sampleClient.role !== 'ADMIN' && sampleClient.role !== 'SUPER_ADMIN' && sampleClient.role !== 'GIAM_DOC') {
+                const mods = Array.isArray(sampleClient.customModules) ? sampleClient.customModules : [];
+                const isZaloEvent = data && data.source === 'zalo_crm';
+                if (isZaloEvent) {
+                    if (mods.includes('zalo-crm:NONE')) continue;
+                } else if ((eventName === 'workplace_message' || eventName === 'call_signal') && mods.includes('workplace:NONE')) {
+                    continue;
+                }
+                if (eventName === 'fb_fanpage_event' && mods.includes('fb-fanpage:NONE')) {
+                    continue;
+                }
             }
             for (const client of clientSet) {
                 try {
@@ -243,6 +311,123 @@ function broadcastToUsers(targetUserIds, eventName, data) {
     }
 }
 
+/**
+ * Điều kiện SQL chuẩn lọc thông báo theo đúng quyền thành viên nhóm & quyền module của từng nhân viên
+ */
+const NOTIFICATION_PERMISSION_WHERE_SQL = `
+    (
+        -- 1. Thông báo gửi đích danh cho user này (tin nhắn riêng 1-1)
+        (
+            n.recipient_id = $1
+            AND (
+                n.type != 'MESSAGE'
+                OR $2 IN ('ADMIN', 'SUPER_ADMIN', 'GIAM_DOC')
+                OR NOT EXISTS (
+                    SELECT 1 FROM users u_perm
+                    WHERE u_perm.id = $1
+                      AND COALESCE(u_perm.custom_modules::text, '') LIKE '%"workplace:NONE"%'
+                )
+            )
+        )
+        OR (
+            n.recipient_id IS NULL AND (
+                -- 2A. Tin nhắn nhóm/kênh Workplace: BẮT BUỘC user phải nằm trong danh sách thành viên kênh (workplace_channel_members)
+                --     và không bị khóa quyền workplace:NONE
+                (
+                    n.type = 'MESSAGE'
+                    AND (n.data->>'channel_id') IS NOT NULL
+                    AND (n.sender_id IS NULL OR n.sender_id != $1)
+                    AND (
+                        $2 IN ('ADMIN', 'SUPER_ADMIN', 'GIAM_DOC')
+                        OR (
+                            NOT EXISTS (
+                                SELECT 1 FROM users u_perm
+                                WHERE u_perm.id = $1
+                                  AND COALESCE(u_perm.custom_modules::text, '') LIKE '%"workplace:NONE"%'
+                            )
+                            AND (
+                                EXISTS (
+                                    SELECT 1 FROM workplace_channel_members cm
+                                    WHERE cm.channel_id = (n.data->>'channel_id')::int AND cm.user_id = $1
+                                )
+                                OR (
+                                    EXISTS (
+                                        SELECT 1 FROM workplace_channels ch
+                                        WHERE ch.id = (n.data->>'channel_id')::int AND ch.type = 'ANNOUNCEMENT'
+                                    )
+                                    AND NOT EXISTS (
+                                        SELECT 1 FROM workplace_channel_members cm
+                                        WHERE cm.channel_id = (n.data->>'channel_id')::int
+                                    )
+                                )
+                            )
+                        )
+                    )
+                )
+
+                -- 2B. Tin nhắn/Bình luận từ Facebook Fanpage (không có channel_id): kiểm tra quyền fb-fanpage
+                OR (
+                    n.type = 'MESSAGE'
+                    AND (n.data->>'channel_id') IS NULL
+                    AND ((n.data->>'module') = 'fb-fanpage' OR COALESCE(n.link, '') LIKE '#fb-fanpage%')
+                    AND (
+                        $2 IN ('ADMIN', 'SUPER_ADMIN', 'GIAM_DOC')
+                        OR (
+                            (n.target_roles = '[]'::jsonb OR n.target_roles ? $2)
+                            AND NOT EXISTS (
+                                SELECT 1 FROM users u_perm
+                                WHERE u_perm.id = $1
+                                  AND COALESCE(u_perm.custom_modules::text, '') LIKE '%"fb-fanpage:NONE"%'
+                            )
+                        )
+                    )
+                )
+
+                -- 3. Các thông báo nghiệp vụ hệ thống khác (ORDER, QUOTATION, SYSTEM...)
+                OR (
+                    n.type != 'MESSAGE'
+                    AND (
+                        $2 IN ('ADMIN', 'SUPER_ADMIN', 'GIAM_DOC')
+                        OR (
+                            (n.target_roles = '[]'::jsonb OR n.target_roles ? $2)
+                            AND (
+                                COALESCE(n.link, '') = ''
+                                OR NOT EXISTS (
+                                    SELECT 1 FROM users u_perm
+                                    WHERE u_perm.id = $1
+                                      AND COALESCE(u_perm.custom_modules::text, '') LIKE '%"' || split_part(regexp_replace(n.link, '^#', ''), '?', 1) || ':NONE"%'
+                                )
+                            )
+                            AND (
+                                n.type != 'ORDER'
+                                OR NOT EXISTS (
+                                    SELECT 1 FROM users u_perm
+                                    WHERE u_perm.id = $1
+                                      AND (
+                                          COALESCE(u_perm.custom_modules::text, '') LIKE '%"order-history:NONE"%'
+                                          OR COALESCE(u_perm.custom_modules::text, '') LIKE '%"sale-orders:NONE"%'
+                                      )
+                                )
+                            )
+                            AND (
+                                n.type != 'QUOTATION'
+                                OR NOT EXISTS (
+                                    SELECT 1 FROM users u_perm
+                                    WHERE u_perm.id = $1
+                                      AND (
+                                          COALESCE(u_perm.custom_modules::text, '') LIKE '%"boq-list:NONE"%'
+                                          OR COALESCE(u_perm.custom_modules::text, '') LIKE '%"sale-boq:NONE"%'
+                                          OR COALESCE(u_perm.custom_modules::text, '') LIKE '%"quote-builder:NONE"%'
+                                      )
+                                )
+                            )
+                        )
+                    )
+                )
+            )
+        )
+    )
+`;
 
 /**
  * Lấy danh sách thông báo cho người dùng kèm trạng thái đã đọc
@@ -258,34 +443,7 @@ async function getNotificationsForUser(userId, userRole, limit = 50) {
                    (CASE WHEN r.read_at IS NOT NULL THEN TRUE ELSE FALSE END) AS is_read
             FROM app_notifications n
             LEFT JOIN app_notification_reads r ON n.id = r.notification_id AND r.user_id = $1
-            WHERE (
-                -- 1. Nếu là thông báo đích danh cho user này (bao gồm tin nhắn riêng direct message)
-                n.recipient_id = $1
-                OR (
-                    n.recipient_id IS NULL AND (
-                        -- 2. Tin nhắn Workplace (MESSAGE): chỉ hiện nếu user tham gia đúng nhóm (kênh)
-                        (n.type = 'MESSAGE' AND (n.data->>'channel_id') IS NOT NULL AND (
-                            EXISTS (
-                                SELECT 1 FROM workplace_channel_members cm 
-                                WHERE cm.channel_id = (n.data->>'channel_id')::int AND cm.user_id = $1
-                            )
-                            OR NOT EXISTS (
-                                SELECT 1 FROM workplace_channel_members cm 
-                                WHERE cm.channel_id = (n.data->>'channel_id')::int
-                            )
-                        ) AND (n.sender_id IS NULL OR n.sender_id != $1))
-
-                        -- 3. Các thông báo nghiệp vụ hệ thống khác (ORDER, QUOTATION, SYSTEM...)
-                        OR (n.type != 'MESSAGE' AND (
-                            n.target_roles = '[]'::jsonb 
-                            OR n.target_roles ? $2 
-                            OR $2 = 'ADMIN' 
-                            OR $2 = 'SUPER_ADMIN' 
-                            OR $2 = 'GIAM_DOC'
-                        ))
-                    )
-                )
-            )
+            WHERE ${NOTIFICATION_PERMISSION_WHERE_SQL}
             ORDER BY n.created_at DESC
             LIMIT $3
         `, [uId, uRole, maxLimit]);
@@ -335,31 +493,7 @@ async function getUnreadCount(userId, userRole) {
             FROM app_notifications n
             LEFT JOIN app_notification_reads r ON n.id = r.notification_id AND r.user_id = $1
             WHERE r.read_at IS NULL
-              AND (
-                  n.recipient_id = $1
-                  OR (
-                      n.recipient_id IS NULL AND (
-                          (n.type = 'MESSAGE' AND (n.data->>'channel_id') IS NOT NULL AND (
-                              EXISTS (
-                                  SELECT 1 FROM workplace_channel_members cm 
-                                  WHERE cm.channel_id = (n.data->>'channel_id')::int AND cm.user_id = $1
-                              )
-                              OR NOT EXISTS (
-                                  SELECT 1 FROM workplace_channel_members cm 
-                                  WHERE cm.channel_id = (n.data->>'channel_id')::int
-                              )
-                          ) AND (n.sender_id IS NULL OR n.sender_id != $1))
-
-                          OR (n.type != 'MESSAGE' AND (
-                              n.target_roles = '[]'::jsonb 
-                              OR n.target_roles ? $2 
-                              OR $2 = 'ADMIN' 
-                              OR $2 = 'SUPER_ADMIN' 
-                              OR $2 = 'GIAM_DOC'
-                          ))
-                      )
-                  )
-              )
+              AND ${NOTIFICATION_PERMISSION_WHERE_SQL}
         `, [uId, uRole]);
 
         const count = res.rows[0] ? res.rows[0].unread_count : 0;
@@ -406,31 +540,7 @@ async function markAllAsRead(userId, userRole) {
             FROM app_notifications n
             LEFT JOIN app_notification_reads r ON n.id = r.notification_id AND r.user_id = $1
             WHERE r.read_at IS NULL
-              AND (
-                  n.recipient_id = $1
-                  OR (
-                      n.recipient_id IS NULL AND (
-                          (n.type = 'MESSAGE' AND (n.data->>'channel_id') IS NOT NULL AND (
-                              EXISTS (
-                                  SELECT 1 FROM workplace_channel_members cm 
-                                  WHERE cm.channel_id = (n.data->>'channel_id')::int AND cm.user_id = $1
-                              )
-                              OR NOT EXISTS (
-                                  SELECT 1 FROM workplace_channel_members cm 
-                                  WHERE cm.channel_id = (n.data->>'channel_id')::int
-                              )
-                          ) AND (n.sender_id IS NULL OR n.sender_id != $1))
-
-                          OR (n.type != 'MESSAGE' AND (
-                              n.target_roles = '[]'::jsonb 
-                              OR n.target_roles ? $2 
-                              OR $2 = 'ADMIN' 
-                              OR $2 = 'SUPER_ADMIN' 
-                              OR $2 = 'GIAM_DOC'
-                          ))
-                      )
-                  )
-              )
+              AND ${NOTIFICATION_PERMISSION_WHERE_SQL}
         `, [uId, uRole]);
 
         if (unreadRes.rows.length > 0) {

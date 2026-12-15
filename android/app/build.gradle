@@ -1,7 +1,7 @@
 apply plugin: 'com.android.application'
 
-def resolvedVersionCode = (project.findProperty("versionCode") ?: System.getenv("ANDROID_VERSION_CODE") ?: "2").toString().toInteger()
-def resolvedVersionName = (project.findProperty("versionName") ?: System.getenv("ANDROID_VERSION_NAME") ?: "1.0").toString()
+def resolvedVersionCode = (project.findProperty("versionCode") ?: System.getenv("ANDROID_VERSION_CODE") ?: "11").toString().toInteger()
+def resolvedVersionName = (project.findProperty("versionName") ?: System.getenv("ANDROID_VERSION_NAME") ?: "1.1").toString()
 
 android {
     namespace = "vn.sungo.erp"
@@ -54,6 +54,7 @@ dependencies {
     implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
     implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
     implementation project(':capacitor-android')
+    implementation "com.google.firebase:firebase-messaging:24.1.0"
     testImplementation "junit:junit:$junitVersion"
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
     androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"

@@ -1,5 +1,30 @@
 // SUNGO ERP - Service Worker for PWA
-const CACHE_NAME = 'sungo-erp-v7-vattusolar-20261019';
+const CACHE_NAME = 'sungo-erp-v34-clean-internal-login-20261216';
+let isUserLoggedOut = false;
+
+self.addEventListener('message', (event) => {
+  if (!event.data) return;
+  if (event.data.type === 'SET_AUTH_STATE') {
+    isUserLoggedOut = (event.data.loggedIn === false);
+    if (isUserLoggedOut) {
+      self.registration.getNotifications().then((list) => {
+        list.forEach((n) => n.close());
+      }).catch(() => {});
+      if (self.registration.pushManager) {
+        self.registration.pushManager.getSubscription().then((sub) => {
+          if (sub) {
+            fetch('/api/workplace/push-unsubscribe', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ endpoint: sub.endpoint })
+            }).catch(() => {});
+            return sub.unsubscribe().catch(() => {});
+          }
+        }).catch(() => {});
+      }
+    }
+  }
+});
 const STATIC_ASSETS = [
   '/',
   '/index.html',
@@ -143,20 +168,72 @@ self.addEventListener('push', (event) => {
   };
 
   event.waitUntil(
-    self.registration.showNotification(data.title, options).catch((err) => {
-      console.warn('showNotification với options chi tiết không được thiết bị hỗ trợ, chạy fallback đơn giản (iOS Safari):', err);
-      return self.registration.showNotification(data.title, {
-        body: data.body,
-        icon: data.icon || '/icons/icon-192.png',
-        badge: data.badge || '/icons/icon-192.png',
-        tag: data.tag || 'sungo-wp-call',
-        data: {
-          url: data.url || '/dashboard.html#workplace',
-          is_call: isCall,
-          call_id: data.call_id
+    (async () => {
+      // BẢO MẬT: Nếu người dùng đã đăng xuất hoặc đang ở màn hình đăng nhập (/index.html),
+      // tuyệt đối KHÔNG hiển thị thông báo đẩy và tự động hủy đăng ký Push!
+      if (isUserLoggedOut) {
+        try {
+          const sub = await self.registration.pushManager.getSubscription();
+          if (sub) {
+            fetch('/api/workplace/push-unsubscribe', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ endpoint: sub.endpoint })
+            }).catch(() => {});
+            await sub.unsubscribe().catch(() => {});
+          }
+        } catch (e) {}
+        return;
+      }
+
+      try {
+        const clientList = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+        if (clientList && clientList.length > 0) {
+          const hasDashboard = clientList.some((c) => c.url && c.url.includes('/dashboard.html'));
+          const hasLoginOrPublicOnly = clientList.some((c) => {
+            if (!c.url) return false;
+            try {
+              const p = new URL(c.url).pathname;
+              return p === '/' || p === '/index.html' || p === '/portal.html' || p === '/baohanh.html' || p === '/warranty.html';
+            } catch (e) {
+              return false;
+            }
+          });
+          if (!hasDashboard && hasLoginOrPublicOnly) {
+            isUserLoggedOut = true;
+            try {
+              const sub = await self.registration.pushManager.getSubscription();
+              if (sub) {
+                fetch('/api/workplace/push-unsubscribe', {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ endpoint: sub.endpoint })
+                }).catch(() => {});
+                await sub.unsubscribe().catch(() => {});
+              }
+            } catch (e) {}
+            return;
+          }
         }
-      });
-    })
+      } catch (e) {}
+
+      try {
+        await self.registration.showNotification(data.title, options);
+      } catch (err) {
+        console.warn('showNotification với options chi tiết không được thiết bị hỗ trợ, chạy fallback đơn giản (iOS Safari):', err);
+        await self.registration.showNotification(data.title, {
+          body: data.body,
+          icon: data.icon || '/icons/icon-192.png',
+          badge: data.badge || '/icons/icon-192.png',
+          tag: data.tag || 'sungo-wp-call',
+          data: {
+            url: data.url || '/dashboard.html#workplace',
+            is_call: isCall,
+            call_id: data.call_id
+          }
+        });
+      }
+    })()
   );
 });
 

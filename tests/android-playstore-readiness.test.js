@@ -12,11 +12,15 @@ test('AndroidManifest.xml complies with Google Play 2026 policies', () => {
     'utf8'
   );
   assert.equal(manifest.includes('android.permission.CALL_PHONE'), false, 'Must not declare high-risk CALL_PHONE');
+  assert.equal(manifest.includes('android.permission.USE_FULL_SCREEN_INTENT'), false, 'Avoid Play Console FSI block on Business apps');
   assert.equal(manifest.includes('android.permission.BLUETOOTH'), false, 'Must not declare unused BLUETOOTH');
   assert.ok(manifest.includes('android:allowBackup="false"'));
   assert.ok(manifest.includes('android:usesCleartextTraffic="false"'));
   assert.ok(manifest.includes('android.permission.CAMERA'));
   assert.ok(manifest.includes('android.permission.ACCESS_FINE_LOCATION'));
+  assert.ok(manifest.includes('android.permission.POST_NOTIFICATIONS'));
+  assert.ok(manifest.includes('SungoFirebaseMessagingService'));
+  assert.ok(manifest.includes('IncomingCallActivity'));
   assert.ok(manifest.includes('android.hardware.camera" android:required="false"'));
   assert.ok(manifest.includes('android.hardware.location.gps" android:required="false"'));
 });
@@ -45,13 +49,29 @@ test('Android native Java sources & Gradle release signing are wired', () => {
   assert.ok(vars.includes('targetSdkVersion = 36'));
 });
 
-test('Capacitor synced Liquid Glass multi-branch shell to Android assets', () => {
+test('Capacitor synced clean internal-only login shell to Android assets & locked origin', () => {
+  const syncedHtml = fs.readFileSync(
+    path.join(root, 'android', 'app', 'src', 'main', 'assets', 'public', 'index.html'),
+    'utf8'
+  );
   const syncedJs = fs.readFileSync(
     path.join(root, 'android', 'app', 'src', 'main', 'assets', 'public', 'shell.js'),
     'utf8'
   );
+  const webLoginHtml = fs.readFileSync(path.join(root, 'public', 'index.html'), 'utf8');
+  const capCfg = JSON.parse(fs.readFileSync(path.join(root, 'capacitor.config.json'), 'utf8'));
+
   assert.ok(syncedJs.includes('androidBiometric'));
-  assert.equal(syncedJs.includes("if (platform !== 'ios' && !window.Capacitor) {\n      window.location.replace(selectedOrigin);"), false);
+  assert.ok(syncedJs.includes("const LOCKED_ORIGIN = 'https://app.sungo.vn';"));
+  assert.deepEqual(capCfg.server.allowNavigation, ['app.sungo.vn']);
+
+  // Must NOT expose branch/workspace pickers, custom domain inputs, pre-login QR scanner, or public warranty/support links
+  for (const forbidden of ['branch-grid', 'custom-origin-input', 'btn-quick-scan', 'btn-open-warranty', 'btn-open-support', 'gialai.sungo.vn', 'bmt.sungo.vn']) {
+    assert.equal(syncedHtml.includes(forbidden), false, `Mobile login shell must not contain ${forbidden}`);
+  }
+  for (const forbidden of ['/warranty', '/support', '/privacy-erp', 'login-company-badge', 'ai-assistant.js', 'rolePermissions']) {
+    assert.equal(webLoginHtml.includes(forbidden), false, `Web login page must not expose ${forbidden}`);
+  }
 });
 
 test('Android launcher icons, splashes & Play Store graphics meet exact Google Play dimensions', async () => {

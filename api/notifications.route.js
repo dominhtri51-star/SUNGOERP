@@ -165,4 +165,91 @@ router.post('/apns-unregister', async (req, res) => {
     }
 });
 
+/**
+ * 9. POST /api/notifications/fcm-register
+ * Đăng ký thiết bị Android Native FCM (Google Play Store) kèm cờ bật/tắt Zalo trên máy
+ */
+router.post('/fcm-register', async (req, res) => {
+    try {
+        if (!req.user || !req.user.id) {
+            return res.status(401).json({ success: false, error: 'Chưa đăng nhập!' });
+        }
+        const { token, platform, device_name, zalo_push_enabled } = req.body || {};
+        if (!token) {
+            return res.status(400).json({ success: false, error: 'Thiếu FCM registration token!' });
+        }
+        const row = await pushService.saveFcmToken(req.user.id, {
+            token,
+            platform: platform || 'android',
+            device_name: device_name || 'Android Native',
+            zalo_push_enabled: typeof zalo_push_enabled === 'boolean' ? zalo_push_enabled : undefined
+        });
+        res.json({
+            success: true,
+            zalo_push_enabled: row ? row.zalo_push_enabled !== false : true
+        });
+    } catch (err) {
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+
+/**
+ * 10. POST /api/notifications/fcm-unregister
+ * Gỡ đăng ký FCM token khi đăng xuất trên thiết bị Android
+ */
+router.post('/fcm-unregister', async (req, res) => {
+    try {
+        const { token } = req.body || {};
+        if (token) {
+            await pushService.removeFcmToken(token);
+        }
+        res.json({ success: true });
+    } catch (err) {
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+
+/**
+ * 11. POST /api/notifications/zalo-preference
+ * Bật / Tắt Thông báo & Chuông cuộc gọi Zalo CRM trên thiết bị hiện tại (tránh xung đột app Zalo gốc)
+ */
+router.post('/zalo-preference', async (req, res) => {
+    try {
+        if (!req.user || !req.user.id) {
+            return res.status(401).json({ success: false, error: 'Chưa đăng nhập!' });
+        }
+        const { enabled, fcm_token, apns_token, endpoint } = req.body || {};
+        const result = await pushService.setZaloPushPreference(req.user.id, {
+            enabled: Boolean(enabled),
+            fcm_token,
+            apns_token,
+            endpoint
+        });
+        res.json({ success: true, ...result });
+    } catch (err) {
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+
+/**
+ * 12. GET /api/notifications/zalo-preference
+ * Đọc trạng thái Bật / Tắt Thông báo Zalo CRM của thiết bị hiện tại
+ */
+router.get('/zalo-preference', async (req, res) => {
+    try {
+        if (!req.user || !req.user.id) {
+            return res.status(401).json({ success: false, error: 'Chưa đăng nhập!' });
+        }
+        const { fcm_token, apns_token, endpoint } = req.query || {};
+        const result = await pushService.getZaloPushPreference(req.user.id, {
+            fcm_token,
+            apns_token,
+            endpoint
+        });
+        res.json({ success: true, ...result });
+    } catch (err) {
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+
 module.exports = router;

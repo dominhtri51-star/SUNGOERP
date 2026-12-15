@@ -43,27 +43,32 @@ jobs:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          FIREBASE_GOOGLE_SERVICES_B64: ${{ secrets.FIREBASE_GOOGLE_SERVICES_B64 }}
         run: |
           mkdir -p build-output
+          if [ -n "$FIREBASE_GOOGLE_SERVICES_B64" ]; then
+            echo "$FIREBASE_GOOGLE_SERVICES_B64" | tr -d ' \n\r' | base64 --decode > android/app/google-services.json
+          fi
+          VERSION_CODE=$((10 + GITHUB_RUN_NUMBER))
           if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
             export ANDROID_KEYSTORE_PATH="${RUNNER_TEMP}/sungo-upload-keystore.jks"
             echo "$ANDROID_KEYSTORE_BASE64" | tr -d ' \n\r' | base64 --decode > "$ANDROID_KEYSTORE_PATH"
             cd android
-            ./gradlew bundleRelease assembleRelease -PversionCode=${GITHUB_RUN_NUMBER} --stacktrace
+            ./gradlew bundleRelease assembleRelease -PversionCode=${VERSION_CODE} -PversionName=1.1 --stacktrace
             cd ..
-            cp android/app/build/outputs/bundle/release/app-release.aab build-output/SUNGO-ERP-v1.0-release.aab
-            cp android/app/build/outputs/apk/release/app-release.apk build-output/SUNGO-ERP-v1.0-release.apk
+            cp android/app/build/outputs/bundle/release/app-release.aab build-output/SUNGO-ERP-v1.1-release.aab
+            cp android/app/build/outputs/apk/release/app-release.apk build-output/SUNGO-ERP-v1.1-release.apk
           else
             echo "::warning::ANDROID_KEYSTORE_BASE64 not configured; building unsigned release + debug APK"
             cd android
-            ./gradlew assembleDebug --stacktrace
+            ./gradlew assembleDebug -PversionCode=${VERSION_CODE} -PversionName=1.1 --stacktrace
             cd ..
-            cp android/app/build/outputs/apk/debug/app-debug.apk build-output/SUNGO-ERP-v1.0-debug.apk
+            cp android/app/build/outputs/apk/debug/app-debug.apk build-output/SUNGO-ERP-v1.1-debug.apk
           fi
 
-      - name: Clean Up Temporary Keystore
+      - name: Clean Up Temporary Keystore & Config
         if: always()
-        run: rm -f "${RUNNER_TEMP}/sungo-upload-keystore.jks"
+        run: rm -f "${RUNNER_TEMP}/sungo-upload-keystore.jks" android/app/google-services.json
 
       - name: Upload Play Store AAB & APK Artifact
         uses: actions/upload-artifact@v4

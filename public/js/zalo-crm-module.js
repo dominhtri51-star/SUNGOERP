@@ -456,6 +456,24 @@
                 });
             }
 
+            // Cập nhật trạng thái nút Bật/Tắt Push & Chuông Zalo trên thiết bị này
+            if (window.modNotifications && typeof window.modNotifications.syncZaloToggleUI === 'function') {
+                window.modNotifications.syncZaloToggleUI();
+            }
+
+            // Hỗ trợ mở thẳng hội thoại từ URL hash (#zalo-crm?conv_id=...&customer_id=...) hoặc biến toàn cục
+            try {
+                const hashQuery = (window.location.hash || '').split('?')[1] || '';
+                if (hashQuery) {
+                    const hp = new URLSearchParams(hashQuery);
+                    if (hp.get('conv_id') && !window.__zcrm_open_conv_id) {
+                        window.__zcrm_open_conv_id = hp.get('conv_id');
+                    } else if (hp.get('customer_id') && !window.__zcrm_open_customer_id) {
+                        window.__zcrm_open_customer_id = hp.get('customer_id');
+                    }
+                }
+            } catch (_) {}
+
             // Kiểm tra nếu có yêu cầu mở hội thoại từ CRM khác hoặc Workplace
             if (window.__zcrm_open_conv_id) {
                 const targetConvId = window.__zcrm_open_conv_id;
@@ -539,12 +557,16 @@
                     this.loadConversationsSummary();
                 });
 
-                // Tin nhân viên vừa gửi nhưng worker không gửi được → gỡ tin tạm khỏi khung chat
+                // Tin nhân viên vừa gửi nhưng worker không gửi được → gỡ tin tạm khỏi khung chat và chống race condition
                 socket.on('message_failed', data => {
-                    if (this._destroyed || !data?.messageId || !this.state.messages) return;
-                    const before = this.state.messages.length;
-                    this.state.messages = this.state.messages.filter(m => m.id !== data.messageId);
-                    if (this.state.messages.length !== before) this.renderMessages();
+                    if (this._destroyed || !data?.messageId) return;
+                    this._failedMsgIds = this._failedMsgIds || new Set();
+                    this._failedMsgIds.add(data.messageId);
+                    if (this.state.messages) {
+                        const before = this.state.messages.length;
+                        this.state.messages = this.state.messages.filter(m => m.id !== data.messageId);
+                        if (this.state.messages.length !== before) this.renderMessages();
+                    }
                 });
 
                 // Sự kiện quá lớn nên chỉ báo làm mới
@@ -589,9 +611,11 @@
                 });
 
                 socket.on('system_notification', data => {
-                    if (this._destroyed) return;
-                    if (window.SungoToast) {
-                        window.SungoToast(data.title + ': ' + data.message, data.type === 'error' ? 'error' : 'info');
+                    if (this._destroyed || !data) return;
+                    const msgText = `${data.title ? data.title + ': ' : ''}${data.message || ''}`.trim();
+                    const toastType = data.type === 'error' ? 'error' : (data.type === 'success' ? 'success' : 'info');
+                    if (typeof this.showToast === 'function' && msgText) {
+                        this.showToast(msgText, toastType);
                     }
                 });
 
@@ -1588,6 +1612,11 @@
                             </span>
                         ` : ''}
                         <span>${this.formatTime(m.created_at)}</span>
+                        ${isStaff && m.message_type !== 'call_log' && !m.is_recalled ? (
+                            m.zalo_msg_id
+                                ? `<span class="text-[9px] text-emerald-600 font-bold inline-flex items-center gap-0.5" title="Máy chủ Zalo đã xác nhận gửi thành công"><i class="fas fa-check-double text-[8px]"></i> Đã gửi Zalo</span>`
+                                : `<span class="text-[9px] text-amber-600 font-bold inline-flex items-center gap-0.5" title="Đang chuyển qua tiến trình nền Zalo"><i class="fas fa-clock text-[8px]"></i> Đang chuyển Zalo...</span>`
+                        ) : ''}
                         ${canRecall ? `
                             <button type="button" onclick="window.ZaloCRM.recallMessage('${m.id}')" class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-red-50/80 hover:bg-red-100 text-red-600 border border-red-200/70 transition text-[10px] font-bold cursor-pointer" title="Thu hồi tin nhắn đã gửi (trong vòng 24h)">
                                 <i class="fas fa-rotate-left text-[9px]"></i> Thu hồi
@@ -1671,8 +1700,10 @@
 
             const isFromOther = incoming && (incoming.sender_type !== 'staff' && incoming.sender_id !== 'zalo-phone');
 
-            // 1. Phát chuông âm thanh nếu có tin nhắn mới từ khách hàng hoặc thành viên nhóm
-            if (isFromOther) {
+            // 1. Phát chuông âm thanh nếu có tin nhắn mới từ khách hàng (chỉ khi máy này đang BẬT thông báo Zalo CRM để tránh trùng Zalo gốc)
+            const zaloDeviceAllowed = !window.modNotifications || typeof window.modNotifications.isZaloDeviceEnabled !== 'function'
+                || window.modNotifications.isZaloDeviceEnabled();
+            if (isFromOther && zaloDeviceAllowed) {
                 this.playNotificationSound();
 
                 // 2. Hiện thông báo đẩy Desktop nếu tab đang ẩn hoặc đang xem hội thoại khác
@@ -2154,7 +2185,7 @@
                 });
                 // Hiện tin ngay (không chờ sự kiện realtime); sự kiện đến sau sẽ thay thế theo id, không bị trùng
                 const sm = sent && (sent.message || sent);
-                if (sm && sm.id && sm.conversation_id === this.state.currentConv.id && !this.state.messages.some(m => m.id === sm.id)) {
+                if (sm && sm.id && !(this._failedMsgIds && this._failedMsgIds.has(sm.id)) && sm.conversation_id === this.state.currentConv.id && !this.state.messages.some(m => m.id === sm.id)) {
                     this.state.messages.push(sm);
                     this.renderMessages(true);
                 }

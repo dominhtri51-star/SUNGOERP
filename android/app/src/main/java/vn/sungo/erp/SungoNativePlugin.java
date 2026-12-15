@@ -37,6 +37,7 @@ import org.json.JSONObject;
 @CapacitorPlugin(name = "SungoNative")
 public class SungoNativePlugin extends Plugin {
 
+    static final String LOCKED_ERP_ORIGIN = "https://app.sungo.vn";
     static final String PREFS_NAME = "sungo_erp_secure_store";
     private static final String KEYSTORE_ALIAS = "sungo_erp_aes_master_v1";
 
@@ -49,21 +50,33 @@ public class SungoNativePlugin extends Plugin {
     static final String KEY_ACTIVE_TOKEN = "active_token";
     static final String KEY_ACTIVE_COMPANY = "active_company";
     static final String KEY_ACTIVE_SESSION_JSON = "active_session_json";
+    static final String KEY_FCM_TOKEN = "fcm_token";
+    static final String KEY_ZALO_PUSH_ENABLED = "zalo_push_enabled";
 
-    static boolean isTrustedSungoOrigin(String rawOrigin) {
+    static boolean isTrustedErpOrigin(String rawOrigin) {
         if (rawOrigin == null || rawOrigin.trim().isEmpty()) return false;
         try {
             Uri u = Uri.parse(rawOrigin.trim());
             String scheme = u.getScheme();
             String host = u.getHost();
+            int port = u.getPort();
             if (scheme == null || host == null) return false;
-            host = host.toLowerCase();
-            if ("https".equalsIgnoreCase(scheme) && "localhost".equals(host)) {
-                return true;
-            }
             if (!"https".equalsIgnoreCase(scheme)) return false;
-            if (host.startsWith("shop.") || host.startsWith("store.")) return false;
-            return "sungo.vn".equals(host) || host.endsWith(".sungo.vn");
+            if (port != -1 && port != 443) return false;
+            return "app.sungo.vn".equals(host.toLowerCase());
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    static boolean isTrustedSungoOrigin(String rawOrigin) {
+        if (isTrustedErpOrigin(rawOrigin)) return true;
+        if (rawOrigin == null || rawOrigin.trim().isEmpty()) return false;
+        try {
+            Uri u = Uri.parse(rawOrigin.trim());
+            String scheme = u.getScheme();
+            String host = u.getHost();
+            return "https".equalsIgnoreCase(scheme) && "localhost".equalsIgnoreCase(host);
         } catch (Exception e) {
             return false;
         }
@@ -145,7 +158,7 @@ public class SungoNativePlugin extends Plugin {
         ret.put("available", deviceSecure);
         ret.put("biometryType", "androidBiometric");
         ret.put("hasSavedCredentials", deviceSecure && hasCreds);
-        ret.put("savedOrigin", p.getString(KEY_SAVED_ORIGIN, "https://app.sungo.vn"));
+        ret.put("savedOrigin", LOCKED_ERP_ORIGIN);
         ret.put("savedUsername", p.getString(KEY_SAVED_USER, ""));
         ret.put("hasActiveSession", hasActive);
         call.resolve(ret);
@@ -191,34 +204,30 @@ public class SungoNativePlugin extends Plugin {
             call.resolve(ret);
             return;
         }
-        String origin = creds.optString("origin", "https://app.sungo.vn");
+        String origin = LOCKED_ERP_ORIGIN;
         String username = creds.optString("username", "");
         String password = creds.optString("password", "");
         performHttpLogin(call, origin, username, password, false);
     }
 
     @PluginMethod
-    public void fetchCompanyInfo(PluginCall call) {
-        String origin = call.getString("origin", "https://app.sungo.vn");
-        if (!isTrustedSungoOrigin(origin)) {
-            call.reject("Origin không hợp lệ");
-            return;
-        }
+    public void checkServerReachable(PluginCall call) {
         new Thread(() -> {
             HttpURLConnection conn = null;
             try {
-                URL url = new URL(origin.replaceAll("/+$", "") + "/api/company-info");
+                URL url = new URL(LOCKED_ERP_ORIGIN + "/manifest.json");
                 conn = (HttpURLConnection) url.openConnection();
-                conn.setRequestMethod("GET");
-                conn.setConnectTimeout(7000);
-                conn.setReadTimeout(7000);
+                conn.setRequestMethod("HEAD");
+                conn.setConnectTimeout(6000);
+                conn.setReadTimeout(6000);
                 int code = conn.getResponseCode();
-                InputStream is = (code >= 200 && code < 400) ? conn.getInputStream() : conn.getErrorStream();
-                String body = readStream(is);
-                JSObject parsed = new JSObject(body);
-                call.resolve(parsed);
+                JSObject ret = new JSObject();
+                ret.put("reachable", code >= 200 && code < 500);
+                call.resolve(ret);
             } catch (Exception e) {
-                call.reject(e.getMessage());
+                JSObject ret = new JSObject();
+                ret.put("reachable", false);
+                call.resolve(ret);
             } finally {
                 if (conn != null) conn.disconnect();
             }
@@ -227,19 +236,10 @@ public class SungoNativePlugin extends Plugin {
 
     @PluginMethod
     public void loginToServer(PluginCall call) {
-        String origin = call.getString("origin", "https://app.sungo.vn");
         String username = call.getString("username", "");
         String password = call.getString("password", "");
         boolean saveBio = Boolean.TRUE.equals(call.getBoolean("saveBiometric", false));
-
-        if (!isTrustedSungoOrigin(origin)) {
-            JSObject err = new JSObject();
-            err.put("success", false);
-            err.put("error", "Chỉ chấp nhận máy chủ nội bộ HTTPS thuộc *.sungo.vn");
-            call.resolve(err);
-            return;
-        }
-        performHttpLogin(call, origin.replaceAll("/+$", ""), username, password, saveBio);
+        performHttpLogin(call, LOCKED_ERP_ORIGIN, username, password, saveBio);
     }
 
     private void performHttpLogin(PluginCall call, String origin, String username, String password, boolean saveBio) {
@@ -287,16 +287,15 @@ public class SungoNativePlugin extends Plugin {
 
     @PluginMethod
     public void openErpSession(PluginCall call) {
-        String origin = call.getString("origin", "https://app.sungo.vn");
         String token = call.getString("token", "");
         String companyCode = call.getString("companyCode", "HQ");
         String sessionJson = call.getString("sessionJson", "{}");
 
-        if (!isTrustedSungoOrigin(origin) || token == null || token.isEmpty()) {
+        if (token == null || token.isEmpty()) {
             call.reject("Thông tin phiên làm việc không hợp lệ");
             return;
         }
-        final String cleanOrigin = origin.replaceAll("/+$", "");
+        final String cleanOrigin = LOCKED_ERP_ORIGIN;
         prefs()
             .edit()
             .putString(KEY_ACTIVE_ORIGIN, cleanOrigin)
@@ -306,9 +305,13 @@ public class SungoNativePlugin extends Plugin {
             .apply();
 
         applyErpCookies(cleanOrigin, token, companyCode);
+        SungoCallNotifier.syncFcmTokenWithBackend(getContext());
 
         Activity act = getActivity();
         if (act != null) {
+            if (act instanceof MainActivity) {
+                ((MainActivity) act).requestNotificationPermissionIfNeeded();
+            }
             act.runOnUiThread(() -> {
                 if (getBridge() != null && getBridge().getWebView() != null) {
                     getBridge().getWebView().loadUrl(cleanOrigin + "/dashboard.html");
@@ -323,18 +326,23 @@ public class SungoNativePlugin extends Plugin {
     @PluginMethod
     public void resumeActiveSession(PluginCall call) {
         SharedPreferences p = prefs();
-        String origin = p.getString(KEY_ACTIVE_ORIGIN, null);
         String token = p.getString(KEY_ACTIVE_TOKEN, null);
         String company = p.getString(KEY_ACTIVE_COMPANY, "HQ");
-        if (origin == null || token == null || !isTrustedSungoOrigin(origin)) {
+        if (token == null || token.isEmpty()) {
             JSObject ret = new JSObject();
             ret.put("resumed", false);
             call.resolve(ret);
             return;
         }
+        final String origin = LOCKED_ERP_ORIGIN;
+        p.edit().putString(KEY_ACTIVE_ORIGIN, origin).apply();
         applyErpCookies(origin, token, company);
+        SungoCallNotifier.syncFcmTokenWithBackend(getContext());
         Activity act = getActivity();
         if (act != null) {
+            if (act instanceof MainActivity) {
+                ((MainActivity) act).requestNotificationPermissionIfNeeded();
+            }
             act.runOnUiThread(() -> {
                 if (getBridge() != null && getBridge().getWebView() != null) {
                     getBridge().getWebView().loadUrl(origin + "/dashboard.html");
@@ -405,8 +413,14 @@ public class SungoNativePlugin extends Plugin {
 
     static void clearStoredSession(Context ctx) {
         try {
-            ctx
-                .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            SharedPreferences prefs = ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+            String oldOrigin = prefs.getString(KEY_ACTIVE_ORIGIN, null);
+            String fcmToken = prefs.getString(KEY_FCM_TOKEN, null);
+            SungoCallNotifier.stopIncomingCallAlert(ctx, null);
+            if (oldOrigin != null && fcmToken != null) {
+                SungoCallNotifier.unregisterFcmTokenWithBackend(oldOrigin, fcmToken);
+            }
+            prefs
                 .edit()
                 .remove(KEY_ACTIVE_TOKEN)
                 .remove(KEY_ACTIVE_SESSION_JSON)

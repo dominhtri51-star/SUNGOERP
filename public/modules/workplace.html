@@ -65,7 +65,17 @@
         border-bottom:1px solid var(--wp-line)!important;box-shadow:none!important}
     #wp-header-icon{border-radius:999px!important;width:42px!important;height:42px!important}
     #wp-btn-call{border-radius:999px!important;background:linear-gradient(135deg,#34d399,#059669)!important;box-shadow:0 6px 14px -6px rgba(5,150,105,.6)!important}
-    #wp-btn-manage-members{border-radius:999px!important;background:#f1f5f9!important;border-color:transparent!important}
+    #wp-btn-manage-members,#wp-btn-channel-settings{border-radius:999px!important;background:#f1f5f9!important;border-color:transparent!important}
+    #wp-btn-channel-settings:hover{background:#fff7ed!important;color:#c2410c!important}
+    .wp-item-gear-btn{opacity:.55;transition:opacity .15s ease,background .15s ease,color .15s ease}
+    .wp-item:hover .wp-item-gear-btn,.wp-item.is-active .wp-item-gear-btn{opacity:1}
+    @media (hover:none),(max-width:768px){
+        .wp-item-gear-btn{opacity:1!important}
+        #wp-modal-manage-members input[type="text"],
+        #wp-modal-manage-members textarea,
+        #wp-modal-create-group input[type="text"],
+        #wp-modal-create-group textarea{font-size:16px!important}
+    }
     #wp-message-stream{background:
         radial-gradient(rgba(148,163,184,.18) 1px, transparent 1px) 0 0/22px 22px,
         linear-gradient(180deg,#f8fafc 0%,#f3f6fb 100%)!important;padding-top:10px!important}
@@ -232,11 +242,11 @@
                     </div>
                 </div>
 
-                <!-- 2. NHÓM PHỐI HỢP DO ADMIN PHÂN CÔNG (SALE + KHO...) -->
+                <!-- 2. NHÓM PHỐI HỢP & LIÊN CÔNG TY (HỘI SỞ <-> CÔNG TY CON) -->
                 <div class="p-2.5 sm:p-3" id="wp-sec-groups">
                     <div class="flex items-center justify-between text-[11px] font-black text-slate-400 uppercase tracking-wider mb-1.5 px-1">
                         <span class="flex items-center gap-1.5 text-amber-600">
-                            <i class="fas fa-handshake"></i> Nhóm Phối Hợp Liên Phòng
+                            <i class="fas fa-handshake"></i> Nhóm Phối Hợp &amp; Liên Công Ty
                         </span>
                         <button id="wp-btn-add-group-inline" onclick="window.modWorkplace.openCreateGroupModal()" class="hidden text-amber-600 hover:text-amber-700 text-xs font-bold" title="Thêm nhóm mới">
                             <i class="fas fa-plus"></i> Tạo
@@ -272,25 +282,30 @@
                         <i class="fas fa-arrow-left text-sm"></i>
                     </button>
 
-                    <div id="wp-header-icon" class="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-amber-50 border border-amber-200 text-amber-600 flex items-center justify-center text-sm sm:text-base font-bold shadow-2xs shrink-0 overflow-hidden">
-                        <i class="fas fa-bullhorn"></i>
-                    </div>
-                    <div class="min-w-0 flex-1">
-                        <div class="flex items-center gap-1.5 sm:gap-2">
-                            <h2 id="wp-header-title" class="text-xs sm:text-base font-black text-slate-800 truncate">Thông Báo Toàn Công Ty</h2>
-                            <span id="wp-header-badge" class="hidden sm:inline-flex bg-amber-100 text-amber-700 text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0">Chỉ đạo</span>
+                    <div id="wp-header-info-trigger" onclick="window.modWorkplace.handleHeaderTitleClick()" class="flex items-center gap-2 sm:gap-3 min-w-0 flex-1 rounded-xl py-0.5 pr-1 -my-0.5 transition cursor-pointer hover:bg-slate-50 active:bg-slate-100" title="Bấm để xem thông tin &amp; cài đặt nhóm">
+                        <div id="wp-header-icon" class="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-amber-50 border border-amber-200 text-amber-600 flex items-center justify-center text-sm sm:text-base font-bold shadow-2xs shrink-0 overflow-hidden">
+                            <i class="fas fa-bullhorn"></i>
                         </div>
-                        <p id="wp-header-desc" class="text-[10px] sm:text-xs text-slate-500 truncate mt-0.5">Kênh phát hành các thông báo chỉ đạo...</p>
+                        <div class="min-w-0 flex-1">
+                            <div class="flex items-center gap-1.5 sm:gap-2">
+                                <h2 id="wp-header-title" class="text-xs sm:text-base font-black text-slate-800 truncate">Thông Báo Toàn Công Ty</h2>
+                                <span id="wp-header-badge" class="hidden sm:inline-flex bg-amber-100 text-amber-700 text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0">Chỉ đạo</span>
+                            </div>
+                            <p id="wp-header-desc" class="text-[10px] sm:text-xs text-slate-500 truncate mt-0.5">Kênh phát hành các thông báo chỉ đạo...</p>
+                        </div>
                     </div>
                 </div>
 
-                <!-- Nút thao tác Gọi thoại và Quản lý nhóm -->
+                <!-- Nút thao tác Gọi thoại, Thành viên và Cài đặt nhóm -->
                 <div id="wp-header-actions" class="flex items-center gap-1.5 sm:gap-2 shrink-0">
                     <button id="wp-btn-call" type="button" onclick="window.modWorkplace.initiateCall()" class="w-8 h-8 sm:w-auto bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] sm:text-xs font-bold sm:px-3 sm:py-1.5 rounded-xl transition flex items-center justify-center gap-1.5 shadow-xs cursor-pointer active:scale-95 shrink-0" title="Bắt đầu cuộc gọi thoại nội bộ">
                         <i id="wp-btn-call-icon" class="fas fa-phone-alt text-xs"></i> <span id="wp-btn-call-text" class="hidden sm:inline">Gọi Thoại</span>
                     </button>
-                    <button id="wp-btn-manage-members" onclick="window.modWorkplace.openManageMembersModal(window.modWorkplace.activeId)" class="hidden w-8 h-8 sm:w-auto bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] sm:text-xs font-bold sm:px-3 sm:py-1.5 rounded-xl border border-slate-300 transition flex items-center justify-center gap-1 shrink-0 cursor-pointer" title="Quản lý thành viên nhóm">
+                    <button id="wp-btn-manage-members" type="button" onclick="window.modWorkplace.openGroupSettingsModal(window.modWorkplace.activeId, 'MEMBERS')" class="hidden w-8 h-8 sm:w-auto bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] sm:text-xs font-bold sm:px-3 sm:py-1.5 rounded-xl border border-slate-300 transition flex items-center justify-center gap-1 shrink-0 cursor-pointer active:scale-95" title="Quản lý thành viên nhóm">
                         <i class="fas fa-user-friends text-amber-600 text-xs"></i> <span id="wp-btn-manage-members-text" class="hidden sm:inline">Thành Viên</span>
+                    </button>
+                    <button id="wp-btn-channel-settings" type="button" onclick="window.modWorkplace.openGroupSettingsModal(window.modWorkplace.activeId, 'SETTINGS')" class="hidden w-8 h-8 sm:w-auto bg-slate-100 hover:bg-amber-50 text-slate-700 hover:text-amber-700 text-[11px] sm:text-xs font-bold sm:px-3 sm:py-1.5 rounded-xl border border-slate-300 transition flex items-center justify-center gap-1.5 shrink-0 cursor-pointer active:scale-95" title="Cài đặt &amp; Đổi tên nhóm">
+                        <i class="fas fa-cog text-slate-600 text-xs"></i> <span class="hidden sm:inline">Cài Đặt</span>
                     </button>
                 </div>
             </div>
@@ -415,72 +430,91 @@
 </div>
 
 <!-- ======================================================== -->
-<!-- MODAL: TẠO NHÓM PHỐI HỢP MỚI THEO PHÂN CÔNG CỦA ADMIN   -->
+<!-- MODAL: TẠO NHÓM PHỐI HỢP MỚI (HỘI SỞ & CÔNG TY CON)     -->
 <!-- ======================================================== -->
 <div id="wp-modal-create-group" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-2.5 sm:p-4 z-50 hidden">
-    <div class="bg-white rounded-2xl sm:rounded-3xl max-w-lg w-full shadow-2xl overflow-hidden border border-slate-200 flex flex-col max-h-[92dvh] animate-in fade-in zoom-in-95 duration-200">
+    <div class="bg-white rounded-2xl sm:rounded-3xl max-w-2xl w-full shadow-2xl overflow-hidden border border-slate-200 flex flex-col max-h-[92dvh] animate-in fade-in zoom-in-95 duration-200">
         
-        <div class="bg-gradient-to-r from-amber-500 to-orange-600 px-4 sm:px-6 py-3 sm:py-4 flex items-center justify-between text-white shrink-0">
-            <div class="flex items-center gap-2.5">
-                <i class="fas fa-handshake text-lg sm:text-xl"></i>
-                <h3 class="font-black text-sm sm:text-base">Tạo Nhóm Phối Hợp Mới</h3>
+        <div class="bg-gradient-to-r from-amber-500 via-orange-500 to-emerald-600 px-4 sm:px-6 py-3 sm:py-4 flex items-center justify-between text-white shrink-0">
+            <div class="flex items-center gap-2.5 min-w-0">
+                <i class="fas fa-globe text-lg sm:text-xl shrink-0"></i>
+                <div class="min-w-0">
+                    <h3 class="font-black text-sm sm:text-base truncate">Tạo Nhóm Phối Hợp (Hội Sở &amp; Công Ty Con)</h3>
+                    <p class="text-[11px] text-white/90 font-medium truncate">Kết nối nhân sự Hội Sở và các Công ty Con bán hàng, xuất hàng &amp; vận kho</p>
+                </div>
             </div>
-            <button onclick="window.modWorkplace.closeCreateGroupModal()" class="text-white/80 hover:text-white text-lg">
+            <button type="button" onclick="window.modWorkplace.closeCreateGroupModal()" class="text-white/80 hover:text-white text-lg shrink-0 ml-2 cursor-pointer">
                 <i class="fas fa-times"></i>
             </button>
         </div>
 
-        <form id="wp-form-create-group" onsubmit="window.modWorkplace.submitCreateGroup(event)" class="p-4 sm:p-6 overflow-y-auto space-y-3.5 sm:space-y-4 flex-1">
+        <form id="wp-form-create-group" onsubmit="window.modWorkplace.submitCreateGroup(event)" class="p-4 sm:p-5 overflow-y-auto space-y-3.5 flex-1">
             <div>
                 <label class="block text-xs font-bold text-slate-700 mb-1">Tên Nhóm Phối Hợp <span class="text-red-500">*</span></label>
-                <input type="text" id="wp-new-group-name" required placeholder="Ví dụ: Sale 🤝 Kho Vận (Xử Lý Hàng Gấp)" class="w-full text-xs sm:text-sm px-3.5 py-2.5 border border-slate-300 rounded-xl focus:border-amber-500 focus:ring-2 focus:ring-amber-100 focus:outline-hidden">
+                <input type="text" id="wp-new-group-name" required placeholder="Ví dụ: Điều Phối Xuất Hàng Hội Sở ↔ SUNGO Gia Lai & BMT" class="w-full text-xs sm:text-sm px-3.5 py-2.5 border border-slate-300 rounded-xl focus:border-amber-500 focus:ring-2 focus:ring-amber-100 focus:outline-hidden">
             </div>
 
-            <div class="grid grid-cols-2 gap-3">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                     <label class="block text-xs font-bold text-slate-700 mb-1">Biểu Tượng (Icon)</label>
-                    <select id="wp-new-group-icon" class="w-full text-xs px-3 py-2.5 border border-slate-300 rounded-xl focus:border-amber-500 focus:outline-hidden">
+                    <select id="wp-new-group-icon" class="w-full text-xs px-3 py-2.5 border border-slate-300 rounded-xl focus:border-amber-500 focus:outline-hidden bg-white">
+                        <option value="fa-globe">🌐 Liên Công Ty (Hội Sở ↔ Chi Nhánh)</option>
+                        <option value="fa-truck-loading">🚚 Xuất Hàng &amp; Vận Kho</option>
                         <option value="fa-handshake">🤝 Phối Hợp / Bắt Tay</option>
-                        <option value="fa-boxes">📦 Kho Hàng & Vận Chuyển</option>
+                        <option value="fa-boxes">📦 Kho Hàng &amp; Đóng Gói</option>
+                        <option value="fa-briefcase">💼 Kinh Doanh / Bán Hàng</option>
                         <option value="fa-bolt">⚡ Năng Lượng / Kỹ Thuật</option>
                         <option value="fa-fire">🔥 Gấp / Ưu Tiên Hỏa Tốc</option>
-                        <option value="fa-briefcase">💼 Dự Án / Bán Hàng</option>
                         <option value="fa-users">👥 Nhóm Làm Việc Chung</option>
                     </select>
                 </div>
                 <div>
-                    <label class="block text-xs font-bold text-slate-700 mb-1">Loại Nhóm</label>
-                    <input type="text" readonly value="🔒 Nhóm Phân Công Kín" class="w-full text-xs px-3 py-2.5 bg-slate-100 border border-slate-200 rounded-xl text-slate-600 font-bold">
+                    <label class="block text-xs font-bold text-slate-700 mb-1">Phạm Vi Kết Nối</label>
+                    <div id="wp-new-group-scope-badge" class="w-full text-xs px-3 py-2.5 bg-slate-100 border border-slate-200 rounded-xl text-slate-700 font-bold flex items-center gap-1.5">
+                        <i class="fas fa-lock text-amber-600"></i> <span>Nhóm Phân Công Kín</span>
+                    </div>
                 </div>
             </div>
 
             <div>
                 <label class="block text-xs font-bold text-slate-700 mb-1">Mục Đích / Mô Tả Hoạt Động</label>
-                <textarea id="wp-new-group-desc" rows="2" placeholder="Nhóm trao đổi tức thời giữa phòng Kinh Doanh và Thủ Kho để kiểm tồn và xuất hàng..." class="w-full text-xs px-3.5 py-2 border border-slate-300 rounded-xl focus:border-amber-500 focus:outline-hidden resize-none"></textarea>
+                <textarea id="wp-new-group-desc" rows="2" placeholder="VD: Kết nối Sale & Kho Hội Sở với SUNGO Gia Lai, SUNGO BMT để chốt đơn, điều hàng và xuất kho nhanh..." class="w-full text-xs px-3.5 py-2 border border-slate-300 rounded-xl focus:border-amber-500 focus:outline-hidden resize-none"></textarea>
             </div>
 
-            <!-- Danh sách thành viên được phân công -->
-            <div>
-                <div class="flex items-center justify-between mb-2">
-                    <label class="text-xs font-bold text-slate-700">Chỉ Định Thành Viên Tham Gia <span class="text-red-500">*</span></label>
-                    <!-- Nút chọn nhanh theo phòng -->
-                    <div class="flex items-center gap-1.5 text-[11px]">
-                        <button type="button" onclick="window.modWorkplace.selectRoleMembers(['SALE', 'SALE_ADMIN', 'SALES'])" class="bg-blue-50 text-blue-700 px-2 py-0.5 rounded-md font-bold hover:bg-blue-100">+ Đội Sale</button>
-                        <button type="button" onclick="window.modWorkplace.selectRoleMembers(['NHAN_VIEN_KHO', 'WAREHOUSE'])" class="bg-emerald-50 text-emerald-700 px-2 py-0.5 rounded-md font-bold hover:bg-emerald-100">+ Đội Kho</button>
-                        <button type="button" onclick="window.modWorkplace.selectAllMembers(true)" class="bg-slate-100 text-slate-700 px-2 py-0.5 rounded-md font-bold hover:bg-slate-200">Tất Cả</button>
-                        <button type="button" onclick="window.modWorkplace.selectAllMembers(false)" class="text-red-500 hover:underline">Bỏ chọn</button>
+            <!-- Danh sách thành viên đa công ty -->
+            <div class="space-y-2">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <label class="text-xs font-bold text-slate-700">Chỉ Định Thành Viên Toàn Hệ Thống <span class="text-red-500">*</span></label>
+                    <span id="wp-new-group-selected-summary" class="text-[11px] font-bold text-indigo-700 bg-indigo-50 border border-indigo-200 px-2.5 py-0.5 rounded-full">Đã chọn: 0 TV</span>
+                </div>
+
+                <!-- Tab lọc theo Công ty (Hội Sở / SUNGO Gia Lai / SUNGO BMT...) -->
+                <div id="wp-new-group-company-tabs" class="flex flex-wrap items-center gap-1.5"></div>
+
+                <!-- Tìm kiếm + nút chọn nhanh -->
+                <div class="flex flex-col sm:flex-row gap-2">
+                    <div class="relative flex-1">
+                        <i class="fas fa-search absolute left-3 top-2.5 text-slate-400 text-xs"></i>
+                        <input type="text" id="wp-new-group-search" oninput="window.modWorkplace.renderCreateGroupMembers()" placeholder="Tìm theo tên nhân viên, chức vụ, công ty..." class="w-full pl-8 pr-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-hidden focus:border-amber-500 focus:bg-white transition">
+                    </div>
+                    <div class="flex flex-wrap items-center gap-1 text-[11px] shrink-0">
+                        <button type="button" onclick="window.modWorkplace.selectRoleMembers(['SALE', 'SALE_ADMIN', 'SALES'])" class="bg-blue-50 text-blue-700 border border-blue-200 px-2 py-1 rounded-lg font-bold hover:bg-blue-100 cursor-pointer">+ Sale</button>
+                        <button type="button" onclick="window.modWorkplace.selectRoleMembers(['NHAN_VIEN_KHO', 'WAREHOUSE', 'THU_KHO'])" class="bg-emerald-50 text-emerald-700 border border-emerald-200 px-2 py-1 rounded-lg font-bold hover:bg-emerald-100 cursor-pointer">+ Kho</button>
+                        <button type="button" onclick="window.modWorkplace.selectRoleMembers(['KE_TOAN'])" class="bg-rose-50 text-rose-700 border border-rose-200 px-2 py-1 rounded-lg font-bold hover:bg-rose-100 cursor-pointer">+ Kế toán</button>
+                        <button type="button" onclick="window.modWorkplace.selectAllMembers(true)" class="bg-slate-100 text-slate-700 px-2 py-1 rounded-lg font-bold hover:bg-slate-200 cursor-pointer">Chọn Đang Hiện</button>
+                        <button type="button" onclick="window.modWorkplace.selectAllMembers(false)" class="text-red-500 hover:underline px-1.5 py-1 font-bold cursor-pointer">Bỏ hết</button>
                     </div>
                 </div>
 
-                <div class="border border-slate-200 rounded-xl p-3 max-h-48 overflow-y-auto space-y-1.5 bg-slate-50" id="wp-new-group-members-list">
-                    <!-- Checkbox danh sách nhân viên -->
+                <div class="border border-slate-200 rounded-xl p-2.5 max-h-60 overflow-y-auto space-y-1.5 bg-slate-50" id="wp-new-group-members-list">
+                    <!-- Checkbox danh sách nhân viên toàn hệ thống -->
                 </div>
-                <p class="text-[11px] text-slate-400 mt-1 italic"><i class="fas fa-shield-alt"></i> Chỉ những nhân viên được tích chọn mới nhìn thấy và nhắn tin được trong nhóm này.</p>
+                <p class="text-[11px] text-slate-500 italic"><i class="fas fa-shield-alt text-emerald-600 mr-1"></i> Khi chọn thành viên từ Công ty Con (Gia Lai, BMT...), nhóm sẽ tự động đồng bộ 2 chiều theo thời gian thực để nhân sự 2 đầu trao đổi &amp; gửi phiếu xuất kho trực tiếp.</p>
             </div>
 
             <div class="pt-3 border-t border-slate-100 flex items-center justify-end gap-2.5">
-                <button type="button" onclick="window.modWorkplace.closeCreateGroupModal()" class="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 transition">Hủy Bỏ</button>
-                <button type="submit" id="wp-btn-submit-group" class="px-5 py-2 rounded-xl text-xs font-bold bg-amber-500 hover:bg-amber-600 text-white shadow-sm transition">Tạo Nhóm Phối Hợp</button>
+                <button type="button" onclick="window.modWorkplace.closeCreateGroupModal()" class="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 transition cursor-pointer">Hủy Bỏ</button>
+                <button type="submit" id="wp-btn-submit-group" class="px-5 py-2 rounded-xl text-xs font-bold bg-amber-500 hover:bg-amber-600 text-white shadow-sm transition cursor-pointer">Tạo Nhóm Phối Hợp</button>
             </div>
         </form>
 
@@ -488,68 +522,183 @@
 </div>
 
 <!-- ======================================================== -->
-<!-- MODAL: QUẢN LÝ THÀNH VIÊN NHÓM CỦA ADMIN                 -->
+<!-- MODAL: CÀI ĐẶT NHÓM & QUẢN LÝ THÀNH VIÊN (2 TAB)         -->
 <!-- ======================================================== -->
-<div id="wp-modal-manage-members" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-2.5 sm:p-4 z-50 hidden">
-    <div class="bg-white rounded-2xl sm:rounded-3xl max-w-lg w-full shadow-2xl overflow-hidden border border-slate-200 flex flex-col max-h-[92dvh] animate-in fade-in zoom-in-95 duration-200">
-        <div class="bg-gradient-to-r from-slate-900 to-slate-800 px-4 sm:px-6 py-3 sm:py-4 flex items-center justify-between text-white shrink-0">
-            <div class="flex items-center gap-2.5">
-                <div class="w-8 h-8 rounded-lg bg-amber-500/20 text-amber-400 flex items-center justify-center text-sm">
-                    <i class="fas fa-users-cog"></i>
+<div id="wp-modal-manage-members" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 z-50 hidden">
+    <div class="bg-white rounded-t-3xl sm:rounded-3xl max-w-2xl w-full shadow-2xl overflow-hidden border border-slate-200 flex flex-col max-h-[92dvh] animate-in fade-in zoom-in-95 duration-200">
+        <!-- Header Modal -->
+        <div class="bg-gradient-to-r from-slate-900 to-slate-800 px-4 sm:px-6 py-3.5 sm:py-4 flex items-center justify-between text-white shrink-0">
+            <div class="flex items-center gap-3 min-w-0">
+                <div id="wp-manage-modal-icon" class="w-9 h-9 rounded-full bg-amber-500/20 text-amber-400 flex items-center justify-center text-sm shrink-0 overflow-hidden">
+                    <i class="fas fa-cog"></i>
                 </div>
-                <div>
-                    <h3 id="wp-manage-modal-title" class="font-black text-sm sm:text-base">Quản Lý Thành Viên Kênh</h3>
-                    <p class="text-[11px] text-slate-400 font-normal">Chỉ định nhân sự được xem & thảo luận trong kênh này</p>
+                <div class="min-w-0">
+                    <h3 id="wp-manage-modal-title" class="font-black text-sm sm:text-base truncate">Cài Đặt Nhóm</h3>
+                    <p id="wp-manage-modal-subtitle" class="text-[11px] text-slate-300 font-normal truncate">Chỉnh sửa tên nhóm, biểu tượng, quyền nhắn tin &amp; thành viên</p>
                 </div>
             </div>
-            <button onclick="document.getElementById('wp-modal-manage-members').classList.add('hidden')" class="text-slate-400 hover:text-white text-lg">
+            <button type="button" onclick="window.modWorkplace.closeGroupSettingsModal()" class="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-slate-200 hover:text-white flex items-center justify-center text-base shrink-0 ml-2 cursor-pointer transition">
                 <i class="fas fa-times"></i>
             </button>
         </div>
 
-        <div class="p-4 sm:p-5 overflow-y-auto flex-1 space-y-3">
+        <!-- Thanh chuyển Tab: Thông Tin & Cài Đặt | Thành Viên -->
+        <div id="wp-group-modal-tabs" class="bg-slate-50 border-b border-slate-200 px-4 sm:px-6 py-2 flex items-center gap-2 shrink-0">
+            <button type="button" id="wp-tab-btn-settings" onclick="window.modWorkplace.switchGroupModalTab('SETTINGS')" class="flex-1 sm:flex-none px-3.5 py-2 rounded-xl text-xs font-extrabold transition flex items-center justify-center gap-1.5 cursor-pointer bg-white text-amber-700 border border-amber-300 shadow-2xs">
+                <i class="fas fa-sliders-h"></i>
+                <span>Thông Tin &amp; Cài Đặt</span>
+            </button>
+            <button type="button" id="wp-tab-btn-members" onclick="window.modWorkplace.switchGroupModalTab('MEMBERS')" class="flex-1 sm:flex-none px-3.5 py-2 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5 cursor-pointer text-slate-600 hover:bg-white/70 border border-transparent">
+                <i class="fas fa-user-friends"></i>
+                <span>Thành Viên</span>
+                <span id="wp-tab-members-badge" class="px-1.5 py-0.2 rounded-full text-[10px] font-black bg-slate-200 text-slate-700">0</span>
+            </button>
+        </div>
+
+        <!-- TAB 1: THÔNG TIN & CÀI ĐẶT NHÓM -->
+        <div id="wp-panel-group-settings" class="p-4 sm:p-5 overflow-y-auto flex-1 space-y-4">
+            <!-- Banner xem trước nhóm + Đổi ảnh nhóm -->
+            <div class="flex items-center gap-3.5 p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80">
+                <div class="relative shrink-0">
+                    <div id="wp-edit-avatar-preview" class="w-14 h-14 rounded-full bg-orange-100 text-orange-600 flex items-center justify-center text-xl font-bold shadow-xs overflow-hidden border-2 border-white">
+                        <i class="fas fa-handshake"></i>
+                    </div>
+                </div>
+                <div class="min-w-0 flex-1">
+                    <div id="wp-edit-preview-name" class="text-sm font-black text-slate-900 truncate">Tên nhóm</div>
+                    <div id="wp-edit-preview-badges" class="flex flex-wrap items-center gap-1.5 mt-1"></div>
+                    <div id="wp-edit-avatar-controls" class="flex flex-wrap items-center gap-2 mt-2">
+                        <input type="file" id="wp-edit-avatar-file" accept="image/*" class="hidden" onchange="window.modWorkplace.uploadGroupAvatar(event)">
+                        <button type="button" id="wp-btn-upload-group-avatar" onclick="document.getElementById('wp-edit-avatar-file').click()" class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-white border border-slate-300 text-slate-700 hover:border-amber-400 hover:text-amber-700 transition cursor-pointer flex items-center gap-1">
+                            <i class="fas fa-camera text-amber-600"></i> <span>Đổi ảnh nhóm</span>
+                        </button>
+                        <button type="button" id="wp-btn-remove-group-avatar" onclick="window.modWorkplace.removeGroupAvatar()" class="hidden px-2.5 py-1 rounded-lg text-[11px] font-bold bg-white border border-slate-200 text-slate-500 hover:text-rose-600 hover:border-rose-300 transition cursor-pointer">
+                            Dùng biểu tượng
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Thông báo chỉ đọc cho nhân viên thường / nhóm Liên Công Ty ở chi nhánh -->
+            <div id="wp-edit-readonly-notice" class="hidden bg-indigo-50 border border-indigo-200 rounded-2xl p-3 text-xs text-indigo-800 flex items-start gap-2">
+                <i class="fas fa-info-circle text-indigo-600 mt-0.5 shrink-0"></i>
+                <span id="wp-edit-readonly-text">Chỉ Ban Giám Đốc, Quản trị viên hoặc người tạo nhóm mới có thể chỉnh sửa cài đặt nhóm này.</span>
+            </div>
+
+            <!-- Tên nhóm -->
+            <div>
+                <label for="wp-edit-group-name" class="block text-xs font-bold text-slate-700 mb-1.5">Tên Nhóm / Kênh <span class="text-red-500">*</span></label>
+                <input type="text" id="wp-edit-group-name" autocomplete="off" maxlength="100" oninput="window.modWorkplace.updateGroupPreview()" placeholder="Nhập tên nhóm..." class="w-full text-sm px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl focus:border-amber-500 focus:ring-2 focus:ring-amber-100 focus:outline-hidden transition font-semibold text-slate-900">
+            </div>
+
+            <!-- Mô tả / Mục đích -->
+            <div>
+                <label for="wp-edit-group-desc" class="block text-xs font-bold text-slate-700 mb-1.5">Mô Tả / Mục Đích Hoạt Động</label>
+                <textarea id="wp-edit-group-desc" rows="2" maxlength="500" placeholder="VD: Trao đổi bán hàng, điều phối kho &amp; xử lý đơn hàng chi nhánh Gia Lai..." class="w-full text-sm px-3.5 py-2 bg-white border border-slate-300 rounded-xl focus:border-amber-500 focus:ring-2 focus:ring-amber-100 focus:outline-hidden resize-none transition text-slate-800"></textarea>
+            </div>
+
+            <!-- Chọn Biểu Tượng & Màu Nhận Diện -->
+            <div id="wp-edit-appearance-section" class="space-y-3">
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1.5">Biểu Tượng Nhóm</label>
+                    <div id="wp-edit-icon-grid" class="grid grid-cols-6 sm:grid-cols-12 gap-1.5"></div>
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1.5">Màu Nhận Diện</label>
+                    <div id="wp-edit-color-grid" class="flex flex-wrap items-center gap-2"></div>
+                </div>
+            </div>
+
+            <!-- Chế độ quyền nhắn tin -->
+            <div class="p-3.5 rounded-2xl border border-slate-200 bg-white flex items-center justify-between gap-3">
+                <div class="min-w-0">
+                    <div class="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                        <i class="fas fa-lock text-amber-600"></i>
+                        <span>Chỉ Ban Giám Đốc / Admin được nhắn tin</span>
+                    </div>
+                    <p class="text-[11px] text-slate-500 mt-0.5 leading-snug">Khi bật, thành viên thường chỉ được xem thông báo &amp; thả cảm xúc, không thể gửi tin nhắn mới.</p>
+                </div>
+                <label class="relative inline-flex items-center cursor-pointer shrink-0">
+                    <input type="checkbox" id="wp-edit-group-announcement-only" onchange="window.modWorkplace.updateGroupPreview()" class="sr-only peer">
+                    <div class="w-11 h-6 bg-slate-200 peer-focus:outline-hidden rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-amber-500"></div>
+                </label>
+            </div>
+
+            <!-- Vùng Nguy Hiểm: Giải tán / Xóa nhóm (chỉ hiện với nhóm GROUP khi user là Admin/Giám đốc) -->
+            <div id="wp-group-danger-zone" class="hidden rounded-2xl border border-rose-200 bg-rose-50/60 p-3.5 space-y-2.5">
+                <div id="wp-delete-step-1" class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                    <div class="min-w-0">
+                        <div class="text-xs font-extrabold text-rose-800 flex items-center gap-1.5">
+                            <i class="fas fa-trash-alt text-rose-600"></i>
+                            <span>Giải Tán / Xóa Nhóm Này</span>
+                        </div>
+                        <p class="text-[11px] text-rose-700/90 mt-0.5">Xóa vĩnh viễn nhóm và toàn bộ tin nhắn bên trong. Hành động này không thể hoàn tác.</p>
+                    </div>
+                    <button type="button" onclick="window.modWorkplace.promptDeleteGroup(true)" class="px-3.5 py-2 rounded-xl text-xs font-bold bg-white border border-rose-300 text-rose-700 hover:bg-rose-600 hover:text-white hover:border-rose-600 transition shrink-0 cursor-pointer">
+                        Giải Tán Nhóm
+                    </button>
+                </div>
+                <div id="wp-delete-step-2" class="hidden space-y-2.5 pt-1 border-t border-rose-200">
+                    <p class="text-xs font-bold text-rose-900">
+                        ⚠️ Bạn chắc chắn muốn xóa vĩnh viễn nhóm <span id="wp-delete-confirm-name" class="underline"></span>?
+                    </p>
+                    <div class="flex items-center justify-end gap-2">
+                        <button type="button" onclick="window.modWorkplace.promptDeleteGroup(false)" class="px-3.5 py-1.5 rounded-xl text-xs font-bold bg-white border border-slate-300 text-slate-700 hover:bg-slate-100 cursor-pointer">Hủy</button>
+                        <button type="button" id="wp-btn-confirm-delete-group" onclick="window.modWorkplace.confirmDeleteGroup()" class="px-4 py-1.5 rounded-xl text-xs font-bold bg-rose-600 hover:bg-rose-700 text-white shadow-xs cursor-pointer">Xác Nhận Xóa Vĩnh Viễn</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- TAB 2: THÀNH VIÊN & PHÂN QUYỀN LIÊN CÔNG TY -->
+        <div id="wp-panel-group-members" class="hidden p-4 sm:p-5 overflow-y-auto flex-1 space-y-3">
             <!-- Banner hướng dẫn -->
             <div id="wp-manage-modal-desc" class="bg-amber-50 border border-amber-200 rounded-2xl p-3 text-xs text-amber-900 space-y-1">
                 <p class="font-bold flex items-center gap-1.5"><i class="fas fa-info-circle text-amber-600"></i> Hướng dẫn phân quyền:</p>
-                <p class="text-[11px] text-amber-800">• <b>Bỏ chọn tất cả (0 thành viên)</b>: Kênh mở công khai cho toàn thể nhân viên công ty.</p>
-                <p class="text-[11px] text-amber-800">• <b>Tích chọn thành viên cụ thể</b>: Chỉ những nhân viên được chọn mới nhìn thấy và nhắn tin được trong kênh này.</p>
+                <p class="text-[11px] text-amber-800">• <b>Tích chọn nhân sự Hội Sở &amp; Công ty Con</b>: Tạo kết nối Liên Công Ty 2 chiều (tin nhắn, ảnh &amp; phiếu xuất kho đồng bộ tức thì).</p>
+                <p class="text-[11px] text-amber-800">• <b>Bỏ chọn tất cả (0 thành viên)</b>: Kênh mở công khai nội bộ tại công ty hiện tại.</p>
             </div>
 
+            <!-- Tab lọc Công ty (HQ / Gia Lai / BMT...) -->
+            <div id="wp-manage-company-tabs" class="flex flex-wrap items-center gap-1.5"></div>
+
             <!-- Nút chọn nhanh theo phòng ban -->
-            <div class="space-y-1.5">
-                <div class="flex items-center justify-between">
+            <div id="wp-manage-quick-controls" class="space-y-1.5">
+                <div class="flex flex-wrap items-center justify-between gap-2">
                     <span class="text-xs font-bold text-slate-700">Chọn Nhanh Theo Phòng Ban:</span>
                     <span id="wp-manage-selected-count" class="text-xs font-bold text-amber-600">Đã chọn: 0 TV</span>
                 </div>
                 <div class="flex flex-wrap items-center gap-1.5 text-[11px]">
-                    <button type="button" onclick="window.modWorkplace.selectManageRole(['SALE', 'SALE_ADMIN', 'SALES'])" class="bg-blue-50 text-blue-700 px-2.5 py-1 rounded-lg font-bold hover:bg-blue-100 transition border border-blue-200">+ Đội Sale</button>
-                    <button type="button" onclick="window.modWorkplace.selectManageRole(['NHAN_VIEN_KHO', 'WAREHOUSE', 'THU_KHO'])" class="bg-emerald-50 text-emerald-700 px-2.5 py-1 rounded-lg font-bold hover:bg-emerald-100 transition border border-emerald-200">+ Đội Kho</button>
-                    <button type="button" onclick="window.modWorkplace.selectManageRole(['KY_THUAT', 'TECH', 'BAO_HANH'])" class="bg-purple-50 text-purple-700 px-2.5 py-1 rounded-lg font-bold hover:bg-purple-100 transition border border-purple-200">+ Đội Kỹ Thuật</button>
-                    <button type="button" onclick="window.modWorkplace.selectManageRole(['KE_TOAN'])" class="bg-rose-50 text-rose-700 px-2.5 py-1 rounded-lg font-bold hover:bg-rose-100 transition border border-rose-200">+ Đội Kế Toán</button>
-                    <button type="button" onclick="window.modWorkplace.selectAllManageMembers(true)" class="bg-slate-100 text-slate-700 px-2.5 py-1 rounded-lg font-bold hover:bg-slate-200 transition">Tất Cả</button>
-                    <button type="button" onclick="window.modWorkplace.selectAllManageMembers(false)" class="text-red-500 hover:underline px-1.5 py-1 text-xs font-medium">Bỏ chọn hết</button>
+                    <button type="button" onclick="window.modWorkplace.selectManageRole(['SALE', 'SALE_ADMIN', 'SALES'])" class="bg-blue-50 text-blue-700 px-2.5 py-1 rounded-lg font-bold hover:bg-blue-100 transition border border-blue-200 cursor-pointer">+ Đội Sale</button>
+                    <button type="button" onclick="window.modWorkplace.selectManageRole(['NHAN_VIEN_KHO', 'WAREHOUSE', 'THU_KHO'])" class="bg-emerald-50 text-emerald-700 px-2.5 py-1 rounded-lg font-bold hover:bg-emerald-100 transition border border-emerald-200 cursor-pointer">+ Đội Kho</button>
+                    <button type="button" onclick="window.modWorkplace.selectManageRole(['KY_THUAT', 'TECH', 'BAO_HANH'])" class="bg-purple-50 text-purple-700 px-2.5 py-1 rounded-lg font-bold hover:bg-purple-100 transition border border-purple-200 cursor-pointer">+ Đội Kỹ Thuật</button>
+                    <button type="button" onclick="window.modWorkplace.selectManageRole(['KE_TOAN'])" class="bg-rose-50 text-rose-700 px-2.5 py-1 rounded-lg font-bold hover:bg-rose-100 transition border border-rose-200 cursor-pointer">+ Đội Kế Toán</button>
+                    <button type="button" onclick="window.modWorkplace.selectAllManageMembers(true)" class="bg-slate-100 text-slate-700 px-2.5 py-1 rounded-lg font-bold hover:bg-slate-200 transition cursor-pointer">Chọn Đang Hiện</button>
+                    <button type="button" onclick="window.modWorkplace.selectAllManageMembers(false)" class="text-red-500 hover:underline px-1.5 py-1 text-xs font-medium cursor-pointer">Bỏ chọn hết</button>
                 </div>
             </div>
 
             <!-- Ô tìm kiếm nhân viên trong modal -->
             <div class="relative">
                 <i class="fas fa-search absolute left-3 top-2.5 text-slate-400 text-xs"></i>
-                <input type="text" id="wp-manage-search-input" oninput="window.modWorkplace.filterManageUsers(this.value)" placeholder="Tìm nhân viên theo tên hoặc vị trí..." class="w-full pl-8 pr-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-hidden focus:border-amber-500 focus:bg-white transition">
+                <input type="text" id="wp-manage-search-input" autocomplete="off" oninput="window.modWorkplace.filterManageUsers(this.value)" placeholder="Tìm nhân viên theo tên, vị trí hoặc công ty..." class="w-full pl-8 pr-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-hidden focus:border-amber-500 focus:bg-white transition">
             </div>
 
             <!-- Danh sách checkbox thành viên -->
-            <div id="wp-manage-members-list" class="border border-slate-200 rounded-2xl p-2.5 max-h-60 overflow-y-auto space-y-1 bg-slate-50">
+            <div id="wp-manage-members-list" class="border border-slate-200 rounded-2xl p-2.5 max-h-64 overflow-y-auto space-y-1.5 bg-slate-50">
                 <!-- Dynamic Checkbox list -->
             </div>
         </div>
 
-        <div class="bg-slate-50 px-4 sm:px-6 py-3 sm:py-3.5 border-t border-slate-100 flex items-center justify-between shrink-0">
-            <button type="button" onclick="window.modWorkplace.selectAllManageMembers(false)" class="text-xs text-slate-500 hover:text-slate-800">
-                <i class="fas fa-globe mr-1"></i> Mở cho toàn công ty
+        <!-- Footer thích ứng theo Tab đang mở -->
+        <div id="wp-manage-modal-footer" class="bg-slate-50 px-4 sm:px-6 py-3 sm:py-3.5 border-t border-slate-200 flex items-center justify-between gap-2 shrink-0 pb-safe sm:pb-3.5">
+            <button id="wp-btn-manage-open-all" type="button" onclick="window.modWorkplace.selectAllManageMembers(false)" class="hidden text-xs text-slate-500 hover:text-slate-800 cursor-pointer">
+                <i class="fas fa-globe mr-1"></i> Mở toàn công ty
             </button>
-            <div class="flex items-center gap-2">
-                <button type="button" onclick="document.getElementById('wp-modal-manage-members').classList.add('hidden')" class="px-3.5 sm:px-4 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-200 transition">Đóng</button>
-                <button type="button" onclick="window.modWorkplace.saveGroupMembers()" id="wp-btn-save-manage-members" class="px-4 sm:px-5 py-2 rounded-xl text-xs font-bold bg-amber-500 hover:bg-amber-600 text-white transition shadow-sm">Lưu Phân Công</button>
+            <div class="flex items-center gap-2 ml-auto">
+                <button type="button" onclick="window.modWorkplace.closeGroupSettingsModal()" class="px-3.5 sm:px-4 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-200 transition cursor-pointer">Đóng</button>
+                <button type="button" onclick="window.modWorkplace.saveGroupSettings()" id="wp-btn-save-group-settings" class="px-4 sm:px-5 py-2 rounded-xl text-xs font-bold bg-amber-500 hover:bg-amber-600 text-white transition shadow-sm cursor-pointer">Lưu Cài Đặt Nhóm</button>
+                <button type="button" onclick="window.modWorkplace.saveGroupMembers()" id="wp-btn-save-manage-members" class="hidden px-4 sm:px-5 py-2 rounded-xl text-xs font-bold bg-amber-500 hover:bg-amber-600 text-white transition shadow-sm cursor-pointer">Lưu Phân Công</button>
             </div>
         </div>
     </div>
@@ -1233,6 +1382,83 @@ window.modWorkplace = {
     newMessagesSinceScrolledUp: 0,
     _scrollListenerAttached: false,
 
+    // Thông tin Công ty hiện tại & Liên Công Ty (Holding HQ <-> Công ty Con)
+    currentCompanyCode: 'HQ',
+    currentCompanyName: 'Hội Sở SUNGO',
+    currentCompanyColor: '#f59e0b',
+    isSubsidiary: false,
+    holdingCompanies: [],
+    createSelectedMap: new Map(),
+    createCompanyFilter: 'ALL',
+    manageSelectedMap: new Map(),
+    manageCompanyFilter: 'ALL',
+    manageCompanies: [],
+    manageReadOnly: false,
+
+    isOwnMessage: function(msgOrObj) {
+        if (!msgOrObj || !this.currentUser) return false;
+        const myCo = String(this.currentCompanyCode || 'HQ').toUpperCase();
+        const msgCo = String(msgOrObj.sender_company_code || myCo).toUpperCase();
+        if (msgCo !== myCo) return false;
+        const msgUid = msgOrObj.sender_external_user_id !== null && msgOrObj.sender_external_user_id !== undefined
+            ? msgOrObj.sender_external_user_id
+            : msgOrObj.sender_id;
+        return msgUid !== null && msgUid !== undefined && String(msgUid) === String(this.currentUser.id);
+    },
+
+    getSenderKey: function(msg) {
+        if (!msg) return '';
+        const co = String(msg.sender_company_code || this.currentCompanyCode || 'HQ').toUpperCase();
+        const uid = msg.sender_external_user_id !== null && msg.sender_external_user_id !== undefined
+            ? msg.sender_external_user_id
+            : (msg.sender_id !== null && msg.sender_id !== undefined ? msg.sender_id : '');
+        return `${co}:${uid}`;
+    },
+
+    renderCompanyPill: function(code, name, color) {
+        const co = String(code || 'HQ').toUpperCase();
+        const label = name || (co === 'HQ' ? 'Hội Sở' : `SUNGO ${co}`);
+        const c = color || (co === 'HQ' ? '#f59e0b' : '#059669');
+        const bg = co === 'HQ'
+            ? 'bg-amber-50 text-amber-800 border-amber-200'
+            : (co === 'GIALAI' ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+            : (co === 'BMT' ? 'bg-orange-50 text-orange-800 border-orange-200'
+            : 'bg-indigo-50 text-indigo-800 border-indigo-200'));
+        return `<span class="inline-flex items-center gap-1 text-[9.5px] px-1.5 py-0.2 rounded-md font-bold border ${bg} shrink-0"><span class="w-1.5 h-1.5 rounded-full shrink-0" style="background:${this.esc(c)}"></span>${this.esc(label)}</span>`;
+    },
+
+    loadHoldingDirectory: async function(force = false) {
+        if (!force && Array.isArray(this.holdingCompanies) && this.holdingCompanies.length > 0) {
+            return this.holdingCompanies;
+        }
+        try {
+            const res = await fetch('/api/workplace/holding-directory?t=' + Date.now());
+            const json = await res.json();
+            if (json.success && json.data && Array.isArray(json.data.companies)) {
+                this.holdingCompanies = json.data.companies;
+                return this.holdingCompanies;
+            }
+        } catch (e) {
+            console.warn('[Workplace] Không tải được danh bạ Liên Công Ty:', e.message);
+        }
+        // Fallback chỉ hiển thị nhân sự cục bộ
+        const localUsers = (this.directUsers || []).map(u => ({
+            ...u,
+            company_code: this.currentCompanyCode || 'HQ',
+            company_name: this.currentCompanyName || 'Hội Sở SUNGO',
+            company_color: this.currentCompanyColor || '#f59e0b'
+        }));
+        return [{
+            code: this.currentCompanyCode || 'HQ',
+            short_name: this.currentCompanyName || 'Hội Sở SUNGO',
+            name: this.currentCompanyName || 'Hội Sở SUNGO',
+            color: this.currentCompanyColor || '#f59e0b',
+            online: true,
+            is_hq: !this.isSubsidiary,
+            users: localUsers
+        }];
+    },
+
     // Khởi tạo bộ theo dõi cuộn & tự động tải tin nhắn cũ
     initScrollTracker: function() {
         const stream = document.getElementById('wp-message-stream');
@@ -1549,6 +1775,10 @@ window.modWorkplace = {
         if (msgType === 'CALL') return '📞 [Cuộc gọi thoại]';
         if (msgType === 'ORDER_CARD') return '📦 [Chia sẻ đơn hàng]';
         if (msgType === 'PRINT_SLIP') return '📑 [Phiếu in đơn hàng]';
+        if (msgType === 'SYSTEM') {
+            const cleanSys = (content || 'Cập nhật cài đặt nhóm').replace(/\n/g, ' ').trim();
+            return cleanSys.length > 32 ? (cleanSys.substring(0, 32) + '...') : cleanSys;
+        }
         if (!content || !content.trim()) return 'Bắt đầu trao đổi...';
         const clean = content.replace(/\n/g, ' ').trim();
         return clean.length > 28 ? (clean.substring(0, 28) + '...') : clean;
@@ -1577,7 +1807,32 @@ window.modWorkplace = {
             if (json.success && json.data) {
                 this.channels = json.data.channels || [];
                 this.directUsers = json.data.direct_users || [];
+                if (json.data.company) {
+                    this.currentCompanyCode = String(json.data.company.code || 'HQ').toUpperCase();
+                    this.currentCompanyName = json.data.company.short_name || json.data.company.name || 'Hội Sở SUNGO';
+                    this.currentCompanyColor = json.data.company.color || '#f59e0b';
+                    this.isSubsidiary = Boolean(json.data.company.is_subsidiary);
+                }
                 this.renderSidebar();
+
+                // Đồng bộ ngay tiêu đề / biểu tượng / quyền nhắn tin nếu kênh đang mở vừa được cập nhật hoặc bị giải tán
+                if (this.activeType === 'CHANNEL' && this.activeId) {
+                    const freshChan = this.channels.find(c => c.id === this.activeId);
+                    if (freshChan) {
+                        this.activeChannel = freshChan;
+                        this.syncActiveChannelHeader();
+                    } else if (this.channels.length > 0) {
+                        const fallback = this.channels.find(c => c.slug === 'thong-bao') || this.channels[0];
+                        if (window.innerWidth < 768) {
+                            this.activeChannel = fallback;
+                            this.activeId = fallback.id;
+                            this.syncActiveChannelHeader();
+                            this.setMobileTab('LIST');
+                        } else {
+                            this.selectChannel(fallback.id);
+                        }
+                    }
+                }
 
                 // Cập nhật tổng số tin chưa đọc lên nút Workplace thanh Bottom Nav Mobile
                 this.syncUnreadBadgeToBottomNav();
@@ -1598,6 +1853,71 @@ window.modWorkplace = {
         }
     },
 
+    GROUP_ICON_OPTIONS: [
+        { key: 'fa-handshake', label: 'Phối hợp' },
+        { key: 'fa-globe', label: 'Liên Công Ty' },
+        { key: 'fa-truck-loading', label: 'Xuất hàng' },
+        { key: 'fa-boxes', label: 'Kho vận' },
+        { key: 'fa-briefcase', label: 'Kinh doanh' },
+        { key: 'fa-store', label: 'Chi nhánh' },
+        { key: 'fa-bolt', label: 'Kỹ thuật' },
+        { key: 'fa-fire', label: 'Hỏa tốc' },
+        { key: 'fa-users', label: 'Đội nhóm' },
+        { key: 'fa-tools', label: 'Thi công' },
+        { key: 'fa-wallet', label: 'Kế toán' },
+        { key: 'fa-bullhorn', label: 'Thông báo' }
+    ],
+
+    GROUP_COLOR_OPTIONS: [
+        { key: '', label: 'Mặc định', swatch: '#fb923c', cls: '' },
+        { key: 'orange', label: 'Cam', swatch: '#f97316', cls: 'bg-orange-100 text-orange-600' },
+        { key: 'amber', label: 'Vàng', swatch: '#f59e0b', cls: 'bg-amber-100 text-amber-700' },
+        { key: 'emerald', label: 'Xanh lá', swatch: '#10b981', cls: 'bg-emerald-100 text-emerald-700' },
+        { key: 'teal', label: 'Ngọc', swatch: '#14b8a6', cls: 'bg-teal-100 text-teal-700' },
+        { key: 'blue', label: 'Xanh dương', swatch: '#3b82f6', cls: 'bg-blue-100 text-blue-700' },
+        { key: 'indigo', label: 'Chàm', swatch: '#6366f1', cls: 'bg-indigo-100 text-indigo-700' },
+        { key: 'purple', label: 'Tím', swatch: '#a855f7', cls: 'bg-purple-100 text-purple-700' },
+        { key: 'rose', label: 'Đỏ hồng', swatch: '#f43f5e', cls: 'bg-rose-100 text-rose-700' },
+        { key: 'slate', label: 'Xám đậm', swatch: '#475569', cls: 'bg-slate-200 text-slate-700' }
+    ],
+
+    getChannelVisualStyle: function(c) {
+        if (!c) return { bgClass: 'bg-orange-100 text-orange-600', icon: 'fa-handshake' };
+        const isAnnounce = c.type === 'ANNOUNCEMENT';
+        const isCross = Boolean(c.is_cross_company);
+        const defaultIcon = isAnnounce ? 'fa-bullhorn' : (c.type === 'GROUP' ? (isCross ? 'fa-globe' : 'fa-handshake') : 'fa-hashtag');
+        const icon = c.icon || defaultIcon;
+
+        if (c.avatar_url) {
+            return { bgClass: 'bg-slate-100 text-slate-600', icon };
+        }
+        const colorKey = String(c.icon_color || '').toLowerCase();
+        if (colorKey) {
+            const matched = this.GROUP_COLOR_OPTIONS.find(x => x.key === colorKey);
+            if (matched && matched.cls) return { bgClass: matched.cls, icon };
+        }
+        if (isAnnounce) return { bgClass: 'bg-amber-100 text-amber-600', icon };
+        if (isCross) return { bgClass: 'bg-gradient-to-tr from-indigo-600 to-emerald-500 text-white shadow-2xs', icon };
+        if (c.type === 'GROUP') return { bgClass: 'bg-orange-100 text-orange-600', icon };
+        return { bgClass: 'bg-slate-100 text-slate-600', icon };
+    },
+
+    renderChannelVisualInner: function(c) {
+        if (c && c.avatar_url) {
+            return `<img src="${this.esc(c.avatar_url)}" class="w-full h-full object-cover">`;
+        }
+        const style = this.getChannelVisualStyle(c);
+        return `<i class="fas ${this.esc(style.icon)}"></i>`;
+    },
+
+    canManageChannelObj: function(c) {
+        if (!c || c.is_federated_remote) return false;
+        if (typeof c.can_manage === 'boolean') return c.can_manage;
+        if (this.isAdmin) return true;
+        const myId = this.currentUser ? Number(this.currentUser.id) : -1;
+        return c.type === 'GROUP' && myId > 0 && Number(c.created_by) === myId;
+    },
+
     // 3. Render danh sách bên cột trái (Sidebar - Chuẩn phong cách Zalo)
     renderSidebar: function(filterText = '') {
         const query = filterText.toLowerCase().trim();
@@ -1608,16 +1928,17 @@ window.modWorkplace = {
         if (listPublicEl) {
             listPublicEl.innerHTML = publicChans.map(c => {
                 const isActive = this.activeType === 'CHANNEL' && this.activeId === c.id;
-                const isAnnounce = c.type === 'ANNOUNCEMENT';
                 const unreadCount = parseInt(c.unread_count, 10) || 0;
                 const timeStr = this.formatRelativeTime(c.last_activity);
                 const snippet = this.formatSnippet(c.last_sender_name, c.last_message, c.last_message_type);
+                const visual = this.getChannelVisualStyle(c);
+                const canManage = this.canManageChannelObj(c);
 
                 return `
                     <div class="wp-item ${isActive ? 'is-active' : ''} ${unreadCount > 0 ? 'is-unread' : ''} group/item flex items-center justify-between rounded-xl px-2.5 py-2 transition mb-1 cursor-pointer ${isActive ? 'bg-amber-50 text-amber-900 border border-amber-200 shadow-2xs' : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900'}">
                         <div onclick="window.modWorkplace.selectChannel(${c.id})" class="flex-1 min-w-0 flex items-center gap-2.5">
-                            <div class="w-9 h-9 rounded-xl ${isAnnounce ? 'bg-amber-100 text-amber-600' : 'bg-slate-100 text-slate-600'} flex items-center justify-center text-sm shrink-0 font-bold">
-                                <i class="fas ${c.icon || (isAnnounce ? 'fa-bullhorn' : 'fa-hashtag')}"></i>
+                            <div class="w-9 h-9 rounded-xl ${visual.bgClass} flex items-center justify-center text-sm shrink-0 font-bold overflow-hidden">
+                                ${this.renderChannelVisualInner(c)}
                             </div>
                             <div class="flex-1 min-w-0">
                                 <div class="flex items-center justify-between gap-1 w-full">
@@ -1626,15 +1947,15 @@ window.modWorkplace = {
                                 </div>
                                 <div class="flex items-center justify-between gap-1 w-full mt-0.5">
                                     <div class="truncate text-[11px] ${unreadCount > 0 ? 'font-semibold text-slate-900' : 'text-slate-400 font-normal'}">
-                                        ${c.last_sender_name ? `<span class="text-slate-600 font-medium">${this.esc(c.last_sender_name)}: </span>` : ''}${this.esc(snippet)}
+                                        ${c.last_sender_name && c.last_message_type !== 'SYSTEM' ? `<span class="text-slate-600 font-medium">${this.esc(c.last_sender_name)}: </span>` : ''}${this.esc(snippet)}
                                     </div>
                                     ${unreadCount > 0 ? `<span class="shrink-0 bg-red-500 text-white font-black text-[10px] px-1.5 py-0.2 rounded-full min-w-[18px] text-center shadow-xs">${unreadCount > 99 ? '99+' : unreadCount}</span>` : ''}
                                 </div>
                             </div>
                         </div>
-                        ${this.isAdmin ? `
-                            <button onclick="event.stopPropagation(); window.modWorkplace.openManageMembersModal(${c.id})" class="opacity-0 group-hover/item:opacity-100 p-1.5 ml-1 text-slate-400 hover:text-amber-600 hover:bg-white rounded-lg transition shrink-0" title="Quản lý thành viên ${this.esc(c.name)}">
-                                <i class="fas fa-user-cog text-[11px]"></i>
+                        ${canManage ? `
+                            <button type="button" onclick="event.stopPropagation(); window.modWorkplace.openGroupSettingsModal(${c.id}, 'SETTINGS')" class="wp-item-gear-btn w-8 h-8 ml-1 text-slate-400 hover:text-amber-600 hover:bg-amber-50 active:bg-amber-100 rounded-full flex items-center justify-center shrink-0 cursor-pointer" title="Cài đặt kênh ${this.esc(c.name)}">
+                                <i class="fas fa-cog text-xs"></i>
                             </button>
                         ` : ''}
                     </div>
@@ -1642,8 +1963,8 @@ window.modWorkplace = {
             }).join('');
         }
 
-        // 2. Nhóm phối hợp liên phòng (Sale + Kho)
-        const groupChans = this.channels.filter(c => c.type === 'GROUP' && (!query || c.name.toLowerCase().includes(query)));
+        // 2. Nhóm phối hợp liên phòng & Nhóm Liên Công Ty (HQ <-> Công ty Con)
+        const groupChans = this.channels.filter(c => c.type === 'GROUP' && (!query || (window.smartSearchMatch ? window.smartSearchMatch(c.name, query) : c.name.toLowerCase().includes(query))));
         const listGroupsEl = document.getElementById('wp-list-groups');
         if (listGroupsEl) {
             if (groupChans.length === 0) {
@@ -1651,34 +1972,55 @@ window.modWorkplace = {
             } else {
                 listGroupsEl.innerHTML = groupChans.map(c => {
                     const isActive = this.activeType === 'CHANNEL' && this.activeId === c.id;
+                    const isCross = Boolean(c.is_cross_company);
+                    const isRemote = Boolean(c.is_federated_remote);
+                    const canManage = this.canManageChannelObj(c);
                     const unreadCount = parseInt(c.unread_count, 10) || 0;
                     const timeStr = this.formatRelativeTime(c.last_activity);
                     const snippet = this.formatSnippet(c.last_sender_name, c.last_message, c.last_message_type);
+                    const visual = this.getChannelVisualStyle(c);
+                    const crossTag = isCross
+                        ? `<span class="shrink-0 bg-indigo-50 text-indigo-700 border border-indigo-200 text-[9px] font-black px-1.5 py-0.2 rounded-full">🌐 Liên CT</span>`
+                        : '';
+                    const lockTag = c.is_announcement_only
+                        ? `<i class="fas fa-lock text-[9px] text-amber-500 shrink-0" title="Chỉ Quản trị viên được nhắn tin"></i>`
+                        : '';
+                    const lastSenderLabel = (c.last_sender_name && c.last_message_type !== 'SYSTEM')
+                        ? (isCross && c.last_sender_company_name ? `${c.last_sender_name} (${c.last_sender_company_name})` : c.last_sender_name)
+                        : '';
 
                     return `
                         <div class="wp-item ${isActive ? 'is-active' : ''} ${unreadCount > 0 ? 'is-unread' : ''} group/item flex items-center justify-between rounded-xl px-2.5 py-2 transition mb-1 cursor-pointer ${isActive ? 'bg-amber-50 text-amber-900 border border-amber-200 shadow-2xs' : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900'}">
                             <div onclick="window.modWorkplace.selectChannel(${c.id})" class="flex-1 min-w-0 flex items-center gap-2.5">
-                                <div class="w-9 h-9 rounded-xl bg-orange-100 text-orange-600 flex items-center justify-center text-sm shrink-0 font-bold">
-                                    <i class="fas ${c.icon || 'fa-handshake'}"></i>
+                                <div class="w-9 h-9 rounded-xl ${visual.bgClass} flex items-center justify-center text-sm shrink-0 font-bold overflow-hidden">
+                                    ${this.renderChannelVisualInner(c)}
                                 </div>
                                 <div class="flex-1 min-w-0">
                                     <div class="flex items-center justify-between gap-1 w-full">
-                                        <span class="truncate text-xs ${unreadCount > 0 ? 'font-black text-slate-900' : 'font-bold text-slate-700'}">${this.esc(c.name)}</span>
+                                        <div class="flex items-center gap-1 min-w-0">
+                                            <span class="truncate text-xs ${unreadCount > 0 ? 'font-black text-slate-900' : 'font-bold text-slate-700'}">${this.esc(c.name)}</span>
+                                            ${lockTag}
+                                            ${crossTag}
+                                        </div>
                                         <span class="text-[10px] text-slate-400 shrink-0 font-normal">${timeStr}</span>
                                     </div>
                                     <div class="flex items-center justify-between gap-1 w-full mt-0.5">
                                         <div class="truncate text-[11px] ${unreadCount > 0 ? 'font-semibold text-slate-900' : 'text-slate-400 font-normal'}">
-                                            ${c.last_sender_name ? `<span class="text-slate-600 font-medium">${this.esc(c.last_sender_name)}: </span>` : ''}${this.esc(snippet)}
+                                            ${lastSenderLabel ? `<span class="text-slate-600 font-medium">${this.esc(lastSenderLabel)}: </span>` : ''}${this.esc(snippet)}
                                         </div>
                                         ${unreadCount > 0 ? `<span class="shrink-0 bg-red-500 text-white font-black text-[10px] px-1.5 py-0.2 rounded-full min-w-[18px] text-center shadow-xs">${unreadCount > 99 ? '99+' : unreadCount}</span>` : ''}
                                     </div>
                                 </div>
                             </div>
-                            ${this.isAdmin ? `
-                                <button onclick="event.stopPropagation(); window.modWorkplace.openManageMembersModal(${c.id})" class="opacity-0 group-hover/item:opacity-100 p-1.5 ml-1 text-slate-400 hover:text-amber-600 hover:bg-white rounded-lg transition shrink-0" title="Quản lý thành viên ${this.esc(c.name)}">
-                                    <i class="fas fa-user-cog text-[11px]"></i>
+                            ${(canManage && !isRemote) ? `
+                                <button type="button" onclick="event.stopPropagation(); window.modWorkplace.openGroupSettingsModal(${c.id}, 'SETTINGS')" class="wp-item-gear-btn w-8 h-8 ml-1 text-slate-400 hover:text-amber-600 hover:bg-amber-50 active:bg-amber-100 rounded-full flex items-center justify-center shrink-0 cursor-pointer" title="Cài đặt &amp; Đổi tên nhóm ${this.esc(c.name)}">
+                                    <i class="fas fa-cog text-xs"></i>
                                 </button>
-                            ` : ''}
+                            ` : (isCross ? `
+                                <button type="button" onclick="event.stopPropagation(); window.modWorkplace.openGroupSettingsModal(${c.id}, 'MEMBERS')" class="wp-item-gear-btn w-8 h-8 ml-1 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-full flex items-center justify-center shrink-0 cursor-pointer" title="Xem thành viên nhóm Liên Công Ty">
+                                    <i class="fas fa-users text-xs"></i>
+                                </button>
+                            ` : '')}
                         </div>
                     `;
                 }).join('');
@@ -1686,7 +2028,7 @@ window.modWorkplace = {
         }
 
         // 3. Nhắn tin riêng 1-1 (Zalo Style)
-        const directUsers = this.directUsers.filter(u => !query || u.full_name.toLowerCase().includes(query) || (u.position && u.position.toLowerCase().includes(query)));
+        const directUsers = this.directUsers.filter(u => !query || (window.smartSearchMatch ? window.smartSearchMatch([u.full_name, u.username, u.position, u.role], query) : (u.full_name.toLowerCase().includes(query) || (u.position && u.position.toLowerCase().includes(query)))));
         const listDirectEl = document.getElementById('wp-list-direct');
         const countDirectEl = document.getElementById('wp-count-direct');
         if (countDirectEl) countDirectEl.innerText = this.directUsers.length;
@@ -1728,6 +2070,124 @@ window.modWorkplace = {
         this.renderSidebar(text);
     },
 
+    handleHeaderTitleClick: function() {
+        if (this.activeType !== 'CHANNEL' || !this.activeChannel) return;
+        const canManage = this.canManageChannelObj(this.activeChannel);
+        if (canManage) {
+            this.openGroupSettingsModal(this.activeChannel.id, 'SETTINGS');
+        } else {
+            this.openGroupSettingsModal(this.activeChannel.id, 'MEMBERS');
+        }
+    },
+
+    syncActiveChannelHeader: function() {
+        const ch = this.activeChannel;
+        if (!ch) return;
+
+        const titleEl = document.getElementById('wp-header-title');
+        if (titleEl) titleEl.innerText = ch.name;
+
+        const badgeEl = document.getElementById('wp-header-badge');
+        const memberCount = ch.member_count || 0;
+        const memberStatusText = memberCount > 0 ? `${memberCount} thành viên` : 'Toàn Công Ty';
+        const isCross = Boolean(ch.is_cross_company);
+        const canManage = this.canManageChannelObj(ch);
+        const participatingCompanies = Array.isArray(ch.participating_companies) ? ch.participating_companies : [];
+        const coSummary = participatingCompanies.length > 0
+            ? participatingCompanies.map(pc => pc.name || pc.code).join(' ↔ ')
+            : '';
+
+        let subDesc = '';
+        if (ch.type === 'ANNOUNCEMENT') {
+            subDesc = `📢 Thông Báo • ${memberStatusText}`;
+            if (badgeEl) {
+                badgeEl.innerText = 'Chỉ đạo';
+                badgeEl.className = 'hidden sm:inline-flex bg-amber-100 text-amber-700 text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0';
+            }
+        } else if (isCross) {
+            subDesc = `🌐 Liên Công Ty${coSummary ? ' • ' + coSummary : ''} • ${memberStatusText}`;
+            if (badgeEl) {
+                badgeEl.innerText = '🌐 Liên Công Ty';
+                badgeEl.className = 'hidden sm:inline-flex bg-indigo-100 text-indigo-700 border border-indigo-200 text-[10px] font-black px-2 py-0.5 rounded-full shrink-0';
+            }
+        } else if (ch.type === 'GROUP') {
+            const lockNote = ch.is_announcement_only ? ' • 🔒 Chỉ Admin gửi tin' : '';
+            subDesc = `👥 ${memberStatusText}${lockNote}${ch.description ? ' • ' + ch.description : ''}`;
+            if (badgeEl) {
+                badgeEl.innerText = ch.is_announcement_only ? '🔒 Thông báo nhóm' : 'Phối hợp';
+                badgeEl.className = ch.is_announcement_only
+                    ? 'hidden sm:inline-flex bg-amber-100 text-amber-700 text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0'
+                    : 'hidden sm:inline-flex bg-orange-100 text-orange-700 text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0';
+            }
+        } else {
+            subDesc = `💬 Kênh Phòng Ban • ${memberStatusText}${ch.description ? ' • ' + ch.description : ''}`;
+            if (badgeEl) {
+                badgeEl.innerText = 'Nội bộ';
+                badgeEl.className = 'hidden sm:inline-flex bg-slate-100 text-slate-600 text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0';
+            }
+        }
+        const descEl = document.getElementById('wp-header-desc');
+        if (descEl) descEl.innerText = subDesc;
+
+        const iconEl = document.getElementById('wp-header-icon');
+        if (iconEl) {
+            const visual = this.getChannelVisualStyle(ch);
+            iconEl.innerHTML = this.renderChannelVisualInner(ch);
+            iconEl.className = `w-8 h-8 sm:w-10 sm:h-10 rounded-xl ${visual.bgClass} flex items-center justify-center text-sm sm:text-base font-bold shadow-2xs shrink-0 overflow-hidden`;
+        }
+
+        const triggerEl = document.getElementById('wp-header-info-trigger');
+        if (triggerEl) {
+            triggerEl.classList.add('cursor-pointer', 'hover:bg-slate-50');
+            triggerEl.title = canManage ? 'Bấm để đổi tên & cài đặt nhóm' : 'Bấm để xem thông tin & thành viên nhóm';
+        }
+
+        // Cập nhật nút gọi trên Header (ẩn gọi nhóm WebRTC trên nhóm Liên Công Ty)
+        const btnCall = document.getElementById('wp-btn-call');
+        const btnCallText = document.getElementById('wp-btn-call-text');
+        const btnCallIcon = document.getElementById('wp-btn-call-icon');
+        if (btnCall) {
+            if (ch.type === 'ANNOUNCEMENT' || isCross) {
+                btnCall.classList.add('hidden');
+            } else {
+                btnCall.classList.remove('hidden');
+                if (btnCallText) btnCallText.innerText = 'Gọi Nhóm';
+                if (btnCallIcon) btnCallIcon.className = 'fas fa-users text-xs';
+            }
+        }
+
+        // Hiển thị nút Thành Viên & Cài Đặt
+        const btnManage = document.getElementById('wp-btn-manage-members');
+        const btnManageText = document.getElementById('wp-btn-manage-members-text');
+        if (btnManage) {
+            if (this.isAdmin || isCross || canManage) {
+                btnManage.classList.remove('hidden');
+                if (btnManageText) btnManageText.innerText = memberCount > 0 ? `Thành Viên (${memberCount})` : 'Thành Viên';
+            } else {
+                btnManage.classList.add('hidden');
+            }
+        }
+
+        const btnSettings = document.getElementById('wp-btn-channel-settings');
+        if (btnSettings) {
+            btnSettings.classList.toggle('hidden', !canManage);
+        }
+
+        // Kiểm tra khóa chat nếu bật is_announcement_only
+        const formEl = document.getElementById('wp-message-form');
+        const lockNoticeEl = document.getElementById('wp-announcement-lock-notice');
+        if (ch.is_announcement_only && !this.isAdmin) {
+            if (formEl) formEl.classList.add('hidden');
+            if (lockNoticeEl) {
+                lockNoticeEl.innerHTML = `<i class="fas fa-lock mr-1.5"></i> ${ch.type === 'GROUP' ? 'Nhóm này đang bật chế độ chỉ Ban Giám Đốc và Quản Trị Viên được gửi tin nhắn.' : 'Kênh Thông Báo chỉ dành riêng cho Ban Giám Đốc và Quản Trị Viên đăng tin.'}`;
+                lockNoticeEl.classList.remove('hidden');
+            }
+        } else {
+            if (formEl) formEl.classList.remove('hidden');
+            if (lockNoticeEl) lockNoticeEl.classList.add('hidden');
+        }
+    },
+
     // 4. Chọn kênh hoặc nhóm
     selectChannel: async function(channelId) {
         this.activeType = 'CHANNEL';
@@ -1737,74 +2197,7 @@ window.modWorkplace = {
 
         if (!this.activeChannel) return;
 
-        // Cập nhật Header
-        document.getElementById('wp-header-title').innerText = this.activeChannel.name;
-        
-        const badgeEl = document.getElementById('wp-header-badge');
-        const memberCount = this.activeChannel.member_count || 0;
-        const memberStatusText = memberCount > 0 ? `${memberCount} thành viên` : 'Toàn Công Ty';
-
-        let subDesc = '';
-        if (this.activeChannel.type === 'ANNOUNCEMENT') {
-            subDesc = `📢 Thông Báo • ${memberStatusText}`;
-            if (badgeEl) {
-                badgeEl.innerText = 'Chỉ đạo';
-                badgeEl.className = 'hidden sm:inline-flex bg-amber-100 text-amber-700 text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0';
-            }
-        } else if (this.activeChannel.type === 'GROUP') {
-            subDesc = `👥 Nhóm Phân Công • ${memberStatusText}`;
-            if (badgeEl) {
-                badgeEl.innerText = 'Phối hợp';
-                badgeEl.className = 'hidden sm:inline-flex bg-orange-100 text-orange-700 text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0';
-            }
-        } else {
-            subDesc = `💬 Kênh Phòng Ban • ${memberStatusText}`;
-            if (badgeEl) {
-                badgeEl.innerText = 'Nội bộ';
-                badgeEl.className = 'hidden sm:inline-flex bg-slate-100 text-slate-600 text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0';
-            }
-        }
-        document.getElementById('wp-header-desc').innerText = subDesc;
-
-        const iconEl = document.getElementById('wp-header-icon');
-        iconEl.innerHTML = `<i class="fas ${this.activeChannel.icon || 'fa-hashtag'}"></i>`;
-
-        // Cập nhật nút gọi trên Header
-        const btnCall = document.getElementById('wp-btn-call');
-        const btnCallText = document.getElementById('wp-btn-call-text');
-        const btnCallIcon = document.getElementById('wp-btn-call-icon');
-        if (btnCall) {
-            if (this.activeChannel.type === 'ANNOUNCEMENT') {
-                btnCall.classList.add('hidden');
-            } else {
-                btnCall.classList.remove('hidden');
-                if (btnCallText) btnCallText.innerText = 'Gọi Nhóm';
-                if (btnCallIcon) btnCallIcon.className = 'fas fa-users text-xs';
-            }
-        }
-
-        // Luôn hiển thị nút quản lý thành viên cho Admin trên MỌI KÊNH
-        const btnManage = document.getElementById('wp-btn-manage-members');
-        const btnManageText = document.getElementById('wp-btn-manage-members-text');
-        if (btnManage) {
-            if (this.isAdmin) {
-                btnManage.classList.remove('hidden');
-                if (btnManageText) btnManageText.innerText = memberCount > 0 ? `Thành Viên (${memberCount})` : 'Thành Viên';
-            } else {
-                btnManage.classList.add('hidden');
-            }
-        }
-
-        // Kiểm tra khóa chat nếu là kênh Announcement
-        const formEl = document.getElementById('wp-message-form');
-        const lockNoticeEl = document.getElementById('wp-announcement-lock-notice');
-        if (this.activeChannel.is_announcement_only && !this.isAdmin) {
-            if (formEl) formEl.classList.add('hidden');
-            if (lockNoticeEl) lockNoticeEl.classList.remove('hidden');
-        } else {
-            if (formEl) formEl.classList.remove('hidden');
-            if (lockNoticeEl) lockNoticeEl.classList.add('hidden');
-        }
+        this.syncActiveChannelHeader();
 
         this.isAtBottom = true;
         this.lastMessageSignature = null;
@@ -1868,6 +2261,13 @@ window.modWorkplace = {
 
         const btnManage = document.getElementById('wp-btn-manage-members');
         if (btnManage) btnManage.classList.add('hidden');
+        const btnSettings = document.getElementById('wp-btn-channel-settings');
+        if (btnSettings) btnSettings.classList.add('hidden');
+        const triggerEl = document.getElementById('wp-header-info-trigger');
+        if (triggerEl) {
+            triggerEl.classList.remove('cursor-pointer', 'hover:bg-slate-50');
+            triggerEl.title = '';
+        }
 
         const formEl = document.getElementById('wp-message-form');
         const lockNoticeEl = document.getElementById('wp-announcement-lock-notice');
@@ -2140,8 +2540,16 @@ window.modWorkplace = {
                 return;
             }
 
-            // Nếu cuộc gọi đang ở trạng thái RINGING -> Mở giao diện nhận cuộc gọi đến
+            // Nếu cuộc gọi đang ở trạng thái RINGING -> Khôi phục SDP Offer & ICE Candidates từ bộ đệm máy chủ rồi mở nhận cuộc gọi
             if (call.status === 'RINGING') {
+                if (data.signaling) {
+                    if (data.signaling.offer && !this._pendingOffer) {
+                        this._pendingOffer = data.signaling.offer;
+                    }
+                    if (Array.isArray(data.signaling.callerCandidates) && data.signaling.callerCandidates.length > 0) {
+                        this._pendingCandidates = (this._pendingCandidates || []).concat(data.signaling.callerCandidates);
+                    }
+                }
                 const signal = {
                     signal_type: 'INCOMING_CALL',
                     call_id: call.call_id,
@@ -2347,6 +2755,20 @@ window.modWorkplace = {
             }
         };
 
+        // Nếu người nhận mở từ tab khác / màn hình khóa mà chưa kịp bắt gói OFFER qua SSE -> đồng bộ từ bộ đệm server
+        if (!this._pendingOffer) {
+            try {
+                const stRes = await fetch(`/api/workplace/calls/status?call_id=${encodeURIComponent(callId)}`);
+                const stJson = await stRes.json();
+                if (stJson && stJson.signaling) {
+                    if (stJson.signaling.offer) this._pendingOffer = stJson.signaling.offer;
+                    if (Array.isArray(stJson.signaling.callerCandidates) && stJson.signaling.callerCandidates.length > 0) {
+                        this._pendingCandidates = (this._pendingCandidates || []).concat(stJson.signaling.callerCandidates);
+                    }
+                }
+            } catch (_) {}
+        }
+
         if (this._pendingOffer) {
             await pc.setRemoteDescription(new RTCSessionDescription(this._pendingOffer));
             const answer = await pc.createAnswer();
@@ -2382,6 +2804,7 @@ window.modWorkplace = {
             audioEl = document.createElement('audio');
             audioEl.id = 'wp-remote-audio-el';
             audioEl.autoplay = true;
+            audioEl.playsInline = true;
             document.body.appendChild(audioEl);
         }
         audioEl.srcObject = stream;
@@ -2616,14 +3039,15 @@ window.modWorkplace = {
         const myId = this.currentUser ? this.currentUser.id : null;
 
         const same = (a, b) => a !== null && a !== undefined && b !== null && b !== undefined && String(a) === String(b);
+        const isSenderMe = this.isOwnMessage(msg);
         const isCurrentChan = this.activeType === 'CHANNEL' && chanId && same(this.activeId, chanId);
-        const isCurrentDm = this.activeType === 'DIRECT' && !chanId && (same(this.activeId, senderId) || (same(senderId, myId) && same(this.activeId, dmId)));
+        const isCurrentDm = this.activeType === 'DIRECT' && !chanId && (same(this.activeId, senderId) || (isSenderMe && same(this.activeId, dmId)));
         // Đang thật sự nhìn thấy cuộc trò chuyện? (đang ở phân hệ Workplace + tab đang mở + trên điện thoại là màn hình chat)
         const isViewing = !!document.getElementById('wp-message-stream') && document.visibilityState === 'visible' &&
             !(window.innerWidth < 768 && this.mobileTab === 'LIST');
 
         // Ghi nhớ để handleIncomingMessageNotification không tải lại lần nữa cho cùng tin nhắn
-        this._lastRealtime = { key: chanId ? `C${chanId}` : `D${same(senderId, myId) ? dmId : senderId}`, at: Date.now() };
+        this._lastRealtime = { key: chanId ? `C${chanId}` : `D${isSenderMe ? dmId : senderId}`, at: Date.now() };
 
         if ((isCurrentChan || isCurrentDm) && isViewing) {
             const exists = this.messages.some(m => m.id === msg.id);
@@ -2631,16 +3055,17 @@ window.modWorkplace = {
                 this.messages.push(msg);
                 this.lastMessageSignature = null;
                 this.renderMessages();
-                if (this.isAtBottom !== false || same(senderId, myId)) this.scrollToBottom();
+                if (this.isAtBottom !== false || isSenderMe) this.scrollToBottom();
                 else { this.newMessagesSinceScrolledUp = (this.newMessagesSinceScrolledUp || 0) + 1; this.updateScrollBottomButton(true); }
             }
             this.sendReadReceiptDebounced(this.activeType, this.activeId, msg.id);
-            if (!same(senderId, myId)) this.playChime && this.playChime();
-        } else if (same(senderId, myId)) {
+            if (!isSenderMe) this.playChime && this.playChime();
+        } else if (isSenderMe) {
             // Tin của chính mình gửi từ máy khác: chỉ cập nhật dòng xem trước
             const target = chanId ? this.channels.find(c => same(c.id, chanId)) : this.directUsers.find(u => same(u.id, dmId));
             if (target) {
                 target.last_message = msg.content; target.last_sender_name = msg.sender_name;
+                target.last_sender_company_name = msg.sender_company_name || '';
                 target.last_message_type = msg.message_type; target.last_activity = msg.created_at;
                 this.renderSidebar();
             }
@@ -2652,6 +3077,7 @@ window.modWorkplace = {
                 target.unread_count = (parseInt(target.unread_count, 10) || 0) + 1;
                 target.last_message = msg.content;
                 target.last_sender_name = msg.sender_name;
+                target.last_sender_company_name = msg.sender_company_name || '';
                 target.last_message_type = msg.message_type;
                 target.last_activity = msg.created_at;
                 this.renderSidebar(document.getElementById('wp-sidebar-search') ? document.getElementById('wp-sidebar-search').value : '');
@@ -2743,7 +3169,7 @@ window.modWorkplace = {
                 if (!forceScroll && this.messages.length > 0 && newMsgs.length > 0) {
                     const lastKnownId = this.messages[this.messages.length - 1].id;
                     const currentUserId = this.currentUser ? this.currentUser.id : -1;
-                    const newerFromOthers = newMsgs.filter(m => m.id > lastKnownId && m.sender_id !== currentUserId);
+                    const newerFromOthers = newMsgs.filter(m => m.id > lastKnownId && !this.isOwnMessage(m));
                     if (newerFromOthers.length > 0) {
                         this.playChime();
                     }
@@ -2874,19 +3300,34 @@ window.modWorkplace = {
             if (same(x, y)) return 'Hôm qua';
             return x.toLocaleDateString('vi-VN', { weekday: 'long', day: '2-digit', month: '2-digit', year: x.getFullYear() === t.getFullYear() ? undefined : 'numeric' });
         };
-        const groupable = m => m && !m.is_recalled && m.message_type !== 'CALL';
-        const joins = (a, b) => groupable(a) && groupable(b) && a.sender_id === b.sender_id && dayKey(a.created_at) === dayKey(b.created_at) &&
+        const groupable = m => m && !m.is_recalled && m.message_type !== 'CALL' && m.message_type !== 'SYSTEM';
+        const joins = (a, b) => groupable(a) && groupable(b) && this.getSenderKey(a) === this.getSenderKey(b) && dayKey(a.created_at) === dayKey(b.created_at) &&
             Math.abs(this.parseDate(b.created_at) - this.parseDate(a.created_at)) <= 5 * 60 * 1000;
+
+        const myCoCode = String(this.currentCompanyCode || 'HQ').toUpperCase();
+        const isCrossChannel = Boolean(this.activeChannel && this.activeChannel.is_cross_company);
 
         this.messages.forEach((msg, idx) => {
             const prevMsg = this.messages[idx - 1], nextMsg = this.messages[idx + 1];
             const _startLen = html.length;
             const _sep = (!prevMsg || dayKey(prevMsg.created_at) !== dayKey(msg.created_at))
                 ? `<div class="wp-date-sep" role="separator"><span>${dayLabel(msg.created_at)}</span></div>` : '';
-            const _rowCls = `wp-row ${msg.sender_id === currentUserId ? 'wp-me' : 'wp-them'}${joins(prevMsg, msg) ? ' wp-cont' : ''}${joins(msg, nextMsg) ? ' wp-has-next' : ''}`;
-            const isMe = msg.sender_id === currentUserId;
-            const initials = (msg.sender_name || 'U').substring(0, 2).toUpperCase();
             const timeStr = this.formatTime(msg.created_at);
+
+            // Tin nhắn nhật ký hệ thống nhóm (đổi tên nhóm, thay đổi quyền nhắn tin...)
+            if (msg.message_type === 'SYSTEM') {
+                html += `${_sep}<div id="wp-msg-${msg.id}" class="flex justify-center my-2.5 px-2">
+                    <div class="inline-flex items-center flex-wrap justify-center gap-1.5 bg-white/90 border border-slate-200/90 text-slate-600 text-[11px] font-medium px-3 py-1.5 rounded-full shadow-2xs text-center max-w-[92%]">
+                        <span>${this.esc(msg.content)}</span>
+                        <span class="text-[10px] text-slate-400 shrink-0">• ${timeStr}</span>
+                    </div>
+                </div>`;
+                return;
+            }
+
+            const isMe = this.isOwnMessage(msg);
+            const _rowCls = `wp-row ${isMe ? 'wp-me' : 'wp-them'}${joins(prevMsg, msg) ? ' wp-cont' : ''}${joins(msg, nextMsg) ? ' wp-has-next' : ''}`;
+            const initials = (msg.sender_name || 'U').substring(0, 2).toUpperCase();
 
             // Tính thời gian đã gửi để kiểm tra giới hạn 15 phút
             const msgAgeMinutes = (Date.now() - this.parseDate(msg.created_at).getTime()) / (60 * 1000);
@@ -2912,7 +3353,12 @@ window.modWorkplace = {
             let reactionPills = '';
             for (const [emoji, users] of Object.entries(reactions)) {
                 if (Array.isArray(users) && users.length > 0) {
-                    const hasMe = users.some(u => (typeof u === 'object' ? u.id === currentUserId : u === currentUserId));
+                    const hasMe = users.some(u => {
+                        if (typeof u === 'object' && u !== null) {
+                            return String(u.company_code || 'HQ').toUpperCase() === myCoCode && Number(u.id) === Number(currentUserId);
+                        }
+                        return myCoCode === 'HQ' && Number(u) === Number(currentUserId);
+                    });
                     reactionPills += `
                         <button onclick="window.modWorkplace.toggleReaction(${msg.id}, '${emoji}')" class="text-xs px-2 py-0.5 rounded-full border flex items-center gap-1 transition ${hasMe ? 'bg-amber-100 border-amber-300 text-amber-800 font-bold' : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'}">
                             <span>${emoji}</span> <span class="text-[10px] font-black">${users.length}</span>
@@ -2969,8 +3415,12 @@ window.modWorkplace = {
                 attachmentHtml += '</div>';
             }
 
-            // Role label
+            // Role label + Nhãn Công ty (trong Nhóm Liên Công Ty)
             const roleBadge = msg.sender_role ? `<span class="text-[9px] px-1.5 py-0.2 rounded font-black uppercase ${msg.sender_role.includes('ADMIN') || msg.sender_role.includes('GIAM_DOC') ? 'bg-amber-100 text-amber-800' : 'bg-slate-100 text-slate-500'}">${this.esc(msg.sender_role)}</span>` : '';
+            const msgSenderCo = String(msg.sender_company_code || 'HQ').toUpperCase();
+            const companyBadge = (isCrossChannel || msgSenderCo !== myCoCode)
+                ? this.renderCompanyPill(msgSenderCo, msg.sender_company_name || (msgSenderCo === 'HQ' ? 'Hội Sở' : `SUNGO ${msgSenderCo}`), msg.sender_company_color)
+                : '';
 
             // Khung trích dẫn trả lời (Reply quote box)
             let replyQuoteHtml = '';
@@ -3024,6 +3474,9 @@ window.modWorkplace = {
                 const cPhone = oData.customer_phone || '';
                 const totalAmt = parseFloat(oData.total_amount) || 0;
                 const status = oData.status || 'PENDING';
+                const srcCo = String(oData.source_company_code || msg.sender_company_code || myCoCode).toUpperCase();
+                const srcCoName = oData.source_company_name || msg.sender_company_name || '';
+                const isExternalOrder = srcCo && srcCo !== myCoCode;
                 const statusLabel = oData.status_label || (status === 'APPROVED' ? 'Đã Duyệt - Chờ Xuất' : (status === 'DISPATCHED' ? 'Đã Xuất Kho' : (status === 'COMPLETED' ? 'Đã Hoàn Tất' : 'Mới Tạo')));
                 
                 let statusBadgeClass = 'bg-amber-100 text-amber-800 border-amber-300';
@@ -3033,40 +3486,45 @@ window.modWorkplace = {
 
                 orderCardHtml = `
                     <div class="my-1 w-full max-w-[270px] sm:max-w-sm rounded-2xl bg-white text-slate-800 border border-slate-200 shadow-md overflow-hidden text-left select-none">
-                        <div class="bg-gradient-to-r from-slate-900 to-slate-800 text-white px-3 py-2 sm:px-3.5 sm:py-2.5 flex items-center justify-between">
+                        <div class="bg-gradient-to-r from-slate-900 to-slate-800 text-white px-3 py-2 sm:px-3.5 sm:py-2.5 flex items-center justify-between gap-1.5">
                             <div class="flex items-center gap-2 min-w-0">
                                 <div class="w-6 h-6 rounded-lg bg-amber-500 flex items-center justify-center text-white text-xs shrink-0 shadow-2xs">
                                     <i class="fas fa-file-invoice-dollar"></i>
                                 </div>
-                                <span class="font-black text-xs sm:text-sm tracking-wide text-amber-400 font-mono truncate">${oCode}</span>
+                                <div class="min-w-0">
+                                    <span class="font-black text-xs sm:text-sm tracking-wide text-amber-400 font-mono truncate block">${this.esc(oCode)}</span>
+                                    ${isExternalOrder ? `<span class="text-[9px] text-emerald-300 font-bold block truncate">🌐 Đơn từ ${this.esc(srcCoName || srcCo)}</span>` : ''}
+                                </div>
                             </div>
                             <span class="px-2 py-0.5 rounded-full text-[9px] sm:text-[10px] font-black border uppercase tracking-wider shrink-0 ${statusBadgeClass}">
-                                ${statusLabel}
+                                ${this.esc(statusLabel)}
                             </span>
                         </div>
                         <div class="p-2.5 sm:p-3 bg-white space-y-1">
                             <div class="flex items-start justify-between gap-2">
-                                <div class="font-bold text-slate-800 text-xs sm:text-sm leading-snug line-clamp-1">${cName}</div>
+                                <div class="font-bold text-slate-800 text-xs sm:text-sm leading-snug line-clamp-1">${this.esc(cName)}</div>
                                 <div class="font-mono text-emerald-600 font-black text-xs sm:text-sm whitespace-nowrap shrink-0">${new Intl.NumberFormat('vi-VN').format(totalAmt)} đ</div>
                             </div>
                             <div class="flex items-center gap-2 text-[11px] text-slate-500">
-                                ${cPhone ? `<span><i class="fas fa-phone-alt text-slate-400 text-[10px] mr-1"></i>${cPhone}</span>` : ''}
+                                ${cPhone ? `<span><i class="fas fa-phone-alt text-slate-400 text-[10px] mr-1"></i>${this.esc(cPhone)}</span>` : ''}
                                 <span><i class="fas fa-clock text-slate-400 text-[10px] mr-1"></i>${timeStr}</span>
                             </div>
                         </div>
                         <div class="bg-slate-50 border-t border-slate-100 p-1.5 sm:p-2 grid grid-cols-2 gap-1.5 text-xs">
-                            <button type="button" onclick="window.modWorkplace.viewPrintSlip(${oId}, 'QUOTATION')" class="px-2 py-1.5 rounded-xl bg-white hover:bg-amber-50 border border-slate-200 hover:border-amber-300 text-slate-700 hover:text-amber-800 font-bold text-[10px] sm:text-[11px] flex items-center justify-center gap-1 shadow-2xs transition active:scale-95 cursor-pointer">
+                            <button type="button" onclick="window.modWorkplace.viewPrintSlip(${oId}, 'QUOTATION', '${this.esc(srcCo)}')" class="px-2 py-1.5 rounded-xl bg-white hover:bg-amber-50 border border-slate-200 hover:border-amber-300 text-slate-700 hover:text-amber-800 font-bold text-[10px] sm:text-[11px] flex items-center justify-center gap-1 shadow-2xs transition active:scale-95 cursor-pointer">
                                 <i class="fas fa-file-invoice text-amber-500"></i> Phiếu Báo Giá
                             </button>
-                            <button type="button" onclick="window.modWorkplace.viewPrintSlip(${oId}, 'DELIVERY_NOTE')" class="px-2 py-1.5 rounded-xl bg-white hover:bg-indigo-50 border border-slate-200 hover:border-indigo-300 text-slate-700 hover:text-indigo-800 font-bold text-[10px] sm:text-[11px] flex items-center justify-center gap-1 shadow-2xs transition active:scale-95 cursor-pointer">
+                            <button type="button" onclick="window.modWorkplace.viewPrintSlip(${oId}, 'DELIVERY_NOTE', '${this.esc(srcCo)}')" class="px-2 py-1.5 rounded-xl bg-white hover:bg-indigo-50 border border-slate-200 hover:border-indigo-300 text-slate-700 hover:text-indigo-800 font-bold text-[10px] sm:text-[11px] flex items-center justify-center gap-1 shadow-2xs transition active:scale-95 cursor-pointer">
                                 <i class="fas fa-truck-loading text-indigo-500"></i> Phiếu Xuất Kho
                             </button>
-                            <button type="button" onclick="window.modWorkplace.viewPrintSlip(${oId}, 'SHIPPING_LABEL')" class="px-2 py-1.5 rounded-xl bg-white hover:bg-emerald-50 border border-slate-200 hover:border-emerald-300 text-slate-700 hover:text-emerald-800 font-bold text-[10px] sm:text-[11px] flex items-center justify-center gap-1 shadow-2xs transition active:scale-95 cursor-pointer">
+                            <button type="button" onclick="window.modWorkplace.viewPrintSlip(${oId}, 'SHIPPING_LABEL', '${this.esc(srcCo)}')" class="px-2 py-1.5 rounded-xl bg-white hover:bg-emerald-50 border border-slate-200 hover:border-emerald-300 text-slate-700 hover:text-emerald-800 font-bold text-[10px] sm:text-[11px] flex items-center justify-center gap-1 shadow-2xs transition active:scale-95 cursor-pointer ${isExternalOrder ? 'col-span-2' : ''}">
                                 <i class="fas fa-tag text-emerald-500"></i> Tem Thùng
                             </button>
-                            <button type="button" onclick="window.modWorkplace.openOrderDetail('${oCode}')" class="px-2 py-1.5 rounded-xl bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 font-bold text-[10px] sm:text-[11px] flex items-center justify-center gap-1 shadow-2xs transition active:scale-95 cursor-pointer">
-                                <i class="fas fa-external-link-alt text-slate-500"></i> Chi Tiết
-                            </button>
+                            ${!isExternalOrder ? `
+                                <button type="button" onclick="window.modWorkplace.openOrderDetail('${this.esc(oCode)}')" class="px-2 py-1.5 rounded-xl bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 font-bold text-[10px] sm:text-[11px] flex items-center justify-center gap-1 shadow-2xs transition active:scale-95 cursor-pointer">
+                                    <i class="fas fa-external-link-alt text-slate-500"></i> Chi Tiết
+                                </button>
+                            ` : ''}
                         </div>
                     </div>
                 `;
@@ -3077,6 +3535,9 @@ window.modWorkplace = {
                 const cName = sData.customer_name || 'Khách Hàng';
                 const slipType = sData.slip_type || 'QUOTATION';
                 const slipTitle = sData.slip_title || 'Phiếu In';
+                const srcCo = String(sData.source_company_code || msg.sender_company_code || myCoCode).toUpperCase();
+                const srcCoName = sData.source_company_name || msg.sender_company_name || '';
+                const isExternalOrder = srcCo && srcCo !== myCoCode;
                 let iconClass = 'fa-file-invoice text-amber-500';
                 if (slipType === 'DELIVERY_NOTE') iconClass = 'fa-truck-loading text-indigo-500';
                 else if (slipType === 'SHIPPING_LABEL') iconClass = 'fa-tag text-emerald-500';
@@ -3088,14 +3549,14 @@ window.modWorkplace = {
                                 <i class="fas ${iconClass}"></i>
                             </div>
                             <div class="flex-1 min-w-0">
-                                <div class="text-[10px] font-black text-slate-400 uppercase tracking-wider">${slipTitle}</div>
-                                <div class="font-black text-xs sm:text-sm text-slate-800 font-mono truncate">${oCode}</div>
-                                <div class="text-[11px] text-slate-600 truncate">${cName}</div>
+                                <div class="text-[10px] font-black text-slate-400 uppercase tracking-wider">${this.esc(slipTitle)}${isExternalOrder ? ` • ${this.esc(srcCoName || srcCo)}` : ''}</div>
+                                <div class="font-black text-xs sm:text-sm text-slate-800 font-mono truncate">${this.esc(oCode)}</div>
+                                <div class="text-[11px] text-slate-600 truncate">${this.esc(cName)}</div>
                             </div>
                         </div>
                         <div class="bg-slate-50 border-t border-slate-100 p-2">
-                            <button type="button" onclick="window.modWorkplace.viewPrintSlip(${oId}, '${slipType}')" class="w-full py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-xs transition active:scale-95 cursor-pointer">
-                                <i class="fas fa-print text-amber-400"></i> Xem & In Phiếu Ngay
+                            <button type="button" onclick="window.modWorkplace.viewPrintSlip(${oId}, '${this.esc(slipType)}', '${this.esc(srcCo)}')" class="w-full py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-xs transition active:scale-95 cursor-pointer">
+                                <i class="fas fa-print text-amber-400"></i> Xem &amp; In Phiếu Ngay
                             </button>
                         </div>
                     </div>
@@ -3177,8 +3638,9 @@ window.modWorkplace = {
                                     ${msg.sender_avatar_url ? `<img src="${this.esc(msg.sender_avatar_url)}" class="w-full h-full object-cover">` : this.esc(initials)}
                                 </div>
                                 <div class="min-w-0">
-                                    <div class="wp-head flex items-center gap-1.5 mb-1">
+                                    <div class="wp-head flex items-center gap-1.5 mb-1 flex-wrap">
                                         <span class="text-xs font-black text-slate-800">${this.esc(msg.sender_name)}</span>
+                                        ${companyBadge}
                                         ${roleBadge}
                                         <span class="text-[10px] text-slate-400 ml-1">${timeStr}</span>
                                     </div>
@@ -3203,6 +3665,7 @@ window.modWorkplace = {
                                 <div class="min-w-0 flex-1 max-w-full">
                                     <div class="wp-head flex items-center gap-1.5 mb-1 max-w-full overflow-hidden flex-wrap">
                                         <span class="text-xs font-black text-slate-800 truncate max-w-[150px]">${this.esc(msg.sender_name)}</span>
+                                        ${companyBadge}
                                         ${roleBadge}
                                         <span class="text-[10px] text-slate-400 ml-1 select-none shrink-0">${timeStr}</span>
                                     </div>
@@ -4168,6 +4631,9 @@ window.modWorkplace = {
             return;
         }
         const filtered = this.zaloConversationsCache.filter(c => {
+            if (window.smartSearchMatch) {
+                return window.smartSearchMatch([c.customer_name, c.customer_phone, c.zalo_account_name], q);
+            }
             const name = String(c.customer_name || '').toLowerCase();
             const phone = String(c.customer_phone || '').toLowerCase();
             const acc = String(c.zalo_account_name || '').toLowerCase();
@@ -4264,42 +4730,257 @@ window.modWorkplace = {
         }
     },
 
-    // 14. MODAL: Tạo Nhóm Phối Hợp Mới (Admin)
-    openCreateGroupModal: function() {
+    // 14. MODAL: Tạo Nhóm Phối Hợp Mới (Hội Sở & Công Ty Con)
+    openCreateGroupModal: async function() {
         const modal = document.getElementById('wp-modal-create-group');
         const container = document.getElementById('wp-new-group-members-list');
-        
-        // Render danh sách checkbox toàn bộ nhân viên
-        container.innerHTML = this.directUsers.map(u => `
-            <label class="flex items-center gap-2.5 p-2 bg-white rounded-lg border border-slate-200 hover:bg-slate-100 cursor-pointer transition">
-                <input type="checkbox" name="wp_group_member" value="${u.id}" data-role="${u.role}" class="w-4 h-4 rounded text-amber-600 focus:ring-amber-500">
-                <div class="flex-1 text-xs">
-                    <span class="font-bold text-slate-800">${this.esc(u.full_name || u.username)}</span>
-                    <span class="text-[10px] text-slate-400 ml-1">(${this.esc(u.position || u.role)})</span>
-                </div>
-            </label>
-        `).join('');
+        const searchEl = document.getElementById('wp-new-group-search');
+        const nameEl = document.getElementById('wp-new-group-name');
+        const descEl = document.getElementById('wp-new-group-desc');
+        if (searchEl) searchEl.value = '';
+        if (nameEl) nameEl.value = '';
+        if (descEl) descEl.value = '';
 
+        this.createSelectedMap = new Map();
+        this.createCompanyFilter = 'ALL';
+
+        if (container) {
+            container.innerHTML = `<div class="py-6 text-center text-xs text-slate-400"><i class="fas fa-spinner fa-spin text-amber-500 mr-1.5"></i>Đang tải danh bạ nhân sự Hội Sở &amp; các Công ty Con...</div>`;
+        }
         modal.classList.remove('hidden');
+
+        this.holdingCompanies = await this.loadHoldingDirectory(true);
+        this.renderCreateGroupCompanyTabs();
+        this.renderCreateGroupMembers();
+        this.updateCreateSelectedSummary();
     },
 
     closeCreateGroupModal: function() {
         document.getElementById('wp-modal-create-group').classList.add('hidden');
     },
 
+    setCreateCompanyFilter: function(companyCode) {
+        this.createCompanyFilter = companyCode || 'ALL';
+        this.renderCreateGroupCompanyTabs();
+        this.renderCreateGroupMembers();
+    },
+
+    getCreateFilteredUsers: function() {
+        const companies = Array.isArray(this.holdingCompanies) ? this.holdingCompanies : [];
+        const query = (document.getElementById('wp-new-group-search')?.value || '').toLowerCase().trim();
+        const myId = this.currentUser ? Number(this.currentUser.id) : -1;
+        const myCo = String(this.currentCompanyCode || 'HQ').toUpperCase();
+
+        const list = [];
+        companies.forEach(co => {
+            if (this.createCompanyFilter !== 'ALL' && String(co.code).toUpperCase() !== String(this.createCompanyFilter).toUpperCase()) {
+                return;
+            }
+            (co.users || []).forEach(u => {
+                // Bỏ qua chính mình ở công ty hiện tại vì hệ thống tự động thêm người tạo nhóm
+                if (String(co.code).toUpperCase() === myCo && Number(u.id) === myId) return;
+                if (query) {
+                    const matched = window.smartSearchMatch
+                        ? window.smartSearchMatch([u.full_name, u.username, u.position, u.role, u.phone, co.short_name, co.name, co.code], query)
+                        : `${u.full_name || ''} ${u.username || ''} ${u.position || ''} ${u.role || ''} ${co.short_name || ''}`.toLowerCase().includes(query);
+                    if (!matched) return;
+                }
+                list.push({
+                    ...u,
+                    company_code: String(co.code).toUpperCase(),
+                    company_name: co.short_name || co.name || co.code,
+                    company_color: co.color || '#f59e0b'
+                });
+            });
+        });
+        return list;
+    },
+
+    renderCreateGroupCompanyTabs: function() {
+        const tabsEl = document.getElementById('wp-new-group-company-tabs');
+        if (!tabsEl) return;
+        const companies = Array.isArray(this.holdingCompanies) ? this.holdingCompanies : [];
+        const myId = this.currentUser ? Number(this.currentUser.id) : -1;
+        const myCo = String(this.currentCompanyCode || 'HQ').toUpperCase();
+
+        const totalCount = companies.reduce((sum, co) => {
+            const cnt = (co.users || []).filter(u => !(String(co.code).toUpperCase() === myCo && Number(u.id) === myId)).length;
+            return sum + cnt;
+        }, 0);
+
+        const active = String(this.createCompanyFilter || 'ALL').toUpperCase();
+        let html = `
+            <button type="button" onclick="window.modWorkplace.setCreateCompanyFilter('ALL')"
+                    class="px-2.5 py-1 rounded-xl text-[11px] font-bold border transition cursor-pointer flex items-center gap-1.5 ${active === 'ALL' ? 'bg-slate-900 text-white border-slate-900 shadow-2xs' : 'bg-white text-slate-600 border-slate-200 hover:border-slate-400'}">
+                <span>🌐 Toàn Hệ Thống</span>
+                <span class="px-1.5 py-0.2 rounded-full text-[10px] ${active === 'ALL' ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600'}">${totalCount}</span>
+            </button>
+        `;
+
+        companies.forEach(co => {
+            const coCode = String(co.code).toUpperCase();
+            const cnt = (co.users || []).filter(u => !(coCode === myCo && Number(u.id) === myId)).length;
+            const isAct = active === coCode;
+            const selectedInCo = Array.from(this.createSelectedMap.values()).filter(m => m.company_code === coCode).length;
+            html += `
+                <button type="button" onclick="window.modWorkplace.setCreateCompanyFilter('${this.esc(coCode)}')"
+                        class="px-2.5 py-1 rounded-xl text-[11px] font-bold border transition cursor-pointer flex items-center gap-1.5 ${isAct ? 'bg-amber-500 text-white border-amber-500 shadow-2xs' : 'bg-white text-slate-700 border-slate-200 hover:border-amber-300'}">
+                    <span class="w-2 h-2 rounded-full shrink-0" style="background:${co.online === false ? '#94a3b8' : this.esc(co.color || '#059669')}"></span>
+                    <span>${this.esc(co.short_name || coCode)}</span>
+                    <span class="text-[10px] opacity-80">(${cnt})</span>
+                    ${selectedInCo > 0 ? `<span class="px-1.5 py-0.2 rounded-full text-[9.5px] font-black ${isAct ? 'bg-white text-amber-600' : 'bg-emerald-100 text-emerald-700'}">✓${selectedInCo}</span>` : ''}
+                </button>
+            `;
+        });
+        tabsEl.innerHTML = html;
+    },
+
+    renderCreateGroupMembers: function() {
+        const container = document.getElementById('wp-new-group-members-list');
+        if (!container) return;
+
+        const users = this.getCreateFilteredUsers();
+        if (users.length === 0) {
+            container.innerHTML = `<div class="text-xs text-slate-400 text-center py-5 italic">Không có nhân viên phù hợp trong bộ lọc hiện tại.</div>`;
+            return;
+        }
+
+        container.innerHTML = users.map(u => {
+            const key = `${u.company_code}:${u.id}`;
+            const isChecked = this.createSelectedMap.has(key);
+            const initials = (u.full_name || u.username || 'U').substring(0, 2).toUpperCase();
+            const roleBadge = u.role ? `<span class="text-[9px] px-1.5 py-0.2 rounded font-black uppercase ${String(u.role).includes('ADMIN') || String(u.role).includes('GIAM_DOC') ? 'bg-amber-100 text-amber-800' : 'bg-slate-100 text-slate-600'}">${this.esc(u.role)}</span>` : '';
+            const coPill = this.renderCompanyPill(u.company_code, u.company_name, u.company_color);
+
+            return `
+                <label class="flex items-center gap-2.5 p-2 bg-white rounded-xl border ${isChecked ? 'border-amber-400 bg-amber-50/40' : 'border-slate-200'} hover:bg-amber-50/50 cursor-pointer transition">
+                    <input type="checkbox" name="wp_group_member" value="${this.esc(key)}" data-company="${this.esc(u.company_code)}" data-user-id="${u.id}" data-role="${this.esc(u.role || '')}"
+                           ${isChecked ? 'checked' : ''}
+                           onchange="window.modWorkplace.toggleCreateMember('${this.esc(key)}', this.checked)"
+                           class="w-4 h-4 rounded text-amber-600 focus:ring-amber-500 shrink-0">
+                    <div class="w-7 h-7 rounded-lg bg-slate-800 text-white flex items-center justify-center text-[10px] font-black shrink-0 overflow-hidden">
+                        ${u.avatar_url ? `<img src="${this.esc(u.avatar_url)}" class="w-full h-full object-cover">` : this.esc(initials)}
+                    </div>
+                    <div class="flex-1 min-w-0 text-xs">
+                        <div class="flex items-center gap-1.5 flex-wrap">
+                            <span class="font-bold text-slate-800 truncate">${this.esc(u.full_name || u.username)}</span>
+                            ${coPill}
+                            ${roleBadge}
+                        </div>
+                        <div class="text-[10px] text-slate-400 truncate mt-0.5">${this.esc(u.position || u.role || '')}${u.phone ? ' • ' + this.esc(u.phone) : ''}</div>
+                    </div>
+                </label>
+            `;
+        }).join('');
+    },
+
+    findHoldingUserByKey: function(key, companiesList = null) {
+        const [coCode, uidStr] = String(key || '').split(':');
+        const uid = parseInt(uidStr, 10);
+        const list = companiesList || this.holdingCompanies || [];
+        const co = list.find(c => String(c.code).toUpperCase() === String(coCode).toUpperCase());
+        if (!co) return null;
+        const u = (co.users || []).find(x => Number(x.id) === uid);
+        if (!u) return null;
+        return {
+            company_code: String(co.code).toUpperCase(),
+            company_name: co.short_name || co.name || co.code,
+            company_color: co.color || '#f59e0b',
+            user_id: u.id,
+            username: u.username || '',
+            full_name: u.full_name || u.username || '',
+            role: u.role || 'SALE',
+            position: u.position || u.role || '',
+            avatar_url: u.avatar_url || ''
+        };
+    },
+
+    toggleCreateMember: function(key, checked) {
+        if (checked) {
+            const memberObj = this.findHoldingUserByKey(key, this.holdingCompanies);
+            if (memberObj) this.createSelectedMap.set(key, memberObj);
+        } else {
+            this.createSelectedMap.delete(key);
+        }
+        this.renderCreateGroupCompanyTabs();
+        this.updateCreateSelectedSummary();
+    },
+
+    updateCreateSelectedSummary: function() {
+        const selected = Array.from(this.createSelectedMap.values());
+        const summaryEl = document.getElementById('wp-new-group-selected-summary');
+        const scopeEl = document.getElementById('wp-new-group-scope-badge');
+        const hasSub = selected.some(m => m.company_code !== 'HQ');
+
+        const byCo = {};
+        selected.forEach(m => {
+            const label = m.company_name || m.company_code;
+            byCo[label] = (byCo[label] || 0) + 1;
+        });
+        const parts = Object.entries(byCo).map(([k, v]) => `${k}: ${v}`).join(' · ');
+
+        if (summaryEl) {
+            summaryEl.innerText = selected.length > 0
+                ? `Đã chọn: ${selected.length} TV${parts ? ' (' + parts + ')' : ''}`
+                : 'Đã chọn: 0 TV';
+        }
+        if (scopeEl) {
+            if (hasSub && !this.isSubsidiary) {
+                scopeEl.className = 'w-full text-xs px-3 py-2.5 bg-indigo-50 border border-indigo-200 rounded-xl text-indigo-800 font-black flex items-center gap-1.5';
+                scopeEl.innerHTML = '<i class="fas fa-globe text-indigo-600"></i> <span>🌐 Nhóm Liên Công Ty (Đồng bộ 2 chiều)</span>';
+            } else {
+                scopeEl.className = 'w-full text-xs px-3 py-2.5 bg-slate-100 border border-slate-200 rounded-xl text-slate-700 font-bold flex items-center gap-1.5';
+                scopeEl.innerHTML = '<i class="fas fa-lock text-amber-600"></i> <span>🔒 Nhóm Phân Công Kín Nội Bộ</span>';
+            }
+        }
+    },
+
     selectRoleMembers: function(targetRoles) {
-        const checkboxes = document.querySelectorAll('input[name="wp_group_member"]');
-        checkboxes.forEach(cb => {
-            const role = cb.getAttribute('data-role');
-            if (targetRoles.includes(role)) {
-                cb.checked = true;
+        const visibleUsers = this.getCreateFilteredUsers();
+        visibleUsers.forEach(u => {
+            if (targetRoles.includes(String(u.role || '').toUpperCase())) {
+                const key = `${u.company_code}:${u.id}`;
+                this.createSelectedMap.set(key, {
+                    company_code: u.company_code,
+                    company_name: u.company_name,
+                    company_color: u.company_color,
+                    user_id: u.id,
+                    username: u.username || '',
+                    full_name: u.full_name || u.username || '',
+                    role: u.role || 'SALE',
+                    position: u.position || u.role || '',
+                    avatar_url: u.avatar_url || ''
+                });
             }
         });
+        this.renderCreateGroupCompanyTabs();
+        this.renderCreateGroupMembers();
+        this.updateCreateSelectedSummary();
     },
 
     selectAllMembers: function(status) {
-        const checkboxes = document.querySelectorAll('input[name="wp_group_member"]');
-        checkboxes.forEach(cb => { cb.checked = status; });
+        if (!status) {
+            this.createSelectedMap.clear();
+        } else {
+            const visibleUsers = this.getCreateFilteredUsers();
+            visibleUsers.forEach(u => {
+                const key = `${u.company_code}:${u.id}`;
+                this.createSelectedMap.set(key, {
+                    company_code: u.company_code,
+                    company_name: u.company_name,
+                    company_color: u.company_color,
+                    user_id: u.id,
+                    username: u.username || '',
+                    full_name: u.full_name || u.username || '',
+                    role: u.role || 'SALE',
+                    position: u.position || u.role || '',
+                    avatar_url: u.avatar_url || ''
+                });
+            });
+        }
+        this.renderCreateGroupCompanyTabs();
+        this.renderCreateGroupMembers();
+        this.updateCreateSelectedSummary();
     },
 
     submitCreateGroup: async function(e) {
@@ -4308,13 +4989,12 @@ window.modWorkplace = {
         const desc = document.getElementById('wp-new-group-desc').value.trim();
         const icon = document.getElementById('wp-new-group-icon').value;
 
-        const selectedMembers = [];
-        document.querySelectorAll('input[name="wp_group_member"]:checked').forEach(cb => {
-            selectedMembers.push(parseInt(cb.value, 10));
-        });
+        const selectedCross = Array.from(this.createSelectedMap.values());
+        const myCo = String(this.currentCompanyCode || 'HQ').toUpperCase();
+        const selectedLocalIds = selectedCross.filter(m => m.company_code === myCo).map(m => m.user_id);
 
-        if (selectedMembers.length === 0) {
-            alert('⚠️ Vui lòng chọn ít nhất 1 nhân viên tham gia nhóm!');
+        if (selectedCross.length === 0) {
+            alert('⚠️ Vui lòng chọn ít nhất 1 nhân viên (Hội Sở hoặc Công ty Con) tham gia nhóm!');
             return;
         }
 
@@ -4331,7 +5011,9 @@ window.modWorkplace = {
                     description: desc,
                     icon,
                     type: 'GROUP',
-                    member_ids: selectedMembers
+                    member_ids: selectedLocalIds,
+                    cross_members: selectedCross,
+                    is_cross_company: selectedCross.some(m => m.company_code !== 'HQ')
                 })
             });
 
@@ -4340,6 +5022,7 @@ window.modWorkplace = {
                 this.closeCreateGroupModal();
                 await this.loadChannels();
                 this.selectChannel(json.data.id);
+                if (window.showToast) window.showToast(json.message || 'Đã tạo nhóm thành công!', 'success');
             } else {
                 alert('❌ Lỗi: ' + json.error);
             }
@@ -4351,17 +5034,28 @@ window.modWorkplace = {
         }
     },
 
-    // 15. MODAL: Quản Lý Thành Viên Nhóm (Admin)
+    // 15. MODAL: Cài Đặt Nhóm & Quản Lý Thành Viên (2 Tab — Hỗ Trợ Mobile & Liên Công Ty)
     openManageMembersModal: async function(channelId) {
+        return this.openGroupSettingsModal(channelId, 'MEMBERS');
+    },
+
+    closeGroupSettingsModal: function() {
+        const modal = document.getElementById('wp-modal-manage-members');
+        if (modal) modal.classList.add('hidden');
+        this.promptDeleteGroup(false);
+    },
+
+    openGroupSettingsModal: async function(channelId, initialTab = 'SETTINGS') {
         const targetId = channelId || this.activeId;
         if (!targetId) return;
 
-        const chan = this.channels.find(c => c.id === targetId) || this.activeChannel;
-        if (!chan) return;
-        this.managingChannelId = targetId;
+        const cachedChan = this.channels.find(c => c.id === targetId) || this.activeChannel;
+        if (!cachedChan) return;
 
-        const titleEl = document.getElementById('wp-manage-modal-title');
-        if (titleEl) titleEl.innerText = `Quản Lý Thành Viên: ${chan.name}`;
+        this.managingChannelId = targetId;
+        this.manageCompanyFilter = 'ALL';
+        this.manageSelectedMap = new Map();
+        this.promptDeleteGroup(false);
 
         const searchInput = document.getElementById('wp-manage-search-input');
         if (searchInput) searchInput.value = '';
@@ -4369,60 +5063,565 @@ window.modWorkplace = {
         try {
             const res = await fetch(`/api/workplace/channels/${targetId}/members?t=` + Date.now());
             const json = await res.json();
-            
-            this.cachedManageMembers = (json.success && json.data) ? json.data.member_ids : [];
-            this.cachedManageUsers = (json.success && json.data && json.data.users) ? json.data.users : this.directUsers;
+            if (!json.success || !json.data) {
+                return alert('❌ ' + (json.error || 'Không tải được thông tin nhóm!'));
+            }
 
-            this.renderManageMembersList('', this.cachedManageMembers);
+            const chan = { ...cachedChan, ...(json.data.channel || {}) };
+            this.editingChannel = chan;
+            const isRemote = Boolean(json.data.read_only || json.data.is_federated_remote || chan.is_federated_remote);
+            const canManage = !isRemote && (typeof chan.can_manage === 'boolean' ? chan.can_manage : this.canManageChannelObj(chan));
+            const canDelete = !isRemote && Boolean(chan.can_delete);
+            const isReadOnlyMembers = Boolean(isRemote || !this.isAdmin);
+            this.manageReadOnly = isReadOnlyMembers;
+            this.editReadOnly = !canManage;
+
+            // Nạp giá trị Tab 1: Thông Tin & Cài Đặt
+            this.editSelectedIcon = chan.icon || (chan.type === 'ANNOUNCEMENT' ? 'fa-bullhorn' : (chan.is_cross_company ? 'fa-globe' : 'fa-handshake'));
+            this.editSelectedColor = chan.icon_color || '';
+            this.editAvatarUrl = chan.avatar_url || '';
+
+            const nameInput = document.getElementById('wp-edit-group-name');
+            const descInput = document.getElementById('wp-edit-group-desc');
+            const announceChk = document.getElementById('wp-edit-group-announcement-only');
+            const readonlyNotice = document.getElementById('wp-edit-readonly-notice');
+            const readonlyText = document.getElementById('wp-edit-readonly-text');
+            const avatarControls = document.getElementById('wp-edit-avatar-controls');
+            const appearanceSection = document.getElementById('wp-edit-appearance-section');
+            const dangerZone = document.getElementById('wp-group-danger-zone');
+            const deleteNameEl = document.getElementById('wp-delete-confirm-name');
+
+            if (nameInput) {
+                nameInput.value = chan.name || '';
+                nameInput.disabled = !canManage;
+                nameInput.classList.toggle('bg-slate-100', !canManage);
+            }
+            if (descInput) {
+                descInput.value = chan.description || '';
+                descInput.disabled = !canManage;
+                descInput.classList.toggle('bg-slate-100', !canManage);
+            }
+            if (announceChk) {
+                announceChk.checked = Boolean(chan.is_announcement_only);
+                announceChk.disabled = !canManage;
+            }
+            if (readonlyNotice) {
+                readonlyNotice.classList.toggle('hidden', canManage);
+                if (readonlyText) {
+                    readonlyText.innerText = isRemote
+                        ? 'Nhóm Liên Công Ty này được quản trị tập trung tại Hội Sở (app.sungo.vn). Bạn chỉ có thể xem thông tin và danh sách thành viên.'
+                        : 'Chỉ Ban Giám Đốc, Quản trị viên hoặc người tạo nhóm mới có thể chỉnh sửa cài đặt nhóm này.';
+                }
+            }
+            if (avatarControls) avatarControls.classList.toggle('hidden', !canManage);
+            if (appearanceSection) appearanceSection.classList.toggle('hidden', !canManage);
+            if (dangerZone) dangerZone.classList.toggle('hidden', !canDelete);
+            if (deleteNameEl) deleteNameEl.innerText = `«${chan.name || ''}»`;
+
+            this.renderGroupIconPicker();
+            this.renderGroupColorPicker();
+            this.updateGroupPreview();
+
+            // Nạp giá trị Tab 2: Thành Viên & Liên Công Ty
+            const descEl = document.getElementById('wp-manage-modal-desc');
+            const quickEl = document.getElementById('wp-manage-quick-controls');
+            if (descEl) {
+                descEl.innerHTML = isReadOnlyMembers
+                    ? `<p class="font-bold flex items-center gap-1.5 text-indigo-800"><i class="fas fa-globe text-indigo-600"></i> Danh sách thành viên tham gia</p><p class="text-[11px] text-indigo-700">${isRemote ? 'Thành viên nhóm Liên Công Ty được Ban Giám Đốc Hội Sở (app.sungo.vn) phân công và tự động đồng bộ sang chi nhánh.' : 'Bạn đang xem danh sách thành viên đang tham gia nhóm này.'}</p>`
+                    : `<p class="font-bold flex items-center gap-1.5"><i class="fas fa-info-circle text-amber-600"></i> Hướng dẫn phân quyền:</p><p class="text-[11px] text-amber-800">• <b>Tích chọn nhân sự Hội Sở &amp; Công ty Con</b>: Kết nối trao đổi, gửi ảnh &amp; phiếu xuất kho 2 chiều theo thời gian thực.</p><p class="text-[11px] text-amber-800">• <b>Bỏ chọn tất cả (0 thành viên)</b>: Mở công khai cho toàn thể nhân viên trong công ty hiện tại.</p>`;
+                descEl.className = isReadOnlyMembers
+                    ? 'bg-indigo-50 border border-indigo-200 rounded-2xl p-3 text-xs text-indigo-900 space-y-1'
+                    : 'bg-amber-50 border border-amber-200 rounded-2xl p-3 text-xs text-amber-900 space-y-1';
+            }
+            if (quickEl) quickEl.classList.toggle('hidden', isReadOnlyMembers);
+
+            if (isReadOnlyMembers) {
+                const roster = Array.isArray(json.data.cross_members) && json.data.cross_members.length > 0
+                    ? json.data.cross_members
+                    : (json.data.users || []).filter(u => (json.data.member_ids || []).length === 0 || (json.data.member_ids || []).includes(u.id)).map(u => ({
+                        ...u,
+                        user_id: u.id,
+                        company_code: String(this.currentCompanyCode || 'HQ').toUpperCase(),
+                        company_name: this.currentCompanyName || 'Hội Sở SUNGO',
+                        company_color: this.currentCompanyColor || '#f59e0b'
+                    }));
+                const grouped = new Map();
+                roster.forEach(m => {
+                    const coCode = String(m.company_code || 'HQ').toUpperCase();
+                    if (!grouped.has(coCode)) {
+                        grouped.set(coCode, {
+                            code: coCode,
+                            short_name: m.company_name || coCode,
+                            color: m.company_color || '#059669',
+                            online: true,
+                            users: []
+                        });
+                    }
+                    grouped.get(coCode).users.push({ ...m, id: m.user_id || m.id });
+                });
+                this.manageCompanies = Array.from(grouped.values());
+            } else if (Array.isArray(json.data.companies) && json.data.companies.length > 0) {
+                this.manageCompanies = json.data.companies;
+                this.holdingCompanies = json.data.companies;
+                const crossMems = Array.isArray(json.data.cross_members) ? json.data.cross_members : [];
+                crossMems.forEach(m => {
+                    const key = `${String(m.company_code || 'HQ').toUpperCase()}:${m.user_id}`;
+                    this.manageSelectedMap.set(key, {
+                        company_code: String(m.company_code || 'HQ').toUpperCase(),
+                        company_name: m.company_name || m.company_code,
+                        company_color: m.company_color || '#f59e0b',
+                        user_id: parseInt(m.user_id, 10),
+                        username: m.username || '',
+                        full_name: m.full_name || m.username || '',
+                        role: m.role || 'SALE',
+                        position: m.position || m.role || '',
+                        avatar_url: m.avatar_url || ''
+                    });
+                });
+            } else {
+                const myCo = String(this.currentCompanyCode || 'HQ').toUpperCase();
+                const users = Array.isArray(json.data.users) ? json.data.users : (this.directUsers || []);
+                this.manageCompanies = [{
+                    code: myCo,
+                    short_name: this.currentCompanyName || myCo,
+                    color: this.currentCompanyColor || '#059669',
+                    online: true,
+                    users: users.map(u => ({ ...u, company_code: myCo, company_name: this.currentCompanyName, company_color: this.currentCompanyColor }))
+                }];
+                (json.data.member_ids || []).forEach(uid => {
+                    const key = `${myCo}:${uid}`;
+                    const obj = this.findHoldingUserByKey(key, this.manageCompanies);
+                    if (obj) this.manageSelectedMap.set(key, obj);
+                });
+            }
+
+            this.renderManageCompanyTabs();
+            this.renderManageMembersList('');
+            this.updateGroupModalTabBadge();
+
+            // Mở đúng Tab được chọn (nếu không phải Admin/Creator thì ưu tiên tab MEMBERS nếu mở từ nút Thành Viên)
+            const targetTab = (initialTab === 'MEMBERS' || (!canManage && initialTab !== 'SETTINGS')) ? 'MEMBERS' : 'SETTINGS';
+            this.switchGroupModalTab(targetTab);
             document.getElementById('wp-modal-manage-members').classList.remove('hidden');
         } catch(e) {
-            console.error("Lỗi nạp thành viên:", e);
+            console.error("Lỗi nạp cài đặt nhóm:", e);
+            alert('⚠️ Không thể tải cài đặt nhóm: ' + e.message);
         }
     },
 
-    renderManageMembersList: function(filterText = '', checkedIds = null) {
+    updateGroupModalTabBadge: function() {
+        const badgeEl = document.getElementById('wp-tab-members-badge');
+        if (!badgeEl) return;
+        const count = this.manageReadOnly
+            ? (this.manageCompanies || []).reduce((s, co) => s + (co.users || []).length, 0)
+            : this.manageSelectedMap.size;
+        badgeEl.innerText = count > 0 ? String(count) : 'All';
+    },
+
+    switchGroupModalTab: function(tab) {
+        const activeTab = tab === 'MEMBERS' ? 'MEMBERS' : 'SETTINGS';
+        this.groupModalTab = activeTab;
+
+        const panelSettings = document.getElementById('wp-panel-group-settings');
+        const panelMembers = document.getElementById('wp-panel-group-members');
+        const btnSettings = document.getElementById('wp-tab-btn-settings');
+        const btnMembers = document.getElementById('wp-tab-btn-members');
+        const btnSaveSettings = document.getElementById('wp-btn-save-group-settings');
+        const btnSaveMembers = document.getElementById('wp-btn-save-manage-members');
+        const btnOpenAll = document.getElementById('wp-btn-manage-open-all');
+
+        if (panelSettings) panelSettings.classList.toggle('hidden', activeTab !== 'SETTINGS');
+        if (panelMembers) panelMembers.classList.toggle('hidden', activeTab !== 'MEMBERS');
+
+        const activeCls = 'flex-1 sm:flex-none px-3.5 py-2 rounded-xl text-xs font-extrabold transition flex items-center justify-center gap-1.5 cursor-pointer bg-white text-amber-700 border border-amber-300 shadow-2xs';
+        const inactiveCls = 'flex-1 sm:flex-none px-3.5 py-2 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5 cursor-pointer text-slate-600 hover:bg-white/70 border border-transparent';
+        if (btnSettings) btnSettings.className = activeTab === 'SETTINGS' ? activeCls : inactiveCls;
+        if (btnMembers) btnMembers.className = activeTab === 'MEMBERS' ? activeCls : inactiveCls;
+
+        if (btnSaveSettings) btnSaveSettings.classList.toggle('hidden', activeTab !== 'SETTINGS' || Boolean(this.editReadOnly));
+        if (btnSaveMembers) btnSaveMembers.classList.toggle('hidden', activeTab !== 'MEMBERS' || Boolean(this.manageReadOnly));
+        if (btnOpenAll) btnOpenAll.classList.toggle('hidden', activeTab !== 'MEMBERS' || Boolean(this.manageReadOnly));
+    },
+
+    renderGroupIconPicker: function() {
+        const gridEl = document.getElementById('wp-edit-icon-grid');
+        if (!gridEl) return;
+        gridEl.innerHTML = this.GROUP_ICON_OPTIONS.map(opt => {
+            const selected = this.editSelectedIcon === opt.key;
+            return `
+                <button type="button" onclick="window.modWorkplace.selectGroupIcon('${opt.key}')" title="${this.esc(opt.label)}"
+                        class="h-10 rounded-xl border flex items-center justify-center text-sm transition cursor-pointer ${selected ? 'bg-amber-500 text-white border-amber-500 shadow-xs scale-105' : 'bg-white text-slate-600 border-slate-200 hover:border-amber-300 hover:text-amber-700'}">
+                    <i class="fas ${opt.key}"></i>
+                </button>
+            `;
+        }).join('');
+    },
+
+    selectGroupIcon: function(iconKey) {
+        if (this.editReadOnly) return;
+        this.editSelectedIcon = iconKey;
+        this.renderGroupIconPicker();
+        this.updateGroupPreview();
+    },
+
+    renderGroupColorPicker: function() {
+        const gridEl = document.getElementById('wp-edit-color-grid');
+        if (!gridEl) return;
+        gridEl.innerHTML = this.GROUP_COLOR_OPTIONS.map(opt => {
+            const selected = (this.editSelectedColor || '') === opt.key;
+            return `
+                <button type="button" onclick="window.modWorkplace.selectGroupColor('${opt.key}')" title="${this.esc(opt.label)}"
+                        class="h-8 px-2.5 rounded-full border flex items-center gap-1.5 text-[11px] font-bold transition cursor-pointer ${selected ? 'border-slate-900 bg-slate-900 text-white shadow-2xs' : 'border-slate-200 bg-white text-slate-700 hover:border-slate-400'}">
+                    <span class="w-3.5 h-3.5 rounded-full shrink-0 border border-black/10" style="background:${opt.swatch}"></span>
+                    <span>${this.esc(opt.label)}</span>
+                </button>
+            `;
+        }).join('');
+    },
+
+    selectGroupColor: function(colorKey) {
+        if (this.editReadOnly) return;
+        this.editSelectedColor = colorKey;
+        this.renderGroupColorPicker();
+        this.updateGroupPreview();
+    },
+
+    updateGroupPreview: function() {
+        const chan = this.editingChannel || {};
+        const nameVal = (document.getElementById('wp-edit-group-name')?.value || '').trim() || chan.name || 'Nhóm làm việc';
+        const isLocked = Boolean(document.getElementById('wp-edit-group-announcement-only')?.checked);
+        const mockChan = {
+            ...chan,
+            name: nameVal,
+            icon: this.editSelectedIcon || chan.icon,
+            icon_color: this.editSelectedColor || '',
+            avatar_url: this.editAvatarUrl || '',
+            is_announcement_only: isLocked
+        };
+        const visual = this.getChannelVisualStyle(mockChan);
+        const innerHtml = this.renderChannelVisualInner(mockChan);
+
+        const previewEl = document.getElementById('wp-edit-avatar-preview');
+        if (previewEl) {
+            previewEl.className = `w-14 h-14 rounded-full ${visual.bgClass} flex items-center justify-center text-xl font-bold shadow-xs overflow-hidden border-2 border-white`;
+            previewEl.innerHTML = innerHtml;
+        }
+        const modalIconEl = document.getElementById('wp-manage-modal-icon');
+        if (modalIconEl) {
+            modalIconEl.className = `w-9 h-9 rounded-full ${visual.bgClass} flex items-center justify-center text-sm shrink-0 overflow-hidden`;
+            modalIconEl.innerHTML = innerHtml;
+        }
+        const previewNameEl = document.getElementById('wp-edit-preview-name');
+        if (previewNameEl) previewNameEl.innerText = nameVal;
+
+        const titleEl = document.getElementById('wp-manage-modal-title');
+        if (titleEl) titleEl.innerText = `Cài Đặt: ${nameVal}`;
+
+        const subEl = document.getElementById('wp-manage-modal-subtitle');
+        if (subEl) {
+            subEl.innerText = this.editReadOnly
+                ? 'Xem thông tin & danh sách thành viên trong nhóm'
+                : 'Đổi tên nhóm, biểu tượng, quyền nhắn tin & quản lý thành viên';
+        }
+
+        const badgesEl = document.getElementById('wp-edit-preview-badges');
+        if (badgesEl) {
+            const pills = [];
+            if (chan.type === 'ANNOUNCEMENT') {
+                pills.push(`<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800">📢 Kênh Thông Báo</span>`);
+            } else if (chan.is_cross_company) {
+                pills.push(`<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-100 text-indigo-800">🌐 Nhóm Liên Công Ty</span>`);
+            } else if (chan.type === 'GROUP') {
+                pills.push(`<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-orange-100 text-orange-800">🤝 Nhóm Phối Hợp</span>`);
+            } else {
+                pills.push(`<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-200 text-slate-700">💬 Kênh Phòng Ban</span>`);
+            }
+            if (isLocked) {
+                pills.push(`<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-700">🔒 Chỉ Admin nhắn tin</span>`);
+            }
+            badgesEl.innerHTML = pills.join('');
+        }
+
+        const btnRemoveAv = document.getElementById('wp-btn-remove-group-avatar');
+        if (btnRemoveAv) {
+            btnRemoveAv.classList.toggle('hidden', !this.editAvatarUrl || Boolean(this.editReadOnly));
+        }
+    },
+
+    uploadGroupAvatar: async function(e) {
+        const file = e && e.target && e.target.files ? e.target.files[0] : null;
+        if (!file || !this.managingChannelId || this.editReadOnly) return;
+        if (file.size > 10 * 1024 * 1024) {
+            alert('⚠️ Ảnh quá lớn! Vui lòng chọn ảnh dưới 10MB.');
+            e.target.value = '';
+            return;
+        }
+        const btn = document.getElementById('wp-btn-upload-group-avatar');
+        const oldHtml = btn ? btn.innerHTML : '';
+        if (btn) {
+            btn.disabled = true;
+            btn.innerHTML = '<i class="fas fa-spinner fa-spin text-amber-600"></i> <span>Đang tải...</span>';
+        }
+        try {
+            const fd = new FormData();
+            fd.append('avatar', file);
+            const res = await fetch(`/api/workplace/channels/${this.managingChannelId}/avatar`, {
+                method: 'POST',
+                body: fd
+            });
+            const json = await res.json();
+            if (json.success) {
+                this.editAvatarUrl = json.avatar_url || '';
+                this.updateGroupPreview();
+                await this.loadChannels();
+                if (window.showToast) window.showToast('✅ Đã cập nhật ảnh đại diện nhóm!', 'success');
+            } else {
+                alert('❌ ' + (json.error || 'Không thể tải ảnh đại diện nhóm!'));
+            }
+        } catch (err) {
+            alert('⚠️ Lỗi tải ảnh: ' + err.message);
+        } finally {
+            if (e && e.target) e.target.value = '';
+            if (btn) {
+                btn.disabled = false;
+                btn.innerHTML = oldHtml;
+            }
+        }
+    },
+
+    removeGroupAvatar: async function() {
+        if (!this.managingChannelId || this.editReadOnly) return;
+        this.editAvatarUrl = '';
+        this.updateGroupPreview();
+        try {
+            const res = await fetch(`/api/workplace/channels/${this.managingChannelId}/avatar`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ avatar_url: '' })
+            });
+            const json = await res.json();
+            if (json.success) {
+                await this.loadChannels();
+                if (window.showToast) window.showToast('✅ Đã chuyển nhóm sang dùng biểu tượng!', 'success');
+            }
+        } catch (_) {}
+    },
+
+    saveGroupSettings: async function() {
+        if (!this.managingChannelId || this.editReadOnly) return;
+
+        const nameVal = (document.getElementById('wp-edit-group-name')?.value || '').trim();
+        const descVal = (document.getElementById('wp-edit-group-desc')?.value || '').trim();
+        const announceOnly = Boolean(document.getElementById('wp-edit-group-announcement-only')?.checked);
+
+        if (nameVal.length < 2) {
+            alert('⚠️ Tên nhóm phải có ít nhất 2 ký tự!');
+            document.getElementById('wp-edit-group-name')?.focus();
+            return;
+        }
+
+        const btnSave = document.getElementById('wp-btn-save-group-settings');
+        if (btnSave) {
+            btnSave.disabled = true;
+            btnSave.innerHTML = '<i class="fas fa-spinner fa-spin mr-1"></i> Đang lưu...';
+        }
+
+        try {
+            const res = await fetch(`/api/workplace/channels/${this.managingChannelId}`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    name: nameVal,
+                    description: descVal,
+                    icon: this.editSelectedIcon,
+                    icon_color: this.editSelectedColor || '',
+                    avatar_url: this.editAvatarUrl || '',
+                    is_announcement_only: announceOnly
+                })
+            });
+            const json = await res.json();
+            if (json.success) {
+                this.closeGroupSettingsModal();
+                await this.loadChannels();
+                if (this.activeType === 'CHANNEL' && this.activeId === this.managingChannelId) {
+                    await this.loadMessages(false);
+                }
+                if (window.showToast) {
+                    window.showToast(json.message || 'Đã lưu cài đặt nhóm!', 'success');
+                } else {
+                    alert(`✅ ${json.message || 'Đã lưu cài đặt nhóm!'}`);
+                }
+            } else {
+                alert('❌ ' + (json.error || 'Không thể lưu cài đặt nhóm!'));
+            }
+        } catch (err) {
+            alert('⚠️ Lỗi kết nối: ' + err.message);
+        } finally {
+            if (btnSave) {
+                btnSave.disabled = false;
+                btnSave.innerText = 'Lưu Cài Đặt Nhóm';
+            }
+        }
+    },
+
+    promptDeleteGroup: function(showConfirm) {
+        const s1 = document.getElementById('wp-delete-step-1');
+        const s2 = document.getElementById('wp-delete-step-2');
+        if (s1) s1.classList.toggle('hidden', Boolean(showConfirm));
+        if (s2) s2.classList.toggle('hidden', !Boolean(showConfirm));
+    },
+
+    confirmDeleteGroup: async function() {
+        if (!this.managingChannelId) return;
+        const btn = document.getElementById('wp-btn-confirm-delete-group');
+        if (btn) {
+            btn.disabled = true;
+            btn.innerHTML = '<i class="fas fa-spinner fa-spin mr-1"></i> Đang xóa...';
+        }
+        try {
+            const deletedId = this.managingChannelId;
+            const res = await fetch(`/api/workplace/channels/${deletedId}`, {
+                method: 'DELETE'
+            });
+            const json = await res.json();
+            if (json.success) {
+                this.closeGroupSettingsModal();
+                await this.loadChannels();
+                if (window.showToast) {
+                    window.showToast(json.message || 'Đã giải tán nhóm!', 'success');
+                } else {
+                    alert(`✅ ${json.message || 'Đã giải tán nhóm!'}`);
+                }
+            } else {
+                alert('❌ ' + (json.error || 'Không thể xóa nhóm này!'));
+            }
+        } catch (err) {
+            alert('⚠️ Lỗi kết nối: ' + err.message);
+        } finally {
+            if (btn) {
+                btn.disabled = false;
+                btn.innerText = 'Xác Nhận Xóa Vĩnh Viễn';
+            }
+        }
+    },
+
+    setManageCompanyFilter: function(companyCode) {
+        this.manageCompanyFilter = companyCode || 'ALL';
+        this.renderManageCompanyTabs();
+        const searchVal = document.getElementById('wp-manage-search-input')?.value || '';
+        this.renderManageMembersList(searchVal);
+    },
+
+    renderManageCompanyTabs: function() {
+        const tabsEl = document.getElementById('wp-manage-company-tabs');
+        if (!tabsEl) return;
+        const companies = Array.isArray(this.manageCompanies) ? this.manageCompanies : [];
+        if (companies.length <= 1) {
+            tabsEl.innerHTML = '';
+            return;
+        }
+        const total = companies.reduce((s, c) => s + (c.users || []).length, 0);
+        const active = String(this.manageCompanyFilter || 'ALL').toUpperCase();
+
+        let html = `
+            <button type="button" onclick="window.modWorkplace.setManageCompanyFilter('ALL')"
+                    class="px-2.5 py-1 rounded-xl text-[11px] font-bold border transition cursor-pointer flex items-center gap-1.5 ${active === 'ALL' ? 'bg-slate-900 text-white border-slate-900 shadow-2xs' : 'bg-white text-slate-600 border-slate-200 hover:border-slate-400'}">
+                <span>🌐 Toàn Hệ Thống</span>
+                <span class="px-1.5 py-0.2 rounded-full text-[10px] ${active === 'ALL' ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600'}">${total}</span>
+            </button>
+        `;
+        companies.forEach(co => {
+            const coCode = String(co.code).toUpperCase();
+            const isAct = active === coCode;
+            const selCnt = this.manageReadOnly ? 0 : Array.from(this.manageSelectedMap.values()).filter(m => m.company_code === coCode).length;
+            html += `
+                <button type="button" onclick="window.modWorkplace.setManageCompanyFilter('${this.esc(coCode)}')"
+                        class="px-2.5 py-1 rounded-xl text-[11px] font-bold border transition cursor-pointer flex items-center gap-1.5 ${isAct ? 'bg-amber-500 text-white border-amber-500 shadow-2xs' : 'bg-white text-slate-700 border-slate-200 hover:border-amber-300'}">
+                    <span class="w-2 h-2 rounded-full shrink-0" style="background:${co.online === false ? '#94a3b8' : this.esc(co.color || '#059669')}"></span>
+                    <span>${this.esc(co.short_name || coCode)}</span>
+                    <span class="text-[10px] opacity-80">(${(co.users || []).length})</span>
+                    ${selCnt > 0 ? `<span class="px-1.5 py-0.2 rounded-full text-[9.5px] font-black ${isAct ? 'bg-white text-amber-600' : 'bg-emerald-100 text-emerald-700'}">✓${selCnt}</span>` : ''}
+                </button>
+            `;
+        });
+        tabsEl.innerHTML = html;
+    },
+
+    getManageFilteredUsers: function(filterText = '') {
+        const companies = Array.isArray(this.manageCompanies) ? this.manageCompanies : [];
+        const query = (filterText || '').toLowerCase().trim();
+        const users = [];
+        companies.forEach(co => {
+            if (this.manageCompanyFilter !== 'ALL' && String(co.code).toUpperCase() !== String(this.manageCompanyFilter).toUpperCase()) return;
+            (co.users || []).forEach(u => {
+                if (query) {
+                    const matched = window.smartSearchMatch
+                        ? window.smartSearchMatch([u.full_name, u.username, u.position, u.role, u.phone, co.short_name, co.name, co.code], query)
+                        : `${u.full_name || ''} ${u.username || ''} ${u.position || ''} ${u.role || ''} ${co.short_name || ''}`.toLowerCase().includes(query);
+                    if (!matched) return;
+                }
+                users.push({
+                    ...u,
+                    company_code: String(co.code).toUpperCase(),
+                    company_name: co.short_name || co.name || co.code,
+                    company_color: co.color || '#f59e0b'
+                });
+            });
+        });
+        return users;
+    },
+
+    renderManageMembersList: function(filterText = '') {
         const listEl = document.getElementById('wp-manage-members-list');
         if (!listEl) return;
 
-        // Lưu lại trạng thái check hiện tại nếu không truyền checkedIds mới
-        if (!checkedIds) {
-            checkedIds = [];
-            document.querySelectorAll('input[name="wp_manage_member"]:checked').forEach(cb => {
-                checkedIds.push(parseInt(cb.value, 10));
-            });
-            this.cachedManageMembers = checkedIds;
-        }
-
-        const query = (filterText || '').toLowerCase().trim();
-        const users = (this.cachedManageUsers || this.directUsers).filter(u => {
-            if (!query) return true;
-            return (u.full_name && u.full_name.toLowerCase().includes(query)) ||
-                   (u.username && u.username.toLowerCase().includes(query)) ||
-                   (u.position && u.position.toLowerCase().includes(query)) ||
-                   (u.role && u.role.toLowerCase().includes(query));
-        });
-
+        const users = this.getManageFilteredUsers(filterText);
         if (users.length === 0) {
             listEl.innerHTML = `<div class="text-xs text-slate-400 text-center py-4 italic">Không tìm thấy nhân viên phù hợp</div>`;
+            this.updateManageCount();
             return;
         }
 
         listEl.innerHTML = users.map(u => {
-            const isChecked = checkedIds.includes(u.id);
+            const key = `${u.company_code}:${u.id}`;
+            const isChecked = this.manageSelectedMap.has(key);
             const initials = (u.full_name || u.username || 'U').substring(0, 2).toUpperCase();
-            const roleBadge = u.role ? `<span class="text-[9px] px-1.5 py-0.5 rounded font-black uppercase ${u.role.includes('ADMIN') || u.role.includes('GIAM_DOC') ? 'bg-amber-100 text-amber-800' : 'bg-slate-100 text-slate-600'}">${u.role}</span>` : '';
+            const roleBadge = u.role ? `<span class="text-[9px] px-1.5 py-0.5 rounded font-black uppercase ${String(u.role).includes('ADMIN') || String(u.role).includes('GIAM_DOC') ? 'bg-amber-100 text-amber-800' : 'bg-slate-100 text-slate-600'}">${this.esc(u.role)}</span>` : '';
+            const coPill = (this.manageCompanies.length > 1 || this.manageReadOnly)
+                ? this.renderCompanyPill(u.company_code, u.company_name, u.company_color)
+                : '';
+
+            if (this.manageReadOnly) {
+                return `
+                    <div class="flex items-center gap-3 p-2.5 bg-white rounded-xl border border-slate-200">
+                        <div class="w-8 h-8 rounded-xl bg-slate-800 text-white flex items-center justify-center text-[10px] font-black shrink-0 overflow-hidden">
+                            ${u.avatar_url ? `<img src="${this.esc(u.avatar_url)}" class="w-full h-full object-cover">` : this.esc(initials)}
+                        </div>
+                        <div class="flex-1 min-w-0">
+                            <div class="flex items-center gap-1.5 flex-wrap">
+                                <span class="font-bold text-slate-800 text-xs truncate">${this.esc(u.full_name || u.username)}</span>
+                                ${coPill}
+                                ${roleBadge}
+                            </div>
+                            <div class="text-[10px] text-slate-400 truncate">${this.esc(u.position || u.role || '')}</div>
+                        </div>
+                    </div>
+                `;
+            }
+
             return `
-                <label class="flex items-center gap-3 p-2.5 bg-white rounded-xl border border-slate-200 hover:bg-amber-50/50 hover:border-amber-200 cursor-pointer transition">
-                    <input type="checkbox" name="wp_manage_member" value="${u.id}" data-role="${u.role}" ${isChecked ? 'checked' : ''} onchange="window.modWorkplace.updateManageCount()" class="w-4 h-4 rounded text-amber-600 focus:ring-amber-500">
-                    <div class="w-7 h-7 rounded-lg bg-slate-800 text-white flex items-center justify-center text-[10px] font-black shrink-0">
-                        ${this.esc(initials)}
+                <label class="flex items-center gap-3 p-2.5 bg-white rounded-xl border ${isChecked ? 'border-amber-400 bg-amber-50/40' : 'border-slate-200'} hover:bg-amber-50/50 hover:border-amber-200 cursor-pointer transition">
+                    <input type="checkbox" name="wp_manage_member" value="${this.esc(key)}" data-role="${this.esc(u.role || '')}" ${isChecked ? 'checked' : ''} onchange="window.modWorkplace.toggleManageMember('${this.esc(key)}', this.checked)" class="w-4 h-4 rounded text-amber-600 focus:ring-amber-500 shrink-0">
+                    <div class="w-7 h-7 rounded-lg bg-slate-800 text-white flex items-center justify-center text-[10px] font-black shrink-0 overflow-hidden">
+                        ${u.avatar_url ? `<img src="${this.esc(u.avatar_url)}" class="w-full h-full object-cover">` : this.esc(initials)}
                     </div>
                     <div class="flex-1 min-w-0">
-                        <div class="flex items-center gap-1.5 truncate">
+                        <div class="flex items-center gap-1.5 flex-wrap">
                             <span class="font-bold text-slate-800 text-xs truncate">${this.esc(u.full_name || u.username)}</span>
+                            ${coPill}
                             ${roleBadge}
                         </div>
-                        <div class="text-[10px] text-slate-400 truncate">${this.esc(u.position || u.role)} ${u.phone ? '• ' + this.esc(u.phone) : ''}</div>
+                        <div class="text-[10px] text-slate-400 truncate">${this.esc(u.position || u.role || '')} ${u.phone ? '• ' + this.esc(u.phone) : ''}</div>
                     </div>
                 </label>
             `;
@@ -4431,43 +5630,97 @@ window.modWorkplace = {
         this.updateManageCount();
     },
 
+    toggleManageMember: function(key, checked) {
+        if (checked) {
+            const obj = this.findHoldingUserByKey(key, this.manageCompanies);
+            if (obj) this.manageSelectedMap.set(key, obj);
+        } else {
+            this.manageSelectedMap.delete(key);
+        }
+        this.renderManageCompanyTabs();
+        this.updateManageCount();
+        this.updateGroupModalTabBadge();
+    },
+
     filterManageUsers: function(text) {
         this.renderManageMembersList(text);
     },
 
     updateManageCount: function() {
-        const checkedCount = document.querySelectorAll('input[name="wp_manage_member"]:checked').length;
+        const selected = Array.from(this.manageSelectedMap.values());
         const countEl = document.getElementById('wp-manage-selected-count');
         if (countEl) {
-            countEl.innerText = checkedCount > 0 ? `Đã chọn: ${checkedCount} TV` : 'Toàn Công Ty (Mở)';
-            countEl.className = checkedCount > 0 ? 'text-xs font-bold text-amber-600' : 'text-xs font-bold text-slate-400';
+            if (selected.length === 0) {
+                countEl.innerText = 'Toàn Công Ty (Mở)';
+                countEl.className = 'text-xs font-bold text-slate-400';
+            } else {
+                const byCo = {};
+                selected.forEach(m => {
+                    const label = m.company_name || m.company_code;
+                    byCo[label] = (byCo[label] || 0) + 1;
+                });
+                const parts = Object.entries(byCo).map(([k, v]) => `${k}: ${v}`).join(' · ');
+                countEl.innerText = `Đã chọn: ${selected.length} TV (${parts})`;
+                countEl.className = 'text-xs font-bold text-amber-600';
+            }
         }
+        this.updateGroupModalTabBadge();
     },
 
     selectManageRole: function(targetRoles) {
-        const checkboxes = document.querySelectorAll('input[name="wp_manage_member"]');
-        checkboxes.forEach(cb => {
-            const role = cb.getAttribute('data-role');
-            if (targetRoles.includes(role)) {
-                cb.checked = true;
+        const searchVal = document.getElementById('wp-manage-search-input')?.value || '';
+        const visibleUsers = this.getManageFilteredUsers(searchVal);
+        visibleUsers.forEach(u => {
+            if (targetRoles.includes(String(u.role || '').toUpperCase())) {
+                const key = `${u.company_code}:${u.id}`;
+                this.manageSelectedMap.set(key, {
+                    company_code: u.company_code,
+                    company_name: u.company_name,
+                    company_color: u.company_color,
+                    user_id: u.id,
+                    username: u.username || '',
+                    full_name: u.full_name || u.username || '',
+                    role: u.role || 'SALE',
+                    position: u.position || u.role || '',
+                    avatar_url: u.avatar_url || ''
+                });
             }
         });
-        this.updateManageCount();
+        this.renderManageCompanyTabs();
+        this.renderManageMembersList(searchVal);
     },
 
     selectAllManageMembers: function(status) {
-        const checkboxes = document.querySelectorAll('input[name="wp_manage_member"]');
-        checkboxes.forEach(cb => { cb.checked = status; });
-        this.updateManageCount();
+        const searchVal = document.getElementById('wp-manage-search-input')?.value || '';
+        if (!status) {
+            this.manageSelectedMap.clear();
+        } else {
+            const visibleUsers = this.getManageFilteredUsers(searchVal);
+            visibleUsers.forEach(u => {
+                const key = `${u.company_code}:${u.id}`;
+                this.manageSelectedMap.set(key, {
+                    company_code: u.company_code,
+                    company_name: u.company_name,
+                    company_color: u.company_color,
+                    user_id: u.id,
+                    username: u.username || '',
+                    full_name: u.full_name || u.username || '',
+                    role: u.role || 'SALE',
+                    position: u.position || u.role || '',
+                    avatar_url: u.avatar_url || ''
+                });
+            });
+        }
+        this.renderManageCompanyTabs();
+        this.renderManageMembersList(searchVal);
     },
 
     saveGroupMembers: async function() {
-        if (!this.managingChannelId) return;
+        if (!this.managingChannelId || this.manageReadOnly) return;
 
-        const selectedIds = [];
-        document.querySelectorAll('input[name="wp_manage_member"]:checked').forEach(cb => {
-            selectedIds.push(parseInt(cb.value, 10));
-        });
+        const selectedCross = Array.from(this.manageSelectedMap.values());
+        const myCo = String(this.currentCompanyCode || 'HQ').toUpperCase();
+        const selectedLocalIds = selectedCross.filter(m => m.company_code === myCo).map(m => m.user_id);
 
         const btnSave = document.getElementById('wp-btn-save-manage-members');
         if (btnSave) {
@@ -4479,15 +5732,24 @@ window.modWorkplace = {
             const res = await fetch(`/api/workplace/channels/${this.managingChannelId}/members`, {
                 method: 'PUT',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ member_ids: selectedIds })
+                body: JSON.stringify({
+                    member_ids: selectedLocalIds,
+                    cross_members: selectedCross
+                })
             });
 
             const json = await res.json();
             if (json.success) {
-                document.getElementById('wp-modal-manage-members').classList.add('hidden');
+                this.closeGroupSettingsModal();
                 await this.loadChannels();
-                this.selectChannel(this.managingChannelId);
-                alert(`✅ ${json.message}`);
+                if (this.activeType === 'CHANNEL' && this.activeId === this.managingChannelId) {
+                    this.syncActiveChannelHeader();
+                }
+                if (window.showToast) {
+                    window.showToast(json.message || 'Đã lưu phân công thành viên!', 'success');
+                } else {
+                    alert(`✅ ${json.message}`);
+                }
             } else {
                 alert('❌ ' + (json.error || 'Lỗi cập nhật thành viên!'));
             }
@@ -4496,7 +5758,7 @@ window.modWorkplace = {
         } finally {
             if (btnSave) {
                 btnSave.disabled = false;
-                btnSave.innerText = 'Lưu Phân Công Thành Viên';
+                btnSave.innerText = 'Lưu Phân Công';
             }
         }
     },
@@ -5322,7 +6584,7 @@ window.modWorkplace = {
         this.selectedActionMsgId = msgId;
 
         const currentUserId = this.currentUser ? this.currentUser.id : -1;
-        const isMe = msg.sender_id === currentUserId;
+        const isMe = this.isOwnMessage(msg);
         const msgAgeMinutes = (Date.now() - this.parseDate(msg.created_at).getTime()) / 60000;
         const canEditOrRecall = isMe && (this.isAdmin || msgAgeMinutes <= 15);
         const attachments = Array.isArray(msg.attachments) ? msg.attachments : (typeof msg.attachments === 'string' ? JSON.parse(msg.attachments || '[]') : []);
@@ -6045,7 +7307,9 @@ window.modWorkplace = {
                 total_amount: totalAmount,
                 status: status,
                 status_label: statusLabel,
-                salesperson_name: salespersonName
+                salesperson_name: salespersonName,
+                source_company_code: this.currentCompanyCode || 'HQ',
+                source_company_name: this.currentCompanyName || 'Hội Sở SUNGO'
             }]
         };
 
@@ -6091,7 +7355,9 @@ window.modWorkplace = {
                 order_code: orderCode,
                 customer_name: customerName,
                 customer_phone: customerPhone,
-                total_amount: totalAmount
+                total_amount: totalAmount,
+                source_company_code: this.currentCompanyCode || 'HQ',
+                source_company_name: this.currentCompanyName || 'Hội Sở SUNGO'
             }]
         };
 
@@ -6127,9 +7393,9 @@ window.modWorkplace = {
     },
 
     // ========================================================
-    // XEM TRƯỚC VÀ IN PHIẾU ĐƠN HÀNG TRỰC TIẾP TỪ WORKPLACE
+    // XEM TRƯỚC VÀ IN PHIẾU ĐƠN HÀNG TRỰC TIẾP TỪ WORKPLACE (HỖ TRỢ LIÊN CÔNG TY)
     // ========================================================
-    viewPrintSlip: async function(orderId, slipType) {
+    viewPrintSlip: async function(orderId, slipType, sourceCompanyCode = null) {
         const modal = document.getElementById('wp-modal-order-print');
         const iframe = document.getElementById('wp-order-print-iframe');
         const titleEl = document.getElementById('wp-print-modal-title');
@@ -6141,21 +7407,37 @@ window.modWorkplace = {
         if (subTitleEl) subTitleEl.innerText = 'Vui lòng chờ trong giây lát...';
 
         try {
-            // Lấy thông tin chi tiết đơn hàng & cài đặt công ty song song
-            const [orderRes, setRes] = await Promise.all([
-                fetch(`/api/orders/${orderId}`).then(r => r.json()),
-                fetch(`/api/settings?t=${Date.now()}`).then(r => r.json()).catch(() => ({ data: {} }))
-            ]);
+            const myCo = String(this.currentCompanyCode || 'HQ').toUpperCase();
+            const srcCo = sourceCompanyCode ? String(sourceCompanyCode).toUpperCase() : myCo;
+            let order = null;
+            let settings = {};
 
-            if (!orderRes.success || !orderRes.data) {
-                alert('❌ Không tìm thấy thông tin đơn hàng này!');
-                this.closeOrderPrintModal();
-                return;
+            if (srcCo && srcCo !== myCo) {
+                const crossRes = await fetch(`/api/workplace/cross-order-preview?channel_id=${encodeURIComponent(this.activeId || 0)}&company_code=${encodeURIComponent(srcCo)}&order_id=${encodeURIComponent(orderId)}&t=${Date.now()}`).then(r => r.json());
+                if (!crossRes.success || !crossRes.data) {
+                    alert('❌ ' + (crossRes.error || 'Không tìm thấy thông tin đơn hàng liên công ty này!'));
+                    this.closeOrderPrintModal();
+                    return;
+                }
+                order = crossRes.data;
+                settings = crossRes.settings || {};
+            } else {
+                // Lấy thông tin chi tiết đơn hàng & cài đặt công ty song song
+                const [orderRes, setRes] = await Promise.all([
+                    fetch(`/api/orders/${orderId}`).then(r => r.json()),
+                    fetch(`/api/settings?t=${Date.now()}`).then(r => r.json()).catch(() => ({ data: {} }))
+                ]);
+
+                if (!orderRes.success || !orderRes.data) {
+                    alert('❌ Không tìm thấy thông tin đơn hàng này!');
+                    this.closeOrderPrintModal();
+                    return;
+                }
+                order = orderRes.data;
+                settings = setRes.data || {};
             }
 
-            const order = orderRes.data;
             const items = order.items || [];
-            const settings = setRes.data || {};
 
             let printHTML = '';
             let slipName = 'Phiếu Báo Giá';

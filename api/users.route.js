@@ -826,6 +826,7 @@ router.post('/me/deactivate', async (req, res) => {
             const pushService = require('../services/push.service');
             await pushService.removeSubscription(null, uid);
             await pushService.removeApnsToken(null, uid);
+            await pushService.removeFcmToken(null, uid);
         } catch (_) {}
 
         try { await loginSecurity.revokeAllSessions(uid); } catch (_) {}
