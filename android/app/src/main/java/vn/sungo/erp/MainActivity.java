@@ -56,13 +56,13 @@ public class MainActivity extends BridgeActivity {
     }
 
     @Override
-    protected void onResume() {
+    public void onResume() {
         super.onResume();
         isAppInForeground = true;
     }
 
     @Override
-    protected void onPause() {
+    public void onPause() {
         isAppInForeground = false;
         super.onPause();
     }
