@@ -1,5 +1,506 @@
 package vn.sungo.erp;
 
+import android.annotation.SuppressLint;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.graphics.Color;
+import android.net.Uri;
+import android.os.Bundle;
+import android.print.PrintAttributes;
+import android.print.PrintDocumentAdapter;
+import android.print.PrintManager;
+import android.view.Window;
+import android.webkit.CookieManager;
+import android.webkit.JavascriptInterface;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import androidx.activity.OnBackPressedCallback;
+import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsControllerCompat;
 import com.getcapacitor.BridgeActivity;
+import com.getcapacitor.WebViewListener;
+import java.io.File;
+import org.json.JSONObject;
 
-public class MainActivity extends BridgeActivity {}
+public class MainActivity extends BridgeActivity {
+
+    private static final int DARK_BG_COLOR = Color.parseColor("#090E1A");
+    // Retain reference during active PrintManager job so GC does not collect off-screen print WebView
+    private WebView activePrintWebView;
+
+    @Override
+    @SuppressLint("SetJavaScriptEnabled")
+    protected void onCreate(Bundle savedInstanceState) {
+        registerPlugin(SungoNativePlugin.class);
+        super.onCreate(savedInstanceState);
+
+        styleDarkSystemBars();
+        configureEnterpriseWebView();
+        installSmartBackNavigation();
+    }
+
+    private void styleDarkSystemBars() {
+        try {
+            Window window = getWindow();
+            if (window == null) return;
+            window.setStatusBarColor(DARK_BG_COLOR);
+            window.setNavigationBarColor(DARK_BG_COLOR);
+            window.getDecorView().setBackgroundColor(DARK_BG_COLOR);
+            WindowInsetsControllerCompat controller = WindowCompat.getInsetsController(window, window.getDecorView());
+            if (controller != null) {
+                controller.setAppearanceLightStatusBars(false);
+                controller.setAppearanceLightNavigationBars(false);
+            }
+        } catch (Exception ignored) {}
+    }
+
+    @SuppressLint({"SetJavaScriptEnabled", "JavascriptInterface"})
+    private void configureEnterpriseWebView() {
+        if (getBridge() == null || getBridge().getWebView() == null) return;
+        final WebView webView = getBridge().getWebView();
+        webView.setBackgroundColor(DARK_BG_COLOR);
+
+        WebSettings settings = webView.getSettings();
+        settings.setJavaScriptEnabled(true);
+        settings.setDomStorageEnabled(true);
+        settings.setDatabaseEnabled(true);
+        settings.setGeolocationEnabled(true);
+        settings.setMediaPlaybackRequiresUserGesture(false);
+        settings.setSupportMultipleWindows(false);
+
+        CookieManager cm = CookieManager.getInstance();
+        cm.setAcceptCookie(true);
+        cm.setAcceptThirdPartyCookies(webView, true);
+
+        webView.addJavascriptInterface(new SungoAndroidHost(), "SungoAndroidHost");
+
+        getBridge().addWebViewListener(new WebViewListener() {
+            @Override
+            public void onPageStarted(WebView view) {
+                injectNativeEnterpriseBridge(view);
+            }
+
+            @Override
+            public void onPageCommitVisible(WebView view, String url) {
+                injectNativeEnterpriseBridge(view);
+            }
+
+            @Override
+            public void onPageLoaded(WebView view) {
+                injectNativeEnterpriseBridge(view);
+            }
+        });
+    }
+
+    private void installSmartBackNavigation() {
+        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            @Override
+            public void handleOnBackPressed() {
+                if (getBridge() == null || getBridge().getWebView() == null) {
+                    moveTaskToBack(true);
+                    return;
+                }
+                final WebView webView = getBridge().getWebView();
+                webView.evaluateJavaScript(
+                    "(function(){var m=document.getElementById('sungo-lg-scanner-modal');if(m){m.remove();return 'CLOSED_MODAL';}return '';})()",
+                    result -> {
+                        if (result != null && result.contains("CLOSED_MODAL")) {
+                            return;
+                        }
+                        String url = webView.getUrl() != null ? webView.getUrl() : "";
+                        boolean atShellRoot = url.startsWith("https://localhost") && (url.endsWith("/") || url.contains("/index.html"));
+                        if (!atShellRoot && webView.canGoBack()) {
+                            webView.goBack();
+                        } else {
+                            moveTaskToBack(true);
+                        }
+                    }
+                );
+            }
+        });
+    }
+
+    private void injectNativeEnterpriseBridge(WebView webView) {
+        if (webView == null) return;
+        String currentUrl = webView.getUrl();
+        if (!SungoNativePlugin.isTrustedSungoOrigin(currentUrl)) return;
+
+        SharedPreferences prefs = getSharedPreferences(SungoNativePlugin.PREFS_NAME, Context.MODE_PRIVATE);
+        String activeOrigin = prefs.getString(SungoNativePlugin.KEY_ACTIVE_ORIGIN, "");
+        String activeToken = prefs.getString(SungoNativePlugin.KEY_ACTIVE_TOKEN, "");
+        String activeCompany = prefs.getString(SungoNativePlugin.KEY_ACTIVE_COMPANY, "HQ");
+        String activeSessionJson = prefs.getString(SungoNativePlugin.KEY_ACTIVE_SESSION_JSON, "");
+
+        boolean isRemoteErp = currentUrl != null && !currentUrl.startsWith("https://localhost");
+        String sessionBootstrapJs = "";
+        if (isRemoteErp) {
+            sessionBootstrapJs =
+                "try {" +
+                "  var p = window.location.pathname || '';" +
+                "  if (p === '/' || p === '/index.html') {" +
+                "    localStorage.removeItem('sungo_token');" +
+                "    localStorage.removeItem('sungo_user');" +
+                "    localStorage.removeItem('user');" +
+                "    if (window.SungoAndroidHost && window.SungoAndroidHost.returnToShell) {" +
+                "      window.SungoAndroidHost.returnToShell();" +
+                "      return;" +
+                "    }" +
+                "  } else if (" + (activeToken != null && !activeToken.isEmpty() && activeOrigin != null && currentUrl.startsWith(activeOrigin) ? "true" : "false") + ") {" +
+                "    if (!localStorage.getItem('sungo_token')) {" +
+                "      localStorage.setItem('sungo_token', " + JSONObject.quote(activeToken != null ? activeToken : "") + ");" +
+                "      localStorage.setItem('sungo_user', " + JSONObject.quote(activeSessionJson != null ? activeSessionJson : "") + ");" +
+                "      localStorage.setItem('user', " + JSONObject.quote(activeSessionJson != null ? activeSessionJson : "") + ");" +
+                "      if (!localStorage.getItem('sungo_active_company')) {" +
+                "        localStorage.setItem('sungo_active_company', " + JSONObject.quote(activeCompany != null ? activeCompany : "HQ") + ");" +
+                "      }" +
+                "      document.cookie = 'sungo_company=' + encodeURIComponent(" + JSONObject.quote(activeCompany != null ? activeCompany : "HQ") + ") + '; path=/; SameSite=Lax; max-age=2592000';" +
+                "    } else {" +
+                "      var curComp = localStorage.getItem('sungo_active_company');" +
+                "      if (curComp && window.SungoAndroidHost && window.SungoAndroidHost.syncActiveCompany) {" +
+                "        window.SungoAndroidHost.syncActiveCompany(curComp);" +
+                "      }" +
+                "    }" +
+                "  }" +
+                "} catch(_e) {}";
+        }
+
+        String bridgeJs =
+            "(function(){" +
+            sessionBootstrapJs +
+            "if (window.__sungoAndroidShimsInstalled) return;" +
+            "window.__sungoAndroidShimsInstalled = true;" +
+            "try {" +
+            "  var st = document.createElement('style');" +
+            "  st.textContent = '#pwa-install-banner,#sidebar-install-pwa-btn,.pwa-install-trigger{display:none!important;}header.sticky,#mobile-bottom-nav{-webkit-backdrop-filter:blur(24px) saturate(185%)!important;backdrop-filter:blur(24px) saturate(185%)!important;}';" +
+            "  (document.head || document.documentElement).appendChild(st);" +
+            "} catch(_s) {}" +
+            "function extFromMime(mime){" +
+            "  var m = String(mime || '').toLowerCase();" +
+            "  if (m.indexOf('pdf') > -1) return '.pdf';" +
+            "  if (m.indexOf('png') > -1) return '.png';" +
+            "  if (m.indexOf('jpeg') > -1 || m.indexOf('jpg') > -1) return '.jpg';" +
+            "  if (m.indexOf('spreadsheet') > -1 || m.indexOf('excel') > -1) return '.xlsx';" +
+            "  if (m.indexOf('csv') > -1) return '.csv';" +
+            "  return '.pdf';" +
+            "}" +
+            "function deliverBase64ToNative(b64, mime, suggestedName){" +
+            "  if (!window.SungoAndroidHost || !window.SungoAndroidHost.previewBase64File) return false;" +
+            "  var ext = extFromMime(mime);" +
+            "  var fname = suggestedName || ('SUNGO_ChungTu_' + Date.now() + ext);" +
+            "  if (fname.indexOf('.') === -1) fname += ext;" +
+            "  window.SungoAndroidHost.previewBase64File(b64, fname, mime || 'application/pdf');" +
+            "  return true;" +
+            "}" +
+            "function openBlobOrDataNatively(targetUrl, suggestedName){" +
+            "  if (!targetUrl) return false;" +
+            "  if (targetUrl.indexOf('data:') === 0) {" +
+            "    var commaIdx = targetUrl.indexOf(',');" +
+            "    if (commaIdx > -1) {" +
+            "      var mime = targetUrl.slice(5, commaIdx).split(';')[0] || 'application/pdf';" +
+            "      return deliverBase64ToNative(targetUrl.slice(commaIdx + 1), mime, suggestedName);" +
+            "    }" +
+            "  } else if (targetUrl.indexOf('blob:') === 0) {" +
+            "    fetch(targetUrl).then(function(r){ return r.blob(); }).then(function(blob){" +
+            "      var reader = new FileReader();" +
+            "      reader.onloadend = function(){" +
+            "        var res = String(reader.result || '');" +
+            "        var idx = res.indexOf(',');" +
+            "        if (idx > -1) deliverBase64ToNative(res.slice(idx + 1), blob.type || 'application/pdf', suggestedName);" +
+            "      };" +
+            "      reader.readAsDataURL(blob);" +
+            "    }).catch(function(){});" +
+            "    return true;" +
+            "  }" +
+            "  return false;" +
+            "}" +
+            "window.print = function(){" +
+            "  if (window.SungoAndroidHost && window.SungoAndroidHost.printCurrentPage) {" +
+            "    window.SungoAndroidHost.printCurrentPage();" +
+            "  }" +
+            "};" +
+            "var origOpen = window.open;" +
+            "window.open = function(url, target, features){" +
+            "  var cleanUrl = String(url || '').trim();" +
+            "  if (!cleanUrl || cleanUrl === 'about:blank') {" +
+            "    var buffer = ''; var flushed = false;" +
+            "    function flushPrint(){" +
+            "      if (flushed || !buffer.trim()) return;" +
+            "      flushed = true;" +
+            "      if (window.SungoAndroidHost && window.SungoAndroidHost.printHtmlDocument) {" +
+            "        window.SungoAndroidHost.printHtmlDocument(buffer, window.location.origin);" +
+            "      }" +
+            "    }" +
+            "    var fakeDoc = {" +
+            "      open: function(){ buffer = ''; return fakeDoc; }," +
+            "      write: function(h){ buffer += String(h || ''); clearTimeout(fakeDoc._t); fakeDoc._t = setTimeout(flushPrint, 250); }," +
+            "      writeln: function(h){ fakeDoc.write(String(h || '') + '\\n'); }," +
+            "      close: function(){ clearTimeout(fakeDoc._t); setTimeout(flushPrint, 80); }," +
+            "      body: { innerHTML: '' }" +
+            "    };" +
+            "    return { document: fakeDoc, focus: function(){}, print: function(){ flushPrint(); }, close: function(){}, closed: false };" +
+            "  }" +
+            "  if (cleanUrl.indexOf('blob:') === 0 || cleanUrl.indexOf('data:') === 0) {" +
+            "    if (openBlobOrDataNatively(cleanUrl)) {" +
+            "      return { focus: function(){}, print: function(){}, close: function(){}, closed: false };" +
+            "    }" +
+            "  }" +
+            "  return origOpen ? origOpen.call(window, url, target, features) : null;" +
+            "};" +
+            "document.addEventListener('click', function(ev){" +
+            "  var a = ev.target && ev.target.closest ? ev.target.closest('a[download]') : null;" +
+            "  if (!a) return;" +
+            "  var href = String(a.getAttribute('href') || '');" +
+            "  if (href.indexOf('blob:') === 0 || href.indexOf('data:') === 0) {" +
+            "    ev.preventDefault();" +
+            "    openBlobOrDataNatively(href, a.getAttribute('download') || '');" +
+            "  }" +
+            "}, true);" +
+            "function patchXlsx(){" +
+            "  if (window.XLSX && !window.XLSX.__sungoAndroidPatched && typeof window.XLSX.write === 'function') {" +
+            "    window.XLSX.__sungoAndroidPatched = true;" +
+            "    window.XLSX.writeFile = function(wb, filename, opts){" +
+            "      var bookType = (opts && opts.bookType) || 'xlsx';" +
+            "      var b64 = window.XLSX.write(wb, Object.assign({}, opts || {}, { bookType: bookType, type: 'base64' }));" +
+            "      deliverBase64ToNative(b64, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', filename || ('SUNGO_Export.' + bookType));" +
+            "    };" +
+            "  }" +
+            "}" +
+            "patchXlsx(); setTimeout(patchXlsx, 2000);" +
+            "function openLiquidGlassScanner(){" +
+            "  return new Promise(function(resolve, reject){" +
+            "    var old = document.getElementById('sungo-lg-scanner-modal');" +
+            "    if (old) old.remove();" +
+            "    var modal = document.createElement('div');" +
+            "    modal.id = 'sungo-lg-scanner-modal';" +
+            "    modal.style.cssText = 'position:fixed;inset:0;z-index:2147483646;background:#050914;display:flex;flex-direction:column;justify-content:space-between;padding:env(safe-area-inset-top,20px) 18px env(safe-area-inset-bottom,24px);font-family:Roboto,sans-serif;color:#f8fafc;';" +
+            "    modal.innerHTML = '" +
+            "      <video id=\"sungo-lg-video\" autoplay playsinline muted style=\"position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:0;\"></video>" +
+            "      <div style=\"position:relative;z-index:2;display:flex;justify-content:space-between;align-items:center;margin-top:12px;\">" +
+            "        <button type=\"button\" id=\"sungo-lg-close\" style=\"padding:10px 18px;border-radius:999px;border:1px solid rgba(255,255,255,0.26);background:rgba(15,23,42,0.68);backdrop-filter:blur(20px);color:#fff;font-weight:700;font-size:14px;\">Đóng</button>" +
+            "        <button type=\"button\" id=\"sungo-lg-torch\" style=\"padding:10px 18px;border-radius:999px;border:1px solid rgba(251,191,36,0.45);background:rgba(15,23,42,0.68);backdrop-filter:blur(20px);color:#fbbf24;font-weight:700;font-size:14px;\">Đèn Flash</button>" +
+            "      </div>" +
+            "      <div style=\"position:relative;z-index:2;display:flex;flex-direction:column;align-items:center;gap:16px;\">" +
+            "        <div style=\"width:256px;height:256px;border-radius:32px;border:2.5px solid #fbbf24;box-shadow:0 0 0 4000px rgba(5,9,20,0.52),inset 0 0 24px rgba(251,191,36,0.28);\"></div>" +
+            "        <div style=\"padding:10px 20px;border-radius:999px;background:rgba(15,23,42,0.75);backdrop-filter:blur(20px);border:1px solid rgba(255,255,255,0.2);font-size:13px;font-weight:600;text-align:center;\">Đưa mã QR / Barcode Serial thiết bị vào khung kính</div>" +
+            "      </div>" +
+            "      <div style=\"position:relative;z-index:2;display:flex;justify-content:center;margin-bottom:10px;\">" +
+            "        <button type=\"button\" id=\"sungo-lg-manual\" style=\"padding:11px 22px;border-radius:999px;border:1px solid rgba(255,255,255,0.24);background:rgba(15,23,42,0.75);backdrop-filter:blur(20px);color:#e2e8f0;font-weight:700;font-size:13px;\">Nhập mã Serial thủ công</button>" +
+            "      </div>';" +
+            "    document.body.appendChild(modal);" +
+            "    var streamRef = null; var active = true; var torchOn = false;" +
+            "    function cleanup(){ active = false; if (streamRef) { streamRef.getTracks().forEach(function(t){t.stop();}); } if (modal.parentNode) modal.remove(); }" +
+            "    document.getElementById('sungo-lg-close').onclick = function(){ cleanup(); reject(new Error('cancelled')); };" +
+            "    document.getElementById('sungo-lg-manual').onclick = function(){" +
+            "      var code = window.prompt('Nhập mã Serial / Barcode thiết bị:');" +
+            "      cleanup();" +
+            "      if (code && code.trim()) resolve({ code: code.trim(), format: 'manual' }); else reject(new Error('cancelled'));" +
+            "    };" +
+            "    document.getElementById('sungo-lg-torch').onclick = function(){" +
+            "      if (!streamRef) return;" +
+            "      var track = streamRef.getVideoTracks()[0];" +
+            "      if (track && track.applyConstraints) { torchOn = !torchOn; track.applyConstraints({ advanced: [{ torch: torchOn }] }).catch(function(){}); }" +
+            "    };" +
+            "    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { return; }" +
+            "    navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false }).then(function(stream){" +
+            "      if (!active) { stream.getTracks().forEach(function(t){t.stop();}); return; }" +
+            "      streamRef = stream;" +
+            "      var video = document.getElementById('sungo-lg-video');" +
+            "      if (!video) return;" +
+            "      video.srcObject = stream; video.play().catch(function(){});" +
+            "      if ('BarcodeDetector' in window) {" +
+            "        var detector = new window.BarcodeDetector({ formats: ['qr_code','code_128','code_39','ean_13','ean_8','upc_a','itf','data_matrix'] });" +
+            "        (function loop(){" +
+            "          if (!active) return;" +
+            "          detector.detect(video).then(function(codes){" +
+            "            if (active && codes && codes.length > 0 && codes[0].rawValue) {" +
+            "              if (navigator.vibrate) navigator.vibrate(40);" +
+            "              var val = codes[0].rawValue; var fmt = codes[0].format || 'qr_code';" +
+            "              cleanup(); resolve({ code: val, format: fmt }); return;" +
+            "            }" +
+            "            if (active) setTimeout(loop, 140);" +
+            "          }).catch(function(){ if (active) setTimeout(loop, 220); });" +
+            "        })();" +
+            "      }" +
+            "    }).catch(function(err){ cleanup(); reject(err); });" +
+            "  });" +
+            "}" +
+            "window.SungoIOS = Object.assign(window.SungoIOS || {}, {" +
+            "  isNativeApp: true," +
+            "  platform: 'android'," +
+            "  scanBarcode: openLiquidGlassScanner," +
+            "  triggerQuickScan: function(){" +
+            "    openLiquidGlassScanner().then(function(r){" +
+            "      if (!r || !r.code) return;" +
+            "      var el = document.activeElement;" +
+            "      if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA')) {" +
+            "        el.value = r.code; el.dispatchEvent(new Event('input', {bubbles:true})); el.dispatchEvent(new Event('change', {bubbles:true}));" +
+            "      }" +
+            "    }).catch(function(){});" +
+            "  }," +
+            "  printCurrentPage: function(){ window.print(); return Promise.resolve({printed:true}); }," +
+            "  previewBase64File: function(b64, name, mime){" +
+            "    deliverBase64ToNative(b64 || '', mime || 'application/pdf', name || 'SUNGO-Document.pdf');" +
+            "    return Promise.resolve({opened:true});" +
+            "  }," +
+            "  clearActiveSession: function(){" +
+            "    if (window.SungoAndroidHost && window.SungoAndroidHost.clearActiveSession) window.SungoAndroidHost.clearActiveSession();" +
+            "    return Promise.resolve({cleared:true});" +
+            "  }," +
+            "  returnToShell: function(){" +
+            "    if (window.SungoAndroidHost && window.SungoAndroidHost.returnToShell) window.SungoAndroidHost.returnToShell();" +
+            "    return Promise.resolve({ok:true});" +
+            "  }" +
+            "});" +
+            "if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.SungoNative && !window.Capacitor.Plugins.SungoNative.scanBarcode) {" +
+            "  window.Capacitor.Plugins.SungoNative.scanBarcode = openLiquidGlassScanner;" +
+            "}" +
+            "})();";
+
+        webView.evaluateJavaScript(bridgeJs, null);
+    }
+
+    public void navigateBackToShell() {
+        runOnUiThread(() -> {
+            if (getBridge() != null && getBridge().getWebView() != null) {
+                getBridge().getWebView().loadUrl("https://localhost/index.html?logged_out=1");
+            }
+        });
+    }
+
+    public void triggerNativePrint() {
+        runOnUiThread(() -> {
+            if (getBridge() == null || getBridge().getWebView() == null) return;
+            WebView webView = getBridge().getWebView();
+            PrintManager printManager = (PrintManager) getSystemService(Context.PRINT_SERVICE);
+            if (printManager == null) return;
+            String jobName = "SUNGO_ERP_" + System.currentTimeMillis();
+            PrintDocumentAdapter adapter = webView.createPrintDocumentAdapter(jobName);
+            printManager.print(jobName, adapter, new PrintAttributes.Builder().build());
+        });
+    }
+
+    public void triggerNativeHtmlPrint(final String html, final String baseUrl) {
+        runOnUiThread(() -> {
+            if (html == null || html.trim().isEmpty()) return;
+            WebView printView = new WebView(MainActivity.this);
+            activePrintWebView = printView;
+            printView.getSettings().setLoadsImagesAutomatically(true);
+            printView.setWebViewClient(new WebViewClient() {
+                @Override
+                public void onPageFinished(WebView view, String url) {
+                    PrintManager printManager = (PrintManager) getSystemService(Context.PRINT_SERVICE);
+                    if (printManager != null) {
+                        String jobName = "SUNGO_ChungTu_" + System.currentTimeMillis();
+                        PrintDocumentAdapter adapter = view.createPrintDocumentAdapter(jobName);
+                        printManager.print(jobName, adapter, new PrintAttributes.Builder().build());
+                    }
+                    activePrintWebView = null;
+                }
+            });
+            String safeBase = (baseUrl != null && SungoNativePlugin.isTrustedSungoOrigin(baseUrl))
+                ? baseUrl
+                : "https://app.sungo.vn";
+            printView.loadDataWithBaseURL(safeBase, html, "text/html", "UTF-8", null);
+        });
+    }
+
+    public boolean openBase64Attachment(String b64, String fileName, String mimeType) {
+        try {
+            File file = SungoNativePlugin.writeTempAttachment(this, b64, fileName);
+            Uri uri = SungoNativePlugin.getFileProviderUri(this, file);
+            String resolvedMime = (mimeType == null || mimeType.trim().isEmpty()) ? "application/pdf" : mimeType;
+
+            runOnUiThread(() -> {
+                try {
+                    Intent viewIntent = new Intent(Intent.ACTION_VIEW);
+                    viewIntent.setDataAndType(uri, resolvedMime);
+                    viewIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+                    startActivity(Intent.createChooser(viewIntent, fileName));
+                } catch (Exception fallbackEx) {
+                    Intent sendIntent = new Intent(Intent.ACTION_SEND);
+                    sendIntent.setType(resolvedMime);
+                    sendIntent.putExtra(Intent.EXTRA_STREAM, uri);
+                    sendIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    startActivity(Intent.createChooser(sendIntent, fileName));
+                }
+            });
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    public class SungoAndroidHost {
+
+        @JavascriptInterface
+        public void printCurrentPage() {
+            runOnUiThread(() -> {
+                if (getBridge() != null && getBridge().getWebView() != null &&
+                    SungoNativePlugin.isTrustedSungoOrigin(getBridge().getWebView().getUrl())) {
+                    triggerNativePrint();
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void printHtmlDocument(String html, String baseUrl) {
+            runOnUiThread(() -> {
+                if (getBridge() != null && getBridge().getWebView() != null &&
+                    SungoNativePlugin.isTrustedSungoOrigin(getBridge().getWebView().getUrl())) {
+                    triggerNativeHtmlPrint(html, baseUrl);
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void clearActiveSession() {
+            runOnUiThread(() -> {
+                if (getBridge() != null && getBridge().getWebView() != null &&
+                    SungoNativePlugin.isTrustedSungoOrigin(getBridge().getWebView().getUrl())) {
+                    SungoNativePlugin.clearStoredSession(MainActivity.this);
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void returnToShell() {
+            runOnUiThread(() -> {
+                if (getBridge() != null && getBridge().getWebView() != null &&
+                    SungoNativePlugin.isTrustedSungoOrigin(getBridge().getWebView().getUrl())) {
+                    SungoNativePlugin.clearStoredSession(MainActivity.this);
+                    navigateBackToShell();
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void syncActiveCompany(String companyCode) {
+            if (companyCode == null || companyCode.trim().isEmpty()) return;
+            final String cleanComp = companyCode.trim().toUpperCase();
+            runOnUiThread(() -> {
+                if (getBridge() == null || getBridge().getWebView() == null) return;
+                String url = getBridge().getWebView().getUrl();
+                if (!SungoNativePlugin.isTrustedSungoOrigin(url)) return;
+                SharedPreferences prefs = getSharedPreferences(SungoNativePlugin.PREFS_NAME, Context.MODE_PRIVATE);
+                String origin = prefs.getString(SungoNativePlugin.KEY_ACTIVE_ORIGIN, null);
+                String token = prefs.getString(SungoNativePlugin.KEY_ACTIVE_TOKEN, null);
+                prefs.edit().putString(SungoNativePlugin.KEY_ACTIVE_COMPANY, cleanComp).apply();
+                if (origin != null && token != null) {
+                    SungoNativePlugin.applyErpCookies(origin, token, cleanComp);
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void previewBase64File(String base64, String fileName, String mimeType) {
+            runOnUiThread(() -> {
+                if (getBridge() != null && getBridge().getWebView() != null &&
+                    SungoNativePlugin.isTrustedSungoOrigin(getBridge().getWebView().getUrl())) {
+                    new Thread(() -> openBase64Attachment(base64, fileName, mimeType)).start();
+                }
+            });
+        }
+    }
+}

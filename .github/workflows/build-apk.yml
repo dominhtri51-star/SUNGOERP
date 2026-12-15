@@ -1,4 +1,4 @@
-name: Build Android APK - SUNGO ERP
+name: Build Android Play Store AAB & APK - SUNGO ERP
 
 on:
   push:
@@ -7,8 +7,8 @@ on:
   workflow_dispatch:
 
 jobs:
-  build-apk:
-    name: Build Android APK
+  build-android:
+    name: Build Signed Release AAB & APK
     runs-on: ubuntu-latest
 
     steps:
@@ -22,10 +22,10 @@ jobs:
           java-version: '17'
           cache: 'gradle'
 
-      - name: Set up Node.js
+      - name: Set up Node.js 24
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: '24'
           cache: 'npm'
 
       - name: Install Node Dependencies
@@ -37,19 +37,37 @@ jobs:
       - name: Make Gradlew Executable
         run: chmod +x android/gradlew
 
-      - name: Build Debug & Release APK
-        run: |
-          cd android
-          ./gradlew assembleDebug --stacktrace
-
-      - name: Rename APK for Easy Identification
+      - name: Decode Upload Keystore & Build Release AAB + APK
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           mkdir -p build-output
-          cp android/app/build/outputs/apk/debug/app-debug.apk build-output/SUNGO-ERP-v1.0.apk || true
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
+            export ANDROID_KEYSTORE_PATH="${RUNNER_TEMP}/sungo-upload-keystore.jks"
+            echo "$ANDROID_KEYSTORE_BASE64" | tr -d ' \n\r' | base64 --decode > "$ANDROID_KEYSTORE_PATH"
+            cd android
+            ./gradlew bundleRelease assembleRelease -PversionCode=${GITHUB_RUN_NUMBER} --stacktrace
+            cd ..
+            cp android/app/build/outputs/bundle/release/app-release.aab build-output/SUNGO-ERP-v1.0-release.aab
+            cp android/app/build/outputs/apk/release/app-release.apk build-output/SUNGO-ERP-v1.0-release.apk
+          else
+            echo "::warning::ANDROID_KEYSTORE_BASE64 not configured; building unsigned release + debug APK"
+            cd android
+            ./gradlew assembleDebug --stacktrace
+            cd ..
+            cp android/app/build/outputs/apk/debug/app-debug.apk build-output/SUNGO-ERP-v1.0-debug.apk
+          fi
 
-      - name: Upload APK Artifact
+      - name: Clean Up Temporary Keystore
+        if: always()
+        run: rm -f "${RUNNER_TEMP}/sungo-upload-keystore.jks"
+
+      - name: Upload Play Store AAB & APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: SUNGO-ERP-Android-APK
-          path: build-output/*.apk
+          name: SUNGO-ERP-PlayStore-Release
+          path: build-output/*
           retention-days: 30

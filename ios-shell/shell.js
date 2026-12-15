@@ -169,7 +169,9 @@
     try {
       const status = await native.getBiometricStatus();
       biometricMeta = status || biometricMeta;
-      const bioName = status.biometryType === 'touchId' ? 'Touch ID' : 'Face ID';
+      let bioName = 'Face ID';
+      if (status.biometryType === 'touchId') bioName = 'Touch ID';
+      else if (status.biometryType === 'androidBiometric') bioName = 'Vân tay / Mã khóa';
       biometricLabelText.textContent = 'Lưu mở khóa nhanh bằng ' + bioName;
 
       if (!status.available) {
@@ -326,12 +328,15 @@
 
   btnQuickScan.addEventListener('click', async () => {
     const native = getNative();
-    if (!native || !native.scanBarcode) {
-      showAlert('Tính năng quét Camera gốc sẽ hoạt động khi chạy trên thiết bị iPhone / iPad.');
+    const scanFn = (native && native.scanBarcode)
+      ? () => native.scanBarcode()
+      : (window.SungoIOS && window.SungoIOS.scanBarcode ? () => window.SungoIOS.scanBarcode() : null);
+    if (!scanFn) {
+      showAlert('Tính năng quét Camera gốc sẽ hoạt động khi chạy trên ứng dụng di động SUNGO ERP.');
       return;
     }
     try {
-      const res = await native.scanBarcode();
+      const res = await scanFn();
       if (res && res.code) {
         scanValue.textContent = res.code;
         scanBox.classList.remove('hidden');
@@ -377,17 +382,13 @@
 
   const params = new URLSearchParams(window.location.search);
   if (params.get('logged_out') === '1') {
-    showAlert('Đã đăng xuất an toàn. Bạn có thể chuyển đổi Chi nhánh hoặc chạm Face ID để vào lại.', 'info');
-  }
-
-  // Nếu chạy trên Android Capacitor (chưa có SungoNative iOS plugin), điều hướng thẳng tới máy chủ đã chọn khi trực tuyến
-  if (window.Capacitor && typeof window.Capacitor.getPlatform === 'function' && window.Capacitor.getPlatform() === 'android') {
-    if (navigator.onLine === false) {
-      window.location.replace('offline.html');
-      return;
-    }
-    window.location.replace(selectedOrigin);
-    return;
+    const isAndroid = window.Capacitor && typeof window.Capacitor.getPlatform === 'function' && window.Capacitor.getPlatform() === 'android';
+    showAlert(
+      isAndroid
+        ? 'Đã đăng xuất an toàn. Bạn có thể chuyển đổi Chi nhánh hoặc mở khóa sinh trắc học để vào lại.'
+        : 'Đã đăng xuất an toàn. Bạn có thể chuyển đổi Chi nhánh hoặc chạm Face ID để vào lại.',
+      'info'
+    );
   }
 
   initBiometrics();
