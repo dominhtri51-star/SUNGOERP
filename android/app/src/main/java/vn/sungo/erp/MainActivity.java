@@ -103,7 +103,7 @@ public class MainActivity extends BridgeActivity {
                     return;
                 }
                 final WebView webView = getBridge().getWebView();
-                webView.evaluateJavaScript(
+                webView.evaluateJavascript(
                     "(function(){var m=document.getElementById('sungo-lg-scanner-modal');if(m){m.remove();return 'CLOSED_MODAL';}return '';})()",
                     result -> {
                         if (result != null && result.contains("CLOSED_MODAL")) {
@@ -358,7 +358,7 @@ public class MainActivity extends BridgeActivity {
             "}" +
             "})();";
 
-        webView.evaluateJavaScript(bridgeJs, null);
+        webView.evaluateJavascript(bridgeJs, null);
     }
 
     public void navigateBackToShell() {
