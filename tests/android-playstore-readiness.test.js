@@ -12,7 +12,7 @@ test('AndroidManifest.xml complies with Google Play 2026 policies', () => {
     'utf8'
   );
   assert.equal(manifest.includes('android.permission.CALL_PHONE'), false, 'Must not declare high-risk CALL_PHONE');
-  assert.equal(manifest.includes('android.permission.USE_FULL_SCREEN_INTENT'), false, 'Avoid Play Console FSI block on Business apps');
+  assert.ok(manifest.includes('android.permission.USE_FULL_SCREEN_INTENT'), 'Required for real-time VoIP full-screen incoming calls (Calling declaration)');
   assert.equal(manifest.includes('android.permission.BLUETOOTH'), false, 'Must not declare unused BLUETOOTH');
   assert.ok(manifest.includes('android:allowBackup="false"'));
   assert.ok(manifest.includes('android:usesCleartextTraffic="false"'));
@@ -38,7 +38,15 @@ test('Android native Java sources & Gradle release signing are wired', () => {
   const vars = fs.readFileSync(path.join(root, 'android', 'variables.gradle'), 'utf8');
 
   assert.ok(mainAct.includes('registerPlugin(SungoNativePlugin.class)'));
+  assert.ok(mainAct.includes('autoResumeStoredSessionOnLaunch'));
   assert.ok(mainAct.includes('SungoAndroidHost'));
+  const notifier = fs.readFileSync(
+    path.join(root, 'android', 'app', 'src', 'main', 'java', 'vn', 'sungo', 'erp', 'SungoCallNotifier.java'),
+    'utf8'
+  );
+  assert.ok(notifier.includes('setFullScreenIntent(fullScreenPi, true)'));
+  assert.ok(notifier.includes('CallStyle.forIncomingCall'));
+  assert.ok(notifier.includes('sungo_calls_v3'));
   assert.ok(mainAct.includes('BarcodeDetector'));
   assert.ok(mainAct.includes('printHtmlDocument'));
   assert.ok(plugin.includes('AES/GCM/NoPadding'));
@@ -63,6 +71,7 @@ test('Capacitor synced clean internal-only login shell to Android assets & locke
 
   assert.ok(syncedJs.includes('androidBiometric'));
   assert.ok(syncedJs.includes("const LOCKED_ORIGIN = 'https://app.sungo.vn';"));
+  assert.ok(syncedJs.includes('!isExplicitLogout && status.hasActiveSession'));
   assert.deepEqual(capCfg.server.allowNavigation, ['app.sungo.vn']);
 
   // Must NOT expose branch/workspace pickers, custom domain inputs, pre-login QR scanner, or public warranty/support links

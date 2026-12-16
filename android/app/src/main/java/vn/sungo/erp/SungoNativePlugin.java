@@ -152,7 +152,8 @@ public class SungoNativePlugin extends Plugin {
         boolean deviceSecure = km != null && km.isDeviceSecure();
         SharedPreferences p = prefs();
         boolean hasCreds = p.getString(KEY_ENC_CRED_DATA, null) != null;
-        boolean hasActive = p.getString(KEY_ACTIVE_TOKEN, null) != null && p.getString(KEY_ACTIVE_ORIGIN, null) != null;
+        String activeTok = p.getString(KEY_ACTIVE_TOKEN, null);
+        boolean hasActive = activeTok != null && !activeTok.trim().isEmpty();
 
         JSObject ret = new JSObject();
         ret.put("available", deviceSecure);

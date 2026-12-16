@@ -8,6 +8,7 @@
   // Xóa mọi cấu hình chọn máy chủ chi nhánh cũ còn sót lại trên thiết bị
   try { localStorage.removeItem('sungo_ios_selected_origin'); } catch (_) {}
 
+  const cardEl = document.querySelector('.card');
   const alertBox = document.getElementById('alert-box');
   const loginForm = document.getElementById('login-form');
   const usernameInput = document.getElementById('username');
@@ -72,9 +73,23 @@
   async function initBiometrics() {
     const native = getNative();
     if (!native || !native.getBiometricStatus) return;
+    const params = new URLSearchParams(window.location.search);
+    const isExplicitLogout = params.get('logged_out') === '1';
+
     try {
       const status = await native.getBiometricStatus();
       biometricMeta = status || biometricMeta;
+
+      // 1. GIỮ ĐĂNG NHẬP TỰ ĐỘNG (giống Zalo / Messenger):
+      // Nếu người dùng KHÔNG bấm Đăng xuất và máy đang có phiên hợp lệ -> vào thẳng ERP ngay,
+      // bất kể thiết bị có bật khóa màn hình / vân tay hay không!
+      if (!isExplicitLogout && status.hasActiveSession && native.resumeActiveSession && navigator.onLine !== false) {
+        if (cardEl) cardEl.style.opacity = '0';
+        const resumed = await native.resumeActiveSession();
+        if (resumed && resumed.resumed) return;
+        if (cardEl) cardEl.style.opacity = '1';
+      }
+
       let bioName = 'Face ID';
       if (status.biometryType === 'touchId') bioName = 'Touch ID';
       else if (status.biometryType === 'androidBiometric') bioName = 'Vân tay / Mã khóa';
@@ -92,22 +107,18 @@
         usernameInput.value = status.savedUsername;
       }
 
-      const params = new URLSearchParams(window.location.search);
-      if (params.get('autoresume') === '1' && status.hasActiveSession && native.resumeActiveSession && navigator.onLine !== false) {
-        const resumed = await native.resumeActiveSession();
-        if (resumed && resumed.resumed) return;
-      }
-
       if (status.hasSavedCredentials) {
         const displayUser = status.savedUsername ? (' (' + status.savedUsername + ')') : '';
         btnFaceIdText.textContent = 'Đăng nhập bằng ' + bioName + displayUser;
         btnFaceId.classList.remove('hidden');
 
-        if (params.get('logged_out') !== '1' && navigator.onLine !== false) {
+        if (!isExplicitLogout && navigator.onLine !== false) {
           setTimeout(() => { triggerBiometricLogin(true); }, 280);
         }
       }
-    } catch (_) {}
+    } catch (_) {
+      if (cardEl) cardEl.style.opacity = '1';
+    }
   }
 
   async function triggerBiometricLogin(isSilentAuto) {

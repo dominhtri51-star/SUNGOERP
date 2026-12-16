@@ -2,6 +2,8 @@ package vn.sungo.erp;
 
 import android.Manifest;
 import android.annotation.SuppressLint;
+import android.app.AlertDialog;
+import android.app.NotificationManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -13,6 +15,7 @@ import android.os.Bundle;
 import android.print.PrintAttributes;
 import android.print.PrintDocumentAdapter;
 import android.print.PrintManager;
+import android.provider.Settings;
 import android.view.Window;
 import android.webkit.CookieManager;
 import android.webkit.JavascriptInterface;
@@ -52,7 +55,30 @@ public class MainActivity extends BridgeActivity {
         installSmartBackNavigation();
         initFirebaseMessagingToken();
         requestNotificationPermissionIfNeeded();
-        handleIncomingNotificationIntent(getIntent());
+        boolean handledNotif = handleIncomingNotificationIntent(getIntent());
+        if (!handledNotif) {
+            autoResumeStoredSessionOnLaunch();
+        }
+    }
+
+    private void autoResumeStoredSessionOnLaunch() {
+        try {
+            SharedPreferences prefs = getSharedPreferences(SungoNativePlugin.PREFS_NAME, Context.MODE_PRIVATE);
+            String activeToken = prefs.getString(SungoNativePlugin.KEY_ACTIVE_TOKEN, "");
+            if (activeToken == null || activeToken.trim().isEmpty()) {
+                return;
+            }
+            String activeCompany = prefs.getString(SungoNativePlugin.KEY_ACTIVE_COMPANY, "HQ");
+            final String origin = SungoNativePlugin.LOCKED_ERP_ORIGIN;
+            prefs.edit().putString(SungoNativePlugin.KEY_ACTIVE_ORIGIN, origin).apply();
+            SungoNativePlugin.applyErpCookies(origin, activeToken, activeCompany);
+            SungoCallNotifier.syncFcmTokenWithBackend(this);
+
+            if (getBridge() != null && getBridge().getWebView() != null) {
+                final WebView webView = getBridge().getWebView();
+                webView.post(() -> webView.loadUrl(origin + "/dashboard.html"));
+            }
+        } catch (Exception ignored) {}
     }
 
     @Override
@@ -81,6 +107,31 @@ public class MainActivity extends BridgeActivity {
                     ActivityCompat.requestPermissions(this, new String[] { Manifest.permission.POST_NOTIFICATIONS }, REQ_POST_NOTIFICATIONS);
                 }
             }
+            // Android 14+ (API 34+): Kiểm tra quyền bung màn hình cuộc gọi toàn màn hình (USE_FULL_SCREEN_INTENT)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+                SharedPreferences prefs = getSharedPreferences(SungoNativePlugin.PREFS_NAME, Context.MODE_PRIVATE);
+                boolean hasToken = !prefs.getString(SungoNativePlugin.KEY_ACTIVE_TOKEN, "").trim().isEmpty();
+                boolean prompted = prefs.getBoolean("prompted_full_screen_call_v1", false);
+                if (nm != null && hasToken && !prompted && !nm.canUseFullScreenIntent()) {
+                    prefs.edit().putBoolean("prompted_full_screen_call_v1", true).apply();
+                    runOnUiThread(() -> {
+                        if (isFinishing() || isDestroyed()) return;
+                        new AlertDialog.Builder(MainActivity.this)
+                            .setTitle("Bật cuộc gọi đến toàn màn hình")
+                            .setMessage("Để cuộc gọi nội bộ & Zalo CRM tự bung ra màn hình như Zalo/Điện thoại ngay cả khi khóa máy, hãy bật quyền Thông báo toàn màn hình cho SUNGO ERP.")
+                            .setPositiveButton("Mở Cài đặt", (d, w) -> {
+                                try {
+                                    Intent i = new Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT);
+                                    i.setData(Uri.parse("package:" + getPackageName()));
+                                    startActivity(i);
+                                } catch (Exception ignored) {}
+                            })
+                            .setNegativeButton("Để sau", null)
+                            .show();
+                    });
+                }
+            }
         } catch (Exception ignored) {}
     }
 
@@ -106,12 +157,12 @@ public class MainActivity extends BridgeActivity {
         } catch (Exception ignored) {}
     }
 
-    private void handleIncomingNotificationIntent(Intent intent) {
-        if (intent == null) return;
+    private boolean handleIncomingNotificationIntent(Intent intent) {
+        if (intent == null) return false;
         String action = intent.getAction();
         boolean isAnswerAction = SungoCallNotifier.ACTION_ANSWER_CALL.equals(action);
         boolean isDeepLinkAction = SungoCallNotifier.ACTION_OPEN_DEEP_LINK.equals(action);
-        if (!isAnswerAction && !isDeepLinkAction) return;
+        if (!isAnswerAction && !isDeepLinkAction) return false;
 
         String callId = intent.getStringExtra(SungoCallNotifier.EXTRA_CALL_ID);
         String source = intent.getStringExtra(SungoCallNotifier.EXTRA_CALL_SOURCE);
@@ -127,7 +178,7 @@ public class MainActivity extends BridgeActivity {
         String activeToken = prefs.getString(SungoNativePlugin.KEY_ACTIVE_TOKEN, "");
         String activeCompany = prefs.getString(SungoNativePlugin.KEY_ACTIVE_COMPANY, "HQ");
         if (activeToken == null || activeToken.isEmpty()) {
-            return;
+            return false;
         }
 
         final String cleanOrigin = SungoNativePlugin.LOCKED_ERP_ORIGIN;
@@ -135,7 +186,7 @@ public class MainActivity extends BridgeActivity {
 
         if (getBridge() == null || getBridge().getWebView() == null) {
             pendingDeepLinkIntent = intent;
-            return;
+            return true;
         }
 
         final WebView webView = getBridge().getWebView();
@@ -153,28 +204,26 @@ public class MainActivity extends BridgeActivity {
                         "window.dispatchEvent(new CustomEvent('sungo:native-open-call',{detail:" + detail.toString() + "}));",
                         null
                     );
-                    return;
+                    intent.setAction(Intent.ACTION_MAIN);
+                    return true;
                 } catch (Exception ignored) {}
             }
-            if ("zalo_crm".equalsIgnoreCase(source)) {
-                webView.loadUrl(cleanOrigin + "/dashboard.html?source=zalo_crm&conv_id=" + Uri.encode(convId != null ? convId : "") + "#zalo-crm");
-            } else {
-                webView.loadUrl(
-                    cleanOrigin + "/dashboard.html?incoming_call_id=" + Uri.encode(callId != null ? callId : "") +
-                    "&auto_answer=" + (autoAnswer ? "1" : "0") + "#workplace"
-                );
-            }
+            final String destCallUrl = "zalo_crm".equalsIgnoreCase(source)
+                ? (cleanOrigin + "/dashboard.html?source=zalo_crm&conv_id=" + Uri.encode(convId != null ? convId : "") + "#zalo-crm")
+                : (cleanOrigin + "/dashboard.html?incoming_call_id=" + Uri.encode(callId != null ? callId : "") + "&auto_answer=" + (autoAnswer ? "1" : "0") + "#workplace");
+            webView.post(() -> webView.loadUrl(destCallUrl));
         } else if (targetUrl != null && !targetUrl.isEmpty()) {
-            String fullDest = targetUrl.startsWith("http")
+            final String fullDest = targetUrl.startsWith("http")
                 ? targetUrl
                 : (cleanOrigin + (targetUrl.startsWith("/") ? targetUrl : ("/" + targetUrl)));
             if (SungoNativePlugin.isTrustedErpOrigin(fullDest)) {
-                webView.loadUrl(fullDest);
+                webView.post(() -> webView.loadUrl(fullDest));
             }
         }
 
         // Tránh chạy lại cùng một Intent khi xoay màn hình
         intent.setAction(Intent.ACTION_MAIN);
+        return true;
     }
 
     private void styleDarkSystemBars() {

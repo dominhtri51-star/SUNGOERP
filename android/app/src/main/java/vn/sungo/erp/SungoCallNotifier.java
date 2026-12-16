@@ -17,7 +17,9 @@ import android.os.Looper;
 import android.os.PowerManager;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
+import android.provider.Settings;
 import androidx.core.app.NotificationCompat;
+import androidx.core.app.Person;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
@@ -26,7 +28,8 @@ import org.json.JSONObject;
 
 public final class SungoCallNotifier {
 
-    public static final String CHANNEL_CALLS = "sungo_calls_v2";
+    public static final String CHANNEL_CALLS = "sungo_calls_v3";
+    private static final String LEGACY_CHANNEL_CALLS = "sungo_calls_v2";
     public static final String CHANNEL_MESSAGES = "sungo_messages_v2";
 
     public static final String ACTION_DISMISS_CALL_UI = "vn.sungo.erp.ACTION_DISMISS_CALL_UI";
@@ -61,17 +64,31 @@ public final class SungoCallNotifier {
         NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
         if (nm == null) return;
 
+        // Xóa kênh cũ vốn đặt setSound(null,null) khiến Samsung One UI ẩn thông báo nổi Heads-Up
+        try { nm.deleteNotificationChannel(LEGACY_CHANNEL_CALLS); } catch (Exception ignored) {}
+
+        Uri ringUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE);
+        if (ringUri == null) {
+            ringUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION);
+        }
+        AudioAttributes ringAttrs = new AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+            .build();
+
         NotificationChannel callChannel = new NotificationChannel(
             CHANNEL_CALLS,
             "Cuộc gọi đến SUNGO ERP",
             NotificationManager.IMPORTANCE_HIGH
         );
-        callChannel.setDescription("Đổ chuông cuộc gọi nội bộ & cảnh báo cuộc gọi Zalo CRM");
+        callChannel.setDescription("Bung màn hình cuộc gọi đến & đổ chuông như Zalo / Điện thoại");
         callChannel.enableVibration(true);
-        callChannel.setVibrationPattern(new long[] { 0, 700, 300, 700, 300, 900 });
+        callChannel.enableLights(true);
+        callChannel.setBypassDnd(true);
+        callChannel.setVibrationPattern(new long[] { 0, 750, 350, 750, 450 });
         callChannel.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
-        // Nhạc chuông cuộc gọi được phát lặp chủ động qua MediaPlayer Ringtone
-        callChannel.setSound(null, null);
+        // BẮT BUỘC gắn âm thanh Ringtone vào kênh để Android / Samsung One UI kích hoạt Heads-Up & Full-Screen Intent
+        callChannel.setSound(ringUri, ringAttrs);
         nm.createNotificationChannel(callChannel);
 
         NotificationChannel msgChannel = new NotificationChannel(
@@ -133,9 +150,14 @@ public final class SungoCallNotifier {
             mainHandler.postDelayed(autoStopRunnable, 45000L);
         }
 
-        // Intent mở màn hình đổ chuông toàn màn hình Liquid Glass
+        // Intent mở màn hình đổ chuông toàn màn hình (dùng cho cả chạm vào thông báo & Full-Screen Intent)
         Intent uiIntent = new Intent(appCtx, IncomingCallActivity.class);
-        uiIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        uiIntent.addFlags(
+            Intent.FLAG_ACTIVITY_NEW_TASK |
+            Intent.FLAG_ACTIVITY_SINGLE_TOP |
+            Intent.FLAG_ACTIVITY_CLEAR_TOP |
+            Intent.FLAG_ACTIVITY_NO_USER_ACTION
+        );
         uiIntent.putExtra(EXTRA_CALL_ID, safeCallId);
         uiIntent.putExtra(EXTRA_CALLER_ID, callerId != null ? callerId : "");
         uiIntent.putExtra(EXTRA_CALLER_NAME, safeName);
@@ -148,6 +170,13 @@ public final class SungoCallNotifier {
         PendingIntent contentPi = PendingIntent.getActivity(
             appCtx,
             101,
+            uiIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
+        );
+
+        PendingIntent fullScreenPi = PendingIntent.getActivity(
+            appCtx,
+            104,
             uiIntent,
             PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
         );
@@ -184,32 +213,64 @@ public final class SungoCallNotifier {
             PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
         );
 
-        String titleText = isZalo ? ("📞 Khách gọi Zalo: " + safeName) : ("📞 " + safeName + " đang gọi");
+        String titleText = isZalo ? ("Khách gọi Zalo: " + safeName) : (safeName + " đang gọi");
         String acceptBtnLabel = isZalo ? "Mở Chat Zalo" : "Trả lời ngay";
         String rejectBtnLabel = isZalo ? "Tắt chuông" : "Từ chối";
 
-        NotificationCompat.Builder builder = new NotificationCompat.Builder(appCtx, CHANNEL_CALLS)
-            .setSmallIcon(R.mipmap.ic_launcher)
-            .setContentTitle(titleText)
-            .setContentText(safeRole)
-            .setPriority(NotificationCompat.PRIORITY_MAX)
-            .setCategory(NotificationCompat.CATEGORY_CALL)
-            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-            .setOngoing(true)
-            .setAutoCancel(false)
-            .setContentIntent(contentPi)
-            .addAction(android.R.drawable.ic_menu_close_clear_cancel, rejectBtnLabel, rejectPi)
-            .addAction(android.R.drawable.ic_menu_call, acceptBtnLabel, answerPi);
+        Notification callNotification;
+        try {
+            NotificationCompat.Builder callStyleBuilder = new NotificationCompat.Builder(appCtx, CHANNEL_CALLS)
+                .setSmallIcon(R.mipmap.ic_launcher)
+                .setContentTitle(titleText)
+                .setContentText(safeRole)
+                .setPriority(NotificationCompat.PRIORITY_MAX)
+                .setCategory(NotificationCompat.CATEGORY_CALL)
+                .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+                .setOngoing(true)
+                .setAutoCancel(false)
+                .setTimeoutAfter(45000L)
+                .setContentIntent(contentPi)
+                // BẮT BUỘC gọi setFullScreenIntent(highPriority=true) để tự bung toàn màn hình khi khóa máy & bung Heads-Up khi đang mở máy!
+                .setFullScreenIntent(fullScreenPi, true);
+
+            Person callerPerson = new Person.Builder()
+                .setName(safeName)
+                .setImportant(true)
+                .build();
+            callStyleBuilder.setStyle(NotificationCompat.CallStyle.forIncomingCall(callerPerson, rejectPi, answerPi));
+            callNotification = callStyleBuilder.build();
+        } catch (Throwable t) {
+            NotificationCompat.Builder fallbackBuilder = new NotificationCompat.Builder(appCtx, CHANNEL_CALLS)
+                .setSmallIcon(R.mipmap.ic_launcher)
+                .setContentTitle(titleText)
+                .setContentText(safeRole)
+                .setPriority(NotificationCompat.PRIORITY_MAX)
+                .setCategory(NotificationCompat.CATEGORY_CALL)
+                .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+                .setOngoing(true)
+                .setAutoCancel(false)
+                .setTimeoutAfter(45000L)
+                .setContentIntent(contentPi)
+                .setFullScreenIntent(fullScreenPi, true)
+                .addAction(android.R.drawable.ic_menu_close_clear_cancel, rejectBtnLabel, rejectPi)
+                .addAction(android.R.drawable.ic_menu_call, acceptBtnLabel, answerPi);
+            callNotification = fallbackBuilder.build();
+        }
+        // Lặp chuông + rung liên tục chuẩn cuộc gọi đến cho đến khi Trả lời / Từ chối / Hết 45 giây
+        callNotification.flags |= Notification.FLAG_INSISTENT | Notification.FLAG_NO_CLEAR;
 
         NotificationManager nm = (NotificationManager) appCtx.getSystemService(Context.NOTIFICATION_SERVICE);
         if (nm != null) {
             try {
-                nm.notify(CALL_NOTIFICATION_ID, builder.build());
+                nm.notify(CALL_NOTIFICATION_ID, callNotification);
             } catch (SecurityException ignored) {}
         }
 
-        // Nếu App đang hiển thị trên màn hình -> mở ngay giao diện cuộc gọi toàn màn hình
-        if (MainActivity.isAppInForeground) {
+        // Mở ngay giao diện toàn màn hình khi App đang mở, trên Android < 10 hoặc khi thiết bị cho phép hiển thị trên ứng dụng khác
+        boolean canDirectLaunch = MainActivity.isAppInForeground
+            || Build.VERSION.SDK_INT < Build.VERSION_CODES.Q
+            || (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && Settings.canDrawOverlays(appCtx));
+        if (canDirectLaunch) {
             try {
                 appCtx.startActivity(uiIntent);
             } catch (Exception ignored) {}
@@ -240,11 +301,20 @@ public final class SungoCallNotifier {
         appCtx.sendBroadcast(closeUi);
     }
 
+    @SuppressWarnings("deprecation")
     private static void acquireCallWakeLockLocked(Context ctx) {
         try {
             PowerManager pm = (PowerManager) ctx.getSystemService(Context.POWER_SERVICE);
             if (pm != null) {
-                activeWakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "sungo:incoming_call_wake");
+                try {
+                    // Đánh thức sáng màn hình ngay lập tức khi có cuộc gọi đến lúc máy đang khóa/tắt màn hình
+                    activeWakeLock = pm.newWakeLock(
+                        PowerManager.SCREEN_BRIGHT_WAKE_LOCK | PowerManager.ACQUIRE_CAUSES_WAKEUP | PowerManager.ON_AFTER_RELEASE,
+                        "sungo:incoming_call_screen_wake"
+                    );
+                } catch (Exception fallback) {
+                    activeWakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "sungo:incoming_call_wake");
+                }
                 activeWakeLock.acquire(46000L);
             }
         } catch (Exception ignored) {}
@@ -252,24 +322,27 @@ public final class SungoCallNotifier {
 
     @SuppressWarnings("deprecation")
     private static void startRingtoneAndVibrationLocked(Context ctx) {
-        try {
-            Uri ringUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE);
-            if (ringUri == null) {
-                ringUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION);
-            }
-            MediaPlayer mp = new MediaPlayer();
-            mp.setDataSource(ctx, ringUri);
-            mp.setAudioAttributes(
-                new AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                    .build()
-            );
-            mp.setLooping(true);
-            mp.prepare();
-            mp.start();
-            activeRingPlayer = mp;
-        } catch (Exception ignored) {}
+        // Trên Android 8+, kênh sungo_calls_v3 + FLAG_INSISTENT tự phát nhạc chuông lặp chuẩn hệ thống (không phát đè 2 tiếng chuông)
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+            try {
+                Uri ringUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE);
+                if (ringUri == null) {
+                    ringUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION);
+                }
+                MediaPlayer mp = new MediaPlayer();
+                mp.setDataSource(ctx, ringUri);
+                mp.setAudioAttributes(
+                    new AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                        .build()
+                );
+                mp.setLooping(true);
+                mp.prepare();
+                mp.start();
+                activeRingPlayer = mp;
+            } catch (Exception ignored) {}
+        }
 
         try {
             Vibrator vib = (Vibrator) ctx.getSystemService(Context.VIBRATOR_SERVICE);
