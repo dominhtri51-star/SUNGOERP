@@ -100,7 +100,11 @@ async function dispatchZaloRealtimePushAndCall(rooms, event, payload) {
     const custParam = payload.customerId ? encodeURIComponent(payload.customerId) : '';
     const deepLinkUrl = `/dashboard.html#zalo-crm?conv_id=${convParam}&customer_id=${custParam}`;
 
-    if (isZaloCallEvent && !isMissedZaloCall) {
+    // LƯU Ý: Zalo (zca-js / Zalo Web) KHÔNG nhận được tín hiệu cuộc gọi VoIP theo thời gian thực.
+    // "Bong bóng cuộc gọi" chỉ được Zalo ghi vào hội thoại SAU KHI cuộc gọi kết thúc / bị nhỡ,
+    // nên tuyệt đối không đổ chuông giả (gây hiện cuộc gọi trễ sau khi đã nghe xong trên app Zalo).
+    // Chỉ gửi thông báo nhật ký cuộc gọi bình thường.
+    if (false && isZaloCallEvent && !isMissedZaloCall) {
       const callId = `zalo-${msg.id}`;
       // 1. Bắn tín hiệu cuộc gọi đến toàn cục qua SSE tới các tab/app đang mở
       notificationService.broadcastToUsers(staffIds, 'call_signal', {
@@ -143,9 +147,11 @@ async function dispatchZaloRealtimePushAndCall(rooms, event, payload) {
     // Tin nhắn khách hàng Zalo mới (hoặc báo cuộc gọi nhỡ)
     const previewBody = contentStr
       || (msg.attachment_name ? `[Tệp] ${msg.attachment_name}` : '[Tin nhắn hình ảnh / tệp đính kèm]');
-    const notifTitle = accountName
-      ? `💬 Zalo [${accountName}]: ${customerName}`
-      : `💬 Zalo: ${customerName}`;
+    const notifTitle = contentStr.startsWith('📞')
+      ? (accountName ? `📞 Cuộc gọi Zalo [${accountName}]: ${customerName}` : `📞 Cuộc gọi Zalo: ${customerName}`)
+      : accountName
+        ? `💬 Zalo [${accountName}]: ${customerName}`
+        : `💬 Zalo: ${customerName}`;
 
     notificationService.broadcastToUsers(staffIds, 'zalo_crm_message', {
       source: 'zalo_crm',

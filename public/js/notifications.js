@@ -207,8 +207,12 @@ window.modNotifications = {
     // =====================================================================
     init: async function() {
         if (window.__notifInitialized) return;
-        const hasSession = !!(localStorage.getItem('sungo_token') || localStorage.getItem('sungo_user'));
-        if (!hasSession) return;
+        let hasSession = !!(localStorage.getItem('sungo_token') || localStorage.getItem('sungo_user'));
+        if (!hasSession && typeof window.__sungoRehydrateSession === 'function') {
+            // WebView vừa bị xoá bộ nhớ: khôi phục phiên từ cookie native trước khi bật SSE/cuộc gọi
+            try { hasSession = !!(await window.__sungoRehydrateSession()); } catch (_) {}
+        }
+        if (!hasSession || window.__notifInitialized) return;
         window.__notifInitialized = true;
 
         try {

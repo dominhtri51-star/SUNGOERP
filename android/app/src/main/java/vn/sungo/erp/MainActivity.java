@@ -334,7 +334,12 @@ public class MainActivity extends BridgeActivity {
         String sessionBootstrapJs =
             "try {" +
             "  var p = window.location.pathname || '';" +
-            "  if (p === '/' || p === '/index.html') {" +
+            "  var __rd = parseInt(sessionStorage.getItem('sg_auto_resume_ts') || '0', 10);" +
+            "  if ((p === '/' || p === '/index.html') && " + (activeToken != null && !activeToken.isEmpty() ? "true" : "false") + " && (Date.now() - __rd) > 20000) {" +
+            "    sessionStorage.setItem('sg_auto_resume_ts', String(Date.now()));" +
+            "    window.location.replace('/dashboard.html');" +
+            "    return;" +
+            "  } else if (p === '/' || p === '/index.html') {" +
             "    localStorage.removeItem('sungo_token');" +
             "    localStorage.removeItem('sungo_user');" +
             "    localStorage.removeItem('user');" +

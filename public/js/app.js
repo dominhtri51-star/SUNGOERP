@@ -12,6 +12,13 @@
                 token = u.token || '';
             } catch(e) {}
         }
+        if (!token) {
+            // App native: cookie phiên do Android/iOS đặt sẵn (sống sót khi WebView bị xoá localStorage)
+            try {
+                const m = document.cookie.match(/(?:^|;\s*)sungo_token=([^;]+)/);
+                if (m) token = decodeURIComponent(m[1]);
+            } catch(e) {}
+        }
 
         if (typeof url === 'string' && url.startsWith('/api/')) {
             const activeCompany = (localStorage.getItem('sungo_active_company') || '').toUpperCase().trim();
@@ -556,6 +563,7 @@ const ALL_SYSTEM_GROUPS = [
             { id: 'accounting-vault', icon: 'fa-vault', title: 'Két Sắt Hồ Sơ & Thuế', desc: 'Kho tài liệu quyết toán thuế' }, 
             { id: 'accounting-cashbook', icon: 'fa-book-journal-whills', title: 'Sổ Quỹ (Thu & Chi)', desc: 'Lưu lại các giao dịch thu và chi tiền mặt / NH' }, 
             { id: 'accounting-bank-recon', icon: 'fa-building-columns', title: 'So Khớp Dòng Tiền & Sao Kê NH', desc: 'Tải Sổ phụ PDF/Excel • So khớp trả NCC (331) & Thu tiền chưa xuất HĐ VAT' }, 
+            { id: 'accounting-inventory-156', icon: 'fa-boxes-stacked', title: 'Tồn Kho Kế Toán (TK 1561)', desc: 'Nạp Sổ S08-DN • Đối chiếu kho thực tế ERP, gộp mã trùng & giảm tồn ảo' }, 
             { id: 'expense-book', icon: 'fa-receipt', title: 'Sổ Chi (Chi Phí Công Ty)', desc: 'Ghi nhận chi phí, tính toán chi phí công ty & OPEX' }, 
             { id: 'debt-book', icon: 'fa-book-bookmark', title: 'Sổ Nợ (Giao Dịch Nhanh)', desc: 'Ghi nhận cọc, thu chi nhanh, nợ khách hàng' },
             { id: 'accounting-cash', icon: 'fa-wallet', title: 'Công Nợ Phải Thu (131)', desc: 'Theo dõi nợ khách hàng' }, 
@@ -695,6 +703,7 @@ const DEFAULT_ROLE_PERMISSIONS = {
         'accounting-vault': 'EDIT',
         'accounting-cashbook': 'EDIT',
         'accounting-bank-recon': 'EDIT',
+        'accounting-inventory-156': 'EDIT',
         'expense-book': 'EDIT',
         'debt-book': 'EDIT',
         'accounting-cash': 'EDIT',
@@ -720,6 +729,7 @@ const DEFAULT_ROLE_PERMISSIONS = {
         'accounting-vault': 'EDIT',
         'accounting-cashbook': 'EDIT',
         'accounting-bank-recon': 'EDIT',
+        'accounting-inventory-156': 'EDIT',
         'expense-book': 'EDIT',
         'debt-book': 'EDIT',
         'accounting-cash': 'EDIT',
@@ -1096,21 +1106,60 @@ function isModuleAllowed(moduleId, user = null) {
 }
 window.isModuleAllowed = isModuleAllowed;
 
+// Danh sách module ĐỘC QUYỀN HỘI SỞ (tự động ẩn & khóa hoàn toàn khi đang ở Công ty con / Chi nhánh)
+window.HQ_ONLY_MODULES = [
+    'holding-hub',
+    'vattusolar-admin',
+    'portal-accounts',
+    'portal-settings',
+    'security-center',
+    'open-api-admin',
+    'zalo-crm',
+    'fb-fanpage',
+    'business-health',
+    'capital-management',
+    'loans-management',
+    'cost-price',
+    'attendance',
+    'payroll',
+    'department-kpi',
+    'debt-kpi'
+];
+
+// Các module đã tắt hoàn toàn trên toàn hệ thống (cả Hội sở & Chi nhánh)
+window.SYSTEM_DISABLED_MODULES = ['ai-assistant'];
+
+window.isModuleHiddenForActiveCompany = function(moduleId) {
+    if (!moduleId) return false;
+    if (window.SYSTEM_DISABLED_MODULES.includes(moduleId)) return true;
+    const activeComp = (window.SungoWorkspace && window.SungoWorkspace.activeCompany) || window.__sungoCompany || null;
+    const activeCode = String(
+        (activeComp && activeComp.code) ||
+        localStorage.getItem('sungo_active_company') ||
+        'HQ'
+    ).toUpperCase().trim();
+    const isSub = (activeComp && activeComp.is_subsidiary) || (activeCode && activeCode !== 'HQ');
+    if (!isSub) return false;
+    if (window.HQ_ONLY_MODULES.includes(moduleId)) return true;
+    const disabled = Array.isArray(activeComp && activeComp.disabled_modules) ? activeComp.disabled_modules : [];
+    return disabled.includes(moduleId);
+};
+
 function getMenuForRole(role, customModules = [], dynamicRolePerms = null) { 
     const isAdmin = role === 'SUPER_ADMIN' || role === 'ADMIN' || role === 'GIAM_DOC';
     if (isAdmin) {
         return ALL_SYSTEM_GROUPS.map(group => ({
             ...group,
-            items: group.items.filter(item => !item.noMenu)
+            items: group.items.filter(item => !item.noMenu && !window.isModuleHiddenForActiveCompany(item.id))
         })).filter(g => g.items.length > 0);
     }
     
     const dummyUser = { role: role, custom_modules: customModules };
 
-    // Lọc các nhóm menu theo danh sách được phép
+    // Lọc các nhóm menu theo danh sách được phép + ẩn module bị tắt theo chi nhánh
     const visibleGroups = [];
     ALL_SYSTEM_GROUPS.forEach(group => {
-        const allowedItems = group.items.filter(item => !item.noMenu && isModuleAllowed(item.id, dummyUser));
+        const allowedItems = group.items.filter(item => !item.noMenu && !window.isModuleHiddenForActiveCompany(item.id) && isModuleAllowed(item.id, dummyUser));
         if (allowedItems.length > 0) {
             visibleGroups.push({
                 group: group.group,
@@ -1124,6 +1173,31 @@ function getMenuForRole(role, customModules = [], dynamicRolePerms = null) {
 }
 window.getMenuForRole = getMenuForRole;
 
+// --- PHÂN QUYỀN XEM LỢI NHUẬN & GIÁ VỐN BOQ (CHỈ USER ADMIN) ---
+window.canViewBoqProfit = function(user = null) {
+    if (!user) {
+        try {
+            const uStr = localStorage.getItem('sungo_user') || localStorage.getItem('currentUser') || sessionStorage.getItem('sungo_user');
+            user = uStr ? JSON.parse(uStr) : null;
+        } catch(e) {}
+    }
+    if (!user) return false;
+    // Khi đang ở chi nhánh (không phải Admin Hội sở): tuyệt đối không cho xem Giá Vốn gốc Hội sở
+    const activeCompCode = String(
+        user.active_company_code ||
+        (window.SungoWorkspace && window.SungoWorkspace.activeCompany && window.SungoWorkspace.activeCompany.code) ||
+        localStorage.getItem('sungo_active_company') ||
+        'HQ'
+    ).toUpperCase().trim();
+    if (!user.is_holding_admin && activeCompCode && activeCompCode !== 'HQ') {
+        return false;
+    }
+    const role = String(user.role || '').toUpperCase().trim();
+    const hqRole = String(user.hq_role || '').toUpperCase().trim();
+    const ADMIN_ROLES = ['ADMIN', 'SUPER_ADMIN', 'GIAM_DOC', 'TONG_GIAM_DOC', 'DIRECTOR'];
+    return ADMIN_ROLES.includes(role) || (Boolean(user.is_holding_admin) && ADMIN_ROLES.includes(hqRole));
+};
+
 // --- PHÂN QUYỀN XEM & SỬA GIÁ VỐN THIẾT BỊ (#admin-products) ---
 window.canViewCostPrice = function(user = null) {
     if (!user) {
@@ -1133,6 +1207,16 @@ window.canViewCostPrice = function(user = null) {
         } catch(e) {}
     }
     if (!user) return false;
+    // Khi đang ở chi nhánh (không phải Admin Hội sở): tuyệt đối không cho xem Giá Vốn gốc Hội sở
+    const activeCompCode = String(
+        user.active_company_code ||
+        (window.SungoWorkspace && window.SungoWorkspace.activeCompany && window.SungoWorkspace.activeCompany.code) ||
+        localStorage.getItem('sungo_active_company') ||
+        'HQ'
+    ).toUpperCase().trim();
+    if (!user.is_holding_admin && activeCompCode && activeCompCode !== 'HQ') {
+        return false;
+    }
     const role = String(user.role || '').toUpperCase().trim();
     const FULL_ROLES = [
         'ADMIN', 'SUPER_ADMIN', 'GIAM_DOC', 'GIÁM ĐỐC', 'QUẢN TRỊ VIÊN',
@@ -1162,6 +1246,16 @@ window.canEditCostPrice = function(user = null) {
         } catch(e) {}
     }
     if (!user) return false;
+    // Khi đang ở chi nhánh (không phải Admin Hội sở): tuyệt đối không cho xem Giá Vốn gốc Hội sở
+    const activeCompCode = String(
+        user.active_company_code ||
+        (window.SungoWorkspace && window.SungoWorkspace.activeCompany && window.SungoWorkspace.activeCompany.code) ||
+        localStorage.getItem('sungo_active_company') ||
+        'HQ'
+    ).toUpperCase().trim();
+    if (!user.is_holding_admin && activeCompCode && activeCompCode !== 'HQ') {
+        return false;
+    }
     const role = String(user.role || '').toUpperCase().trim();
     const FULL_ROLES = [
         'ADMIN', 'SUPER_ADMIN', 'GIAM_DOC', 'GIÁM ĐỐC', 'QUẢN TRỊ VIÊN',
@@ -1952,12 +2046,57 @@ window.reloadAppMenu = function() {
     }
 };
 
+window.__sungoRehydrateSession = async function() {
+    try {
+        const readCookie = (n) => { const m = document.cookie.match(new RegExp('(?:^|;\\s*)' + n + '=([^;]+)')); return m ? decodeURIComponent(m[1]) : ''; };
+        const bearer = readCookie('sungo_token') || readCookie('token') || localStorage.getItem('sungo_token') || '';
+        const headers = bearer ? { 'Authorization': 'Bearer ' + bearer } : {};
+        const res = await fetch('/api/users/me', { credentials: 'include', cache: 'no-store', headers });
+        if (!res.ok) return null;
+        const data = await res.json();
+        const u = data && (data.user || data.data || data);
+        if (!u || !u.id) return null;
+        const cookieComp = (document.cookie.match(/(?:^|;\s*)sungo_company=([^;]+)/) || [])[1];
+        const comp = String(decodeURIComponent(cookieComp || '') || u.active_company_code || 'HQ').toUpperCase();
+        const tokenCookie = bearer;
+        const sessionData = {
+            id: u.id,
+            username: u.username || '',
+            role: u.role,
+            hq_role: u.hq_role || u.role,
+            is_holding_admin: Boolean(u.is_holding_admin),
+            active_company_code: comp,
+            name: u.full_name || u.name || u.username,
+            avatar: '👤',
+            empId: u.emp_id || u.empId,
+            custom_modules: u.custom_modules || [],
+            primary_warehouse_id: u.primary_warehouse_id || null,
+            allowed_warehouses: Array.isArray(u.allowed_warehouses) ? u.allowed_warehouses : [],
+            token: tokenCookie,
+            avatar_url: u.avatar_url || null,
+            signature_url: u.signature_url || null
+        };
+        const str = JSON.stringify(sessionData);
+        localStorage.setItem('sungo_user', str);
+        if (tokenCookie && !localStorage.getItem('sungo_token')) localStorage.setItem('sungo_token', tokenCookie);
+        if (!localStorage.getItem('sungo_active_company')) localStorage.setItem('sungo_active_company', comp);
+        return str;
+    } catch (_) {
+        return null;
+    }
+};
+
 async function initApp() {
     if (window.__appInitialized) return;
     window.__appInitialized = true;
 
-    const userDataStr = localStorage.getItem('sungo_user');
-    if (!userDataStr) return window.location.href = '/index.html';
+    let userDataStr = localStorage.getItem('sungo_user');
+    if (!userDataStr) {
+        // Bộ nhớ WebView bị xoá (xoá cache / dọn RAM) nhưng cookie phiên còn hợp lệ:
+        // khôi phục phiên từ máy chủ thay vì đá về trang đăng nhập (tránh mất cuộc gọi đến & huỷ token FCM).
+        userDataStr = await window.__sungoRehydrateSession();
+        if (!userDataStr) return window.location.href = '/index.html';
+    }
     
     const currentUser = JSON.parse(userDataStr);
     const roleInitials = (currentUser.name || currentUser.username || currentUser.role || 'AD').substring(0, 2).toUpperCase();

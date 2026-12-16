@@ -295,7 +295,12 @@ async function sendFcmPushToUsers(cleanIds, payload, excludeUserId = null) {
         }
 
         const res = await pool.query(query, params);
-        if (!res.rows.length) return { sent: 0, expired: 0 };
+        if (!res.rows.length) {
+            if (payload && payload.is_call && !payload.is_missed_call) {
+                console.log(`[PushService] FCM call=${payload.call_id || ''} users=${cleanIds.join(',')} -> KHÔNG có thiết bị Android nào đăng ký FCM (người nhận chưa mở app bản mới / chưa đăng nhập)`);
+            }
+            return { sent: 0, expired: 0 };
+        }
 
         const isCall = Boolean(payload && payload.is_call && !payload.is_missed_call);
         const dataMap = {
@@ -337,6 +342,9 @@ async function sendFcmPushToUsers(cleanIds, payload, excludeUserId = null) {
 
         if (deadTokens.length > 0) {
             await pool.query(`DELETE FROM user_fcm_tokens WHERE token = ANY($1)`, [deadTokens]).catch(() => {});
+        }
+        if (isCall || payload.signal_type === 'CALL_CANCELLED') {
+            console.log(`[PushService] FCM ${dataMap.signal_type} call=${dataMap.call_id} users=${cleanIds.join(',')} devices=${res.rows.length} sent=${sent} expired=${deadTokens.length}`);
         }
         return { sent, expired: deadTokens.length };
     } catch (e) {
@@ -599,7 +607,12 @@ async function sendApnsPushToUsers(cleanIds, payload, excludeUserId = null) {
         }
 
         const res = await pool.query(query, params);
-        if (!res.rows.length) return { sent: 0, expired: 0 };
+        if (!res.rows.length) {
+            if (payload && payload.is_call && !payload.is_missed_call) {
+                console.log(`[PushService] FCM call=${payload.call_id || ''} users=${cleanIds.join(',')} -> KHÔNG có thiết bị Android nào đăng ký FCM (người nhận chưa mở app bản mới / chưa đăng nhập)`);
+            }
+            return { sent: 0, expired: 0 };
+        }
 
         const ttlSec = payload.is_call ? 60 : (payload.ttl || 86400);
         const expiration = Math.floor(Date.now() / 1000) + ttlSec;
