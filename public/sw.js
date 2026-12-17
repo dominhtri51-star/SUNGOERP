@@ -1,5 +1,5 @@
 // SUNGO ERP - Service Worker for PWA
-const CACHE_NAME = 'sungo-erp-v34-clean-internal-login-20261216';
+const CACHE_NAME = 'sungo-erp-v50-lightweight-call-screen-20261217';
 let isUserLoggedOut = false;
 
 self.addEventListener('message', (event) => {

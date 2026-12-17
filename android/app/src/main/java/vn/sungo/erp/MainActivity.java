@@ -210,7 +210,7 @@ public class MainActivity extends BridgeActivity {
             }
             final String destCallUrl = "zalo_crm".equalsIgnoreCase(source)
                 ? (cleanOrigin + "/dashboard.html?source=zalo_crm&conv_id=" + Uri.encode(convId != null ? convId : "") + "#zalo-crm")
-                : (cleanOrigin + "/dashboard.html?incoming_call_id=" + Uri.encode(callId != null ? callId : "") + "&auto_answer=" + (autoAnswer ? "1" : "0") + "#workplace");
+                : (cleanOrigin + "/workplace-call.html?call_id=" + Uri.encode(callId != null ? callId : "") + "&auto_answer=" + (autoAnswer ? "1" : "0"));
             webView.post(() -> webView.loadUrl(destCallUrl));
         } else if (targetUrl != null && !targetUrl.isEmpty()) {
             final String fullDest = targetUrl.startsWith("http")
@@ -331,23 +331,13 @@ public class MainActivity extends BridgeActivity {
         String activeCompany = prefs.getString(SungoNativePlugin.KEY_ACTIVE_COMPANY, "HQ");
         String activeSessionJson = prefs.getString(SungoNativePlugin.KEY_ACTIVE_SESSION_JSON, "");
 
+        boolean hasActiveToken = activeToken != null && !activeToken.isEmpty();
         String sessionBootstrapJs =
             "try {" +
             "  var p = window.location.pathname || '';" +
             "  var __rd = parseInt(sessionStorage.getItem('sg_auto_resume_ts') || '0', 10);" +
-            "  if ((p === '/' || p === '/index.html') && " + (activeToken != null && !activeToken.isEmpty() ? "true" : "false") + " && (Date.now() - __rd) > 20000) {" +
-            "    sessionStorage.setItem('sg_auto_resume_ts', String(Date.now()));" +
-            "    window.location.replace('/dashboard.html');" +
-            "    return;" +
-            "  } else if (p === '/' || p === '/index.html') {" +
-            "    localStorage.removeItem('sungo_token');" +
-            "    localStorage.removeItem('sungo_user');" +
-            "    localStorage.removeItem('user');" +
-            "    if (window.SungoAndroidHost && window.SungoAndroidHost.returnToShell) {" +
-            "      window.SungoAndroidHost.returnToShell();" +
-            "      return;" +
-            "    }" +
-            "  } else if (" + (activeToken != null && !activeToken.isEmpty() ? "true" : "false") + ") {" +
+            "  var __hasNativeToken = " + (hasActiveToken ? "true" : "false") + ";" +
+            "  if (__hasNativeToken) {" +
             "    if (!localStorage.getItem('sungo_token')) {" +
             "      localStorage.setItem('sungo_token', " + JSONObject.quote(activeToken != null ? activeToken : "") + ");" +
             "      localStorage.setItem('sungo_user', " + JSONObject.quote(activeSessionJson != null ? activeSessionJson : "") + ");" +
@@ -362,7 +352,17 @@ public class MainActivity extends BridgeActivity {
             "        window.SungoAndroidHost.syncActiveCompany(curComp);" +
             "      }" +
             "    }" +
+            "    if ((p === '/' || p === '/index.html') && (Date.now() - __rd) > 20000) {" +
+            "      sessionStorage.setItem('sg_auto_resume_ts', String(Date.now()));" +
+            "      window.location.replace('/dashboard.html');" +
+            "      return;" +
+            "    }" +
             "  } else {" +
+            "    if (p === '/' || p === '/index.html') {" +
+            "      localStorage.removeItem('sungo_token');" +
+            "      localStorage.removeItem('sungo_user');" +
+            "      localStorage.removeItem('user');" +
+            "    }" +
             "    if (window.SungoAndroidHost && window.SungoAndroidHost.returnToShell) {" +
             "      window.SungoAndroidHost.returnToShell();" +
             "      return;" +
@@ -731,6 +731,11 @@ public class MainActivity extends BridgeActivity {
             if (!hasAuthenticatedErpSessionOnBridgeThread()) return false;
             SharedPreferences prefs = getSharedPreferences(SungoNativePlugin.PREFS_NAME, Context.MODE_PRIVATE);
             return prefs.getBoolean(SungoNativePlugin.KEY_ZALO_PUSH_ENABLED, true);
+        }
+
+        @JavascriptInterface
+        public void finishCallScreen() {
+            runOnUiThread(() -> moveTaskToBack(true));
         }
 
         @JavascriptInterface
