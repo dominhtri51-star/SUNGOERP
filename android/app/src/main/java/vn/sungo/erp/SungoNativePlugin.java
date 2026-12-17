@@ -344,11 +344,23 @@ public class SungoNativePlugin extends Plugin {
             if (act instanceof MainActivity) {
                 ((MainActivity) act).requestNotificationPermissionIfNeeded();
             }
-            act.runOnUiThread(() -> {
-                if (getBridge() != null && getBridge().getWebView() != null) {
-                    getBridge().getWebView().loadUrl(origin + "/dashboard.html");
-                }
-            });
+            if (act instanceof MainActivity && ((MainActivity) act).hasActivePendingCallRedirect()) {
+                final String callUrl = ((MainActivity) act).getActivePendingCallUrl();
+                act.runOnUiThread(() -> {
+                    if (getBridge() != null && getBridge().getWebView() != null && callUrl != null) {
+                        String cur = getBridge().getWebView().getUrl();
+                        if (cur == null || !cur.contains("/workplace-call.html")) {
+                            getBridge().getWebView().loadUrl(callUrl);
+                        }
+                    }
+                });
+            } else {
+                act.runOnUiThread(() -> {
+                    if (getBridge() != null && getBridge().getWebView() != null) {
+                        getBridge().getWebView().loadUrl(origin + "/dashboard.html");
+                    }
+                });
+            }
         }
         JSObject ret = new JSObject();
         ret.put("resumed", true);

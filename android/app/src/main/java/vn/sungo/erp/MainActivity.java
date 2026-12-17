@@ -42,6 +42,16 @@ public class MainActivity extends BridgeActivity {
     private WebView activePrintWebView;
     private Intent pendingDeepLinkIntent;
     private volatile boolean isCurrentUrlTrustedErp = false;
+    private volatile String activePendingCallUrl = null;
+    private volatile long activePendingCallSetAt = 0L;
+
+    public boolean hasActivePendingCallRedirect() {
+        return activePendingCallUrl != null && (System.currentTimeMillis() - activePendingCallSetAt) < 15000L;
+    }
+
+    public String getActivePendingCallUrl() {
+        return activePendingCallUrl;
+    }
 
     @Override
     @SuppressLint("SetJavaScriptEnabled")
@@ -62,6 +72,9 @@ public class MainActivity extends BridgeActivity {
     }
 
     private void autoResumeStoredSessionOnLaunch() {
+        if (hasActivePendingCallRedirect()) {
+            return;
+        }
         try {
             SharedPreferences prefs = getSharedPreferences(SungoNativePlugin.PREFS_NAME, Context.MODE_PRIVATE);
             String activeToken = prefs.getString(SungoNativePlugin.KEY_ACTIVE_TOKEN, "");
@@ -184,6 +197,16 @@ public class MainActivity extends BridgeActivity {
         final String cleanOrigin = SungoNativePlugin.LOCKED_ERP_ORIGIN;
         SungoNativePlugin.applyErpCookies(cleanOrigin, activeToken, activeCompany);
 
+        final String destCallUrl = isAnswerAction
+            ? ("zalo_crm".equalsIgnoreCase(source)
+                ? (cleanOrigin + "/dashboard.html?source=zalo_crm&conv_id=" + Uri.encode(convId != null ? convId : "") + "#zalo-crm")
+                : (cleanOrigin + "/workplace-call.html?call_id=" + Uri.encode(callId != null ? callId : "") + "&auto_answer=" + (autoAnswer ? "1" : "0")))
+            : null;
+        if (destCallUrl != null) {
+            activePendingCallUrl = destCallUrl;
+            activePendingCallSetAt = System.currentTimeMillis();
+        }
+
         if (getBridge() == null || getBridge().getWebView() == null) {
             pendingDeepLinkIntent = intent;
             return true;
@@ -194,6 +217,7 @@ public class MainActivity extends BridgeActivity {
 
         if (isAnswerAction) {
             if (currentUrl.startsWith(cleanOrigin + "/dashboard.html")) {
+                activePendingCallUrl = null;
                 try {
                     JSONObject detail = new JSONObject();
                     detail.put("call_id", callId != null ? callId : "");
@@ -208,10 +232,10 @@ public class MainActivity extends BridgeActivity {
                     return true;
                 } catch (Exception ignored) {}
             }
-            final String destCallUrl = "zalo_crm".equalsIgnoreCase(source)
-                ? (cleanOrigin + "/dashboard.html?source=zalo_crm&conv_id=" + Uri.encode(convId != null ? convId : "") + "#zalo-crm")
-                : (cleanOrigin + "/workplace-call.html?call_id=" + Uri.encode(callId != null ? callId : "") + "&auto_answer=" + (autoAnswer ? "1" : "0"));
-            webView.post(() -> webView.loadUrl(destCallUrl));
+            webView.post(() -> {
+                webView.stopLoading();
+                webView.loadUrl(destCallUrl);
+            });
         } else if (targetUrl != null && !targetUrl.isEmpty()) {
             final String fullDest = targetUrl.startsWith("http")
                 ? targetUrl
