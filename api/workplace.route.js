@@ -1,4 +1,5 @@
 const express = require('express');
+const crypto = require('crypto');
 const router = express.Router();
 const pool = require('../config/database');
 const multer = require('multer');
@@ -235,13 +236,13 @@ async function ensureChannelSettingsColumns(dbPool) {
 
 function canManageChannel(user, channel) {
     if (!user || !channel) return false;
-    if (isLeaderOrAdmin(user.role)) return true;
+    if (Boolean(user.is_holding_admin)) return true;
     return channel.type === 'GROUP' && Number(channel.created_by) > 0 && Number(channel.created_by) === Number(user.id);
 }
 
 function canDeleteChannel(user, channel) {
     if (!user || !channel) return false;
-    if (!isLeaderOrAdmin(user.role)) return false;
+    if (!Boolean(user.is_holding_admin)) return false;
     if (channel.type !== 'GROUP') return false;
     return !CORE_SYSTEM_CHANNEL_SLUGS.has(String(channel.slug || '').toLowerCase());
 }
@@ -361,17 +362,81 @@ async function loadHoldingDirectory() {
     return companies;
 }
 
+const { isBranchDirector } = require('../middlewares/auth.middleware');
+
+async function getBranchMemberIds(companyCode) {
+    const r = await pool.hq.query(
+        `SELECT m.user_id, u.role AS hq_role
+         FROM user_company_memberships m
+         JOIN users u ON u.id = m.user_id
+         WHERE UPPER(m.company_code) = UPPER($1) AND m.is_active = TRUE`,
+        [companyCode]
+    );
+    const set = new Set();
+    for (const row of r.rows || []) {
+        const hqR = String(row.hq_role || '').toUpperCase().trim();
+        if (!['ADMIN', 'SUPER_ADMIN', 'GIAM_DOC', 'DIRECTOR', 'TONG_GIAM_DOC'].includes(hqR)) {
+            set.add(Number(row.user_id));
+        }
+    }
+    return set;
+}
+
 /**
  * 0.1 GET /api/workplace/holding-directory
- * Lấy danh bạ toàn hệ thống (Hội Sở + các Công ty Con) để Ban Giám Đốc tạo/quản lý nhóm Liên Công Ty
+ * Admin Hội sở: danh bạ toàn hệ thống | Giám đốc chi nhánh: CHỈ danh bạ nhân sự thuộc chi nhánh mình
  */
 router.get('/holding-directory', async (req, res) => {
     try {
-        if (!req.user || !isLeaderOrAdmin(req.user.role)) {
-            return res.status(403).json({ success: false, error: 'Chỉ Ban Giám Đốc hoặc Quản trị viên mới được xem danh bạ liên công ty!' });
+        const isHqAdmin = Boolean(req.user && req.user.is_holding_admin);
+        const branchDir = isBranchDirector(req);
+        if (!req.user || (!isHqAdmin && !branchDir)) {
+            return res.status(403).json({ success: false, error: 'Chỉ Admin Hội sở hoặc Giám đốc chi nhánh mới được xem danh bạ tạo nhóm!' });
         }
-        const companies = await loadHoldingDirectory();
-        res.json({ success: true, data: { companies } });
+        if (isHqAdmin) {
+            const companies = await loadHoldingDirectory();
+            return res.json({ success: true, scope: 'HOLDING', data: { companies } });
+        }
+        // Giám đốc chi nhánh: chỉ trả về nhân sự thuộc đúng chi nhánh của mình
+        const activeCode = String((req.user && req.user.active_company_code) || (req.company && req.company.code) || '').toUpperCase().trim();
+        const activeComp = req.company || { code: activeCode, short_name: activeCode, name: activeCode, color: '#059669' };
+        const r = await pool.hq.query(
+            `SELECT u.id, u.username, u.full_name, u.emp_id, u.avatar_url, u.role AS hq_role, m.role AS branch_role
+             FROM user_company_memberships m
+             JOIN users u ON u.id = m.user_id
+             WHERE UPPER(m.company_code) = UPPER($1) AND m.is_active = TRUE
+             ORDER BY u.full_name ASC, u.id ASC`,
+            [activeCode]
+        );
+        const branchUsers = (r.rows || [])
+            .filter(u => !['ADMIN', 'SUPER_ADMIN', 'GIAM_DOC', 'DIRECTOR', 'TONG_GIAM_DOC'].includes(String(u.hq_role || '').toUpperCase().trim()))
+            .map(u => ({
+                id: u.id,
+                username: u.username,
+                full_name: u.full_name || u.username,
+                role: u.branch_role || 'SALE',
+                position: u.branch_role || 'SALE',
+                department: activeComp.short_name || activeCode,
+                avatar_url: u.avatar_url || '',
+                company_code: activeCode,
+                company_name: activeComp.short_name || activeCode,
+                company_color: activeComp.color || '#059669'
+            }));
+        return res.json({
+            success: true,
+            scope: 'BRANCH',
+            data: {
+                companies: [{
+                    code: activeCode,
+                    short_name: activeComp.short_name || activeCode,
+                    name: activeComp.name || activeCode,
+                    color: activeComp.color || '#059669',
+                    online: true,
+                    is_hq: false,
+                    users: branchUsers
+                }]
+            }
+        });
     } catch (err) {
         console.error('Lỗi GET /api/workplace/holding-directory:', err.message);
         res.status(500).json({ success: false, error: err.message });
@@ -395,7 +460,7 @@ router.get('/cross-order-preview', async (req, res) => {
         }
 
         const myMeta = holdingWp.getCurrentCompanyMeta();
-        const isAdmin = isLeaderOrAdmin(req.user.role);
+        const isAdmin = Boolean(req.user && req.user.is_holding_admin);
 
         // Kiểm tra người dùng thực sự là thành viên kênh đang mở (nếu khác công ty)
         if (targetCompany !== myMeta.code) {
@@ -475,9 +540,11 @@ router.get('/proxy-image', async (req, res) => {
 router.get('/channels', async (req, res) => {
     try {
         const currentUserId = req.user ? req.user.id : -1;
-        const isAdmin = req.user && isLeaderOrAdmin(req.user.role);
+        // Chỉ Admin Hội sở mới mặc định xem tất cả kênh để quản trị; thành viên mới & chi nhánh chỉ thấy kênh được thêm đích danh
+        const isHqAdmin = Boolean(req.user && req.user.is_holding_admin);
+        const isAdmin = isHqAdmin;
         const customMods = (req.user && Array.isArray(req.user.custom_modules)) ? req.user.custom_modules : [];
-        if (!isAdmin && customMods.includes('workplace:NONE')) {
+        if (!isHqAdmin && customMods.includes('workplace:NONE')) {
             return res.status(403).json({ success: false, error: 'Tài khoản của bạn không được cấp quyền truy cập Workplace!' });
         }
 
@@ -532,16 +599,15 @@ router.get('/channels', async (req, res) => {
             ) pc ON TRUE
             LEFT JOIN workplace_read_receipts rr
                    ON rr.user_id = $1 AND rr.conversation_type = 'CHANNEL' AND rr.target_id = c.id
-            WHERE $2 = TRUE -- Admin luôn xem được tất cả các kênh để quản lý
-               OR (c.type = 'ANNOUNCEMENT' AND mc.cnt = 0) -- Chỉ kênh thông báo chung chưa giới hạn thành viên mới mở toàn công ty
-               OR EXISTS(SELECT 1 FROM workplace_channel_members cm WHERE cm.channel_id = c.id AND cm.user_id = $1) -- Hoặc user là thành viên được chỉ định
+            WHERE $2 = TRUE -- Chỉ Admin Hội sở mới xem toàn bộ kênh để quản lý
+               OR EXISTS(SELECT 1 FROM workplace_channel_members cm WHERE cm.channel_id = c.id AND cm.user_id = $1) -- Thành viên phải được thêm đích danh vào kênh/nhóm
             ORDER BY 
                CASE WHEN c.type = 'ANNOUNCEMENT' THEN 1 WHEN c.type = 'PUBLIC' THEN 2 ELSE 3 END,
                COALESCE(c.is_cross_company, FALSE) DESC,
                c.id ASC
         `;
 
-        const channelsRes = await pool.query(channelQuery, [currentUserId, isAdmin, currentCompanyMeta.code]);
+        const channelsRes = await pool.query(channelQuery, [currentUserId, isHqAdmin, currentCompanyMeta.code]);
 
         // 2. Lấy danh bạ người dùng để chat 1-1 (loại bỏ chính mình)
         // Kèm theo tin nhắn gần nhất, người gửi, loại tin nhắn và số tin chưa đọc phong cách Zalo
@@ -713,6 +779,48 @@ router.post('/read', async (req, res) => {
     }
 });
 
+// Bộ đệm SDP Offer/Answer & ICE Candidates cho cuộc gọi đến khi người nhận mở từ màn hình khóa / tab khác
+const activeCallSignalingCache = new Map();
+setInterval(() => {
+    const cutoff = Date.now() - 10 * 60 * 1000;
+    for (const [k, v] of activeCallSignalingCache.entries()) {
+        if (!v || v.updatedAt < cutoff) activeCallSignalingCache.delete(k);
+    }
+}, 60 * 1000).unref();
+
+/**
+ * 1.1b GET /api/workplace/calls/ice-config
+ * Trả về STUN/TURN server kèm credential động (HMAC-SHA1) cho WebRTC xuyên NAT/4G
+ */
+router.get('/calls/ice-config', (req, res) => {
+    if (!req.user || !req.user.id) {
+        return res.status(401).json({ success: false, error: 'Chưa đăng nhập!' });
+    }
+    res.set('Cache-Control', 'no-store, no-cache, must-revalidate');
+    const turnHost = (process.env.TURN_HOST || 'app.sungo.vn').trim();
+    const turnSecret = (process.env.TURN_SECRET || '').trim();
+    const iceServers = [
+        { urls: `stun:${turnHost}:3478` },
+        { urls: 'stun:stun.l.google.com:19302' },
+        { urls: 'stun:stun1.l.google.com:19302' }
+    ];
+    if (turnSecret) {
+        const unixExpiry = Math.floor(Date.now() / 1000) + 12 * 3600;
+        const username = `${unixExpiry}:${req.user.id}`;
+        const credential = crypto.createHmac('sha1', turnSecret).update(username).digest('base64');
+        iceServers.push({
+            urls: [
+                `turn:${turnHost}:3478?transport=udp`,
+                `turn:${turnHost}:3478?transport=tcp`,
+                `turns:${turnHost}:5349?transport=tcp`
+            ],
+            username,
+            credential
+        });
+    }
+    res.json({ success: true, iceServers });
+});
+
 /**
  * 1.2 POST /api/workplace/calls/initiate
  * Bắt đầu cuộc gọi thoại 1-1 hoặc gọi thoại nhóm (WebRTC Audio)
@@ -764,6 +872,16 @@ router.post('/calls/initiate', async (req, res) => {
                 VALUES ($1, $2, $3, 'GROUP', 'RINGING')
             `, [callId, chanId, caller.id]);
         }
+
+        // Khởi tạo sẵn bộ đệm signaling với callerId chuẩn để phân loại chính xác callerCandidates / calleeCandidates
+        activeCallSignalingCache.set(callId, {
+            callerId: caller.id,
+            offer: null,
+            answer: null,
+            callerCandidates: [],
+            calleeCandidates: [],
+            updatedAt: Date.now()
+        });
 
         // Bắn tín hiệu SSE INCOMING_CALL cho người nhận
         const notificationService = require('../services/notification.service');
@@ -851,15 +969,6 @@ router.post('/calls/initiate', async (req, res) => {
         res.status(500).json({ success: false, error: err.message });
     }
 });
-
-// Bộ đệm SDP Offer/Answer & ICE Candidates cho cuộc gọi đến khi người nhận mở từ màn hình khóa / tab khác
-const activeCallSignalingCache = new Map();
-setInterval(() => {
-    const cutoff = Date.now() - 10 * 60 * 1000;
-    for (const [k, v] of activeCallSignalingCache.entries()) {
-        if (!v || v.updatedAt < cutoff) activeCallSignalingCache.delete(k);
-    }
-}, 60 * 1000).unref();
 
 /**
  * 1.3 POST /api/workplace/calls/signal
@@ -1124,6 +1233,7 @@ router.post('/calls/end', async (req, res) => {
  */
 router.get('/calls/status', async (req, res) => {
     try {
+        res.set('Cache-Control', 'no-store, no-cache, must-revalidate');
         const { call_id } = req.query;
         if (!call_id) {
             return res.status(400).json({ success: false, error: 'Thiếu call_id' });
@@ -1177,14 +1287,35 @@ router.get('/calls/status', async (req, res) => {
  */
 router.post('/channels', async (req, res) => {
     try {
-        if (!req.user || !isLeaderOrAdmin(req.user.role)) {
-            return res.status(403).json({ success: false, error: 'Chỉ Ban Giám Đốc hoặc Quản trị viên mới được tạo nhóm làm việc mới!' });
+        const isHqAdmin = Boolean(req.user && req.user.is_holding_admin);
+        const branchDir = isBranchDirector(req);
+        if (!req.user || (!isHqAdmin && !branchDir)) {
+            return res.status(403).json({ success: false, error: 'Chỉ Admin Hội sở hoặc Giám đốc chi nhánh mới được tạo nhóm làm việc mới!' });
         }
 
         await holdingWp.ensureCrossCompanyTables(pool);
-        const { name, description, icon, type = 'GROUP', member_ids = [], cross_members = [], is_cross_company = false } = req.body;
+        let { name, description, icon, type = 'GROUP', member_ids = [], cross_members = [], is_cross_company = false } = req.body;
         if (!name || !name.trim()) {
             return res.status(400).json({ success: false, error: 'Tên nhóm làm việc không được để trống!' });
+        }
+
+        // Giám đốc chi nhánh: CHỈ được tạo nhóm nội bộ trong chi nhánh, cấm tạo nhóm liên hệ thống & chỉ thêm thành viên thuộc chi nhánh mình
+        if (!isHqAdmin && branchDir) {
+            if (is_cross_company) {
+                return res.status(403).json({ success: false, error: 'Chỉ Admin Hội sở mới có quyền tạo nhóm liên hệ thống!' });
+            }
+            const activeCode = String((req.user && req.user.active_company_code) || (req.company && req.company.code) || '').toUpperCase().trim();
+            const allowedIds = await getBranchMemberIds(activeCode);
+            allowedIds.add(Number(req.user.id));
+            type = 'GROUP';
+            is_cross_company = false;
+            member_ids = (Array.isArray(member_ids) ? member_ids : [])
+                .map(x => parseInt(x, 10))
+                .filter(uid => allowedIds.has(uid));
+            cross_members = (Array.isArray(cross_members) ? cross_members : [])
+                .filter(m => allowedIds.has(parseInt(m && (m.user_id || m.id), 10)))
+                .map(m => ({ ...m, company_code: activeCode }));
+            if (!member_ids.includes(Number(req.user.id))) member_ids.push(Number(req.user.id));
         }
 
         const currentMeta = holdingWp.getCurrentCompanyMeta();
@@ -1343,7 +1474,7 @@ router.get('/channels/:id/members', async (req, res) => {
         // Nếu Công ty Con xem danh sách thành viên của Nhóm Liên Công Ty -> lấy danh sách chỉ đọc từ HQ
         if (holdingWp.isFederatedChannelId(id)) {
             const meta = holdingWp.getCurrentCompanyMeta();
-            const isAdmin = req.user && isLeaderOrAdmin(req.user.role);
+            const isAdmin = req.user && Boolean(req.user && req.user.is_holding_admin);
             const hqChanId = holdingWp.toHqChannelId(id);
             const resp = await holdingWp.fetchInternal(
                 holdingWp.getHqInternalUrl(),
@@ -1427,7 +1558,7 @@ router.get('/channels/:id/members', async (req, res) => {
                 }
             });
 
-            if (req.user && isLeaderOrAdmin(req.user.role)) {
+            if (req.user && Boolean(req.user && req.user.is_holding_admin)) {
                 companies = await loadHoldingDirectory();
             }
         }
@@ -1452,8 +1583,10 @@ router.get('/channels/:id/members', async (req, res) => {
  */
 router.put('/channels/:id/members', async (req, res) => {
     try {
-        if (!req.user || !isLeaderOrAdmin(req.user.role)) {
-            return res.status(403).json({ success: false, error: 'Chỉ Ban Giám Đốc hoặc Quản trị viên mới được quản lý thành viên nhóm!' });
+        const isHqAdmin = Boolean(req.user && req.user.is_holding_admin);
+        const branchDir = isBranchDirector(req);
+        if (!req.user || (!isHqAdmin && !branchDir)) {
+            return res.status(403).json({ success: false, error: 'Chỉ Admin Hội sở hoặc Giám đốc chi nhánh mới được quản lý thành viên nhóm!' });
         }
 
         const { id } = req.params;
@@ -1462,9 +1595,30 @@ router.put('/channels/:id/members', async (req, res) => {
         }
 
         await holdingWp.ensureCrossCompanyTables(pool);
-        const { member_ids, cross_members } = req.body;
+        let { member_ids, cross_members } = req.body;
         const isHq = !holdingWp.isSubsidiaryInstance();
         const currentMeta = holdingWp.getCurrentCompanyMeta();
+
+        if (!isHqAdmin && branchDir) {
+            const chRes = await pool.query('SELECT id, slug, type, is_cross_company, created_by FROM workplace_channels WHERE id = $1 LIMIT 1', [parseInt(id, 10) || -1]);
+            const ch = chRes.rows[0];
+            if (!ch) return res.status(404).json({ success: false, error: 'Không tìm thấy nhóm!' });
+            if (ch.type !== 'GROUP' || ch.is_cross_company || CORE_SYSTEM_CHANNEL_SLUGS.has(String(ch.slug || '').toLowerCase()) || Number(ch.created_by) !== Number(req.user.id)) {
+                return res.status(403).json({ success: false, error: 'Giám đốc chi nhánh chỉ được chỉnh thành viên nhóm nội bộ do chi nhánh tạo!' });
+            }
+            const activeCode = String((req.user && req.user.active_company_code) || (req.company && req.company.code) || '').toUpperCase().trim();
+            const allowedIds = await getBranchMemberIds(activeCode);
+            allowedIds.add(Number(req.user.id));
+            if (Array.isArray(member_ids)) {
+                member_ids = member_ids.map(x => parseInt(x, 10)).filter(uid => allowedIds.has(uid));
+                if (!member_ids.includes(Number(req.user.id))) member_ids.push(Number(req.user.id));
+            }
+            if (Array.isArray(cross_members)) {
+                cross_members = cross_members
+                    .filter(m => allowedIds.has(parseInt(m && (m.user_id || m.id), 10)))
+                    .map(m => ({ ...m, company_code: activeCode }));
+            }
+        }
 
         if (!Array.isArray(member_ids) && !Array.isArray(cross_members)) {
             return res.status(400).json({ success: false, error: 'Danh sách thành viên không hợp lệ!' });
@@ -1838,7 +1992,7 @@ router.post('/channels/:id/avatar', uploadAvatar.single('avatar'), async (req, r
  */
 router.delete('/channels/:id', async (req, res) => {
     try {
-        if (!req.user || !isLeaderOrAdmin(req.user.role)) {
+        if (!req.user || !Boolean(req.user && req.user.is_holding_admin)) {
             return res.status(403).json({ success: false, error: 'Chỉ Ban Giám Đốc hoặc Quản trị viên mới được xóa / giải tán nhóm!' });
         }
 
@@ -2012,7 +2166,7 @@ router.get('/messages', async (req, res) => {
     try {
         const { channel_id, direct_user_id, before_id, limit = 50, v } = req.query;
         const currentUserId = req.user ? req.user.id : -1;
-        const isAdmin = req.user && isLeaderOrAdmin(req.user.role);
+        const isAdmin = req.user && Boolean(req.user && req.user.is_holding_admin);
         const customMods = (req.user && Array.isArray(req.user.custom_modules)) ? req.user.custom_modules : [];
         if (!isAdmin && customMods.includes('workplace:NONE')) {
             return res.status(403).json({ success: false, error: 'Tài khoản của bạn không được cấp quyền truy cập Workplace!' });
@@ -2193,7 +2347,7 @@ router.post('/messages', async (req, res) => {
         const currentUserId = req.user ? req.user.id : null;
         const senderName = req.user ? (req.user.full_name || req.user.username) : 'Nhân Viên SUNGO';
         const senderRole = req.user ? req.user.role : 'SALE';
-        const isAdmin = req.user && isLeaderOrAdmin(req.user.role);
+        const isAdmin = req.user && Boolean(req.user && req.user.is_holding_admin);
 
         if (!content || !content.trim()) {
             if (!Array.isArray(attachments) || attachments.length === 0) {
@@ -2510,7 +2664,7 @@ router.post('/messages/:id/reactions', async (req, res) => {
                     company_code: currentMeta.code,
                     user_id: currentUserId,
                     full_name: currentUserName,
-                    is_admin: req.user && isLeaderOrAdmin(req.user.role)
+                    is_admin: req.user && Boolean(req.user && req.user.is_holding_admin)
                 }
             });
             return res.status(resp.ok ? 200 : resp.status).json(resp.data || { success: resp.ok });
@@ -2558,7 +2712,7 @@ router.post('/messages/:id/reactions', async (req, res) => {
  */
 router.put('/messages/:id/pin', async (req, res) => {
     try {
-        if (!req.user || !isLeaderOrAdmin(req.user.role)) {
+        if (!req.user || !Boolean(req.user && req.user.is_holding_admin)) {
             return res.status(403).json({ success: false, error: 'Chỉ Ban Giám Đốc hoặc Quản trị viên mới được ghim thông báo!' });
         }
 
@@ -2611,7 +2765,7 @@ router.put('/messages/:id', async (req, res) => {
                     content,
                     company_code: currentMeta.code,
                     user_id: req.user?.id || 0,
-                    is_admin: req.user && isLeaderOrAdmin(req.user.role)
+                    is_admin: req.user && Boolean(req.user && req.user.is_holding_admin)
                 }
             });
             if (resp.ok && resp.data?.data) resp.data.data = holdingWp.offsetMessageForSub(resp.data.data, 'app.sungo.vn');
@@ -2628,7 +2782,7 @@ router.put('/messages/:id', async (req, res) => {
 
         const currentMeta = holdingWp.getCurrentCompanyMeta();
         const isOwner = req.user && String(msg.sender_company_code || currentMeta.code).toUpperCase() === currentMeta.code && req.user.id === msg.sender_id;
-        const isAdmin = req.user && isLeaderOrAdmin(req.user.role);
+        const isAdmin = req.user && Boolean(req.user && req.user.is_holding_admin);
 
         if (!isOwner && !isAdmin) {
             return res.status(403).json({ success: false, error: 'Bạn chỉ có thể chỉnh sửa tin nhắn do chính mình gửi!' });
@@ -2677,7 +2831,7 @@ router.delete('/messages/:id', async (req, res) => {
                 body: {
                     company_code: currentMeta.code,
                     user_id: req.user?.id || 0,
-                    is_admin: req.user && isLeaderOrAdmin(req.user.role)
+                    is_admin: req.user && Boolean(req.user && req.user.is_holding_admin)
                 }
             });
             return res.status(resp.ok ? 200 : resp.status).json(resp.data || { success: resp.ok });
@@ -2689,7 +2843,7 @@ router.delete('/messages/:id', async (req, res) => {
         const msg = msgRes.rows[0];
         const currentMeta = holdingWp.getCurrentCompanyMeta();
         const isOwner = req.user && String(msg.sender_company_code || currentMeta.code).toUpperCase() === currentMeta.code && req.user.id === msg.sender_id;
-        const isAdmin = req.user && isLeaderOrAdmin(req.user.role);
+        const isAdmin = req.user && Boolean(req.user && req.user.is_holding_admin);
 
         if (!isOwner && !isAdmin) {
             return res.status(403).json({ success: false, error: 'Bạn không có quyền thu hồi tin nhắn của người khác!' });
@@ -2753,7 +2907,7 @@ router.post('/push-subscription', async (req, res) => {
         if (!currentUserId) {
             return res.status(401).json({ success: false, error: 'Chưa đăng nhập! Không được phép đăng ký nhận thông báo.' });
         }
-        const isAdmin = req.user && isLeaderOrAdmin(req.user.role);
+        const isAdmin = req.user && Boolean(req.user && req.user.is_holding_admin);
         const customMods = (req.user && Array.isArray(req.user.custom_modules)) ? req.user.custom_modules : [];
         if (!isAdmin && customMods.includes('workplace:NONE')) {
             return res.status(403).json({ success: false, error: 'Tài khoản không có quyền nhận thông báo Workplace!' });

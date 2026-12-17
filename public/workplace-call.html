@@ -281,6 +281,7 @@
             <p id="caller-role" class="caller-role">Cuộc gọi thoại nội bộ</p>
             <div id="call-status" class="call-status warn">Đang kết nối...</div>
             <div id="error-note" class="error-note"></div>
+            <button id="btn-unblock-audio" class="btn-mini hidden" type="button" style="background:#10b981;color:#fff;border-color:transparent;padding:10px 18px;font-size:14px;">Chạm để bật âm thanh cuộc gọi</button>
         </div>
 
         <div class="controls-area">
@@ -367,6 +368,7 @@
                 btnCloseScreen: document.getElementById('btn-close-screen'),
                 btnOpenErpTop: document.getElementById('btn-open-erp-top'),
                 btnOpenErpBottom: document.getElementById('btn-open-erp-bottom'),
+                btnUnblockAudio: document.getElementById('btn-unblock-audio'),
                 remoteAudio: document.getElementById('remote-audio')
             };
 
@@ -507,10 +509,36 @@
 
             function getIceServers() {
                 return [
+                    { urls: 'stun:app.sungo.vn:3478' },
                     { urls: 'stun:stun.l.google.com:19302' },
-                    { urls: 'stun:stun1.l.google.com:19302' },
-                    { urls: 'stun:stun2.l.google.com:19302' }
+                    { urls: 'stun:stun1.l.google.com:19302' }
                 ];
+            }
+
+            async function fetchIceServers() {
+                try {
+                    var res = await authFetch('/api/workplace/calls/ice-config?_=' + Date.now(), { cache: 'no-store' });
+                    var json = await res.json().catch(function () { return null; });
+                    if (res.ok && json && json.success && Array.isArray(json.iceServers) && json.iceServers.length > 0) {
+                        return json.iceServers;
+                    }
+                } catch (_) {}
+                return getIceServers();
+            }
+
+            function attachAndPlayRemoteStream(stream) {
+                if (!stream) return;
+                els.remoteAudio.muted = state.isAudioMuted;
+                els.remoteAudio.volume = 1.0;
+                els.remoteAudio.srcObject = stream;
+                var p = els.remoteAudio.play();
+                if (p && typeof p.then === 'function') {
+                    p.then(function () {
+                        if (els.btnUnblockAudio) els.btnUnblockAudio.classList.add('hidden');
+                    }).catch(function () {
+                        if (els.btnUnblockAudio) els.btnUnblockAudio.classList.remove('hidden');
+                    });
+                }
             }
 
             async function addCallerCandidates(list) {
@@ -551,11 +579,14 @@
                 if (Array.isArray(signaling.callerCandidates)) {
                     await addCallerCandidates(signaling.callerCandidates);
                 }
-                startTimer();
+                if (!state.timerInterval) {
+                    els.status.className = 'call-status warn';
+                    els.status.textContent = 'Đang thiết lập âm thanh...';
+                }
             }
 
             async function fetchCallStatus() {
-                var res = await authFetch('/api/workplace/calls/status?call_id=' + encodeURIComponent(callId));
+                var res = await authFetch('/api/workplace/calls/status?call_id=' + encodeURIComponent(callId) + '&_t=' + Date.now(), { cache: 'no-store' });
                 if (res.status === 401) {
                     var authErr = new Error('AUTH_EXPIRED');
                     authErr.code = 'AUTH_EXPIRED';
@@ -639,7 +670,8 @@
                         })
                     });
 
-                    var pc = new RTCPeerConnection({ iceServers: getIceServers() });
+                    var iceServers = await fetchIceServers();
+                    var pc = new RTCPeerConnection({ iceServers: iceServers });
                     state.pc = pc;
                     state.hasAccepted = true;
 
@@ -662,9 +694,25 @@
                     };
 
                     pc.ontrack = function (event) {
-                        if (event.streams && event.streams[0]) {
-                            els.remoteAudio.srcObject = event.streams[0];
-                            els.remoteAudio.play().catch(function () {});
+                        var stream = (event.streams && event.streams[0])
+                            ? event.streams[0]
+                            : (event.track ? new MediaStream([event.track]) : null);
+                        if (stream) {
+                            attachAndPlayRemoteStream(stream);
+                        }
+                    };
+
+                    pc.oniceconnectionstatechange = function () {
+                        var ics = pc.iceConnectionState;
+                        if (ics === 'connected' || ics === 'completed') {
+                            startTimer();
+                        } else if (ics === 'checking') {
+                            if (!state.timerInterval) {
+                                els.status.className = 'call-status warn';
+                                els.status.textContent = 'Đang thiết lập âm thanh...';
+                            }
+                        } else if (ics === 'failed') {
+                            showError('Không thể thiết lập kênh âm thanh xuyên mạng.', true);
                         }
                     };
 
@@ -805,6 +853,15 @@
             els.btnCloseScreen.addEventListener('click', closeCallScreen);
             els.btnOpenErpTop.addEventListener('click', openFullErp);
             els.btnOpenErpBottom.addEventListener('click', openFullErp);
+            if (els.btnUnblockAudio) {
+                els.btnUnblockAudio.addEventListener('click', function () {
+                    els.remoteAudio.muted = false;
+                    els.remoteAudio.volume = 1.0;
+                    els.remoteAudio.play().then(function () {
+                        els.btnUnblockAudio.classList.add('hidden');
+                    }).catch(function () {});
+                });
+            }
             els.btnRetry.addEventListener('click', function () {
                 state.isEnded = false;
                 state.hasAccepted = false;

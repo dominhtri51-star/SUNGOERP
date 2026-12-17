@@ -1368,6 +1368,10 @@ window.modWorkplace = {
     isMicMuted: false,
     ringtoneOscillators: [],
     ringtoneAudioCtx: null,
+    _iceConfigCache: null,
+    _iceConfigCacheAt: 0,
+    _callerPollInterval: null,
+    _addedIceKeys: {},
 
     // Trình phát âm thanh & Âm báo
     soundEnabled: true,
@@ -1594,7 +1598,10 @@ window.modWorkplace = {
             if (userStr) {
                 this.currentUser = JSON.parse(userStr);
                 const role = String(this.currentUser.role || '').toUpperCase();
-                this.isAdmin = ['ADMIN', 'SUPER_ADMIN', 'GIAM_DOC', 'DIRECTOR', 'TONG_GIAM_DOC'].includes(role);
+                // Chỉ Admin Hội sở mới có toàn quyền quản trị kênh Hội sở / liên công ty (Giám đốc chi nhánh chỉ được tạo & quản lý nhóm nội bộ chi nhánh)
+                this.isAdmin = Boolean(u.is_holding_admin);
+                const activeCode = String(u.active_company_code || localStorage.getItem('sungo_active_company') || 'HQ').toUpperCase().trim();
+                this.isBranchDirector = !this.isAdmin && activeCode !== 'HQ' && ['ADMIN', 'SUPER_ADMIN', 'GIAM_DOC', 'DIRECTOR', 'TONG_GIAM_DOC'].includes(role);
             }
         } catch(e) {}
 
@@ -1607,7 +1614,7 @@ window.modWorkplace = {
         // Hiển thị nút tạo nhóm nếu là Admin
         const btnCreateGroup = document.getElementById('wp-btn-create-group');
         const btnAddInline = document.getElementById('wp-btn-add-group-inline');
-        if (this.isAdmin) {
+        if (this.isAdmin || this.isBranchDirector) {
             if (btnCreateGroup) btnCreateGroup.classList.remove('hidden');
             if (btnAddInline) btnAddInline.classList.remove('hidden');
         }
@@ -2397,10 +2404,113 @@ window.modWorkplace = {
 
     getIceServers: function() {
         return [
+            { urls: 'stun:app.sungo.vn:3478' },
             { urls: 'stun:stun.l.google.com:19302' },
-            { urls: 'stun:stun1.l.google.com:19302' },
-            { urls: 'stun:stun2.l.google.com:19302' }
+            { urls: 'stun:stun1.l.google.com:19302' }
         ];
+    },
+
+    fetchIceServers: async function() {
+        if (this._iceConfigCache && (Date.now() - this._iceConfigCacheAt) < 10 * 60 * 1000) {
+            return this._iceConfigCache;
+        }
+        try {
+            const res = await fetch('/api/workplace/calls/ice-config?_=' + Date.now(), { cache: 'no-store' });
+            const json = await res.json();
+            if (res.ok && json && json.success && Array.isArray(json.iceServers) && json.iceServers.length > 0) {
+                this._iceConfigCache = json.iceServers;
+                this._iceConfigCacheAt = Date.now();
+                return json.iceServers;
+            }
+        } catch (_) {}
+        return this.getIceServers();
+    },
+
+    unlockRemoteAudio: function() {
+        try {
+            let audioEl = document.getElementById('wp-remote-audio-el');
+            if (!audioEl) {
+                audioEl = document.createElement('audio');
+                audioEl.id = 'wp-remote-audio-el';
+                audioEl.autoplay = true;
+                audioEl.playsInline = true;
+                document.body.appendChild(audioEl);
+            }
+            audioEl.muted = false;
+            audioEl.volume = 1.0;
+            const p = audioEl.play();
+            if (p && typeof p.catch === 'function') p.catch(() => {});
+        } catch (_) {}
+    },
+
+    safeAddIceCandidate: async function(pc, cand) {
+        if (!cand) return;
+        if (!this._addedIceKeys) this._addedIceKeys = {};
+        let key = '';
+        try { key = JSON.stringify(cand); } catch (_) { return; }
+        if (this._addedIceKeys[key]) return;
+        if (!pc || !pc.remoteDescription || !pc.remoteDescription.type) {
+            if (!this._pendingCandidates) this._pendingCandidates = [];
+            this._pendingCandidates.push(cand);
+            return;
+        }
+        this._addedIceKeys[key] = true;
+        try {
+            await pc.addIceCandidate(new RTCIceCandidate(cand));
+        } catch (_) {}
+    },
+
+    flushPendingIceCandidates: async function(pc) {
+        if (!pc || !pc.remoteDescription || !pc.remoteDescription.type) return;
+        const list = Array.isArray(this._pendingCandidates) ? this._pendingCandidates.slice() : [];
+        this._pendingCandidates = [];
+        for (const c of list) {
+            await this.safeAddIceCandidate(pc, c);
+        }
+    },
+
+    startCallerSignalingPoll: function(callId) {
+        if (this._callerPollInterval) {
+            clearInterval(this._callerPollInterval);
+            this._callerPollInterval = null;
+        }
+        this._callerPollInterval = setInterval(async () => {
+            if (!this.activeCall || this.activeCall.callId !== callId) {
+                clearInterval(this._callerPollInterval);
+                this._callerPollInterval = null;
+                return;
+            }
+            try {
+                const res = await fetch(`/api/workplace/calls/status?call_id=${encodeURIComponent(callId)}&_=${Date.now()}`, { cache: 'no-store' });
+                const data = await res.json();
+                if (!data || !data.success || !data.call) return;
+                const st = String(data.call.status || '').toUpperCase();
+                if (st === 'ENDED' || st === 'REJECTED' || st === 'BUSY' || st === 'MISSED') {
+                    this.cleanupCall(st === 'REJECTED' ? 'Cuộc gọi bị từ chối' : 'Cuộc gọi đã kết thúc');
+                    return;
+                }
+                if (st === 'ACCEPTED' && this.activeCall.status === 'RINGING') {
+                    this.stopRingtone();
+                    this.activeCall.status = 'CONNECTED';
+                    this.startCallTimer();
+                    this.openCallScreenModal('Đang đàm thoại');
+                }
+                const pc = this.peerConnections[callId];
+                if (pc && data.signaling) {
+                    if (data.signaling.answer && !pc.remoteDescription) {
+                        try {
+                            await pc.setRemoteDescription(new RTCSessionDescription(data.signaling.answer));
+                            await this.flushPendingIceCandidates(pc);
+                        } catch (e) {}
+                    }
+                    if (pc.remoteDescription && Array.isArray(data.signaling.calleeCandidates)) {
+                        for (const c of data.signaling.calleeCandidates) {
+                            await this.safeAddIceCandidate(pc, c);
+                        }
+                    }
+                }
+            } catch (_) {}
+        }, 1200);
     },
 
     // Bắt đầu cuộc gọi thoại (1-1 hoặc Gọi nhóm)
@@ -2409,6 +2519,10 @@ window.modWorkplace = {
             alert('Bạn đang có một cuộc gọi đang diễn ra!');
             return;
         }
+
+        this.unlockRemoteAudio();
+        this._addedIceKeys = {};
+        this._pendingCandidates = [];
 
         try {
             this.localStream = await navigator.mediaDevices.getUserMedia({ audio: true });
@@ -2457,8 +2571,9 @@ window.modWorkplace = {
             this.openCallScreenModal('Đang đổ chuông...');
             this.startOutgoingRing();
 
-            // Thiết lập RTCPeerConnection cho phía người gọi (Caller)
-            const pc = new RTCPeerConnection({ iceServers: this.getIceServers() });
+            // Thiết lập RTCPeerConnection cho phía người gọi (Caller) với TURN server
+            const iceServers = await this.fetchIceServers();
+            const pc = new RTCPeerConnection({ iceServers });
             this.peerConnections[callId] = pc;
 
             this.localStream.getTracks().forEach(track => pc.addTrack(track, this.localStream));
@@ -2479,8 +2594,11 @@ window.modWorkplace = {
             };
 
             pc.ontrack = (event) => {
-                if (event.streams && event.streams[0]) {
-                    this.attachRemoteAudio(event.streams[0]);
+                const stream = (event.streams && event.streams[0])
+                    ? event.streams[0]
+                    : (event.track ? new MediaStream([event.track]) : null);
+                if (stream) {
+                    this.attachRemoteAudio(stream);
                 }
             };
 
@@ -2497,6 +2615,8 @@ window.modWorkplace = {
                     signal: { type: 'OFFER', sdp: offer }
                 })
             });
+
+            this.startCallerSignalingPoll(callId);
 
         } catch(err) {
             console.error('Lỗi initiateCall:', err);
@@ -2640,23 +2760,17 @@ window.modWorkplace = {
                 this._pendingOffer = sigData.sdp;
             } else if (sigData.type === 'ANSWER') {
                 const pc = this.peerConnections[callId];
-                if (pc) {
+                if (pc && !pc.remoteDescription) {
                     try {
                         await pc.setRemoteDescription(new RTCSessionDescription(sigData.sdp));
+                        await this.flushPendingIceCandidates(pc);
                     } catch(e) {
                         console.warn('Lỗi setRemoteDescription ANSWER:', e);
                     }
                 }
             } else if (sigData.candidate) {
                 const pc = this.peerConnections[callId];
-                if (pc) {
-                    try {
-                        await pc.addIceCandidate(new RTCIceCandidate(sigData.candidate));
-                    } catch(e) {}
-                } else {
-                    if (!this._pendingCandidates) this._pendingCandidates = [];
-                    this._pendingCandidates.push(sigData.candidate);
-                }
+                await this.safeAddIceCandidate(pc, sigData.candidate);
             }
         }
 
@@ -2693,6 +2807,8 @@ window.modWorkplace = {
         }
 
         // Chấp nhận cuộc gọi (ACCEPT)
+        this.unlockRemoteAudio();
+        this._addedIceKeys = {};
         try {
             this.localStream = await navigator.mediaDevices.getUserMedia({ audio: true });
         } catch (e) {
@@ -2728,8 +2844,9 @@ window.modWorkplace = {
             body: JSON.stringify({ call_id: callId, action: 'ACCEPT', caller_id: call.caller.id })
         });
 
-        // Thiết lập RTCPeerConnection cho Callee
-        const pc = new RTCPeerConnection({ iceServers: this.getIceServers() });
+        // Thiết lập RTCPeerConnection cho Callee với TURN server
+        const iceServers = await this.fetchIceServers();
+        const pc = new RTCPeerConnection({ iceServers });
         this.peerConnections[callId] = pc;
 
         this.localStream.getTracks().forEach(track => pc.addTrack(track, this.localStream));
@@ -2750,15 +2867,18 @@ window.modWorkplace = {
         };
 
         pc.ontrack = (event) => {
-            if (event.streams && event.streams[0]) {
-                this.attachRemoteAudio(event.streams[0]);
+            const stream = (event.streams && event.streams[0])
+                ? event.streams[0]
+                : (event.track ? new MediaStream([event.track]) : null);
+            if (stream) {
+                this.attachRemoteAudio(stream);
             }
         };
 
         // Nếu người nhận mở từ tab khác / màn hình khóa mà chưa kịp bắt gói OFFER qua SSE -> đồng bộ từ bộ đệm server
         if (!this._pendingOffer) {
             try {
-                const stRes = await fetch(`/api/workplace/calls/status?call_id=${encodeURIComponent(callId)}`);
+                const stRes = await fetch(`/api/workplace/calls/status?call_id=${encodeURIComponent(callId)}&_=${Date.now()}`, { cache: 'no-store' });
                 const stJson = await stRes.json();
                 if (stJson && stJson.signaling) {
                     if (stJson.signaling.offer) this._pendingOffer = stJson.signaling.offer;
@@ -2785,12 +2905,7 @@ window.modWorkplace = {
                 })
             });
 
-            if (this._pendingCandidates && this._pendingCandidates.length > 0) {
-                for (const c of this._pendingCandidates) {
-                    try { await pc.addIceCandidate(new RTCIceCandidate(c)); } catch(e) {}
-                }
-                this._pendingCandidates = [];
-            }
+            await this.flushPendingIceCandidates(pc);
             this._pendingOffer = null;
         }
 
@@ -2807,6 +2922,8 @@ window.modWorkplace = {
             audioEl.playsInline = true;
             document.body.appendChild(audioEl);
         }
+        audioEl.muted = false;
+        audioEl.volume = 1.0;
         audioEl.srcObject = stream;
         audioEl.play().catch(() => {});
     },
@@ -2979,6 +3096,11 @@ window.modWorkplace = {
     cleanupCall: function(statusText) {
         this.stopRingtone();
         this.stopCallTimer();
+        if (this._callerPollInterval) {
+            clearInterval(this._callerPollInterval);
+            this._callerPollInterval = null;
+        }
+        this._addedIceKeys = {};
 
         if (statusText) {
             const statusEl = document.getElementById('wp-active-call-status');
@@ -5072,7 +5194,7 @@ window.modWorkplace = {
             const isRemote = Boolean(json.data.read_only || json.data.is_federated_remote || chan.is_federated_remote);
             const canManage = !isRemote && (typeof chan.can_manage === 'boolean' ? chan.can_manage : this.canManageChannelObj(chan));
             const canDelete = !isRemote && Boolean(chan.can_delete);
-            const isReadOnlyMembers = Boolean(isRemote || !this.isAdmin);
+            const isReadOnlyMembers = Boolean(isRemote || (!this.isAdmin && !canManage));
             this.manageReadOnly = isReadOnlyMembers;
             this.editReadOnly = !canManage;
 
