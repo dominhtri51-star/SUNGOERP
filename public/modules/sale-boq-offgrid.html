@@ -541,8 +541,6 @@
                         <span id="cust-summary-name" class="font-bold text-slate-900 truncate">Anh Tư</span>
                         <span>•</span>
                         <span id="cust-summary-phone" class="font-mono text-slate-600 shrink-0">0918.334.556</span>
-                        <span>•</span>
-                        <span id="cust-summary-bill" class="font-black text-amber-700 shrink-0">5.500.000 đ</span>
                     </div>
                     <span class="text-[10px] text-blue-600 font-bold shrink-0 flex items-center gap-1">
                         <i class="fas fa-pen text-[9px]"></i> Sửa
@@ -553,22 +551,15 @@
                 <div id="cust-card-body" class="p-4 space-y-3">
                     <div>
                         <label class="block text-[11px] font-bold text-slate-600 mb-1">Tên Khách Hàng / Công Trình</label>
-                        <input type="text" id="cust-name" value="Anh Tư (Trang Trại Vùng Sâu, Lâm Đồng)" class="w-full bg-slate-50 border border-slate-200 rounded-xl p-2.5 text-xs font-bold text-slate-900 outline-none focus:border-amber-500 transition" oninput="window.modSaleOffgrid.calcBOQ()">
+                        <input type="text" id="cust-name" value="Anh Tư (Trang Trại Vùng Sâu, Lâm Đồng)" class="w-full bg-slate-50 border border-slate-200 rounded-xl p-2.5 text-xs font-bold text-slate-900 outline-none focus:border-amber-500 transition" oninput="window.modSaleOffgrid.updateCustomerInfoDisplay()">
                     </div>
 
                     <div>
                         <label class="block text-[11px] font-bold text-slate-600 mb-1">Số Điện Thoại Khách Hàng</label>
-                        <input type="text" id="cust-phone" value="0918.334.556" placeholder="Nhập SĐT khách..." class="w-full bg-slate-50 border border-slate-200 rounded-xl p-2.5 text-xs font-bold text-slate-800 outline-none focus:border-amber-500 transition" oninput="window.modSaleOffgrid.calcBOQ()">
+                        <input type="text" id="cust-phone" value="0918.334.556" placeholder="Nhập SĐT khách..." class="w-full bg-slate-50 border border-slate-200 rounded-xl p-2.5 text-xs font-bold text-slate-800 outline-none focus:border-amber-500 transition" oninput="window.modSaleOffgrid.updateCustomerInfoDisplay()">
                     </div>
 
-                    <div class="bg-amber-50/60 p-3 rounded-xl border border-amber-200/80 space-y-1">
-                        <div class="flex justify-between items-center">
-                            <label class="block text-[11px] font-bold text-amber-900">💵 Tiền Điện Bình Quân / Tháng</label>
-                            <span class="text-[10px] text-amber-600 font-bold">VNĐ</span>
-                        </div>
-                        <input type="text" id="monthly-bill" value="5.500.000" class="w-full bg-white border border-amber-300 rounded-lg p-2 text-sm font-black text-amber-700 outline-none text-right focus:border-amber-500" oninput="window.modSaleOffgrid.formatAndCalcBill(this)">
-                        <p class="text-[10px] text-amber-700 italic">👉 Tự động đề xuất cấu hình tối ưu theo tiền điện</p>
-                    </div>
+                    <input type="hidden" id="monthly-bill" value="0">
 
                     <div class="pt-2 border-t border-slate-100 space-y-2">
                         <div class="flex items-center justify-between">
@@ -631,10 +622,10 @@
                 <div id="shop-card-body" class="p-4 space-y-3">
                     <!-- 2 Nút chuyển đổi nhanh: Chuẩn SUNGO vs Báo giá hộ đại lý -->
                     <div class="grid grid-cols-2 gap-2">
-                        <button type="button" onclick="window.modSaleOffgrid.applyShopPreset('SUNGO')" class="py-2 px-2 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-slate-950 font-black rounded-xl text-[11px] shadow-sm transition cursor-pointer flex items-center justify-center gap-1.5">
+                        <button type="button" id="btn-shop-preset-sungo" onclick="window.modSaleOffgrid.applyShopPreset('SUNGO')" class="py-2 px-2 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-slate-950 font-black rounded-xl text-[11px] shadow-sm transition cursor-pointer flex items-center justify-center gap-1.5">
                             <i class="fas fa-sun text-xs"></i> Chuẩn SUNGO
                         </button>
-                        <button type="button" onclick="window.modSaleOffgrid.applyShopPreset('DEALER')" class="py-2 px-2 bg-slate-100 hover:bg-blue-50 text-slate-700 hover:text-blue-700 border border-slate-200 rounded-xl text-[11px] font-bold shadow-xs transition cursor-pointer flex items-center justify-center gap-1.5">
+                        <button type="button" id="btn-shop-preset-dealer" onclick="window.modSaleOffgrid.applyShopPreset('DEALER')" class="py-2 px-2 bg-slate-100 hover:bg-blue-50 text-slate-700 hover:text-blue-700 border border-slate-200 rounded-xl text-[11px] font-bold shadow-xs transition cursor-pointer flex items-center justify-center gap-1.5">
                             <i class="fas fa-handshake text-xs"></i> Báo Giá Hộ Đại Lý
                         </button>
                     </div>
@@ -677,7 +668,7 @@
                                 <input type="text" id="shop-sign-title" value="ĐẠI DIỆN SUNGO SOLAR" placeholder="ĐẠI DIỆN BÁN HÀNG..." class="w-full bg-slate-50 border border-slate-200 rounded-xl p-2 text-xs font-bold text-slate-800 outline-none focus:border-amber-500 transition" oninput="window.modSaleOffgrid.updateShopInfoFromInputs()">
                             </div>
                             <div>
-                                <label class="block text-[11px] font-bold text-slate-600 mb-1">Người Ký / Phụ Trách</label>
+                                <label id="lbl-shop-signer-name" class="block text-[11px] font-bold text-slate-600 mb-1">Người Ký / Phụ Trách</label>
                                 <input type="text" id="shop-signer-name" value="Đỗ Minh Trí" placeholder="Họ và tên..." class="w-full bg-slate-50 border border-slate-200 rounded-xl p-2 text-xs font-bold text-slate-800 outline-none focus:border-amber-500 transition" oninput="window.modSaleOffgrid.updateShopInfoFromInputs()">
                             </div>
                         </div>
@@ -1897,6 +1888,30 @@ window.modSaleOffgrid = {
         sales_signed_at: null
     },
 
+    currentShopMode: 'SUNGO',
+
+    updateCustomerInfoDisplay: () => {
+        const custRaw = document.getElementById('cust-name')?.value?.trim() || 'Khách Hàng';
+        let custShort = custRaw;
+        let custAddr = '';
+        if (custRaw.includes('(') && custRaw.includes(')')) {
+            const m = custRaw.match(/^(.*?)\((.*?)\)/);
+            if (m) {
+                custShort = m[1].trim() || custShort;
+                custAddr = m[2].trim();
+            }
+        }
+        const phone = document.getElementById('cust-phone')?.value?.trim() || '';
+        const elCustName = document.getElementById('pdf-cust-name');
+        if (elCustName) elCustName.innerText = custShort;
+        const elCustAddr = document.getElementById('pdf-cust-addr');
+        if (elCustAddr) elCustAddr.innerText = custAddr || 'Theo khảo sát thực tế công trình';
+        const elCustPhone = document.getElementById('pdf-cust-phone-disp');
+        if (elCustPhone) elCustPhone.innerText = phone ? ('SĐT: ' + phone) : 'SĐT: ---';
+        window.modSaleOffgrid.renderSignatureBlocks();
+        window.modSaleOffgrid.updateCollapsedSummaries();
+    },
+
     renderSignatureBlocks: () => {
         const sigs = window.modSaleOffgrid.activeSignatures || {};
         const custInputVal = document.getElementById('cust-name')?.value?.trim() || '';
@@ -1905,11 +1920,17 @@ window.modSaleOffgrid = {
             custName = custName.split('(')[0].trim();
         }
 
+        const shopInfo = (typeof window.modSaleOffgrid.getCurrentShopInfo === 'function') ? window.modSaleOffgrid.getCurrentShopInfo() : {};
+        const isDealer = shopInfo.shop_mode === 'DEALER' || (shopInfo.sign_title || '').toUpperCase().includes('ĐẠI LÝ');
+
         let saleName = 'Đỗ Minh Trí';
         try {
             const u = JSON.parse(localStorage.getItem('sungo_user') || '{}');
             if (u.name || u.full_name) saleName = u.name || u.full_name;
         } catch(e) {}
+        const resolvedSaleName = isDealer
+            ? (sigs.sales_signed_name || shopInfo.signer_name || '(Đại diện Đại lý ký & ghi rõ họ tên)')
+            : (sigs.sales_signed_name || shopInfo.signer_name || saleName);
 
         // 1. Bên Khách Hàng
         const custBox = document.getElementById('pdf-cust-sign-box');
@@ -1929,22 +1950,22 @@ window.modSaleOffgrid = {
             if (custNameEl) custNameEl.innerText = custName;
         }
 
-        // 2. Bên Đại Diện SUNGO (NVKD)
+        // 2. Bên Đại Diện Bán Hàng / Đại Lý
         const saleBox = document.getElementById('pdf-sale-sign-box');
         const saleTime = document.getElementById('pdf-sale-sign-time');
         const saleNameEl = document.getElementById('pdf-sign-sale-name');
 
-        if (sigs.sales_signature) {
+        if (sigs.sales_signature && !isDealer) {
             if (saleBox) saleBox.innerHTML = `<img src="${sigs.sales_signature}" class="max-h-16 max-w-[160px] object-contain mx-auto" alt="Chữ ký NVKD" />`;
             if (saleTime) {
                 const t = sigs.sales_signed_at ? new Date(sigs.sales_signed_at).toLocaleString('vi-VN') : new Date().toLocaleString('vi-VN');
                 saleTime.innerHTML = `<span class="text-amber-700 font-bold">✓ Xác nhận: ${t}</span>`;
             }
-            if (saleNameEl) saleNameEl.innerText = sigs.sales_signed_name || saleName;
+            if (saleNameEl) saleNameEl.innerText = resolvedSaleName;
         } else {
             if (saleBox) saleBox.innerHTML = `<span class="text-[10px] text-slate-300 italic">(Ký điện tử hoặc trực tiếp)</span>`;
             if (saleTime) saleTime.innerHTML = '';
-            if (saleNameEl) saleNameEl.innerText = sigs.sales_signed_name || saleName;
+            if (saleNameEl) saleNameEl.innerText = resolvedSaleName;
         }
     },
 
@@ -3273,7 +3294,11 @@ window.modSaleOffgrid = {
     },
 
     getCurrentShopInfo: () => {
+        const signTitle = document.getElementById('shop-sign-title')?.value?.trim() || 'ĐẠI DIỆN SUNGO SOLAR';
+        const isDealer = window.modSaleOffgrid.currentShopMode === 'DEALER' || signTitle.toUpperCase().includes('ĐẠI LÝ');
+        const rawSigner = document.getElementById('shop-signer-name')?.value?.trim() || '';
         return {
+            shop_mode: isDealer ? 'DEALER' : 'SUNGO',
             theme: window.modSaleOffgrid.activeTheme || 'gold',
             quote_date: document.getElementById('quote-date-input')?.value || '',
             quote_validity: document.getElementById('quote-validity-select')?.value || '15 ngày',
@@ -3285,13 +3310,44 @@ window.modSaleOffgrid = {
             phone: document.getElementById('shop-phone')?.value?.trim() || '0855.959.656',
             web: document.getElementById('shop-web')?.value?.trim() || 'www.sungo.vn',
             address: document.getElementById('shop-addr')?.value?.trim() || '419/13 Song Hành Hà Nội, P. Trường Thọ, TP. Thủ Đức, TP.HCM',
-            sign_title: document.getElementById('shop-sign-title')?.value?.trim() || 'ĐẠI DIỆN SUNGO SOLAR',
-            signer_name: document.getElementById('shop-signer-name')?.value?.trim() || 'Đỗ Minh Trí'
+            sign_title: signTitle,
+            signer_name: isDealer ? rawSigner : (rawSigner || 'Đỗ Minh Trí')
         };
+    },
+
+    syncShopPresetButtonsUI: () => {
+        const isDealer = window.modSaleOffgrid.currentShopMode === 'DEALER';
+        const btnSungo = document.getElementById('btn-shop-preset-sungo');
+        const btnDealer = document.getElementById('btn-shop-preset-dealer');
+        const lblSigner = document.getElementById('lbl-shop-signer-name');
+        const inpSigner = document.getElementById('shop-signer-name');
+
+        if (btnSungo) {
+            btnSungo.className = !isDealer
+                ? 'py-2 px-2 bg-gradient-to-r from-amber-500 to-amber-600 text-slate-950 font-black rounded-xl text-[11px] shadow-sm transition cursor-pointer flex items-center justify-center gap-1.5 ring-2 ring-amber-400'
+                : 'py-2 px-2 bg-slate-100 hover:bg-amber-50 text-slate-700 border border-slate-200 rounded-xl text-[11px] font-bold transition cursor-pointer flex items-center justify-center gap-1.5';
+        }
+        if (btnDealer) {
+            btnDealer.className = isDealer
+                ? 'py-2 px-2 bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-black rounded-xl text-[11px] shadow-sm transition cursor-pointer flex items-center justify-center gap-1.5 ring-2 ring-blue-400'
+                : 'py-2 px-2 bg-slate-100 hover:bg-blue-50 text-slate-700 hover:text-blue-700 border border-slate-200 rounded-xl text-[11px] font-bold shadow-xs transition cursor-pointer flex items-center justify-center gap-1.5';
+        }
+        if (lblSigner) {
+            lblSigner.innerHTML = isDealer
+                ? '<span class="text-blue-700 font-black">Tên Đại Lý Ký <span class="text-red-500">*</span></span>'
+                : 'Người Ký / Phụ Trách';
+        }
+        if (inpSigner) {
+            inpSigner.placeholder = isDealer ? 'Nhập tên Đại lý / Chủ cửa hàng ký...' : 'Họ và tên...';
+            inpSigner.classList.toggle('border-blue-400', isDealer);
+            inpSigner.classList.toggle('bg-blue-50/40', isDealer);
+        }
     },
 
     setShopInfo: (info) => {
         if (!info) return;
+        const isDealer = info.shop_mode === 'DEALER' || (info.sign_title || '').toUpperCase().includes('ĐẠI LÝ');
+        window.modSaleOffgrid.currentShopMode = isDealer ? 'DEALER' : 'SUNGO';
         if (info.theme) window.modSaleOffgrid.setQuotationTheme(info.theme);
         if (info.quote_date) {
             const dInput = document.getElementById('quote-date-input');
@@ -3319,21 +3375,27 @@ window.modSaleOffgrid = {
         if (document.getElementById('shop-web')) document.getElementById('shop-web').value = info.web || 'www.sungo.vn';
         if (document.getElementById('shop-addr')) document.getElementById('shop-addr').value = info.address || '';
         if (document.getElementById('shop-sign-title')) document.getElementById('shop-sign-title').value = info.sign_title || 'ĐẠI DIỆN BÁN HÀNG';
-        if (document.getElementById('shop-signer-name')) document.getElementById('shop-signer-name').value = info.signer_name || '';
+        if (document.getElementById('shop-signer-name')) document.getElementById('shop-signer-name').value = info.signer_name !== undefined ? (info.signer_name || '') : '';
+        window.modSaleOffgrid.syncShopPresetButtonsUI();
         window.modSaleOffgrid.updateShopInfoFromInputs();
     },
 
     applyShopPreset: (preset) => {
+        const isEditingQuote = Boolean(window.modSaleOffgrid.editingQuotationId);
         if (preset === 'SUNGO') {
+            window.modSaleOffgrid.currentShopMode = 'SUNGO';
             let defaultSigner = 'Đỗ Minh Trí';
             try {
                 const u = JSON.parse(localStorage.getItem('sungo_user') || '{}');
                 if (u.full_name || u.name) defaultSigner = u.full_name || u.name;
             } catch(e) {}
             window.modSaleOffgrid.setQuotationTheme('gold');
-            if (document.getElementById('quote-prefix-select')) document.getElementById('quote-prefix-select').value = 'OFF-';
-            window.modSaleOffgrid.generateNewQuoteCode();
+            if (!isEditingQuote) {
+                if (document.getElementById('quote-prefix-select')) document.getElementById('quote-prefix-select').value = 'OFF-';
+                window.modSaleOffgrid.generateNewQuoteCode();
+            }
             window.modSaleOffgrid.setShopInfo({
+                shop_mode: 'SUNGO',
                 theme: 'gold',
                 brand_name: 'SUNGO SOLAR',
                 brand_tag: 'RMS OFF-GRID TECHNOLOGY',
@@ -3344,13 +3406,23 @@ window.modSaleOffgrid = {
                 sign_title: 'ĐẠI DIỆN SUNGO SOLAR',
                 signer_name: defaultSigner
             });
+            window.modSaleOffgrid.renderSignatureBlocks();
         } else if (preset === 'DEALER') {
+            window.modSaleOffgrid.currentShopMode = 'DEALER';
+            if (window.modSaleOffgrid.activeSignatures) {
+                window.modSaleOffgrid.activeSignatures.sales_signature = null;
+                window.modSaleOffgrid.activeSignatures.sales_signed_name = null;
+                window.modSaleOffgrid.activeSignatures.sales_signed_at = null;
+            }
             const dealerThemes = ['blue', 'green', 'ruby', 'purple'];
             const randomTheme = dealerThemes[Math.floor(Math.random() * dealerThemes.length)];
             window.modSaleOffgrid.setQuotationTheme(randomTheme);
-            if (document.getElementById('quote-prefix-select')) document.getElementById('quote-prefix-select').value = 'DL-';
-            window.modSaleOffgrid.generateNewQuoteCode();
+            if (!isEditingQuote) {
+                if (document.getElementById('quote-prefix-select')) document.getElementById('quote-prefix-select').value = 'DL-';
+                window.modSaleOffgrid.generateNewQuoteCode();
+            }
             window.modSaleOffgrid.setShopInfo({
+                shop_mode: 'DEALER',
                 theme: randomTheme,
                 brand_name: 'ĐẠI LÝ ĐIỆN MẶT TRỜI',
                 brand_tag: 'ĐỐI TÁC ỦY QUYỀN SUNGO',
@@ -3359,8 +3431,13 @@ window.modSaleOffgrid = {
                 web: 'daily-solar.vn',
                 address: 'Địa chỉ Showroom / Cửa hàng Đại lý',
                 sign_title: 'ĐẠI DIỆN ĐẠI LÝ / CỬA HÀNG',
-                signer_name: 'Chủ Cửa Hàng / Kỹ Thuật'
+                signer_name: ''
             });
+            window.modSaleOffgrid.renderSignatureBlocks();
+            setTimeout(() => {
+                const inp = document.getElementById('shop-signer-name');
+                if (inp) inp.focus();
+            }, 60);
         }
     },
 
@@ -3406,7 +3483,11 @@ window.modSaleOffgrid = {
         if (elRightTitle) elRightTitle.textContent = info.sign_title;
 
         const elSignSaleName = document.getElementById('pdf-sign-sale-name');
-        if (elSignSaleName && info.signer_name) elSignSaleName.textContent = info.signer_name;
+        if (elSignSaleName) {
+            elSignSaleName.textContent = info.shop_mode === 'DEALER'
+                ? (info.signer_name || '(Đại diện Đại lý ký & ghi rõ họ tên)')
+                : (info.signer_name || '');
+        }
 
         window.modSaleOffgrid.updateCollapsedSummaries();
     },
