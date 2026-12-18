@@ -805,11 +805,11 @@
                     <span class="text-slate-400">Tổng Giá Bán:</span>
                     <strong id="side-total-price" class="text-white font-black">0 VNĐ</strong>
                 </div>
-                <div class="flex justify-between text-xs">
+                <div data-boq-profit-only="1" class="hidden flex justify-between text-xs">
                     <span class="text-slate-400">Lợi Nhuận Gộp:</span>
                     <strong id="side-profit" class="text-emerald-400 font-black">0 VNĐ</strong>
                 </div>
-                <div class="flex justify-between text-xs border-t border-slate-800 pt-1.5">
+                <div data-boq-profit-only="1" class="hidden flex justify-between text-xs border-t border-slate-800 pt-1.5">
                     <span class="text-amber-300 font-bold">🎁 Hoa Hồng Dự Kiến (10% Lời):</span>
                     <strong id="side-commission" class="text-amber-400 font-black">0 VNĐ</strong>
                 </div>
@@ -926,11 +926,11 @@
                             <span id="mobile-summary-capex" class="text-base font-black text-amber-400 font-mono">0 VNĐ</span>
                         </div>
                         <div class="grid grid-cols-2 gap-2 text-[11px]">
-                            <div class="bg-slate-800/60 p-2.5 rounded-xl border border-slate-700/60">
+                            <div data-boq-profit-only="1" class="hidden bg-slate-800/60 p-2.5 rounded-xl border border-slate-700/60">
                                 <span class="text-slate-400 block text-[10px]">Lợi Nhuận Gộp (Vật tư):</span>
                                 <strong id="mobile-summary-profit" class="text-emerald-400 font-bold font-mono">0 đ</strong>
                             </div>
-                            <div class="bg-slate-800/60 p-2.5 rounded-xl border border-slate-700/60">
+                            <div id="mobile-summary-payback-box" class="col-span-2 bg-slate-800/60 p-2.5 rounded-xl border border-slate-700/60">
                                 <span class="text-slate-400 block text-[10px]">Thời Gian Hoàn Vốn:</span>
                                 <strong id="mobile-summary-payback" class="text-cyan-400 font-bold font-mono">-- năm</strong>
                             </div>
@@ -1366,7 +1366,7 @@
                         <th class="p-3">Sale Phụ Trách</th>
                         <th class="p-3 text-center">Công Suất</th>
                         <th class="p-3 text-right">Tổng Tiền</th>
-                        <th class="p-3 text-center">Biên Lợi Nhuận</th>
+                        <th id="hst-th-profit" data-boq-profit-only="1" class="hidden p-3 text-center">Biên Lợi Nhuận</th>
                         <th class="p-3 text-center">Trạng Thái</th>
                         <th class="p-3 pr-4 text-center">Thao Tác</th>
                     </tr>
@@ -1393,7 +1393,7 @@
                         <h3 class="font-black text-xs sm:text-sm uppercase tracking-wide text-white flex items-center gap-2" id="md-device-title">
                             Chọn Thiết Bị Từ Kho Hàng (POS)
                         </h3>
-                        <p class="text-[10px] text-slate-400 font-medium hidden sm:block">Tra cứu trực quan theo danh mục, hình ảnh, mã SKU và giá niêm yết</p>
+                        <p class="text-[10px] text-slate-400 font-medium hidden sm:block">Tra cứu trực quan theo danh mục, hình ảnh, mã SKU và giá chốt (Mức 2)</p>
                     </div>
                 </div>
                 <button type="button" onclick="window.modSalePump.closeDeviceModal()" class="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white flex items-center justify-center transition cursor-pointer">
@@ -1501,7 +1501,7 @@
                                        oninput="window.modSalePump.updatePickerSubtotal()" 
                                        class="w-full border border-slate-300 rounded-xl p-2 font-black text-right outline-none focus:border-amber-500 bg-white text-amber-700">
                             </div>
-                            <div>
+                            <div data-boq-profit-only="1" class="hidden">
                                 <label class="block text-slate-500 font-bold mb-1">Giá Vốn Nội Bộ (VNĐ):</label>
                                 <input type="number" id="md-device-ws-price" value="0" class="w-full border border-slate-300 rounded-xl p-2 font-bold text-right outline-none focus:border-amber-500 bg-slate-50 text-slate-600">
                             </div>
@@ -1647,7 +1647,7 @@
                     <label class="block text-slate-700 font-bold mb-1">Đơn Giá Bán Thi Công (VNĐ):</label>
                     <input type="number" id="md-labor-price" value="1500000" class="w-full border border-slate-300 rounded-xl p-2 font-black text-right outline-none focus:border-amber-500">
                 </div>
-                <div>
+                <div data-boq-profit-only="1" class="hidden">
                     <label class="block text-slate-700 font-bold mb-1">Giá Vốn Thi Công Thực Tế (VNĐ):</label>
                     <input type="number" id="md-labor-ws-price" value="1000000" class="w-full border border-slate-300 rounded-xl p-2 font-bold text-right outline-none focus:border-amber-500">
                 </div>
@@ -2175,6 +2175,9 @@ window.modSalePump = {
             }
         });
         window.modSalePump.loadHistory();
+        if (window.SungoBoqEngine) {
+            window.SungoBoqEngine.mountIntoBoqBuilder(window.modSalePump, 'PUMP');
+        }
     },
 
     triggerPrint: () => {
@@ -2709,11 +2712,32 @@ window.modSalePump = {
         if (isMobile) {
             const printWin = window.open('', '_blank');
             if (printWin) {
-                const mobileBar = `<div id="boq-mobile-action-bar" style="background:#0f172a;padding:12px 16px;text-align:center;border-bottom:3px solid #f59e0b;position:sticky;top:0;z-index:99999;display:flex;align-items:center;justify-content:center;gap:10px;">
-                    <button onclick="if(window.opener){try{window.close();}catch(e){}} if(history.length>1){history.back();}else{try{window.close();}catch(e){}}" style="background:#ef4444;color:#fff;border:none;padding:10px 16px;font-size:12px;font-weight:800;border-radius:8px;cursor:pointer;">✕ ĐÓNG</button>
-                    <button onclick="window.print()" style="background:#2563eb;color:#fff;border:none;padding:10px 18px;font-size:12px;font-weight:800;border-radius:8px;cursor:pointer;">🖨️ IN BÁO GIÁ NÀY</button>
-                </div><style>@media print { #boq-mobile-action-bar { display: none !important; } }</style>`;
-                let mobileHtml = fullHtml.replace('<body class="p-0 bg-white">', `<body class="p-0 bg-white">${mobileBar}`);
+                const mobileBar = `<div id="boq-mobile-action-bar" style="background:#0f172a;padding:18px 24px;text-align:center;border-bottom:4px solid #f59e0b;position:sticky;top:0;z-index:99999;display:flex;align-items:center;justify-content:space-between;gap:14px;">
+                    <span style="color:#f8fafc;font-size:18px;font-weight:800;">📄 Bản In Chuẩn Khổ A4 (210×297mm)</span>
+                    <div style="display:flex;align-items:center;gap:12px;">
+                        <button onclick="window.print()" style="background:#059669;color:#fff;border:none;padding:14px 24px;font-size:16px;font-weight:800;border-radius:10px;cursor:pointer;">🖨️ IN / LƯU PDF A4</button>
+                        <button onclick="if(window.opener){try{window.close();}catch(e){}} if(history.length>1){history.back();}else{try{window.close();}catch(e){}}" style="background:#ef4444;color:#fff;border:none;padding:14px 20px;font-size:16px;font-weight:800;border-radius:10px;cursor:pointer;">✕ ĐÓNG</button>
+                    </div>
+                </div><style>
+                    @media screen {
+                        html, body { min-width: 840px !important; background: #cbd5e1 !important; }
+                        #printable-quotation { width: 794px !important; min-width: 794px !important; max-width: 794px !important; margin: 18px auto 32px !important; padding: 0 !important; background: transparent !important; box-shadow: none !important; }
+                        .boq-page { width: 794px !important; min-height: 1123px !important; background: #ffffff !important; margin: 0 auto 22px !important; padding: 24px 28px !important; box-shadow: 0 14px 36px rgba(15,23,42,0.2) !important; border-radius: 6px !important; display: flex !important; flex-direction: column !important; box-sizing: border-box !important; }
+                        .boq-page > *:last-child { margin-top: auto !important; padding-top: 8px !important; border-top: 1px solid #e2e8f0 !important; }
+                        #boq-items-table, #boq-items-table-p2, #labor-table-wrapper table { width: 100% !important; table-layout: fixed !important; border-collapse: collapse !important; }
+                        #boq-items-table th:nth-child(1), #boq-items-table td:nth-child(1), #boq-items-table-p2 th:nth-child(1), #boq-items-table-p2 td:nth-child(1) { width: 5% !important; }
+                        #boq-items-table th:nth-child(2), #boq-items-table td:nth-child(2), #boq-items-table-p2 th:nth-child(2), #boq-items-table-p2 td:nth-child(2) { width: 7% !important; }
+                        #boq-items-table th:nth-child(3), #boq-items-table td:nth-child(3), #boq-items-table-p2 th:nth-child(3), #boq-items-table-p2 td:nth-child(3) { width: 40% !important; }
+                        #boq-items-table th:nth-child(4), #boq-items-table td:nth-child(4), #boq-items-table-p2 th:nth-child(4), #boq-items-table-p2 td:nth-child(4) { width: 6.5% !important; }
+                        #boq-items-table th:nth-child(5), #boq-items-table td:nth-child(5), #boq-items-table-p2 th:nth-child(5), #boq-items-table-p2 td:nth-child(5) { width: 5.5% !important; }
+                        #boq-items-table th:nth-child(6), #boq-items-table td:nth-child(6), #boq-items-table-p2 th:nth-child(6), #boq-items-table-p2 td:nth-child(6) { width: 16% !important; }
+                        #boq-items-table th:nth-child(7), #boq-items-table td:nth-child(7), #boq-items-table-p2 th:nth-child(7), #boq-items-table-p2 td:nth-child(7) { width: 20% !important; text-align: right !important; }
+                    }
+                    @media print { #boq-mobile-action-bar { display: none !important; } }
+                </style>`;
+                let mobileHtml = fullHtml
+                    .replace('<meta name="viewport" content="width=device-width, initial-scale=1.0">', '<meta name="viewport" content="width=840, initial-scale=0.45, minimum-scale=0.25, maximum-scale=4.0, user-scalable=yes">')
+                    .replace('<body class="p-0 bg-white">', `<body class="p-0 bg-white">${mobileBar}`);
                 mobileHtml = mobileHtml.replace('</body>', `<script>
                     function autoPrint() {
                         if (document.fonts) {
@@ -3530,10 +3554,11 @@ window.modSalePump = {
         }
 
         // 3. PIN LƯU TRỮ LITHIUM: CHỈ LẤY BỘ PIN LƯU TRỮ (LỌC BỎ CỌC, CÁP, CELL LẺ)
+        const getSell = window.modSalePump.getBoqSellPrice;
         const batteries = dbP.filter(p => {
             const cat = (p.category || '').toLowerCase();
             const name = (p.product_name || '').toLowerCase();
-            const price = parseFloat(p.retail_price || 0);
+            const price = getSell(p);
             
             const isBat = cat.includes('lưu trữ') || name.includes('lithium') || name.includes('lưu trữ') || name.includes('apess') || name.includes('dyness');
             const isNotBat = name.includes('cáp') || name.includes('cọc') || name.includes('dây') || name.includes('cell pin') || price < 2000000;
@@ -3557,14 +3582,14 @@ window.modSalePump = {
         }
         
         const panelList = panels.length > 0 ? panels : dbP.slice(0, 5);
-        document.getElementById('select-panel').innerHTML = panelList.map(p => `<option value="${p.sku}" ${defaultPanel && p.sku === defaultPanel.sku ? 'selected' : ''}>${p.product_name} (${fmt(p.retail_price)})</option>`).join('');
+        document.getElementById('select-panel').innerHTML = panelList.map(p => `<option value="${p.sku}" ${defaultPanel && p.sku === defaultPanel.sku ? 'selected' : ''}>${p.product_name} (${fmt(getSell(p))})</option>`).join('');
         
         const invList = inverters.length > 0 ? inverters : dbP.slice(5, 10);
-        document.getElementById('select-inverter').innerHTML = invList.map(p => `<option value="${p.sku}" ${defaultInv && p.sku === defaultInv.sku ? 'selected' : ''}>${p.product_name} (${fmt(p.retail_price)})</option>`).join('');
+        document.getElementById('select-inverter').innerHTML = invList.map(p => `<option value="${p.sku}" ${defaultInv && p.sku === defaultInv.sku ? 'selected' : ''}>${p.product_name} (${fmt(getSell(p))})</option>`).join('');
         
         const batEl = document.getElementById('select-battery'); if (!batEl) return window.modSalePump.updatePumpLabor();
         const batList = batteries.length > 0 ? batteries : dbP.slice(10, 15);
-        document.getElementById('select-battery').innerHTML = batList.map(p => `<option value="${p.sku}" ${defaultBat && p.sku === defaultBat.sku ? 'selected' : ''}>${p.product_name} (${fmt(p.retail_price)})</option>`).join('');
+        document.getElementById('select-battery').innerHTML = batList.map(p => `<option value="${p.sku}" ${defaultBat && p.sku === defaultBat.sku ? 'selected' : ''}>${p.product_name} (${fmt(getSell(p))})</option>`).join('');
 
         if (defaultPanel) document.getElementById('select-panel').value = defaultPanel.sku;
         if (defaultInv) document.getElementById('select-inverter').value = defaultInv.sku;
@@ -3577,9 +3602,10 @@ window.modSalePump = {
         const select = document.getElementById('md-device-select');
         if (!select) return;
         const fmt = window.modSalePump.formatVND;
+        const getSell = window.modSalePump.getBoqSellPrice;
         let html = '<option value="">-- Hoặc nhập thiết bị tự do bên dưới --</option>';
         window.modSalePump.dbProducts.forEach(p => {
-            html += `<option value="${p.sku}">[${p.category || 'Vật tư'}] ${p.product_name} - ${fmt(p.retail_price)}</option>`;
+            html += `<option value="${p.sku}">[${p.category || 'Vật tư'}] ${p.product_name} - ${fmt(getSell(p))}</option>`;
         });
         select.innerHTML = html;
     },
@@ -3588,11 +3614,12 @@ window.modSalePump = {
         if (!sku) return;
         const p = window.modSalePump.dbProducts.find(x => x.sku === sku);
         if (p) {
+            const sellPrice = window.modSalePump.getBoqSellPrice(p);
             document.getElementById('md-device-name').value = p.product_name || '';
             document.getElementById('md-device-desc').value = p.description || window.modSalePump.getProductShortDesc(p, 'ACCESSORY');
             document.getElementById('md-device-unit').value = p.unit || 'Bộ';
-            document.getElementById('md-device-price').value = parseFloat(p.retail_price || 0);
-            document.getElementById('md-device-ws-price').value = parseFloat(p.wholesale_price || (p.retail_price / 1.15));
+            document.getElementById('md-device-price').value = sellPrice;
+            document.getElementById('md-device-ws-price').value = window.modSalePump.getProductCostPrice(p, sellPrice);
         }
     },
 
@@ -3745,6 +3772,7 @@ window.modSalePump = {
         window.modSalePump.updateMobilePickerBar({
             sku: item.sku,
             product_name: item.product_name,
+            price_2: item.unit_price,
             retail_price: item.unit_price,
             unit: item.unit
         });
@@ -3936,6 +3964,10 @@ window.modSalePump = {
             return true;
         });
 
+        if (term && window.smartSearchProductScore) {
+            filtered.sort((a, b) => window.smartSearchProductScore(b, term) - window.smartSearchProductScore(a, term));
+        }
+
         window.modSalePump.renderPickerGrid(filtered);
     },
 
@@ -3953,10 +3985,12 @@ window.modSalePump = {
         }
 
         const fmt = window.modSalePump.formatVND;
+        const getSell = window.modSalePump.getBoqSellPrice;
+        const getCost = window.modSalePump.getProductCostPrice;
         grid.innerHTML = list.map((p, idx) => {
             const img = window.modSalePump.getProductImage(p, 'PANEL');
-            const price = parseFloat(p.retail_price || 0);
-            const wsPrice = parseFloat(p.wholesale_price || (price * 0.85));
+            const price = getSell(p);
+            const wsPrice = getCost(p, price);
             const isSelected = window.modSalePump.selectedPickerProduct && window.modSalePump.selectedPickerProduct.sku === p.sku;
             const borderClass = isSelected ? 'border-2 border-amber-500 bg-amber-50/80 shadow-md ring-2 ring-amber-400/40' : 'border border-slate-200/90 bg-white hover:border-amber-400 hover:shadow-2xs';
 
@@ -4012,14 +4046,14 @@ window.modSalePump = {
         const existingQty = parseFloat(document.getElementById('md-device-qty').value) || 1;
         document.getElementById('md-device-qty').value = existingQty;
 
-        const retPrice = parseFloat(p.retail_price || 0);
-        document.getElementById('md-device-price').value = retPrice;
-        document.getElementById('md-device-ws-price').value = parseFloat(p.wholesale_price || (retPrice * 0.85));
+        const sellPrice = window.modSalePump.getBoqSellPrice(p);
+        document.getElementById('md-device-price').value = sellPrice;
+        document.getElementById('md-device-ws-price').value = window.modSalePump.getProductCostPrice(p, sellPrice);
 
         // Update preview card
         document.getElementById('md-preview-title').innerText = p.product_name || '';
         document.getElementById('md-preview-sku-badge').innerText = p.sku || 'SKU';
-        document.getElementById('md-preview-price-tag').innerText = window.modSalePump.formatVND(retPrice);
+        document.getElementById('md-preview-price-tag').innerText = window.modSalePump.formatVND(sellPrice);
         document.getElementById('md-preview-img').src = window.modSalePump.getProductImage(p, 'PANEL');
 
         // Update mobile sticky bottom bar
@@ -4055,7 +4089,7 @@ window.modSalePump = {
         if (imgEl) imgEl.src = window.modSalePump.getProductImage(p, 'PANEL');
         if (titleEl) titleEl.innerText = p.product_name || 'Thiết bị';
         if (skuEl) skuEl.innerText = p.sku || 'SKU';
-        const price = parseFloat(p.retail_price || document.getElementById('md-device-price').value || 0);
+        const price = window.modSalePump.getBoqSellPrice(p, document.getElementById('md-device-price').value || 0);
         if (priceEl) priceEl.innerText = window.modSalePump.formatVND(price);
         if (unitBadge) unitBadge.innerText = p.unit || document.getElementById('md-device-unit').value || 'Bộ';
         if (qtyEl) qtyEl.value = document.getElementById('md-device-qty').value || 1;
@@ -4505,14 +4539,43 @@ window.modSalePump = {
         return { totalBankInterest20Y, totalSolarCash20Y, paybackYears, roePercent, npvAmount: npvSum };
     },
 
+    // Tự động lấy Giá Mức Số 2 (Giá Chốt Sale); nếu SP chưa nhập price_2 mới lùi về retail_price
+    getBoqSellPrice: (product, fallbackPrice = 0) => {
+        const parseNum = (v) => {
+            if (v === null || v === undefined || v === '') return 0;
+            const n = typeof v === 'number' ? v : parseFloat(String(v).replace(/[^0-9.-]/g, ''));
+            return isNaN(n) ? 0 : n;
+        };
+        if (!product) return parseNum(fallbackPrice);
+        const p2 = parseNum(product.price_2);
+        if (p2 > 0) return p2;
+        const ret = parseNum(product.retail_price || product.price || fallbackPrice || 0);
+        return ret > 0 ? ret : 0;
+    },
+
     getProductCostPrice: (product, fallbackRetail) => {
-        if (!product) return fallbackRetail ? Math.round(fallbackRetail * 0.85) : 0;
+        const sellPrice = window.modSalePump.getBoqSellPrice(product, fallbackRetail);
+        if (!product) return sellPrice ? Math.round(sellPrice * 0.85) : 0;
+        const branchCost = parseFloat(product.branch_cost_price);
+        if (!isNaN(branchCost) && branchCost > 0) return branchCost;
         const imp = parseFloat(product.import_price);
         if (!isNaN(imp) && imp > 0) return imp;
         const ws = parseFloat(product.wholesale_price);
-        if (!isNaN(ws) && ws > 0) return ws;
-        const ret = parseFloat(product.retail_price || product.price || fallbackRetail || 0);
-        return ret > 0 ? Math.round(ret * 0.85) : 0;
+        if (!isNaN(ws) && ws > 0 && (sellPrice <= 0 || ws <= sellPrice)) return ws;
+        const p6 = parseFloat(product.price_6);
+        if (!isNaN(p6) && p6 > 0 && (sellPrice <= 0 || p6 <= sellPrice)) return p6;
+        return sellPrice > 0 ? Math.round(sellPrice * 0.85) : 0;
+    },
+
+    getItemFloorPrice: (item) => {
+        const ws = parseFloat(item?.wholesale_price) || 0;
+        let floor = Math.ceil(ws * window.modSalePump.MIN_PROFIT_MARGIN);
+        const originP = item?.sku ? (window.modSalePump.dbProducts || []).find(p => p.sku === item.sku) : null;
+        if (originP) {
+            const officialSell = window.modSalePump.getBoqSellPrice(originP, 0);
+            if (officialSell > 0 && floor > officialSell) floor = officialSell;
+        }
+        return floor;
     },
 
     getProductImage: (product, defaultCategory) => {
@@ -4648,6 +4711,7 @@ window.modSalePump = {
         const endQty = 4;
         const mc4Pairs = Math.max(3, Math.ceil(panelQty / 4) + 1);
 
+        const getSell = window.modSalePump.getBoqSellPrice;
         const getCost = window.modSalePump.getProductCostPrice;
 
         let items = [
@@ -4657,8 +4721,8 @@ window.modSalePump = {
                 product_name: panel.product_name, 
                 unit: panel.unit || 'Tấm', 
                 quantity: panelQty, 
-                wholesale_price: getCost(panel, panel.retail_price), 
-                unit_price: parseFloat(panel.retail_price || 0),
+                wholesale_price: getCost(panel, getSell(panel)), 
+                unit_price: getSell(panel),
                 image_url: window.modSalePump.getProductImage(panel, 'PANEL'),
                 description: window.modSalePump.getProductShortDesc(panel, 'PANEL')
             },
@@ -4668,8 +4732,8 @@ window.modSalePump = {
                 product_name: inv.product_name, 
                 unit: inv.unit || 'Bộ', 
                 quantity: 1, 
-                wholesale_price: getCost(inv, inv.retail_price), 
-                unit_price: parseFloat(inv.retail_price || 0),
+                wholesale_price: getCost(inv, getSell(inv)), 
+                unit_price: getSell(inv),
                 image_url: window.modSalePump.getProductImage(inv, 'INVERTER'),
                 description: window.modSalePump.getProductShortDesc(inv, 'INVERTER')
             }
@@ -4700,8 +4764,8 @@ window.modSalePump = {
                 product_name: box.product_name, 
                 unit: box.unit || 'Bộ', 
                 quantity: 1, 
-                wholesale_price: getCost(box, box.retail_price), 
-                unit_price: parseFloat(box.retail_price || 0),
+                wholesale_price: getCost(box, getSell(box)), 
+                unit_price: getSell(box),
                 image_url: window.modSalePump.getProductImage(box, 'BOX'),
                 description: window.modSalePump.getProductShortDesc(box, 'BOX')
             },
@@ -4711,8 +4775,8 @@ window.modSalePump = {
                 product_name: floatSensor.product_name, 
                 unit: floatSensor.unit || 'Bộ', 
                 quantity: 1, 
-                wholesale_price: getCost(floatSensor, floatSensor.retail_price || 950000), 
-                unit_price: parseFloat(floatSensor.retail_price || 950000),
+                wholesale_price: getCost(floatSensor, getSell(floatSensor, 950000)), 
+                unit_price: getSell(floatSensor, 950000),
                 image_url: 'https://images.unsplash.com/photo-1581092160607-ee22621dd758?w=100&auto=format&fit=crop&q=60',
                 description: window.modSalePump.getProductShortDesc(floatSensor, 'FLOAT')
             }
@@ -4728,8 +4792,8 @@ window.modSalePump = {
                     product_name: waterCable.product_name, 
                     unit: waterCable.unit || 'Mét', 
                     quantity: cableLen, 
-                    wholesale_price: getCost(waterCable, waterCable.retail_price || 58000), 
-                    unit_price: parseFloat(waterCable.retail_price || 58000),
+                    wholesale_price: getCost(waterCable, getSell(waterCable, 58000)), 
+                    unit_price: getSell(waterCable, 58000),
                     image_url: 'https://images.unsplash.com/photo-1558494949-ef010cbdcc31?w=100&auto=format&fit=crop&q=60',
                     description: window.modSalePump.getProductShortDesc(waterCable, 'WATER_CABLE')
                 },
@@ -4739,8 +4803,8 @@ window.modSalePump = {
                     product_name: steelRope.product_name, 
                     unit: steelRope.unit || 'Mét', 
                     quantity: cableLen, 
-                    wholesale_price: getCost(steelRope, steelRope.retail_price || 28000), 
-                    unit_price: parseFloat(steelRope.retail_price || 28000),
+                    wholesale_price: getCost(steelRope, getSell(steelRope, 28000)), 
+                    unit_price: getSell(steelRope, 28000),
                     image_url: 'https://images.unsplash.com/photo-1558494949-ef010cbdcc31?w=100&auto=format&fit=crop&q=60',
                     description: window.modSalePump.getProductShortDesc(steelRope, 'STEEL_ROPE')
                 }
@@ -4755,8 +4819,8 @@ window.modSalePump = {
                 product_name: dcRed.product_name, 
                 unit: dcRed.unit || 'Mét', 
                 quantity: dcMeters, 
-                wholesale_price: getCost(dcRed, dcRed.retail_price), 
-                unit_price: parseFloat(dcRed.retail_price || 0),
+                wholesale_price: getCost(dcRed, getSell(dcRed)), 
+                unit_price: getSell(dcRed),
                 image_url: window.modSalePump.getProductImage(dcRed, 'DC_CABLE'),
                 description: window.modSalePump.getProductShortDesc(dcRed, 'DC_CABLE')
             },
@@ -4766,8 +4830,8 @@ window.modSalePump = {
                 product_name: dcBlack.product_name, 
                 unit: dcBlack.unit || 'Mét', 
                 quantity: dcMeters, 
-                wholesale_price: getCost(dcBlack, dcBlack.retail_price), 
-                unit_price: parseFloat(dcBlack.retail_price || 0),
+                wholesale_price: getCost(dcBlack, getSell(dcBlack)), 
+                unit_price: getSell(dcBlack),
                 image_url: window.modSalePump.getProductImage(dcBlack, 'DC_CABLE'),
                 description: window.modSalePump.getProductShortDesc(dcBlack, 'DC_CABLE')
             },
@@ -4777,8 +4841,8 @@ window.modSalePump = {
                 product_name: batZ.product_name, 
                 unit: batZ.unit || 'Cái', 
                 quantity: batZQty, 
-                wholesale_price: getCost(batZ, batZ.retail_price), 
-                unit_price: parseFloat(batZ.retail_price || 0),
+                wholesale_price: getCost(batZ, getSell(batZ)), 
+                unit_price: getSell(batZ),
                 image_url: window.modSalePump.getProductImage(batZ, 'ACCESSORY'),
                 description: window.modSalePump.getProductShortDesc(batZ, 'ACCESSORY')
             },
@@ -4788,8 +4852,8 @@ window.modSalePump = {
                 product_name: midClamp.product_name, 
                 unit: midClamp.unit || 'Bộ', 
                 quantity: midQty, 
-                wholesale_price: getCost(midClamp, midClamp.retail_price), 
-                unit_price: parseFloat(midClamp.retail_price || 0),
+                wholesale_price: getCost(midClamp, getSell(midClamp)), 
+                unit_price: getSell(midClamp),
                 image_url: window.modSalePump.getProductImage(midClamp, 'ACCESSORY'),
                 description: window.modSalePump.getProductShortDesc(midClamp, 'ACCESSORY')
             },
@@ -4799,8 +4863,8 @@ window.modSalePump = {
                 product_name: endClamp.product_name, 
                 unit: endClamp.unit || 'Bộ', 
                 quantity: endQty, 
-                wholesale_price: getCost(endClamp, endClamp.retail_price), 
-                unit_price: parseFloat(endClamp.retail_price || 0),
+                wholesale_price: getCost(endClamp, getSell(endClamp)), 
+                unit_price: getSell(endClamp),
                 image_url: window.modSalePump.getProductImage(endClamp, 'ACCESSORY'),
                 description: window.modSalePump.getProductShortDesc(endClamp, 'ACCESSORY')
             },
@@ -4810,8 +4874,8 @@ window.modSalePump = {
                 product_name: mc4.product_name, 
                 unit: mc4.unit || 'bộ', 
                 quantity: mc4Pairs, 
-                wholesale_price: getCost(mc4, mc4.retail_price), 
-                unit_price: parseFloat(mc4.retail_price || 0),
+                wholesale_price: getCost(mc4, getSell(mc4)), 
+                unit_price: getSell(mc4),
                 image_url: window.modSalePump.getProductImage(mc4, 'ACCESSORY'),
                 description: window.modSalePump.getProductShortDesc(mc4, 'ACCESSORY')
             }
@@ -4847,7 +4911,7 @@ window.modSalePump = {
         }
 
         const renderRowHtml = (item, realIdx, displaySTT) => {
-            const minPrice = Math.ceil(item.wholesale_price * margin);
+            const minPrice = window.modSalePump.getItemFloorPrice(item);
             const isInvalid = item.unit_price < minPrice;
             const borderClass = isInvalid ? 'border-2 border-red-500 bg-red-50 font-bold text-red-600' : 'border border-amber-300 bg-amber-50/40 font-semibold text-slate-800';
             const shortDesc = item.description || 'Vật tư tiêu chuẩn chuyên dụng cho hệ thống điện mặt trời.';
@@ -4917,7 +4981,7 @@ window.modSalePump = {
         // 2. RENDER MOBILE SMART CARDS (GIAO DIỆN CHẠM TỐI ƯU CHO MOBILE)
         if (mobileContainer) {
             mobileContainer.innerHTML = window.modSalePump.currentCalculatedItems.map((item, idx) => {
-                const minPrice = Math.ceil(item.wholesale_price * margin);
+                const minPrice = window.modSalePump.getItemFloorPrice(item);
                 const isInvalid = item.unit_price < minPrice;
                 const borderClass = isInvalid ? 'border-2 border-red-500 bg-red-50 font-bold text-red-600' : 'border border-amber-300 bg-amber-50/40 font-semibold text-slate-800';
                 const imgUrl = item.image_url || '/icons/solar-product-placeholder.svg';
@@ -5045,10 +5109,11 @@ window.modSalePump = {
             const itemQty = parseFloat(item.quantity) || 0;
             materialRetail += itemQty * itemPrice;
             materialWholesale += itemQty * itemWholesale;
-            const minPriceAllowed = Math.ceil(itemWholesale * window.modSalePump.MIN_PROFIT_MARGIN);
+            const minPriceAllowed = window.modSalePump.getItemFloorPrice(item);
             if (itemPrice < minPriceAllowed) {
                 hasViolation = true;
-                violationDetails.push(`${item.product_name} (Sàn: ${fmt(minPriceAllowed)})`);
+                const canSeeProfitWarn = typeof window.canViewBoqProfit === 'function' && window.canViewBoqProfit();
+                violationDetails.push(canSeeProfitWarn ? `${item.product_name} (Sàn: ${fmt(minPriceAllowed)})` : `${item.product_name} (Dưới mức quy định)`);
             }
         });
 
@@ -5065,13 +5130,20 @@ window.modSalePump = {
         const isVatChecked = document.getElementById('chk-vat').checked;
         const finalTotal = isVatChecked ? Math.ceil(totalCapex * 1.08) : totalCapex;
 
-        // Chỉ tính lợi nhuận trên tiền vật tư/thiết bị (tiền công làm không lãi)
+        // Chỉ Admin mới được xem Lợi nhuận gộp / Hoa hồng theo lãi / Giá vốn nội bộ BOQ
+        const canSeeBoqProfit = typeof window.canViewBoqProfit === 'function' && window.canViewBoqProfit();
+        document.querySelectorAll('[data-boq-profit-only="1"]').forEach(el => {
+            el.classList.toggle('hidden', !canSeeBoqProfit);
+        });
+        const paybackBox = document.getElementById('mobile-summary-payback-box');
+        if (paybackBox) paybackBox.classList.toggle('col-span-2', !canSeeBoqProfit);
+
         const profit = Math.max(0, materialRetail - materialWholesale);
         const commission = Math.max(0, Math.round(profit * 0.10));
 
         const sTot = document.getElementById('side-total-price'); if (sTot) sTot.innerText = fmt(finalTotal);
-        const sProf = document.getElementById('side-profit'); if (sProf) sProf.innerText = fmt(profit);
-        const sComm = document.getElementById('side-commission'); if (sComm) sComm.innerText = fmt(commission);
+        const sProf = document.getElementById('side-profit'); if (sProf) sProf.innerText = canSeeBoqProfit ? fmt(profit) : '—';
+        const sComm = document.getElementById('side-commission'); if (sComm) sComm.innerText = canSeeBoqProfit ? fmt(commission) : '—';
 
         const pdfTot = document.getElementById('pdf-total-amount'); if (pdfTot) pdfTot.innerText = fmt(finalTotal);
 
@@ -5161,7 +5233,7 @@ window.modSalePump = {
         if (mobCapex) mobCapex.innerText = fmt(finalTotal);
 
         const mobProfit = document.getElementById('mobile-summary-profit');
-        if (mobProfit) mobProfit.innerText = fmt(profit);
+        if (mobProfit) mobProfit.innerText = canSeeBoqProfit ? fmt(profit) : '—';
 
         // Tìm tấm pin trong bảng vật tư để tính chính xác công suất PV
         const panelItem = window.modSalePump.currentCalculatedItems.find(i => 
@@ -5521,8 +5593,11 @@ window.modSalePump = {
 
     renderHistoryTable: (list) => {
         const tbody = document.getElementById('history-body');
+        const canSeeProfit = typeof window.canViewBoqProfit === 'function' && window.canViewBoqProfit();
+        const thProfit = document.getElementById('hst-th-profit');
+        if (thProfit) thProfit.classList.toggle('hidden', !canSeeProfit);
         if (!list || list.length === 0) {
-            tbody.innerHTML = `<tr><td colspan="8" class="p-8 text-center text-slate-400 font-bold">Không có Báo Giá nào trong bộ lọc này.</td></tr>`;
+            tbody.innerHTML = `<tr><td colspan="${canSeeProfit ? 8 : 7}" class="p-8 text-center text-slate-400 font-bold">Không có Báo Giá nào trong bộ lọc này.</td></tr>`;
             return;
         }
 
@@ -5567,7 +5642,7 @@ window.modSalePump = {
                     </td>
                     <td class="p-3 text-center font-bold text-blue-700">${q.system_kwp || '---'} kWp</td>
                     <td class="p-3 text-right font-black text-slate-900 text-xs">${window.modSalePump.formatVND(q.total_amount)}</td>
-                    <td class="p-3 text-center font-black ${parseFloat(q.profit_margin || 0) < 15 ? 'text-red-500' : 'text-emerald-600'}">${q.profit_margin || 0}%</td>
+                    ${canSeeProfit ? `<td class="p-3 text-center font-black ${parseFloat(q.profit_margin || 0) < 15 ? 'text-red-500' : 'text-emerald-600'}">${q.profit_margin || 0}%</td>` : ''}
                     <td class="p-3 text-center">${stBadge}</td>
                     <td class="p-3 pr-4 text-center">
                         <div class="flex items-center justify-center gap-1.5">

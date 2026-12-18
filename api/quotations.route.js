@@ -5,6 +5,8 @@ const router = express.Router();
 const pool = require('../config/database');
 const pricing = require('../services/pricing.service');
 const priceAudit = require('../services/price-audit.service');
+const customerDebt = require('../services/customerDebt.service');
+const trashBin = require('../services/trashBin.service');
 
 const dbFile = path.join(__dirname, '../data/quotations.json');
 
@@ -67,7 +69,7 @@ async function loadProductMap(items) {
         .map(v => parseInt(v, 10)))];
     if (ids.length === 0) return {};
     try {
-        const r = await pool.query(
+        const r = await (pool.hq || pool).query(
             `SELECT id, sku, product_name, retail_price, price_2, price_3, price_4, price_5, price_6,
                     wholesale_price, import_price
              FROM products WHERE id = ANY($1::int[])`, [ids]);
@@ -80,30 +82,38 @@ async function loadProductMap(items) {
     }
 }
 
-// Đảm bảo cấu trúc cột & index bảng quotations luôn đầy đủ và tương thích
-(async () => {
+// Đảm bảo cấu trúc cột & index bảng quotations luôn đầy đủ cho từng CSDL chi nhánh/công ty
+const _ensuredQuotationSchemas = new Set();
+function getActiveCompanyKey(req) {
+    const raw = (req && (req.companyCode || (req.company && req.company.code) || (req.headers && req.headers['x-company-code']))) || 'HQ';
+    return String(raw).toUpperCase().trim() || 'HQ';
+}
+async function ensureQuotationsSchema(req) {
+    if (!pool || typeof pool.query !== 'function') return;
+    const key = getActiveCompanyKey(req);
+    if (_ensuredQuotationSchemas.has(key)) return;
     try {
-        if (pool && typeof pool.query === 'function') {
-            await pool.query(`
-                CREATE UNIQUE INDEX IF NOT EXISTS uq_quotations_quotation_code ON quotations (quotation_code);
-                ALTER TABLE quotations ADD COLUMN IF NOT EXISTS quote_sign_token VARCHAR(255);
-                ALTER TABLE quotations ADD COLUMN IF NOT EXISTS shop_info JSONB;
-                ALTER TABLE quotations ADD COLUMN IF NOT EXISTS labor_items JSONB;
-                ALTER TABLE quotations ADD COLUMN IF NOT EXISTS items JSONB;
-                ALTER TABLE quotations ADD COLUMN IF NOT EXISTS tenant_id INT;
-                ALTER TABLE quotations ADD COLUMN IF NOT EXISTS include_labor BOOLEAN DEFAULT TRUE;
-                ALTER TABLE quotations ADD COLUMN IF NOT EXISTS customer_signature TEXT;
-                ALTER TABLE quotations ADD COLUMN IF NOT EXISTS customer_signed_name VARCHAR(255);
-                ALTER TABLE quotations ADD COLUMN IF NOT EXISTS customer_signed_at TIMESTAMP;
-                ALTER TABLE quotations ADD COLUMN IF NOT EXISTS sales_signature TEXT;
-                ALTER TABLE quotations ADD COLUMN IF NOT EXISTS sales_signed_name VARCHAR(255);
-                ALTER TABLE quotations ADD COLUMN IF NOT EXISTS sales_signed_at TIMESTAMP;
-            `);
-        }
+        await pool.query(`
+            CREATE UNIQUE INDEX IF NOT EXISTS uq_quotations_quotation_code ON quotations (quotation_code);
+            ALTER TABLE quotations ADD COLUMN IF NOT EXISTS quote_sign_token VARCHAR(255);
+            ALTER TABLE quotations ADD COLUMN IF NOT EXISTS shop_info JSONB;
+            ALTER TABLE quotations ADD COLUMN IF NOT EXISTS labor_items JSONB;
+            ALTER TABLE quotations ADD COLUMN IF NOT EXISTS items JSONB;
+            ALTER TABLE quotations ADD COLUMN IF NOT EXISTS tenant_id INT;
+            ALTER TABLE quotations ADD COLUMN IF NOT EXISTS include_labor BOOLEAN DEFAULT TRUE;
+            ALTER TABLE quotations ADD COLUMN IF NOT EXISTS customer_signature TEXT;
+            ALTER TABLE quotations ADD COLUMN IF NOT EXISTS customer_signed_name VARCHAR(255);
+            ALTER TABLE quotations ADD COLUMN IF NOT EXISTS customer_signed_at TIMESTAMP;
+            ALTER TABLE quotations ADD COLUMN IF NOT EXISTS sales_signature TEXT;
+            ALTER TABLE quotations ADD COLUMN IF NOT EXISTS sales_signed_name VARCHAR(255);
+            ALTER TABLE quotations ADD COLUMN IF NOT EXISTS sales_signed_at TIMESTAMP;
+        `);
+        _ensuredQuotationSchemas.add(key);
     } catch (e) {
-        console.warn('Init quotations table schema warning:', e.message);
+        console.warn(`Init quotations table schema warning [${key}]:`, e.message);
     }
-})();
+}
+ensureQuotationsSchema(null);
 
 function readDB() {
     try {
@@ -179,6 +189,84 @@ function enrichQuotation(q) {
     };
 }
 
+const BOQ_PROFIT_ADMIN_ROLES = new Set(['ADMIN', 'SUPER_ADMIN', 'GIAM_DOC', 'TONG_GIAM_DOC', 'DIRECTOR']);
+
+function isBoqProfitAdmin(req) {
+    const u = req && req.user;
+    if (!u) return false;
+    const role = String(u.role || '').toUpperCase().trim();
+    const hqRole = String(u.hq_role || '').toUpperCase().trim();
+    return BOQ_PROFIT_ADMIN_ROLES.has(role) || (Boolean(u.is_holding_admin) && BOQ_PROFIT_ADMIN_ROLES.has(hqRole));
+}
+
+function isBranchNonHqUser(req) {
+    const u = req && req.user;
+    if (!u || u.is_holding_admin) return false;
+    const activeCode = String(u.active_company_code || (req.company && req.company.code) || 'HQ').toUpperCase().trim();
+    return Boolean(activeCode && activeCode !== 'HQ');
+}
+
+function resolveEffectiveUnitCost(prod, req) {
+    if (!prod) return 0;
+    if (isBranchNonHqUser(req)) {
+        const rawTier = Number(req.company && req.company.cost_price_tier);
+        const tier = (rawTier >= 2 && rawTier <= 6) ? rawTier : 6;
+        return Math.max(0, Math.round(parseFloat(prod[`price_${tier}`]) || 0));
+    }
+    return parseFloat(prod.import_price || prod.wholesale_price || 0) || 0;
+}
+
+function stripBoqLineCost(line) {
+    if (!line || typeof line !== 'object') return line;
+    const copy = { ...line };
+    delete copy.wholesale_price;
+    delete copy.wholesale;
+    delete copy.cost_price;
+    delete copy.import_price;
+    delete copy.profit;
+    delete copy.profit_margin;
+    if (copy.price_policy && typeof copy.price_policy === 'object') {
+        const pp = { ...copy.price_policy };
+        delete pp.below_import_price;
+        copy.price_policy = pp;
+    }
+    return copy;
+}
+
+function sanitizeQuotationForRole(q, req) {
+    if (!q || typeof q !== 'object') return q;
+    const canSee = isBoqProfitAdmin(req);
+    if (canSee) {
+        if (!isBranchNonHqUser(req)) return { ...q, can_view_profit: true };
+        const copy = { ...q, can_view_profit: true };
+        if (Array.isArray(copy.items)) {
+            copy.items = copy.items.map(line => {
+                if (!line || typeof line !== 'object') return line;
+                const c = { ...line };
+                delete c.import_price;
+                return c;
+            });
+        }
+        if (Array.isArray(copy.labor_items)) {
+            copy.labor_items = copy.labor_items.map(line => {
+                if (!line || typeof line !== 'object') return line;
+                const c = { ...line };
+                delete c.import_price;
+                return c;
+            });
+        }
+        return copy;
+    }
+    const copy = { ...q, can_view_profit: false };
+    delete copy.total_cost;
+    delete copy.profit_margin;
+    delete copy.gross_profit;
+    delete copy.expected_profit;
+    if (Array.isArray(copy.items)) copy.items = copy.items.map(stripBoqLineCost);
+    if (Array.isArray(copy.labor_items)) copy.labor_items = copy.labor_items.map(stripBoqLineCost);
+    return copy;
+}
+
 function rowToQuotation(row) {
     if (!row) return null;
     let items = row.items;
@@ -227,21 +315,25 @@ router.get('/tier-prices', async (req, res) => {
 
         let prices = [];
         if (ids.length > 0) {
-            const pr = await pool.query(
+            const pr = await (pool.hq || pool).query(
                 `SELECT id, sku, product_name, unit, retail_price, price_2, price_3, price_4,
                         price_5, price_6, wholesale_price, import_price
                  FROM products WHERE id = ANY($1::int[])`, [ids]);
-            prices = pr.rows.map(row => ({
-                product_id: row.id,
-                sku: row.sku,
-                product_name: row.product_name,
-                unit: row.unit || 'Bộ',
-                price: pricing.priceForTier(row, tierInfo.tier),
-                price_field: pricing.priceFieldForTier(row, tierInfo.tier),
-                retail_price: pricing.num(row.retail_price),
-                wholesale_price: pricing.num(row.wholesale_price),
-                missing_price: pricing.priceForTier(row, tierInfo.tier) <= 0
-            }));
+            const canSeeCost = isBoqProfitAdmin(req);
+            prices = pr.rows.map(row => {
+                const entry = {
+                    product_id: row.id,
+                    sku: row.sku,
+                    product_name: row.product_name,
+                    unit: row.unit || 'Bộ',
+                    price: pricing.priceForTier(row, tierInfo.tier),
+                    price_field: pricing.priceFieldForTier(row, tierInfo.tier),
+                    retail_price: pricing.num(row.retail_price),
+                    missing_price: pricing.priceForTier(row, tierInfo.tier) <= 0
+                };
+                if (canSeeCost) entry.wholesale_price = resolveEffectiveUnitCost(row, req);
+                return entry;
+            });
         }
 
         return res.json({
@@ -258,24 +350,24 @@ router.get('/tier-prices', async (req, res) => {
     }
 });
 
-// [GET] Lấy danh sách Báo giá (Đã đồng bộ đầy đủ thông số Lợi nhuận & Trạng thái)
+// [GET] Lấy danh sách Báo giá (Cô lập tuyệt đối theo từng công ty/chi nhánh đang chọn; lợi nhuận chỉ trả về cho Admin)
 router.get('/', async (req, res) => {
     try {
+        const canSeeProfit = isBoqProfitAdmin(req);
         if (pool && typeof pool.query === 'function') {
-            try {
-                const dbRes = await pool.query("SELECT * FROM quotations ORDER BY id DESC");
-                if (dbRes.rows.length > 0) {
-                    const data = dbRes.rows.map(rowToQuotation);
-                    writeDB(data);
-                    return res.json({ success: true, data: data });
-                }
-            } catch(dbErr) {
-                console.warn("Lỗi đọc DB quotations, fallback sang JSON:", dbErr.message);
-            }
+            await ensureQuotationsSchema(req);
+            const dbRes = await pool.query("SELECT * FROM quotations ORDER BY id DESC");
+            const data = dbRes.rows.map(rowToQuotation);
+            return res.json({
+                success: true,
+                company_code: getActiveCompanyKey(req),
+                can_view_profit: canSeeProfit,
+                data: data.map(q => sanitizeQuotationForRole(q, req))
+            });
         }
         const rawData = readDB();
         const data = rawData.map(enrichQuotation);
-        res.json({ success: true, data: data });
+        res.json({ success: true, can_view_profit: canSeeProfit, data: data.map(q => sanitizeQuotationForRole(q, req)) });
     } catch (e) {
         res.status(500).json({ success: false, error: e.message });
     }
@@ -319,11 +411,22 @@ router.post('/', async (req, res) => {
         const productMap = await loadProductMap(items);
         const priceFindings = pricing.auditCartPricing(items, productMap, tierInfo.tier);
 
-        // Gắn dấu vết chính sách giá vào từng dòng hàng (items là JSONB, không đổi cấu trúc bảng)
+        // Gắn dấu vết chính sách giá & bù giá vốn từ DB (khi Sale không có trường giá vốn gửi lên hoặc đang ở chi nhánh dùng giá cấp chi nhánh)
+        const branchNonHq = isBranchNonHqUser(req);
         items.forEach(it => {
             const pid = it.product_id != null ? it.product_id : it.id;
             const prod = productMap[pid] || productMap[String(pid)];
             if (!prod) return;
+            const dbCost = resolveEffectiveUnitCost(prod, req);
+            if ((branchNonHq || !parseFloat(it.wholesale_price) || !isBoqProfitAdmin(req)) && dbCost > 0) {
+                it.wholesale_price = dbCost;
+            }
+            if (branchNonHq) {
+                if (dbCost > 0) it.import_price = dbCost;
+                else delete it.import_price;
+            } else if ((!parseFloat(it.import_price) || !isBoqProfitAdmin(req)) && parseFloat(prod.import_price || 0) > 0) {
+                it.import_price = parseFloat(prod.import_price);
+            }
             const chk = pricing.checkPriceAgainstPolicy(prod, tierInfo.tier, it.price != null ? it.price : it.unit_price);
             it.price_policy = {
                 tier: tierInfo.tier,
@@ -396,6 +499,7 @@ router.post('/', async (req, res) => {
 
         // Đảm bảo không trùng mã đã có trong CSDL PostgreSQL
         if (pool && typeof pool.query === 'function') {
+            await ensureQuotationsSchema(req);
             try {
                 const dupCheck = await pool.query("SELECT id FROM quotations WHERE UPPER(quotation_code) = UPPER($1) LIMIT 1", [quotationCode]);
                 if (dupCheck.rows.length > 0) {
@@ -469,8 +573,11 @@ router.post('/', async (req, res) => {
             }
         }
 
-        // Fallback sang JSON nếu không có DB
+        // Fallback sang JSON chỉ khi không có kết nối DB (tránh trộn dữ liệu giữa các chi nhánh)
         if (!savedQuotation) {
+            if (pool && typeof pool.query === 'function') {
+                return res.status(500).json({ success: false, error: 'Không thể lưu báo giá vào CSDL chi nhánh' });
+            }
             const data = readDB();
             const newId = data.length > 0 ? Math.max(...data.map(d => d.quotation_id || d.id || 0)) + 1 : 1;
             savedQuotation = enrichQuotation({
@@ -502,13 +609,6 @@ router.post('/', async (req, res) => {
             });
             data.unshift(savedQuotation);
             writeDB(data);
-        } else {
-            // Đồng bộ bản ghi mới vào data/quotations.json cache
-            try {
-                const data = readDB();
-                data.unshift(savedQuotation);
-                writeDB(data);
-            } catch(e) {}
         }
         
         console.log(`✅ Đã lưu thành công báo giá: ${savedQuotation.quotation_code} [${savedQuotation.status}] ID=${savedQuotation.id}`);
@@ -542,25 +642,29 @@ router.post('/', async (req, res) => {
             console.warn('⚠️ Lỗi gửi thông báo báo giá:', notifErr.message);
         }
 
+        const canSeeProfit = isBoqProfitAdmin(req);
+        const pricingAudit = {
+            customer_id: crmCustomer ? crmCustomer.id : null,
+            customer_found: !!crmCustomer,
+            tier: tierInfo.tier,
+            tier_name: tierInfo.name,
+            tier_assumed: tierInfo.assumed,
+            tier_source: tierInfo.source,
+            overrides: priceFindings,
+            override_count: priceFindings.length,
+            requires_approval: approval.requires_approval,
+            approval_rule: approval.rule
+        };
+        if (canSeeProfit) {
+            pricingAudit.below_cost_lines = approval.below_cost_lines;
+            pricingAudit.total_loss = approval.total_loss;
+            pricingAudit.profit_margin = profitMargin;
+        }
+
         res.status(201).json({
             success: true,
-            quotation: savedQuotation,
-            // Kết quả đối chiếu chính sách giá, để giao diện hiển thị cho người lập
-            pricing_audit: {
-                customer_id: crmCustomer ? crmCustomer.id : null,
-                customer_found: !!crmCustomer,
-                tier: tierInfo.tier,
-                tier_name: tierInfo.name,
-                tier_assumed: tierInfo.assumed,
-                tier_source: tierInfo.source,
-                overrides: priceFindings,
-                override_count: priceFindings.length,
-                requires_approval: approval.requires_approval,
-                approval_rule: approval.rule,
-                below_cost_lines: approval.below_cost_lines,
-                total_loss: approval.total_loss,
-                profit_margin: profitMargin
-            }
+            quotation: sanitizeQuotationForRole(savedQuotation, req),
+            pricing_audit: pricingAudit
         });
         
     } catch (e) {
@@ -577,28 +681,24 @@ router.get('/:id/details', async (req, res) => {
         const isNum = !isNaN(parseInt(idParam)) && /^\d+$/.test(idParam);
 
         if (pool && typeof pool.query === 'function') {
-            try {
-                const dbRes = isNum
-                    ? await pool.query("SELECT * FROM quotations WHERE id = $1 LIMIT 1", [parseInt(idParam)])
-                    : await pool.query("SELECT * FROM quotations WHERE quote_sign_token = $1 OR UPPER(quotation_code) = UPPER($1) LIMIT 1", [idParam]);
-                if (dbRes && dbRes.rows.length > 0) {
-                    q = rowToQuotation(dbRes.rows[0]);
-                }
-            } catch(dbErr) {
-                console.warn("DB details query error:", dbErr.message);
+            await ensureQuotationsSchema(req);
+            const dbRes = isNum
+                ? await pool.query("SELECT * FROM quotations WHERE id = $1 LIMIT 1", [parseInt(idParam)])
+                : await pool.query("SELECT * FROM quotations WHERE quote_sign_token = $1 OR UPPER(quotation_code) = UPPER($1) LIMIT 1", [idParam]);
+            if (dbRes && dbRes.rows.length > 0) {
+                q = rowToQuotation(dbRes.rows[0]);
             }
-        }
-
-        if (!q) {
+        } else {
             const data = readDB();
             const idx = findQuotationIndex(data, idParam);
             if (idx !== -1) q = enrichQuotation(data[idx]);
         }
         
         if (q) {
+            const safeQ = sanitizeQuotationForRole(q, req);
             const allDetails = [
-                ...(q.items || []).map(i => ({ ...i, is_labor: false })),
-                ...(q.labor_items || []).map(l => ({ 
+                ...(safeQ.items || []).map(i => ({ ...i, is_labor: false })),
+                ...(safeQ.labor_items || []).map(l => ({ 
                     ...l, 
                     is_labor: true, 
                     product_name: l.name || l.item_name || 'Hạng mục thi công', 
@@ -607,7 +707,7 @@ router.get('/:id/details', async (req, res) => {
                     total: (parseFloat(l.qty || l.quantity || 1) || 0) * (parseFloat(l.price || l.unit_price || 0) || 0)
                 }))
             ];
-            res.json({ success: true, data: allDetails, quotation: q });
+            res.json({ success: true, can_view_profit: isBoqProfitAdmin(req), data: allDetails, quotation: safeQ });
         } else {
             res.status(404).json({ success: false, error: 'Không tìm thấy chi tiết báo giá' });
         }
@@ -623,17 +723,15 @@ router.get('/:id', async (req, res) => {
         const isNum = !isNaN(parseInt(idParam)) && /^\d+$/.test(idParam);
 
         if (pool && typeof pool.query === 'function') {
-            try {
-                let dbRes = isNum
-                    ? await pool.query("SELECT * FROM quotations WHERE id = $1 LIMIT 1", [parseInt(idParam)])
-                    : await pool.query("SELECT * FROM quotations WHERE quote_sign_token = $1 OR UPPER(quotation_code) = UPPER($1) LIMIT 1", [idParam]);
-                if (dbRes && dbRes.rows.length > 0) {
-                    const enriched = rowToQuotation(dbRes.rows[0]);
-                    return res.json({ success: true, quotation: enriched, items: enriched.items || [] });
-                }
-            } catch(dbErr) {
-                console.warn("DB query error in GET /quotations/:id, fallback to JSON:", dbErr.message);
+            await ensureQuotationsSchema(req);
+            const dbRes = isNum
+                ? await pool.query("SELECT * FROM quotations WHERE id = $1 LIMIT 1", [parseInt(idParam)])
+                : await pool.query("SELECT * FROM quotations WHERE quote_sign_token = $1 OR UPPER(quotation_code) = UPPER($1) LIMIT 1", [idParam]);
+            if (dbRes && dbRes.rows.length > 0) {
+                const enriched = sanitizeQuotationForRole(rowToQuotation(dbRes.rows[0]), req);
+                return res.json({ success: true, can_view_profit: isBoqProfitAdmin(req), quotation: enriched, items: enriched.items || [] });
             }
+            return res.status(404).json({ success: false, error: 'Không tìm thấy báo giá trong chi nhánh hiện tại' });
         }
 
         const data = readDB();
@@ -641,8 +739,8 @@ router.get('/:id', async (req, res) => {
         const q = idx !== -1 ? data[idx] : null;
         
         if (q) {
-            const enriched = enrichQuotation(q);
-            res.json({ success: true, quotation: enriched, items: enriched.items || [] });
+            const enriched = sanitizeQuotationForRole(enrichQuotation(q), req);
+            res.json({ success: true, can_view_profit: isBoqProfitAdmin(req), quotation: enriched, items: enriched.items || [] });
         } else {
             res.status(404).json({ success: false, error: 'Không tìm thấy báo giá' });
         }
@@ -659,24 +757,25 @@ router.put('/:id', async (req, res) => {
         const isNum = !isNaN(parseInt(idParam)) && /^\d+$/.test(idParam);
 
         let existingRow = null;
+        let data = [];
+        let jsonIdx = -1;
         if (pool && typeof pool.query === 'function') {
-            try {
-                const findRes = isNum
-                    ? await pool.query("SELECT * FROM quotations WHERE id = $1 LIMIT 1", [parseInt(idParam)])
-                    : await pool.query("SELECT * FROM quotations WHERE UPPER(quotation_code) = UPPER($1) OR quote_sign_token = $1 LIMIT 1", [idParam]);
-                if (findRes.rows.length > 0) {
-                    existingRow = findRes.rows[0];
-                }
-            } catch(dbErr) {
-                console.warn("Lỗi tìm quotation trong DB:", dbErr.message);
+            await ensureQuotationsSchema(req);
+            const findRes = isNum
+                ? await pool.query("SELECT * FROM quotations WHERE id = $1 LIMIT 1", [parseInt(idParam)])
+                : await pool.query("SELECT * FROM quotations WHERE UPPER(quotation_code) = UPPER($1) OR quote_sign_token = $1 LIMIT 1", [idParam]);
+            if (findRes.rows.length > 0) {
+                existingRow = findRes.rows[0];
             }
-        }
-
-        const data = readDB();
-        const jsonIdx = findQuotationIndex(data, idParam);
-
-        if (!existingRow && jsonIdx === -1) {
-            return res.status(404).json({ success: false, error: 'Không tìm thấy báo giá để cập nhật' });
+            if (!existingRow) {
+                return res.status(404).json({ success: false, error: 'Không tìm thấy báo giá để cập nhật trong chi nhánh hiện tại' });
+            }
+        } else {
+            data = readDB();
+            jsonIdx = findQuotationIndex(data, idParam);
+            if (jsonIdx === -1) {
+                return res.status(404).json({ success: false, error: 'Không tìm thấy báo giá để cập nhật' });
+            }
         }
 
         const base = existingRow || data[jsonIdx] || {};
@@ -687,12 +786,27 @@ router.put('/:id', async (req, res) => {
         const parsedItems = typeof items === 'string' ? JSON.parse(items) : (Array.isArray(items) ? items : []);
         const parsedLabor = typeof laborItems === 'string' ? JSON.parse(laborItems) : (Array.isArray(laborItems) ? laborItems : []);
 
-        // Tính lại giá vốn
+        // Tính lại giá vốn chuẩn từ DB (kể cả khi nhân viên không có quyền xem giá vốn gửi bản chỉnh sửa)
+        const putProductMap = await loadProductMap(parsedItems);
+        const isCallerAdmin = isBoqProfitAdmin(req);
+        const putBranchNonHq = isBranchNonHqUser(req);
         let totalCost = 0;
         parsedItems.forEach(it => {
+            const pid = it.product_id != null ? it.product_id : it.id;
+            const prod = putProductMap[pid] || putProductMap[String(pid)];
+            const dbCost = resolveEffectiveUnitCost(prod, req);
             const qty = parseFloat(it.quantity || it.qty || 1) || 0;
             const price = parseFloat(it.price || it.unit_price || 0) || 0;
-            const wsPrice = parseFloat(it.wholesale_price || (price * 0.85)) || 0;
+            const wsPrice = (!putBranchNonHq && isCallerAdmin && parseFloat(it.wholesale_price) > 0)
+                ? parseFloat(it.wholesale_price)
+                : (dbCost > 0 ? dbCost : (parseFloat(it.wholesale_price) || (price * 0.85)));
+            if (wsPrice > 0) it.wholesale_price = wsPrice;
+            if (putBranchNonHq) {
+                if (dbCost > 0) it.import_price = dbCost;
+                else delete it.import_price;
+            } else if (prod && parseFloat(prod.import_price || 0) > 0) {
+                it.import_price = parseFloat(prod.import_price);
+            }
             totalCost += wsPrice * qty;
         });
 
@@ -703,7 +817,6 @@ router.put('/:id', async (req, res) => {
         const profitMargin = totalAmount > 0 ? parseFloat((((totalAmount - totalCost) / totalAmount) * 100).toFixed(1)) : 0;
 
         // QUY TẮC DUYỆT MỚI: bỏ mốc biên 15%, chỉ xét bán dưới giá vốn.
-        const putProductMap = await loadProductMap(parsedItems);
         const putApprovalLines = parsedItems.map(it => {
             const pid = it.product_id != null ? it.product_id : it.id;
             const prod = putProductMap[pid] || putProductMap[String(pid)];
@@ -791,27 +904,26 @@ router.put('/:id', async (req, res) => {
             }
         }
 
-        // Cập nhật JSON cache
-        if (jsonIdx !== -1) {
-            data[jsonIdx] = {
-                ...data[jsonIdx],
-                ...(updatedQuotation || payload),
-                total_amount: totalAmount,
-                total_cost: Math.round(totalCost),
-                profit_margin: profitMargin,
-                is_below_floor: isBelowFloor,
-                status: status,
-                updated_at: new Date().toISOString()
-            };
-            writeDB(data);
-            if (!updatedQuotation) updatedQuotation = enrichQuotation(data[jsonIdx]);
-        } else if (updatedQuotation) {
-            data.unshift(updatedQuotation);
-            writeDB(data);
+        // Cập nhật JSON cache chỉ khi chạy chế độ không có DB
+        if (!pool || typeof pool.query !== 'function') {
+            if (jsonIdx !== -1) {
+                data[jsonIdx] = {
+                    ...data[jsonIdx],
+                    ...(updatedQuotation || payload),
+                    total_amount: totalAmount,
+                    total_cost: Math.round(totalCost),
+                    profit_margin: profitMargin,
+                    is_below_floor: isBelowFloor,
+                    status: status,
+                    updated_at: new Date().toISOString()
+                };
+                writeDB(data);
+                if (!updatedQuotation) updatedQuotation = enrichQuotation(data[jsonIdx]);
+            }
         }
 
         console.log(`✅ Đã cập nhật thành công báo giá: ${updatedQuotation.quotation_code} [${status}] ID=${updatedQuotation.id}`);
-        res.json({ success: true, quotation: updatedQuotation });
+        res.json({ success: true, quotation: sanitizeQuotationForRole(updatedQuotation, req) });
     } catch(e) {
         console.error("❌ Lỗi PUT /api/quotations/:id:", e);
         res.status(500).json({ success: false, error: e.message });
@@ -863,21 +975,23 @@ router.put('/:id/status', async (req, res) => {
             }
         }
 
-        const data = readDB();
-        const idx = findQuotationIndex(data, idParam);
-        if (idx !== -1) {
-            data[idx].status = status;
-            if (status === 'APPROVED') {
-                data[idx].approved_by = approved_by || 'Admin';
-                data[idx].approved_at = new Date().toISOString();
-            } else if (status === 'REJECTED') {
-                data[idx].reject_reason = reject_reason || 'Không đạt biên lợi nhuận yêu cầu';
-                data[idx].rejected_by = approved_by || 'Admin';
-                data[idx].rejected_at = new Date().toISOString();
+        if (!pool || typeof pool.query !== 'function') {
+            const data = readDB();
+            const idx = findQuotationIndex(data, idParam);
+            if (idx !== -1) {
+                data[idx].status = status;
+                if (status === 'APPROVED') {
+                    data[idx].approved_by = approved_by || 'Admin';
+                    data[idx].approved_at = new Date().toISOString();
+                } else if (status === 'REJECTED') {
+                    data[idx].reject_reason = reject_reason || 'Không đạt biên lợi nhuận yêu cầu';
+                    data[idx].rejected_by = approved_by || 'Admin';
+                    data[idx].rejected_at = new Date().toISOString();
+                }
+                if (notes) data[idx].admin_notes = notes;
+                writeDB(data);
+                if (!updatedQuote) updatedQuote = enrichQuotation(data[idx]);
             }
-            if (notes) data[idx].admin_notes = notes;
-            writeDB(data);
-            if (!updatedQuote) updatedQuote = enrichQuotation(data[idx]);
         }
 
         if (!updatedQuote) {
@@ -885,7 +999,7 @@ router.put('/:id/status', async (req, res) => {
         }
 
         console.log(`⚡ Đã cập nhật trạng thái Báo Giá ${updatedQuote.quotation_code} sang: ${status}`);
-        res.json({ success: true, quotation: updatedQuote });
+        res.json({ success: true, can_view_profit: isBoqProfitAdmin(req), quotation: sanitizeQuotationForRole(updatedQuote, req) });
     } catch (e) {
         res.status(500).json({ success: false, error: e.message });
     }
@@ -898,78 +1012,102 @@ router.post('/:id/convert-to-order', async (req, res) => {
         const isNum = !isNaN(parseInt(idParam)) && /^\d+$/.test(idParam);
         let q = null;
 
+        let data = [];
+        let idx = -1;
         if (pool && typeof pool.query === 'function') {
-            try {
-                const qRes = isNum
-                    ? await pool.query("SELECT * FROM quotations WHERE id = $1 LIMIT 1", [parseInt(idParam)])
-                    : await pool.query("SELECT * FROM quotations WHERE UPPER(quotation_code) = UPPER($1) LIMIT 1", [idParam]);
-                if (qRes.rows.length > 0) q = rowToQuotation(qRes.rows[0]);
-            } catch(e) {}
+            await ensureQuotationsSchema(req);
+            const qRes = isNum
+                ? await pool.query("SELECT * FROM quotations WHERE id = $1 LIMIT 1", [parseInt(idParam)])
+                : await pool.query("SELECT * FROM quotations WHERE UPPER(quotation_code) = UPPER($1) LIMIT 1", [idParam]);
+            if (qRes.rows.length > 0) q = rowToQuotation(qRes.rows[0]);
+        } else {
+            data = readDB();
+            idx = findQuotationIndex(data, idParam);
+            if (idx !== -1) q = enrichQuotation(data[idx]);
         }
-
-        let data = readDB();
-        const idx = findQuotationIndex(data, idParam);
-        if (!q && idx !== -1) q = enrichQuotation(data[idx]);
 
         if (!q) {
             return res.status(404).json({ success: false, error: 'Không tìm thấy báo giá để chuyển đơn' });
         }
 
-        const order_code = 'DH-' + (q.quotation_code || ('BOQ' + Math.floor(Date.now()/1000)));
+        let order_code = 'DH-' + (q.quotation_code || ('BOQ' + Math.floor(Date.now()/1000)));
         let orderId = null;
 
         // Lưu vào PostgreSQL nếu kết nối sẵn sàng
         if (pool && typeof pool.query === 'function') {
+            const client = await pool.connect();
             try {
-                const client = await pool.connect();
-                try {
-                    await client.query('BEGIN');
-                    // Mang theo mã khách CRM sang đơn hàng. Trước đây chỉ chép tên và
-                    // số điện thoại nên đơn sinh ra từ báo giá luôn mất customer_id,
-                    // dù bảng orders có sẵn cột đó.
-                    let convCustomerId = (await quotationsHasCustomerId()) ? (q.customer_id || null) : null;
-                    if (!convCustomerId) {
-                        const found = await findCrmCustomer({ phone: q.phone, customer_name: q.customer_name });
-                        convCustomerId = found ? found.id : null;
-                    }
-                    const orderRes = await client.query(
-                        "INSERT INTO orders (order_code, customer_id, customer_name, customer_phone, total_amount, status, created_at, notes) VALUES ($1, $2, $3, $4, $5, 'PENDING', NOW(), $6) RETURNING id",
-                        [order_code, convCustomerId, q.customer_name, q.phone, q.total_amount, `Tạo tự động từ Báo Giá BOQ: ${q.quotation_code}`]
-                    );
-                    orderId = orderRes.rows[0].id;
-
-                    for (let it of (q.items || [])) {
-                        const qty = parseFloat(it.quantity || it.qty || 1) || 0;
-                        const price = parseFloat(it.price || it.unit_price || 0) || 0;
-                        const itemTotal = qty * price;
-                        const pId = it.product_id || null;
-
-                        await client.query(
-                            "INSERT INTO order_items (order_id, product_id, sku, product_name, quantity, price, total) VALUES ($1, $2, $3, $4, $5, $6, $7)",
-                            [orderId, pId, it.sku || '', it.product_name || 'Vật tư BOQ', qty, price, itemTotal]
-                        );
-
-                        if (pId) {
-                            await client.query("UPDATE products SET stock_qty = stock_qty - $1 WHERE id = $2 AND stock_qty >= $1", [qty, pId]);
-                        }
-                    }
-
-                    // Cập nhật quotations trong PostgreSQL
-                    await client.query(`
-                        UPDATE quotations 
-                        SET status = 'WON', converted_order_code = $1, converted_order_id = $2, converted_at = NOW(), updated_at = NOW() 
-                        WHERE id = $3 OR quotation_code = $4
-                    `, [order_code, orderId, q.id || 0, q.quotation_code]);
-
-                    await client.query('COMMIT');
-                } catch (dbErr) {
-                    await client.query('ROLLBACK');
-                    console.error("Lỗi insert DB Order:", dbErr);
-                } finally {
-                    client.release();
+                await client.query('BEGIN');
+                // Tránh lỗi trùng order_code nếu báo giá từng được chuyển đơn trước đó
+                const dupOrd = await client.query('SELECT id FROM orders WHERE order_code = $1 LIMIT 1', [order_code]);
+                if (dupOrd.rows.length > 0) {
+                    order_code = `${order_code}-${String(Date.now()).slice(-4)}`;
                 }
-            } catch (poolErr) {
-                console.error("Lỗi kết nối pool DB:", poolErr);
+
+                // Mang theo mã khách CRM sang đơn hàng.
+                let convCustomerId = (await quotationsHasCustomerId()) ? (q.customer_id || null) : null;
+                if (!convCustomerId) {
+                    const found = await findCrmCustomer({ phone: q.phone, customer_name: q.customer_name });
+                    convCustomerId = found ? found.id : null;
+                }
+                const qItemPids = [...new Set((q.items || []).map(it => parseInt(it.product_id, 10)).filter(Boolean))];
+                const qProdCostMap = new Map();
+                if (qItemPids.length > 0) {
+                    const qProdRes = await (pool.hq || client).query(
+                        `SELECT id, COALESCE(NULLIF(import_price::text, '')::numeric, 0) AS import_price FROM products WHERE id = ANY($1::int[])`,
+                        [qItemPids]
+                    );
+                    qProdRes.rows.forEach(r => qProdCostMap.set(r.id, Math.max(0, Math.round(parseFloat(r.import_price) || 0))));
+                }
+
+                let qTotalCogs = 0;
+                const preparedQItems = (q.items || []).map(it => {
+                    const qty = parseFloat(it.quantity || it.qty || 1) || 0;
+                    const price = parseFloat(it.price || it.unit_price || 0) || 0;
+                    const itemTotal = qty * price;
+                    const pId = it.product_id ? parseInt(it.product_id, 10) : null;
+                    const unitCost = Math.max(0, Math.round(parseFloat(it.import_price || it.cost_price) || (pId ? (qProdCostMap.get(pId) || 0) : 0)));
+                    qTotalCogs += qty * unitCost;
+                    return { pId, sku: it.sku || '', name: it.product_name || 'Vật tư BOQ', qty, price, itemTotal, unitCost };
+                });
+                qTotalCogs = Math.round(qTotalCogs);
+                const qTotalAmt = parseFloat(q.total_amount) || 0;
+                const qGrossProfit = Math.round(qTotalAmt - qTotalCogs);
+
+                const orderRes = await client.query(
+                    "INSERT INTO orders (order_code, customer_id, customer_name, customer_phone, subtotal_amount, total_amount, cost_of_goods, gross_profit, net_profit, status, created_at, notes) VALUES ($1, $2, $3, $4, $5, $5, $6, $7, $7, 'PENDING', NOW(), $8) RETURNING id",
+                    [order_code, convCustomerId, q.customer_name, q.phone, qTotalAmt, qTotalCogs, qGrossProfit, `Tạo tự động từ Báo Giá BOQ: ${q.quotation_code}`]
+                );
+                orderId = orderRes.rows[0].id;
+
+                for (const it of preparedQItems) {
+                    await client.query(
+                        "INSERT INTO order_items (order_id, product_id, sku, product_name, quantity, price, total, cost_price) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
+                        [orderId, it.pId, it.sku, it.name, it.qty, it.price, it.itemTotal, it.unitCost]
+                    );
+
+                    if (it.pId) {
+                        await (pool.hq || client).query("UPDATE products SET stock_qty = stock_qty - $1 WHERE id = $2 AND stock_qty >= $1", [it.qty, it.pId]);
+                    }
+                }
+
+                // Cập nhật quotations trong PostgreSQL
+                await client.query(`
+                    UPDATE quotations 
+                    SET status = 'WON', converted_order_code = $1, converted_order_id = $2, converted_at = NOW(), updated_at = NOW() 
+                    WHERE id = $3 OR quotation_code = $4
+                `, [order_code, orderId, q.id || 0, q.quotation_code]);
+
+                await client.query('COMMIT');
+            } catch (dbErr) {
+                await client.query('ROLLBACK').catch(() => {});
+                console.error("Lỗi insert DB Order:", dbErr);
+                return res.status(500).json({
+                    success: false,
+                    error: 'Không thể tạo đơn hàng trong CSDL: ' + (dbErr.message || 'Lỗi không xác định')
+                });
+            } finally {
+                client.release();
             }
         }
 
@@ -1002,18 +1140,19 @@ router.delete('/:id', async (req, res) => {
         const isNum = !isNaN(parseInt(idParam)) && /^\d+$/.test(idParam);
         
         let q = null;
+        let data = [];
+        let idx = -1;
         if (pool && typeof pool.query === 'function') {
-            try {
-                const qRes = isNum
-                    ? await pool.query("SELECT * FROM quotations WHERE id = $1 LIMIT 1", [parseInt(idParam)])
-                    : await pool.query("SELECT * FROM quotations WHERE UPPER(quotation_code) = UPPER($1) LIMIT 1", [idParam]);
-                if (qRes.rows.length > 0) q = qRes.rows[0];
-            } catch(e) {}
+            await ensureQuotationsSchema(req);
+            const qRes = isNum
+                ? await pool.query("SELECT * FROM quotations WHERE id = $1 LIMIT 1", [parseInt(idParam)])
+                : await pool.query("SELECT * FROM quotations WHERE UPPER(quotation_code) = UPPER($1) LIMIT 1", [idParam]);
+            if (qRes.rows.length > 0) q = qRes.rows[0];
+        } else {
+            data = readDB();
+            idx = findQuotationIndex(data, idParam);
+            if (idx !== -1) q = data[idx];
         }
-
-        let data = readDB();
-        const idx = findQuotationIndex(data, idParam);
-        if (!q && idx !== -1) q = data[idx];
 
         if (!q) {
             return res.status(404).json({ success: false, error: 'Không tìm thấy báo giá để xóa' });
@@ -1022,6 +1161,62 @@ router.delete('/:id', async (req, res) => {
         const qCode = (q.quotation_code || q.code || '').trim();
         const qId = q.id || parseInt(idParam) || 0;
         const convOrderCode = (q.converted_order_code || '').trim();
+        const qJson = idx !== -1 ? data[idx] : q;
+
+        let snapOrders = [], snapOrderItems = [], snapContracts = [], snapContractPayments = [], snapCashTxs = [];
+        if (pool && typeof pool.query === 'function') {
+            try {
+                const ordRes = await pool.query(
+                    `SELECT * FROM orders
+                     WHERE (order_code = $1 AND $1 != '')
+                        OR (order_code = $2 AND $2 != '')
+                        OR (order_code LIKE $3 AND $3 != '')
+                        OR (notes LIKE $4 AND $4 != '')`,
+                    [convOrderCode, 'DH-' + qCode, '%' + qCode + '%', '%' + qCode + '%']
+                );
+                snapOrders = ordRes.rows || [];
+                for (const so of snapOrders) {
+                    const oiRes = await pool.query('SELECT * FROM order_items WHERE order_id = $1', [so.id]);
+                    snapOrderItems.push(...(oiRes.rows || []));
+                }
+            } catch (e) {}
+            if (qCode) {
+                try {
+                    const cRes = await pool.query("SELECT * FROM contracts WHERE contract_code LIKE $1", ['%' + qCode + '%']);
+                    snapContracts = cRes.rows || [];
+                    for (const sc of snapContracts) {
+                        const cpRes = await pool.query("SELECT * FROM contract_payments WHERE contract_id = $1", [sc.id]);
+                        snapContractPayments.push(...(cpRes.rows || []));
+                    }
+                } catch (e) {}
+                try {
+                    const ctRes = await pool.query("SELECT * FROM cash_transactions WHERE notes LIKE $1 OR ref_code LIKE $1", ['%' + qCode + '%']);
+                    snapCashTxs = ctRes.rows || [];
+                } catch (e) {}
+            }
+        }
+
+        // Chuyển Báo Giá Dự Án vào Thùng Rác (Lớp 1)
+        await trashBin.moveToTrash(pool, {
+            entity_type: 'QUOTATION',
+            entity_label: 'Báo giá dự án',
+            original_id: qId || qCode,
+            item_code: qCode || ('BOQ-' + qId),
+            item_title: `Báo giá ${qCode || ('#' + qId)} - ${q.customer_name || 'Khách hàng'}`,
+            item_subtitle: `Hệ: ${q.system_type || 'Solar'} • Công suất: ${q.system_kwp || 0} kWp • Người lập: ${q.created_by || '---'}`,
+            amount: parseFloat(q.total_amount || q.final_total || 0),
+            source_module: 'boq-list',
+            req,
+            payload: {
+                quotation_db: q,
+                quotation_json: qJson,
+                linked_orders: snapOrders,
+                linked_order_items: snapOrderItems,
+                linked_contracts: snapContracts,
+                linked_contract_payments: snapContractPayments,
+                linked_cash_transactions: snapCashTxs
+            }
+        });
 
         // Xử lý dọn dẹp liên kết trong PostgreSQL nếu có DB
         if (pool && typeof pool.query === 'function') {
@@ -1059,7 +1254,7 @@ router.delete('/:id', async (req, res) => {
                             const itemsRes = await pool.query('SELECT product_id, quantity FROM order_items WHERE order_id = $1', [ord.id]);
                             for (let item of itemsRes.rows) {
                                 if (item.product_id) {
-                                    await pool.query('UPDATE products SET stock_qty = stock_qty + $1 WHERE id = $2', [item.quantity, item.product_id]);
+                                    await (pool.hq || pool).query('UPDATE products SET stock_qty = stock_qty + $1 WHERE id = $2', [item.quantity, item.product_id]);
                                 }
                             }
                         } catch(stkErr) {}
@@ -1098,16 +1293,10 @@ router.delete('/:id', async (req, res) => {
                     try { await pool.query("DELETE FROM om_schedules WHERE notes LIKE $1", ['%' + qCode + '%']); } catch(e) {}
                 }
 
-                // 6. Cập nhật lại Công Nợ & Doanh Số cho các Khách Hàng bị ảnh hưởng
+                // 6. Cập nhật lại Công Nợ & Doanh Số cho các Khách Hàng bị ảnh hưởng (chỉ tính đơn Đã Giao / Hoàn Thành)
                 for (const custId of affectedCustIds) {
                     try {
-                        await pool.query(`
-                            UPDATE customers 
-                            SET 
-                                current_debt = (SELECT COALESCE(SUM(total_amount - paid_amount), 0) FROM orders WHERE customer_id = $1 AND (status IN ('SHIPPING_CMD', 'PACKED', 'SHIPPED', 'COMPLETED') OR dispatched_at IS NOT NULL) AND status NOT IN ('CANCELLED', 'RETURNED')),
-                                total_sales = (SELECT COALESCE(SUM(total_amount), 0) FROM orders WHERE customer_id = $1 AND (status IN ('SHIPPING_CMD', 'PACKED', 'SHIPPED', 'COMPLETED') OR dispatched_at IS NOT NULL) AND status NOT IN ('CANCELLED', 'RETURNED'))
-                            WHERE id = $1
-                        `, [custId]);
+                        await customerDebt.syncCustomerBalance(pool, custId);
                     } catch (custErr) {}
                 }
 
@@ -1124,15 +1313,23 @@ router.delete('/:id', async (req, res) => {
             writeDB(data);
         }
 
-        console.log(`🗑️ Đã xóa hoàn toàn Báo Giá ${qCode} và toàn bộ chứng từ nợ, đơn hàng, sổ quỹ liên quan!`);
+        console.log(`🗑️ Đã chuyển Báo Giá ${qCode} vào Thùng Rác (Lớp 1) chờ Giám đốc duyệt!`);
         res.json({ 
-            success: true, 
-            message: `Đã xóa thành công Báo Giá ${qCode} và tự động dọn dẹp các chứng từ, đơn hàng, công nợ & sổ quỹ liên quan!` 
+            success: true,
+            trashed: true,
+            message: `🗑️ Đã chuyển Báo Giá ${qCode} vào Thùng Rác (Lớp 1)! Khi nào rảnh Giám đốc sẽ duyệt xóa vĩnh viễn hoặc khôi phục lại.` 
         });
     } catch (e) {
         console.error("Lỗi API DELETE /api/quotations:", e);
         res.status(500).json({ success: false, error: e.message });
     }
 });
+
+router._boqProfitHelpers = {
+    BOQ_PROFIT_ADMIN_ROLES,
+    isBoqProfitAdmin,
+    stripBoqLineCost,
+    sanitizeQuotationForRole
+};
 
 module.exports = router;

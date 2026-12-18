@@ -47,6 +47,14 @@
             }
         }
         return originalFetch(url, options).then(res => {
+            const __isNativeApp = !!(window.SungoAndroidHost || (window.SungoIOS && window.SungoIOS.isNative) || (window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()));
+            const __urlStr = String(url || '');
+            // App native: KHÔNG xoá phiên chỉ vì 1 API phụ trả 401 (xoá phiên = huỷ token FCM/APNs => mất cuộc gọi đến).
+            // Chỉ đăng xuất khi chính /api/users/me xác nhận phiên đã hết hạn.
+            if (res.status === 401 && __isNativeApp && !__urlStr.includes('/api/users/me') && !__urlStr.includes('/api/users/login')) {
+                console.warn('🔒 [Native] Bỏ qua 401 từ API phụ để giữ phiên & cuộc gọi:', __urlStr);
+                return res;
+            }
             if (res.status === 401 && !url.includes('/api/users/login')) {
                 console.warn('🔒 [Security] Phiên đăng nhập cần làm mới, chuyển hướng về trang đăng nhập...');
                 localStorage.removeItem('sungo_user');
@@ -1106,9 +1114,11 @@ function isModuleAllowed(moduleId, user = null) {
 }
 window.isModuleAllowed = isModuleAllowed;
 
-// Danh sách module ĐỘC QUYỀN HỘI SỞ (tự động ẩn & khóa hoàn toàn khi đang ở Công ty con / Chi nhánh)
+// Danh sách module ĐỘC QUYỀN HỘI SỞ (tự động ẩn & khóa hoàn toàn khi đang ở Công ty con / Chi nhánh / CTV)
+window.ALL_SYSTEM_GROUPS = ALL_SYSTEM_GROUPS;
 window.HQ_ONLY_MODULES = [
     'holding-hub',
+    'admin-products',
     'vattusolar-admin',
     'portal-accounts',
     'portal-settings',
@@ -1120,8 +1130,6 @@ window.HQ_ONLY_MODULES = [
     'capital-management',
     'loans-management',
     'cost-price',
-    'attendance',
-    'payroll',
     'department-kpi',
     'debt-kpi'
 ];
@@ -1173,7 +1181,7 @@ function getMenuForRole(role, customModules = [], dynamicRolePerms = null) {
 }
 window.getMenuForRole = getMenuForRole;
 
-// --- PHÂN QUYỀN XEM LỢI NHUẬN & GIÁ VỐN BOQ (CHỈ USER ADMIN) ---
+// --- PHÂN QUYỀN XEM LỢI NHUẬN & GIÁ VỐN BOQ (ADMIN HỘI SỞ HOẶC GIÁM ĐỐC / ADMIN CHI NHÁNH ĐANG CHỌN) ---
 window.canViewBoqProfit = function(user = null) {
     if (!user) {
         try {
@@ -1182,16 +1190,6 @@ window.canViewBoqProfit = function(user = null) {
         } catch(e) {}
     }
     if (!user) return false;
-    // Khi đang ở chi nhánh (không phải Admin Hội sở): tuyệt đối không cho xem Giá Vốn gốc Hội sở
-    const activeCompCode = String(
-        user.active_company_code ||
-        (window.SungoWorkspace && window.SungoWorkspace.activeCompany && window.SungoWorkspace.activeCompany.code) ||
-        localStorage.getItem('sungo_active_company') ||
-        'HQ'
-    ).toUpperCase().trim();
-    if (!user.is_holding_admin && activeCompCode && activeCompCode !== 'HQ') {
-        return false;
-    }
     const role = String(user.role || '').toUpperCase().trim();
     const hqRole = String(user.hq_role || '').toUpperCase().trim();
     const ADMIN_ROLES = ['ADMIN', 'SUPER_ADMIN', 'GIAM_DOC', 'TONG_GIAM_DOC', 'DIRECTOR'];

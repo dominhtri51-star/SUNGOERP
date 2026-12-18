@@ -1,5 +1,5 @@
 // SUNGO ERP - Service Worker for PWA
-const CACHE_NAME = 'sungo-erp-v51-turn-webrtc-audio-20261217';
+const CACHE_NAME = 'sungo-erp-v52-branch-director-boq-profit-20261218';
 let isUserLoggedOut = false;
 
 self.addEventListener('message', (event) => {
