@@ -1760,6 +1760,8 @@
         },
 
         handleInputKeydown(e) {
+            // Bộ gõ tiếng Việt đang ghép chữ: để IME chốt chữ trước, không gửi lúc này
+            if (e.isComposing || e.keyCode === 229) return;
             const mentionDropdown = document.getElementById('zcrm-mention-dropdown');
             const isMentionOpen = mentionDropdown && !mentionDropdown.classList.contains('hidden');
 
@@ -2164,6 +2166,18 @@
             if (input) {
                 input.value = '';
                 input.style.height = 'auto';
+                // Bộ gõ tiếng Việt có thể chèn lại chữ cuối sau khi xóa -> dọn thêm một lần
+                const sentText = content;
+                const clearLeftover = () => {
+                    const v = (input.value || '').trim();
+                    if (v && sentText.endsWith(v)) {
+                        input.value = '';
+                        input.style.height = 'auto';
+                    }
+                };
+                setTimeout(clearLeftover, 0);
+                setTimeout(clearLeftover, 60);
+                setTimeout(clearLeftover, 150);
             }
 
             const btn = document.getElementById('zcrm-btn-send');
