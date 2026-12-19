@@ -22,34 +22,67 @@ class SendQueue {
     this.limits = limits;
     this.chain = Promise.resolve();
     this.lastSentAt = 0;
-    this.sentTimes = [];
+    this.manualSentTimes = [];
+    this.autoSentTimes = [];
     this.pending = 0;
   }
 
   /** gap: [min,max] ms giãn cách so với tin trước */
-  push(fn, gap) {
+  push(fn, gap, { priority = 'manual' } = {}) {
     if (this.pending >= this.limits.maxPending) {
       return Promise.reject(userError('Hàng đợi gửi tin đang quá tải, vui lòng thử lại sau ít phút.'));
     }
     this.pending++;
     const job = this.chain.then(async () => {
       const hourAgo = Date.now() - 3600_000;
-      this.sentTimes = this.sentTimes.filter(t => t > hourAgo);
-      if (this.sentTimes.length >= this.limits.perHour) {
-        throw userError(`Tài khoản Zalo đã gửi ${this.limits.perHour} tin trong 1 giờ qua. Tạm dừng để tránh bị Zalo khoá.`);
+      const isAuto = priority === 'auto';
+      if (isAuto) {
+        this.autoSentTimes = this.autoSentTimes.filter(t => t > hourAgo);
+        const maxAuto = this.limits.perHour || 60;
+        if (this.autoSentTimes.length >= maxAuto) {
+          throw userError(`Tài khoản Zalo đã gửi ${maxAuto} tin tự động trong 1 giờ qua. Tạm dừng để tránh bị Zalo khoá.`);
+        }
+      } else {
+        this.manualSentTimes = this.manualSentTimes.filter(t => t > hourAgo);
+        const maxManual = this.limits.manualPerHour || CONFIG.ZALO_MANUAL_MAX_PER_HOUR || 600;
+        if (this.manualSentTimes.length >= maxManual) {
+          throw userError(`Tài khoản Zalo đã gửi ${maxManual} tin trong 1 giờ qua. Tạm dừng ít phút để bảo vệ tài khoản.`);
+        }
       }
       const wait = this.lastSentAt + rand(gap[0], gap[1]) - Date.now();
       if (wait > 0) await sleep(wait);
+      let timer;
       try {
-        return await fn();
-      } finally {
+        const timeoutPromise = new Promise((_, reject) => {
+          timer = setTimeout(() => reject(new Error('Quá thời gian chờ phản hồi từ máy chủ Zalo (40s)')), 40_000);
+          if (timer.unref) timer.unref();
+        });
+        const res = await Promise.race([fn(), timeoutPromise]);
         this.lastSentAt = Date.now();
-        this.sentTimes.push(this.lastSentAt);
+        if (isAuto) {
+          this.autoSentTimes.push(this.lastSentAt);
+        } else {
+          this.manualSentTimes.push(this.lastSentAt);
+        }
+        return res;
+      } finally {
+        clearTimeout(timer);
       }
     });
     this.chain = job.catch(() => {}).finally(() => { this.pending--; });
     return job;
   }
+}
+
+function fixMojibakeFilename(name) {
+  if (!name || typeof name !== 'string') return name;
+  if (/[ÃÄÅÆÇÈÉÊËÌÍÎÏÐÑÒÓÔÕÖ×ØÙÚÛÜÝÞßàáâãäåæçèéêëìíîïðñòóôõö÷øùúûüýþÿ]/.test(name)) {
+    try {
+      const decoded = Buffer.from(name, 'latin1').toString('utf8');
+      if (!decoded.includes('\uFFFD')) return decoded;
+    } catch { /* ignore */ }
+  }
+  return name;
 }
 
 class ZaloService {
@@ -61,6 +94,8 @@ class ZaloService {
     this.logins = new Map();
     /** Tin do chính hệ thống gửi, chờ bản "echo" từ Zalo để không lưu trùng */
     this.echoes = new Map();
+    /** Tập các accountId đang trong tiến trình restore để chống đua lệnh */
+    this.restoringSet = new Set();
     /** ID duy nhất của instance Node.js này để khoá kết nối phân tán trên Cloud Run */
     this.instanceId = `${process.pid}_${os.hostname()}_${crypto.randomBytes(4).toString('hex')}`;
     this.isWorkerMode = false;
@@ -69,6 +104,38 @@ class ZaloService {
   isWebOnly() {
     if (this.isWorkerMode || process.env.IS_ZALO_WORKER === 'true') return false;
     return process.env.ZALO_LISTENER === 'off' || !!process.env.K_SERVICE;
+  }
+
+  /**
+   * Gọi trực tiếp đồng bộ sang tiến trình sungo-zalo-worker trên cùng máy chủ VPS (127.0.0.1:3300/rpc)
+   * để thực thi thật trên phiên WebSocket Zalo và nhận kết quả chuẩn xác ngay lập tức.
+   */
+  async callWorkerRpc(action, payload = {}, timeoutMs = 45_000) {
+    if (this.isWorkerMode || process.env.IS_ZALO_WORKER === 'true') {
+      return { reachable: false };
+    }
+    const workerPort = process.env.WORKER_PORT || 3300;
+    try {
+      const res = await fetch(`http://127.0.0.1:${workerPort}/rpc`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action, payload }),
+        signal: AbortSignal.timeout(timeoutMs)
+      });
+      const json = await res.json().catch(() => null);
+      if (!json) {
+        return { reachable: false };
+      }
+      return {
+        reachable: true,
+        ok: !!json.ok,
+        data: json.data,
+        error: json.error || null,
+        code: json.code || null
+      };
+    } catch (err) {
+      return { reachable: false, error: err?.message || String(err) };
+    }
   }
 
   setSocketIO(io) {
@@ -150,9 +217,15 @@ class ZaloService {
   /* ------------------------------ Accounts ------------------------------ */
   async getAccounts(staff, { manage = false } = {}) {
     const access = await zaloAccessMap(staff);
+    const staffCompany = String((staff && staff.company_code) || 'HQ').toUpperCase().trim() || 'HQ';
+    const isHoldingAdmin = Boolean(staff && staff.is_holding_admin);
     const isAdminManage = Boolean(manage && staff && staff.role === 'admin');
+    const filterByCompany = Boolean(staff && (!isHoldingAdmin || staffCompany !== 'HQ'));
+    const params = filterByCompany ? [staffCompany] : [];
+    const whereSql = filterByCompany ? `WHERE UPPER(COALESCE(a.company_code, 'HQ')) = $1` : '';
     const { rows } = await pool.query(`
       SELECT a.id, a.name, a.phone, a.avatar,
+        COALESCE(a.company_code, 'HQ') AS company_code,
         CASE WHEN a.locked_by IS NOT NULL AND a.heartbeat_at > NOW() - INTERVAL '45 seconds' THEN 'connected' ELSE a.status END AS status,
         a.last_error, a.locked_by, a.created_at,
         (
@@ -181,8 +254,9 @@ class ZaloService {
         (SELECT COUNT(*) FROM zalo_customers c WHERE c.zalo_account_id = a.id) AS customer_count,
         (SELECT COUNT(*) FROM zalo_customers c WHERE c.zalo_account_id = a.id AND c.unread_count > 0) AS unread_chats
       FROM zalo_accounts a
+      ${whereSql}
       ORDER BY a.created_at ASC
-    `);
+    `, params);
     const rank = { owner: 0, admin: 1, chat: 2, view: 3 };
     return rows
       .filter(a => isAdminManage || access.has(a.id))
@@ -240,14 +314,15 @@ class ZaloService {
     });
   }
 
-  async startQRLogin(accountId, name, ownerStaffId = null, grantedBy = null) {
+  async startQRLogin(accountId, name, ownerStaffId = null, grantedBy = null, companyCode = 'HQ') {
     const isNew = !accountId;
+    const cleanCompany = String(companyCode || 'HQ').toUpperCase().trim() || 'HQ';
     if (!accountId) {
       accountId = 'zalo-' + uuidv4().slice(0, 8);
       await pool.query(`
-        INSERT INTO zalo_accounts (id, name, phone, avatar, status, created_at, updated_at)
-        VALUES ($1, $2, '', '', 'connecting', NOW(), NOW())
-      `, [accountId, name || 'Tài khoản Zalo mới']);
+        INSERT INTO zalo_accounts (id, name, phone, avatar, status, company_code, created_at, updated_at)
+        VALUES ($1, $2, '', '', 'connecting', $3, NOW(), NOW())
+      `, [accountId, name || 'Tài khoản Zalo mới', cleanCompany]);
       if (ownerStaffId) {
         const uid = parseInt(String(ownerStaffId).replace(/^erp-/, ''), 10);
         const granter = grantedBy ? parseInt(String(grantedBy).replace(/^erp-/, ''), 10) : null;
@@ -359,6 +434,7 @@ class ZaloService {
       try { api.listener.stop(); } catch { /* ignore */ }
       await this.setStatus(accountId, 'connecting', 'Đang chuyển cho máy chủ nền kết nối...');
       pool.query(`NOTIFY zalo_account_attach, '${accountId}'`).catch(() => {});
+      this.callWorkerRpc('restoreAccount', { accountId, force: true }, 15_000).catch(() => {});
       return;
     }
 
@@ -381,11 +457,22 @@ class ZaloService {
       WHERE id = $6
     `, [ownId, fresh ? 1 : 0, profile.displayName || '', profile.phoneNumber || '', profile.avatar || '', accountId]);
 
+    // Dọn dẹp kết nối cũ nếu đang tồn tại trong bộ nhớ để tránh 2 WebSocket đá nhau
+    const prevEntry = this.live.get(accountId);
+    if (prevEntry && prevEntry.api !== api) {
+      if (prevEntry.heartbeatTimer) clearInterval(prevEntry.heartbeatTimer);
+      try {
+        prevEntry.api.listener.removeAllListeners('closed');
+        prevEntry.api.listener.stop();
+      } catch { /* ignore */ }
+      this.live.delete(accountId);
+    }
+
     const heartbeatTimer = this.startHeartbeat(accountId);
 
     const entry = {
       api, ownId, reconnectTries: 0, heartbeatTimer,
-      queue: new SendQueue({ perHour: CONFIG.ZALO_MAX_PER_HOUR, maxPending: 200 })
+      queue: new SendQueue({ perHour: CONFIG.ZALO_MAX_PER_HOUR, manualPerHour: CONFIG.ZALO_MANUAL_MAX_PER_HOUR || 600, maxPending: 200 })
     };
     this.live.set(accountId, entry);
 
@@ -393,8 +480,9 @@ class ZaloService {
     l.on('message', m => { try { this.onMessage(accountId, m); } catch (e) { console.error('[Zalo] onMessage', e); } });
     l.on('old_messages', (msgs, threadType) => { try { this.onOldMessages(accountId, msgs, threadType); } catch (e) { console.error('[Zalo] onOldMessages', e); } });
     l.on('undo', u => { try { this.onUndo(accountId, u); } catch (e) { console.error('[Zalo] onUndo', e); } });
+    l.on('seen_messages', list => { try { this.onSeenMessages(accountId, ownId, list); } catch (e) { console.error('[Zalo] onSeenMessages', e); } });
     l.on('error', e => console.error(`[Zalo] ${accountId} listener error:`, e?.message || e));
-    l.on('closed', (code, reason) => this.onClosed(accountId, code, reason));
+    l.on('closed', (code, reason) => this.onClosed(accountId, code, reason, api));
     l.on('cipher_key', () => {
       setTimeout(() => {
         try {
@@ -411,8 +499,53 @@ class ZaloService {
     console.log(`✅ [Zalo] ${acc?.name || accountId} (${ownId}) đã kết nối (Instance: ${this.instanceId})`);
   }
 
-  async onClosed(accountId, code, reason) {
+  async onSeenMessages(accountId, ownId, seenList) {
+    if (!Array.isArray(seenList) || seenList.length === 0) return;
+    const ownStr = String(ownId || '').trim();
+    const threadIds = new Set();
+
+    for (const s of seenList) {
+      if (!s) continue;
+      const d = s.data || {};
+      const seenUids = Array.isArray(d.seenUids) ? d.seenUids.map(String) : [];
+      const isReadBySelf = Boolean(
+        s.isSelf === true ||
+        (ownStr && seenUids.includes(ownStr)) ||
+        (ownStr && String(d.uidFrom || '') === ownStr && String(d.idTo || '') && String(d.idTo) !== ownStr)
+      );
+      if (!isReadBySelf) continue;
+
+      const tid = String(s.threadId || d.groupId || d.idTo || d.uidFrom || '').trim();
+      if (tid && tid !== ownStr) threadIds.add(tid);
+    }
+
+    if (threadIds.size === 0) return;
+    const idsArr = Array.from(threadIds);
+    try {
+      const upd = await pool.query(
+        `UPDATE zalo_customers
+         SET unread_count = 0, updated_at = NOW()
+         WHERE zalo_account_id = $1 AND zalo_user_id = ANY($2::text[]) AND unread_count > 0
+         RETURNING id, zalo_user_id`,
+        [accountId, idsArr]
+      );
+      if (upd.rows.length > 0) {
+        console.log(`👁️ [Zalo Seen Sync] ${accountId}: tự gỡ chấm đỏ ${upd.rows.length} hội thoại đã xem trên app Zalo gốc`);
+        for (const r of upd.rows) {
+          this.emit('seen_sync', { accountId, customerId: r.id, zaloUserId: r.zalo_user_id });
+        }
+      }
+    } catch (err) {
+      console.warn('[Zalo] onSeenMessages DB update warning:', err.message);
+    }
+  }
+
+  async onClosed(accountId, code, reason, closedApi = null) {
     const entry = this.live.get(accountId);
+    // Nếu sự kiện đóng đến từ một kết nối cũ đã bị thay thế bởi kết nối mới -> bỏ qua hoàn toàn
+    if (closedApi && entry && entry.api !== closedApi) {
+      return;
+    }
     if (entry?.heartbeatTimer) clearInterval(entry.heartbeatTimer);
     this.live.delete(accountId);
     await this.releaseLock(accountId);
@@ -437,36 +570,57 @@ class ZaloService {
     setTimeout(() => this.restore(accountId, tries), 30_000 * tries).unref();
   }
 
-  async restore(accountId, tries = 0) {
+  async restore(accountId, tries = 0, { force = false } = {}) {
     if (this.isWebOnly()) {
       return false;
     }
-    const raw = await this.loadSession(accountId);
-    let creds = null;
-    try { creds = raw ? JSON.parse(raw) : null; } catch { /* ignore */ }
-    if (!creds?.cookie || !creds?.imei) {
-      await this.setStatus(accountId, 'disconnected', null);
+    if (this.restoringSet.has(accountId)) {
       return false;
     }
-
-    // Kiểm tra xem có instance khác đang giữ lock không
-    const canLock = await this.acquireLock(accountId);
-    if (!canLock) {
-      console.log(`[Zalo Restore] Bỏ qua ${accountId} vì instance khác đang giữ kết nối.`);
-      return false;
-    }
-
-    try {
-      const api = await this.newClient().login(creds);
-      await this.attach(accountId, api);
-      const e = this.live.get(accountId);
-      if (e) e.reconnectTries = tries;
+    if (this.live.has(accountId) && !force) {
       return true;
-    } catch (err) {
-      await this.releaseLock(accountId);
-      console.error(`[Zalo] Khôi phục phiên ${accountId} lỗi:`, err?.message || err);
-      await this.setStatus(accountId, 'expired', 'Phiên đăng nhập đã hết hạn hoặc bị đăng xuất từ điện thoại. Vui lòng quét QR lại.');
-      return false;
+    }
+    this.restoringSet.add(accountId);
+    try {
+      if (force && this.live.has(accountId)) {
+        const old = this.live.get(accountId);
+        if (old?.heartbeatTimer) clearInterval(old.heartbeatTimer);
+        try {
+          old?.api?.listener?.removeAllListeners('closed');
+          old?.api?.listener?.stop();
+        } catch { /* ignore */ }
+        this.live.delete(accountId);
+      }
+
+      const raw = await this.loadSession(accountId);
+      let creds = null;
+      try { creds = raw ? JSON.parse(raw) : null; } catch { /* ignore */ }
+      if (!creds?.cookie || !creds?.imei) {
+        await this.setStatus(accountId, 'disconnected', null);
+        return false;
+      }
+
+      // Kiểm tra xem có instance khác đang giữ lock không
+      const canLock = await this.acquireLock(accountId);
+      if (!canLock) {
+        console.log(`[Zalo Restore] Bỏ qua ${accountId} vì instance khác đang giữ kết nối.`);
+        return false;
+      }
+
+      try {
+        const api = await this.newClient().login(creds);
+        await this.attach(accountId, api);
+        const e = this.live.get(accountId);
+        if (e) e.reconnectTries = tries;
+        return true;
+      } catch (err) {
+        await this.releaseLock(accountId);
+        console.error(`[Zalo] Khôi phục phiên ${accountId} lỗi:`, err?.message || err);
+        await this.setStatus(accountId, 'expired', 'Phiên đăng nhập đã hết hạn hoặc bị đăng xuất từ điện thoại. Vui lòng quét QR lại.');
+        return false;
+      }
+    } finally {
+      this.restoringSet.delete(accountId);
     }
   }
 
@@ -533,6 +687,9 @@ class ZaloService {
     try { entry?.api.listener.removeAllListeners('closed'); entry?.api.listener.stop(); } catch { /* ignore */ }
     await this.releaseLock(accountId);
     await pool.query(`UPDATE zalo_accounts SET status = 'disconnected', session_data = NULL, last_error = NULL, updated_at = NOW() WHERE id = $1`, [accountId]);
+    if (this.isWebOnly()) {
+      await this.callWorkerRpc('disconnectAccount', { accountId }, 10_000).catch(() => {});
+    }
     this.emitAll('account_updated', { id: accountId, status: 'disconnected' });
     return { success: true };
   }
@@ -583,7 +740,12 @@ class ZaloService {
 
   async refreshProfile(accountId, customerId, uid) {
     const e = this.live.get(accountId);
-    if (!e) return;
+    if (!e) {
+      if (this.isWebOnly()) {
+        await this.callWorkerRpc('refreshProfile', { accountId, customerId, uid }, 15_000).catch(() => {});
+      }
+      return;
+    }
     try {
       const r = await e.api.getUserInfo(uid);
       const p = r?.changed_profiles?.[uid] || r?.changed_profiles?.[`${uid}_0`] || Object.values(r?.changed_profiles || {})[0];
@@ -1033,7 +1195,9 @@ class ZaloService {
             AND s.attachment_url LIKE 'https://storage.googleapis.com/%'
           ORDER BY s.attachment_size DESC LIMIT 1
         ) z2 ON true
-        WHERE z1.zalo_msg_id IS NOT NULL AND z1.zalo_msg_id != ''
+        WHERE z1.message_type IN ('image', 'file')
+          AND z1.attachment_url IS NOT NULL AND z1.attachment_url != ''
+          AND z1.zalo_msg_id IS NOT NULL AND z1.zalo_msg_id != ''
           AND COALESCE(z1.attachment_size, 0) = 0
           AND z1.created_at > NOW() - INTERVAL '30 days'
         LIMIT 50
@@ -1697,22 +1861,25 @@ class ZaloService {
             console.warn('[Zalo Recall Undo API]', undoErr?.message || undoErr);
           });
         } else if (!this.isWorkerMode && process.env.IS_ZALO_WORKER !== 'true') {
-          // Đang chạy trên Cloud Run / Web-only: đẩy lệnh thu hồi sang VPS Worker qua zalo_outbox
-          const outboxId = 'out-recall-' + uuidv4();
-          await pool.query(`
-            INSERT INTO zalo_outbox (
-              id, account_id, conversation_id, sender_staff_id, sender_staff_name,
-              content, message_type, status, created_at, message_id
-            ) VALUES ($1, $2, $3, $4, $5, '[RECALL]', 'recall', 'pending', NOW(), $6)
-          `, [
-            outboxId,
-            conv.zalo_account_id,
-            msg.conversation_id,
-            Number.isInteger(Number(senderStaff?.id)) ? Number(senderStaff.id) : null,
-            senderStaff?.name || 'Nhân viên',
-            messageId
-          ]);
-          pool.query(`NOTIFY zalo_outbox_queue, '${outboxId}'`).catch(() => {});
+          const rpc = await this.callWorkerRpc('executeZaloUndo', { messageId }, 18_000);
+          if (!rpc.reachable) {
+            // Đang chạy trên Cloud Run: đẩy lệnh thu hồi sang VPS Worker qua zalo_outbox
+            const outboxId = 'out-recall-' + uuidv4();
+            await pool.query(`
+              INSERT INTO zalo_outbox (
+                id, account_id, conversation_id, sender_staff_id, sender_staff_name,
+                content, message_type, status, created_at, message_id
+              ) VALUES ($1, $2, $3, $4, $5, '[RECALL]', 'recall', 'pending', NOW(), $6)
+            `, [
+              outboxId,
+              conv.zalo_account_id,
+              msg.conversation_id,
+              Number.isInteger(Number(senderStaff?.id)) ? Number(senderStaff.id) : null,
+              senderStaff?.name || 'Nhân viên',
+              messageId
+            ]);
+            pool.query(`NOTIFY zalo_outbox_queue, '${outboxId}'`).catch(() => {});
+          }
         }
       }
     }
@@ -1777,33 +1944,9 @@ class ZaloService {
     // Đồng bộ biểu cảm sang Zalo thật nếu phiên đang kết nối
     const entry = this.live.get(msg.zalo_account_id);
     if (entry && msg.zalo_msg_id) {
-      try {
-        const emojiMap = {
-          '👍': Reactions.LIKE,
-          '❤️': Reactions.HEART,
-          '😆': Reactions.HAHA,
-          '😮': Reactions.WOW,
-          '😢': Reactions.CRY,
-          '😡': Reactions.ANGRY
-        };
-        const zaloReaction = emojiMap[emoji];
-        if (zaloReaction) {
-          const { rows: custRows } = await pool.query('SELECT zalo_user_id, is_group FROM zalo_customers WHERE id = (SELECT customer_id FROM zalo_conversations WHERE id = $1)', [msg.conversation_id]);
-          if (custRows.length > 0) {
-            const c = custRows[0];
-            await entry.api.addReaction(zaloReaction, {
-              data: {
-                msgId: String(msg.zalo_msg_id),
-                cliMsgId: String(msg.zalo_cli_msg_id || '0')
-              },
-              threadId: c.zalo_user_id,
-              type: c.is_group ? ThreadType.Group : ThreadType.User
-            });
-          }
-        }
-      } catch (rErr) {
-        console.warn('[Zalo addReaction]', rErr?.message || rErr);
-      }
+      await this.syncReactionToZalo(msg, emoji).catch(() => {});
+    } else if (!entry && this.isWebOnly() && msg.zalo_msg_id) {
+      this.callWorkerRpc('syncReaction', { messageId, emoji }, 12_000).catch(() => {});
     }
 
     const { rows: convRows } = await pool.query('SELECT customer_id FROM zalo_conversations WHERE id = $1', [msg.conversation_id]);
@@ -1816,10 +1959,54 @@ class ZaloService {
     return { success: true, reactions };
   }
 
+  async syncReactionToZalo(msgOrId, emoji) {
+    let msg = typeof msgOrId === 'object' && msgOrId ? msgOrId : null;
+    if (!msg) {
+      const { rows } = await pool.query('SELECT * FROM zalo_messages WHERE id = $1', [msgOrId]);
+      msg = rows[0];
+    }
+    if (!msg || !msg.zalo_msg_id) return;
+    const entry = this.live.get(msg.zalo_account_id);
+    if (!entry) return;
+    try {
+      const emojiMap = {
+        '👍': Reactions.LIKE,
+        '❤️': Reactions.HEART,
+        '😆': Reactions.HAHA,
+        '😮': Reactions.WOW,
+        '😢': Reactions.CRY,
+        '😡': Reactions.ANGRY
+      };
+      const zaloReaction = emojiMap[emoji];
+      if (zaloReaction) {
+        const { rows: custRows } = await pool.query('SELECT zalo_user_id, is_group FROM zalo_customers WHERE id = (SELECT customer_id FROM zalo_conversations WHERE id = $1)', [msg.conversation_id]);
+        if (custRows.length > 0) {
+          const c = custRows[0];
+          await entry.api.addReaction(zaloReaction, {
+            data: {
+              msgId: String(msg.zalo_msg_id),
+              cliMsgId: String(msg.zalo_cli_msg_id || '0')
+            },
+            threadId: c.zalo_user_id,
+            type: c.is_group ? ThreadType.Group : ThreadType.User
+          });
+        }
+      }
+    } catch (rErr) {
+      console.warn('[Zalo addReaction]', rErr?.message || rErr);
+    }
+  }
+
   /* ------------------- Lấy thành viên nhóm Zalo ------------------ */
   async getGroupMembers(accountId, groupId) {
     const entry = this.live.get(accountId);
-    if (!entry) return [];
+    if (!entry) {
+      if (this.isWebOnly()) {
+        const rpc = await this.callWorkerRpc('getGroupMembers', { accountId, groupId }, 15_000);
+        if (rpc.reachable && rpc.ok && Array.isArray(rpc.data)) return rpc.data;
+      }
+      return [];
+    }
     try {
       const info = await entry.api.getGroupInfo(groupId);
       const g = info?.gridInfoMap?.[groupId] || Object.values(info?.gridInfoMap || {})[0];
@@ -1841,6 +2028,7 @@ class ZaloService {
 
   /* ------------------------------ Gửi tin ------------------------------- */
   async sendMessage({ conversationId, senderStaff, content, messageType = 'text', priority = 'manual', attachments = [], attachmentUrl = null, attachmentName = null, attachmentSize = null, existingMessageId = null, replyToId = null }) {
+    attachmentName = fixMojibakeFilename(attachmentName);
     const { rows: convRows } = await pool.query('SELECT * FROM zalo_conversations WHERE id = $1', [conversationId]);
     if (!convRows.length) throw userError('Hội thoại không tồn tại');
     const conv = convRows[0];
@@ -1867,90 +2055,126 @@ class ZaloService {
     const replySender = replyMsg?.sender_name || null;
     const replyContent = (replyMsg?.content || (replyMsg?.attachment_name ? `[Tập tin] ${replyMsg.attachment_name}` : '')) || null;
 
-    const entry = this.live.get(conv.zalo_account_id);
+    let entry = this.live.get(conv.zalo_account_id);
     if (!entry) {
-      // 1. Chống vòng lặp vô tận: Nếu đang chạy trong Worker hoặc tin này đã từ outbox sang (existingMessageId) -> KHÔNG BAO GIỜ đẩy lại vào outbox
-      if (this.isWorkerMode || existingMessageId || process.env.IS_ZALO_WORKER === 'true') {
+      // 1. Nếu đang chạy trong Worker: thử tự khôi phục phiên ngay lập tức nếu có session_data hợp lệ trong DB
+      if (this.isWorkerMode || process.env.IS_ZALO_WORKER === 'true') {
+        const { rows: wAccRows } = await pool.query(
+          "SELECT status, session_data FROM zalo_accounts WHERE id = $1",
+          [conv.zalo_account_id]
+        );
+        if (wAccRows.length && wAccRows[0].session_data && !['kicked', 'expired'].includes(wAccRows[0].status)) {
+          try {
+            await this.restore(conv.zalo_account_id, 0, { force: true });
+            entry = this.live.get(conv.zalo_account_id);
+          } catch { /* ignore */ }
+        }
+        if (!entry) {
+          throw new ZaloNotConnectedError();
+        }
+      } else if (existingMessageId) {
+        throw new ZaloNotConnectedError();
+      } else {
+        // 2. Đang chạy trên Web Server: ưu tiên gọi đồng bộ trực tiếp sang sungo-zalo-worker (127.0.0.1:3300/rpc)
+        // để gửi thật qua Zalo và chỉ trả về "Đã gửi" khi Zalo đã xác nhận thành công!
+        const rpcRes = await this.callWorkerRpc('sendMessage', {
+          conversationId,
+          senderStaff,
+          content,
+          messageType,
+          priority,
+          attachments,
+          attachmentUrl,
+          attachmentName,
+          attachmentSize,
+          existingMessageId,
+          replyToId
+        }, 45_000);
+
+        if (rpcRes.reachable) {
+          if (rpcRes.ok && rpcRes.data) {
+            return rpcRes.data;
+          }
+          if (rpcRes.code === 'ZaloNotConnectedError') {
+            throw new ZaloNotConnectedError();
+          }
+          throw userError(rpcRes.error || 'Không thể gửi tin nhắn qua Zalo.');
+        }
+
+        // 3. Phương án dự phòng (chỉ khi gọi từ Cloud Run xa hoặc Worker đang khởi động lại): đẩy qua zalo_outbox
+        const { rows: accRows } = await pool.query('SELECT status, locked_by, locked_at FROM zalo_accounts WHERE id = $1', [conv.zalo_account_id]);
+        const isWorkerActive = accRows.length && (
+          accRows[0].status === 'connected' ||
+          (accRows[0].locked_by && accRows[0].locked_at && new Date(accRows[0].locked_at) > new Date(Date.now() - 3 * 60_000))
+        );
+        if (isWorkerActive) {
+          const outboxId = 'out-' + uuidv4();
+          const effectiveContent = (content || (attachmentName ? `[Tập tin] ${attachmentName}` : '')).trim();
+          const msgId = 'msg-' + uuidv4();
+
+          await pool.query(`
+            INSERT INTO zalo_messages (
+              id, conversation_id, zalo_account_id, sender_type, sender_id, sender_name,
+              content, message_type, attachment_url, attachment_name, attachment_size, is_synced,
+              reply_to_id, reply_to_sender, reply_to_content, created_at
+            ) VALUES ($1, $2, $3, 'staff', $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, NOW())
+          `, [
+            msgId, conv.id, conv.zalo_account_id,
+            senderStaff?.id || 'system',
+            senderStaff?.name || 'Hệ thống',
+            effectiveContent,
+            messageType,
+            attachmentUrl,
+            attachmentName,
+            attachmentSize,
+            attachmentUrl ? 1 : 0,
+            replyMsg?.id || null,
+            replySender,
+            replyContent
+          ]);
+
+          await pool.query(`
+            INSERT INTO zalo_outbox (
+              id, account_id, conversation_id, sender_staff_id, sender_staff_name,
+              content, message_type, attachment_url, attachment_name, attachment_size, status, created_at, message_id
+            ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'pending', NOW(), $11)
+          `, [
+            outboxId, conv.zalo_account_id, conv.id,
+            Number.isInteger(Number(senderStaff?.id)) ? Number(senderStaff.id) : null,
+            senderStaff?.name || 'Hệ thống',
+            effectiveContent,
+            messageType,
+            attachmentUrl,
+            attachmentName,
+            attachmentSize,
+            msgId
+          ]);
+
+          pool.query(`NOTIFY zalo_outbox_queue, '${outboxId}'`).catch(() => {});
+
+          await pool.query(`
+            UPDATE zalo_conversations
+            SET last_message = $1, last_message_time = NOW(), is_replied = 1, updated_at = NOW()
+            WHERE id = $2
+          `, [effectiveContent.slice(0, 100), conv.id]);
+
+          return {
+            id: msgId,
+            conversation_id: conv.id,
+            content: effectiveContent,
+            message_type: messageType,
+            attachment_url: attachmentUrl,
+            attachment_name: attachmentName,
+            sender_type: 'staff',
+            reply_to_id: replyMsg?.id || null,
+            reply_to_sender: replySender,
+            reply_to_content: replyContent,
+            created_at: new Date().toISOString()
+          };
+        }
+
         throw new ZaloNotConnectedError();
       }
-
-      // 2. Kiểm tra xem tài khoản có đang được kết nối bởi VPS Worker không
-      const { rows: accRows } = await pool.query('SELECT status, locked_by, locked_at FROM zalo_accounts WHERE id = $1', [conv.zalo_account_id]);
-      const isWorkerActive = accRows.length && (
-        accRows[0].status === 'connected' ||
-        (accRows[0].locked_by && accRows[0].locked_at && new Date(accRows[0].locked_at) > new Date(Date.now() - 3 * 60_000))
-      );
-      if (isWorkerActive) {
-        const outboxId = 'out-' + uuidv4();
-        const effectiveContent = (content || (attachmentName ? `[Tập tin] ${attachmentName}` : '')).trim();
-        const msgId = 'msg-' + uuidv4();
-
-        // 1. Lưu bản ghi tin nhắn tạm vào PostgreSQL để UI hiển thị ngay lập tức
-        await pool.query(`
-          INSERT INTO zalo_messages (
-            id, conversation_id, zalo_account_id, sender_type, sender_id, sender_name,
-            content, message_type, attachment_url, attachment_name, attachment_size, is_synced,
-            reply_to_id, reply_to_sender, reply_to_content, created_at
-          ) VALUES ($1, $2, $3, 'staff', $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, NOW())
-        `, [
-          msgId, conv.id, conv.zalo_account_id,
-          senderStaff?.id || 'system',
-          senderStaff?.name || 'Hệ thống',
-          effectiveContent,
-          messageType,
-          attachmentUrl,
-          attachmentName,
-          attachmentSize,
-          attachmentUrl ? 1 : 0,
-          replyMsg?.id || null,
-          replySender,
-          replyContent
-        ]);
-
-        // 2. Lưu vào hàng đợi Outbox để VPS Worker gửi thật
-        await pool.query(`
-          INSERT INTO zalo_outbox (
-            id, account_id, conversation_id, sender_staff_id, sender_staff_name,
-            content, message_type, attachment_url, attachment_name, attachment_size, status, created_at, message_id
-          ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'pending', NOW(), $11)
-        `, [
-          outboxId, conv.zalo_account_id, conv.id,
-          Number.isInteger(Number(senderStaff?.id)) ? Number(senderStaff.id) : null,
-          senderStaff?.name || 'Hệ thống',
-          effectiveContent,
-          messageType,
-          attachmentUrl,
-          attachmentName,
-          attachmentSize,
-          msgId
-        ]);
-
-        // 3. Thông báo cho VPS Worker qua PostgreSQL NOTIFY
-        pool.query(`NOTIFY zalo_outbox_queue, '${outboxId}'`).catch(() => {});
-
-        // 4. Cập nhật hội thoại
-        await pool.query(`
-          UPDATE zalo_conversations
-          SET last_message = $1, last_message_time = NOW(), is_replied = 1, updated_at = NOW()
-          WHERE id = $2
-        `, [effectiveContent.slice(0, 100), conv.id]);
-
-        return {
-          id: msgId,
-          conversation_id: conv.id,
-          content: effectiveContent,
-          message_type: messageType,
-          attachment_url: attachmentUrl,
-          attachment_name: attachmentName,
-          sender_type: 'staff',
-          reply_to_id: replyMsg?.id || null,
-          reply_to_sender: replySender,
-          reply_to_content: replyContent,
-          created_at: new Date().toISOString()
-        };
-      }
-
-      throw new ZaloNotConnectedError();
     }
     if (!customer?.zalo_user_id) throw userError('Khách hàng chưa có mã Zalo.');
 
@@ -1958,21 +2182,30 @@ class ZaloService {
       ? [CONFIG.ZALO_AUTO_GAP_MIN_MS, CONFIG.ZALO_AUTO_GAP_MAX_MS]
       : [CONFIG.ZALO_MANUAL_GAP_MIN_MS, CONFIG.ZALO_MANUAL_GAP_MAX_MS];
 
+    attachmentName = fixMojibakeFilename(attachmentName);
     const msgId = existingMessageId || ('msg-' + uuidv4());
-    const effectiveContent = (content || (attachmentName ? `[Tập tin] ${attachmentName}` : '')).trim();
+    const effectiveContent = fixMojibakeFilename((content || (attachmentName ? `[Tập tin] ${attachmentName}` : '')).trim());
     const echoKey = `${conv.zalo_account_id}:${customer.zalo_user_id}:${effectiveContent}`;
 
-    // Xử lý đính kèm thật nếu có attachmentUrl nhưng chưa có file cục bộ
+    // Xử lý đính kèm thật: lọc chỉ giữ file cục bộ còn tồn tại, nếu không còn thì lấy từ attachmentUrl
     let tempFilePath = null;
-    let effectiveAttachments = Array.isArray(attachments) ? [...attachments] : [];
+    let tempDir = null;
+    let effectiveAttachments = (Array.isArray(attachments) ? attachments : []).filter(
+      p => typeof p === 'string' && p.trim() !== '' && fs.existsSync(p)
+    );
 
     if (effectiveAttachments.length === 0 && attachmentUrl) {
       try {
         if (/^https?:\/\//i.test(attachmentUrl)) {
-          // Tải từ URL về temp file
+          // Tải từ URL về temp file với tên file sạch để khách Zalo nhận đúng tên tệp
           const cleanExt = path.extname(attachmentName || '') || path.extname(attachmentUrl.split('?')[0]) || (messageType === 'image' ? '.jpg' : '.pdf');
-          tempFilePath = path.join(os.tmpdir(), `zalo_send_${Date.now()}_${uuidv4().slice(0, 6)}${cleanExt}`);
-          const fetchRes = await fetch(attachmentUrl, { signal: AbortSignal.timeout(30000) });
+          const safeBase = (attachmentName ? path.basename(attachmentName, path.extname(attachmentName)) : 'Tai_lieu')
+            .replace(/[\\/:*?"<>|]/g, '_')
+            .trim() || 'Tai_lieu';
+          tempDir = path.join(os.tmpdir(), `zalo_send_${Date.now()}_${uuidv4().slice(0, 6)}`);
+          await fs.promises.mkdir(tempDir, { recursive: true });
+          tempFilePath = path.join(tempDir, `${safeBase}${cleanExt}`);
+          const fetchRes = await fetch(attachmentUrl, { signal: AbortSignal.timeout(25000) });
           const ctype = (fetchRes.headers.get('content-type') || '').toLowerCase();
           // Trang web (ví dụ trang xem của Google Drive) không phải tệp thật → chỉ gửi nội dung kèm link
           if (fetchRes.ok && !ctype.includes('text/html')) {
@@ -1990,6 +2223,18 @@ class ZaloService {
         console.warn('[Zalo Send] Không thể chuẩn bị tệp đính kèm gửi thật:', attErr.message);
       }
     }
+
+    const sendWithTimeout = (payloadObj, timeoutMs = 28000) => {
+      let t;
+      const tp = new Promise((_, rej) => {
+        t = setTimeout(() => rej(new Error('Zalo upload/send timeout (28s)')), timeoutMs);
+        if (t.unref) t.unref();
+      });
+      return Promise.race([
+        entry.api.sendMessage(payloadObj, customer.zalo_user_id, customer.is_group ? ThreadType.Group : ThreadType.User),
+        tp
+      ]).finally(() => clearTimeout(t));
+    };
 
     try {
       const result = await entry.queue.push(async () => {
@@ -2010,13 +2255,14 @@ class ZaloService {
           if (attachmentName) this.echoes.delete(`${conv.zalo_account_id}:${customer.zalo_user_id}:${attachmentName}`);
         }, 60_000).unref();
 
-        // Tin do Cloud Run đã lưu sẵn (qua outbox) thì không lưu lần nữa → tránh hiện tin trùng
-        if (!existingMessageId) await pool.query(`
+        // Tin do Cloud Run đã lưu sẵn (qua outbox) thì ON CONFLICT DO NOTHING → tránh hiện tin trùng nhưng vẫn tự khôi phục nếu gửi lại
+        await pool.query(`
           INSERT INTO zalo_messages (
             id, conversation_id, zalo_account_id, sender_type, sender_id, sender_name,
             content, message_type, attachment_url, attachment_name, attachment_size, is_synced,
             reply_to_id, reply_to_sender, reply_to_content, created_at
           ) VALUES ($1, $2, $3, 'staff', $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, NOW())
+          ON CONFLICT (id) DO NOTHING
         `, [
           msgId, conv.id, conv.zalo_account_id,
           senderStaff?.id || 'system',
@@ -2050,12 +2296,17 @@ class ZaloService {
             };
           }
           try {
-            return await entry.api.sendMessage(payload, customer.zalo_user_id, customer.is_group ? ThreadType.Group : ThreadType.User);
+            return await sendWithTimeout(payload);
           } catch (sendErr) {
             if (payload.quote) {
               console.warn('[Zalo Send] Lỗi kèm quote, thử lại không quote:', sendErr?.message);
               delete payload.quote;
-              return await entry.api.sendMessage(payload, customer.zalo_user_id, customer.is_group ? ThreadType.Group : ThreadType.User);
+              return await sendWithTimeout(payload);
+            }
+            if (payload.attachments && attachmentUrl && /^https?:\/\//i.test(attachmentUrl)) {
+              console.warn('[Zalo Send] Lỗi tải tệp đính kèm trực tiếp lên Zalo, chuyển sang gửi link tải tệp:', sendErr?.message);
+              const fallbackText = `${content ? content + '\n' : ''}📎 Tệp đính kèm (${attachmentName || 'Tài liệu'}): ${attachmentUrl}`;
+              return await sendWithTimeout({ msg: fallbackText }, 15000);
             }
             throw sendErr;
           }
@@ -2067,9 +2318,9 @@ class ZaloService {
           if (attachmentName) this.echoes.delete(`${conv.zalo_account_id}:${customer.zalo_user_id}:${attachmentName}`);
           throw userError('Zalo từ chối gửi tin: ' + (err?.message || 'lỗi không xác định'));
         }
-      }, gap);
+      }, gap, { priority });
 
-      const zId = result?.message?.msgId || result?.attachment?.[0]?.msgId;
+      const zId = result?.message?.msgId || result?.attachment?.[0]?.msgId || result?.msgId || result?.data?.msgId;
       if (zId) {
         await pool.query(
           'UPDATE zalo_messages SET zalo_msg_id = COALESCE(zalo_msg_id, $1) WHERE id = $2',
@@ -2095,6 +2346,9 @@ class ZaloService {
     } finally {
       if (tempFilePath) {
         fs.promises.unlink(tempFilePath).catch(() => {});
+      }
+      if (tempDir) {
+        fs.promises.rm(tempDir, { recursive: true, force: true }).catch(() => {});
       }
     }
   }

@@ -1,5 +1,5 @@
 // SUNGO ERP - Service Worker for PWA
-const CACHE_NAME = 'sungo-erp-v53-boq-mobile-wizard-dealer-combo-20261218';
+const CACHE_NAME = 'sungo-erp-v54-branch-zalo-crm-isolation-20261219';
 let isUserLoggedOut = false;
 
 self.addEventListener('message', (event) => {

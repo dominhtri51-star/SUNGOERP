@@ -11,6 +11,7 @@ const { debtService } = require('../services/zalo-crm/debt-service');
 const { customerService } = require('../services/zalo-crm/customer-service');
 const { cronService } = require('../services/zalo-crm/cron-service');
 const { erpSyncService } = require('../services/zalo-crm/erp-sync-service');
+const customerDebt = require('../services/customerDebt.service');
 const googleDriveService = require('../services/googleDrive.service');
 const {
   authenticate, requireRole, requirePasswordChanged, rateLimiter, loginGuard, maskDeep, canAccessCustomer,
@@ -21,6 +22,22 @@ const {
 } = require('../services/zalo-crm/crypto-service');
 
 const router = express.Router();
+
+// Đảm bảo bảng zalo_accounts có cột company_code để cô lập tuyệt đối theo từng công ty/chi nhánh
+pool.query("ALTER TABLE zalo_accounts ADD COLUMN IF NOT EXISTS company_code VARCHAR(32) DEFAULT 'HQ'").catch(() => {});
+
+// Zalo CRM hỗ trợ công ty con/chi nhánh (có thể bật/tắt trong Cấu hình chi nhánh `disabled_modules`)
+// và cô lập tuyệt đối tài khoản Zalo theo `company_code` (chi nhánh không được xem tài khoản HQ hoặc chi nhánh khác).
+router.use((req, res, next) => {
+  if (!req.user) return next();
+  const activeCode = String(req.user.active_company_code || (req.company && req.company.code) || 'HQ').toUpperCase().trim();
+  if (Boolean(req.user.is_holding_admin) || activeCode === 'HQ') return next();
+  const disabled = Array.isArray(req.company && req.company.disabled_modules) ? req.company.disabled_modules : [];
+  if (disabled.includes('zalo-crm')) {
+    return res.status(403).json({ success: false, error: 'Phân hệ Zalo CRM đang bị tắt cho chi nhánh này!' });
+  }
+  return next();
+});
 
 // Bộ tải tệp đính kèm lưu vào Memory Buffer để đẩy thẳng lên GCS (tránh mất file trên Cloud Run)
 const uploadZalo = multer({
@@ -89,6 +106,19 @@ const NEED_MSG = {
   view: 'Bạn không được cấp quyền xem tài khoản Zalo của khách này.',
   chat: 'Bạn chỉ có quyền XEM tài khoản Zalo này, không được nhắn tin/chỉnh sửa.'
 };
+
+async function assertAccountInCompany(req, accountId) {
+  V.id(accountId, 'accountId');
+  const { rows } = await pool.query("SELECT id, UPPER(COALESCE(company_code, 'HQ')) AS company_code FROM zalo_accounts WHERE id = $1", [accountId]);
+  if (!rows.length) throw new HttpError(404, 'Không tìm thấy tài khoản Zalo.');
+  if (req.staff && !req.staff.is_holding_admin) {
+    const staffCompany = String(req.staff.company_code || 'HQ').toUpperCase().trim() || 'HQ';
+    if (rows[0].company_code !== staffCompany) {
+      throw new HttpError(403, 'Tài khoản Zalo này thuộc công ty/chi nhánh khác — bạn không có quyền truy cập!');
+    }
+  }
+  return rows[0];
+}
 
 async function assertCustomer(req, customerId, need = 'view') {
   V.id(customerId, 'customerId');
@@ -396,8 +426,12 @@ router.get('/staff/:id/zalo-access', requireRole(['admin']), wrap(async req => {
   if (!userRows.length) throw new HttpError(404, 'Không tìm thấy nhân viên.');
   const st = userRows[0];
 
+  const staffCompany = String(req.staff.company_code || 'HQ').toUpperCase().trim() || 'HQ';
+  const isHoldingAdmin = Boolean(req.staff.is_holding_admin);
+  const accParams = !isHoldingAdmin ? [userId, staffCompany] : [userId];
+  const accWhere = !isHoldingAdmin ? `WHERE UPPER(COALESCE(a.company_code, 'HQ')) = $2` : '';
   const { rows: list } = await pool.query(`
-    SELECT a.id, a.name, a.phone, a.status, sza.level, sza.granted_by,
+    SELECT a.id, a.name, a.phone, a.status, COALESCE(a.company_code, 'HQ') AS company_code, sza.level, sza.granted_by,
       (
         SELECT COALESCE(json_agg(json_build_object(
           'user_id', u2.id,
@@ -411,8 +445,9 @@ router.get('/staff/:id/zalo-access', requireRole(['admin']), wrap(async req => {
       ) AS shared_users
     FROM zalo_accounts a
     LEFT JOIN zalo_staff_access sza ON sza.zalo_account_id = a.id AND sza.user_id = $1
+    ${accWhere}
     ORDER BY a.created_at ASC
-  `, [userId]);
+  `, accParams);
 
   return {
     staff: { id: st.id, username: st.username, name: st.full_name || st.username, role: mapErpRole(st.role) },
@@ -445,12 +480,35 @@ router.put('/staff/:id/zalo-access', requireRole(['admin']), wrap(async req => {
     }
   }
 
+  const staffCompany = String(req.staff.company_code || 'HQ').toUpperCase().trim() || 'HQ';
+  const isHoldingAdmin = Boolean(req.staff.is_holding_admin);
+  if (!isHoldingAdmin && clean.size > 0) {
+    const ids = [...clean.keys()];
+    const { rows: ownRows } = await pool.query(
+      "SELECT id FROM zalo_accounts WHERE id = ANY($1::text[]) AND UPPER(COALESCE(company_code, 'HQ')) = $2",
+      [ids, staffCompany]
+    );
+    const ownSet = new Set(ownRows.map(r => r.id));
+    for (const aId of ids) {
+      if (!ownSet.has(aId)) {
+        throw new HttpError(403, 'Không thể phân quyền tài khoản Zalo của công ty/chi nhánh khác!');
+      }
+    }
+  }
+
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
     await client.query('DROP INDEX IF EXISTS idx_zalo_access_one_owner');
-    // Chỉ cập nhật phân quyền của nhân viên này, TUYỆT ĐỐI KHÔNG xóa quyền của nhân viên khác đang dùng chung Zalo
-    await client.query('DELETE FROM zalo_staff_access WHERE user_id = $1', [userId]);
+    // Chỉ cập nhật phân quyền của nhân viên này trong phạm vi công ty đang quản lý
+    if (!isHoldingAdmin) {
+      await client.query(
+        "DELETE FROM zalo_staff_access WHERE user_id = $1 AND zalo_account_id IN (SELECT id FROM zalo_accounts WHERE UPPER(COALESCE(company_code, 'HQ')) = $2)",
+        [userId, staffCompany]
+      );
+    } else {
+      await client.query('DELETE FROM zalo_staff_access WHERE user_id = $1', [userId]);
+    }
     for (const [aId, lvl] of clean) {
       await client.query(
         'INSERT INTO zalo_staff_access (user_id, zalo_account_id, level, granted_by) VALUES ($1, $2, $3, $4)',
@@ -473,6 +531,7 @@ router.put('/staff/:id/zalo-access', requireRole(['admin']), wrap(async req => {
 
 router.get('/accounts/:id/staff-access', requireRole(['admin']), wrap(async req => {
   const accountId = V.id(req.params.id);
+  await assertAccountInCompany(req, accountId);
   const { rows: accRows } = await pool.query('SELECT id, name, phone, status FROM zalo_accounts WHERE id = $1', [accountId]);
   if (!accRows.length) throw new HttpError(404, 'Không tìm thấy tài khoản Zalo.');
   const acc = accRows[0];
@@ -503,6 +562,7 @@ router.get('/accounts/:id/staff-access', requireRole(['admin']), wrap(async req 
 
 router.put('/accounts/:id/staff-access', requireRole(['admin']), wrap(async req => {
   const accountId = V.id(req.params.id);
+  await assertAccountInCompany(req, accountId);
   const { rows: accRows } = await pool.query('SELECT id, name FROM zalo_accounts WHERE id = $1', [accountId]);
   if (!accRows.length) throw new HttpError(404, 'Không tìm thấy tài khoản Zalo.');
   const acc = accRows[0];
@@ -556,25 +616,34 @@ router.post('/accounts/qr', rateLimiter({ name: 'zalo-qr', max: 6 }), wrap(async
   const name = V.str(req.body?.name, 'Tên tài khoản', { max: 60 });
   let ownerStaffId = null;
   if (accountId) {
+    await assertAccountInCompany(req, accountId);
     if (!(await isOwnerOrAdmin(req, accountId))) throw new HttpError(403, 'Chỉ admin hoặc chủ Zalo này mới được kết nối lại.');
   } else if (req.staff.role === 'admin') {
     ownerStaffId = req.body?.ownerStaffId ? parseInt(String(req.body.ownerStaffId).replace(/^erp-/, ''), 10) : null;
   } else {
     ownerStaffId = req.staff.id;
   }
-  const result = await zaloService.startQRLogin(accountId, name || (accountId ? '' : `Zalo của ${req.staff.name}`), ownerStaffId, req.staff.id);
+  const result = await zaloService.startQRLogin(
+    accountId,
+    name || (accountId ? '' : `Zalo của ${req.staff.name}`),
+    ownerStaffId,
+    req.staff.id,
+    req.staff.company_code || 'HQ'
+  );
   audit(req, 'START_ZALO_QR', 'account', result.accountId, accountId ? 'Kết nối lại Zalo bằng QR' : `Thêm Zalo mới`);
   return result;
 }));
 
 router.get('/accounts/:id/login-state', wrap(async req => {
   const id = V.id(req.params.id);
+  await assertAccountInCompany(req, id);
   if (!(await isOwnerOrAdmin(req, id))) throw new HttpError(403, 'Bạn không có quyền với tài khoản Zalo này.');
   return zaloService.getLoginState(id);
 }));
 
 router.post('/accounts/:id/cancel-login', wrap(async req => {
   const id = V.id(req.params.id);
+  await assertAccountInCompany(req, id);
   if (!(await isOwnerOrAdmin(req, id))) throw new HttpError(403, 'Bạn không có quyền với tài khoản Zalo này.');
   zaloService.cancelLogin(id);
   return { ok: true };
@@ -582,6 +651,7 @@ router.post('/accounts/:id/cancel-login', wrap(async req => {
 
 router.post('/accounts/:id/rename', requireRole(['admin']), wrap(async req => {
   const id = V.id(req.params.id);
+  await assertAccountInCompany(req, id);
   const name = V.str(req.body?.name, 'Tên gợi nhớ', { min: 1, max: 60 });
   await pool.query('UPDATE zalo_accounts SET name = $1, updated_at = NOW() WHERE id = $2', [name, id]);
   zaloService.emitAll('account_updated', { id });
@@ -590,6 +660,7 @@ router.post('/accounts/:id/rename', requireRole(['admin']), wrap(async req => {
 
 router.post('/accounts/:id/disconnect', requireRole(['admin']), wrap(async req => {
   const id = V.id(req.params.id);
+  await assertAccountInCompany(req, id);
   await zaloService.disconnectAccount(id);
   audit(req, 'DISCONNECT_ZALO', 'account', id, 'Ngắt kết nối Zalo');
   return { ok: true };
@@ -598,21 +669,26 @@ router.post('/accounts/:id/disconnect', requireRole(['admin']), wrap(async req =
 router.post('/accounts/sync-history', rateLimiter({ name: 'zalo-sync-history', max: 10, message: 'Bạn vừa yêu cầu đồng bộ dữ liệu cũ. Vui lòng đợi ít giây rồi thử lại.' }), wrap(async req => {
   const reqAcc = req.body?.accountId && req.body.accountId !== 'all' ? V.id(req.body.accountId, 'accountId') : '';
   const map = await zaloAccessMap(req.staff);
+  const staffCompany = String(req.staff.company_code || 'HQ').toUpperCase().trim() || 'HQ';
+  const isHoldingAdmin = Boolean(req.staff.is_holding_admin);
   let targetIds = [];
 
   if (reqAcc) {
-    if (!map.has(reqAcc) && req.staff.role !== 'admin') {
+    await assertAccountInCompany(req, reqAcc);
+    if (!map.has(reqAcc) && !(req.staff.role === 'admin' && isHoldingAdmin)) {
       throw new HttpError(403, 'Bạn không có quyền đồng bộ tài khoản Zalo này.');
     }
     targetIds = [reqAcc];
   } else {
     const allowed = [...map.keys()];
-    if (!allowed.length && req.staff.role !== 'admin') {
+    if (!allowed.length && !(req.staff.role === 'admin' && isHoldingAdmin)) {
       throw new HttpError(403, 'Bạn chưa được phân quyền tài khoản Zalo nào để đồng bộ.');
     }
-    const { rows } = req.staff.role === 'admin'
+    const { rows } = (req.staff.role === 'admin' && isHoldingAdmin)
       ? await pool.query("SELECT id FROM zalo_accounts WHERE status = 'connected' OR session_data IS NOT NULL")
-      : await pool.query("SELECT id FROM zalo_accounts WHERE id = ANY($1::text[]) AND (status = 'connected' OR session_data IS NOT NULL)", [allowed]);
+      : (req.staff.role === 'admin'
+          ? await pool.query("SELECT id FROM zalo_accounts WHERE UPPER(COALESCE(company_code, 'HQ')) = $1 AND (status = 'connected' OR session_data IS NOT NULL)", [staffCompany])
+          : await pool.query("SELECT id FROM zalo_accounts WHERE id = ANY($1::text[]) AND (status = 'connected' OR session_data IS NOT NULL)", [allowed]));
     targetIds = rows.map(r => r.id);
   }
 
@@ -702,22 +778,31 @@ router.post('/messages/send-attachment',
     const file = req.file;
     if (!file) throw new HttpError(400, 'Chưa nhận được tập tin tải lên');
 
+    let cleanOriginalName = file.originalname || 'file';
+    if (/[ÃÄÅÆÇÈÉÊËÌÍÎÏÐÑÒÓÔÕÖ×ØÙÚÛÜÝÞßàáâãäåæçèéêëìíîïðñòóôõö÷øùúûüýþÿ]/.test(cleanOriginalName)) {
+      try {
+        const decoded = Buffer.from(cleanOriginalName, 'latin1').toString('utf8');
+        if (!decoded.includes('\uFFFD')) cleanOriginalName = decoded;
+      } catch { /* ignore */ }
+    }
+
     const caption = (req.body?.caption || req.body?.content || '').trim();
-    const ext = path.extname(file.originalname).toLowerCase().replace('.', '');
+    const ext = path.extname(cleanOriginalName).toLowerCase().replace('.', '');
     const isImage = file.mimetype.startsWith('image/') || ['jpg', 'jpeg', 'png', 'webp', 'gif'].includes(ext);
     const messageType = isImage ? 'image' : 'file';
 
     // 1. Tải lên kho GCS vĩnh viễn (an toàn tuyệt đối trên Cloud Run)
     const uploadRes = await googleDriveService.uploadFile({
       buffer: file.buffer,
-      originalname: file.originalname,
+      originalname: cleanOriginalName,
       mimetype: file.mimetype,
       subfolder: 'zalo'
     });
-    const webUrl = uploadRes.url || `/uploads/zalo/${Date.now()}_${file.originalname}`;
+    const webUrl = uploadRes.url || `/uploads/zalo/${Date.now()}_${cleanOriginalName}`;
 
     // 2. Lưu temp file để zca-js gửi attachment qua Zalo
-    const tempFilePath = path.join(os.tmpdir(), `zalo_upload_${Date.now()}_${file.originalname}`);
+    const safeTempName = cleanOriginalName.replace(/[\\/:*?"<>|]/g, '_');
+    const tempFilePath = path.join(os.tmpdir(), `zalo_upload_${Date.now()}_${safeTempName}`);
     await fs.promises.writeFile(tempFilePath, file.buffer);
 
     try {
@@ -728,11 +813,11 @@ router.post('/messages/send-attachment',
         messageType,
         attachments: [tempFilePath],
         attachmentUrl: webUrl,
-        attachmentName: file.originalname,
+        attachmentName: cleanOriginalName,
         attachmentSize: file.size
       });
 
-      audit(req, 'SEND_ATTACHMENT', 'conversation', conversationId, `${messageType}: ${file.originalname}`);
+      audit(req, 'SEND_ATTACHMENT', 'conversation', conversationId, `${messageType}: ${cleanOriginalName}`);
       return message;
     } finally {
       fs.promises.unlink(tempFilePath).catch(() => {});
@@ -1637,10 +1722,24 @@ router.post('/messages/:id/share-to-workplace', wrap(async req => {
   // Thông báo trong app + SSE + Web Push cho thành viên kênh (giống đăng bài trực tiếp trên Workplace)
   try {
     const notificationService = require('../services/notification.service');
-    const { rows: memberRows } = await pool.query('SELECT user_id FROM workplace_channel_members WHERE channel_id = $1', [channelId]);
-    let targets;
+    const { rows: memberRows } = await pool.query(`
+      SELECT cm.user_id FROM workplace_channel_members cm
+      JOIN users u ON u.id = cm.user_id
+      WHERE cm.channel_id = $1
+        AND COALESCE((to_jsonb(u)->>'is_active')::boolean, TRUE) = TRUE
+        AND UPPER(COALESCE(to_jsonb(u)->>'status', '')) NOT IN ('INACTIVE', 'DISABLED', 'LOCKED')
+        AND COALESCE(u.custom_modules::text, '') NOT LIKE '%"workplace:NONE"%'
+    `, [channelId]);
+    let targets = [];
     if (memberRows.length) targets = memberRows.map(r => r.user_id);
-    else targets = (await pool.query('SELECT id FROM users')).rows.map(r => r.id);
+    else if (channel.type === 'ANNOUNCEMENT') {
+      targets = (await pool.query(`
+        SELECT u.id FROM users u
+        WHERE COALESCE((to_jsonb(u)->>'is_active')::boolean, TRUE) = TRUE
+          AND UPPER(COALESCE(to_jsonb(u)->>'status', '')) NOT IN ('INACTIVE', 'DISABLED', 'LOCKED')
+          AND COALESCE(u.custom_modules::text, '') NOT LIKE '%"workplace:NONE"%'
+      `)).rows.map(r => r.id);
+    }
     targets = targets.filter(uid => uid !== staffUserId);
     const title = `💬 [${channel.name}] ${req.staff.name} (Zalo CRM)`;
     const body = `Khách ${customer?.name || 'Zalo'}: ${(original && !placeholder ? original : (attachments[0]?.name || 'tệp đính kèm')).slice(0, 80)}`;
@@ -1651,14 +1750,16 @@ router.post('/messages/:id/share-to-workplace', wrap(async req => {
       target_user_ids: targets, target_roles: [],
       data: { message_id: wpMessage.id, channel_id: channelId }
     }).catch(() => {});
-    notificationService.broadcastToUsers(targets, 'workplace_message', {
-      message: wpMessage, channel_id: channelId, sender_id: staffUserId, sender_name: `${req.staff.name} (Zalo CRM)`
-    });
-    try {
-      require('../services/push.service').sendPushToUsers(targets, {
-        title, body, url: `/dashboard.html#workplace?channel_id=${channelId}`, tag: `wp-chan-${channelId}`
-      }, staffUserId).catch(() => {});
-    } catch (e) { /* ignore */ }
+    if (targets.length > 0) {
+      notificationService.broadcastToUsers(targets, 'workplace_message', {
+        message: wpMessage, channel_id: channelId, sender_id: staffUserId, sender_name: `${req.staff.name} (Zalo CRM)`
+      });
+      try {
+        require('../services/push.service').sendPushToUsers(targets, {
+          title, body, url: `/dashboard.html#workplace?channel_id=${channelId}`, tag: `wp-chan-${channelId}`
+        }, staffUserId).catch(() => {});
+      } catch (e) { /* ignore */ }
+    }
   } catch (notifyErr) {
     console.warn('[Zalo CRM] Không thể phát tín hiệu Workplace realtime:', notifyErr.message);
   }
@@ -1893,9 +1994,9 @@ router.get('/customers/:id/erp-documents', wrap(async req => {
                 'sku', oi.sku
               )) FROM order_items oi WHERE oi.order_id = o.id) as items
       FROM orders o
-      WHERE (${erpCustId ? 'o.customer_id = $1 OR ' : ''} o.customer_phone = $2 OR o.customer_phone = $3)
+      WHERE (($1::int IS NOT NULL AND o.customer_id = $1::int) OR o.customer_phone = $2 OR o.customer_phone = $3)
       ORDER BY o.id DESC LIMIT 25
-    `, erpCustId ? [erpCustId, phone || null, phone10 || null] : [null, phone || null, phone10 || null]);
+    `, [erpCustId ? Number(erpCustId) : null, phone || null, phone10 || null]);
     orders = ordersRes.rows;
 
     // 2. Báo giá Solar
@@ -1915,9 +2016,9 @@ router.get('/customers/:id/erp-documents', wrap(async req => {
              c.contract_type, c.order_code, c.contract_status, c.signing_token,
              c.signed_file_url, c.signed_file_name, c.created_at
       FROM contracts c
-      WHERE (${erpCustId ? 'c.customer_id = $1 OR ' : ''} c.customer_phone = $2 OR c.customer_phone = $3 OR c.customer_name ILIKE $4)
+      WHERE (($1::int IS NOT NULL AND c.customer_id = $1::int) OR c.customer_phone = $2 OR c.customer_phone = $3 OR c.customer_name ILIKE $4)
       ORDER BY c.id DESC LIMIT 25
-    `, erpCustId ? [erpCustId, phone, phone10, `%${name}%`] : [null, phone, phone10, `%${name}%`]);
+    `, [erpCustId || null, phone, phone10, `%${name}%`]);
     contracts = contractsRes.rows;
 
     // 4. Hóa đơn VAT
@@ -1927,10 +2028,10 @@ router.get('/customers/:id/erp-documents', wrap(async req => {
              i.ref_id, i.ref_type
       FROM invoices i
       WHERE (i.customer_name ILIKE $1 OR i.ref_id IN (
-        SELECT order_code FROM orders WHERE ${erpCustId ? 'customer_id = $2 OR ' : ''} customer_phone = $3 OR customer_phone = $4
+        SELECT order_code FROM orders WHERE ($2::int IS NOT NULL AND customer_id = $2::int) OR customer_phone = $3 OR customer_phone = $4
       ))
       ORDER BY i.id DESC LIMIT 25
-    `, erpCustId ? [`%${name}%`, erpCustId, phone, phone10] : [`%${name}%`, null, phone, phone10]);
+    `, [`%${name}%`, erpCustId || null, phone, phone10]);
     invoices = invoicesRes.rows;
 
     // 5. Đơn hàng gần nhất
@@ -2185,8 +2286,8 @@ router.get('/debts/erp-book', wrap(async req => {
       SELECT customer_id, COALESCE(SUM(total_amount),0) AS total_orders, COALESCE(SUM(paid_amount),0) AS total_order_paid,
              MIN(created_at) as oldest_order_date
       FROM orders
-      WHERE (status IN ('SHIPPING_CMD','PACKED','SHIPPED','COMPLETED') OR dispatched_at IS NOT NULL)
-        AND status NOT IN ('CANCELLED','RETURNED') AND customer_id IS NOT NULL
+      WHERE ${customerDebt.deliveredOrderWhereSql()}
+        AND customer_id IS NOT NULL
       GROUP BY customer_id
     ), ptx AS (
       SELECT customer_id,
@@ -2194,7 +2295,10 @@ router.get('/debts/erp-book', wrap(async req => {
              COALESCE(SUM(CASE WHEN transaction_type='PAY' THEN amount ELSE 0 END),0) AS total_paid_out,
              MIN(created_at) as oldest_tx_date,
              (ARRAY_AGG(reminder_date ORDER BY reminder_date DESC NULLS LAST))[1] AS reminder_date
-      FROM debt_transactions WHERE customer_id IS NOT NULL GROUP BY customer_id
+      FROM debt_transactions
+      WHERE customer_id IS NOT NULL
+        AND ${customerDebt.activeDebtTxWhereSql('debt_transactions')}
+      GROUP BY customer_id
     ), zl AS (
       SELECT DISTINCT ON (c_match.erp_id)
              c_match.erp_id AS erp_customer_id,
@@ -2243,14 +2347,14 @@ router.get('/debts/erp-book', wrap(async req => {
     const { rows: ords } = await pool.query(`
       SELECT id, customer_id, created_at, total_amount, paid_amount FROM orders
       WHERE customer_id = ANY($1::int[])
-        AND (status IN ('SHIPPING_CMD','PACKED','SHIPPED','COMPLETED') OR dispatched_at IS NOT NULL)
-        AND status NOT IN ('CANCELLED','RETURNED')
+        AND ${customerDebt.deliveredOrderWhereSql()}
       ORDER BY customer_id, created_at ASC, id ASC`, [ids]);
 
     const { rows: txs } = await pool.query(`
       SELECT id, customer_id, created_at, amount AS total_amount, 0 AS paid_amount, code, notes
       FROM debt_transactions
       WHERE customer_id = ANY($1::int[]) AND transaction_type = 'PAY'
+        AND ${customerDebt.activeDebtTxWhereSql('debt_transactions')}
       ORDER BY customer_id, created_at ASC, id ASC`, [ids]);
 
     const byCust = new Map();

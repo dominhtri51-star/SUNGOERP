@@ -115,6 +115,7 @@ async function resolveSession(token) {
 async function authenticate(req, res, next) {
   // 1. Đã qua middleware ERP và có req.user
   if (req.user && req.user.id) {
+    const activeCompanyCode = String(req.user.active_company_code || (req.company && req.company.code) || 'HQ').toUpperCase().trim() || 'HQ';
     req.staff = {
       id: req.user.id,
       erp_user_id: req.user.id,
@@ -122,7 +123,9 @@ async function authenticate(req, res, next) {
       name: req.user.full_name || req.user.name || req.user.username,
       role: mapErpRole(req.user.role),
       rawRole: req.user.role,
-      avatar: req.user.avatar_url || ''
+      avatar: req.user.avatar_url || '',
+      company_code: activeCompanyCode,
+      is_holding_admin: Boolean(req.user.is_holding_admin)
     };
     return next();
   }
@@ -160,6 +163,42 @@ async function zaloAccessMap(staff) {
   if (!staff) return map;
   const userId = parseInt(String(staff.id).replace(/^erp-/, ''), 10);
   if (!userId || isNaN(userId)) return map;
+
+  const staffCompany = String(staff.company_code || 'HQ').toUpperCase().trim() || 'HQ';
+  const isHoldingAdmin = Boolean(staff.is_holding_admin);
+
+  if (!isHoldingAdmin) {
+    // Cô lập tuyệt đối theo company_code: nhân sự / giám đốc chi nhánh KHÔNG BAO GIỜ thấy tài khoản Zalo của Hội sở hoặc chi nhánh khác
+    const { rows } = await pool.query(`
+      SELECT sa.zalo_account_id, sa.level
+      FROM zalo_staff_access sa
+      JOIN zalo_accounts a ON a.id = sa.zalo_account_id
+      WHERE sa.user_id = $1 AND UPPER(COALESCE(a.company_code, 'HQ')) = $2
+    `, [userId, staffCompany]);
+    for (const r of rows) {
+      map.set(r.zalo_account_id, r.level);
+    }
+    if (staff.role === 'admin') {
+      const { rows: ownAccs } = await pool.query(`
+        SELECT id FROM zalo_accounts WHERE UPPER(COALESCE(company_code, 'HQ')) = $1
+      `, [staffCompany]);
+      for (const a of ownAccs) {
+        map.set(a.id, 'owner');
+      }
+    }
+    return map;
+  }
+
+  // Holding Admin: nếu đang đứng ở chi nhánh khác HQ thì chỉ hiện tài khoản Zalo của chi nhánh đó
+  if (staffCompany !== 'HQ') {
+    const { rows } = await pool.query(`
+      SELECT id FROM zalo_accounts WHERE UPPER(COALESCE(company_code, 'HQ')) = $1
+    `, [staffCompany]);
+    for (const r of rows) {
+      map.set(r.id, 'admin');
+    }
+    return map;
+  }
 
   const { rows } = await pool.query('SELECT zalo_account_id, level FROM zalo_staff_access WHERE user_id = $1', [userId]);
   for (const r of rows) {
