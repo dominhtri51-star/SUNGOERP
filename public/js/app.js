@@ -1124,7 +1124,6 @@ window.HQ_ONLY_MODULES = [
     'portal-settings',
     'security-center',
     'open-api-admin',
-    'fb-fanpage',
     'business-health',
     'capital-management',
     'loans-management',

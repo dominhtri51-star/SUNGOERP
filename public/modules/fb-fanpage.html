@@ -215,8 +215,14 @@
             </button>
         </div>
 
-        <!-- Phải: Nút Chuông Thông báo, Chia việc xoay vòng & Giả lập tương tác -->
+        <!-- Phải: Nút Đồng bộ ngay, Chuông Thông báo, Chia việc xoay vòng & Giả lập tương tác -->
         <div class="flex items-center gap-1 order-2 lg:order-3">
+            <button id="fbfp-sync-now-btn" onclick="window.fbfpApp.syncAllPagesNow()"
+                class="px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200/80 text-xs font-bold flex items-center gap-1.5 transition cursor-pointer"
+                title="Đồng bộ ngay tin nhắn & bình luận mới nhất từ toàn bộ Fanpage Facebook">
+                <i id="fbfp-sync-now-icon" class="fa-solid fa-rotate text-sky-600"></i>
+                <span class="hidden xl:inline">Đồng bộ</span>
+            </button>
             <button id="fbfp-notif-toggle-btn" onclick="window.fbfpApp.toggleNotificationSound()"
                 class="px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200/80 text-xs font-bold flex items-center gap-1.5 transition cursor-pointer"
                 title="Bật/Tắt chuông & thông báo nổi khi có khách bình luận hoặc nhắn tin Fanpage">
@@ -653,12 +659,15 @@
 
                 <!-- Tìm kiếm sản phẩm trong Kho SUNGO ERP -->
                 <div class="bg-slate-50 rounded-xl p-2.5 border border-slate-200 space-y-2">
-                    <div class="flex items-center justify-between">
+                    <div class="flex items-center justify-between gap-1.5">
                         <span class="text-[11px] font-extrabold text-slate-700 uppercase">2. Chọn sản phẩm (Kho ERP)</span>
-                        <select id="fbfp-pos-price-mode" onchange="window.fbfpApp.renderPosProductResults()"
-                            class="text-[10px] font-bold bg-white border border-slate-200 rounded px-1.5 py-0.5 text-indigo-700">
-                            <option value="retail">Giá Bán Lẻ</option>
-                            <option value="wholesale">Giá Sỉ Đại Lý</option>
+                        <select id="fbfp-pos-price-mode" onchange="window.fbfpApp.onPosPriceTierChange()"
+                            title="Chọn mức giá áp dụng (chỉ hiển thị mức 1–4, ẩn mức 5 và 6)"
+                            class="text-[10px] font-bold bg-white border border-slate-200 rounded px-1.5 py-0.5 text-indigo-700 max-w-[140px]">
+                            <option value="1">1. Giá Niêm Yết</option>
+                            <option value="2">2. Giá Khuyến Mãi</option>
+                            <option value="3">3. Giá Thợ</option>
+                            <option value="4">4. Giá Sỉ VIP</option>
                         </select>
                     </div>
                     <div class="relative">
@@ -1624,6 +1633,10 @@
     }
 
     async function apiFetch(path, options = {}) {
+        // Chế độ chi nhánh: không gọi các API cấu hình kết nối Facebook (tránh lỗi 403 không cần thiết)
+        if (state && state.branchMode && /^\/(connect-wizard|oauth|bridge|pages\/discover|share-companies)/.test(path)) {
+            return { success: false, error: 'Chi nhánh không có quyền cấu hình kết nối Facebook.' };
+        }
         try {
             const res = await fetch(`${API_BASE}${path}`, {
                 ...options,
@@ -1694,6 +1707,7 @@
 
             updateNotificationSoundButtonUI();
             initRealtimeNotifications();
+            startFrontendAutoRefreshLoop();
 
             // Kiểm tra tham số conv_id từ thông báo điều hướng tới (#fb-fanpage?conv_id=...)
             let targetConvId = window.__fbfp_pending_conv_id || null;
@@ -1729,6 +1743,8 @@
         state.pages = data.pages || [];
         state.staff = data.staff || [];
         state.tags = data.tags || [];
+        state.branchMode = !!data.branch_mode;
+        applyBranchModeUI();
 
         if (data.settings && data.settings.ui_preferences) {
             state.uiPrefs = { ...state.uiPrefs, ...data.settings.ui_preferences };
@@ -2227,11 +2243,33 @@
             const timeStr = new Date(m.created_at).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
             const staffShort = isOut ? extractShortStaffSender(m.sender_name, activePageName) : '';
 
+            const attUrl = String(m.attachment_url || '').trim();
+            const contentTxt = String(m.content || '');
+            const isDocOrMediaAttachment = attUrl && (
+                /\.(pdf|doc|docx|xls|xlsx|csv|zip|rar|mp4|mov|mp3|ogg|wav)(\?|$)/i.test(attUrl) ||
+                contentTxt.startsWith('[Tệp đính kèm') ||
+                contentTxt.startsWith('[Video') ||
+                contentTxt.startsWith('[Tin nhắn thoại')
+            );
+            const attachmentHtml = !attUrl ? '' : (isDocOrMediaAttachment
+                ? `<a href="${escHtml(attUrl)}" target="_blank" rel="noopener"
+                      class="mt-1.5 inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg ${isOut ? 'bg-white/20 text-white hover:bg-white/30' : 'bg-blue-50 text-[#1877f2] hover:bg-blue-100 border border-blue-200/70'} text-[11px] font-bold transition">
+                      <i class="fa-solid fa-paperclip"></i>
+                      <span>Mở / Tải tệp đính kèm</span>
+                   </a>`
+                : `<a href="${escHtml(attUrl)}" target="_blank" rel="noopener" class="block mt-1.5">
+                      <img src="${escHtml(attUrl)}" class="rounded-lg max-h-52 object-cover border border-white/20 hover:opacity-95 transition" alt=""
+                           onerror="this.style.display='none';if(this.nextElementSibling)this.nextElementSibling.classList.remove('hidden');" />
+                      <span class="hidden mt-1 inline-flex items-center gap-1 px-2 py-1 rounded bg-black/10 text-[11px] underline">
+                          <i class="fa-solid fa-up-right-from-square"></i>Mở tệp đính kèm
+                      </span>
+                   </a>`);
+
             return `
                 <div class="flex flex-col ${isOut ? 'items-end' : 'items-start'}">
                     <div class="max-w-[85%] sm:max-w-[75%] px-3 py-2 text-[13px] sm:text-xs leading-snug shadow-2xs ${isPrivate ? 'fbfp-msg-private' : (isOut ? 'fbfp-msg-out' : 'fbfp-msg-in')} ${m.is_hidden && !isOut ? 'border-amber-300 bg-amber-50/40' : ''}">
                         <div class="whitespace-pre-line break-words">${escHtml(m.content)}</div>
-                        ${m.attachment_url ? `<img src="${escHtml(m.attachment_url)}" class="mt-1.5 rounded-lg max-h-48 object-cover border border-white/20" alt="" />` : ''}
+                        ${attachmentHtml}
                     </div>
 
                     <!-- Chi tiết nhỏ gọn dưới chân tin nhắn (Thời gian + Ký hiệu trạng thái) -->
@@ -2449,8 +2487,8 @@
                     } catch (_) {}
                 }
 
-                if (res.api_status === 'GRAPH_API_SENT' || res.api_status === 'SENT_2WAY_BRIDGE') {
-                    notify('✅ Đã gửi phản hồi 2 chiều thành công tới Facebook Messenger!');
+                if (String(res.api_status || '').startsWith('GRAPH_API_') || res.api_status === 'SENT_2WAY_BRIDGE') {
+                    notify('✅ Đã gửi phản hồi 2 chiều thành công tới Facebook!');
                 } else {
                     notify('⚡ Đã gửi phản hồi vào Cầu nối 2 chiều (Đang chuyển tiếp sang Facebook Messenger)...');
                     setTimeout(() => {
@@ -2541,8 +2579,59 @@
         const assignSel = document.getElementById('fbfp-crm-assigned-select');
         if (assignSel) assignSel.value = c.assigned_to ? String(c.assigned_to) : '';
 
+        // Tự động chọn hạng giá khách CRM (giới hạn mức 1..4, ẩn hoàn toàn mức 5 và 6)
+        const priceSel = document.getElementById('fbfp-pos-price-mode');
+        if (priceSel) {
+            const rawTier = parseInt(c.crm_tier, 10);
+            const safeTier = (Number.isFinite(rawTier) && rawTier >= 1) ? Math.min(4, rawTier) : 1;
+            priceSel.value = String(safeTier);
+            renderPosProductResults();
+        }
+
         renderInternalNotesList(c.internal_notes || []);
         renderCustomerOrderHistory();
+    }
+
+    // 4 mức giá được phép chọn trên FB Chat (ẩn mức 5: Giá Super VIP và mức 6: NPP)
+    const FBFP_ALLOWED_TIERS = {
+        1: { label: '1. Giá Niêm Yết', col: 'retail_price' },
+        2: { label: '2. Giá Khuyến Mãi', col: 'price_2' },
+        3: { label: '3. Giá Thợ', col: 'price_3' },
+        4: { label: '4. Giá Sỉ VIP', col: 'price_4' }
+    };
+
+    function getSelectedPosPriceTier() {
+        const raw = parseInt(document.getElementById('fbfp-pos-price-mode')?.value || '1', 10);
+        return (raw >= 1 && raw <= 4) ? raw : 1;
+    }
+
+    function getPosProductPrice(p, tier) {
+        const t = (tier >= 1 && tier <= 4) ? tier : getSelectedPosPriceTier();
+        const parseNum = (v) => {
+            if (v === null || v === undefined || v === '') return 0;
+            const n = typeof v === 'number' ? v : parseFloat(String(v).replace(/[^0-9.-]/g, ''));
+            return Number.isFinite(n) ? n : 0;
+        };
+        const retail = parseNum(p?.retail_price);
+        const wholesale = parseNum(p?.wholesale_price);
+        if (t === 1) return retail > 0 ? retail : wholesale;
+        const col = FBFP_ALLOWED_TIERS[t]?.col;
+        const tierVal = col ? parseNum(p?.[col]) : 0;
+        if (tierVal > 0) return tierVal;
+        return retail > 0 ? retail : wholesale;
+    }
+
+    function onPosPriceTierChange() {
+        const tier = getSelectedPosPriceTier();
+        renderPosProductResults();
+        if (Array.isArray(state.posCart) && state.posCart.length > 0) {
+            state.posCart.forEach(it => {
+                if (it._prices) {
+                    it.price = getPosProductPrice(it._prices, tier);
+                }
+            });
+            renderPosCart();
+        }
     }
 
     async function searchPosProducts(query = '') {
@@ -2556,7 +2645,7 @@
         const listEl = document.getElementById('fbfp-pos-product-list');
         if (!listEl) return;
 
-        const priceMode = document.getElementById('fbfp-pos-price-mode')?.value || 'retail';
+        const priceTier = getSelectedPosPriceTier();
 
         if (state.products.length === 0) {
             listEl.innerHTML = `<p class="text-[11px] text-slate-400 text-center py-3">Không tìm thấy sản phẩm trong kho.</p>`;
@@ -2564,9 +2653,7 @@
         }
 
         listEl.innerHTML = state.products.map((p, idx) => {
-            const price = priceMode === 'wholesale'
-                ? Number(p.wholesale_price || p.retail_price || 0)
-                : Number(p.retail_price || p.wholesale_price || 0);
+            const price = getPosProductPrice(p, priceTier);
             return `
                 <div class="p-2 flex items-center justify-between gap-2 hover:bg-slate-50">
                     <div class="min-w-0 flex-1">
@@ -2594,10 +2681,8 @@
     function sendProductCardToChat(idx) {
         const p = state.products[idx];
         if (!p) return;
-        const priceMode = document.getElementById('fbfp-pos-price-mode')?.value || 'retail';
-        const price = priceMode === 'wholesale'
-            ? Number(p.wholesale_price || p.retail_price || 0)
-            : Number(p.retail_price || p.wholesale_price || 0);
+        const priceTier = getSelectedPosPriceTier();
+        const price = getPosProductPrice(p, priceTier);
         const msg = `☀️ Báo giá sản phẩm SUNGO:\n📦 ${p.name} (Mã: ${p.sku || 'Chính hãng'})\n💰 Đơn giá: ${fmtMoney(price)} / ${p.unit || 'Cái'}\n✅ Tình trạng: Sẵn kho giao ngay`;
         sendReply(msg, p.image_url || '');
     }
@@ -2605,21 +2690,29 @@
     function addProductToPosCart(idx) {
         const p = state.products[idx];
         if (!p) return;
-        const priceMode = document.getElementById('fbfp-pos-price-mode')?.value || 'retail';
-        const price = priceMode === 'wholesale'
-            ? Number(p.wholesale_price || p.retail_price || 0)
-            : Number(p.retail_price || p.wholesale_price || 0);
+        const priceTier = getSelectedPosPriceTier();
+        const price = getPosProductPrice(p, priceTier);
+        const priceSnap = {
+            retail_price: p.retail_price,
+            price_2: p.price_2,
+            price_3: p.price_3,
+            price_4: p.price_4,
+            wholesale_price: p.wholesale_price
+        };
 
         const existing = state.posCart.find(it => it.product_id === p.id);
         if (existing) {
             existing.quantity += 1;
+            existing.price = price;
+            existing._prices = priceSnap;
         } else {
             state.posCart.push({
                 product_id: p.id,
                 sku: p.sku || '',
                 product_name: p.name,
                 quantity: 1,
-                price
+                price,
+                _prices: priceSnap
             });
         }
         renderPosCart();
@@ -2694,13 +2787,14 @@
             customer_name: document.getElementById('fbfp-pos-name')?.value || '',
             customer_phone: document.getElementById('fbfp-pos-phone')?.value || '',
             customer_address: document.getElementById('fbfp-pos-address')?.value || '',
+            price_tier: getSelectedPosPriceTier(),
             discount_amount: Number(document.getElementById('fbfp-pos-discount')?.value || 0),
             shipping_fee: Number(document.getElementById('fbfp-pos-shipping')?.value || 0),
             paid_amount: Number(document.getElementById('fbfp-pos-paid')?.value || 0),
             payment_method: document.getElementById('fbfp-pos-payment')?.value || 'Chuyển khoản',
             notes: document.getElementById('fbfp-pos-note')?.value || '',
             send_confirmation_message: !!document.getElementById('fbfp-pos-send-msg')?.checked,
-            items: state.posCart
+            items: state.posCart.map(({ _prices, ...rest }) => rest)
         };
 
         const res = await apiFetch(`/conversations/${state.activeConvId}/create-order`, {
@@ -3509,6 +3603,85 @@
         return renderConnectedPagesTab();
     }
 
+    function applyBranchModeUI() {
+        const isBranch = !!state.branchMode;
+        const hideSel = [
+            '#fbfp-tab-btn-connect', '#fbfp-tab-btn-ui', '#fbfp-view-connect', '#fbfp-view-ui',
+            '[onclick*="distributeRoundRobin"]', '[onclick*="openSimulateModal"]',
+            '[onclick*="submitPosOrder"]', '[onclick*="syncActiveConvToCrm"]'
+        ];
+        hideSel.forEach(sel => document.querySelectorAll(sel).forEach(el => {
+            if (isBranch) { el.classList.add('hidden'); el.setAttribute('data-fbfp-branch-hidden', '1'); }
+            else if (el.getAttribute('data-fbfp-branch-hidden') === '1') { el.classList.remove('hidden'); el.removeAttribute('data-fbfp-branch-hidden'); }
+        }));
+        if (isBranch && (state.mainTab === 'connect' || state.mainTab === 'ui')) switchMainTab('inbox');
+        let note = document.getElementById('fbfp-branch-note');
+        if (isBranch && !(state.pages || []).length) {
+            if (!note) {
+                note = document.createElement('div');
+                note.id = 'fbfp-branch-note';
+                note.className = 'mx-3 mt-2 px-4 py-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs font-semibold';
+                note.textContent = 'Chi nhánh chưa được Hội sở chia sẻ Fanpage nào. Vui lòng liên hệ Admin Hội sở để được cấp quyền Fanpage.';
+                const inbox = document.getElementById('fbfp-view-inbox');
+                if (inbox && inbox.parentElement) inbox.parentElement.insertBefore(note, inbox);
+            }
+        } else if (note) {
+            note.remove();
+        }
+    }
+
+    async function openSharePageModal(pageDbId) {
+        const page = (state.pages || []).find(p => Number(p.id) === Number(pageDbId));
+        if (!page) return;
+        const res = await apiFetch('/share-companies');
+        if (!res.success) { notify(res.error || 'Không tải được danh sách chi nhánh', true); return; }
+        let current = page.shared_company_codes;
+        if (typeof current === 'string') { try { current = JSON.parse(current); } catch (_) { current = []; } }
+        const curSet = new Set((Array.isArray(current) ? current : []).map(c => String(c).toUpperCase()));
+        document.getElementById('fbfp-share-modal')?.remove();
+        const modal = document.createElement('div');
+        modal.id = 'fbfp-share-modal';
+        modal.className = 'fixed inset-0 z-[9999] bg-slate-950/60 flex items-center justify-center p-4';
+        const companies = res.data || [];
+        modal.innerHTML = `
+            <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden">
+                <div class="px-5 py-4 border-b border-slate-100">
+                    <h3 class="text-[14px] font-bold text-slate-900">Chia sẻ Fanpage cho chi nhánh</h3>
+                    <p class="text-[11.5px] text-slate-500 mt-0.5">${escHtml(page.page_name || '')} — chi nhánh được chọn chỉ xem & trả lời tin nhắn trên trang này, không được cấu hình kết nối.</p>
+                </div>
+                <div class="p-5 space-y-2 max-h-80 overflow-y-auto">
+                    ${companies.length ? companies.map(c => `
+                        <label class="flex items-center gap-2.5 p-2.5 rounded-xl border border-slate-200 hover:bg-slate-50 cursor-pointer text-[12.5px]">
+                            <input type="checkbox" class="fbfp-share-cb w-4 h-4 accent-[#1877f2]" value="${escHtml(c.code)}" ${curSet.has(String(c.code).toUpperCase()) ? 'checked' : ''}>
+                            <span class="font-semibold text-slate-800">${escHtml(c.short_name || c.code)}</span>
+                            <span class="text-[10.5px] font-mono text-slate-400">${escHtml(c.code)}</span>
+                        </label>`).join('') : '<p class="text-[12px] text-slate-500">Chưa có công ty con / chi nhánh nào.</p>'}
+                </div>
+                <div class="px-5 py-3 bg-slate-50 border-t border-slate-100 flex justify-end gap-2">
+                    <button type="button" id="fbfp-share-cancel" class="px-4 py-2 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-700 text-xs font-bold cursor-pointer">Hủy</button>
+                    <button type="button" id="fbfp-share-save" class="px-4 py-2 rounded-xl bg-[#1877f2] hover:bg-blue-700 text-white text-xs font-bold cursor-pointer">Lưu chia sẻ</button>
+                </div>
+            </div>`;
+        document.body.appendChild(modal);
+        modal.querySelector('#fbfp-share-cancel').onclick = () => modal.remove();
+        modal.querySelector('#fbfp-share-save').onclick = async () => {
+            const codes = Array.from(modal.querySelectorAll('.fbfp-share-cb:checked')).map(el => el.value);
+            const r = await apiFetch(`/pages/${page.id}/share`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ company_codes: codes })
+            });
+            if (r.success) {
+                notify(r.message || 'Đã lưu chia sẻ Fanpage');
+                modal.remove();
+                await loadOverview();
+                renderConnectedPagesTab();
+            } else {
+                notify(r.error || 'Lưu chia sẻ thất bại', true);
+            }
+        };
+    }
+
     function renderConnectedPagesTab() {
         const container = document.getElementById('fbfp-connected-pages-list');
         const countEl = document.getElementById('fbfp-connected-count');
@@ -3621,6 +3794,12 @@
                                         Bật nhận tin
                                     </button>
                                 `}
+                                <button onclick="window.fbfpApp.openSharePageModal(${p.id})"
+                                    class="px-2 py-1.5 rounded-lg text-slate-500 hover:text-[#1877f2] hover:bg-blue-50 text-[11.5px] font-medium transition cursor-pointer"
+                                    title="Chia sẻ Fanpage cho công ty con / chi nhánh">
+                                    <i class="fa-solid fa-share-nodes"></i>
+                                    ${(() => { let s = p.shared_company_codes; if (typeof s === 'string') { try { s = JSON.parse(s); } catch (_) { s = []; } } return Array.isArray(s) && s.length ? `<span class="ml-0.5">${escHtml(s.join(', '))}</span>` : ''; })()}
+                                </button>
                                 <button onclick="window.fbfpApp.deletePage(${p.id})"
                                     class="px-2 py-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 text-[11.5px] transition cursor-pointer"
                                     title="Gỡ trang khỏi hệ thống">
@@ -4826,9 +5005,90 @@
         await selectConversation(convId);
     }
 
+    async function refreshActiveConversationSilently() {
+        if (!state.activeConvId) return;
+        const data = await apiFetch(`/conversations/${state.activeConvId}/messages`);
+        if (!data.success || !Array.isArray(data.messages)) return;
+        const prevCount = state.activeMessages.length;
+        const prevLastId = prevCount > 0 ? state.activeMessages[prevCount - 1].id : null;
+        const nextLastId = data.messages.length > 0 ? data.messages[data.messages.length - 1].id : null;
+        if (data.messages.length !== prevCount || prevLastId !== nextLastId) {
+            state.activeConv = data.conversation || state.activeConv;
+            state.activeMessages = data.messages;
+            state.activeCustomerOrders = data.customer_orders || state.activeCustomerOrders;
+            renderActiveChatHeader();
+            renderMessagesStream();
+            populateRightPanelFromActiveConv();
+        }
+    }
+
+    let isSyncingAllNow = false;
+    async function syncAllPagesNow() {
+        if (isSyncingAllNow) return;
+        isSyncingAllNow = true;
+        const btn = document.getElementById('fbfp-sync-now-btn');
+        const icon = document.getElementById('fbfp-sync-now-icon');
+        if (btn) btn.disabled = true;
+        if (icon) icon.classList.add('fa-spin');
+        try {
+            const res = await apiFetch('/sync-all', {
+                method: 'POST',
+                body: JSON.stringify({ page_ids: getPageIdsParam() })
+            });
+            if (res.success) {
+                notify(res.message || '✅ Đã đồng bộ tin nhắn Fanpage mới nhất!');
+                await loadOverview();
+                await loadConversations(false);
+                if (state.activeConvId) await refreshActiveConversationSilently();
+            } else {
+                notify(res.error || 'Lỗi đồng bộ Fanpage', true);
+            }
+        } finally {
+            isSyncingAllNow = false;
+            if (btn) btn.disabled = false;
+            if (icon) icon.classList.remove('fa-spin');
+        }
+    }
+
+    function startFrontendAutoRefreshLoop() {
+        if (window.__fbfpAutoRefreshTimer) {
+            clearInterval(window.__fbfpAutoRefreshTimer);
+        }
+        window.__fbfpAutoRefreshTimer = setInterval(async () => {
+            if (!document.getElementById('fbfp-top-nav')) return;
+            if (document.visibilityState !== 'visible') return;
+            try {
+                await loadOverview();
+                await loadConversations(false);
+                if (state.activeConvId) {
+                    const inList = state.conversations.find(x => Number(x.id) === Number(state.activeConvId));
+                    if (!state.activeConv || (inList && (
+                        inList.last_message !== state.activeConv.last_message ||
+                        String(inList.last_message_at) !== String(state.activeConv.last_message_at)
+                    ))) {
+                        await refreshActiveConversationSilently();
+                    }
+                }
+            } catch (_) {}
+        }, 25000);
+
+        if (!window.__fbfpVisibilityBound) {
+            window.__fbfpVisibilityBound = true;
+            document.addEventListener('visibilitychange', () => {
+                if (document.visibilityState === 'visible' && document.getElementById('fbfp-top-nav') && window.fbfpApp) {
+                    loadOverview();
+                    loadConversations(false);
+                }
+            });
+        }
+    }
+
     async function handleRealtimeIncomingEvent(evt) {
         if (!evt) return;
-        const dedupKey = `${evt.conversation_id || ''}_${evt.message?.id || evt.message?.fb_msg_id || evt.content || ''}`;
+        const isSilentSync = evt.event_type === 'SYNC_UPDATED' || evt.silent === true;
+        const dedupKey = isSilentSync
+            ? `sync_${evt.created_at || ''}_${evt.conversation_id || ''}`
+            : `${evt.conversation_id || ''}_${evt.message?.id || evt.message?.fb_msg_id || evt.content || ''}`;
         if (dedupKey && handledRealtimeEventKeys.has(dedupKey)) return;
         if (dedupKey) {
             handledRealtimeEventKeys.add(dedupKey);
@@ -4838,13 +5098,15 @@
             }
         }
 
-        playFanpageAlertChime(evt.conv_type || 'INBOX', !!evt.detected_phone);
-        showFanpageIncomingPopup(evt);
+        if (!isSilentSync) {
+            playFanpageAlertChime(evt.conv_type || 'INBOX', !!evt.detected_phone);
+            showFanpageIncomingPopup(evt);
+        }
 
         await loadOverview();
         await loadConversations(false);
-        if (state.activeConvId && Number(state.activeConvId) === Number(evt.conversation_id)) {
-            await selectConversation(state.activeConvId);
+        if (state.activeConvId && (!evt.conversation_id || Number(state.activeConvId) === Number(evt.conversation_id))) {
+            await refreshActiveConversationSilently();
         }
     }
 
@@ -4895,6 +5157,7 @@
     }
 
     window.fbfpApp = {
+        openSharePageModal,
         switchMainTab,
         switchRightPanelTab,
         setQuickFilter,
@@ -4926,6 +5189,7 @@
         saveCrmProfileFields,
         searchPosProducts,
         renderPosProductResults,
+        onPosPriceTierChange,
         sendProductCardToChat,
         addProductToPosCart,
         updateCartQty,
@@ -4990,6 +5254,8 @@
         updatePageField,
         togglePinPage,
         syncPageFromFacebook,
+        syncAllPagesNow,
+        refreshActiveConversationSilently,
         deletePage,
         toggleSearchInChat,
         filterMessagesInChat,
