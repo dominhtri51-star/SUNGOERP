@@ -167,17 +167,20 @@ async function zaloAccessMap(staff) {
   const staffCompany = String(staff.company_code || 'HQ').toUpperCase().trim() || 'HQ';
   const isHoldingAdmin = Boolean(staff.is_holding_admin);
 
+  // 1. Nick Zalo đã được phân quyền đích danh cho nhân viên -> gắn theo nhân viên đó luôn, ở Hội sở hay Chi nhánh đều xem/dùng được
+  const { rows: assignedRows } = await pool.query(`
+    SELECT sa.zalo_account_id, sa.level
+    FROM zalo_staff_access sa
+    JOIN zalo_accounts a ON a.id = sa.zalo_account_id
+    WHERE sa.user_id = $1
+  `, [userId]);
+  for (const r of assignedRows) {
+    map.set(r.zalo_account_id, r.level);
+  }
+
+  // 2. Giám đốc / Quản trị chi nhánh được quản lý toàn bộ nick Zalo thuộc công ty/chi nhánh mình
+  // (tuyệt đối KHÔNG tự thấy các nick Zalo Hội sở không được phân quyền cho mình)
   if (!isHoldingAdmin) {
-    // 1. Tài khoản Zalo được phân quyền đích danh cho nhân viên: ĐI THEO NHÂN VIÊN ở mọi công ty con / chi nhánh
-    const { rows } = await pool.query(
-      'SELECT zalo_account_id, level FROM zalo_staff_access WHERE user_id = $1',
-      [userId]
-    );
-    for (const r of rows) {
-      map.set(r.zalo_account_id, r.level);
-    }
-    // 2. Giám đốc chi nhánh: toàn quyền các tài khoản Zalo thuộc chính công ty mình
-    //    (KHÔNG tự thấy tài khoản Zalo của Hội sở / chi nhánh khác nếu không được phân quyền đích danh)
     if (staff.role === 'admin') {
       const { rows: ownAccs } = await pool.query(`
         SELECT id FROM zalo_accounts WHERE UPPER(COALESCE(company_code, 'HQ')) = $1
@@ -189,23 +192,16 @@ async function zaloAccessMap(staff) {
     return map;
   }
 
-  // Holding Admin: nếu đang đứng ở chi nhánh khác HQ thì hiện tài khoản Zalo của chi nhánh đó + tài khoản được phân quyền đích danh
+  // 3. Holding Admin khi đang đứng ở chi nhánh khác HQ: thấy nick của chi nhánh đó + các nick được phân quyền cho mình
   if (staffCompany !== 'HQ') {
-    const { rows: own } = await pool.query('SELECT zalo_account_id, level FROM zalo_staff_access WHERE user_id = $1', [userId]);
-    for (const r of own) map.set(r.zalo_account_id, r.level);
     const { rows } = await pool.query(`
       SELECT id FROM zalo_accounts WHERE UPPER(COALESCE(company_code, 'HQ')) = $1
     `, [staffCompany]);
     for (const r of rows) {
       map.set(r.id, 'admin');
     }
-    return map;
   }
 
-  const { rows } = await pool.query('SELECT zalo_account_id, level FROM zalo_staff_access WHERE user_id = $1', [userId]);
-  for (const r of rows) {
-    map.set(r.zalo_account_id, r.level);
-  }
   return map;
 }
 

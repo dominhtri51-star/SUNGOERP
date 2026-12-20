@@ -217,15 +217,14 @@ class ZaloService {
   /* ------------------------------ Accounts ------------------------------ */
   async getAccounts(staff, { manage = false } = {}) {
     const access = await zaloAccessMap(staff);
+    const allowedIds = [...access.keys()];
     const staffCompany = String((staff && staff.company_code) || 'HQ').toUpperCase().trim() || 'HQ';
     const isHoldingAdmin = Boolean(staff && staff.is_holding_admin);
     const isAdminManage = Boolean(manage && staff && staff.role === 'admin');
     const filterByCompany = Boolean(staff && (!isHoldingAdmin || staffCompany !== 'HQ'));
-    const staffUid = parseInt(String((staff && staff.id) || '').replace(/^erp-/, ''), 10) || 0;
-    const params = filterByCompany ? [staffCompany, staffUid] : [];
-    // Tài khoản của công ty đang chọn + tài khoản Zalo được phân quyền đích danh cho nhân viên (đi theo nhân viên sang chi nhánh)
+    const params = filterByCompany ? [staffCompany, allowedIds] : [];
     const whereSql = filterByCompany
-      ? `WHERE UPPER(COALESCE(a.company_code, 'HQ')) = $1 OR a.id IN (SELECT zalo_account_id FROM zalo_staff_access WHERE user_id = $2)`
+      ? `WHERE UPPER(COALESCE(a.company_code, 'HQ')) = $1 OR a.id = ANY($2::text[])`
       : '';
     const { rows } = await pool.query(`
       SELECT a.id, a.name, a.phone, a.avatar,
