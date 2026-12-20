@@ -365,21 +365,22 @@ const NOTIFICATION_PERMISSION_WHERE_SQL = `
                     )
                 )
 
-                -- 2B. Tin nhắn/Bình luận từ Facebook Fanpage (không có channel_id): kiểm tra quyền fb-fanpage
+                -- 2B. Tin nhắn/Bình luận từ Facebook Fanpage: CHỈ người được phân quyền Fanpage đó mới thấy
                 OR (
                     n.type = 'MESSAGE'
                     AND (n.data->>'channel_id') IS NULL
                     AND ((n.data->>'module') = 'fb-fanpage' OR COALESCE(n.link, '') LIKE '#fb-fanpage%')
                     AND (
-                        $2 IN ('ADMIN', 'SUPER_ADMIN', 'GIAM_DOC')
-                        OR (
-                            (n.target_roles = '[]'::jsonb OR n.target_roles ? $2)
-                            AND NOT EXISTS (
-                                SELECT 1 FROM users u_perm
-                                WHERE u_perm.id = $1
-                                  AND COALESCE(u_perm.custom_modules::text, '') LIKE '%"fb-fanpage:NONE"%'
+                        CASE
+                            WHEN jsonb_typeof(n.data->'allowed_user_ids') = 'array'
+                                THEN (n.data->'allowed_user_ids') @> to_jsonb(($1)::int)
+                            -- Thông báo cũ (chưa có danh sách phân quyền): chỉ Admin/Giám đốc Hội sở
+                            ELSE EXISTS (
+                                SELECT 1 FROM users u_hq
+                                WHERE u_hq.id = $1
+                                  AND UPPER(COALESCE(u_hq.role, '')) IN ('ADMIN', 'SUPER_ADMIN', 'GIAM_DOC', 'TONG_GIAM_DOC', 'DIRECTOR')
                             )
-                        )
+                        END
                     )
                 )
 

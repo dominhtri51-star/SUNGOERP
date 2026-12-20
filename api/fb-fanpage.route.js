@@ -4,12 +4,17 @@ const https = require('https');
 const pool = require('../config/database');
 
 // =====================================================================
-// PHÂN QUYỀN CHI NHÁNH / CÔNG TY CON
-// - Hội sở chia sẻ từng Fanpage cho chi nhánh (cột fb_pages.shared_company_codes)
-// - Chi nhánh CHỈ thấy & chat trên Fanpage được chia sẻ, KHÔNG được cấu hình kết nối Facebook
+// PHÂN QUYỀN FANPAGE: CHI NHÁNH / CÔNG TY CON + TỪNG NHÂN VIÊN
+// - Hội sở chia sẻ từng Fanpage cho chi nhánh (fb_pages.shared_company_codes)
+// - Phân quyền từng Fanpage cho từng nhân viên (fb_pages.viewer_user_ids)
+// - Admin / Giám đốc Hội sở: xem toàn bộ
+// - Giám đốc chi nhánh: xem toàn bộ Fanpage được chia sẻ cho chi nhánh
+// - Nhân viên: chỉ xem Fanpage được phân quyền (ở chi nhánh: phải đồng thời được chia sẻ cho chi nhánh)
+// - Chi nhánh KHÔNG được cấu hình kết nối Facebook
 // - Webhook / bridge nội bộ không có req.user vẫn đi qua bình thường
 // =====================================================================
 const FB_BRANCH_DENIED_MSG = 'Chi nhánh không có quyền thực hiện thao tác này trên Facebook Fanpage!';
+const FB_FULL_ROLES = ['ADMIN', 'SUPER_ADMIN', 'GIAM_DOC', 'TONG_GIAM_DOC', 'DIRECTOR'];
 
 function fbBranchCode(req) {
     if (!req || !req.user) return null;
@@ -18,11 +23,19 @@ function fbBranchCode(req) {
     return code;
 }
 
+function fbIsAdminRole(req) {
+    return FB_FULL_ROLES.includes(String((req && req.user && req.user.role) || '').toUpperCase().trim());
+}
+
 let _fbShareColReady = false;
 async function ensureFbShareColumn() {
     if (_fbShareColReady) return;
     try {
-        await pool.query(`ALTER TABLE fb_pages ADD COLUMN IF NOT EXISTS shared_company_codes JSONB DEFAULT '[]'::jsonb`);
+        await pool.query(`
+            ALTER TABLE fb_pages ADD COLUMN IF NOT EXISTS shared_company_codes JSONB DEFAULT '[]'::jsonb;
+            ALTER TABLE fb_pages ADD COLUMN IF NOT EXISTS viewer_user_ids JSONB DEFAULT '[]'::jsonb;
+            ALTER TABLE fb_conversations ADD COLUMN IF NOT EXISTS branch_crm_links JSONB DEFAULT '{}'::jsonb;
+        `);
         _fbShareColReady = true;
     } catch (_) {}
 }
@@ -36,11 +49,79 @@ async function getBranchAllowedPageIds(code) {
     return r.rows.map(x => String(x.page_id));
 }
 
-const FB_BRANCH_LIST_ROUTES = new Set([
+// Phạm vi Fanpage của người dùng hiện tại (null allowed = toàn quyền)
+async function resolveFbScope(req) {
+    const branchCode = fbBranchCode(req);
+    const isAdminRole = fbIsAdminRole(req);
+    if (!branchCode && (Boolean(req.user.is_holding_admin) || isAdminRole)) {
+        return { fullAccess: true, branchCode: null, isManager: true, allowed: null, allowedSet: null };
+    }
+    await ensureFbShareColumn();
+    const uid = parseInt(req.user.id, 10) || 0;
+    let rows;
+    if (branchCode) {
+        rows = isAdminRole
+            ? (await pool.query(`SELECT page_id FROM fb_pages WHERE COALESCE(shared_company_codes, '[]'::jsonb) ? $1`, [branchCode])).rows
+            : (await pool.query(
+                `SELECT page_id FROM fb_pages
+                 WHERE COALESCE(shared_company_codes, '[]'::jsonb) ? $1
+                   AND COALESCE(viewer_user_ids, '[]'::jsonb) @> to_jsonb($2::int)`,
+                [branchCode, uid])).rows;
+    } else {
+        rows = (await pool.query(
+            `SELECT page_id FROM fb_pages WHERE COALESCE(viewer_user_ids, '[]'::jsonb) @> to_jsonb($1::int)`,
+            [uid])).rows;
+    }
+    const allowed = rows.map(x => String(x.page_id));
+    return { fullAccess: false, branchCode, isManager: Boolean(branchCode && isAdminRole), allowed, allowedSet: new Set(allowed) };
+}
+
+// Danh sách người được nhận thông báo của 1 Fanpage (Admin Hội sở + Giám đốc chi nhánh được chia sẻ + nhân viên được phân quyền)
+async function getFanpageRecipientUserIds(pageId) {
+    try {
+        await ensureFbShareColumn();
+        const hq = pool.hq || pool;
+        const pRes = await hq.query(
+            `SELECT COALESCE(shared_company_codes, '[]'::jsonb) AS shared, COALESCE(viewer_user_ids, '[]'::jsonb) AS viewers FROM fb_pages WHERE page_id = $1 LIMIT 1`,
+            [String(pageId || '')]
+        );
+        const page = pRes.rows[0] || { shared: [], viewers: [] };
+        const shared = (Array.isArray(page.shared) ? page.shared : []).map(c => String(c).toUpperCase());
+        const viewers = (Array.isArray(page.viewers) ? page.viewers : []).map(Number).filter(Boolean);
+
+        const ids = new Set();
+        const adminRes = await hq.query(
+            `SELECT id FROM users
+             WHERE UPPER(COALESCE(role, '')) = ANY($1::text[])
+               AND COALESCE(is_active, TRUE) = TRUE
+               AND UPPER(COALESCE(status, 'ACTIVE')) NOT IN ('DELETED', 'DISABLED', 'TERMINATED', 'LOCKED')`,
+            [FB_FULL_ROLES]
+        );
+        adminRes.rows.forEach(r => ids.add(Number(r.id)));
+
+        if (shared.length) {
+            const dirRes = await hq.query(
+                `SELECT user_id FROM user_company_memberships
+                 WHERE UPPER(company_code) = ANY($1::text[])
+                   AND COALESCE(is_active, TRUE) = TRUE
+                   AND UPPER(COALESCE(role, '')) = ANY($2::text[])`,
+                [shared, FB_FULL_ROLES]
+            ).catch(() => ({ rows: [] }));
+            dirRes.rows.forEach(r => ids.add(Number(r.user_id)));
+        }
+        viewers.forEach(v => ids.add(v));
+        return [...ids].filter(Boolean);
+    } catch (err) {
+        console.warn('[FB Fanpage] Lỗi tính người nhận thông báo:', err.message);
+        return [];
+    }
+}
+
+const FB_LIST_ROUTES = new Set([
     'GET /overview', 'GET /pages', 'GET /conversations', 'GET /statistics', 'GET /posts',
     'GET /products', 'GET /tags', 'GET /quick-replies', 'POST /sync-all'
 ]);
-const FB_SECRET_PAGE_FIELDS = ['access_token', 'access_token_masked', 'verify_token', 'round_robin_config', 'assigned_staff_ids', 'shared_company_codes'];
+const FB_SECRET_PAGE_FIELDS = ['access_token', 'access_token_masked', 'verify_token', 'round_robin_config', 'assigned_staff_ids', 'shared_company_codes', 'viewer_user_ids'];
 
 function scrubPageObject(p) {
     if (!p || typeof p !== 'object') return p;
@@ -50,24 +131,47 @@ function scrubPageObject(p) {
 }
 
 router.use(async (req, res, next) => {
-    const code = fbBranchCode(req);
-    if (!code) return next();
+    if (!req.user) return next();
     try {
-        const disabled = Array.isArray(req.company && req.company.disabled_modules) ? req.company.disabled_modules : [];
-        if (disabled.includes('fb-fanpage')) {
-            return res.status(403).json({ success: false, error: 'Phân hệ Facebook Fanpage đang bị tắt cho chi nhánh này!' });
+        const branchCode = fbBranchCode(req);
+        if (branchCode) {
+            const disabled = Array.isArray(req.company && req.company.disabled_modules) ? req.company.disabled_modules : [];
+            if (disabled.includes('fb-fanpage')) {
+                return res.status(403).json({ success: false, error: 'Phân hệ Facebook Fanpage đang bị tắt cho chi nhánh này!' });
+            }
         }
 
-        const allowed = await getBranchAllowedPageIds(code);
-        const allowedSet = new Set(allowed);
-        const routeKey = `${req.method} ${req.path.replace(/\/+$/, '') || '/'}`;
-        req.fbBranch = { code, allowed, allowedSet };
+        const scope = await resolveFbScope(req);
+        req.fbScope = scope;
+        req.fbBranch = scope.branchCode ? scope : null;
+        const routePath = req.path.replace(/\/+$/, '') || '/';
+        const routeKey = `${req.method} ${routePath}`;
 
-        // 1. Các danh sách: ép bộ lọc Fanpage chỉ trong phạm vi được chia sẻ
-        if (FB_BRANCH_LIST_ROUTES.has(routeKey)) {
+        // Phân quyền trang cho nhân viên: Admin Hội sở hoặc Giám đốc chi nhánh (handler tự kiểm tra phạm vi)
+        if (routePath === '/page-viewers' || /^\/page-viewers\/[^/]+$/.test(routePath)) {
+            if (!scope.isManager) return res.status(403).json({ success: false, error: 'Chỉ Admin Hội sở hoặc Giám đốc chi nhánh mới được phân quyền Fanpage!' });
+            return next();
+        }
+
+        if (scope.fullAccess) {
+            const origJsonFull = res.json.bind(res);
+            if (routeKey === 'GET /overview') {
+                res.json = (payload) => {
+                    if (payload && typeof payload === 'object') payload.can_manage_viewers = true;
+                    return origJsonFull(payload);
+                };
+            }
+            return next();
+        }
+
+        const allowed = scope.allowed;
+        const allowedSet = scope.allowedSet;
+
+        // 1. Các danh sách: ép bộ lọc Fanpage chỉ trong phạm vi được phân quyền
+        if (FB_LIST_ROUTES.has(routeKey)) {
             const requested = parsePageIdsFilter({ ...(req.query || {}), ...(req.body || {}) });
             let scoped = requested.length ? requested.filter(id => allowedSet.has(String(id))) : allowed.slice();
-            if (!scoped.length) scoped = ['__NO_SHARED_PAGE__'];
+            if (!scoped.length) scoped = ['__NO_ALLOWED_PAGE__'];
             req.query.page_ids = scoped.join(',');
             delete req.query.page_id;
             if (req.body && typeof req.body === 'object') {
@@ -83,30 +187,34 @@ router.use(async (req, res, next) => {
                         const filterArr = (arr) => arr.filter(keepPage).map(it => (it && it.page_id !== undefined && (it.page_name !== undefined || it.access_token !== undefined)) ? scrubPageObject(it) : it);
                         for (const k of Object.keys(payload)) {
                             if (Array.isArray(payload[k])) payload[k] = filterArr(payload[k]);
-                            else if (payload[k] && typeof payload[k] === 'object' && !Array.isArray(payload[k])) {
+                            else if (payload[k] && typeof payload[k] === 'object') {
                                 for (const k2 of Object.keys(payload[k])) {
                                     if (Array.isArray(payload[k][k2])) payload[k][k2] = filterArr(payload[k][k2]);
                                 }
                             }
                         }
                         if (routeKey === 'GET /overview') {
-                            payload.branch_mode = true;
-                            payload.branch_company_code = code;
-                            const settings = payload.settings || {};
-                            Object.keys(settings).forEach(sk => {
-                                if (/oauth|secret|token|app_id|bridge|webhook/i.test(sk)) delete settings[sk];
-                            });
-                            // Chỉ hiện nhân sự thuộc chi nhánh (không lộ danh sách nhân sự Hội sở)
-                            try {
-                                const mem = await (pool.hq || pool).query(
-                                    `SELECT user_id FROM user_company_memberships WHERE UPPER(company_code) = $1 AND COALESCE(is_active, TRUE) = TRUE`,
-                                    [code]
-                                );
-                                const memSet = new Set(mem.rows.map(r => Number(r.user_id)));
-                                payload.staff = (payload.staff || []).filter(s => memSet.has(Number(s.id)));
-                            } catch (_) { payload.staff = []; }
+                            payload.can_manage_viewers = Boolean(scope.isManager);
+                            payload.restricted_mode = true;
+                            if (scope.branchCode) {
+                                payload.branch_mode = true;
+                                payload.branch_company_code = scope.branchCode;
+                                const settings = payload.settings || {};
+                                Object.keys(settings).forEach(sk => {
+                                    if (/oauth|secret|token|app_id|bridge|webhook/i.test(sk)) delete settings[sk];
+                                });
+                                // Chỉ hiện nhân sự thuộc chi nhánh (không lộ danh sách nhân sự Hội sở)
+                                try {
+                                    const mem = await (pool.hq || pool).query(
+                                        `SELECT user_id FROM user_company_memberships WHERE UPPER(company_code) = $1 AND COALESCE(is_active, TRUE) = TRUE`,
+                                        [scope.branchCode]
+                                    );
+                                    const memSet = new Set(mem.rows.map(r => Number(r.user_id)));
+                                    payload.staff = (payload.staff || []).filter(s => memSet.has(Number(s.id)));
+                                } catch (_) { payload.staff = []; }
+                            }
                         }
-                        if (routeKey === 'GET /products' && Array.isArray(payload.data)) {
+                        if (routeKey === 'GET /products' && scope.branchCode && Array.isArray(payload.data)) {
                             payload.data = payload.data.map(p => { const c = { ...p }; delete c.wholesale_price; delete c.import_price; delete c.cost_price; return c; });
                         }
                     }
@@ -116,37 +224,39 @@ router.use(async (req, res, next) => {
             return next();
         }
 
-        // 2. Thao tác trên 1 hội thoại: chỉ khi hội thoại thuộc Fanpage được chia sẻ
-        const convMatch = req.path.match(/^\/conversations\/([^/]+)(?:\/(messages|reply|internal-note|ai-suggestions))?\/?$/);
-        if (convMatch && ['GET', 'POST', 'PUT'].includes(req.method)) {
+        // 2. Thao tác trên 1 hội thoại: chỉ khi hội thoại thuộc Fanpage được phân quyền
+        const convMatch = routePath.match(/^\/conversations\/([^/]+)(?:\/(messages|reply|internal-note|ai-suggestions|create-order|sync-crm))?$/);
+        if (convMatch) {
             const sub = convMatch[2] || '';
             const okMethod = (sub === '' && req.method === 'PUT') ||
-                (sub === 'messages' && req.method === 'GET') ||
-                (sub === 'ai-suggestions' && req.method === 'GET') ||
-                ((sub === 'reply' || sub === 'internal-note') && req.method === 'POST');
+                ((sub === 'messages' || sub === 'ai-suggestions') && req.method === 'GET') ||
+                (['reply', 'internal-note', 'create-order', 'sync-crm'].includes(sub) && req.method === 'POST');
             if (okMethod) {
                 const r = await pool.query('SELECT page_id FROM fb_conversations WHERE id::text = $1 LIMIT 1', [String(convMatch[1])]);
                 if (!r.rows.length) return res.status(404).json({ success: false, error: 'Không tìm thấy hội thoại!' });
                 if (!allowedSet.has(String(r.rows[0].page_id))) {
-                    return res.status(403).json({ success: false, error: 'Hội thoại thuộc Fanpage chưa được chia sẻ cho chi nhánh!' });
+                    return res.status(403).json({ success: false, error: 'Bạn chưa được phân quyền Fanpage của hội thoại này!' });
                 }
                 return next();
             }
         }
 
-        // 3. Ẩn / thích bình luận: chỉ trên Fanpage được chia sẻ
-        const msgMatch = req.path.match(/^\/messages\/([^/]+)\/(toggle-hide|toggle-like)\/?$/);
+        // 3. Ẩn / thích bình luận: chỉ trên Fanpage được phân quyền
+        const msgMatch = routePath.match(/^\/messages\/([^/]+)\/(toggle-hide|toggle-like)$/);
         if (msgMatch && req.method === 'POST') {
             const r = await pool.query('SELECT page_id FROM fb_messages WHERE id::text = $1 LIMIT 1', [String(msgMatch[1])]);
             if (!r.rows.length) return res.status(404).json({ success: false, error: 'Không tìm thấy tin nhắn!' });
             if (!allowedSet.has(String(r.rows[0].page_id))) {
-                return res.status(403).json({ success: false, error: 'Tin nhắn thuộc Fanpage chưa được chia sẻ cho chi nhánh!' });
+                return res.status(403).json({ success: false, error: 'Bạn chưa được phân quyền Fanpage của tin nhắn này!' });
             }
             return next();
         }
 
-        // 4. Mọi chức năng còn lại (kết nối Facebook, OAuth, cấu hình trang, cài đặt, tạo đơn vào DB Hội sở...) bị chặn
-        return res.status(403).json({ success: false, error: FB_BRANCH_DENIED_MSG });
+        // 4. Chi nhánh: mọi chức năng còn lại (kết nối Facebook, OAuth, cấu hình trang, cài đặt...) bị chặn
+        if (scope.branchCode) {
+            return res.status(403).json({ success: false, error: FB_BRANCH_DENIED_MSG });
+        }
+        return next();
     } catch (err) {
         return res.status(500).json({ success: false, error: err.message });
     }
@@ -253,15 +363,53 @@ function shouldAutoHideComment(text, pageConfig) {
 }
 
 // =====================================================================
+// HELPER: XÁC ĐỊNH SỔ SÁCH (DB) NHẬN ĐƠN / KHÁCH TỪ FANPAGE
+// - Đang ở Hội sở: ghi vào DB Hội sở (như cũ)
+// - Đang ở công ty con / chi nhánh: ghi vào DB riêng của chi nhánh đó
+// =====================================================================
+async function getFbSaleTarget(req) {
+    const comp = req && req.company;
+    const code = String((req && req.user && req.user.active_company_code) || (comp && comp.code) || 'HQ').toUpperCase().trim();
+    if (comp && !comp.is_hq && code !== 'HQ' && comp.db_name) {
+        const tierRaw = Number(comp.cost_price_tier);
+        return {
+            code,
+            label: comp.short_name || comp.name || code,
+            db: pool.getPoolForDb(comp.db_name),
+            costTier: (tierRaw >= 2 && tierRaw <= 6) ? tierRaw : 6
+        };
+    }
+    return { code: null, label: 'Hội sở', db: pool, costTier: null };
+}
+
+async function updateConvAfterCrm(sale, convId, { customer_name, detected_phone, customer_address, notes, tags, crmId, needsOrderOff = false }) {
+    await ensureFbShareColumn();
+    const sets = ['customer_name = $1', 'detected_phone = $2', 'has_phone = true', 'customer_address = $3', 'tags = $4::jsonb'];
+    const params = [customer_name, detected_phone, customer_address, JSON.stringify(tags || [])];
+    if (notes !== undefined) { params.push(notes); sets.push(`notes = $${params.length}`); }
+    if (needsOrderOff) sets.push('needs_order = false');
+    if (sale.code) {
+        // Không ghi đè crm_customer_id (ID khách Hội sở) bằng ID khách của DB chi nhánh
+        params.push(`{${sale.code}}`, JSON.stringify(crmId || null));
+        sets.push(`branch_crm_links = jsonb_set(COALESCE(branch_crm_links, '{}'::jsonb), $${params.length - 1}::text[], $${params.length}::jsonb, true)`);
+    } else {
+        params.push(crmId);
+        sets.push(`crm_customer_id = $${params.length}`);
+    }
+    params.push(convId);
+    await pool.query(`UPDATE fb_conversations SET ${sets.join(', ')} WHERE id = $${params.length}`, params);
+}
+
+// =====================================================================
 // HELPER: TỰ ĐỘNG ĐỒNG BỘ KHÁCH HÀNG VÀO PHÂN HỆ KHÁCH HÀNG (CRM) SUNGO ERP
 // =====================================================================
-async function upsertCustomerToCRM({ name, phone, pageName, address, note }) {
+async function upsertCustomerToCRM({ name, phone, pageName, address, note }, db = pool) {
     if (!phone) return null;
     const cleanPhone = String(phone).replace(/[^\d]/g, '');
     if (!cleanPhone || cleanPhone.length < 9) return null;
 
     try {
-        const existRes = await pool.query(
+        const existRes = await db.query(
             `SELECT id, customer_code, name, full_name, phone FROM customers WHERE REGEXP_REPLACE(COALESCE(phone, ''), '[^0-9]', '', 'g') = $1 LIMIT 1`,
             [cleanPhone]
         );
@@ -270,7 +418,7 @@ async function upsertCustomerToCRM({ name, phone, pageName, address, note }) {
         if (existRes.rows.length > 0) {
             customerId = existRes.rows[0].id;
             if (address && String(address).trim()) {
-                await pool.query(
+                await db.query(
                     `UPDATE customers SET address = CASE WHEN COALESCE(address, '') = '' THEN $1 ELSE address END WHERE id = $2`,
                     [String(address).trim(), customerId]
                 ).catch(() => {});
@@ -279,7 +427,7 @@ async function upsertCustomerToCRM({ name, phone, pageName, address, note }) {
             const codeSuffix = cleanPhone.slice(-6) + Math.floor(10 + Math.random() * 89);
             const customerCode = `KH-FB-${codeSuffix}`;
             const displayName = (name && String(name).trim()) ? String(name).trim() : `Khách Fanpage (${cleanPhone})`;
-            const insertRes = await pool.query(
+            const insertRes = await db.query(
                 `INSERT INTO customers (customer_code, name, full_name, phone, nickname, address, tier, vip_level)
                  VALUES ($1, $2, $3, $4, $5, $6, 1, 1)
                  ON CONFLICT (customer_code) DO UPDATE SET phone = EXCLUDED.phone
@@ -299,7 +447,7 @@ async function upsertCustomerToCRM({ name, phone, pageName, address, note }) {
         }
 
         if (customerId && note) {
-            await pool.query(
+            await db.query(
                 `INSERT INTO customer_logs (customer_id, note, status, handler)
                  VALUES ($1, $2, 'FACEBOOK_LEAD', $3)`,
                 [customerId, note, pageName || 'Facebook Fanpage']
@@ -1909,8 +2057,10 @@ async function emitFanpageIncomingNotification({
         const totalUnreadConvs = unreadRes.rows[0]?.unread_convs || 1;
         const totalUnreadMsgs = unreadRes.rows[0]?.unread_msgs || 1;
 
+        const allowedUserIds = await getFanpageRecipientUserIds(pageConfig?.page_id || '');
         const notifData = {
             module: 'fb-fanpage',
+            allowed_user_ids: allowedUserIds,
             conversation_id: convId,
             conv_type: convType,
             page_id: pageConfig?.page_id || '',
@@ -1937,11 +2087,12 @@ async function emitFanpageIncomingNotification({
             sender_name: `${customerName} (${pageName})`,
             recipient_id: null,
             target_roles: ['SALE', 'SALES', 'SALE_ADMIN', 'SALE_LEAD', 'TRUONG_PHONG_KD', 'ADMIN', 'SUPER_ADMIN', 'GIAM_DOC'],
+            target_user_ids: allowedUserIds,
             data: notifData
         });
 
         // 2. Phát sự kiện SSE chuyên biệt 'fb_fanpage_event' để cập nhật tức thì giao diện SUNGO FANPAGE & Badge Menu
-        notificationService.broadcastToUsers(null, 'fb_fanpage_event', {
+        notificationService.broadcastToUsers(allowedUserIds, 'fb_fanpage_event', {
             event_type: isComment ? 'NEW_COMMENT' : 'NEW_MESSAGE',
             title,
             body,
@@ -1953,8 +2104,8 @@ async function emitFanpageIncomingNotification({
         // 3. Gửi Web Push Notification nếu nhân viên đã đăng ký Push
         try {
             const pushService = require('../services/push.service');
-            if (pushService && typeof pushService.sendPushToAll === 'function') {
-                pushService.sendPushToAll({
+            if (pushService && typeof pushService.sendPushToUsers === 'function' && allowedUserIds.length) {
+                pushService.sendPushToUsers(allowedUserIds, {
                     title,
                     body,
                     url: `/dashboard.html${link}`,
@@ -2308,11 +2459,93 @@ router.get('/pages', async (req, res) => {
 
 // Helper đọc cấu hình Facebook App (từ biến môi trường hoặc bảng fb_settings)
 // =====================================================================
+// PHÂN QUYỀN FANPAGE CHO TỪNG NHÂN VIÊN (Admin Hội sở / Giám đốc chi nhánh)
+// =====================================================================
+async function loadPageViewerContext(req) {
+    await ensureFbShareColumn();
+    const hq = pool.hq || pool;
+    const branchCode = fbBranchCode(req);
+    const pagesRes = branchCode
+        ? await pool.query(
+            `SELECT id, page_id, page_name, COALESCE(viewer_user_ids, '[]'::jsonb) AS viewer_user_ids
+             FROM fb_pages WHERE COALESCE(shared_company_codes, '[]'::jsonb) ? $1 ORDER BY is_pinned DESC, id ASC`, [branchCode])
+        : await pool.query(
+            `SELECT id, page_id, page_name, COALESCE(viewer_user_ids, '[]'::jsonb) AS viewer_user_ids
+             FROM fb_pages ORDER BY is_pinned DESC, id ASC`);
+    let candidates;
+    if (branchCode) {
+        candidates = (await hq.query(
+            `SELECT u.id, COALESCE(NULLIF(u.full_name, ''), u.username) AS name, u.username, m.role
+             FROM user_company_memberships m JOIN users u ON u.id = m.user_id
+             WHERE UPPER(m.company_code) = $1 AND COALESCE(m.is_active, TRUE) = TRUE
+               AND COALESCE(u.is_active, TRUE) = TRUE
+               AND UPPER(COALESCE(u.status, 'ACTIVE')) NOT IN ('DELETED', 'DISABLED', 'TERMINATED', 'LOCKED')
+             ORDER BY name ASC`, [branchCode])).rows;
+    } else {
+        candidates = (await hq.query(
+            `SELECT id, COALESCE(NULLIF(full_name, ''), username) AS name, username, role
+             FROM users
+             WHERE COALESCE(is_active, TRUE) = TRUE
+               AND UPPER(COALESCE(status, 'ACTIVE')) NOT IN ('DELETED', 'DISABLED', 'TERMINATED', 'LOCKED')
+             ORDER BY name ASC`)).rows;
+    }
+    candidates = candidates.map(c => ({
+        id: Number(c.id),
+        name: c.name,
+        username: c.username,
+        role: c.role,
+        full_access: FB_FULL_ROLES.includes(String(c.role || '').toUpperCase())
+    }));
+    return { branchCode, pages: pagesRes.rows, candidates };
+}
+
+router.get('/page-viewers', async (req, res) => {
+    try {
+        const ctx = await loadPageViewerContext(req);
+        const candIds = new Set(ctx.candidates.map(c => c.id));
+        res.json({
+            success: true,
+            branch_code: ctx.branchCode,
+            candidates: ctx.candidates,
+            pages: ctx.pages.map(p => ({
+                id: p.id,
+                page_id: p.page_id,
+                page_name: p.page_name,
+                viewer_user_ids: (Array.isArray(p.viewer_user_ids) ? p.viewer_user_ids : []).map(Number).filter(id => candIds.has(id))
+            }))
+        });
+    } catch (err) {
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+
+router.put('/page-viewers/:id', async (req, res) => {
+    try {
+        const ctx = await loadPageViewerContext(req);
+        const page = ctx.pages.find(p => String(p.id) === String(req.params.id));
+        if (!page) return res.status(404).json({ success: false, error: 'Không tìm thấy Fanpage trong phạm vi quản lý của bạn!' });
+        const candIds = new Set(ctx.candidates.map(c => c.id));
+        const requested = (Array.isArray(req.body && req.body.user_ids) ? req.body.user_ids : []).map(Number).filter(id => candIds.has(id));
+        const current = (Array.isArray(page.viewer_user_ids) ? page.viewer_user_ids : []).map(Number).filter(Boolean);
+        // Giữ nguyên quyền của nhân viên ngoài phạm vi quản lý (VD: Giám đốc chi nhánh không được gỡ nhân viên Hội sở)
+        const preserved = current.filter(id => !candIds.has(id));
+        const finalIds = [...new Set([...preserved, ...requested])];
+        await pool.query(
+            `UPDATE fb_pages SET viewer_user_ids = $1::jsonb, updated_at = CURRENT_TIMESTAMP WHERE id = $2`,
+            [JSON.stringify(finalIds), page.id]
+        );
+        res.json({ success: true, message: `Đã phân quyền Fanpage "${page.page_name}" cho ${requested.length} nhân viên`, viewer_user_ids: requested });
+    } catch (err) {
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+
+// =====================================================================
 // CHIA SẺ FANPAGE CHO CÔNG TY CON / CHI NHÁNH (CHỈ HỘI SỞ)
 // =====================================================================
 router.get('/share-companies', async (req, res) => {
     try {
-        if (fbBranchCode(req)) return res.status(403).json({ success: false, error: FB_BRANCH_DENIED_MSG });
+        if (fbBranchCode(req) || !(req.fbScope && req.fbScope.fullAccess)) return res.status(403).json({ success: false, error: 'Chỉ Admin Hội sở mới được chia sẻ Fanpage cho chi nhánh!' });
         const companyContext = require('../services/companyContext.service');
         const companies = await companyContext.listAllCompanies({ includeInactive: false });
         res.json({
@@ -2328,7 +2561,7 @@ router.get('/share-companies', async (req, res) => {
 
 router.put('/pages/:id/share', async (req, res) => {
     try {
-        if (fbBranchCode(req)) return res.status(403).json({ success: false, error: FB_BRANCH_DENIED_MSG });
+        if (fbBranchCode(req) || !(req.fbScope && req.fbScope.fullAccess)) return res.status(403).json({ success: false, error: 'Chỉ Admin Hội sở mới được chia sẻ Fanpage cho chi nhánh!' });
         await ensureFbShareColumn();
         const raw = Array.isArray(req.body && req.body.company_codes) ? req.body.company_codes : [];
         const codes = [...new Set(raw.map(c => String(c || '').toUpperCase().trim()).filter(c => c && c !== 'HQ' && /^[A-Z0-9_-]{1,32}$/.test(c)))];
@@ -5416,6 +5649,7 @@ router.post('/conversations/:id/sync-crm', async (req, res) => {
         const finalName = String(name || conv.customer_name || '').trim() || `Khách FB ${finalPhone}`;
         const finalAddr = address !== undefined ? address : (conv.customer_address || '');
         const finalNotes = notes !== undefined ? notes : (conv.notes || conv.last_message || '');
+        const sale = await getFbSaleTarget(req);
 
         const crmId = await upsertCustomerToCRM({
             name: finalName,
@@ -5423,7 +5657,7 @@ router.post('/conversations/:id/sync-crm', async (req, res) => {
             pageName: conv.page_name || 'Facebook Fanpage',
             address: finalAddr,
             note: `[Đồng bộ từ Fanpage ${conv.page_name || ''}] ${finalNotes}`
-        });
+        }, sale.db);
 
         if (!crmId) {
             return res.status(500).json({ success: false, error: 'Không thể tạo hồ sơ khách hàng trong CRM!' });
@@ -5432,24 +5666,16 @@ router.post('/conversations/:id/sync-crm', async (req, res) => {
         const curTags = Array.isArray(conv.tags) ? conv.tags.filter(t => t !== 'Chưa có SĐT') : [];
         if (!curTags.includes('Đã có SĐT')) curTags.push('Đã có SĐT');
 
-        await pool.query(
-            `UPDATE fb_conversations
-             SET customer_name = $1,
-                 detected_phone = $2,
-                 has_phone = true,
-                 customer_address = $3,
-                 notes = $4,
-                 crm_customer_id = $5,
-                 tags = $6::jsonb
-             WHERE id = $7`,
-            [finalName, finalPhone, finalAddr, finalNotes, crmId, JSON.stringify(curTags), id]
-        );
+        await updateConvAfterCrm(sale, id, {
+            customer_name: finalName, detected_phone: finalPhone, customer_address: finalAddr,
+            notes: finalNotes, tags: curTags, crmId
+        });
 
-        const custRes = await pool.query('SELECT * FROM customers WHERE id = $1 LIMIT 1', [crmId]);
+        const custRes = await sale.db.query('SELECT * FROM customers WHERE id = $1 LIMIT 1', [crmId]);
 
         res.json({
             success: true,
-            message: `Đã đồng bộ khách hàng "${finalName}" (${finalPhone}) vào phân hệ Khách Hàng (CRM)!`,
+            message: `Đã đồng bộ khách hàng "${finalName}" (${finalPhone}) vào phân hệ Khách Hàng (CRM)${sale.code ? ' của ' + sale.label : ''}!`,
             crm_customer: custRes.rows[0] || { id: crmId }
         });
     } catch (err) {
@@ -5620,25 +5846,39 @@ router.post('/conversations/:id/create-order', async (req, res) => {
         }
         const finalName = String(customer_name || conv.customer_name || '').trim() || `Khách FB (${finalPhone})`;
         const finalAddress = String(customer_address !== undefined ? customer_address : (conv.customer_address || '')).trim();
+        const sale = await getFbSaleTarget(req);
 
-        // 1. Đảm bảo khách hàng đã có trong bảng customers (CRM)
+        // 1. Đảm bảo khách hàng đã có trong bảng customers (CRM) của đúng công ty đang bán
         const crmCustomerId = await upsertCustomerToCRM({
             name: finalName,
             phone: finalPhone,
             pageName: conv.page_name || 'Facebook Fanpage',
             address: finalAddress,
             note: `[Lên đơn trực tiếp từ Fanpage POS - Fanpage ${conv.page_name || ''}]`
-        });
+        }, sale.db);
 
         // 2. Tính tổng tiền & chốt giá vốn lịch sử tại thời điểm lên đơn
+        //    - Hội sở: giá nhập gốc
+        //    - Chi nhánh: giá vốn chi nhánh = cấp giá Hội sở cấp (cost_price_tier), mã sản phẩm map theo SKU sang DB chi nhánh
         const fbPids = [...new Set(items.map(it => parseInt(it.product_id, 10)).filter(Boolean))];
         const fbProdCostMap = new Map();
+        const branchProdIdBySku = new Map();
         if (fbPids.length > 0) {
+            const costExpr = sale.code
+                ? `COALESCE(NULLIF(price_${sale.costTier}::text, '')::numeric, 0)`
+                : `COALESCE(NULLIF(import_price::text, '')::numeric, 0)`;
             const fbProdRes = await pool.query(
-                `SELECT id, COALESCE(NULLIF(import_price::text, '')::numeric, 0) AS import_price FROM products WHERE id = ANY($1::int[])`,
+                `SELECT id, sku, ${costExpr} AS unit_cost FROM products WHERE id = ANY($1::int[])`,
                 [fbPids]
             );
-            fbProdRes.rows.forEach(r => fbProdCostMap.set(r.id, Math.max(0, Math.round(parseFloat(r.import_price) || 0))));
+            fbProdRes.rows.forEach(r => fbProdCostMap.set(r.id, Math.max(0, Math.round(parseFloat(r.unit_cost) || 0))));
+            if (sale.code) {
+                const skus = [...new Set(fbProdRes.rows.map(r => String(r.sku || '').trim()).filter(Boolean))];
+                if (skus.length) {
+                    const bRes = await sale.db.query('SELECT id, sku FROM products WHERE sku = ANY($1::text[])', [skus]).catch(() => ({ rows: [] }));
+                    bRes.rows.forEach(r => branchProdIdBySku.set(String(r.sku).trim(), r.id));
+                }
+            }
         }
 
         let subTotal = 0;
@@ -5647,8 +5887,10 @@ router.post('/conversations/:id/create-order', async (req, res) => {
             const qty = Math.max(1, parseInt(it.quantity || 1, 10));
             const price = Math.max(0, parseFloat(it.price || 0));
             const lineTotal = qty * price;
-            const pid = it.product_id ? parseInt(it.product_id, 10) : null;
-            const unitCost = Math.max(0, Math.round(parseFloat(it.cost_price || it.import_price) || (pid ? (fbProdCostMap.get(pid) || 0) : 0)));
+            const hqPid = it.product_id ? parseInt(it.product_id, 10) : null;
+            const clientCost = sale.code ? 0 : (parseFloat(it.cost_price || it.import_price) || 0);
+            const unitCost = Math.max(0, Math.round(clientCost || (hqPid ? (fbProdCostMap.get(hqPid) || 0) : 0)));
+            const pid = sale.code ? (branchProdIdBySku.get(String(it.sku || '').trim()) || null) : hqPid;
             subTotal += lineTotal;
             totalCogs += qty * unitCost;
             return {
@@ -5676,18 +5918,19 @@ router.post('/conversations/:id/create-order', async (req, res) => {
         const staffName = (req.user && (req.user.full_name || req.user.username)) || 'Sale Fanpage';
         const fullOrderNote = `[Đơn Fanpage: ${conv.page_name || conv.page_id} | Bảng giá: ${safePriceTier}. ${ALLOWED_FB_TIERS[safePriceTier]} | NV: ${staffName} | Đ/c: ${finalAddress || 'Chưa cập nhật'}] ${notes || ''}`.trim();
 
-        // 3. Lưu vào bảng orders và order_items của SUNGO ERP (kèm giá vốn chốt tại thời điểm bán)
-        const ordIns = await pool.query(
+        // 3. Lưu vào bảng orders và order_items của đúng công ty đang bán (kèm giá vốn chốt tại thời điểm bán)
+        const finalWarehouse = (sale.code && (!warehouse_name || warehouse_name === 'Kho Tổng SUNGO')) ? `Kho ${sale.label}` : warehouse_name;
+        const ordIns = await sale.db.query(
             `INSERT INTO orders
              (order_code, customer_id, customer_name, subtotal_amount, total_amount, paid_amount, cost_of_goods, gross_profit, net_profit, status, payment_method, notes, warehouse_name, created_at)
              VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'Chờ duyệt',$10,$11,$12,CURRENT_TIMESTAMP)
              RETURNING *`,
-            [orderCode, crmCustomerId, finalName, subTotal, totalAmount, paid, Math.round(totalCogs), grossProfit, netProfit, payment_method, fullOrderNote, warehouse_name]
+            [orderCode, crmCustomerId, finalName, subTotal, totalAmount, paid, Math.round(totalCogs), grossProfit, netProfit, payment_method, fullOrderNote, finalWarehouse]
         );
         const createdOrder = ordIns.rows[0];
 
         for (const item of normalizedItems) {
-            await pool.query(
+            await sale.db.query(
                 `INSERT INTO order_items
                  (order_id, product_id, sku, product_name, quantity, price, total, cost_price, note)
                  VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
@@ -5700,18 +5943,10 @@ router.post('/conversations/:id/create-order', async (req, res) => {
         if (!curTags.includes('Đã có SĐT')) curTags.push('Đã có SĐT');
         if (!curTags.includes('Đã chốt đơn')) curTags.push('Đã chốt đơn');
 
-        await pool.query(
-            `UPDATE fb_conversations
-             SET customer_name = $1,
-                 detected_phone = $2,
-                 has_phone = true,
-                 customer_address = $3,
-                 crm_customer_id = $4,
-                 tags = $5::jsonb,
-                 needs_order = false
-             WHERE id = $6`,
-            [finalName, finalPhone, finalAddress, crmCustomerId, JSON.stringify(curTags), id]
-        );
+        await updateConvAfterCrm(sale, id, {
+            customer_name: finalName, detected_phone: finalPhone, customer_address: finalAddress,
+            notes: undefined, tags: curTags, crmId: crmCustomerId, needsOrderOff: true
+        });
 
         // 5. Ghi log hệ thống + Gửi tin nhắn xác nhận đơn hàng vào luồng chat
         const moneyFmt = new Intl.NumberFormat('vi-VN').format(totalAmount) + 'đ';
@@ -5752,7 +5987,7 @@ router.post('/conversations/:id/create-order', async (req, res) => {
 
         res.json({
             success: true,
-            message: `🎉 Đã tạo đơn hàng #${orderCode} (${moneyFmt}) thành công và đồng bộ sang phân hệ Đơn Hàng ERP!`,
+            message: `🎉 Đã tạo đơn hàng #${orderCode} (${moneyFmt}) thành công và đồng bộ sang phân hệ Đơn Hàng ERP${sale.code ? ' của ' + sale.label : ''}!`,
             order: createdOrder,
             items: normalizedItems
         });

@@ -1,5 +1,5 @@
 // SUNGO ERP - Service Worker for PWA
-const CACHE_NAME = 'sungo-erp-v56-branch-fb-fanpage-share-20261219';
+const CACHE_NAME = 'sungo-erp-v57-fb-page-viewers-branch-orders-20261220';
 let isUserLoggedOut = false;
 
 self.addEventListener('message', (event) => {

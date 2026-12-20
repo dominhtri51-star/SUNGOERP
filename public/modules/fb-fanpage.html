@@ -1744,6 +1744,8 @@
         state.staff = data.staff || [];
         state.tags = data.tags || [];
         state.branchMode = !!data.branch_mode;
+        state.restrictedMode = !!data.restricted_mode;
+        state.canManageViewers = !!data.can_manage_viewers;
         applyBranchModeUI();
 
         if (data.settings && data.settings.ui_preferences) {
@@ -3607,14 +3609,41 @@
         const isBranch = !!state.branchMode;
         const hideSel = [
             '#fbfp-tab-btn-connect', '#fbfp-tab-btn-ui', '#fbfp-view-connect', '#fbfp-view-ui',
-            '[onclick*="distributeRoundRobin"]', '[onclick*="openSimulateModal"]',
-            '[onclick*="submitPosOrder"]', '[onclick*="syncActiveConvToCrm"]'
+            '[onclick*="distributeRoundRobin"]', '[onclick*="openSimulateModal"]'
         ];
         hideSel.forEach(sel => document.querySelectorAll(sel).forEach(el => {
             if (isBranch) { el.classList.add('hidden'); el.setAttribute('data-fbfp-branch-hidden', '1'); }
             else if (el.getAttribute('data-fbfp-branch-hidden') === '1') { el.classList.remove('hidden'); el.removeAttribute('data-fbfp-branch-hidden'); }
         }));
         if (isBranch && (state.mainTab === 'connect' || state.mainTab === 'ui')) switchMainTab('inbox');
+        // Nút Phân quyền Fanpage cho nhân viên (Admin Hội sở / Giám đốc chi nhánh)
+        let permBtn = document.getElementById('fbfp-page-viewers-btn');
+        const syncBtn = document.getElementById('fbfp-sync-now-btn');
+        if (state.canManageViewers && !permBtn && syncBtn && syncBtn.parentElement) {
+            permBtn = document.createElement('button');
+            permBtn.id = 'fbfp-page-viewers-btn';
+            permBtn.type = 'button';
+            permBtn.title = 'Phân quyền Fanpage cho từng nhân viên';
+            permBtn.className = 'px-2.5 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5 text-slate-600 hover:text-[#1877f2] hover:bg-blue-50 whitespace-nowrap cursor-pointer';
+            permBtn.innerHTML = '<i class="fa-solid fa-user-shield text-[#1877f2]"></i><span class="hidden xl:inline">Phân quyền trang</span>';
+            permBtn.onclick = () => openPageViewersModal();
+            syncBtn.parentElement.insertBefore(permBtn, syncBtn);
+        } else if (!state.canManageViewers && permBtn) {
+            permBtn.remove();
+        }
+        let restrictNote = document.getElementById('fbfp-restrict-note');
+        if (!isBranch && state.restrictedMode && !(state.pages || []).length) {
+            if (!restrictNote) {
+                restrictNote = document.createElement('div');
+                restrictNote.id = 'fbfp-restrict-note';
+                restrictNote.className = 'mx-3 mt-2 px-4 py-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs font-semibold';
+                restrictNote.textContent = 'Bạn chưa được phân quyền Fanpage nào. Vui lòng liên hệ Admin để được cấp quyền trang.';
+                const inbox = document.getElementById('fbfp-view-inbox');
+                if (inbox && inbox.parentElement) inbox.parentElement.insertBefore(restrictNote, inbox);
+            }
+        } else if (restrictNote) {
+            restrictNote.remove();
+        }
         let note = document.getElementById('fbfp-branch-note');
         if (isBranch && !(state.pages || []).length) {
             if (!note) {
@@ -3628,6 +3657,83 @@
         } else if (note) {
             note.remove();
         }
+    }
+
+    async function openPageViewersModal(focusPageDbId = null) {
+        const res = await apiFetch('/page-viewers');
+        if (!res.success) { notify(res.error || 'Không tải được dữ liệu phân quyền', true); return; }
+        const pages = res.pages || [];
+        const cands = res.candidates || [];
+        if (!pages.length) { notify(res.branch_code ? 'Chi nhánh chưa được Hội sở chia sẻ Fanpage nào.' : 'Chưa có Fanpage nào.', true); return; }
+        let curId = focusPageDbId || pages[0].id;
+        document.getElementById('fbfp-viewers-modal')?.remove();
+        const modal = document.createElement('div');
+        modal.id = 'fbfp-viewers-modal';
+        modal.className = 'fixed inset-0 z-[9999] bg-slate-950/60 flex items-center justify-center p-4';
+        const render = () => {
+            const page = pages.find(p => Number(p.id) === Number(curId)) || pages[0];
+            const sel = new Set((page.viewer_user_ids || []).map(Number));
+            const q = (modal.querySelector('#fbfp-viewers-search')?.value || '').trim().toLowerCase();
+            const list = cands.filter(c => !q || String(c.name || '').toLowerCase().includes(q) || String(c.username || '').toLowerCase().includes(q));
+            modal.querySelector('#fbfp-viewers-list').innerHTML = list.length ? list.map(c => c.full_access ? `
+                <div class="flex items-center gap-2.5 p-2.5 rounded-xl border border-slate-100 bg-slate-50 text-[12.5px] text-slate-500">
+                    <i class="fa-solid fa-crown text-amber-500 w-4 text-center"></i>
+                    <span class="font-semibold">${escHtml(c.name)}</span>
+                    <span class="ml-auto text-[10.5px]">Quản lý · xem tất cả</span>
+                </div>` : `
+                <label class="flex items-center gap-2.5 p-2.5 rounded-xl border border-slate-200 hover:bg-slate-50 cursor-pointer text-[12.5px]">
+                    <input type="checkbox" class="fbfp-viewer-cb w-4 h-4 accent-[#1877f2]" value="${c.id}" ${sel.has(Number(c.id)) ? 'checked' : ''}>
+                    <span class="font-semibold text-slate-800">${escHtml(c.name)}</span>
+                    <span class="text-[10.5px] text-slate-400">${escHtml(c.username || '')} · ${escHtml(c.role || '')}</span>
+                </label>`).join('') : '<p class="text-[12px] text-slate-500">Không có nhân viên phù hợp.</p>';
+            modal.querySelectorAll('.fbfp-viewer-cb').forEach(cb => {
+                cb.onchange = () => {
+                    const id = Number(cb.value);
+                    const set = new Set((page.viewer_user_ids || []).map(Number));
+                    if (cb.checked) set.add(id); else set.delete(id);
+                    page.viewer_user_ids = [...set];
+                    page.__dirty = true;
+                };
+            });
+        };
+        modal.innerHTML = `
+            <div class="bg-white rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden flex flex-col max-h-[90vh]">
+                <div class="px-5 py-4 border-b border-slate-100">
+                    <h3 class="text-[14px] font-bold text-slate-900">Phân quyền Fanpage cho nhân viên</h3>
+                    <p class="text-[11.5px] text-slate-500 mt-0.5">Nhân viên chỉ thấy hội thoại & nhận thông báo của Fanpage được tích chọn.${res.branch_code ? ' (Phạm vi chi nhánh ' + escHtml(res.branch_code) + ')' : ''}</p>
+                </div>
+                <div class="px-5 pt-4 space-y-2">
+                    <select id="fbfp-viewers-page" class="w-full border border-slate-300 rounded-xl p-2.5 text-[12.5px] font-semibold outline-none focus:border-[#1877f2]">
+                        ${pages.map(p => `<option value="${p.id}" ${Number(p.id) === Number(curId) ? 'selected' : ''}>${escHtml(p.page_name || p.page_id)}</option>`).join('')}
+                    </select>
+                    <input id="fbfp-viewers-search" type="text" placeholder="Tìm nhân viên..." class="w-full border border-slate-200 rounded-xl p-2 text-[12px] outline-none focus:border-[#1877f2]">
+                </div>
+                <div id="fbfp-viewers-list" class="p-5 space-y-2 overflow-y-auto flex-1"></div>
+                <div class="px-5 py-3 bg-slate-50 border-t border-slate-100 flex justify-end gap-2">
+                    <button type="button" id="fbfp-viewers-cancel" class="px-4 py-2 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-700 text-xs font-bold cursor-pointer">Đóng</button>
+                    <button type="button" id="fbfp-viewers-save" class="px-4 py-2 rounded-xl bg-[#1877f2] hover:bg-blue-700 text-white text-xs font-bold cursor-pointer">Lưu phân quyền</button>
+                </div>
+            </div>`;
+        document.body.appendChild(modal);
+        render();
+        modal.querySelector('#fbfp-viewers-page').onchange = (e) => { curId = Number(e.target.value); render(); };
+        modal.querySelector('#fbfp-viewers-search').oninput = () => render();
+        modal.querySelector('#fbfp-viewers-cancel').onclick = () => modal.remove();
+        modal.querySelector('#fbfp-viewers-save').onclick = async () => {
+            const dirty = pages.filter(p => p.__dirty);
+            if (!dirty.length) { modal.remove(); return; }
+            for (const p of dirty) {
+                const r = await apiFetch(`/page-viewers/${p.id}`, {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ user_ids: p.viewer_user_ids || [] })
+                });
+                if (!r.success) { notify(r.error || 'Lưu phân quyền thất bại', true); return; }
+                p.__dirty = false;
+            }
+            notify(`Đã lưu phân quyền cho ${dirty.length} Fanpage`);
+            modal.remove();
+        };
     }
 
     async function openSharePageModal(pageDbId) {
@@ -5158,6 +5264,7 @@
 
     window.fbfpApp = {
         openSharePageModal,
+        openPageViewersModal,
         switchMainTab,
         switchRightPanelTab,
         setQuickFilter,
