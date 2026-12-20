@@ -2772,6 +2772,7 @@ router.get('/oauth/start', async (req, res) => {
             + `&redirect_uri=${encodeURIComponent(redirectUri)}`
             + `&scope=${encodeURIComponent(scopes)}`
             + `&state=${encodeURIComponent(stateNonce)}`
+            + `&auth_type=rerequest`
             + `&response_type=code`;
         return res.redirect(authUrl);
     } catch (err) {

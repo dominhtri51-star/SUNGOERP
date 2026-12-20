@@ -4128,17 +4128,18 @@
             </div>`;
     }
 
-    // Mở cửa sổ đăng nhập Facebook (OAuth) và chờ máy chủ lưu phiên
-    function startFacebookLogin() {
+    // Mở cửa sổ đăng nhập Facebook (OAuth — luôn kèm auth_type=rerequest để Facebook hiện lại danh sách chọn Trang mới)
+    function startFacebookLogin(opts = {}) {
         if (wizardState.needs_app_config) {
             notify('Chưa khai báo Facebook App ID & App Secret. Hãy lưu cấu hình OAuth trước khi đăng nhập.', true);
             return;
         }
+        const jumpToStep = opts && opts.jumpToStep ? Number(opts.jumpToStep) : null;
         const w = 620, h = 720;
         const left = Math.max(0, (window.screen.width - w) / 2);
         const top = Math.max(0, (window.screen.height - h) / 2);
         const popup = window.open(
-            `${API_BASE}/oauth/start?t=${Date.now()}`,
+            `${API_BASE}/oauth/start?rerequest=1&t=${Date.now()}`,
             'SungoFacebookLogin',
             `width=${w},height=${h},left=${left},top=${top},scrollbars=yes,resizable=yes`
         );
@@ -4151,9 +4152,13 @@
             if (!popup.closed) return;
             clearInterval(timer);
             await reloadWizardState();
+            if (jumpToStep) wizardState.step = jumpToStep;
             renderWizardStepContent();
             if (wizardState.facebook_account?.connected) {
-                notify(`✅ Đã đăng nhập Facebook: ${wizardState.facebook_account.name}`);
+                const newCnt = (wizardState.pages || []).filter(p => !p.not_in_account && !p.already_connected).length;
+                notify(newCnt > 0
+                    ? `✅ Đã tìm thấy ${newCnt} trang Facebook mới! Hãy tích chọn rồi bấm Bước 6 để kích hoạt.`
+                    : `✅ Đã cập nhật kết nối Facebook: ${wizardState.facebook_account.name}`);
             }
         }, 900);
     }
@@ -4358,8 +4363,20 @@
         } else if (s === 3) {
             listEl.innerHTML = `
                 <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
-                    <span class="px-2.5 py-0.5 rounded-full bg-[#1877f2] text-white text-[10px] font-extrabold uppercase">Bước 3 / 6</span>
-                    <h4 class="text-sm font-black text-slate-800">Chọn các Trang Facebook bạn muốn kết nối</h4>
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                            <span class="px-2.5 py-0.5 rounded-full bg-[#1877f2] text-white text-[10px] font-extrabold uppercase">Bước 3 / 6</span>
+                            <h4 class="text-sm font-black text-slate-800 mt-1">Chọn các Trang Facebook bạn muốn kết nối</h4>
+                        </div>
+                        <button type="button" onclick="window.fbfpApp.startFacebookLogin({ jumpToStep: 3 })"
+                            class="px-3 py-2 rounded-xl bg-[#1877f2] hover:bg-blue-700 text-white text-[11px] font-extrabold shadow-xs inline-flex items-center gap-1.5 cursor-pointer transition">
+                            <i class="fa-brands fa-facebook-f"></i>
+                            <span>+ Cấp quyền thêm trang mới từ Facebook</span>
+                        </button>
+                    </div>
+                    <div class="p-2.5 rounded-xl bg-blue-50 border border-blue-200/80 text-[11px] text-blue-900 leading-relaxed">
+                        💡 <strong>Vừa tạo Fanpage mới nhưng chưa thấy ở danh sách dưới?</strong> Bấm nút <strong>"+ Cấp quyền thêm trang mới từ Facebook"</strong> bên trên → trong cửa sổ Facebook chọn <strong>"Chỉnh sửa cài đặt trước đó / Chọn Trang"</strong> → tích thêm Fanpage mới rồi bấm <strong>Lưu</strong>.
+                    </div>
                     ${selectable.length === 0 ? `
                         <div class="p-3 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-900 font-semibold">
                             ⚠️ Tài khoản <strong>${escHtml(acc.name || '')}</strong> chưa quản lý Trang Facebook nào, hoặc bạn chưa cấp quyền
@@ -4396,7 +4413,7 @@
                                     <span class="px-2 py-0.5 rounded-full ${p.is_page_admin ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-slate-100 text-slate-600 border-slate-200'} border text-[10px] font-bold">
                                         ${p.is_page_admin ? 'Quản trị viên' : 'Thành viên'}
                                     </span>
-                                    ${p.already_connected ? `<span class="text-[10px] text-blue-600 font-bold">Đã kết nối</span>` : ''}
+                                    ${p.already_connected ? `<span class="text-[10px] text-blue-600 font-bold">Đã kết nối</span>` : `<span class="px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200 text-[10px] font-extrabold">✨ Trang mới</span>`}
                                 </div>
                             </label>`;
                         }).join('')}
