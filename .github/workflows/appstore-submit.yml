@@ -10,7 +10,7 @@ on:
       app_version:
         description: 'Phiên bản App Store cần gửi duyệt'
         required: false
-        default: '1.1'
+        default: '1.2'
 
 concurrency:
   group: ios-appstore-submit
@@ -24,14 +24,14 @@ jobs:
       - name: 📥 Checkout Source Code
         uses: actions/checkout@v4
 
-      - name: 🚀 Submit iOS v1.1 Build for App Store Review via API
+      - name: 🚀 Submit iOS v1.2 Build for App Store Review via API
         env:
           APP_STORE_CONNECT_API_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
           APP_STORE_CONNECT_API_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_API_ISSUER_ID }}
           APP_STORE_CONNECT_API_KEY_CONTENT: ${{ secrets.APP_STORE_CONNECT_API_KEY_CONTENT }}
           APP_STORE_CONNECT_API_KEY_IS_BASE64: ${{ secrets.APP_STORE_CONNECT_API_KEY_IS_BASE64 }}
           BUNDLE_ID: "vn.sungo.erp"
-          APP_VERSION: ${{ inputs.app_version || '1.1' }}
+          APP_VERSION: ${{ inputs.app_version || '1.2' }}
         run: |
           command -v fastlane >/dev/null 2>&1 || gem install fastlane --no-document
           fastlane --version
