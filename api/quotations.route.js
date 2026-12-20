@@ -1071,12 +1071,12 @@ router.post('/:id/convert-to-order', async (req, res) => {
                     return { pId, sku: it.sku || '', name: it.product_name || 'Vật tư BOQ', qty, price, itemTotal, unitCost };
                 });
                 qTotalCogs = Math.round(qTotalCogs);
-                const qTotalAmt = parseFloat(q.total_amount) || 0;
+                const qTotalAmt = Math.round(parseFloat(q.total_amount) || 0);
                 const qGrossProfit = Math.round(qTotalAmt - qTotalCogs);
 
                 const orderRes = await client.query(
-                    "INSERT INTO orders (order_code, customer_id, customer_name, customer_phone, subtotal_amount, total_amount, cost_of_goods, gross_profit, net_profit, status, created_at, notes) VALUES ($1, $2, $3, $4, $5, $5, $6, $7, $7, 'PENDING', NOW(), $8) RETURNING id",
-                    [order_code, convCustomerId, q.customer_name, q.phone, qTotalAmt, qTotalCogs, qGrossProfit, `Tạo tự động từ Báo Giá BOQ: ${q.quotation_code}`]
+                    "INSERT INTO orders (order_code, customer_id, customer_name, customer_phone, subtotal_amount, total_amount, cost_of_goods, gross_profit, net_profit, status, created_at, notes) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'PENDING', NOW(), $10) RETURNING id",
+                    [order_code, convCustomerId, q.customer_name, q.phone, qTotalAmt, qTotalAmt, qTotalCogs, qGrossProfit, qGrossProfit, `Tạo tự động từ Báo Giá BOQ: ${q.quotation_code}`]
                 );
                 orderId = orderRes.rows[0].id;
 
