@@ -155,6 +155,7 @@ class SungoBridgeViewController: CAPBridgeViewController {
     private static let sessionScriptMarker = "/*SUNGO_SESSION_BOOTSTRAP*/"
     private var uiDelegateProxy: SungoWebUIDelegateProxy?
     private var pendingModuleHash: String?
+    private var pendingNotificationPath: String?
     private var glassDock: SungoLiquidGlassDock?
     private var urlObservation: NSKeyValueObservation?
 
@@ -257,6 +258,24 @@ class SungoBridgeViewController: CAPBridgeViewController {
         }
     }
 
+    func queueNotificationOpen(path: String) {
+        let safePath = path.hasPrefix("/") ? path : "/\(path)"
+        if let currentHost = webView?.url?.host?.lowercased(), currentHost == "app.sungo.vn",
+           let dest = URL(string: "https://app.sungo.vn\(safePath)") {
+            webView?.load(URLRequest(url: dest))
+            return
+        }
+        pendingNotificationPath = safePath
+        if let active = SungoSessionStore.shared.load() {
+            stageSessionAndLoad(
+                origin: active.origin,
+                token: active.token,
+                sessionJson: active.sessionJson,
+                companyCode: active.effectiveCompany
+            )
+        }
+    }
+
     func stageSessionAndLoad(origin: String, token: String, sessionJson: String, companyCode: String = "HQ", targetHash: String? = nil) {
         guard let uc = webView?.configuration.userContentController else { return }
 
@@ -301,9 +320,12 @@ class SungoBridgeViewController: CAPBridgeViewController {
 
         SungoPushManager.shared.setActiveSession(origin: origin, jwt: token)
 
+        let queuedNotifPath = pendingNotificationPath
+        pendingNotificationPath = nil
         let resolvedHash = targetHash ?? pendingModuleHash ?? ""
         pendingModuleHash = nil
-        if let targetURL = URL(string: "\(origin)/dashboard.html\(resolvedHash)") {
+        let finalTarget = queuedNotifPath != nil ? "\(origin)\(queuedNotifPath!)" : "\(origin)/dashboard.html\(resolvedHash)"
+        if let targetURL = URL(string: finalTarget) {
             webView?.load(URLRequest(url: targetURL))
         }
     }
@@ -562,9 +584,30 @@ class SungoBridgeViewController: CAPBridgeViewController {
             }
           }, true);
 
-          // Expose global helper for ERP modules (native barcode scanner, speech recognition, shell return & haptics)
+          // Expose global helper for ERP modules (native barcode scanner, speech recognition, CallKit VoIP, shell return & haptics)
           window.SungoIOS = {
             isNative: true,
+            supportsNativeVoIP: true,
+            startNativeCall: function(opts) {
+              var p = getPlugin();
+              return p && p.startNativeCall ? p.startNativeCall(opts || {}) : Promise.reject(new Error('Unavailable'));
+            },
+            endNativeCall: function() {
+              var p = getPlugin();
+              return p && p.endNativeCall ? p.endNativeCall() : Promise.resolve();
+            },
+            setNativeCallMuted: function(muted) {
+              var p = getPlugin();
+              return p && p.setNativeCallMuted ? p.setNativeCallMuted({ muted: !!muted }) : Promise.resolve();
+            },
+            setNativeCallSpeaker: function(enabled) {
+              var p = getPlugin();
+              return p && p.setNativeCallSpeaker ? p.setNativeCallSpeaker({ enabled: !!enabled }) : Promise.resolve();
+            },
+            getNativeCallState: function() {
+              var p = getPlugin();
+              return p && p.getNativeCallState ? p.getNativeCallState() : Promise.resolve({ active: false });
+            },
             scanBarcode: function() {
               var p = getPlugin();
               return p && p.scanBarcode ? p.scanBarcode() : Promise.reject(new Error('Unavailable'));
@@ -1270,7 +1313,12 @@ public class SungoNativePlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "previewAndPrintHtml", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "previewBase64File", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "shareBase64File", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "haptic", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "haptic", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "startNativeCall", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "endNativeCall", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "setNativeCallMuted", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "setNativeCallSpeaker", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "getNativeCallState", returnType: CAPPluginReturnPromise)
     ]
 
     private static weak var instance: SungoNativePlugin?
@@ -1302,12 +1350,29 @@ public class SungoNativePlugin: CAPPlugin, CAPBridgedPlugin {
     private static let lockedErpOrigin = "https://app.sungo.vn"
 
     static func emitNotificationOpen(url: String) {
+        if let vc = instance?.bridge?.viewController as? SungoBridgeViewController {
+            vc.queueNotificationOpen(path: url)
+            return
+        }
         guard let webView = instance?.bridge?.webView else { return }
         if let currentHost = webView.url?.host?.lowercased(), currentHost == "app.sungo.vn" {
             let safePath = url.hasPrefix("/") ? url : "/\(url)"
             if let dest = URL(string: "\(lockedErpOrigin)\(safePath)") {
                 webView.load(URLRequest(url: dest))
             }
+        }
+    }
+
+    static func emitNativeCallState(_ state: [String: Any]) {
+        instance?.notifyListeners("nativeCallState", data: state)
+        guard let webView = instance?.bridge?.webView,
+              let jsonData = try? JSONSerialization.data(withJSONObject: state),
+              let jsonStr = String(data: jsonData, encoding: .utf8) else {
+            return
+        }
+        DispatchQueue.main.async {
+            let js = "try { window.__SUNGO_NATIVE_CALL_STATE__ = \(jsonStr); window.dispatchEvent(new CustomEvent('sungo:native-call-state', { detail: \(jsonStr) })); } catch(e) {}"
+            webView.evaluateJavaScript(js, completionHandler: nil)
         }
     }
 
@@ -1735,6 +1800,50 @@ public class SungoNativePlugin: CAPPlugin, CAPBridgedPlugin {
             }
             call.resolve()
         }
+    }
+
+    @objc func startNativeCall(_ call: CAPPluginCall) {
+        let recipientId = call.getInt("recipient_id")
+        let channelId = call.getInt("channel_id")
+        let partnerName = call.getString("partner_name") ?? "Đồng nghiệp SUNGO"
+        let partnerRole = call.getString("partner_role") ?? ""
+        let callType = call.getString("call_type") ?? "DIRECT"
+
+        SungoVoIPManager.shared.startOutgoingCallFromWeb(
+            recipientId: recipientId,
+            channelId: channelId,
+            partnerName: partnerName,
+            partnerRole: partnerRole,
+            callType: callType
+        ) { result in
+            switch result {
+            case .success:
+                call.resolve(["success": true])
+            case .failure(let err):
+                call.reject(err.localizedDescription)
+            }
+        }
+    }
+
+    @objc func endNativeCall(_ call: CAPPluginCall) {
+        SungoVoIPManager.shared.endActiveCallFromWeb()
+        call.resolve(["success": true])
+    }
+
+    @objc func setNativeCallMuted(_ call: CAPPluginCall) {
+        let muted = call.getBool("muted") ?? false
+        SungoVoIPManager.shared.setMutedFromWeb(muted)
+        call.resolve(["success": true, "muted": muted])
+    }
+
+    @objc func setNativeCallSpeaker(_ call: CAPPluginCall) {
+        let enabled = call.getBool("enabled") ?? false
+        SungoVoIPManager.shared.setSpeakerFromWeb(enabled)
+        call.resolve(["success": true, "speaker": enabled])
+    }
+
+    @objc func getNativeCallState(_ call: CAPPluginCall) {
+        call.resolve(SungoVoIPManager.shared.currentCallState())
     }
 }
 

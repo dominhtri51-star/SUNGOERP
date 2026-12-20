@@ -1707,7 +1707,12 @@ window.modWorkplace = {
                 });
             }
 
-            // Apple CallKit từ iOS Native App
+            // Apple CallKit & Native WebRTC từ iOS Native App (v1.1+)
+            window.addEventListener('sungo:native-call-state', (e) => {
+                if (wp() && typeof wp().syncNativeIosCallState === 'function') {
+                    wp().syncNativeIosCallState(e && e.detail ? e.detail : null);
+                }
+            });
             window.addEventListener('sungo:native-call-answer', (e) => {
                 const callId = e && e.detail ? e.detail.call_id : null;
                 if (callId && wp()) wp().handleCallFromNotification(callId, true);
@@ -1720,6 +1725,13 @@ window.modWorkplace = {
                 const token = e && e.detail ? e.detail.token : null;
                 if (token && wp()) wp().registerVoipToken(token);
             });
+            if (window.SungoIOS && window.SungoIOS.supportsNativeVoIP && typeof window.SungoIOS.getNativeCallState === 'function') {
+                window.SungoIOS.getNativeCallState().then((st) => {
+                    if (st && st.active && wp() && typeof wp().syncNativeIosCallState === 'function') {
+                        wp().syncNativeIosCallState(st);
+                    }
+                }).catch(() => {});
+            }
 
             // Quay lại tab: nạp tin mới 1 lần (thay vì để polling chạy nền)
             document.addEventListener('visibilitychange', () => {
@@ -2513,11 +2525,83 @@ window.modWorkplace = {
         }, 1200);
     },
 
+    // Đồng bộ giao diện Workplace với Native iOS CallKit + WebRTC Audio Engine
+    syncNativeIosCallState: function(state) {
+        if (!state || !state.active) {
+            if (this.activeCall && this.activeCall.isNativeVoIP) {
+                this.cleanupCall('Cuộc gọi đã kết thúc');
+                this.loadMessages(false);
+            }
+            return;
+        }
+        const status = String(state.status || 'CONNECTING').toUpperCase();
+        const isConnected = status === 'CONNECTED';
+        const statusLabel = status === 'RINGING'
+            ? 'Đang đổ chuông...'
+            : (isConnected ? 'Đang đàm thoại (iOS Native)' : 'Đang kết nối...');
+
+        const wasActive = Boolean(this.activeCall && this.activeCall.isNativeVoIP);
+        this.activeCall = {
+            callId: state.call_id || '',
+            callType: state.call_type || 'DIRECT',
+            partnerName: state.partner_name || 'Đồng nghiệp SUNGO',
+            partnerRole: state.partner_role || '',
+            isCaller: Boolean(state.is_caller),
+            status: isConnected ? 'CONNECTED' : status,
+            recipientId: state.partner_id || null,
+            channelId: state.channel_id || null,
+            isNativeVoIP: true
+        };
+        this.isMicMuted = Boolean(state.is_muted);
+
+        if (!wasActive) {
+            this.showActiveCallBar(statusLabel);
+        } else {
+            const statusEl = document.getElementById('wp-active-call-status');
+            if (statusEl) statusEl.innerText = statusLabel;
+            const screenStatusEl = document.getElementById('wp-callscreen-status');
+            if (screenStatusEl) screenStatusEl.innerText = statusLabel;
+        }
+
+        if (isConnected) {
+            if (!this.callTimerInterval) {
+                this.startCallTimer();
+            }
+            if (state.connected_at_ms) {
+                const elapsed = Math.max(Math.floor((Date.now() - Number(state.connected_at_ms)) / 1000), 0);
+                this.callDurationSeconds = elapsed;
+            }
+        }
+        this.updateMicButtonUI();
+    },
+
     // Bắt đầu cuộc gọi thoại (1-1 hoặc Gọi nhóm)
     initiateCall: async function() {
         if (this.activeCall) {
             alert('Bạn đang có một cuộc gọi đang diễn ra!');
             return;
+        }
+
+        const isDirect = this.activeType === 'DIRECT';
+        const partnerName = isDirect ? (this.activeUser ? (this.activeUser.full_name || this.activeUser.username) : 'Đồng nghiệp') : (this.activeChannel ? this.activeChannel.name : 'Nhóm');
+        const partnerRole = isDirect ? (this.activeUser ? (this.activeUser.position || this.activeUser.role) : '') : 'Kênh nhóm';
+
+        // iOS Native App (v1.1+): Chuyển thẳng cuộc gọi qua Native CallKit + Native WebRTC Audio Engine
+        if (window.SungoIOS && window.SungoIOS.supportsNativeVoIP && typeof window.SungoIOS.startNativeCall === 'function') {
+            try {
+                await window.SungoIOS.startNativeCall({
+                    call_type: isDirect ? 'DIRECT' : 'GROUP',
+                    recipient_id: isDirect ? Number(this.activeId) : null,
+                    channel_id: !isDirect ? Number(this.activeId) : null,
+                    partner_name: partnerName,
+                    partner_role: partnerRole
+                });
+                return;
+            } catch (nativeErr) {
+                console.warn('[SUNGO iOS] Native VoIP call fallback:', nativeErr);
+                alert('Không thể bắt đầu cuộc gọi: ' + (nativeErr && nativeErr.message ? nativeErr.message : 'Vui lòng thử lại'));
+                return;
+            }
         }
 
         this.unlockRemoteAudio();
@@ -2531,10 +2615,6 @@ window.modWorkplace = {
             alert('Vui lòng cấp quyền truy cập Microphone cho trình duyệt để thực hiện cuộc gọi thoại!');
             return;
         }
-
-        const isDirect = this.activeType === 'DIRECT';
-        const partnerName = isDirect ? (this.activeUser ? (this.activeUser.full_name || this.activeUser.username) : 'Đồng nghiệp') : (this.activeChannel ? this.activeChannel.name : 'Nhóm');
-        const partnerRole = isDirect ? (this.activeUser ? (this.activeUser.position || this.activeUser.role) : '') : 'Kênh nhóm';
 
         const bodyData = isDirect
             ? { call_type: 'DIRECT', recipient_id: this.activeId }
@@ -2701,6 +2781,10 @@ window.modWorkplace = {
 
         // 1. Cuộc gọi đến
         if (signal.signal_type === 'INCOMING_CALL') {
+            // Trên iOS App v1.1+, Apple CallKit + Native WebRTC tự xử lý toàn bộ cuộc gọi đến (tránh đổ chuông kép)
+            if (window.SungoIOS && window.SungoIOS.supportsNativeVoIP) {
+                return;
+            }
             if (this.activeCall) {
                 fetch('/api/workplace/calls/respond', {
                     method: 'POST',
@@ -2985,12 +3069,21 @@ window.modWorkplace = {
 
     // Bật / Tắt Microphone của bản thân
     toggleMic: function() {
+        if (this.activeCall && this.activeCall.isNativeVoIP && window.SungoIOS && typeof window.SungoIOS.setNativeCallMuted === 'function') {
+            this.isMicMuted = !this.isMicMuted;
+            window.SungoIOS.setNativeCallMuted(this.isMicMuted).catch(() => {});
+            this.updateMicButtonUI();
+            return;
+        }
         if (!this.localStream) return;
         this.isMicMuted = !this.isMicMuted;
         this.localStream.getAudioTracks().forEach(track => {
             track.enabled = !this.isMicMuted;
         });
+        this.updateMicButtonUI();
+    },
 
+    updateMicButtonUI: function() {
         const btn = document.getElementById('wp-btn-toggle-mic');
         const screenBtn = document.getElementById('wp-callscreen-btn-mic');
         const screenMicText = document.getElementById('wp-callscreen-mic-text');
@@ -3069,6 +3162,12 @@ window.modWorkplace = {
     // Kết thúc hoặc Hủy cuộc gọi
     endCall: async function() {
         if (!this.activeCall) return;
+        if (this.activeCall.isNativeVoIP && window.SungoIOS && typeof window.SungoIOS.endNativeCall === 'function') {
+            try { await window.SungoIOS.endNativeCall(); } catch (_) {}
+            this.cleanupCall('Cuộc gọi đã kết thúc');
+            this.loadMessages(false);
+            return;
+        }
         const callId = this.activeCall.callId;
         const duration = this.callDurationSeconds;
         const recipientId = this.activeCall.recipientId;

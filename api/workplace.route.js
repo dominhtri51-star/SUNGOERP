@@ -947,6 +947,7 @@ router.post('/calls/initiate', async (req, res) => {
                     call_id: callId,
                     caller_id: caller.id,
                     caller_name: callerDisplayName,
+                    caller_role: caller.role || 'Đồng nghiệp SUNGO',
                     call_type: callType,
                     channel_id: channel_id || null,
                     channel_name: channelName || null
@@ -2949,7 +2950,7 @@ router.post('/push-unsubscribe', async (req, res) => {
  */
 router.post('/voip-token', async (req, res) => {
     try {
-        const { token, platform } = req.body;
+        const { token, platform, environment, bundle_id } = req.body;
         const currentUserId = req.user ? req.user.id : null;
         if (!currentUserId) {
             return res.status(401).json({ success: false, error: 'Chưa đăng nhập!' });
@@ -2960,11 +2961,29 @@ router.post('/voip-token', async (req, res) => {
         }
 
         const pushService = require('../services/push.service');
-        const saved = await pushService.saveVoipToken(currentUserId, token, platform || 'ios');
+        const saved = await pushService.saveVoipToken(
+            currentUserId,
+            token,
+            platform || 'ios',
+            environment || 'production',
+            bundle_id || 'vn.sungo.erp'
+        );
 
         res.json({ success: true, data: saved, message: 'Đã lưu VoIP token cho Apple CallKit thành công!' });
     } catch (e) {
         console.error('Lỗi lưu voip token:', e.message);
+        res.status(500).json({ success: false, error: e.message });
+    }
+});
+
+router.post('/voip-token/unregister', async (req, res) => {
+    try {
+        const { token } = req.body || {};
+        const currentUserId = req.user ? req.user.id : null;
+        const pushService = require('../services/push.service');
+        await pushService.removeVoipToken(token || null, token ? null : currentUserId);
+        res.json({ success: true });
+    } catch (e) {
         res.status(500).json({ success: false, error: e.message });
     }
 });

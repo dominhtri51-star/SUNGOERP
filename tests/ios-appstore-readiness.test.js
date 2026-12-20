@@ -20,8 +20,8 @@ test('Info.plist meets Apple App Store Connect v1.0 submission & Quick Actions r
     assert.ok(Array.isArray(info.UIRequiredDeviceCapabilities) && info.UIRequiredDeviceCapabilities.includes('arm64'));
     assert.ok(!info.UIRequiredDeviceCapabilities.includes('armv7'), 'Must not include deprecated armv7');
 
-    // v1.0 must not enable voip or audio background modes to pass Guideline 2.5.4 cleanly
-    assert.deepEqual(info.UIBackgroundModes, ['remote-notification']);
+    // v1.1 enables voip + audio background modes backed by native PushKit + CallKit + WebRTC
+    assert.deepEqual(info.UIBackgroundModes, ['remote-notification', 'voip', 'audio']);
 
     // Home Screen Quick Actions (Guideline 4.2 Native UX integration)
     assert.ok(Array.isArray(info.UIApplicationShortcutItems) && info.UIApplicationShortcutItems.length >= 3);
@@ -136,12 +136,22 @@ test('Synced iOS bundle contains Liquid Glass ios-shell, multi-company sync & Pu
     assert.match(serverJs, /support-erp\.html/);
 });
 
-test('Native Swift sources provide Liquid Glass Dock, QuickLook PDF, Speech, Logout Guard & iPad Popover safety', () => {
+test('Native Swift sources provide Liquid Glass Dock, QuickLook PDF, Speech, CallKit/PushKit WebRTC, Logout Guard & iPad Popover safety', () => {
     const appDelegate = fs.readFileSync(path.join(rootDir, 'ios/App/App/AppDelegate.swift'), 'utf8');
     const sceneDelegate = fs.readFileSync(path.join(rootDir, 'ios/App/App/SceneDelegate.swift'), 'utf8');
+    const voipManager = fs.readFileSync(path.join(rootDir, 'ios/App/App/SungoVoIPManager.swift'), 'utf8');
+    const webrtcEngine = fs.readFileSync(path.join(rootDir, 'ios/App/App/SungoNativeWebRTCEngine.swift'), 'utf8');
+    const pbx = fs.readFileSync(path.join(rootDir, 'ios/App/App.xcodeproj/project.pbxproj'), 'utf8');
 
-    assert.doesNotMatch(appDelegate, /\bimport\s+(CallKit|PushKit)\b/);
-    assert.doesNotMatch(sceneDelegate, /\bimport\s+(CallKit|PushKit)\b/);
+    assert.match(appDelegate, /SungoVoIPManager\.shared\.start\(\)/);
+    assert.match(voipManager, /\bimport\s+CallKit\b/);
+    assert.match(voipManager, /\bimport\s+PushKit\b/);
+    assert.match(voipManager, /reportNewIncomingCall/);
+    assert.match(webrtcEngine, /\bimport\s+WebRTC\b/);
+    assert.match(webrtcEngine, /useManualAudio\s*=\s*true/);
+    assert.match(pbx, /SungoVoIPManager\.swift in Sources/);
+    assert.match(pbx, /SungoNativeWebRTCEngine\.swift in Sources/);
+    assert.match(pbx, /WebRTC in Frameworks/);
     assert.match(sceneDelegate, /\bimport\s+QuickLook\b/);
     assert.match(sceneDelegate, /\bimport\s+Speech\b/);
     assert.match(sceneDelegate, /registerPluginInstance\(SungoNativePlugin\(\)\)/);

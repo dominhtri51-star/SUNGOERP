@@ -1,5 +1,5 @@
 // SUNGO ERP - Service Worker for PWA
-const CACHE_NAME = 'sungo-erp-v60-fb-oauth-rerequest-new-page-20261220';
+const CACHE_NAME = 'sungo-erp-v61-ios-voip-callkit-webrtc-20261220';
 let isUserLoggedOut = false;
 
 self.addEventListener('message', (event) => {

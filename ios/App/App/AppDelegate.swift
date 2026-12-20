@@ -12,7 +12,23 @@ class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationCenterD
         didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
     ) -> Bool {
         UNUserNotificationCenter.current().delegate = self
+        SungoVoIPManager.shared.start()
         return true
+    }
+
+    func application(
+        _ application: UIApplication,
+        didReceiveRemoteNotification userInfo: [AnyHashable: Any],
+        fetchCompletionHandler completionHandler: @escaping (UIBackgroundFetchResult) -> Void
+    ) {
+        if let sigType = userInfo["signal_type"] as? String, sigType == "CALL_CANCELLED" {
+            let callId = (userInfo["call_id"] as? String) ?? ""
+            let reason = (userInfo["reason"] as? String) ?? "CALL_ENDED"
+            SungoVoIPManager.shared.handleRemoteCallCancelled(callId: callId, reason: reason)
+            completionHandler(.newData)
+            return
+        }
+        completionHandler(.noData)
     }
 
     // MARK: - APNs Remote Notifications (Standard Push v1.0)
@@ -108,12 +124,16 @@ final class SungoPushManager {
         if let token = apnsTokenHex, !token.isEmpty {
             syncTokenToBackend(token: token)
         }
+        SungoVoIPManager.shared.syncTokenToBackend()
     }
 
     func clearActiveSession() {
-        if let token = apnsTokenHex, let origin = activeOrigin {
+        let prevOrigin = activeOrigin
+        let prevJwt = activeJwt
+        if let token = apnsTokenHex, let origin = prevOrigin {
             unregisterTokenFromBackend(origin: origin, token: token)
         }
+        SungoVoIPManager.shared.unregisterTokenFromBackend(origin: prevOrigin, jwt: prevJwt)
         self.activeJwt = nil
     }
 
@@ -147,10 +167,11 @@ final class SungoPushManager {
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         req.setValue("Bearer \(jwt)", forHTTPHeaderField: "Authorization")
 
+        // TestFlight & App Store both use APNs production; only Xcode Debug builds use sandbox.
         #if DEBUG
         let isSandbox = true
         #else
-        let isSandbox = Bundle.main.appStoreReceiptURL?.lastPathComponent == "sandboxReceipt"
+        let isSandbox = false
         #endif
 
         let payload: [String: Any] = [

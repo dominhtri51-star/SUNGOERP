@@ -49,6 +49,21 @@ function ensurePushSchemas() {
             `);
             await pool.query(`ALTER TABLE user_apns_tokens ADD COLUMN IF NOT EXISTS zalo_push_enabled BOOLEAN DEFAULT TRUE`).catch(() => {});
             await pool.query(`ALTER TABLE user_push_subscriptions ADD COLUMN IF NOT EXISTS zalo_push_enabled BOOLEAN DEFAULT TRUE`).catch(() => {});
+            await pool.query(`
+                CREATE TABLE IF NOT EXISTS user_voip_tokens (
+                    id SERIAL PRIMARY KEY,
+                    user_id INTEGER NOT NULL,
+                    token TEXT NOT NULL UNIQUE,
+                    platform VARCHAR(20) DEFAULT 'ios',
+                    bundle_id VARCHAR(120) DEFAULT 'vn.sungo.erp',
+                    environment VARCHAR(20) DEFAULT 'production',
+                    created_at TIMESTAMPTZ DEFAULT NOW(),
+                    updated_at TIMESTAMPTZ DEFAULT NOW()
+                );
+                CREATE INDEX IF NOT EXISTS idx_user_voip_tokens_uid ON user_voip_tokens (user_id);
+            `).catch(() => {});
+            await pool.query(`ALTER TABLE user_voip_tokens ADD COLUMN IF NOT EXISTS bundle_id VARCHAR(120) DEFAULT 'vn.sungo.erp'`).catch(() => {});
+            await pool.query(`ALTER TABLE user_voip_tokens ADD COLUMN IF NOT EXISTS environment VARCHAR(20) DEFAULT 'production'`).catch(() => {});
         })().catch(err => {
             pushSchemasReady = null;
             console.warn('[PushService] ensurePushSchemas warning:', err.message);
@@ -353,20 +368,81 @@ async function sendFcmPushToUsers(cleanIds, payload, excludeUserId = null) {
     }
 }
 
+async function sendSilentApnsCancelToUsers(cleanIds, { call_id, reason = 'CALL_ENDED', source = 'workplace' } = {}, excludeUserId = null) {
+    try {
+        if (!getApnsAuthToken() || !call_id || !cleanIds.length) return { sent: 0, expired: 0 };
+        await ensurePushSchemas();
+
+        let query = `
+            SELECT a.token, a.bundle_id, a.environment
+            FROM user_apns_tokens a
+            WHERE a.user_id = ANY($1::int[])
+        `;
+        const params = [cleanIds];
+        if (excludeUserId) {
+            params.push(parseInt(excludeUserId, 10));
+            query += ` AND a.user_id != $${params.length}`;
+        }
+
+        const res = await pool.query(query, params);
+        if (!res.rows.length) return { sent: 0, expired: 0 };
+
+        // Silent background push (apns-push-type: background, content-available: 1) — NEVER send voip push for cancel!
+        const expiration = Math.floor(Date.now() / 1000) + 30;
+        const bodyJson = JSON.stringify({
+            aps: { 'content-available': 1 },
+            signal_type: 'CALL_CANCELLED',
+            call_id: String(call_id),
+            reason: String(reason || 'CALL_ENDED'),
+            source: String(source || 'workplace')
+        });
+
+        let sent = 0;
+        const deadTokens = [];
+        await Promise.all(res.rows.map(async (row) => {
+            const out = await sendSingleApnsHttp2({
+                deviceToken: row.token,
+                topic: row.bundle_id || process.env.APNS_BUNDLE_ID || 'vn.sungo.erp',
+                pushType: 'background',
+                priority: '5',
+                expiration,
+                environment: row.environment || 'production',
+                bodyJson
+            });
+            if (out.ok) {
+                sent++;
+            } else if (out.status === 410 || out.reason === 'BadDeviceToken' || out.reason === 'Unregistered') {
+                deadTokens.push(row.token);
+            }
+        }));
+        if (deadTokens.length > 0) {
+            await pool.query(`DELETE FROM user_apns_tokens WHERE token = ANY($1)`, [deadTokens]).catch(() => {});
+        }
+        return { sent, expired: deadTokens.length };
+    } catch (e) {
+        console.warn('[PushService] sendSilentApnsCancelToUsers warning:', e.message);
+        return { sent: 0, expired: 0 };
+    }
+}
+
 async function sendCallCancelPushToUsers(targetUserIds, { call_id, reason = 'CALL_ENDED', source = 'workplace' } = {}, excludeUserId = null) {
     try {
         if (!call_id || !Array.isArray(targetUserIds) || targetUserIds.length === 0) return { sent: 0 };
-        const cleanIds = targetUserIds.map(id => parseInt(id, 10)).filter(id => Number.isFinite(id) && id > 0);
+        const cleanIds = [...new Set(targetUserIds.map(id => parseInt(id, 10)).filter(id => Number.isFinite(id) && id > 0))];
         if (!cleanIds.length) return { sent: 0 };
-        return await sendFcmPushToUsers(cleanIds, {
-            title: 'Cuộc gọi đã kết thúc',
-            body: reason,
-            tag: `wp-call-${call_id}`,
-            source,
-            signal_type: 'CALL_CANCELLED',
-            is_call: false,
-            call_id
-        }, excludeUserId);
+        const [fcmRes, apnsRes] = await Promise.all([
+            sendFcmPushToUsers(cleanIds, {
+                title: 'Cuộc gọi đã kết thúc',
+                body: reason,
+                tag: `wp-call-${call_id}`,
+                source,
+                signal_type: 'CALL_CANCELLED',
+                is_call: false,
+                call_id
+            }, excludeUserId),
+            sendSilentApnsCancelToUsers(cleanIds, { call_id, reason, source }, excludeUserId)
+        ]);
+        return { sent: (fcmRes.sent || 0) + (apnsRes.sent || 0), fcm_sent: fcmRes.sent || 0, apns_sent: apnsRes.sent || 0 };
     } catch (e) {
         return { sent: 0 };
     }
@@ -589,6 +665,7 @@ async function sendApnsPushToUsers(cleanIds, payload, excludeUserId = null) {
         await ensurePushSchemas();
 
         const isZaloSource = payload && payload.source === 'zalo_crm';
+        const isIncomingCallAlert = Boolean(payload && payload.is_call && !payload.is_missed_call);
         let query = `
             SELECT a.token, a.bundle_id, a.environment
             FROM user_apns_tokens a
@@ -598,6 +675,10 @@ async function sendApnsPushToUsers(cleanIds, payload, excludeUserId = null) {
               AND UPPER(COALESCE(to_jsonb(u)->>'status', '')) NOT IN ('INACTIVE', 'DISABLED', 'LOCKED', 'DELETED')
         `;
         const params = [cleanIds];
+        if (isIncomingCallAlert) {
+            // Tránh gửi trùng banner APNs thường nếu user đã có VoIP PushKit token (iOS v1.1+ CallKit)
+            query += ` AND NOT EXISTS (SELECT 1 FROM user_voip_tokens v WHERE v.user_id = a.user_id)`;
+        }
         if (isZaloSource) {
             query += ` AND COALESCE(a.zalo_push_enabled, TRUE) = TRUE`;
         }
@@ -608,9 +689,6 @@ async function sendApnsPushToUsers(cleanIds, payload, excludeUserId = null) {
 
         const res = await pool.query(query, params);
         if (!res.rows.length) {
-            if (payload && payload.is_call && !payload.is_missed_call) {
-                console.log(`[PushService] FCM call=${payload.call_id || ''} users=${cleanIds.join(',')} -> KHÔNG có thiết bị Android nào đăng ký FCM (người nhận chưa mở app bản mới / chưa đăng nhập)`);
-            }
             return { sent: 0, expired: 0 };
         }
 
@@ -809,43 +887,125 @@ async function sendPushToUsers(targetUserIds, payload, excludeUserId = null) {
     }
 }
 
-async function saveVoipToken(userId, token, platform = 'ios') {
+async function saveVoipToken(userId, token, platform = 'ios', environment = 'production', bundleId = 'vn.sungo.erp') {
     const uid = parseInt(userId, 10);
-    if (!uid || uid <= 0 || !token) return null;
+    const cleanToken = String(token || '').trim().toLowerCase();
+    if (!uid || uid <= 0 || !/^[a-f0-9]{32,200}$/.test(cleanToken)) return null;
+    await ensurePushSchemas();
+    const envNorm = environment === 'sandbox' ? 'sandbox' : 'production';
+    const bundleNorm = String(bundleId || process.env.APNS_BUNDLE_ID || 'vn.sungo.erp').slice(0, 120);
     const res = await pool.query(`
-        INSERT INTO user_voip_tokens (user_id, token, platform, updated_at)
-        VALUES ($1, $2, $3, NOW())
+        INSERT INTO user_voip_tokens (user_id, token, platform, bundle_id, environment, updated_at)
+        VALUES ($1, $2, $3, $4, $5, NOW())
         ON CONFLICT (token)
-        DO UPDATE SET user_id = EXCLUDED.user_id, platform = EXCLUDED.platform, updated_at = NOW()
+        DO UPDATE SET user_id = EXCLUDED.user_id,
+                      platform = EXCLUDED.platform,
+                      bundle_id = EXCLUDED.bundle_id,
+                      environment = EXCLUDED.environment,
+                      updated_at = NOW()
         RETURNING *
-    `, [uid, token, platform]);
+    `, [uid, cleanToken, String(platform || 'ios').slice(0, 20), bundleNorm, envNorm]);
     return res.rows[0];
+}
+
+async function removeVoipToken(token = null, userId = null) {
+    try {
+        await ensurePushSchemas();
+        if (token && typeof token === 'string') {
+            await pool.query(`DELETE FROM user_voip_tokens WHERE token = $1`, [token.trim().toLowerCase()]);
+        } else if (userId) {
+            const uid = parseInt(userId, 10);
+            if (uid > 0) {
+                await pool.query(`DELETE FROM user_voip_tokens WHERE user_id = $1`, [uid]);
+            }
+        }
+        return true;
+    } catch (e) {
+        console.warn('[PushService] removeVoipToken warning:', e.message);
+        return false;
+    }
 }
 
 async function sendVoipPushToUsers(targetUserIds, callData, excludeUserId = null) {
     try {
+        if (!getApnsAuthToken()) return { sent: 0, expired: 0, skipped: 'missing_apns_credentials' };
         if (!Array.isArray(targetUserIds) || targetUserIds.length === 0) {
-            return { sent: 0 };
+            return { sent: 0, expired: 0 };
         }
-        const cleanIds = targetUserIds.map(id => parseInt(id, 10)).filter(id => Number.isFinite(id) && id > 0);
+        const cleanIds = [...new Set(targetUserIds.map(id => parseInt(id, 10)).filter(id => Number.isFinite(id) && id > 0))];
         if (cleanIds.length === 0) {
-            return { sent: 0 };
+            return { sent: 0, expired: 0 };
+        }
+
+        await ensurePushSchemas();
+        let query = `
+            SELECT v.token, v.bundle_id, v.environment, v.user_id
+            FROM user_voip_tokens v
+            JOIN users u ON u.id = v.user_id
+            WHERE v.user_id = ANY($1::int[])
+              AND COALESCE((to_jsonb(u)->>'is_active')::boolean, TRUE) = TRUE
+              AND UPPER(COALESCE(to_jsonb(u)->>'status', '')) NOT IN ('INACTIVE', 'DISABLED', 'LOCKED', 'DELETED')
+              AND (u.role IN ('ADMIN', 'SUPER_ADMIN', 'GIAM_DOC') OR COALESCE(u.custom_modules::text, '') NOT LIKE '%"workplace:NONE"%')
+        `;
+        const params = [cleanIds];
+        if (excludeUserId) {
+            params.push(parseInt(excludeUserId, 10));
+            query += ` AND v.user_id != $${params.length}`;
+        }
+
+        const res = await pool.query(query, params);
+        if (!res.rows.length) {
+            return { sent: 0, expired: 0 };
         }
 
         const callerName = callData?.caller_name || callData?.caller?.full_name || 'Đồng nghiệp SUNGO';
-        const apnsAlert = await sendApnsPushToUsers(cleanIds, {
-            title: `📞 Cuộc gọi đến từ ${callerName}`,
-            body: 'Chạm để mở SUNGO ERP và trả lời cuộc gọi ngay',
-            url: `/dashboard.html#workplace?incoming_call_id=${encodeURIComponent(callData?.call_id || '')}`,
-            is_call: true,
-            call_id: callData?.call_id || '',
-            source: callData?.source || 'workplace'
-        }, excludeUserId);
+        const voipPayload = JSON.stringify({
+            call_id: String(callData?.call_id || ''),
+            caller_id: callData?.caller_id ? Number(callData.caller_id) : 0,
+            caller_name: String(callerName),
+            caller_role: String(callData?.caller_role || ''),
+            call_type: String(callData?.call_type || 'DIRECT'),
+            channel_id: callData?.channel_id ? Number(callData.channel_id) : null,
+            channel_name: callData?.channel_name ? String(callData.channel_name) : null,
+            source: String(callData?.source || 'workplace'),
+            timestamp: Date.now()
+        });
 
-        return { sent: apnsAlert.sent || 0 };
+        // TTL 30s — tránh Apple phát VoIP push cũ khi cuộc gọi đã kết thúc lâu
+        const expiration = Math.floor(Date.now() / 1000) + 30;
+        let sent = 0;
+        const deadTokens = [];
+
+        await Promise.all(res.rows.map(async (row) => {
+            const baseBundle = row.bundle_id || process.env.APNS_BUNDLE_ID || 'vn.sungo.erp';
+            const voipTopic = baseBundle.endsWith('.voip') ? baseBundle : `${baseBundle}.voip`;
+            const out = await sendSingleApnsHttp2({
+                deviceToken: row.token,
+                topic: voipTopic,
+                pushType: 'voip',
+                priority: '10',
+                expiration,
+                environment: row.environment || 'production',
+                bodyJson: voipPayload
+            });
+            if (out.ok) {
+                sent++;
+            } else {
+                console.warn(`[PushService] APNs VoIP failed call=${callData?.call_id || ''} status=${out.status || 0} reason=${out.reason || out.error || 'unknown'} env=${row.environment}`);
+                if (out.status === 410 || out.reason === 'BadDeviceToken' || out.reason === 'Unregistered' || out.reason === 'DeviceTokenNotForTopic') {
+                    deadTokens.push(row.token);
+                }
+            }
+        }));
+
+        if (deadTokens.length > 0) {
+            await pool.query(`DELETE FROM user_voip_tokens WHERE token = ANY($1)`, [deadTokens]).catch(() => {});
+        }
+        console.log(`[PushService] APNs VoIP call=${callData?.call_id || ''} users=${cleanIds.join(',')} devices=${res.rows.length} sent=${sent} expired=${deadTokens.length}`);
+        return { sent, expired: deadTokens.length };
     } catch (e) {
         console.warn('[PushService] sendVoipPushToUsers warning:', e.message);
-        return { sent: 0, error: e.message };
+        return { sent: 0, expired: 0, error: e.message };
     }
 }
 
@@ -864,5 +1024,6 @@ module.exports = {
     getZaloPushPreference,
     sendPushToUsers,
     saveVoipToken,
+    removeVoipToken,
     sendVoipPushToUsers
 };
