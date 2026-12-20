@@ -206,10 +206,17 @@ function isBranchNonHqUser(req) {
     return Boolean(activeCode && activeCode !== 'HQ');
 }
 
+function isActiveBranchContext(req) {
+    if (req && req.company && !req.company.is_hq) return true;
+    const u = req && req.user;
+    const activeCode = String((u && u.active_company_code) || (req && req.company && req.company.code) || 'HQ').toUpperCase().trim();
+    return Boolean(activeCode && activeCode !== 'HQ');
+}
+
 function resolveEffectiveUnitCost(prod, req) {
     if (!prod) return 0;
-    if (isBranchNonHqUser(req)) {
-        const rawTier = Number(req.company && req.company.cost_price_tier);
+    if (isActiveBranchContext(req)) {
+        const rawTier = Number(req && req.company && req.company.cost_price_tier);
         const tier = (rawTier >= 2 && rawTier <= 6) ? rawTier : 6;
         return Math.max(0, Math.round(parseFloat(prod[`price_${tier}`]) || 0));
     }
@@ -412,7 +419,7 @@ router.post('/', async (req, res) => {
         const priceFindings = pricing.auditCartPricing(items, productMap, tierInfo.tier);
 
         // Gắn dấu vết chính sách giá & bù giá vốn từ DB (khi Sale không có trường giá vốn gửi lên hoặc đang ở chi nhánh dùng giá cấp chi nhánh)
-        const branchNonHq = isBranchNonHqUser(req);
+        const branchNonHq = isActiveBranchContext(req);
         items.forEach(it => {
             const pid = it.product_id != null ? it.product_id : it.id;
             const prod = productMap[pid] || productMap[String(pid)];
@@ -789,7 +796,7 @@ router.put('/:id', async (req, res) => {
         // Tính lại giá vốn chuẩn từ DB (kể cả khi nhân viên không có quyền xem giá vốn gửi bản chỉnh sửa)
         const putProductMap = await loadProductMap(parsedItems);
         const isCallerAdmin = isBoqProfitAdmin(req);
-        const putBranchNonHq = isBranchNonHqUser(req);
+        const putBranchNonHq = isActiveBranchContext(req);
         let totalCost = 0;
         parsedItems.forEach(it => {
             const pid = it.product_id != null ? it.product_id : it.id;
@@ -1054,19 +1061,27 @@ router.post('/:id/convert-to-order', async (req, res) => {
                 const qProdCostMap = new Map();
                 if (qItemPids.length > 0) {
                     const qProdRes = await (pool.hq || client).query(
-                        `SELECT id, COALESCE(NULLIF(import_price::text, '')::numeric, 0) AS import_price FROM products WHERE id = ANY($1::int[])`,
+                        `SELECT id,
+                                COALESCE(NULLIF(import_price::text, '')::numeric, 0) AS import_price,
+                                COALESCE(NULLIF(wholesale_price::text, '')::numeric, 0) AS wholesale_price,
+                                price_2, price_3, price_4, price_5, price_6
+                         FROM products WHERE id = ANY($1::int[])`,
                         [qItemPids]
                     );
-                    qProdRes.rows.forEach(r => qProdCostMap.set(r.id, Math.max(0, Math.round(parseFloat(r.import_price) || 0))));
+                    qProdRes.rows.forEach(r => qProdCostMap.set(r.id, Math.max(0, Math.round(resolveEffectiveUnitCost(r, req)))));
                 }
 
                 let qTotalCogs = 0;
+                const isBranchConvert = isActiveBranchContext(req);
                 const preparedQItems = (q.items || []).map(it => {
                     const qty = parseFloat(it.quantity || it.qty || 1) || 0;
                     const price = parseFloat(it.price || it.unit_price || 0) || 0;
                     const itemTotal = qty * price;
                     const pId = it.product_id ? parseInt(it.product_id, 10) : null;
-                    const unitCost = Math.max(0, Math.round(parseFloat(it.import_price || it.cost_price) || (pId ? (qProdCostMap.get(pId) || 0) : 0)));
+                    const dbCost = pId ? (qProdCostMap.get(pId) || 0) : 0;
+                    const unitCost = isBranchConvert && dbCost > 0
+                        ? dbCost
+                        : Math.max(0, Math.round(parseFloat(it.import_price || it.cost_price) || dbCost));
                     qTotalCogs += qty * unitCost;
                     return { pId, sku: it.sku || '', name: it.product_name || 'Vật tư BOQ', qty, price, itemTotal, unitCost };
                 });

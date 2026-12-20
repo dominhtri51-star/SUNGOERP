@@ -812,8 +812,18 @@ function getTier2SellPrice(prod, fallback = 0) {
     return ret > 0 ? ret : 0;
 }
 
-function getCostPrice(prod, sellPrice = 0) {
+function getBranchCostTierForReq(req) {
+    if (!req || !req.company || req.company.is_hq) return null;
+    const rawTier = Number(req.company.cost_price_tier);
+    return (rawTier >= 2 && rawTier <= 6) ? rawTier : 6;
+}
+
+function getCostPrice(prod, sellPrice = 0, branchCostTier = null) {
     if (!prod) return sellPrice > 0 ? Math.round(sellPrice * 0.85) : 0;
+    if (branchCostTier) {
+        const tierPrice = parseNum(prod[`price_${branchCostTier}`]);
+        if (tierPrice > 0) return Math.round(tierPrice);
+    }
     const imp = parseNum(prod.import_price);
     if (imp > 0) return imp;
     const ws = parseNum(prod.wholesale_price);
@@ -828,9 +838,9 @@ async function loadProductsLookup() {
     const byId = new Map();
     if (!pool || typeof pool.query !== 'function') return { bySku, byId };
     try {
-        const res = await pool.query(`
+        const res = await (pool.hq || pool).query(`
             SELECT id, sku, product_name, category, brand, unit,
-                   retail_price, price_2, price_3, import_price, wholesale_price, price_6,
+                   retail_price, price_2, price_3, price_4, price_5, price_6, import_price, wholesale_price,
                    stock_qty, stocks, image_url, description
             FROM products
         `);
@@ -844,7 +854,7 @@ async function loadProductsLookup() {
     return { bySku, byId };
 }
 
-function enrichComboRow(row, lookup) {
+function enrichComboRow(row, lookup, branchCostTier = null) {
     const rawItems = Array.isArray(row.items)
         ? row.items
         : (typeof row.items === 'string' ? (() => { try { return JSON.parse(row.items); } catch (_) { return []; } })() : []);
@@ -870,7 +880,7 @@ function enrichComboRow(row, lookup) {
         const unitPrice = (mode === 'CUSTOM' && parseNum(it.custom_price) > 0)
             ? parseNum(it.custom_price)
             : tier2Price;
-        const costPrice = prod ? getCostPrice(prod, unitPrice) : parseNum(it.wholesale_price || Math.round(unitPrice * 0.85));
+        const costPrice = prod ? getCostPrice(prod, unitPrice, branchCostTier) : parseNum(it.wholesale_price || Math.round(unitPrice * 0.85));
 
         const lineTotal = Math.round(qty * unitPrice);
         const lineCost = Math.round(qty * costPrice);
@@ -1274,7 +1284,8 @@ router.get('/', async (req, res) => {
         }
 
         const canSeeProfit = isBoqProfitAdmin(req);
-        const combos = rows.map(r => sanitizeComboForRole(enrichComboRow(r, lookup), canSeeProfit));
+        const branchCostTier = getBranchCostTierForReq(req);
+        const combos = rows.map(r => sanitizeComboForRole(enrichComboRow(r, lookup, branchCostTier), canSeeProfit));
 
         // Làm giàu thêm thông tin tồn kho thực tế cho danh sách featured_skus
         const featuredProducts = (strategy.featured_skus || [])
@@ -1294,7 +1305,7 @@ router.get('/', async (req, res) => {
                     badge: (strategy.sku_badges && strategy.sku_badges[p.sku]) || '🔥 Ưu tiên sẵn kho',
                     image_url: p.image_url ? String(p.image_url).split(',')[0].trim() : ''
                 };
-                if (canSeeProfit) fp.import_price = parseNum(p.import_price);
+                if (canSeeProfit) fp.import_price = getCostPrice(p, fp.tier_2_price, branchCostTier);
                 return fp;
             })
             .filter(Boolean);
@@ -1420,7 +1431,7 @@ router.post('/', async (req, res) => {
             success: true,
             can_view_profit: canSeeProfit,
             message: '✅ Đã tạo Mẫu Báo Giá / Combo mới thành công!',
-            combo: sanitizeComboForRole(enrichComboRow(ins.rows[0], lookup), canSeeProfit)
+            combo: sanitizeComboForRole(enrichComboRow(ins.rows[0], lookup, getBranchCostTierForReq(req)), canSeeProfit)
         });
     } catch (err) {
         return res.status(400).json({ success: false, error: err.message });
@@ -1465,7 +1476,7 @@ router.put('/:id', async (req, res) => {
             if (!up.rows.length) return res.status(404).json({ success: false, error: 'Không tìm thấy mẫu combo!' });
             const lookup = await loadProductsLookup();
             const canSeeProfit = isBoqProfitAdmin(req);
-            return res.json({ success: true, can_view_profit: canSeeProfit, combo: sanitizeComboForRole(enrichComboRow(up.rows[0], lookup), canSeeProfit) });
+            return res.json({ success: true, can_view_profit: canSeeProfit, combo: sanitizeComboForRole(enrichComboRow(up.rows[0], lookup, getBranchCostTierForReq(req)), canSeeProfit) });
         }
 
         const data = sanitizeComboPayload(req.body);
@@ -1507,7 +1518,7 @@ router.put('/:id', async (req, res) => {
             success: true,
             can_view_profit: canSeeProfit,
             message: '✅ Đã cập nhật Mẫu Báo Giá / Combo thành công!',
-            combo: sanitizeComboForRole(enrichComboRow(up.rows[0], lookup), canSeeProfit)
+            combo: sanitizeComboForRole(enrichComboRow(up.rows[0], lookup, getBranchCostTierForReq(req)), canSeeProfit)
         });
     } catch (err) {
         return res.status(400).json({ success: false, error: err.message });
@@ -1556,7 +1567,7 @@ router.post('/:id/duplicate', async (req, res) => {
             success: true,
             can_view_profit: canSeeProfit,
             message: '📋 Đã nhân bản Mẫu Combo thành công!',
-            combo: sanitizeComboForRole(enrichComboRow(ins.rows[0], lookup), canSeeProfit)
+            combo: sanitizeComboForRole(enrichComboRow(ins.rows[0], lookup, getBranchCostTierForReq(req)), canSeeProfit)
         });
     } catch (err) {
         return res.status(500).json({ success: false, error: err.message });

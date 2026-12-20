@@ -10,6 +10,10 @@ const googleDriveService = require('../services/googleDrive.service');
 const { recalculateAllOrders, recalculateOrderProfit } = require('../services/orderProfit.service');
 const fifoInventory = require('../services/fifoInventory.service');
 const { buildSqlUnaccentSearch } = require('../services/smartSearch.service');
+const customerDebt = require('../services/customerDebt.service');
+const trashBin = require('../services/trashBin.service');
+const warehousePricing = require('../services/warehousePricing.service');
+const intercompanyOrder = require('../services/intercompanyOrder.service');
 
 // Tự động đảm bảo UNIQUE constraint trên warranties(serial_number) và PRIMARY KEY
 (async () => {
@@ -49,19 +53,179 @@ const { buildSqlUnaccentSearch } = require('../services/smartSearch.service');
                 ALTER TABLE order_items ADD COLUMN IF NOT EXISTS warehouse_name VARCHAR(100);
                 ALTER TABLE order_items ADD COLUMN IF NOT EXISTS warranty_type VARCHAR(20) DEFAULT 'STANDARD';
                 ALTER TABLE order_items ADD COLUMN IF NOT EXISTS warranty_months INT DEFAULT 24;
+                ALTER TABLE order_items ADD COLUMN IF NOT EXISTS cost_price NUMERIC(18,2) DEFAULT NULL;
+                ALTER TABLE order_items ADD COLUMN IF NOT EXISTS source_type VARCHAR(30) DEFAULT 'WAREHOUSE';
+                ALTER TABLE order_items ADD COLUMN IF NOT EXISTS supplier_id INT DEFAULT NULL;
+                ALTER TABLE order_items ADD COLUMN IF NOT EXISTS supplier_name VARCHAR(255) DEFAULT '';
+                ALTER TABLE order_items ADD COLUMN IF NOT EXISTS supplier_location VARCHAR(255) DEFAULT '';
                 ALTER TABLE orders ADD COLUMN IF NOT EXISTS warehouse_id VARCHAR(50);
-                ALTER TABLE orders ADD COLUMN IF NOT EXISTS warehouse_name VARCHAR(100);
+                ALTER TABLE orders ADD COLUMN IF NOT EXISTS warehouse_name VARCHAR(255);
+                ALTER TABLE orders ADD COLUMN IF NOT EXISTS warehouse_dispatch_confirmed BOOLEAN DEFAULT FALSE;
+                ALTER TABLE orders ADD COLUMN IF NOT EXISTS warehouse_dispatched_by VARCHAR(150);
+                ALTER TABLE orders ADD COLUMN IF NOT EXISTS warehouse_dispatched_at TIMESTAMPTZ;
+                DO $$ BEGIN
+                    ALTER TABLE orders ALTER COLUMN warehouse_name TYPE VARCHAR(255);
+                EXCEPTION WHEN OTHERS THEN NULL;
+                END $$;
+                ALTER TABLE orders ADD COLUMN IF NOT EXISTS created_by_user_id INT;
                 ALTER TABLE orders ADD COLUMN IF NOT EXISTS warehouse_signature TEXT;
                 ALTER TABLE orders ADD COLUMN IF NOT EXISTS warehouse_signed_name VARCHAR(255);
                 ALTER TABLE orders ADD COLUMN IF NOT EXISTS warehouse_signed_at TIMESTAMP;
                 ALTER TABLE warranties ADD COLUMN IF NOT EXISTS order_id INT;
                 ALTER TABLE warranties ADD COLUMN IF NOT EXISTS order_code VARCHAR(100);
+                CREATE TABLE IF NOT EXISTS branch_order_sequences (
+                    branch_code VARCHAR(20) NOT NULL,
+                    seq_date VARCHAR(10) NOT NULL,
+                    last_seq INT NOT NULL DEFAULT 0,
+                    PRIMARY KEY (branch_code, seq_date)
+                );
+                CREATE INDEX IF NOT EXISTS idx_order_items_wh_id ON order_items (warehouse_id);
+                CREATE INDEX IF NOT EXISTS idx_orders_wh_id ON orders (warehouse_id);
+                CREATE INDEX IF NOT EXISTS idx_orders_created_by_uid ON orders (created_by_user_id);
             `);
         }
     } catch (e) {
         console.warn('Warranties constraint check warning in orders:', e.message);
     }
 })();
+
+// =========================================================================
+// MULTI-BRANCH & MULTI-WAREHOUSE RBAC + ATOMIC ORDER SEQUENCE HELPERS
+// =========================================================================
+const DEFAULT_WAREHOUSES_LIST = [
+    { id: 'W_1787251173853', code: 'KBH', name: 'Kho Tổng Biên Hoà' },
+    { id: 'W_1787299591212', code: 'KBD', name: 'Kho Bình Dương' }
+];
+
+async function loadWarehousesConfig(clientOrPool) {
+    // Danh sách kho luôn thống nhất từ CSDL trung tâm HQ để bán chéo kho & áp bảng giá theo kho
+    const hqDb = (pool && pool.hq) ? pool.hq : (clientOrPool || pool);
+    const activeCtx = pool && typeof pool.getCompanyContext === 'function' ? pool.getCompanyContext() : null;
+    let list = DEFAULT_WAREHOUSES_LIST.map(w => ({ ...w }));
+    try {
+        const res = await hqDb.query("SELECT setting_value FROM system_settings WHERE setting_key = 'warehouses' LIMIT 1");
+        if (res.rows.length > 0 && res.rows[0].setting_value) {
+            const raw = res.rows[0].setting_value;
+            const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
+            if (Array.isArray(parsed) && parsed.length > 0) {
+                list = parsed.filter(w => w && w.id).map(w => ({
+                    id: String(w.id).trim(),
+                    code: String(w.code || '').trim().toUpperCase(),
+                    name: String(w.name || w.code || w.id).trim()
+                }));
+            }
+        }
+    } catch (e) {}
+
+    const byId = new Map();
+    for (const w of DEFAULT_WAREHOUSES_LIST) {
+        byId.set(w.id, { ...w });
+    }
+    byId.set('W_1787299591212', { id: 'W_1787299591212', code: 'KBD', name: 'Kho Buôn Mê Thuột' });
+    for (const w of list) {
+        byId.set(w.id, w);
+    }
+    const shopDefWhId = activeCtx && activeCtx.company && activeCtx.company.default_warehouse_id
+        ? String(activeCtx.company.default_warehouse_id).trim()
+        : '';
+    const defaultWh = (shopDefWhId && byId.get(shopDefWhId)) || list[0] || byId.get('W_1787251173853') || DEFAULT_WAREHOUSES_LIST[0];
+    return { list, byId, defaultWh };
+}
+
+function resolveWarehouseInfo(whConfig, whId, fallbackName) {
+    const cfg = whConfig || { byId: new Map(), defaultWh: DEFAULT_WAREHOUSES_LIST[0] };
+    const cleanId = whId ? String(whId).trim() : '';
+    if (cleanId && cfg.byId.has(cleanId)) {
+        return cfg.byId.get(cleanId);
+    }
+    if (cleanId) {
+        return {
+            id: cleanId,
+            code: cleanId.replace(/[^A-Za-z0-9]/g, '').slice(0, 6).toUpperCase() || 'WH',
+            name: (fallbackName && String(fallbackName).trim()) ? String(fallbackName).trim() : cleanId
+        };
+    }
+    return cfg.defaultWh;
+}
+
+/**
+ * Sinh mã đơn hàng định danh theo Chi nhánh & chống trùng tuyệt đối toàn hệ thống bằng UPSERT nguyên tử PostgreSQL:
+ * Định dạng: DH-<BRANCH_CODE>-<YYMMDD>-<SEQ4> (VD: DH-KGL-261031-0001)
+ */
+async function generateBranchOrderCode(client, branchCode) {
+    const cleanBranch = String(branchCode || 'HQ').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8) || 'HQ';
+    let orderPrefix = 'DH';
+    try {
+        const prefRes = await client.query(`SELECT setting_value FROM system_settings WHERE setting_key = 'order_prefix' LIMIT 1`);
+        const rawP = String(prefRes.rows[0]?.setting_value || '').toUpperCase().replace(/[^A-Z0-9-]/g, '').replace(/^-+|-+$/g, '').slice(0, 10);
+        if (rawP) orderPrefix = rawP;
+    } catch (_) {}
+    const vnNow = new Date(Date.now() + 7 * 3600 * 1000);
+    const yy = String(vnNow.getUTCFullYear()).slice(-2);
+    const mm = String(vnNow.getUTCMonth() + 1).padStart(2, '0');
+    const dd = String(vnNow.getUTCDate()).padStart(2, '0');
+    const yymmdd = `${yy}${mm}${dd}`;
+
+    for (let attempt = 0; attempt < 20; attempt++) {
+        const seqRes = await client.query(`
+            INSERT INTO branch_order_sequences (branch_code, seq_date, last_seq)
+            VALUES ($1, $2, 1)
+            ON CONFLICT (branch_code, seq_date)
+            DO UPDATE SET last_seq = branch_order_sequences.last_seq + 1
+            RETURNING last_seq
+        `, [cleanBranch, yymmdd]);
+        const seqNum = parseInt(seqRes.rows[0].last_seq, 10) || 1;
+        const candidate = `${orderPrefix}-${cleanBranch}-${yymmdd}-${String(seqNum).padStart(4, '0')}`;
+        const dupCheck = await client.query('SELECT 1 FROM orders WHERE order_code = $1 LIMIT 1', [candidate]);
+        if (dupCheck.rows.length === 0) {
+            return candidate;
+        }
+    }
+    return `${orderPrefix}-${cleanBranch}-${yymmdd}-${Date.now().toString().slice(-5)}`;
+}
+
+function getOrderAccessScope(req) {
+    const u = req.user || {};
+    const role = String(u.role || '').toUpperCase().trim();
+    const isAdmin = ['ADMIN', 'SUPER_ADMIN', 'GIAM_DOC', 'TONG_GIAM_DOC', 'DIRECTOR'].includes(role);
+    const isKeeperRole = ['NHAN_VIEN_KHO', 'THU_KHO', 'KHO', 'WAREHOUSE'].includes(role);
+    const primaryWhId = u.primary_warehouse_id ? String(u.primary_warehouse_id).trim() : null;
+    const rawAllowed = Array.isArray(u.allowed_warehouses)
+        ? u.allowed_warehouses.map(x => String(x || '').trim()).filter(Boolean)
+        : [];
+    const allowedWhIds = rawAllowed.length > 0 ? rawAllowed : (primaryWhId ? [primaryWhId] : []);
+    return {
+        role,
+        isAdmin,
+        isKeeperRole,
+        primaryWhId,
+        allowedWhIds,
+        isRestrictedKeeper: !isAdmin && isKeeperRole && allowedWhIds.length > 0,
+        isBranchSale: !isAdmin && ['SALE', 'SALES'].includes(role) && Boolean(primaryWhId),
+        isBranchSaleAdmin: !isAdmin && ['SALE_ADMIN', 'TRUONG_PHONG_KD', 'SALE_LEAD'].includes(role) && Boolean(primaryWhId),
+        userId: parseInt(u.id, 10) || -1,
+        empCode: String(u.emp_id || '').trim()
+    };
+}
+
+const COMPLETED_PAYMENT_ADJUST_ROLES = [
+    'ADMIN', 'SUPER_ADMIN', 'GIAM_DOC', 'TONG_GIAM_DOC', 'DIRECTOR',
+    'KE_TOAN', 'KE_TOAN_TRUONG', 'ACCOUNTANT'
+];
+
+function canAdjustCompletedPayment(req) {
+    const role = String(req?.user?.role || '').toUpperCase().trim();
+    return COMPLETED_PAYMENT_ADJUST_ROLES.includes(role);
+}
+
+function normalizeOrderPaymentMethod(rawMethod, fallback = 'TIỀN MẶT') {
+    const s = String(rawMethod || '').toUpperCase().trim();
+    if (!s) return fallback;
+    if (s === 'TIEN_MAT' || s === 'TIỀN MẶT' || s === 'CASH') return 'TIỀN MẶT';
+    if (s === 'CHUYEN_KHOAN' || s === 'CHUYỂN KHOẢN' || s === 'BANK' || s === 'QR') return 'CHUYỂN KHOẢN';
+    if (s === 'CONG_NO' || s === 'CÔNG NỢ' || s === 'DEBT') return 'CÔNG NỢ';
+    return String(rawMethod).trim();
+}
 
 // Helper: Tách chuỗi nhiều mã Serial (hỗ trợ khoảng trắng, dấu phẩy, xuống dòng, dấu gạch ngang nối nhiều serial)
 function splitSerialNumbers(rawStr) {
@@ -112,59 +276,26 @@ const parseSafeNum = (val) => {
     if (typeof val === 'number') return isNaN(val) ? 0 : val;
     let str = String(val).trim().replace(/[đĐ\s]/g, '');
     if (/^-?\d+$/.test(str)) return parseInt(str, 10) || 0;
-    if (/^-?\d+\.\d{2}$/.test(str)) return parseFloat(str) || 0;
+    if (/^-?\d+\.\d+$/.test(str) && !/^-?\d{1,3}\.\d{3}$/.test(str)) {
+        return parseFloat(str) || 0;
+    }
     str = str.replace(/\./g, '').replace(/,/g, '.');
     return parseFloat(str) || 0;
 };
 
 /**
- * Đồng bộ công nợ & doanh số khách hàng chuẩn xác theo Sổ Nợ (Khấu trừ cả debt_transactions)
+ * Đồng bộ công nợ & doanh số khách hàng chuẩn xác theo Sổ Nợ (Chỉ tính đơn ĐÃ GIAO / HOÀN THÀNH)
  */
 async function syncCustomerBalance(clientOrPool, customerId) {
-    if (!customerId) return;
-    try {
-        await clientOrPool.query(`
-            UPDATE customers 
-            SET 
-                current_debt = GREATEST(0, agg.debt),
-                payable_debt = GREATEST(0, -agg.debt),
-                total_sales = agg.sales
-            FROM (
-                SELECT 
-                    ROUND(
-                        COALESCE((
-                            SELECT SUM(total_amount) 
-                            FROM orders 
-                            WHERE customer_id = $1 
-                              AND (status IN ('SHIPPING_CMD', 'PACKED', 'SHIPPED', 'COMPLETED') OR dispatched_at IS NOT NULL) 
-                              AND status NOT IN ('CANCELLED', 'RETURNED')
-                        ), 0)
-                        + COALESCE((SELECT SUM(amount) FROM debt_transactions WHERE customer_id = $1 AND transaction_type = 'PAY'), 0)
-                        - GREATEST(
-                            COALESCE((SELECT SUM(amount) FROM debt_transactions WHERE customer_id = $1 AND transaction_type = 'RECEIVE'), 0),
-                            COALESCE((
-                                SELECT SUM(paid_amount) 
-                                FROM orders 
-                                WHERE customer_id = $1 
-                                  AND (status IN ('SHIPPING_CMD', 'PACKED', 'SHIPPED', 'COMPLETED') OR dispatched_at IS NOT NULL) 
-                                  AND status NOT IN ('CANCELLED', 'RETURNED')
-                            ), 0)
-                        )
-                    ) as debt,
-                    COALESCE((
-                        SELECT SUM(total_amount) 
-                        FROM orders 
-                        WHERE customer_id = $1 
-                          AND (status IN ('SHIPPING_CMD', 'PACKED', 'SHIPPED', 'COMPLETED') OR dispatched_at IS NOT NULL) 
-                          AND status NOT IN ('CANCELLED', 'RETURNED')
-                    ), 0) as sales
-            ) agg
-            WHERE id = $1
-        `, [customerId]);
-    } catch(err) {
-        console.warn('Lỗi syncCustomerBalance:', err.message);
-    }
+    return customerDebt.syncCustomerBalance(clientOrPool, customerId);
 }
+
+// Đồng bộ lại công nợ toàn bộ khách hàng theo quy tắc "Đã giao hàng mới tính nợ" khi khởi động
+setTimeout(() => {
+    customerDebt.syncAllCustomersBalance(pool).catch(err => {
+        console.warn('Cảnh báo syncAllCustomersBalance khi khởi động:', err.message);
+    });
+}, 1500);
 
 /**
  * So khớp ánh xạ công nợ FIFO ảo từ Sổ Nợ (debt_transactions) sang danh sách đơn hàng.
@@ -192,11 +323,10 @@ async function attachFifoPaymentStatus(clientOrPool, orders) {
                     SELECT id, customer_id, order_code, total_amount, paid_amount, status, dispatched_at, created_at
                     FROM orders
                     WHERE customer_id = ANY($1::int[])
-                      AND status NOT IN ('CANCELLED', 'RETURNED')
                     ORDER BY created_at ASC, id ASC
                 `, [customerIds]),
                 clientOrPool.query(`
-                    SELECT id, customer_id, code, transaction_type, amount, order_id, created_at
+                    SELECT id, customer_id, code, transaction_type, amount, order_id, order_code, created_at
                     FROM debt_transactions
                     WHERE customer_id = ANY($1::int[])
                     ORDER BY created_at ASC, id ASC
@@ -221,14 +351,24 @@ async function attachFifoPaymentStatus(clientOrPool, orders) {
                 const custOrders = ordersByCust.get(cid) || [];
                 const custTx = txByCust.get(cid) || [];
 
+                const orderStatusById = new Map();
+                const orderStatusByCode = new Map();
                 const dispatchedOrders = [];
                 const pendingOrders = [];
 
                 for (const r of custOrders) {
-                    const isDispatched = ['SHIPPING_CMD', 'PACKED', 'SHIPPED', 'COMPLETED'].includes(r.status) || r.dispatched_at !== null;
+                    orderStatusById.set(parseInt(r.id, 10), r.status);
+                    if (r.order_code) orderStatusByCode.set(String(r.order_code).trim(), r.status);
+                    if (r.status === 'CANCELLED' || r.status === 'RETURNED') continue;
+
+                    const isDispatched = customerDebt.isDeliveredStatus(r.status);
                     if (isDispatched) dispatchedOrders.push(r);
                     else pendingOrders.push(r);
                 }
+
+                const activeCustTx = custTx.filter(t =>
+                    customerDebt.isDebtTxActiveForDeliveredLedger(t, orderStatusById, orderStatusByCode)
+                );
 
                 const dispatchedDirectSum = dispatchedOrders.reduce((s, r) => {
                     const tot = Math.round(parseSafeNum(r.total_amount));
@@ -236,22 +376,14 @@ async function attachFifoPaymentStatus(clientOrPool, orders) {
                     return s + dir;
                 }, 0);
 
-                const pendingDirectSum = pendingOrders.reduce((s, r) => {
-                    const tot = Math.round(parseSafeNum(r.total_amount));
-                    const dir = Math.min(tot, Math.max(0, Math.round(parseSafeNum(r.paid_amount))));
-                    return s + dir;
-                }, 0);
-
-                const totalDirectSum = dispatchedDirectSum + pendingDirectSum;
-
-                const totalReceived = custTx
+                const totalReceived = activeCustTx
                     .filter(t => t.transaction_type === 'RECEIVE')
                     .reduce((s, t) => s + Math.round(parseSafeNum(t.amount)), 0);
 
-                const totalSettled = Math.max(totalDirectSum, totalReceived);
-                let excessPool = Math.max(0, totalSettled - totalDirectSum);
+                const totalSettled = Math.max(dispatchedDirectSum, totalReceived);
+                let excessPool = Math.max(0, totalSettled - dispatchedDirectSum);
 
-                // 1. Khấu trừ FIFO ưu tiên cho các đơn đã xuất kho/hoàn thành và các khoản chi PAY theo đúng thứ tự thời gian
+                // 1. Khấu trừ FIFO ưu tiên cho các đơn ĐÃ GIAO / HOÀN THÀNH và các khoản chi PAY theo đúng thứ tự thời gian
                 const activeLedgerItems = [
                     ...dispatchedOrders.map(r => {
                         const tot = Math.round(parseSafeNum(r.total_amount));
@@ -266,7 +398,7 @@ async function attachFifoPaymentStatus(clientOrPool, orders) {
                             rem: Math.max(0, tot - dir)
                         };
                     }),
-                    ...custTx.filter(t => t.transaction_type === 'PAY').map(t => {
+                    ...activeCustTx.filter(t => t.transaction_type === 'PAY').map(t => {
                         const tot = Math.round(parseSafeNum(t.amount));
                         return {
                             id: t.id,
@@ -346,10 +478,11 @@ async function attachFifoPaymentStatus(clientOrPool, orders) {
     return orders;
 }
 
-// GET: LẤY DANH SÁCH ĐƠN HÀNG (Sạch biến rác, Kèm Customer Tier & Nhân viên bán hàng, Hỗ trợ lọc ngày & Siêu tốc)
+// GET: LẤY DANH SÁCH ĐƠN HÀNG (Tích hợp Khóa SQL "Mù Kho Khác" cho Thủ kho & Cô lập đơn Chi nhánh)
 router.get('/', async (req, res) => {
     try {
         const { date_from, date_to, limit, status, search } = req.query;
+        const scope = getOrderAccessScope(req);
         let query = `
             SELECT 
                 o.id, o.order_code, o.customer_id, o.total_amount, o.paid_amount, o.status,
@@ -358,6 +491,9 @@ router.get('/', async (req, res) => {
                 o.employee_id, o.shipping_fee, o.station_fee, o.packaging_fee, o.handling_fee,
                 o.other_fee, o.other_fee_note, o.discount_amount, o.points_discount, o.subtotal_amount,
                 o.cost_of_goods, o.gross_profit, o.net_profit, o.cost_fund_source, o.sync_accounting,
+                o.warehouse_id, o.warehouse_name, o.created_by_user_id,
+                COALESCE(o.warehouse_dispatch_confirmed, FALSE) as warehouse_dispatch_confirmed,
+                o.warehouse_dispatched_by, o.warehouse_dispatched_at,
                 o.customer_signed_at, o.customer_signed_name,
                 o.sales_signed_at, o.sales_signed_name,
                 (CASE WHEN o.customer_signature IS NOT NULL AND LENGTH(o.customer_signature) > 10 THEN TRUE ELSE FALSE END) as has_customer_signature,
@@ -380,16 +516,66 @@ router.get('/', async (req, res) => {
         const params = [];
         const whereClauses = [];
 
+        // 1. KHÓA BẢO MẬT TRỰC TIẾP TẠI SQL CHO THỦ KHO ("MÙ KHO KHÁC")
+        if (scope.isRestrictedKeeper) {
+            const allowedStatuses = ['SHIPPING_CMD', 'PACKED', 'SHIPPED'];
+            params.push(allowedStatuses);
+            whereClauses.push(`o.status = ANY($${params.length}::text[])`);
+
+            params.push(scope.allowedWhIds);
+            const pWhArr = params.length;
+            whereClauses.push(`(
+                EXISTS (
+                    SELECT 1 FROM order_items oi_wh
+                    WHERE oi_wh.order_id = o.id
+                      AND COALESCE(NULLIF(oi_wh.warehouse_id, ''), 'W_1787251173853') = ANY($${pWhArr}::text[])
+                )
+                OR (
+                    NOT EXISTS (SELECT 1 FROM order_items oi_emp WHERE oi_emp.order_id = o.id)
+                    AND COALESCE(NULLIF(o.warehouse_id, ''), 'W_1787251173853') = ANY($${pWhArr}::text[])
+                )
+            )`);
+        } else if (scope.isBranchSale) {
+            // 2. CÔ LẬP ĐƠN HÀNG CHO SALE CHI NHÁNH: Chỉ thấy đơn do chính mình lên / phụ trách
+            params.push(scope.userId);
+            const pUid = params.length;
+            params.push(scope.empCode);
+            const pEmp = params.length;
+            whereClauses.push(`(
+                o.created_by_user_id = $${pUid}
+                OR EXISTS (
+                    SELECT 1 FROM employees e_bs
+                    WHERE e_bs.id = o.employee_id
+                      AND (
+                          e_bs.user_id = $${pUid}
+                          OR ($${pEmp} <> '' AND UPPER(COALESCE(e_bs.emp_code, '')) = UPPER($${pEmp}))
+                      )
+                )
+            )`);
+        } else if (scope.isBranchSaleAdmin) {
+            // 3. TRƯỞNG NHÓM SALE CHI NHÁNH: Thấy các đơn thuộc chi nhánh mình hoặc có hàng xuất từ chi nhánh mình
+            params.push(scope.primaryWhId);
+            const pBWh = params.length;
+            params.push(scope.userId);
+            const pUid = params.length;
+            whereClauses.push(`(
+                o.warehouse_id = $${pBWh}
+                OR o.created_by_user_id = $${pUid}
+                OR EXISTS (SELECT 1 FROM order_items oi_bsa WHERE oi_bsa.order_id = o.id AND oi_bsa.warehouse_id = $${pBWh})
+                OR EXISTS (SELECT 1 FROM users u_bsa WHERE u_bsa.id = o.created_by_user_id AND u_bsa.primary_warehouse_id = $${pBWh})
+            )`);
+        }
+
         if (date_from && date_to) {
             params.push(date_from + ' 00:00:00');
-            params.push(date_to + ' 23:59:59');
-            whereClauses.push(`(o.created_at + INTERVAL '7 hours') >= $${params.length - 1}::timestamp AND (o.created_at + INTERVAL '7 hours') <= $${params.length}::timestamp`);
+            params.push(date_to + ' 23:59:59.999999');
+            whereClauses.push(`o.created_at >= $${params.length - 1}::timestamp AND o.created_at <= $${params.length}::timestamp`);
         } else if (date_from) {
             params.push(date_from + ' 00:00:00');
-            whereClauses.push(`(o.created_at + INTERVAL '7 hours') >= $${params.length}::timestamp`);
+            whereClauses.push(`o.created_at >= $${params.length}::timestamp`);
         } else if (date_to) {
-            params.push(date_to + ' 23:59:59');
-            whereClauses.push(`(o.created_at + INTERVAL '7 hours') <= $${params.length}::timestamp`);
+            params.push(date_to + ' 23:59:59.999999');
+            whereClauses.push(`o.created_at <= $${params.length}::timestamp`);
         }
 
         if (status && status !== 'ALL') {
@@ -399,7 +585,23 @@ router.get('/', async (req, res) => {
 
         if (search && search.trim()) {
             const searchObj = buildSqlUnaccentSearch(
-                ['o.order_code', 'o.customer_name', 'o.customer_phone', 'c.full_name', 'c.phone', 'o.notes'],
+                [
+                    'o.order_code',
+                    'o.customer_name',
+                    'o.customer_phone',
+                    'c.full_name',
+                    'c.name',
+                    'c.nickname',
+                    'c.phone',
+                    'c.customer_code',
+                    'e.full_name',
+                    'o.delivery_company',
+                    'o.recipient_name',
+                    'o.recipient_phone',
+                    'o.customer_address',
+                    'o.notes',
+                    `(SELECT COALESCE(string_agg(COALESCE(oi_s.product_name, '') || ' ' || COALESCE(oi_s.sku, '') || ' ' || COALESCE(oi_s.serial_number, ''), ' '), '') FROM order_items oi_s WHERE oi_s.order_id = o.id)`
+                ],
                 search.trim(),
                 params.length + 1
             );
@@ -415,11 +617,13 @@ router.get('/', async (req, res) => {
         params.push(maxLimit);
         query += ` ORDER BY o.created_at DESC, o.id DESC LIMIT $${params.length}`;
 
-        const result = await pool.query(query, params);
+        const [result, whConfig] = await Promise.all([
+            pool.query(query, params),
+            loadWarehousesConfig(pool)
+        ]);
         const orders = result.rows;
         if (orders.length > 0) {
             const orderIds = orders.map(o => o.id);
-            // Tối ưu hóa: Lấy thông tin thiết bị kèm giá vốn để kiểm tra cảnh báo lời ảo & tính FIFO công nợ song song
             const [itemsRes] = await Promise.all([
                 pool.query(`
                     SELECT oi.id, oi.order_id, COALESCE(oi.product_name, p.product_name, 'Thiết bị') as product_name, 
@@ -429,7 +633,12 @@ router.get('/', async (req, res) => {
                            p.accounting_code,
                            p.accounting_name,
                            oi.price, COALESCE(oi.quantity, 1) as quantity, oi.product_id,
-                           COALESCE(p.import_price, 0)::numeric as import_price,
+                           COALESCE(NULLIF(oi.cost_price, 0), p.import_price, 0)::numeric as import_price,
+                           oi.cost_price,
+                           COALESCE(oi.source_type, 'WAREHOUSE') as source_type,
+                           oi.supplier_id,
+                           COALESCE(oi.supplier_name, '') as supplier_name,
+                           COALESCE(oi.supplier_location, '') as supplier_location,
                            oi.serial_number,
                            oi.note,
                            oi.warehouse_id,
@@ -439,12 +648,39 @@ router.get('/', async (req, res) => {
                     FROM order_items oi 
                     LEFT JOIN products p ON oi.product_id = p.id 
                     WHERE oi.order_id = ANY($1)
+                    ORDER BY oi.id ASC
                 `, [orderIds]),
                 attachFifoPaymentStatus(pool, orders)
             ]);
-            orders.forEach(o => { 
-                o.items = itemsRes.rows.filter(i => i.order_id === o.id);
-                // Đánh dấu nếu đơn hàng có bất kỳ sản phẩm nào chưa nhập giá vốn
+            orders.forEach(o => {
+                // Giữ đầy đủ toàn bộ mặt hàng của đơn (kể cả đơn ghép 2 kho) để Thủ kho in Phiếu Xuất Kho đầy đủ hợp pháp
+                const rawItems = itemsRes.rows.filter(i => i.order_id === o.id);
+                o.items = rawItems.map(i => {
+                    const rawWhId = i.warehouse_id ? String(i.warehouse_id).trim() : null;
+                    const whInfo = resolveWarehouseInfo(whConfig, rawWhId || o.warehouse_id || whConfig.defaultWh.id, i.warehouse_name);
+                    const mapped = {
+                        ...i,
+                        raw_warehouse_id: rawWhId,
+                        warehouse_id: whInfo.id,
+                        warehouse_name: whInfo.name
+                    };
+                    if (scope.isRestrictedKeeper) {
+                        mapped.is_my_warehouse = scope.allowedWhIds.includes(String(whInfo.id));
+                    }
+                    return mapped;
+                });
+                const uniqueWhIds = [...new Set(o.items.map(i => i.warehouse_id).filter(Boolean))];
+                const uniqueWhNames = [...new Set(o.items.map(i => i.warehouse_name).filter(Boolean))];
+                o.is_split_warehouse = uniqueWhIds.length > 1;
+                o.has_unassigned_warehouse = o.items.length > 0
+                    ? o.items.some(i => !i.raw_warehouse_id)
+                    : !o.warehouse_id;
+                o.assigned_warehouses_summary = uniqueWhNames.length > 0
+                    ? uniqueWhNames.join(' + ')
+                    : (o.warehouse_name || whConfig.defaultWh.name);
+                if (scope.isRestrictedKeeper) {
+                    o.viewer_allowed_warehouses = scope.allowedWhIds;
+                }
                 o.has_zero_cost = o.items.length > 0 && o.items.some(i => parseFloat(i.import_price) <= 0);
             });
         }
@@ -467,7 +703,7 @@ router.post('/recalculate-profits', async (req, res) => {
         const results = await recalculateAllOrders();
         res.json({ 
             success: true, 
-            message: `Đã tính toán và đồng bộ lại lợi nhuận chuẩn xác cho ${results.length} đơn hàng theo giá vốn hiện hành!`, 
+            message: `Đã đồng bộ lại chi phí & lợi nhuận cho ${results.length} đơn hàng (giữ nguyên giá vốn lịch sử tại thời điểm lên đơn; chỉ bổ sung dòng thiếu giá vốn = 0đ)!`, 
             count: results.length, 
             data: results 
         });
@@ -476,30 +712,37 @@ router.post('/recalculate-profits', async (req, res) => {
     }
 });
 
-// GET: LẤY CHI TIẾT 1 ĐƠN HÀNG
+// GET: LẤY CHI TIẾT 1 ĐƠN HÀNG (Tích hợp Khóa "Mù Kho Khác" & Phân tách mặt hàng Đơn ghép đa kho)
 router.get('/:id', async (req, res) => {
     try {
         const { id } = req.params;
-        const orderRes = await pool.query(`
-            SELECT o.*, 
-                   c.full_name as customer_name_joined, 
-                   c.phone as customer_phone, 
-                   c.address as customer_address, 
-                   c.tier as customer_tier,
-                   COALESCE(c.shipping_addresses, '[]'::jsonb) as customer_shipping_addresses,
-                   e.full_name as salesperson_name,
-                   e.emp_code as salesperson_code,
-                   wh.full_name as dispatched_by_name,
-                   wh.emp_code as dispatched_by_code
-            FROM orders o 
-            LEFT JOIN customers c ON o.customer_id = c.id 
-            LEFT JOIN employees e ON o.employee_id = e.id
-            LEFT JOIN employees wh ON o.dispatched_by = wh.id
-            WHERE o.id = $1
-        `, [id]);
+        const scope = getOrderAccessScope(req);
+        const [orderRes, whConfig] = await Promise.all([
+            pool.query(`
+                SELECT o.*, 
+                       c.full_name as customer_name_joined, 
+                       c.phone as customer_phone, 
+                       c.address as customer_address, 
+                       c.tier as customer_tier,
+                       COALESCE(c.shipping_addresses, '[]'::jsonb) as customer_shipping_addresses,
+                       e.full_name as salesperson_name,
+                       e.emp_code as salesperson_code,
+                       e.user_id as salesperson_user_id,
+                       wh.full_name as dispatched_by_name,
+                       wh.emp_code as dispatched_by_code
+                FROM orders o 
+                LEFT JOIN customers c ON o.customer_id = c.id 
+                LEFT JOIN employees e ON o.employee_id = e.id
+                LEFT JOIN employees wh ON o.dispatched_by = wh.id
+                WHERE o.id = $1
+            `, [id]),
+            loadWarehousesConfig(pool)
+        ]);
         if(orderRes.rows.length === 0) return res.status(404).json({ success: false, error: 'Không tìm thấy đơn hàng' });
+        const ordRow = orderRes.rows[0];
         
-        const [itemsRes, docsRes, expensesRes] = await Promise.all([
+        const orderIdNum = parseInt(id, 10) || -1;
+        const [itemsRes, docsRes, expensesRes, linkedDebtTxRes] = await Promise.all([
             pool.query(`
                 SELECT oi.id, 
                        oi.order_id, 
@@ -511,6 +754,11 @@ router.get('/:id', async (req, res) => {
                        oi.note,
                        oi.warehouse_id,
                        oi.warehouse_name,
+                       oi.cost_price,
+                       COALESCE(oi.source_type, 'WAREHOUSE') as source_type,
+                       oi.supplier_id,
+                       COALESCE(oi.supplier_name, '') as supplier_name,
+                       COALESCE(oi.supplier_location, '') as supplier_location,
                        COALESCE(oi.warranty_type, 'STANDARD') as warranty_type,
                        COALESCE(oi.warranty_months, 24) as warranty_months,
                        COALESCE(oi.product_name, p.product_name, 'Thiết bị') as product_name, 
@@ -519,7 +767,7 @@ router.get('/:id', async (req, res) => {
                        COALESCE(p.vat_rate, 8)::numeric as vat_rate,
                        p.accounting_code,
                        p.accounting_name,
-                       COALESCE(p.import_price, 0) as import_price,
+                       COALESCE(NULLIF(oi.cost_price, 0), p.import_price, 0) as import_price,
                        p.stocks,
                        COALESCE(p.stock_qty, 0) as stock_qty 
                 FROM order_items oi 
@@ -529,14 +777,74 @@ router.get('/:id', async (req, res) => {
             `, [id]),
             pool.query('SELECT * FROM order_docs WHERE order_id = $1 ORDER BY id DESC', [id]),
             pool.query('SELECT * FROM cash_transactions WHERE order_id = $1 ORDER BY id ASC', [id]),
+            pool.query(`
+                SELECT id, code, transaction_type, amount, payment_method, source_fund, order_id, order_code, notes, created_at
+                FROM debt_transactions
+                WHERE code = $1
+                   OR order_id = $2
+                   OR (order_code IS NOT NULL AND order_code <> '' AND order_code ILIKE $3)
+                ORDER BY id DESC
+            `, ['TT-' + ordRow.order_code, orderIdNum, '%' + ordRow.order_code + '%']).catch(() => ({ rows: [] })),
             attachFifoPaymentStatus(pool, orderRes.rows)
         ]);
 
+        const normalizedItems = itemsRes.rows.map(i => {
+            const rawWhId = i.warehouse_id ? String(i.warehouse_id).trim() : null;
+            const whInfo = resolveWarehouseInfo(whConfig, rawWhId || ordRow.warehouse_id || whConfig.defaultWh.id, i.warehouse_name);
+            const mapped = {
+                ...i,
+                raw_warehouse_id: rawWhId,
+                warehouse_id: whInfo.id,
+                warehouse_name: whInfo.name
+            };
+            if (scope.isRestrictedKeeper) {
+                mapped.is_my_warehouse = scope.allowedWhIds.includes(String(whInfo.id));
+            }
+            return mapped;
+        });
+
+        // Kiểm tra quyền truy cập của Thủ kho bị khóa kho ("Mù Kho Khác")
+        if (scope.isRestrictedKeeper) {
+            const allowedDispatchStatuses = ['SHIPPING_CMD', 'PACKED', 'SHIPPED', 'COMPLETED'];
+            const hasMyWhItem = normalizedItems.length > 0
+                ? normalizedItems.some(i => scope.allowedWhIds.includes(String(i.warehouse_id)))
+                : scope.allowedWhIds.includes(String(ordRow.warehouse_id || whConfig.defaultWh.id));
+            if (!allowedDispatchStatuses.includes(ordRow.status) || !hasMyWhItem) {
+                return res.status(403).json({
+                    success: false,
+                    error: '⛔ Lệnh xuất kho này thuộc kho chi nhánh khác, tài khoản của bạn không có quyền truy cập!'
+                });
+            }
+        } else if (scope.isBranchSale) {
+            const isOwnOrder = (ordRow.created_by_user_id === scope.userId)
+                || (ordRow.salesperson_user_id === scope.userId)
+                || (scope.empCode && String(ordRow.salesperson_code || '').toUpperCase() === scope.empCode.toUpperCase());
+            if (!isOwnOrder) {
+                return res.status(403).json({
+                    success: false,
+                    error: '⛔ Đơn hàng này thuộc nhân viên / chi nhánh khác, tài khoản của bạn không có quyền xem!'
+                });
+            }
+        }
+
+        const uniqueWhIds = [...new Set(normalizedItems.map(i => i.warehouse_id).filter(Boolean))];
+        const uniqueWhNames = [...new Set(normalizedItems.map(i => i.warehouse_name).filter(Boolean))];
+        const hasUnassignedWh = normalizedItems.length > 0
+            ? normalizedItems.some(i => !i.raw_warehouse_id)
+            : !ordRow.warehouse_id;
         res.json({ 
             success: true, 
             data: { 
-                ...orderRes.rows[0], 
-                items: itemsRes.rows, 
+                ...ordRow, 
+                items: normalizedItems, 
+                is_split_warehouse: uniqueWhIds.length > 1,
+                has_unassigned_warehouse: hasUnassignedWh,
+                assigned_warehouses_summary: uniqueWhNames.length > 0
+                    ? uniqueWhNames.join(' + ')
+                    : (ordRow.warehouse_name || whConfig.defaultWh.name),
+                viewer_allowed_warehouses: scope.isRestrictedKeeper ? scope.allowedWhIds : undefined,
+                can_adjust_completed_payment: canAdjustCompletedPayment(req),
+                linked_debt_txs: linkedDebtTxRes.rows || [],
                 docs: docsRes.rows,
                 accounting_expenses: expensesRes.rows 
             } 
@@ -594,19 +902,66 @@ router.get('/:id/docs/:docId', async (req, res) => {
     }
 });
 
-// POST: TẠO ĐƠN HÀNG MỚI (Từ POS / Kinh Doanh)
+// POST: TẠO ĐƠN HÀNG MỚI (Từ POS / Kinh Doanh — Sinh mã đơn theo Chi nhánh & Hỗ trợ Bán chéo kho)
 router.post('/', async (req, res) => {
     const client = await pool.connect();
     try {
         await client.query('BEGIN');
+        const scope = getOrderAccessScope(req);
+        if (scope.isKeeperRole) {
+            await client.query('ROLLBACK');
+            return res.status(403).json({ success: false, error: '⛔ Tài khoản Kho Vận không có quyền khởi tạo đơn bán hàng!' });
+        }
+
         const { 
             customer_id, customer_name, total_amount, paid_amount, payment_method, notes, items, 
             employee_id, emp_id, employee_code,
             shipping_fee, station_fee, packaging_fee, handling_fee, other_fee, other_fee_note,
-            discount_amount, points_discount, cost_fund_source, sync_accounting, fee_payer
+            discount_amount, points_discount, cost_fund_source, sync_accounting, fee_payer,
+            warehouse_id, warehouse_name
         } = req.body;
 
-        const order_code = 'DH-' + Date.now().toString().slice(-6) + Math.floor(1000 + Math.random() * 9000);
+        // Kiểm tra tệp khách hàng CRM theo chi nhánh nếu là Sale chi nhánh
+        if ((scope.isBranchSale || scope.isBranchSaleAdmin) && customer_id) {
+            const cid = parseInt(customer_id, 10);
+            if (cid && !isNaN(cid)) {
+                const custAccess = await client.query(`
+                    SELECT c.id FROM customers c
+                    WHERE c.id = $1
+                      AND (
+                          c.branch_warehouse_id = $2
+                          OR c.created_by_user_id = $3
+                          OR EXISTS (
+                              SELECT 1 FROM orders o_sc
+                              LEFT JOIN employees e_sc ON o_sc.employee_id = e_sc.id
+                              WHERE o_sc.customer_id = c.id
+                                AND (
+                                    e_sc.user_id = $3
+                                    OR ($4 <> '' AND UPPER(COALESCE(e_sc.emp_code, '')) = UPPER($4))
+                                )
+                          )
+                      )
+                    LIMIT 1
+                `, [cid, scope.primaryWhId, scope.userId, scope.empCode]);
+                if (custAccess.rows.length === 0) {
+                    await client.query('ROLLBACK');
+                    return res.status(403).json({
+                        success: false,
+                        error: '⛔ Khách hàng này thuộc tệp quản lý của Chi nhánh khác! Bạn chỉ được lên đơn cho khách thuộc chi nhánh mình hoặc khách do bạn tạo.'
+                    });
+                }
+            }
+        }
+
+        const whConfig = await loadWarehousesConfig(client);
+        const branchWhId = scope.primaryWhId
+            || warehouse_id
+            || (Array.isArray(items) && items.length > 0 ? items[0].warehouse_id : null)
+            || whConfig.defaultWh.id;
+        const branchWh = resolveWarehouseInfo(whConfig, branchWhId, warehouse_name);
+
+        // Sinh mã đơn hàng định danh chi nhánh, chống trùng tuyệt đối toàn hệ thống (VD: DH-KGL-261031-0001)
+        const order_code = await generateBranchOrderCode(client, branchWh.code);
         const finalPaymentMethod = payment_method || 'TIEN_MAT';
         const finalNotes = notes || '';
 
@@ -652,7 +1007,7 @@ router.post('/', async (req, res) => {
             }
         }
 
-        // Tính toán doanh số, giá vốn và lợi nhuận (Batch query siêu tốc)
+        // Tính toán doanh số, giá vốn theo đúng KHO CHI NHÁNH hoặc KHO NCC BÁN SANG TAY (Batch query siêu tốc)
         let subtotal = 0;
         let cogs = 0;
         if (items && Array.isArray(items) && items.length > 0) {
@@ -661,15 +1016,19 @@ router.post('/', async (req, res) => {
                 .map(i => parseInt(i.product_id));
             const impMap = {};
             if (pIds.length > 0) {
-                const pRes = await client.query(`
+                const prodDb = (pool && pool.hq) ? pool.hq : client;
+                const pRes = await prodDb.query(`
                     SELECT id, 
                            COALESCE(NULLIF(import_price::text, '')::numeric, 0) as import_price,
                            COALESCE(NULLIF(wholesale_price::text, '')::numeric, 0) as wholesale_price,
-                           COALESCE(NULLIF(retail_price::text, '')::numeric, 0) as retail_price
+                           COALESCE(NULLIF(retail_price::text, '')::numeric, 0) as retail_price,
+                           price_2, price_3, price_4, price_5, price_6,
+                           warehouse_prices, supplier_stocks
                     FROM products WHERE id = ANY($1::int[])
                 `, [pIds]);
                 pRes.rows.forEach(r => { 
                     impMap[r.id] = {
+                        ...r,
                         import_price: parseFloat(r.import_price) || 0,
                         wholesale_price: parseFloat(r.wholesale_price) || 0,
                         retail_price: parseFloat(r.retail_price) || 0
@@ -681,9 +1040,35 @@ router.post('/', async (req, res) => {
                 const qty = parseSafeNum(item.quantity) || 1;
                 const price = parseSafeNum(item.price);
                 const pInfo = impMap[item.product_id] || {};
-                let impPrice = parseSafeNum(item.import_price) || pInfo.import_price || 0;
+                const isDropship = String(item.source_type || '').toUpperCase() === 'SUPPLIER_DROPSHIP'
+                    || String(item.warehouse_id || '').startsWith('SUP:');
+                item._sourceType = isDropship ? 'SUPPLIER_DROPSHIP' : 'WAREHOUSE';
+                item._supplierId = item.supplier_id ? (parseInt(item.supplier_id, 10) || null) : null;
+                item._supplierName = String(item.supplier_name || '').trim();
+                item._supplierLocation = String(item.supplier_location || '').trim();
+
+                const effWhId = isDropship ? branchWh.id : (item.warehouse_id || branchWh.id);
+                const effPricing = warehousePricing.resolveProductEffectivePricing(pInfo, {
+                    warehouseId: effWhId,
+                    sourceType: item._sourceType,
+                    supplierId: item._supplierId,
+                    supplierName: item._supplierName,
+                    supplierLocation: item._supplierLocation
+                });
+
+                const isBranchOrder = Boolean(req.company && !req.company.is_hq);
+                const branchCostTier = isBranchOrder
+                    ? ((Number(req.company.cost_price_tier) >= 2 && Number(req.company.cost_price_tier) <= 6)
+                        ? Number(req.company.cost_price_tier)
+                        : 6)
+                    : null;
+                const branchTierPrice = branchCostTier ? Math.max(0, Math.round(parseFloat(pInfo[`price_${branchCostTier}`]) || 0)) : 0;
+
+                let impPrice = isBranchOrder
+                    ? (branchTierPrice || parseSafeNum(item.cost_price) || parseSafeNum(item.import_price) || 0)
+                    : (parseSafeNum(item.import_price) || parseSafeNum(item.cost_price) || effPricing.import_price || pInfo.import_price || 0);
                 if (impPrice <= 0) {
-                    if (pInfo.wholesale_price > 0) {
+                    if (!isBranchOrder && pInfo.wholesale_price > 0) {
                         impPrice = Math.round(pInfo.wholesale_price * 0.90);
                     } else if (price > 0) {
                         impPrice = Math.round(price * 0.88);
@@ -691,6 +1076,7 @@ router.post('/', async (req, res) => {
                         impPrice = Math.round(pInfo.retail_price * 0.80);
                     }
                 }
+                item._resolvedCostPrice = Math.round(impPrice);
                 subtotal += qty * price;
                 cogs += qty * impPrice;
             }
@@ -703,62 +1089,16 @@ router.post('/', async (req, res) => {
         const finalTotal = total_amount !== undefined ? parseSafeNum(total_amount) : calculatedTotal;
         const finalPaid = (paid_amount !== undefined && paid_amount !== null && paid_amount !== '') ? parseSafeNum(paid_amount) : 0;
 
+        cogs = Math.round(cogs);
         if (cogs === 0 && finalTotal > 0) {
             cogs = Math.round(finalTotal * 0.88);
         }
-        let grossProfit = finalTotal - cogs;
-        if (grossProfit > finalTotal * 0.50 && finalTotal > 0) {
-            grossProfit = Math.round(finalTotal * 0.15);
-            cogs = finalTotal - grossProfit;
-        }
-        const netProfit = (finalFeePayer === 'CUSTOMER') ? (Math.max(0, subtotal - discAmount - ptsDiscount) - cogs) : (grossProfit - totalOrderCosts);
+        let grossProfit = Math.round(finalTotal - cogs);
+        const netProfit = Math.round((finalFeePayer === 'CUSTOMER') ? (Math.max(0, subtotal - discAmount - ptsDiscount) - cogs) : (grossProfit - totalOrderCosts));
 
-        // KIỂM TRA HẠN MỨC CÔNG NỢ (DEBT LIMIT CHECK)
-        if (customer_id) {
-            const custCheck = await client.query(`
-                SELECT id, name, full_name, 
-                       COALESCE(debt_limit, 0) as debt_limit,
-                       ROUND(
-                           COALESCE((
-                               SELECT SUM(total_amount) 
-                               FROM orders 
-                               WHERE customer_id = $1 
-                                 AND (status IN ('SHIPPING_CMD', 'PACKED', 'SHIPPED', 'COMPLETED') OR dispatched_at IS NOT NULL) 
-                                 AND status NOT IN ('CANCELLED', 'RETURNED')
-                           ), 0)
-                           + COALESCE((SELECT SUM(amount) FROM debt_transactions WHERE customer_id = $1 AND transaction_type = 'PAY'), 0)
-                           - GREATEST(
-                               COALESCE((SELECT SUM(amount) FROM debt_transactions WHERE customer_id = $1 AND transaction_type = 'RECEIVE'), 0),
-                               COALESCE((
-                                   SELECT SUM(paid_amount) 
-                                   FROM orders 
-                                   WHERE customer_id = $1 
-                                     AND (status IN ('SHIPPING_CMD', 'PACKED', 'SHIPPED', 'COMPLETED') OR dispatched_at IS NOT NULL) 
-                                     AND status NOT IN ('CANCELLED', 'RETURNED')
-                               ), 0)
-                           )
-                       ) as current_debt
-                FROM customers WHERE id = $1
-            `, [customer_id]);
-            
-            if (custCheck.rows.length > 0) {
-                const c = custCheck.rows[0];
-                const debtLimit = parseFloat(c.debt_limit) || 0;
-                const currentDebt = parseFloat(c.current_debt) || 0;
-                const newUnpaid = Math.max(0, finalTotal - finalPaid);
-                
-                if (debtLimit > 0 && (currentDebt + newUnpaid) > debtLimit) {
-                    await client.query('ROLLBACK');
-                    const custDisplayName = c.full_name || c.name || 'Khách Hàng';
-                    const fmt = (num) => new Intl.NumberFormat('vi-VN').format(num || 0);
-                    return res.status(400).json({
-                        success: false,
-                        code: 'DEBT_LIMIT_EXCEEDED',
-                        error: `⛔ CHẶN LÊN ĐƠN: Khách hàng "${custDisplayName}" đã vượt hạn mức công nợ cho phép!\n• Nợ hiện tại: ${fmt(currentDebt)} đ\n• Nợ đơn này: ${fmt(newUnpaid)} đ (Tổng: ${fmt(currentDebt + newUnpaid)} đ)\n• Hạn mức tối đa: ${fmt(debtLimit)} đ\n👉 Yêu cầu thanh toán công nợ cũ trước khi lên đơn mới!`
-                    });
-                }
-            }
-        }
+        // LƯU Ý NGHIỆP VỤ CÔNG NỢ:
+        // Khi mới tạo đơn hàng (status = 'PENDING'), đơn hàng CHƯA GIAO nên CHƯA phát sinh công nợ khách hàng.
+        // Không chặn lên đơn mới tại bước này; trần hạn mức công nợ được kiểm tra khi chuyển đơn sang trạng thái GIAO HÀNG ('SHIPPED' / 'COMPLETED').
 
         // ---------------------------------------------------------------
         // ĐỐI CHIẾU GIÁ THEO CHÍNH SÁCH HẠNG KHÁCH (áp dụng cho cả POS và BOQ,
@@ -779,7 +1119,8 @@ router.post('/', async (req, res) => {
                 .filter(Number.isFinite);
             let priceMap = {};
             if (auditIds.length > 0) {
-                const pr = await client.query(
+                const prodDb = (pool && pool.hq) ? pool.hq : client;
+                const pr = await prodDb.query(
                     `SELECT id, sku, product_name, retail_price, price_2, price_3, price_4,
                             price_5, price_6, wholesale_price, import_price
                      FROM products WHERE id = ANY($1::int[])`, [[...new Set(auditIds)]]);
@@ -825,26 +1166,30 @@ router.post('/', async (req, res) => {
         }
 
         const genSignToken = 'qt_' + crypto.randomBytes(16).toString('hex');
+        const creatorUserId = req.user?.id ? parseInt(req.user.id, 10) : null;
         const orderRes = await client.query(`
             INSERT INTO orders (
                 order_code, customer_id, customer_name, subtotal_amount, total_amount, paid_amount, 
                 payment_method, notes, status, employee_id,
                 shipping_fee, station_fee, packaging_fee, handling_fee, other_fee, other_fee_note,
                 discount_amount, points_discount, cost_of_goods, gross_profit, net_profit,
-                cost_fund_source, sync_accounting, fee_payer, quote_sign_token, created_at
+                cost_fund_source, sync_accounting, fee_payer, quote_sign_token,
+                warehouse_id, warehouse_name, created_by_user_id, created_at
             ) VALUES (
                 $1, $2, $3, $4, $5, $6, 
                 $7, $8, 'PENDING', $9,
                 $10, $11, $12, $13, $14, $15,
                 $16, $17, $18, $19, $20,
-                $21, $22, $23, $24, NOW()
+                $21, $22, $23, $24,
+                $25, $26, $27, NOW()
             ) RETURNING id
         `, [
             order_code, customer_id || null, customer_name || 'Khách Lẻ', subtotal, finalTotal, finalPaid,
             finalPaymentMethod, finalNotes, resolvedEmpId,
             shipFee, stnFee, packFee, handFee, othFee, othNote,
             discAmount, ptsDiscount, cogs, grossProfit, netProfit,
-            fundSource, shouldSync, finalFeePayer, genSignToken
+            fundSource, shouldSync, finalFeePayer, genSignToken,
+            branchWh.id, branchWh.name, creatorUserId
         ]);
         const orderId = orderRes.rows[0].id;
 
@@ -886,16 +1231,25 @@ router.post('/', async (req, res) => {
                 const note = (item.note || '').trim();
                 const sku = item.sku || null;
                 const prodName = item.product_name || null;
-                const whId = item.warehouse_id || 'W_1787251248452';
-                const whName = item.warehouse_name || (whId === 'W_1787251173853' ? 'Kho Biên Hoà' : (whId === 'W_1787299591212' ? 'Kho Bình Dương' : 'Kho Thủ Đức'));
+                const isDropship = item._sourceType === 'SUPPLIER_DROPSHIP';
+                const itemWh = resolveWarehouseInfo(whConfig, isDropship ? branchWh.id : (item.warehouse_id || branchWh.id), isDropship ? branchWh.name : item.warehouse_name);
+                const whId = itemWh.id;
+                const whName = isDropship
+                    ? (`NCC: ${item._supplierLocation || item._supplierName || 'Sang tay'}`).slice(0, 100)
+                    : itemWh.name;
+                item._resolvedWhId = whId;
                 const warType = (item.warranty_type === 'NO_WARRANTY') ? 'NO_WARRANTY' : 'STANDARD';
                 const warMonths = resolveWarrantyMonths(prodName, item.warranty_months, warType);
-                itemValues.push(`($${pIdx}, $${pIdx+1}, $${pIdx+2}, $${pIdx+3}, $${pIdx+4}, $${pIdx+5}, $${pIdx+6}, $${pIdx+7}, $${pIdx+8}, $${pIdx+9}, $${pIdx+10}, $${pIdx+11}, $${pIdx+12})`);
-                itemParams.push(orderId, item.product_id, qty, price, itemTotal, serial, note, sku, prodName, whId, whName, warType, warMonths);
-                pIdx += 13;
+                const lockedCost = item._resolvedCostPrice || 0;
+                itemValues.push(`($${pIdx}, $${pIdx+1}, $${pIdx+2}, $${pIdx+3}, $${pIdx+4}, $${pIdx+5}, $${pIdx+6}, $${pIdx+7}, $${pIdx+8}, $${pIdx+9}, $${pIdx+10}, $${pIdx+11}, $${pIdx+12}, $${pIdx+13}, $${pIdx+14}, $${pIdx+15}, $${pIdx+16}, $${pIdx+17})`);
+                itemParams.push(
+                    orderId, item.product_id, qty, price, itemTotal, serial, note, sku, prodName, whId, whName, warType, warMonths,
+                    lockedCost, item._sourceType || 'WAREHOUSE', item._supplierId || null, item._supplierName || '', item._supplierLocation || ''
+                );
+                pIdx += 18;
             }
             await client.query(
-                `INSERT INTO order_items (order_id, product_id, quantity, price, total, serial_number, note, sku, product_name, warehouse_id, warehouse_name, warranty_type, warranty_months) VALUES ${itemValues.join(', ')}`,
+                `INSERT INTO order_items (order_id, product_id, quantity, price, total, serial_number, note, sku, product_name, warehouse_id, warehouse_name, warranty_type, warranty_months, cost_price, source_type, supplier_id, supplier_name, supplier_location) VALUES ${itemValues.join(', ')}`,
                 itemParams
             );
 
@@ -937,13 +1291,28 @@ router.post('/', async (req, res) => {
                 }
             }
 
-            // Trừ kho song song (Đồng bộ stocks JSONB + stock_qty) & Khấu trừ lô hàng FIFO
+            // Trừ kho chuẩn xác theo từng nguồn xuất:
+            // - Kho chi nhánh: trừ thẳng vào đúng kho chi nhánh (cho phép âm)
+            // - Bán sang tay Kho NCC: trừ vào tồn sẵn có của đúng NCC trong supplier_stocks, KHÔNG trừ Kho Thực công ty!
             for (let item of items.filter(i => i.product_id)) {
                 const qty = parseFloat(item.quantity) || 1;
-                try {
-                    await fifoInventory.adjustProductStock(client, item.product_id, -qty, item.warehouse_id || 'W_1787251248452');
-                } catch (stkErr) {
-                    console.error(`[Stock] Lỗi trừ kho sản phẩm ${item.product_id}:`, stkErr.message);
+                if (item._sourceType === 'SUPPLIER_DROPSHIP') {
+                    try {
+                        await warehousePricing.adjustSupplierDropshipStock(client, item.product_id, {
+                            supplierId: item._supplierId,
+                            supplierName: item._supplierName,
+                            supplierLocation: item._supplierLocation
+                        }, -qty);
+                    } catch (supErr) {
+                        console.error(`[Supplier Stock] Lỗi trừ tồn NCC sp ${item.product_id}:`, supErr.message);
+                    }
+                } else {
+                    const targetWhId = item._resolvedWhId || item.warehouse_id || branchWh.id;
+                    try {
+                        await fifoInventory.adjustProductStock(client, item.product_id, -qty, targetWhId);
+                    } catch (stkErr) {
+                        console.error(`[Stock] Lỗi trừ kho sản phẩm ${item.product_id} tại kho ${targetWhId}:`, stkErr.message);
+                    }
                 }
             }
         }
@@ -1023,6 +1392,20 @@ router.post('/', async (req, res) => {
 
         await client.query('COMMIT');
 
+        // Đồng bộ tự động sang PO mua Hội sở + Đơn Đang Xử Lý tại Hội sở nếu là đơn Lệnh Xuất ở Công ty con
+        try {
+            if (req.company && !req.company.is_hq) {
+                await intercompanyOrder.syncSubsidiaryOrderToHq({
+                    subPool: pool,
+                    subCompany: req.company,
+                    orderId: orderId,
+                    actorUser: req.user
+                });
+            }
+        } catch (icErr) {
+            console.error('[IntercompanyOrder] POST /orders sync error:', icErr.message);
+        }
+
         // Phát thông báo thời gian thực khi có Đơn Hàng Mới
         try {
             const notificationService = require('../services/notification.service');
@@ -1069,11 +1452,18 @@ router.post('/', async (req, res) => {
     } finally { client.release(); }
 });
 
-// PUT: CẬP NHẬT CHI TIẾT ĐƠN HÀNG
+// PUT: CẬP NHẬT CHI TIẾT ĐƠN HÀNG (Đồng bộ tồn kho chuẩn xác theo từng Kho chi nhánh)
 router.put('/:id', async (req, res) => {
     const client = await pool.connect();
     try {
         await client.query('BEGIN');
+        const scope = getOrderAccessScope(req);
+        if (scope.isKeeperRole) {
+            await client.query('ROLLBACK');
+            return res.status(403).json({ success: false, error: '⛔ Tài khoản Kho Vận chỉ được phép thao tác qua cổng Lệnh Xuất Kho!' });
+        }
+        const whConfig = await loadWarehousesConfig(client);
+
         const { 
             delivery_company, carrier_address, driver_name, vehicle_plate, license_plate, 
             recipient_name, recipient_phone, shipping_note,
@@ -1135,67 +1525,244 @@ router.put('/:id', async (req, res) => {
         const finalPaidAmount = paid_amount !== undefined ? parseSafeNum(paid_amount) : parseSafeNum(oldOrder.paid_amount);
         const finalStatus = status || oldStatus || 'PENDING';
         const finalPaymentMethod = payment_method || oldOrder.payment_method || 'TIỀN MẶT';
+        let beforeCustDebt = 0;
+        if (finalCustomerId && customerDebt.isActuallyShippedStatus(finalStatus)) {
+            const beforeDetail = await customerDebt.calculatePartnerBalanceDetail(client, finalCustomerId);
+            beforeCustDebt = beforeDetail.currentDebt;
+        }
         let newSubtotal = 0;
         let newCogs = 0;
+        let finalOrderWhId = req.body.warehouse_id || oldOrder.warehouse_id || null;
+        let finalOrderWhName = req.body.warehouse_name || oldOrder.warehouse_name || null;
+        let markDispatchConfirmed = Boolean(req.body.warehouse_dispatch_confirmed);
 
         if (items && Array.isArray(items)) {
             const orderIdInt = parseInt(req.params.id, 10);
+            const fallbackOrderWhId = oldOrder.warehouse_id || whConfig.defaultWh.id;
             
-            // 1. Kiểm tra chênh lệch số lượng mặt hàng (Delta) giữa đơn cũ và đơn mới
-            const oldItemsRes = await client.query("SELECT product_id, quantity FROM order_items WHERE order_id = $1", [orderIdInt]);
+            // 1. Kiểm tra chênh lệch số lượng mặt hàng theo TỪNG KHO CHI NHÁNH (WAREHOUSE) và từng KHO NCC (SUPPLIER_DROPSHIP)
+            const oldItemsRes = await client.query(
+                "SELECT id, product_id, quantity, COALESCE(cost_price, 0) as cost_price, warehouse_id, warehouse_name, COALESCE(source_type, 'WAREHOUSE') as source_type, supplier_id, COALESCE(supplier_name, '') as supplier_name, COALESCE(supplier_location, '') as supplier_location FROM order_items WHERE order_id = $1",
+                [orderIdInt]
+            );
+            const oldItemById = new Map();
+            const oldWhByPid = new Map();
+            const oldCostByKey = new Map();
+            const oldCostByPid = new Map();
+            const pidHadExplicitWh = new Set();
             const oldQtyMap = {};
-            if (oldStatus !== 'CANCELLED' && oldStatus !== 'RETURNED') {
-                for (const oldItem of oldItemsRes.rows) {
-                    const pid = parseInt(oldItem.product_id, 10);
-                    if (pid) {
-                        oldQtyMap[pid] = (oldQtyMap[pid] || 0) + (parseFloat(oldItem.quantity) || 0);
-                    }
+            const oldDropshipItems = [];
+            for (const oldItem of oldItemsRes.rows) {
+                if (oldItem.id) oldItemById.set(String(oldItem.id), oldItem);
+                const pid = parseInt(oldItem.product_id, 10);
+                const oldCost = parseSafeNum(oldItem.cost_price);
+                if (pid && oldCost > 0) {
+                    const srcKey = `${pid}__${oldItem.source_type || 'WAREHOUSE'}__${oldItem.warehouse_id || fallbackOrderWhId}`;
+                    if (!oldCostByKey.has(srcKey)) oldCostByKey.set(srcKey, oldCost);
+                    if (!oldCostByPid.has(pid)) oldCostByPid.set(pid, oldCost);
                 }
+                if (oldItem.source_type === 'SUPPLIER_DROPSHIP') {
+                    if (pid && oldStatus !== 'CANCELLED' && oldStatus !== 'RETURNED') {
+                        oldDropshipItems.push(oldItem);
+                    }
+                    continue;
+                }
+                if (pid && (oldItem.warehouse_id || oldOrder.warehouse_id)) {
+                    pidHadExplicitWh.add(pid);
+                }
+                const whId = oldItem.warehouse_id || fallbackOrderWhId;
+                if (pid && !oldWhByPid.has(pid)) oldWhByPid.set(pid, whId);
+                if (pid && oldStatus !== 'CANCELLED' && oldStatus !== 'RETURNED') {
+                    const key = `${pid}__${whId}`;
+                    oldQtyMap[key] = (oldQtyMap[key] || 0) + (parseFloat(oldItem.quantity) || 0);
+                }
+            }
+
+            // Chuẩn hóa kho xuất / nguồn NCC sang tay cho từng dòng hàng mới
+            for (const it of items) {
+                const pid = parseInt(it.product_id, 10);
+                const prevRow = it.id ? oldItemById.get(String(it.id)) : null;
+                const isDropship = String(it.source_type || prevRow?.source_type || '').toUpperCase() === 'SUPPLIER_DROPSHIP'
+                    || String(it.warehouse_id || '').startsWith('SUP:');
+                it._sourceType = isDropship ? 'SUPPLIER_DROPSHIP' : 'WAREHOUSE';
+                it._supplierId = it.supplier_id !== undefined ? (parseInt(it.supplier_id, 10) || null) : (prevRow?.supplier_id || null);
+                it._supplierName = it.supplier_name !== undefined ? String(it.supplier_name || '').trim() : String(prevRow?.supplier_name || '').trim();
+                it._supplierLocation = it.supplier_location !== undefined ? String(it.supplier_location || '').trim() : String(prevRow?.supplier_location || '').trim();
+
+                const prevEffectiveWhId = prevRow?.warehouse_id || (pid ? oldWhByPid.get(pid) : null) || fallbackOrderWhId;
+                const rawWhId = isDropship ? fallbackOrderWhId : (it.warehouse_id || prevEffectiveWhId);
+                const whInfo = resolveWarehouseInfo(whConfig, rawWhId, isDropship ? null : (it.warehouse_name || prevRow?.warehouse_name));
+                it._resolvedWhId = whInfo.id;
+                it._resolvedWhName = isDropship
+                    ? (`NCC: ${it._supplierLocation || it._supplierName || 'Sang tay'}`).slice(0, 100)
+                    : whInfo.name;
+                if (!isDropship && it.warehouse_id && (String(whInfo.id) !== String(prevEffectiveWhId) || !prevRow?.warehouse_id)) {
+                    markDispatchConfirmed = true;
+                }
+            }
+
+            const uniqueResolvedWhIds = [...new Set(items.filter(it => it._sourceType !== 'SUPPLIER_DROPSHIP').map(it => it._resolvedWhId).filter(Boolean))];
+            const uniqueResolvedWhNames = [...new Set(items.map(it => it._resolvedWhName).filter(Boolean))];
+            if (uniqueResolvedWhIds.length > 0) {
+                finalOrderWhId = uniqueResolvedWhIds[0];
+                finalOrderWhName = uniqueResolvedWhNames.join(' + ');
+            } else if (uniqueResolvedWhNames.length > 0) {
+                finalOrderWhName = uniqueResolvedWhNames.join(' + ');
             }
 
             const newQtyMap = {};
+            const newDropshipItems = [];
             if (finalStatus !== 'CANCELLED' && finalStatus !== 'RETURNED') {
                 for (const it of items) {
                     const pid = parseInt(it.product_id, 10);
-                    if (pid) {
-                        newQtyMap[pid] = (newQtyMap[pid] || 0) + (parseSafeNum(it.quantity) || 1);
+                    if (!pid) continue;
+                    if (it._sourceType === 'SUPPLIER_DROPSHIP') {
+                        newDropshipItems.push(it);
+                    } else {
+                        const key = `${pid}__${it._resolvedWhId}`;
+                        newQtyMap[key] = (newQtyMap[key] || 0) + (parseSafeNum(it.quantity) || 1);
                     }
                 }
             }
 
-            // Điều chỉnh tồn kho CHỈ THEO CHÊNH LỆCH THỰC TẾ (Delta)
-            // Nếu không thay đổi số lượng hàng (sửa thông tin đơn, đổi ghi chú, đổi tài xế...) -> KHÔNG ĐỤNG ĐẾN KHO HAY LÔ HÀNG!
-            const allPids = new Set([...Object.keys(oldQtyMap), ...Object.keys(newQtyMap)]);
-            for (const pidStr of allPids) {
+            // Hoàn & trừ lại tồn Kho NCC cho các dòng bán sang tay (nếu có)
+            for (const oldDs of oldDropshipItems) {
+                await warehousePricing.adjustSupplierDropshipStock(client, oldDs.product_id, {
+                    supplierId: oldDs.supplier_id,
+                    supplierName: oldDs.supplier_name,
+                    supplierLocation: oldDs.supplier_location
+                }, +(parseFloat(oldDs.quantity) || 0));
+            }
+            for (const newDs of newDropshipItems) {
+                await warehousePricing.adjustSupplierDropshipStock(client, newDs.product_id, {
+                    supplierId: newDs._supplierId,
+                    supplierName: newDs._supplierName,
+                    supplierLocation: newDs._supplierLocation
+                }, -(parseSafeNum(newDs.quantity) || 1));
+            }
+
+            // Điều chỉnh tồn kho CHỈ THEO CHÊNH LỆCH THỰC TẾ (Delta) ĐÚNG TỪNG KHO
+            // Nếu tổng SL của sản phẩm không đổi (chỉ đổi kho / tách kho), dùng transferProductStockBetweenWarehouses để bảo toàn lô FIFO & tổng tồn
+            const allKeys = new Set([...Object.keys(oldQtyMap), ...Object.keys(newQtyMap)]);
+            const keysByPid = new Map();
+            for (const key of allKeys) {
+                const [pidStr] = key.split('__');
                 const pid = parseInt(pidStr, 10);
-                const oldQ = oldQtyMap[pid] || 0;
-                const newQ = newQtyMap[pid] || 0;
-                const delta = oldQ - newQ; // delta > 0: thừa ra -> hoàn lại kho; delta < 0: thiếu -> trừ thêm từ kho
-                if (delta > 0) {
-                    await fifoInventory.adjustProductStock(client, pid, +delta);
-                } else if (delta < 0) {
-                    await fifoInventory.adjustProductStock(client, pid, -Math.abs(delta));
+                if (!pid) continue;
+                if (!keysByPid.has(pid)) keysByPid.set(pid, []);
+                keysByPid.get(pid).push(key);
+            }
+            for (const [pid, pKeys] of keysByPid.entries()) {
+                let totalOld = 0;
+                let totalNew = 0;
+                const releasedFromWh = [];
+                const addedToWh = [];
+                for (const key of pKeys) {
+                    const [, whId] = key.split('__');
+                    const oQ = oldQtyMap[key] || 0;
+                    const nQ = newQtyMap[key] || 0;
+                    totalOld += oQ;
+                    totalNew += nQ;
+                    if (oQ > nQ) releasedFromWh.push({ whId, qty: oQ - nQ });
+                    else if (nQ > oQ) addedToWh.push({ whId, qty: nQ - oQ });
+                }
+
+                if (Math.abs(totalOld - totalNew) < 1e-6 && totalOld > 0) {
+                    // Tổng số lượng giữ nguyên -> chỉ điều chuyển kho (nếu đơn cũ đã có gán kho tường minh)
+                    if (pidHadExplicitWh.has(pid)) {
+                        let rIdx = 0;
+                        let aIdx = 0;
+                        while (rIdx < releasedFromWh.length && aIdx < addedToWh.length) {
+                            const r = releasedFromWh[rIdx];
+                            const a = addedToWh[aIdx];
+                            const moveQty = Math.min(r.qty, a.qty);
+                            if (moveQty > 0 && r.whId !== a.whId) {
+                                await fifoInventory.transferProductStockBetweenWarehouses(client, pid, r.whId, a.whId, moveQty);
+                            }
+                            r.qty -= moveQty;
+                            a.qty -= moveQty;
+                            if (r.qty <= 1e-6) rIdx++;
+                            if (a.qty <= 1e-6) aIdx++;
+                        }
+                    }
+                } else {
+                    // Ưu tiên cộng hoàn trả kho cũ (delta > 0) trước rồi mới trừ kho mới (delta < 0)
+                    // để tránh việc tạm thời trừ lẹm sang Tồn NCC khi đổi kho kèm đổi số lượng
+                    for (const key of pKeys) {
+                        const [, whId] = key.split('__');
+                        const oldQ = oldQtyMap[key] || 0;
+                        const newQ = newQtyMap[key] || 0;
+                        const delta = oldQ - newQ;
+                        if (delta > 0) {
+                            await fifoInventory.adjustProductStock(client, pid, +delta, whId);
+                        }
+                    }
+                    for (const key of pKeys) {
+                        const [, whId] = key.split('__');
+                        const oldQ = oldQtyMap[key] || 0;
+                        const newQ = newQtyMap[key] || 0;
+                        const delta = oldQ - newQ;
+                        if (delta < 0) {
+                            await fifoInventory.adjustProductStock(client, pid, -Math.abs(delta), whId);
+                        }
+                    }
                 }
             }
 
             // 2. Xóa các dòng order_items cũ để ghi nhận danh sách thiết bị mới cập nhật
             await client.query("DELETE FROM order_items WHERE order_id = $1", [orderIdInt]);
 
-            // 3. Chèn các mặt hàng mới
+            // 3. Chèn các mặt hàng mới (Bảo toàn tuyệt đối warehouse_id, warehouse_name & giá vốn chốt lịch sử cost_price)
             for(let i of items) {
                 const qty = parseSafeNum(i.quantity) || 1;
                 const price = parseSafeNum(i.price);
                 const itemTotal = qty * price;
                 newSubtotal += itemTotal;
 
-                let impPrice = parseSafeNum(i.import_price);
+                const prevRow = i.id ? oldItemById.get(String(i.id)) : null;
+                const pid = parseInt(i.product_id, 10);
+                const sourceChanged = prevRow && (
+                    String(prevRow.source_type || 'WAREHOUSE') !== String(i._sourceType || 'WAREHOUSE') ||
+                    (i._sourceType === 'SUPPLIER_DROPSHIP' && String(prevRow.supplier_id || '') !== String(i._supplierId || ''))
+                );
+                const prevKey = pid ? `${pid}__${i._sourceType || 'WAREHOUSE'}__${i._resolvedWhId || fallbackOrderWhId}` : '';
+                const lockedPrevCost = sourceChanged
+                    ? 0
+                    : (parseSafeNum(prevRow?.cost_price)
+                        || (prevKey ? (oldCostByKey.get(prevKey) || 0) : 0)
+                        || (pid ? (oldCostByPid.get(pid) || 0) : 0));
+
+                // Ưu tiên tuyệt đối giá vốn lịch sử đã chốt trên đơn; chỉ đọc giá vốn danh mục khi thêm SP mới / đổi nguồn NCC / dòng cũ chưa có giá vốn
+                let impPrice = lockedPrevCost > 0
+                    ? lockedPrevCost
+                    : (parseSafeNum(i.cost_price) || parseSafeNum(i.import_price));
                 if (!impPrice && i.product_id) {
-                    const pRes = await client.query("SELECT import_price, wholesale_price, retail_price FROM products WHERE id = $1", [i.product_id]);
+                    const prodDb = (pool && pool.hq) ? pool.hq : client;
+                    const pRes = await prodDb.query(
+                        "SELECT import_price, wholesale_price, retail_price, price_2, price_3, price_4, price_5, price_6, warehouse_prices, supplier_stocks FROM products WHERE id = $1",
+                        [i.product_id]
+                    );
                     if (pRes.rows.length > 0) {
-                        impPrice = parseSafeNum(pRes.rows[0].import_price);
+                        const eff = warehousePricing.resolveProductEffectivePricing(pRes.rows[0], {
+                            warehouseId: i._resolvedWhId,
+                            sourceType: i._sourceType,
+                            supplierId: i._supplierId,
+                            supplierName: i._supplierName,
+                            supplierLocation: i._supplierLocation
+                        });
+                        const isBranchOrder = Boolean(req.company && !req.company.is_hq);
+                        const branchCostTier = isBranchOrder
+                            ? ((Number(req.company.cost_price_tier) >= 2 && Number(req.company.cost_price_tier) <= 6)
+                                ? Number(req.company.cost_price_tier)
+                                : 6)
+                            : null;
+                        const branchTierPrice = branchCostTier ? Math.max(0, Math.round(parseFloat(pRes.rows[0][`price_${branchCostTier}`]) || 0)) : 0;
+                        impPrice = isBranchOrder
+                            ? (branchTierPrice || parseSafeNum(i.cost_price) || 0)
+                            : (parseSafeNum(eff.import_price) || parseSafeNum(pRes.rows[0].import_price));
                         if (!impPrice || impPrice <= 0) {
                             const ws = parseSafeNum(pRes.rows[0].wholesale_price);
-                            if (ws > 0) {
+                            if (!isBranchOrder && ws > 0) {
                                 impPrice = Math.round(ws * 0.90);
                             } else if (price > 0) {
                                 impPrice = Math.round(price * 0.88);
@@ -1208,14 +1775,15 @@ router.put('/:id', async (req, res) => {
                 if (!impPrice && price > 0) {
                     impPrice = Math.round(price * 0.88);
                 }
+                impPrice = Math.round(impPrice);
                 newCogs += qty * impPrice;
 
                 const warType = (i.warranty_type === 'NO_WARRANTY') ? 'NO_WARRANTY' : 'STANDARD';
                 const warMonths = resolveWarrantyMonths(i.product_name, i.warranty_months, warType);
 
                 await client.query(
-                    "INSERT INTO order_items (order_id, product_id, quantity, price, total, serial_number, note, sku, product_name, warranty_type, warranty_months) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)", 
-                    [orderIdInt, i.product_id, qty, price, itemTotal, i.serial_number || '', (i.note || '').trim(), i.sku || null, i.product_name || null, warType, warMonths]
+                    "INSERT INTO order_items (order_id, product_id, quantity, price, total, serial_number, note, sku, product_name, warehouse_id, warehouse_name, warranty_type, warranty_months, cost_price, source_type, supplier_id, supplier_name, supplier_location) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)", 
+                    [orderIdInt, i.product_id, qty, price, itemTotal, i.serial_number || '', (i.note || '').trim(), i.sku || null, i.product_name || null, i._resolvedWhId, i._resolvedWhName, warType, warMonths, impPrice, i._sourceType || 'WAREHOUSE', i._supplierId || null, i._supplierName || '', i._supplierLocation || '']
                 );
 
                 // Tự động đồng bộ bảo hành theo gói (Chính hãng hoặc Bán sỉ không bảo hành), ngày kích hoạt chuẩn theo ngày lên đơn
@@ -1293,15 +1861,12 @@ router.put('/:id', async (req, res) => {
         const feeAddition = (finalFeePayer === 'CUSTOMER') ? totalOrderCosts : 0;
         const newTotalAmount = Math.max(0, newSubtotal - discAmount - ptsDiscount + feeAddition);
 
+        newCogs = Math.round(newCogs);
         if (newCogs === 0 && newTotalAmount > 0) {
             newCogs = Math.round(newTotalAmount * 0.88);
         }
-        let grossProfit = newTotalAmount - newCogs;
-        if (grossProfit > newTotalAmount * 0.50 && newTotalAmount > 0) {
-            grossProfit = Math.round(newTotalAmount * 0.15);
-            newCogs = newTotalAmount - grossProfit;
-        }
-        const netProfit = (finalFeePayer === 'CUSTOMER') ? (Math.max(0, newSubtotal - discAmount - ptsDiscount) - newCogs) : (grossProfit - totalOrderCosts);
+        let grossProfit = Math.round(newTotalAmount - newCogs);
+        const netProfit = Math.round((finalFeePayer === 'CUSTOMER') ? (Math.max(0, newSubtotal - discAmount - ptsDiscount) - newCogs) : (grossProfit - totalOrderCosts));
 
         // KỊCH BẢN HỦY ĐƠN: CẬP NHẬT GHI CHÚ & XÓA HOA HỒNG (Đảm bảo hoàn kho chuẩn xác, không bị cộng trùng 2 lần)
         let finalNotes = notes !== undefined ? notes : (oldOrder.notes || '');
@@ -1309,11 +1874,23 @@ router.put('/:id', async (req, res) => {
             // Nếu payload không truyền items, hoàn tồn kho dựa trên order_items trong DB
             // (Nếu có truyền items thì logic tính delta ở trên đã tự động hoàn kho chuẩn xác 1 lần duy nhất)
             if (!items || !Array.isArray(items)) {
-                const oldItemsRes = await client.query("SELECT product_id, quantity FROM order_items WHERE order_id = $1", [req.params.id]);
+                const oldItemsRes = await client.query(
+                    "SELECT product_id, quantity, warehouse_id, COALESCE(source_type, 'WAREHOUSE') as source_type, supplier_id, supplier_name, supplier_location FROM order_items WHERE order_id = $1",
+                    [req.params.id]
+                );
                 for (let oldItem of oldItemsRes.rows) {
                     if (oldItem.product_id) {
                         const oQty = parseFloat(oldItem.quantity) || 0;
-                        await fifoInventory.adjustProductStock(client, oldItem.product_id, +oQty);
+                        if (oldItem.source_type === 'SUPPLIER_DROPSHIP') {
+                            await warehousePricing.adjustSupplierDropshipStock(client, oldItem.product_id, {
+                                supplierId: oldItem.supplier_id,
+                                supplierName: oldItem.supplier_name,
+                                supplierLocation: oldItem.supplier_location
+                            }, +oQty);
+                        } else {
+                            const oWhId = oldItem.warehouse_id || oldOrder.warehouse_id || whConfig.defaultWh.id;
+                            await fifoInventory.adjustProductStock(client, oldItem.product_id, +oQty, oWhId);
+                        }
                     }
                 }
             }
@@ -1322,6 +1899,10 @@ router.put('/:id', async (req, res) => {
             await client.query("DELETE FROM sales_commissions WHERE ref_type IN ('ORDER', 'ORDER_MANAGER') AND ref_id = $1", [String(req.params.id)]);
         }
 
+        const isFinalDelivered = customerDebt.isActuallyShippedStatus(finalStatus);
+        const dispatchActorName = markDispatchConfirmed
+            ? `${req.user?.full_name || req.user?.username || 'Hội Sở'} (${scope.isAdmin ? 'Quản Trị' : (scope.isBranchSale ? 'Sale CN' : 'Sale Hội Sở')})`
+            : (oldOrder.warehouse_dispatched_by || null);
         await client.query(`
             UPDATE orders 
             SET customer_id=$1, customer_name=$2, customer_phone=$3, customer_address=$4,
@@ -1332,8 +1913,14 @@ router.put('/:id', async (req, res) => {
                 discount_amount=$20, points_discount=$21, cost_of_goods=$22, gross_profit=$23, net_profit=$24,
                 cost_fund_source=$25, sync_accounting=$26,
                 carrier_address=$27, recipient_name=$28, recipient_phone=$29, vehicle_plate=$30, shipping_note=$31,
-                fee_payer=$32
-            WHERE id=$33
+                fee_payer=$32,
+                dispatched_at = CASE WHEN $33::boolean THEN COALESCE(dispatched_at, NOW()) ELSE dispatched_at END,
+                warehouse_id = COALESCE($34::varchar, warehouse_id),
+                warehouse_name = COALESCE($35::varchar, warehouse_name),
+                warehouse_dispatch_confirmed = CASE WHEN $36::boolean THEN TRUE ELSE COALESCE(warehouse_dispatch_confirmed, FALSE) END,
+                warehouse_dispatched_by = CASE WHEN $36::boolean THEN $37::varchar ELSE warehouse_dispatched_by END,
+                warehouse_dispatched_at = CASE WHEN $36::boolean THEN NOW() ELSE warehouse_dispatched_at END
+            WHERE id=$38
         `, [
             finalCustomerId, finalCustomerName, finalCustomerPhone, finalCustomerAddress,
             finalDeliveryCompany, finalDriverName, finalLicensePlate, finalNotes, 
@@ -1344,6 +1931,11 @@ router.put('/:id', async (req, res) => {
             fundSource, shouldSync,
             finalCarrierAddress, finalRecipientName, finalRecipientPhone, finalVehiclePlate, finalShippingNote,
             finalFeePayer,
+            isFinalDelivered,
+            finalOrderWhId,
+            finalOrderWhName,
+            markDispatchConfirmed,
+            dispatchActorName,
             parseInt(req.params.id, 10)
         ]);
         
@@ -1475,15 +2067,60 @@ router.put('/:id', async (req, res) => {
             }
         }
 
+        // KIỂM TRA HẠN MỨC CÔNG NỢ KHI ĐƠN HÀNG Ở TRẠNG THÁI GIAO HÀNG ('SHIPPED' / 'COMPLETED')
+        if (finalCustomerId && customerDebt.isActuallyShippedStatus(finalStatus)) {
+            const debtCheck = await customerDebt.checkDeliveryDebtLimitAfterUpdate(client, {
+                customerId: finalCustomerId,
+                beforeDebt: beforeCustDebt,
+                orderCode
+            });
+            if (!debtCheck.allowed) {
+                await client.query('ROLLBACK');
+                return res.status(400).json({
+                    success: false,
+                    code: debtCheck.code,
+                    error: debtCheck.error
+                });
+            }
+        }
+
         // ĐỒNG BỘ CÔNG NỢ & DOANH SỐ VỀ CRM (CẢ KHÁCH HÀNG CŨ & MỚI NẾU CÓ THAY ĐỔI)
         const customersToSync = Array.from(new Set([custId, finalCustomerId].filter(Boolean)));
         for (const cid of customersToSync) {
             await syncCustomerBalance(client, cid);
         }
 
+        // Chỉ giữ hoa hồng khi đơn hàng đã HOÀN THÀNH (COMPLETED)
+        if (finalStatus === 'COMPLETED') {
+            await recalculateOrderProfit(parseInt(req.params.id, 10), client);
+        } else {
+            await client.query(
+                "DELETE FROM sales_commissions WHERE ref_type IN ('ORDER', 'ORDER_MANAGER') AND ref_id = $1 AND paid_status != 'PAID'",
+                [String(req.params.id)]
+            );
+        }
+
         await client.query('COMMIT');
+        let intercompanyInfo = null;
+        try {
+            if (req.company && !req.company.is_hq) {
+                intercompanyInfo = await intercompanyOrder.syncSubsidiaryOrderToHq({
+                    subPool: pool,
+                    subCompany: req.company,
+                    orderId: parseInt(req.params.id, 10),
+                    actorUser: req.user
+                });
+            }
+        } catch (icErr) {
+            console.error('[IntercompanyOrder] PUT /orders/:id sync error:', icErr.message);
+        }
+        try {
+            const { syncErpOrderWithZaloById } = require('../services/zaloCheckout.service');
+            syncErpOrderWithZaloById(req.params.id).catch(() => {});
+        } catch (_) {}
         res.json({ 
-            success: true, 
+            success: true,
+            intercompany: intercompanyInfo && !intercompanyInfo.skipped ? intercompanyInfo : undefined,
             data: { 
                 subtotal_amount: newSubtotal, 
                 total_amount: newTotalAmount, 
@@ -1499,19 +2136,249 @@ router.put('/:id', async (req, res) => {
     } finally { client.release(); }
 });
 
-router.put('/:id/status', async (req, res) => {
+// PUT: ĐIỀU CHỈNH THU TẠI ĐƠN (CỌC/TT) & HÌNH THỨC TT CHO ĐƠN ĐÃ HOÀN THÀNH (CHỈ KẾ TOÁN & ADMIN)
+router.put('/:id/adjust-payment', async (req, res) => {
+    if (!canAdjustCompletedPayment(req)) {
+        return res.status(403).json({
+            success: false,
+            code: 'FORBIDDEN_PAYMENT_ADJUST',
+            error: '⛔ Chỉ Kế Toán và Quản Trị Viên (Admin/Giám Đốc) mới có quyền điều chỉnh Thu tại đơn (Cọc/TT) cho đơn hàng đã hoàn thành!'
+        });
+    }
+
+    const orderIdInt = parseInt(req.params.id, 10);
+    if (!orderIdInt || isNaN(orderIdInt)) {
+        return res.status(400).json({ success: false, error: 'Mã định danh đơn hàng không hợp lệ!' });
+    }
+
+    if (req.body.paid_amount === undefined || req.body.paid_amount === null || req.body.paid_amount === '') {
+        return res.status(400).json({ success: false, error: 'Vui lòng nhập số tiền Thu tại đơn (Cọc/TT) hợp lệ!' });
+    }
+
+    const newPaid = Math.round(parseSafeNum(req.body.paid_amount));
+    if (isNaN(newPaid) || newPaid < 0) {
+        return res.status(400).json({ success: false, error: 'Số tiền Thu tại đơn không được âm!' });
+    }
+
+    const reason = String(req.body.reason || '').trim().slice(0, 300);
+
+    const client = await pool.connect();
     try {
+        await client.query('BEGIN');
+
+        const ordRes = await client.query('SELECT * FROM orders WHERE id = $1 FOR UPDATE', [orderIdInt]);
+        if (ordRes.rows.length === 0) {
+            await client.query('ROLLBACK');
+            return res.status(404).json({ success: false, error: 'Không tìm thấy đơn hàng!' });
+        }
+
+        const oldOrder = ordRes.rows[0];
+        if (oldOrder.status === 'CANCELLED' || oldOrder.status === 'RETURNED') {
+            await client.query('ROLLBACK');
+            return res.status(400).json({
+                success: false,
+                error: '⛔ Không thể điều chỉnh tiền thu cho đơn hàng đã Hủy hoặc Trả hàng!'
+            });
+        }
+
+        const orderCode = oldOrder.order_code;
+        const custId = oldOrder.customer_id ? parseInt(oldOrder.customer_id, 10) : null;
+        const custName = oldOrder.customer_name || 'Khách Lẻ';
+        const oldPaid = Math.round(parseSafeNum(oldOrder.paid_amount));
+        const oldMethod = normalizeOrderPaymentMethod(oldOrder.payment_method, 'TIỀN MẶT');
+        const finalMethod = normalizeOrderPaymentMethod(req.body.payment_method, oldMethod);
+
+        // Kiểm tra phiếu Sổ Nợ hiện hữu gắn với đơn hàng (TT-<orderCode> và các phiếu thu nợ PT-)
+        const ttCode = 'TT-' + orderCode;
+        const existingTtRes = await client.query(
+            'SELECT id, code, amount, payment_method, source_fund, notes FROM debt_transactions WHERE code = $1 LIMIT 1',
+            [ttCode]
+        );
+        const linkedPtRes = await client.query(`
+            SELECT id, code, amount, order_id, order_code
+            FROM debt_transactions
+            WHERE code LIKE 'PT-%'
+              AND (order_id = $1 OR (order_code IS NOT NULL AND order_code <> '' AND order_code ILIKE $2))
+            ORDER BY id DESC
+        `, [orderIdInt, '%' + orderCode + '%']);
+
+        const existingTt = existingTtRes.rows[0] || null;
+        const linkedPts = linkedPtRes.rows || [];
+
+        const dtMethod = finalMethod === 'TIỀN MẶT'
+            ? 'Tiền Mặt'
+            : (finalMethod === 'CHUYỂN KHOẢN'
+                ? 'Chuyển Khoản'
+                : (oldOrder.cost_fund_source === 'TIEN_MAT_QUY' ? 'Tiền Mặt' : 'Chuyển Khoản'));
+        const dtFund = dtMethod === 'Tiền Mặt' ? 'TIEN_MAT_QUY' : 'TK_CONG_TY';
+
+        const actorName = req.user?.full_name || req.user?.username || 'Kế Toán/Admin';
+        const actorRole = String(req.user?.role || '').toUpperCase().trim();
+        const vnNow = new Date(Date.now() + 7 * 3600 * 1000);
+        const vnTimeStr = `${String(vnNow.getUTCDate()).padStart(2, '0')}/${String(vnNow.getUTCMonth() + 1).padStart(2, '0')}/${vnNow.getUTCFullYear()} ${String(vnNow.getUTCHours()).padStart(2, '0')}:${String(vnNow.getUTCMinutes()).padStart(2, '0')}`;
+        const fmt = (n) => new Intl.NumberFormat('vi-VN').format(Math.round(n || 0));
+
+        // Quyết định đồng bộ Sổ Nợ (debt_transactions) an toàn, tuyệt đối tránh tính trùng công nợ
+        let debtSyncAction = 'ORDER_ONLY';
+        const hasExplicitSyncFlag = (req.body.sync_debt_book !== undefined && req.body.sync_debt_book !== null);
+        const requestedSyncDebt = hasExplicitSyncFlag
+            ? Boolean(req.body.sync_debt_book)
+            : (Boolean(existingTt) || linkedPts.length === 0);
+
+        const ttNoteText = `Thanh toán / Cọc đơn hàng ${orderCode} (Điều chỉnh ${vnTimeStr} bởi ${actorName}${reason ? ': ' + reason : ''})`;
+
+        if (existingTt) {
+            // Đơn đang có phiếu TT-<orderCode> trên Sổ Nợ -> BẮT BUỘC đồng bộ để không lệch sổ
+            if (newPaid > 0) {
+                await client.query(`
+                    UPDATE debt_transactions
+                    SET amount = $1,
+                        payment_method = $2,
+                        source_fund = $3,
+                        customer_id = COALESCE($4, customer_id),
+                        customer_name = $5,
+                        notes = $6
+                    WHERE id = $7
+                `, [newPaid, dtMethod, dtFund, custId, custName, ttNoteText, existingTt.id]);
+                debtSyncAction = 'UPDATED_TT';
+            } else {
+                await client.query('DELETE FROM debt_transactions WHERE id = $1', [existingTt.id]);
+                debtSyncAction = 'DELETED_TT';
+            }
+        } else if (requestedSyncDebt && newPaid > 0) {
+            // Chưa có phiếu TT- và Kế Toán/Admin chọn đồng bộ tạo phiếu TT- vào Sổ Nợ
+            await client.query(`
+                INSERT INTO debt_transactions
+                (code, customer_id, customer_name, transaction_type, amount, payment_method, source_fund, notes, order_id, order_code, created_by, created_at)
+                VALUES ($1, $2, $3, 'RECEIVE', $4, $5, $6, $7, $8, $9, $10, COALESCE($11, NOW()))
+                ON CONFLICT (code) DO UPDATE
+                SET amount = EXCLUDED.amount,
+                    payment_method = EXCLUDED.payment_method,
+                    source_fund = EXCLUDED.source_fund,
+                    customer_id = EXCLUDED.customer_id,
+                    customer_name = EXCLUDED.customer_name,
+                    notes = EXCLUDED.notes
+            `, [ttCode, custId, custName, newPaid, dtMethod, dtFund, ttNoteText, orderIdInt, orderCode, actorName, oldOrder.created_at]);
+            debtSyncAction = 'CREATED_TT';
+        } else {
+            // Không tạo phiếu TT- trùng lặp (VD: đơn đã có phiếu thu PT- bên Sổ Nợ/Sổ Quỹ hoặc đã cấn trừ FIFO GDN-)
+            debtSyncAction = 'ORDER_ONLY';
+        }
+
+        // Ghi vết kiểm toán vào ghi chú đơn hàng (chỉ sửa paid_amount, payment_method, notes — giữ nguyên 100% hàng hóa/giá/kho)
+        const syncLabelMap = {
+            UPDATED_TT: `Đồng bộ ${ttCode}`,
+            DELETED_TT: `Xóa ${ttCode}`,
+            CREATED_TT: `Tạo ${ttCode}`,
+            ORDER_ONLY: linkedPts.length > 0 ? `Giữ nguyên ${linkedPts.map(p => p.code).join(', ')}` : 'Chỉ sửa trên đơn'
+        };
+        const auditLine = `[Điều chỉnh Thu tại đơn ${vnTimeStr} bởi ${actorName} (${actorRole})]: ${fmt(oldPaid)} đ → ${fmt(newPaid)} đ | ${finalMethod} | ${syncLabelMap[debtSyncAction]}${reason ? ' | Lý do: ' + reason : ''}`;
+        const prevNotes = String(oldOrder.notes || '').trim();
+        const nextNotes = prevNotes ? `${prevNotes}\n${auditLine}` : auditLine;
+
+        const updatedRes = await client.query(`
+            UPDATE orders
+            SET paid_amount = $1,
+                payment_method = $2,
+                notes = $3
+            WHERE id = $4
+            RETURNING *
+        `, [newPaid, finalMethod, nextNotes, orderIdInt]);
+
+        // Đồng bộ lại công nợ & số dư khách hàng về bảng customers (TK 131)
+        let customerBalance = null;
+        if (custId) {
+            customerBalance = await syncCustomerBalance(client, custId);
+        }
+
+        const updatedOrder = updatedRes.rows[0];
+        const freshLinkedRes = await client.query(`
+            SELECT id, code, transaction_type, amount, payment_method, source_fund, order_id, order_code, notes, created_at
+            FROM debt_transactions
+            WHERE code = $1
+               OR order_id = $2
+               OR (order_code IS NOT NULL AND order_code <> '' AND order_code ILIKE $3)
+            ORDER BY id DESC
+        `, [ttCode, orderIdInt, '%' + orderCode + '%']);
+
+        await client.query('COMMIT');
+
+        // Tính lại trạng thái FIFO thực tế của đơn hàng ngay sau COMMIT (chạy trên pool tránh lock transaction)
+        await attachFifoPaymentStatus(pool, [updatedOrder]);
+        try {
+            const { syncErpOrderWithZaloById } = require('../services/zaloCheckout.service');
+            syncErpOrderWithZaloById(orderIdInt, { effectivePaidAmount: updatedOrder.effective_paid_amount }).catch(() => {});
+        } catch (_) {}
+
+        console.log(`💰 [Order Adjust-Payment] ${orderCode} (#${orderIdInt}) | ${fmt(oldPaid)} -> ${fmt(newPaid)} | ${finalMethod} | ${debtSyncAction} | by ${actorName} (${actorRole})`);
+
+        res.json({
+            success: true,
+            message: `Đã điều chỉnh Thu tại đơn ${orderCode}: ${fmt(oldPaid)} đ → ${fmt(newPaid)} đ (${syncLabelMap[debtSyncAction]}).`,
+            data: {
+                id: orderIdInt,
+                order_code: orderCode,
+                old_paid_amount: oldPaid,
+                paid_amount: newPaid,
+                payment_method: finalMethod,
+                debt_sync_action: debtSyncAction,
+                direct_paid_amount: updatedOrder.direct_paid_amount,
+                fifo_offset_amount: updatedOrder.fifo_offset_amount,
+                effective_paid_amount: updatedOrder.effective_paid_amount,
+                effective_debt_amount: updatedOrder.effective_debt_amount,
+                payment_status: updatedOrder.payment_status,
+                notes: nextNotes,
+                customer_balance: customerBalance,
+                linked_debt_txs: freshLinkedRes.rows || []
+            }
+        });
+    } catch (err) {
+        await client.query('ROLLBACK');
+        console.error('❌ [Order Adjust-Payment] Error:', err);
+        res.status(500).json({ success: false, error: err.message || 'Lỗi khi điều chỉnh tiền thu tại đơn!' });
+    } finally {
+        client.release();
+    }
+});
+
+router.put('/:id/status', async (req, res) => {
+    const client = await pool.connect();
+    try {
+        await client.query('BEGIN');
+        const scope = getOrderAccessScope(req);
+        const whConfig = await loadWarehousesConfig(client);
         const { status, dispatched_by } = req.body;
         const orderId = req.params.id;
         // Lấy thông tin đơn hàng và trạng thái hiện tại
-        const curOrd = await pool.query("SELECT status, customer_id, order_code, dispatched_by, gross_profit, total_amount, cost_of_goods FROM orders WHERE id = $1", [orderId]);
-        if (curOrd.rows.length === 0) return res.status(404).json({ success: false, error: 'Không tìm thấy đơn hàng' });
+        const curOrd = await client.query("SELECT status, customer_id, order_code, dispatched_by, gross_profit, total_amount, cost_of_goods, warehouse_id FROM orders WHERE id = $1 FOR UPDATE", [orderId]);
+        if (curOrd.rows.length === 0) {
+            await client.query('ROLLBACK');
+            return res.status(404).json({ success: false, error: 'Không tìm thấy đơn hàng' });
+        }
         const ordData = curOrd.rows[0];
+
+        if (scope.isRestrictedKeeper) {
+            if (!['SHIPPING_CMD', 'PACKED', 'SHIPPED'].includes(status)) {
+                await client.query('ROLLBACK');
+                return res.status(403).json({ success: false, error: '⛔ Tài khoản Thủ kho chỉ được cập nhật trạng thái trong phạm vi xuất kho (Lệnh xuất / Đã đóng gói / Đã giao)!' });
+            }
+            const oiCheck = await client.query(
+                `SELECT 1 FROM order_items WHERE order_id = $1 AND COALESCE(NULLIF(warehouse_id, ''), 'W_1787251173853') = ANY($2::text[]) LIMIT 1`,
+                [orderId, scope.allowedWhIds]
+            );
+            const emptyCheck = await client.query('SELECT 1 FROM order_items WHERE order_id = $1 LIMIT 1', [orderId]);
+            const hasWhAccess = oiCheck.rows.length > 0 || (emptyCheck.rows.length === 0 && scope.allowedWhIds.includes(String(ordData.warehouse_id || whConfig.defaultWh.id)));
+            if (!hasWhAccess) {
+                await client.query('ROLLBACK');
+                return res.status(403).json({ success: false, error: '⛔ Lệnh xuất kho này thuộc kho chi nhánh khác, tài khoản của bạn không có quyền cập nhật!' });
+            }
+        }
         const oldStatus = ordData.status;
         const custId = ordData.customer_id;
         const orderCode = ordData.order_code;
 
         if (oldStatus === 'COMPLETED' && status !== 'RETURNED' && status !== 'COMPLETED') {
+            await client.query('ROLLBACK');
             return res.status(403).json({
                 success: false,
                 code: 'ORDER_COMPLETED_LOCKED',
@@ -1519,24 +2386,30 @@ router.put('/:id/status', async (req, res) => {
             });
         }
 
-        // 1. Nếu chuyển sang trạng thái xuất kho (PACKED, SHIPPING_CMD, SHIPPED, COMPLETED)
+        let beforeCustDebt = 0;
+        if (custId && customerDebt.isActuallyShippedStatus(status)) {
+            const beforeDetail = await customerDebt.calculatePartnerBalanceDetail(client, custId);
+            beforeCustDebt = beforeDetail.currentDebt;
+        }
+
+        // 1. Chỉ khi chính thức chuyển sang trạng thái GIAO HÀNG (SHIPPED, COMPLETED) mới ghi nhận dispatched_at & hoa hồng xuất kho
         let finalDispatchedBy = dispatched_by ? parseInt(dispatched_by, 10) : null;
-        const isDispatchedStatus = ['PACKED', 'SHIPPING_CMD', 'SHIPPED', 'COMPLETED'].includes(status);
+        const isDispatchedStatus = customerDebt.isActuallyShippedStatus(status);
 
         if (isDispatchedStatus) {
             if (!finalDispatchedBy) {
                 finalDispatchedBy = ordData.dispatched_by;
                 if (!finalDispatchedBy && req.user) {
-                    const userEmp = await pool.query("SELECT id FROM employees WHERE user_id = $1 LIMIT 1", [req.user.id]);
+                    const userEmp = await client.query("SELECT id FROM employees WHERE user_id = $1 LIMIT 1", [req.user.id]);
                     if (userEmp.rows.length > 0) finalDispatchedBy = userEmp.rows[0].id;
                 }
                 if (!finalDispatchedBy) {
-                    const defWh = await pool.query("SELECT id FROM employees WHERE emp_code = 'NVKHO' LIMIT 1");
+                    const defWh = await client.query("SELECT id FROM employees WHERE emp_code = 'NVKHO' LIMIT 1");
                     if (defWh.rows.length > 0) finalDispatchedBy = defWh.rows[0].id;
                 }
             }
 
-            const polRes = await pool.query("SELECT rate_per_order, profit_percent FROM warehouse_kpi_policies WHERE id = 1 LIMIT 1");
+            const polRes = await client.query("SELECT rate_per_order, profit_percent FROM warehouse_kpi_policies WHERE id = 1 LIMIT 1");
             const ratePerOrder = polRes.rows[0] ? parseFloat(polRes.rows[0].rate_per_order) || 0 : 20000;
             const profitPercent = polRes.rows[0] ? parseFloat(polRes.rows[0].profit_percent) || 0 : 0;
 
@@ -1551,7 +2424,7 @@ router.put('/:id/status', async (req, res) => {
             const profitComm = Math.round(orderGp * (profitPercent / 100));
             const calculatedWhCommission = ratePerOrder + profitComm;
 
-            await pool.query(`
+            await client.query(`
                 UPDATE orders 
                 SET status = $1,
                     dispatched_by = COALESCE($2, dispatched_by),
@@ -1560,38 +2433,80 @@ router.put('/:id/status', async (req, res) => {
                 WHERE id = $4
             `, [status, finalDispatchedBy, calculatedWhCommission, orderId]);
         } else {
-            await pool.query("UPDATE orders SET status = $1 WHERE id = $2", [status, orderId]);
+            await client.query("UPDATE orders SET status = $1 WHERE id = $2", [status, orderId]);
         }
 
-        // 2. ĐỒNG BỘ TỒN KHO & LÔ HÀNG FIFO KHI THAY ĐỔI TRẠNG THÁI:
-        // A. HỦY ĐƠN: Hoàn lại tồn kho & khôi phục lô FIFO cho các sản phẩm trong đơn
+        // Kiểm tra hạn mức công nợ khi đơn hàng chuyển sang trạng thái GIAO HÀNG (SHIPPED / COMPLETED)
+        if (custId && isDispatchedStatus) {
+            const debtCheck = await customerDebt.checkDeliveryDebtLimitAfterUpdate(client, {
+                customerId: custId,
+                beforeDebt: beforeCustDebt,
+                orderCode
+            });
+            if (!debtCheck.allowed) {
+                await client.query('ROLLBACK');
+                return res.status(400).json({
+                    success: false,
+                    code: debtCheck.code,
+                    error: debtCheck.error
+                });
+            }
+        }
+
+        // 2. ĐỒNG BỘ TỒN KHO & LÔ HÀNG FIFO KHI THAY ĐỔI TRẠNG THÁI (ĐÚNG TỪNG KHO CHI NHÁNH):
+        // A. HỦY ĐƠN: Hoàn lại tồn kho đúng nguồn xuất (Kho chi nhánh hoặc Kho NCC sang tay)
         if (status === 'CANCELLED' && oldStatus !== 'CANCELLED' && oldStatus !== 'RETURNED') {
-            const itemsRes = await pool.query("SELECT product_id, quantity FROM order_items WHERE order_id = $1", [orderId]);
+            const itemsRes = await client.query(
+                "SELECT product_id, quantity, warehouse_id, COALESCE(source_type, 'WAREHOUSE') as source_type, supplier_id, supplier_name, supplier_location FROM order_items WHERE order_id = $1",
+                [orderId]
+            );
             for (let item of itemsRes.rows) {
                 if (item.product_id) {
                     const rQty = parseFloat(item.quantity) || 0;
                     try {
-                        await fifoInventory.adjustProductStock(pool, item.product_id, +rQty);
+                        if (item.source_type === 'SUPPLIER_DROPSHIP') {
+                            await warehousePricing.adjustSupplierDropshipStock(client, item.product_id, {
+                                supplierId: item.supplier_id,
+                                supplierName: item.supplier_name,
+                                supplierLocation: item.supplier_location
+                            }, +rQty);
+                        } else {
+                            const rWhId = item.warehouse_id || ordData.warehouse_id || whConfig.defaultWh.id;
+                            await fifoInventory.adjustProductStock(client, item.product_id, +rQty, rWhId);
+                        }
                     } catch (stkErr) {
                         console.error(`[Stock Rollback] Lỗi hoàn kho sp ${item.product_id}:`, stkErr.message);
                     }
                 }
             }
-            // Tự động xóa sạch mọi giao dịch/chi phí phát sinh của đơn trong Sổ Quỹ và Bảng Hoa Hồng
-            await pool.query("DELETE FROM cash_transactions WHERE order_id = $1 OR order_code = $2 OR notes LIKE $3", [orderId, orderCode, '%' + orderCode + '%']);
-            await pool.query("DELETE FROM sales_commissions WHERE ref_type IN ('ORDER', 'ORDER_MANAGER') AND ref_id = $1", [String(orderId)]);
+            // Tự động xóa sạch mọi giao dịch/chi phí phát sinh của đơn trong Sổ Quỹ, Sổ Nợ và Bảng Hoa Hồng
+            await client.query("DELETE FROM cash_transactions WHERE order_id = $1 OR order_code = $2 OR notes LIKE $3", [orderId, orderCode, '%' + orderCode + '%']);
+            await client.query("DELETE FROM debt_transactions WHERE code = $1 OR order_id = $2 OR order_code = $3", ['TT-' + orderCode, parseInt(orderId, 10), orderCode]);
+            await client.query("DELETE FROM sales_commissions WHERE ref_type IN ('ORDER', 'ORDER_MANAGER') AND ref_id = $1", [String(orderId)]);
         }
         if (status === 'RETURNED') {
-            await pool.query("DELETE FROM sales_commissions WHERE ref_type IN ('ORDER', 'ORDER_MANAGER') AND ref_id = $1", [String(orderId)]);
+            await client.query("DELETE FROM sales_commissions WHERE ref_type IN ('ORDER', 'ORDER_MANAGER') AND ref_id = $1", [String(orderId)]);
         }
-        // B. MỞ LẠI ĐƠN TỪ CANCELLED SANG ĐANG HOẠT ĐỘNG: Trừ lại tồn kho & khấu trừ lô FIFO
+        // B. MỞ LẠI ĐƠN TỪ CANCELLED SANG ĐANG HOẠT ĐỘNG: Trừ lại tồn kho đúng nguồn xuất
         else if (oldStatus === 'CANCELLED' && status !== 'CANCELLED' && status !== 'RETURNED') {
-            const itemsRes = await pool.query("SELECT product_id, quantity FROM order_items WHERE order_id = $1", [orderId]);
+            const itemsRes = await client.query(
+                "SELECT product_id, quantity, warehouse_id, COALESCE(source_type, 'WAREHOUSE') as source_type, supplier_id, supplier_name, supplier_location FROM order_items WHERE order_id = $1",
+                [orderId]
+            );
             for (let item of itemsRes.rows) {
                 if (item.product_id) {
                     const dQty = parseFloat(item.quantity) || 0;
                     try {
-                        await fifoInventory.adjustProductStock(pool, item.product_id, -dQty);
+                        if (item.source_type === 'SUPPLIER_DROPSHIP') {
+                            await warehousePricing.adjustSupplierDropshipStock(client, item.product_id, {
+                                supplierId: item.supplier_id,
+                                supplierName: item.supplier_name,
+                                supplierLocation: item.supplier_location
+                            }, -dQty);
+                        } else {
+                            const dWhId = item.warehouse_id || ordData.warehouse_id || whConfig.defaultWh.id;
+                            await fifoInventory.adjustProductStock(client, item.product_id, -dQty, dWhId);
+                        }
                     } catch (stkErr) {
                         console.error(`[Stock Deduct] Lỗi trừ kho sp ${item.product_id}:`, stkErr.message);
                     }
@@ -1601,12 +2516,54 @@ router.put('/:id/status', async (req, res) => {
         
         // 3. Đồng bộ Công Nợ & Doanh Số về bảng customers (Chuẩn 100% Sổ Nợ)
         if (custId) {
-            await syncCustomerBalance(pool, custId);
+            await syncCustomerBalance(client, custId);
         }
-        
-        res.json({ success: true, message: 'Đã cập nhật trạng thái đơn hàng và đồng bộ Tồn Kho, Sổ Quỹ & Công Nợ' });
+
+        // 4. Chỉ giữ / cập nhật hoa hồng khi đơn hàng ở trạng thái HOÀN THÀNH (COMPLETED)
+        if (status === 'COMPLETED') {
+            await recalculateOrderProfit(orderId, client);
+        } else {
+            await client.query(
+                "DELETE FROM sales_commissions WHERE ref_type IN ('ORDER', 'ORDER_MANAGER') AND ref_id = $1 AND paid_status != 'PAID'",
+                [String(orderId)]
+            );
+        }
+
+        await client.query('COMMIT');
+        let intercompanyInfo = null;
+        try {
+            if (req.company && !req.company.is_hq && String(status || '').toUpperCase() === 'SHIPPING_CMD') {
+                intercompanyInfo = await intercompanyOrder.syncSubsidiaryOrderToHq({
+                    subPool: pool,
+                    subCompany: req.company,
+                    orderId: orderId,
+                    actorUser: req.user
+                });
+            }
+        } catch (icErr) {
+            console.error('[IntercompanyOrder] PUT /orders/:id/status sync error:', icErr.message);
+        }
+        try {
+            if (custId && status && status !== oldStatus) {
+                const { notifyOrderStatusChanged } = require('../services/portalPush.service');
+                notifyOrderStatusChanged(custId, orderId, orderCode, status);
+            }
+            const { syncErpOrderWithZaloById } = require('../services/zaloCheckout.service');
+            syncErpOrderWithZaloById(orderId).catch(() => {});
+        } catch (_) {}
+        const icMsg = (intercompanyInfo && !intercompanyInfo.skipped && (intercompanyInfo.created_po || intercompanyInfo.created_hq_order))
+            ? ` • Đã tự động tạo PO ${intercompanyInfo.po_code} & Đơn Hội sở ${intercompanyInfo.hq_order_code} (Đang xử lý)`
+            : '';
+        res.json({
+            success: true,
+            intercompany: intercompanyInfo && !intercompanyInfo.skipped ? intercompanyInfo : undefined,
+            message: 'Đã cập nhật trạng thái đơn hàng và đồng bộ Tồn Kho, Sổ Quỹ & Công Nợ' + icMsg
+        });
     } catch(e) { 
+        await client.query('ROLLBACK');
         res.status(500).json({ success: false, error: e.message }); 
+    } finally {
+        client.release();
     }
 });
 
@@ -1663,8 +2620,24 @@ router.post('/:id/docs', async (req, res) => {
 
 router.delete('/:id/docs/:docId', async (req, res) => {
     try {
+        const docRes = await pool.query("SELECT * FROM order_docs WHERE id = $1 AND order_id = $2", [req.params.docId, req.params.id]);
+        if (docRes.rows.length > 0) {
+            const doc = docRes.rows[0];
+            await trashBin.moveToTrash(pool, {
+                entity_type: 'PROJECT_DOC',
+                entity_label: 'Hồ sơ dự án / Chứng từ đơn hàng',
+                original_id: doc.id,
+                item_code: `DOC-DH-${req.params.id}`,
+                item_title: doc.file_name || doc.doc_type || ('Chứng từ #' + doc.id),
+                item_subtitle: `Đơn hàng #${req.params.id} • Loại: ${doc.doc_type || 'Chứng từ'}`,
+                amount: 0,
+                source_module: 'order-history',
+                req,
+                payload: { sub_type: 'ORDER_DOC', order_id: req.params.id, doc }
+            });
+        }
         await pool.query("DELETE FROM order_docs WHERE id = $1 AND order_id = $2", [req.params.docId, req.params.id]);
-        res.json({ success: true });
+        res.json({ success: true, trashed: true, message: '🗑️ Đã chuyển chứng từ đơn hàng vào Thùng Rác chờ Giám đốc duyệt!' });
     } catch(e) { res.status(500).json({ success: false, error: e.message }); }
 });
 
@@ -1888,7 +2861,8 @@ router.post('/returns/:id/process', async (req, res) => {
                     }
                     // Hàng lỗi / hỏng / chờ bảo hành -> Cộng vào kho hàng lỗi (defective_qty)
                     if (defectQty > 0) {
-                        await client.query("UPDATE products SET defective_qty = defective_qty + $1 WHERE id = $2", [defectQty, item.product_id]);
+                        const masterDb = (pool && pool.hq) ? pool.hq : client;
+                        await masterDb.query("UPDATE products SET defective_qty = defective_qty + $1 WHERE id = $2", [defectQty, item.product_id]);
                     }
                 }
             }
@@ -1912,15 +2886,36 @@ router.post('/returns/:id/process', async (req, res) => {
 router.delete('/returns/:id', async (req, res) => {
     try {
         const { id } = req.params;
-        const check = await pool.query('SELECT status FROM return_orders WHERE id = $1', [id]);
+        const check = await pool.query('SELECT * FROM return_orders WHERE id = $1', [id]);
         if (check.rows.length === 0) return res.status(404).json({ success: false, error: 'Không tìm thấy phiếu trả hàng' });
         
         if (check.rows[0].status === 'COMPLETED') {
             return res.status(400).json({ success: false, error: 'Không thể xóa phiếu trả hàng đã được kiểm định & nhập kho!' });
         }
 
+        const retOrd = check.rows[0];
+        let retItems = [];
+        try {
+            const riRes = await pool.query('SELECT * FROM return_items WHERE return_order_id = $1', [id]);
+            retItems = riRes.rows || [];
+        } catch (e) {}
+
+        await trashBin.moveToTrash(pool, {
+            entity_type: 'ORDER',
+            entity_label: 'Đơn hàng (Phiếu trả hàng)',
+            original_id: retOrd.id,
+            item_code: retOrd.return_code || ('TH-' + retOrd.id),
+            item_title: `Phiếu trả hàng ${retOrd.return_code || ('#' + retOrd.id)} - ${retOrd.customer_name || ''}`,
+            item_subtitle: `Đơn gốc: ${retOrd.order_code || ('#' + retOrd.order_id)} • Lý do: ${retOrd.reason || ''}`,
+            amount: parseFloat(retOrd.total_refund || 0),
+            source_module: 'return-orders',
+            req,
+            payload: { sub_type: 'RETURN_ORDER', return_order: retOrd, return_items: retItems }
+        });
+
+        await pool.query('DELETE FROM return_items WHERE return_order_id = $1', [id]);
         await pool.query('DELETE FROM return_orders WHERE id = $1', [id]);
-        res.json({ success: true });
+        res.json({ success: true, trashed: true, message: '🗑️ Đã chuyển phiếu trả hàng vào Thùng Rác chờ Giám đốc duyệt!' });
     } catch(e) { res.status(500).json({ success: false, error: e.message }); }
 });
 
@@ -2048,6 +3043,191 @@ function retainLockedProofs(oldRaw, updatedProofs, currentUser) {
     return result;
 }
 
+// API ĐIỀU PHỐI & XÁC NHẬN GÁN KHO CHI NHÁNH XUẤT HÀNG (Dành cho Thủ Kho Hội Sở, Sale Hội Sở & Quản Trị)
+router.put('/:id/assign-warehouse', async (req, res) => {
+    const client = await pool.connect();
+    try {
+        await client.query('BEGIN');
+        const orderId = parseInt(req.params.id, 10);
+        if (!orderId || isNaN(orderId)) {
+            await client.query('ROLLBACK');
+            return res.status(400).json({ success: false, error: 'Mã định danh đơn hàng không hợp lệ!' });
+        }
+
+        const scope = getOrderAccessScope(req);
+        const whConfig = await loadWarehousesConfig(client);
+
+        // Thủ kho chi nhánh bị khóa cứng không được phép điều phối đơn sang kho chi nhánh khác
+        if (scope.isRestrictedKeeper) {
+            await client.query('ROLLBACK');
+            return res.status(403).json({
+                success: false,
+                error: '⛔ Tài khoản Thủ kho chi nhánh bị khóa quyền điều phối sang kho khác! Chỉ nhân sự Hội sở / Quản trị mới được điều phối kho.'
+            });
+        }
+
+        const ordRes = await client.query(`
+            SELECT o.id, o.order_code, o.status, o.customer_id, o.warehouse_id, o.warehouse_name,
+                   o.created_by_user_id, e.user_id as salesperson_user_id, e.emp_code as salesperson_code
+            FROM orders o
+            LEFT JOIN employees e ON o.employee_id = e.id
+            WHERE o.id = $1
+            FOR UPDATE OF o
+        `, [orderId]);
+
+        if (ordRes.rows.length === 0) {
+            await client.query('ROLLBACK');
+            return res.status(404).json({ success: false, error: 'Không tìm thấy đơn hàng cần điều phối!' });
+        }
+        const ordData = ordRes.rows[0];
+
+        if (scope.isBranchSale) {
+            const isOwnOrder = (ordData.created_by_user_id === scope.userId)
+                || (ordData.salesperson_user_id === scope.userId)
+                || (scope.empCode && String(ordData.salesperson_code || '').toUpperCase() === scope.empCode.toUpperCase());
+            if (!isOwnOrder) {
+                await client.query('ROLLBACK');
+                return res.status(403).json({
+                    success: false,
+                    error: '⛔ Đơn hàng này thuộc nhân viên khác, bạn không có quyền điều chỉnh kho!'
+                });
+            }
+        }
+
+        if (ordData.status === 'COMPLETED') {
+            await client.query('ROLLBACK');
+            return res.status(403).json({
+                success: false,
+                error: '⛔ Đơn hàng đã HOÀN THÀNH nên bị khóa điều phối kho xuất!'
+            });
+        }
+        if (['CANCELLED', 'RETURNED'].includes(ordData.status)) {
+            await client.query('ROLLBACK');
+            return res.status(400).json({
+                success: false,
+                error: '⚠️ Đơn hàng đã Hủy hoặc Trả hàng nên không thể điều phối xuất kho!'
+            });
+        }
+
+        const { items, warehouse_id: bulkWarehouseId, promote_to_shipping_cmd } = req.body || {};
+        const incomingItems = Array.isArray(items) ? items : [];
+
+        const curItemsRes = await client.query(
+            "SELECT id, product_id, quantity, serial_number, warehouse_id, warehouse_name FROM order_items WHERE order_id = $1 ORDER BY id ASC",
+            [orderId]
+        );
+
+        const resolvedWhList = [];
+        for (const curOi of curItemsRes.rows) {
+            let matchedInput = incomingItems.find(it => Number(it.order_item_id || it.id) === Number(curOi.id));
+            if (!matchedInput && incomingItems.length > 0 && curOi.product_id) {
+                const samePidMatches = incomingItems.filter(it => Number(it.product_id) === Number(curOi.product_id));
+                if (samePidMatches.length === 1) matchedInput = samePidMatches[0];
+            }
+
+            const oldWhId = curOi.warehouse_id || ordData.warehouse_id || whConfig.defaultWh.id;
+            const requestedWhId = (matchedInput && matchedInput.warehouse_id)
+                ? matchedInput.warehouse_id
+                : (bulkWarehouseId || oldWhId);
+            const newWhInfo = resolveWarehouseInfo(whConfig, requestedWhId, matchedInput?.warehouse_name || curOi.warehouse_name);
+            const newSerial = (matchedInput && matchedInput.serial_number !== undefined)
+                ? String(matchedInput.serial_number || '').trim()
+                : (curOi.serial_number || '');
+
+            await client.query(`
+                UPDATE order_items
+                SET warehouse_id = $1,
+                    warehouse_name = $2,
+                    serial_number = $3
+                WHERE id = $4 AND order_id = $5
+            `, [newWhInfo.id, newWhInfo.name, newSerial, curOi.id, orderId]);
+
+            const hadExplicitWh = Boolean(curOi.warehouse_id || ordData.warehouse_id);
+            const itemQty = parseFloat(curOi.quantity) || 0;
+            if (hadExplicitWh && oldWhId !== newWhInfo.id && curOi.product_id && itemQty > 0) {
+                try {
+                    await fifoInventory.transferProductStockBetweenWarehouses(client, curOi.product_id, oldWhId, newWhInfo.id, itemQty);
+                } catch (trErr) {
+                    console.error(`[DISPATCH-WH] Lỗi điều chuyển tồn kho SP ${curOi.product_id} từ ${oldWhId} -> ${newWhInfo.id}:`, trErr.message);
+                }
+            }
+
+            resolvedWhList.push(newWhInfo);
+        }
+
+        if (resolvedWhList.length === 0) {
+            const fallbackWhInfo = resolveWarehouseInfo(whConfig, bulkWarehouseId || ordData.warehouse_id || whConfig.defaultWh.id);
+            resolvedWhList.push(fallbackWhInfo);
+        }
+
+        const uniqueWhIds = [...new Set(resolvedWhList.map(w => w.id).filter(Boolean))];
+        const uniqueWhNames = [...new Set(resolvedWhList.map(w => w.name).filter(Boolean))];
+        const primaryOrderWhId = uniqueWhIds[0] || whConfig.defaultWh.id;
+        const summaryOrderWhName = uniqueWhNames.join(' + ') || whConfig.defaultWh.name;
+
+        let nextStatus = ordData.status;
+        if (Boolean(promote_to_shipping_cmd) && ['PENDING', 'PROCESSING'].includes(ordData.status)) {
+            nextStatus = 'SHIPPING_CMD';
+        }
+
+        const roleLabel = scope.isKeeperRole
+            ? 'Kho Hội Sở'
+            : (scope.isAdmin ? 'Ban Quản Trị' : (scope.isBranchSale ? 'Sale CN' : 'Sale Hội Sở'));
+        const actorName = `${req.user?.full_name || req.user?.username || 'Điều phối Hội sở'} (${roleLabel})`;
+
+        const updOrdRes = await client.query(`
+            UPDATE orders
+            SET warehouse_id = $1,
+                warehouse_name = $2,
+                warehouse_dispatch_confirmed = TRUE,
+                warehouse_dispatched_by = $3,
+                warehouse_dispatched_at = NOW(),
+                status = $4
+            WHERE id = $5
+            RETURNING warehouse_dispatched_at
+        `, [primaryOrderWhId, summaryOrderWhName, actorName, nextStatus, orderId]);
+
+        await client.query('COMMIT');
+        let intercompanyInfo = null;
+        try {
+            if (req.company && !req.company.is_hq && String(nextStatus || '').toUpperCase() === 'SHIPPING_CMD') {
+                intercompanyInfo = await intercompanyOrder.syncSubsidiaryOrderToHq({
+                    subPool: pool,
+                    subCompany: req.company,
+                    orderId: orderId,
+                    actorUser: req.user
+                });
+            }
+        } catch (icErr) {
+            console.error('[IntercompanyOrder] PUT /orders/:id/assign-warehouse sync error:', icErr.message);
+        }
+        const icMsg = (intercompanyInfo && !intercompanyInfo.skipped && (intercompanyInfo.created_po || intercompanyInfo.created_hq_order))
+            ? ` • Đã tự động tạo PO ${intercompanyInfo.po_code} & Đơn Hội sở ${intercompanyInfo.hq_order_code} (Đang xử lý)`
+            : '';
+        res.json({
+            success: true,
+            intercompany: intercompanyInfo && !intercompanyInfo.skipped ? intercompanyInfo : undefined,
+            message: `Đã xác nhận điều phối đơn ${ordData.order_code} về [${summaryOrderWhName}]!${icMsg}`,
+            data: {
+                order_id: orderId,
+                order_code: ordData.order_code,
+                status: nextStatus,
+                warehouse_id: primaryOrderWhId,
+                warehouse_name: summaryOrderWhName,
+                is_split_warehouse: uniqueWhIds.length > 1,
+                warehouse_dispatch_confirmed: true,
+                warehouse_dispatched_by: actorName,
+                warehouse_dispatched_at: updOrdRes.rows[0]?.warehouse_dispatched_at || new Date().toISOString()
+            }
+        });
+    } catch (err) {
+        await client.query('ROLLBACK');
+        res.status(500).json({ success: false, error: err.message });
+    } finally {
+        client.release();
+    }
+});
+
 // API DÀNH RIÊNG CHO KHO: Cập nhật vận chuyển & Serial (Bảo toàn tuyệt đối Giá tiền)
 router.put('/:id/wms-out', async (req, res) => {
     const client = await pool.connect();
@@ -2073,10 +3253,52 @@ router.put('/:id/wms-out', async (req, res) => {
         const fundSource = cost_fund_source !== undefined ? cost_fund_source : null;
         const feePayerVal = fee_payer !== undefined ? ((fee_payer === 'CUSTOMER') ? 'CUSTOMER' : 'SHOP') : null;
 
-        // Xử lý Người xuất kho & Mức hoa hồng xuất kho
+        // Xử lý Người xuất kho, Mức hoa hồng xuất kho & Khóa bảo mật "Mù Kho Khác"
+        const scope = getOrderAccessScope(req);
+        const whConfig = await loadWarehousesConfig(client);
         let finalDispatchedBy = dispatched_by ? parseInt(dispatched_by, 10) : null;
-        const curOrd = await client.query("SELECT dispatched_by, gross_profit, total_amount, cost_of_goods, delivery_proofs, notes FROM orders WHERE id = $1", [id]);
+        const curOrd = await client.query("SELECT customer_id, status, order_code, dispatched_by, gross_profit, total_amount, cost_of_goods, delivery_proofs, notes, warehouse_id FROM orders WHERE id = $1 FOR UPDATE", [id]);
+        if (curOrd.rows.length === 0) {
+            await client.query('ROLLBACK');
+            return res.status(404).json({ success: false, error: 'Không tìm thấy đơn hàng!' });
+        }
         const ordData = curOrd.rows[0] || {};
+
+        if (scope.isRestrictedKeeper) {
+            if (!['SHIPPING_CMD', 'PACKED', 'SHIPPED'].includes(ordData.status)) {
+                await client.query('ROLLBACK');
+                return res.status(403).json({
+                    success: false,
+                    error: '⛔ Đơn hàng này chưa có Lệnh Xuất Kho hoặc đã khóa, tài khoản Thủ kho không có quyền thao tác!'
+                });
+            }
+            if (status && !['SHIPPING_CMD', 'PACKED', 'SHIPPED'].includes(status)) {
+                await client.query('ROLLBACK');
+                return res.status(403).json({
+                    success: false,
+                    error: '⛔ Tài khoản Thủ kho chỉ được chuyển trạng thái trong phạm vi xuất kho (Lệnh xuất / Đã đóng gói / Đã giao)!'
+                });
+            }
+            const oiCheck = await client.query(
+                `SELECT 1 FROM order_items WHERE order_id = $1 AND COALESCE(NULLIF(warehouse_id, ''), 'W_1787251173853') = ANY($2::text[]) LIMIT 1`,
+                [id, scope.allowedWhIds]
+            );
+            const emptyCheck = await client.query('SELECT 1 FROM order_items WHERE order_id = $1 LIMIT 1', [id]);
+            const hasWhAccess = oiCheck.rows.length > 0 || (emptyCheck.rows.length === 0 && scope.allowedWhIds.includes(String(ordData.warehouse_id || whConfig.defaultWh.id)));
+            if (!hasWhAccess) {
+                await client.query('ROLLBACK');
+                return res.status(403).json({
+                    success: false,
+                    error: '⛔ Lệnh xuất kho này thuộc kho chi nhánh khác, tài khoản của bạn không có quyền thao tác!'
+                });
+            }
+        }
+        const effectiveWmsStatus = status || ordData.status;
+        let beforeWmsCustDebt = 0;
+        if (ordData.customer_id && customerDebt.isActuallyShippedStatus(effectiveWmsStatus)) {
+            const beforeDetail = await customerDebt.calculatePartnerBalanceDetail(client, ordData.customer_id);
+            beforeWmsCustDebt = beforeDetail.currentDebt;
+        }
 
         if (!finalDispatchedBy) {
             finalDispatchedBy = ordData.dispatched_by;
@@ -2147,6 +3369,7 @@ router.put('/:id/wms-out', async (req, res) => {
         const finalNotes = (notes !== undefined && notes !== null && notes !== 'Hàng điện tử - Dễ vỡ xin nhẹ tay' && String(notes).trim() !== '') ? notes : (ordData.notes || '');
 
         // Update thông tin giao vận, tình trạng và chi phí giao vận do kho cập nhật
+        const isWmsDelivered = customerDebt.isActuallyShippedStatus(effectiveWmsStatus);
         await client.query(`
             UPDATE orders 
             SET delivery_company = COALESCE($1, delivery_company),
@@ -2168,25 +3391,26 @@ router.put('/:id/wms-out', async (req, res) => {
                 other_fee_note = COALESCE($17, other_fee_note),
                 cost_fund_source = COALESCE($18, cost_fund_source),
                 dispatched_by = COALESCE($19, dispatched_by),
-                dispatched_at = COALESCE(dispatched_at, NOW()),
-                warehouse_commission = COALESCE(NULLIF(warehouse_commission, 0), $20),
+                dispatched_at = CASE WHEN $22::boolean THEN COALESCE(dispatched_at, NOW()) ELSE dispatched_at END,
+                warehouse_commission = CASE WHEN $22::boolean THEN COALESCE(NULLIF(warehouse_commission, 0), $20) ELSE warehouse_commission END,
                 fee_payer = COALESCE($21, fee_payer)
-            WHERE id = $22
+            WHERE id = $23
         `, [
             delivery_company, driver_name, license_plate, finalNotes, status, proofsJson,
             carrier_address, recipient_name, recipient_phone, vehicle_plate, shipping_note,
             shipFee, stnFee, packFee, handFee, othFee, othFeeNote, fundSource,
             finalDispatchedBy, rateWhCommission, feePayerVal,
+            isWmsDelivered,
             id
         ]);
 
         // Tự động chèn chữ ký của nhân viên kho nếu có chữ ký lưu theo tài khoản và đơn chưa ký kho
         if (req.user && req.user.id) {
             try {
-                const uSigRes = await client.query("SELECT signature_url, name, username FROM users WHERE id = $1 LIMIT 1", [req.user.id]);
+                const uSigRes = await client.query("SELECT signature_url, full_name, username FROM users WHERE id = $1 LIMIT 1", [req.user.id]);
                 if (uSigRes.rows[0] && uSigRes.rows[0].signature_url) {
                     const uSig = uSigRes.rows[0].signature_url;
-                    const uName = uSigRes.rows[0].name || uSigRes.rows[0].username || 'Thủ Kho Xuất';
+                    const uName = uSigRes.rows[0].full_name || uSigRes.rows[0].username || 'Thủ Kho Xuất';
                     await client.query(`
                         UPDATE orders 
                         SET warehouse_signature = COALESCE(warehouse_signature, $1),
@@ -2275,41 +3499,70 @@ router.put('/:id/wms-out', async (req, res) => {
         const orderCode = custNameRes.rows[0]?.order_code || '';
         const orderSaleDate = custNameRes.rows[0]?.created_at || new Date();
 
-        // Update Serial & Warehouse Xuất Hàng
+        // Update Serial & Warehouse Xuất Hàng (Khóa đổi kho đối với Thủ kho & Bảo toàn mặt hàng kho khác trên Đơn ghép đa kho)
         if (items && items.length > 0) {
             for (let i of items) {
-                // Lấy thông tin order_item hiện tại để kiểm tra kho xuất cũ vs kho mới và chính sách bảo hành
-                const curOiRes = await client.query(
-                    "SELECT oi.id, oi.warehouse_id, oi.quantity, oi.warranty_type, oi.warranty_months, COALESCE(oi.product_name, p.product_name) as product_name FROM order_items oi LEFT JOIN products p ON oi.product_id = p.id WHERE oi.product_id = $1 AND oi.order_id = $2 LIMIT 1",
-                    [i.product_id, id]
-                );
+                const oiId = parseInt(i.order_item_id || i.id, 10);
+                let curOiRes;
+                if (oiId && !isNaN(oiId)) {
+                    curOiRes = await client.query(
+                        "SELECT oi.id, oi.product_id, oi.warehouse_id, oi.warehouse_name, oi.quantity, oi.warranty_type, oi.warranty_months, COALESCE(oi.product_name, p.product_name) as product_name FROM order_items oi LEFT JOIN products p ON oi.product_id = p.id WHERE oi.id = $1 AND oi.order_id = $2 LIMIT 1",
+                        [oiId, id]
+                    );
+                } else {
+                    curOiRes = await client.query(
+                        "SELECT oi.id, oi.product_id, oi.warehouse_id, oi.warehouse_name, oi.quantity, oi.warranty_type, oi.warranty_months, COALESCE(oi.product_name, p.product_name) as product_name FROM order_items oi LEFT JOIN products p ON oi.product_id = p.id WHERE oi.product_id = $1 AND oi.order_id = $2 LIMIT 1",
+                        [i.product_id, id]
+                    );
+                }
                 const curOi = curOiRes.rows[0];
-                const oldWhId = curOi?.warehouse_id || 'W_1787251248452'; // Mặc định trước đây khi tạo đơn luôn trừ Kho Thủ Đức
-                const newWhId = i.warehouse_id || oldWhId;
-                const newWhName = i.warehouse_name || (newWhId === 'W_1787251173853' ? 'Kho Biên Hoà' : (newWhId === 'W_1787299591212' ? 'Kho Bình Dương' : 'Kho Thủ Đức'));
-                const itemQty = parseFloat(curOi?.quantity) || 1;
-                const warType = curOi?.warranty_type || 'STANDARD';
-                const warMonths = resolveWarrantyMonths(curOi?.product_name || i.product_name, curOi?.warranty_months || i.warranty_months, warType);
+                if (!curOi) continue;
+
+                const effProdId = curOi.product_id || i.product_id;
+                const oldWhId = curOi.warehouse_id || ordData.warehouse_id || whConfig.defaultWh.id;
+
+                if (scope.isRestrictedKeeper) {
+                    // Nếu dòng hàng này trên Đơn ghép được chỉ định xuất tại kho chi nhánh khác -> Bỏ qua 100% để kho kia tự xuất, không ghi đè!
+                    if (!scope.allowedWhIds.includes(String(oldWhId))) {
+                        continue;
+                    }
+                    // Khóa đổi kho cứng: Thủ kho không được tự ý chuyển mặt hàng sang kho chi nhánh khác ngoài phạm vi cho phép
+                    if (i.warehouse_id && String(i.warehouse_id) !== String(oldWhId) && !scope.allowedWhIds.includes(String(i.warehouse_id))) {
+                        await client.query('ROLLBACK');
+                        return res.status(403).json({
+                            success: false,
+                            error: '⛔ Khóa đổi kho: Tài khoản Thủ kho không được phép chuyển mặt hàng sang kho chi nhánh khác!'
+                        });
+                    }
+                }
+
+                const newWhInfo = resolveWarehouseInfo(whConfig, i.warehouse_id || oldWhId, i.warehouse_name || curOi.warehouse_name);
+                const newWhId = newWhInfo.id;
+                const newWhName = newWhInfo.name;
+                const itemQty = parseFloat(curOi.quantity) || 1;
+                const warType = curOi.warranty_type || 'STANDARD';
+                const warMonths = resolveWarrantyMonths(curOi.product_name || i.product_name, curOi.warranty_months || i.warranty_months, warType);
 
                 await client.query(`
                     UPDATE order_items 
                     SET serial_number = $1,
                         warehouse_id = $2,
                         warehouse_name = $3
-                    WHERE product_id = $4 AND order_id = $5
-                `, [i.serial_number || '', newWhId, newWhName, i.product_id, id]);
+                    WHERE id = $4 AND order_id = $5
+                `, [i.serial_number || '', newWhId, newWhName, curOi.id, id]);
 
-                // Nếu kho xuất thực tế thay đổi so với kho ban đầu -> Điều chuyển trừ tồn kho đúng kho!
-                if (curOi && oldWhId !== newWhId && itemQty > 0) {
+                // Nếu kho xuất thực tế thay đổi so với kho ban đầu đã gán tường minh -> Điều chuyển trừ tồn kho đúng kho!
+                const hadExplicitWmsWh = Boolean(curOi.warehouse_id || ordData.warehouse_id);
+                if (hadExplicitWmsWh && oldWhId !== newWhId && itemQty > 0 && effProdId) {
                     try {
-                        await fifoInventory.transferProductStockBetweenWarehouses(client, i.product_id, oldWhId, newWhId, itemQty);
+                        await fifoInventory.transferProductStockBetweenWarehouses(client, effProdId, oldWhId, newWhId, itemQty);
                     } catch (whErr) {
-                        console.error(`[WMS] Lỗi điều chuyển tồn kho sp ${i.product_id} từ ${oldWhId} sang ${newWhId}:`, whErr.message);
+                        console.error(`[WMS] Lỗi điều chuyển tồn kho sp ${effProdId} từ ${oldWhId} sang ${newWhId}:`, whErr.message);
                     }
                 }
 
                 // Tự động kích hoạt/đồng bộ bảo hành theo đúng ngày bán đơn hàng
-                if (i.serial_number && String(i.serial_number).trim() !== '') {
+                if (i.serial_number && String(i.serial_number).trim() !== '' && effProdId) {
                     const rawSerials = splitSerialNumbers(i.serial_number);
                     for (const sn of rawSerials) {
                         if (warType === 'NO_WARRANTY') {
@@ -2339,7 +3592,7 @@ router.put('/:id/wms-out', async (req, res) => {
                                     notes = 'Bán giá sỉ không bảo hành - Đại lý tự chịu trách nhiệm kỹ thuật và bảo hành với khách lẻ',
                                     order_id = EXCLUDED.order_id,
                                     order_code = EXCLUDED.order_code
-                            `, [sn, i.product_id, warrantyCustomer, warrantyPhone, orderSaleDate, id, orderCode]);
+                            `, [sn, effProdId, warrantyCustomer, warrantyPhone, orderSaleDate, id, orderCode]);
                         } else {
                             await client.query(`
                                 INSERT INTO warranties (serial_number, sku, customer_name, customer_phone, warranty_months, activated_at, product_id, status, order_id, order_code) 
@@ -2365,13 +3618,74 @@ router.put('/:id/wms-out', async (req, res) => {
                                     status = COALESCE(warranties.status, 'ACTIVE'),
                                     order_id = COALESCE(EXCLUDED.order_id, warranties.order_id),
                                     order_code = COALESCE(EXCLUDED.order_code, warranties.order_code)
-                            `, [sn, i.product_id, warrantyCustomer, warrantyPhone, warMonths, orderSaleDate, id, orderCode]);
+                            `, [sn, effProdId, warrantyCustomer, warrantyPhone, warMonths, orderSaleDate, id, orderCode]);
                         }
                     }
                 }
             }
+
+            // Đồng bộ lại kho tổng hợp lên bảng orders để danh sách đơn & lệnh xuất luôn nhất quán 100%
+            const syncWhRes = await client.query(
+                "SELECT warehouse_id, warehouse_name FROM order_items WHERE order_id = $1 ORDER BY id ASC",
+                [id]
+            );
+            const syncWhIds = [...new Set(syncWhRes.rows.map(r => r.warehouse_id).filter(Boolean))];
+            const syncWhNames = [...new Set(syncWhRes.rows.map(r => r.warehouse_name).filter(Boolean))];
+            if (syncWhIds.length > 0) {
+                const syncPrimaryWhId = syncWhIds[0];
+                const syncSummaryWhName = syncWhNames.join(' + ');
+                if (!scope.isRestrictedKeeper) {
+                    const hqActor = `${req.user?.full_name || req.user?.username || 'Kho Hội Sở'} (${scope.isAdmin ? 'Ban Quản Trị' : 'Kho Hội Sở'})`;
+                    await client.query(`
+                        UPDATE orders
+                        SET warehouse_id = $1,
+                            warehouse_name = $2,
+                            warehouse_dispatch_confirmed = TRUE,
+                            warehouse_dispatched_by = COALESCE(warehouse_dispatched_by, $3),
+                            warehouse_dispatched_at = COALESCE(warehouse_dispatched_at, NOW())
+                        WHERE id = $4
+                    `, [syncPrimaryWhId, syncSummaryWhName, hqActor, id]);
+                } else {
+                    await client.query(`
+                        UPDATE orders
+                        SET warehouse_id = $1,
+                            warehouse_name = $2
+                        WHERE id = $3
+                    `, [syncPrimaryWhId, syncSummaryWhName, id]);
+                }
+            }
         }
+
+        // Kiểm tra hạn mức công nợ & đồng bộ công nợ khách hàng khi kho xác nhận Giao Hàng (SHIPPED / COMPLETED)
+        if (ordData.customer_id && customerDebt.isActuallyShippedStatus(effectiveWmsStatus)) {
+            const debtCheck = await customerDebt.checkDeliveryDebtLimitAfterUpdate(client, {
+                customerId: ordData.customer_id,
+                beforeDebt: beforeWmsCustDebt,
+                orderCode: ordData.order_code
+            });
+            if (!debtCheck.allowed) {
+                await client.query('ROLLBACK');
+                return res.status(400).json({
+                    success: false,
+                    code: debtCheck.code,
+                    error: debtCheck.error
+                });
+            }
+        }
+        if (ordData.customer_id) {
+            await syncCustomerBalance(client, ordData.customer_id);
+        }
+
         await client.query('COMMIT');
+        try {
+            if (ordData.customer_id && (effectiveWmsStatus !== ordData.status || delivery_company)) {
+                const { notifyOrderStatusChanged } = require('../services/portalPush.service');
+                notifyOrderStatusChanged(ordData.customer_id, id, ordData.order_code, effectiveWmsStatus || 'SHIPPED', {
+                    carrier: delivery_company || '',
+                    plate: license_plate || vehicle_plate || ''
+                });
+            }
+        } catch (_) {}
         res.json({ success: true, proofUrls: proofsJson ? JSON.parse(proofsJson) : [] });
     } catch(e) { 
         await client.query('ROLLBACK'); 
@@ -2527,7 +3841,7 @@ router.post('/bulk-delete', async (req, res) => {
 
         // Lấy danh sách các đơn hàng cần xóa
         const ordersRes = await client.query(
-            'SELECT id, order_code, status, customer_id FROM orders WHERE id = ANY($1::int[])',
+            'SELECT * FROM orders WHERE id = ANY($1::int[])',
             [order_ids]
         );
 
@@ -2544,7 +3858,7 @@ router.post('/bulk-delete', async (req, res) => {
         if (nonPendingOrders.length > 0 && !isAdmin) {
             return res.status(403).json({
                 success: false,
-                error: `Trong ${order_ids.length} đơn chọn có ${nonPendingOrders.length} đơn đã xử lý hoặc xuất kho. Chỉ Quản trị viên cấp cao (ADMIN) mới có quyền tiêu hủy!`
+                error: `Trong ${order_ids.length} đơn chọn có ${nonPendingOrders.length} đơn đã xử lý hoặc xuất kho. Chỉ Quản trị viên cấp cao (ADMIN) mới có quyền xóa!`
             });
         }
 
@@ -2559,14 +3873,57 @@ router.post('/bulk-delete', async (req, res) => {
             const status = ord.status;
             if (ord.customer_id) customerIdsToSync.add(ord.customer_id);
 
-            // 1. Phục hồi kho nếu đơn chưa bị hủy/trả trước đó
-            if (status !== 'CANCELLED' && status !== 'RETURNED') {
-                const itemsRes = await client.query('SELECT product_id, quantity FROM order_items WHERE order_id = $1', [orderId]);
-                for (let item of itemsRes.rows) {
+            // Chụp snapshot toàn bộ dữ liệu liên quan đến đơn hàng trước khi đưa vào Thùng Rác (Lớp 1)
+            let orderItems = [], orderDocs = [], cashTxs = [], debtTxs = [], retOrders = [], retItems = [], comms = [];
+            try { orderItems = (await client.query('SELECT * FROM order_items WHERE order_id = $1', [orderId])).rows || []; } catch (e) {}
+            try { orderDocs = (await client.query('SELECT * FROM order_docs WHERE order_id = $1', [orderId])).rows || []; } catch (e) {}
+            try { cashTxs = (await client.query('SELECT * FROM cash_transactions WHERE order_id = $1 OR order_code = $2 OR notes LIKE $3', [orderId, orderCode, '%' + orderCode + '%'])).rows || []; } catch (e) {}
+            try { debtTxs = (await client.query('SELECT * FROM debt_transactions WHERE code = $1 OR order_id = $2 OR order_code = $3', ['TT-' + orderCode, orderId, orderCode])).rows || []; } catch (e) {}
+            try { retOrders = (await client.query('SELECT * FROM return_orders WHERE order_id = $1', [orderId])).rows || []; } catch (e) {}
+            try { retItems = (await client.query('SELECT * FROM return_items WHERE return_order_id IN (SELECT id FROM return_orders WHERE order_id = $1)', [orderId])).rows || []; } catch (e) {}
+            try { comms = (await client.query("SELECT * FROM sales_commissions WHERE ref_type IN ('ORDER', 'ORDER_MANAGER') AND ref_id = $1", [String(orderId)])).rows || []; } catch (e) {}
+
+            const stockRestoredOnTrash = (status !== 'CANCELLED' && status !== 'RETURNED');
+
+            await trashBin.moveToTrash(client, {
+                entity_type: 'ORDER',
+                entity_label: 'Đơn hàng',
+                original_id: orderId,
+                item_code: orderCode || ('DH-' + orderId),
+                item_title: `Đơn hàng ${orderCode || ('#' + orderId)} - ${ord.customer_name || 'Khách hàng'}`,
+                item_subtitle: `Trạng thái: ${status} • Người bán: ${ord.seller_name || ord.created_by || '---'} • Kho: ${ord.warehouse || '---'}`,
+                amount: parseFloat(ord.total_amount || 0),
+                source_module: 'order-history',
+                req,
+                payload: {
+                    order: ord,
+                    order_items: orderItems,
+                    order_docs: orderDocs,
+                    cash_transactions: cashTxs,
+                    debt_transactions: debtTxs,
+                    return_orders: retOrders,
+                    return_items: retItems,
+                    sales_commissions: comms,
+                    stock_restored_on_trash: stockRestoredOnTrash
+                }
+            });
+
+            // 1. Phục hồi kho đúng nguồn đã xuất nếu đơn chưa bị hủy/trả trước đó
+            if (stockRestoredOnTrash) {
+                for (let item of orderItems) {
                     if (item.product_id) {
                         const rQty = parseFloat(item.quantity) || 0;
                         try {
-                            await fifoInventory.adjustProductStock(client, item.product_id, +rQty);
+                            if (item.source_type === 'SUPPLIER_DROPSHIP') {
+                                await warehousePricing.adjustSupplierDropshipStock(client, item.product_id, {
+                                    supplierId: item.supplier_id,
+                                    supplierName: item.supplier_name,
+                                    supplierLocation: item.supplier_location
+                                }, +rQty);
+                            } else {
+                                const rWhId = item.warehouse_id || ord.warehouse_id || null;
+                                await fifoInventory.adjustProductStock(client, item.product_id, +rQty, rWhId);
+                            }
                         } catch (fifoErr) {
                             console.error(`[Bulk Delete Stock] Lỗi hoàn kho sp ${item.product_id}:`, fifoErr.message);
                         }
@@ -2574,9 +3931,12 @@ router.post('/bulk-delete', async (req, res) => {
                 }
             }
 
-            // 2. Dọn sạch Sổ Quỹ (cash_transactions)
+            // 2. Dọn sạch Sổ Quỹ (cash_transactions) & Hoa hồng
             try {
                 await client.query('DELETE FROM cash_transactions WHERE order_id = $1 OR order_code = $2 OR notes LIKE $3', [orderId, orderCode, '%' + orderCode + '%']);
+            } catch(e) {}
+            try {
+                await client.query("DELETE FROM sales_commissions WHERE ref_type IN ('ORDER', 'ORDER_MANAGER') AND ref_id = $1", [String(orderId)]);
             } catch(e) {}
 
             // 3. Dọn sạch chứng từ, chi tiết đơn, đổi trả
@@ -2585,7 +3945,7 @@ router.post('/bulk-delete', async (req, res) => {
             try { await client.query('DELETE FROM return_items WHERE return_order_id IN (SELECT id FROM return_orders WHERE order_id = $1)', [orderId]); } catch(e) {}
             try { await client.query('DELETE FROM return_orders WHERE order_id = $1', [orderId]); } catch(e) {}
 
-            // 4. Xóa đơn hàng
+            // 4. Xóa đơn hàng khỏi danh sách hoạt động (đã nằm trong Thùng Rác)
             await client.query('DELETE FROM orders WHERE id = $1', [orderId]);
             deletedIds.push(orderId);
         }
@@ -2599,8 +3959,9 @@ router.post('/bulk-delete', async (req, res) => {
 
         res.json({
             success: true,
+            trashed: true,
             deleted_count: deletedIds.length,
-            message: `Đã xóa vĩnh viễn thành công ${deletedIds.length} đơn hàng!`
+            message: `🗑️ Đã chuyển ${deletedIds.length} đơn hàng vào Thùng Rác (Lớp 1)! Khi nào rảnh Giám đốc sẽ duyệt xóa vĩnh viễn hoặc khôi phục lại.`
         });
     } catch(err) {
         await client.query('ROLLBACK');
@@ -2611,7 +3972,7 @@ router.post('/bulk-delete', async (req, res) => {
     }
 });
 
-// [BẢO MẬT KÉP] XÓA ĐƠN HÀNG VĨNH VIỄN
+// [BẢO MẬT KÉP - XÓA 2 LỚP] CHUYỂN ĐƠN HÀNG VÀO THÙNG RÁC CHỜ GIÁM ĐỐC DUYỆT
 router.delete('/:id/force', async (req, res) => {
     try {
         const orderId = req.params.id;
@@ -2627,18 +3988,61 @@ router.delete('/:id/force', async (req, res) => {
         // NẾU ĐƠN KHÔNG PHẢI "CHỜ XÁC NHẬN" -> ADMIN MỚI CÓ QUYỀN TRẢM
         if (status !== 'PENDING' && status !== 'NEW' && status !== 'CANCELLED') {
             if (!isAdmin) {
-                return res.status(403).json({ success: false, error: 'Đơn đã xử lý hoặc đã hủy/trả! Chỉ Quản trị viên cấp cao (ADMIN) mới có quyền tiêu hủy.' });
+                return res.status(403).json({ success: false, error: 'Đơn đã xử lý hoặc đã hủy/trả! Chỉ Quản trị viên cấp cao (ADMIN) mới có quyền xóa.' });
             }
         }
 
-        // Phục hồi Tồn kho (Nếu đơn hàng chưa bị hủy/trả trước đó)
-        if (status !== 'CANCELLED' && status !== 'RETURNED') {
-            const itemsRes = await pool.query('SELECT product_id, quantity FROM order_items WHERE order_id = $1', [orderId]);
-            for (let item of itemsRes.rows) {
+        // Chụp snapshot toàn bộ dữ liệu liên quan đến đơn hàng trước khi đưa vào Thùng Rác (Lớp 1)
+        let orderItems = [], orderDocs = [], cashTxs = [], debtTxs = [], retOrders = [], retItems = [], comms = [];
+        try { orderItems = (await pool.query('SELECT * FROM order_items WHERE order_id = $1', [orderId])).rows || []; } catch (e) {}
+        try { orderDocs = (await pool.query('SELECT * FROM order_docs WHERE order_id = $1', [orderId])).rows || []; } catch (e) {}
+        try { cashTxs = (await pool.query('SELECT * FROM cash_transactions WHERE order_id = $1 OR order_code = $2 OR notes LIKE $3', [orderId, orderCode, '%' + orderCode + '%'])).rows || []; } catch (e) {}
+        try { debtTxs = (await pool.query('SELECT * FROM debt_transactions WHERE code = $1 OR order_id = $2 OR order_code = $3', ['TT-' + orderCode, parseInt(orderId, 10), orderCode])).rows || []; } catch (e) {}
+        try { retOrders = (await pool.query('SELECT * FROM return_orders WHERE order_id = $1', [orderId])).rows || []; } catch (e) {}
+        try { retItems = (await pool.query('SELECT * FROM return_items WHERE return_order_id IN (SELECT id FROM return_orders WHERE order_id = $1)', [orderId])).rows || []; } catch (e) {}
+        try { comms = (await pool.query("SELECT * FROM sales_commissions WHERE ref_type IN ('ORDER', 'ORDER_MANAGER') AND ref_id = $1", [String(orderId)])).rows || []; } catch (e) {}
+
+        const stockRestoredOnTrash = (status !== 'CANCELLED' && status !== 'RETURNED');
+
+        await trashBin.moveToTrash(pool, {
+            entity_type: 'ORDER',
+            entity_label: 'Đơn hàng',
+            original_id: orderId,
+            item_code: orderCode || ('DH-' + orderId),
+            item_title: `Đơn hàng ${orderCode || ('#' + orderId)} - ${ord.customer_name || 'Khách hàng'}`,
+            item_subtitle: `Trạng thái: ${status} • Người bán: ${ord.seller_name || ord.created_by || '---'} • Kho: ${ord.warehouse || '---'}`,
+            amount: parseFloat(ord.total_amount || 0),
+            source_module: 'order-history',
+            req,
+            payload: {
+                order: ord,
+                order_items: orderItems,
+                order_docs: orderDocs,
+                cash_transactions: cashTxs,
+                debt_transactions: debtTxs,
+                return_orders: retOrders,
+                return_items: retItems,
+                sales_commissions: comms,
+                stock_restored_on_trash: stockRestoredOnTrash
+            }
+        });
+
+        // Phục hồi Tồn kho đúng nguồn đã xuất (Nếu đơn hàng chưa bị hủy/trả trước đó)
+        if (stockRestoredOnTrash) {
+            for (let item of orderItems) {
                 if (item.product_id) {
                     const rQty = parseFloat(item.quantity) || 0;
                     try {
-                        await fifoInventory.adjustProductStock(pool, item.product_id, +rQty);
+                        if (item.source_type === 'SUPPLIER_DROPSHIP') {
+                            await warehousePricing.adjustSupplierDropshipStock(pool, item.product_id, {
+                                supplierId: item.supplier_id,
+                                supplierName: item.supplier_name,
+                                supplierLocation: item.supplier_location
+                            }, +rQty);
+                        } else {
+                            const rWhId = item.warehouse_id || ord.warehouse_id || null;
+                            await fifoInventory.adjustProductStock(pool, item.product_id, +rQty, rWhId);
+                        }
                     } catch (fifoErr) {
                         console.error(`[Force Delete Stock] Lỗi hoàn kho sp ${item.product_id}:`, fifoErr.message);
                     }
@@ -2646,12 +4050,15 @@ router.delete('/:id/force', async (req, res) => {
             }
         }
 
-        // 1. Tự động dọn dẹp sạch sẽ các phiếu thu/chi liên quan đến đơn trong Sổ Quỹ (cash_transactions)
+        // 1. Tự động dọn dẹp sạch sẽ các phiếu thu/chi liên quan đến đơn trong Sổ Quỹ (cash_transactions) & Hoa hồng
         try {
             await pool.query('DELETE FROM cash_transactions WHERE order_id = $1 OR order_code = $2 OR notes LIKE $3', [orderId, orderCode, '%' + orderCode + '%']);
         } catch(e) {}
+        try {
+            await pool.query("DELETE FROM sales_commissions WHERE ref_type IN ('ORDER', 'ORDER_MANAGER') AND ref_id = $1", [String(orderId)]);
+        } catch(e) {}
 
-        // 2. Tiêu hủy sạch sẽ toàn bộ chứng từ, danh mục hàng và đơn hàng
+        // 2. Dọn sạch chứng từ, danh mục hàng và đơn hàng khỏi bảng hoạt động (đã lưu trong Thùng Rác)
         try { await pool.query('DELETE FROM order_docs WHERE order_id = $1', [orderId]); } catch(e) {}
         try { await pool.query('DELETE FROM order_items WHERE order_id = $1', [orderId]); } catch(e) {}
         try { await pool.query('DELETE FROM return_items WHERE return_order_id IN (SELECT id FROM return_orders WHERE order_id = $1)', [orderId]); } catch(e) {}
@@ -2663,7 +4070,11 @@ router.delete('/:id/force', async (req, res) => {
             await syncCustomerBalance(pool, custId);
         }
 
-        res.json({ success: true, message: 'Đã xóa vĩnh viễn đơn hàng và dọn dẹp sạch sẽ Sổ Quỹ & Công Nợ liên quan!' });
+        res.json({
+            success: true,
+            trashed: true,
+            message: `🗑️ Đã chuyển đơn hàng ${orderCode || ('#' + orderId)} vào Thùng Rác (Lớp 1)! Khi nào rảnh Giám đốc sẽ duyệt xóa vĩnh viễn hoặc khôi phục lại.`
+        });
     } catch (e) {
         res.json({ success: false, error: e.message });
     }
