@@ -1211,28 +1211,31 @@ window.getActiveCompanyDefaults = function(settingsData = null, sysKey = null) {
             code: 'HQ',
             short_name: 'SUNGO',
             preset_label: 'Chuẩn SUNGO',
-            brand_name: 'SUNGO SOLAR',
-            brand_tag: (sysKey && systemTagMap[sysKey]) || 'RMS HYBRID TECHNOLOGY',
+            brand_name: String(d.boq_brand_name || '').trim() || 'SUNGO SOLAR',
+            brand_tag: String(d.boq_brand_tag || '').trim() || (sysKey && systemTagMap[sysKey]) || 'RMS HYBRID TECHNOLOGY',
             company_name: d.store_name || d.quote_store_name || 'CÔNG TY TNHH ĐIỆN MẶT TRỜI SUNGO',
             tax_code: d.store_tax || d.tax_code || '0315614349',
             phone: d.company_hotline || d.store_phone || d.quote_store_phone || '0855.959.656',
             email: d.company_email || d.quote_store_email || 'contact@sungo.vn',
-            web: d.company_website || 'www.sungo.vn',
+            web: d.company_website !== undefined ? String(d.company_website || '').trim() : 'www.sungo.vn',
             address: d.store_address || d.quote_store_address || '419/13 Song Hành Hà Nội, P. Trường Thọ, TP. Thủ Đức, TP.HCM',
-            logo: d.store_logo || 'https://sungo.vn/wp-content/uploads/2023/11/logo-sungo.png',
-            sign_title: (qt.right_sign || '').trim() || 'ĐẠI DIỆN SUNGO SOLAR'
+            logo: d.store_logo !== undefined ? String(d.store_logo || '').trim() : 'https://sungo.vn/wp-content/uploads/2023/11/logo-sungo.png',
+            sign_title: String(d.boq_sign_title || '').trim() || (qt.right_sign || '').trim() || 'ĐẠI DIỆN SUNGO SOLAR',
+            signer_name: String(d.boq_signer_name || '').trim()
         };
     }
 
     const compName = String(d.store_name || d.company_name || d.quote_store_name || wsComp.name || '').trim();
     const shortName = String(d.store_short_name || wsComp.short_name || compName || code).trim();
-    const brandName = shortName.toUpperCase();
+    const customBrand = String(d.boq_brand_name || '').trim();
+    const brandName = customBrand || shortName.toUpperCase();
     const isSungoNamed = brandName.includes('SUNGO') || compName.toUpperCase().includes('SUNGO');
     const rawWeb = String(d.company_website || '').trim();
     const web = (!isSungoNamed && rawWeb.toLowerCase() === 'www.sungo.vn') ? '' : rawWeb;
     const rawLogo = String(d.store_logo || '').trim();
     const logo = (!isSungoNamed && rawLogo.includes('logo-sungo.png')) ? String(wsComp.logo_url || '').trim() : (rawLogo || String(wsComp.logo_url || '').trim());
-    const rawSign = String(qt.right_sign || '').trim();
+    const customSign = String(d.boq_sign_title || '').trim();
+    const rawSign = customSign || String(qt.right_sign || '').trim();
     const signTitle = (rawSign && rawSign.toUpperCase() !== 'ĐẠI DIỆN SUNGO SOLAR')
         ? rawSign
         : `ĐẠI DIỆN ${brandName}`;
@@ -1241,9 +1244,9 @@ window.getActiveCompanyDefaults = function(settingsData = null, sysKey = null) {
         is_hq: false,
         code,
         short_name: shortName,
-        preset_label: `Chuẩn ${shortName}`,
+        preset_label: `Chuẩn ${customBrand || shortName}`,
         brand_name: brandName,
-        brand_tag: (sysKey && branchTagMap[sysKey]) || 'GIẢI PHÁP ĐIỆN MẶT TRỜI',
+        brand_tag: String(d.boq_brand_tag || '').trim() || (sysKey && branchTagMap[sysKey]) || 'GIẢI PHÁP ĐIỆN MẶT TRỜI',
         company_name: compName || shortName,
         tax_code: String(d.store_tax || d.tax_code || wsComp.tax_code || '').trim(),
         phone: String(d.company_hotline || d.store_phone || d.quote_store_phone || wsComp.phone || '').trim(),
@@ -1251,7 +1254,8 @@ window.getActiveCompanyDefaults = function(settingsData = null, sysKey = null) {
         web,
         address: String(d.store_address || d.company_address || d.quote_store_address || wsComp.address || '').trim(),
         logo,
-        sign_title: signTitle
+        sign_title: signTitle,
+        signer_name: String(d.boq_signer_name || '').trim()
     };
 };
 

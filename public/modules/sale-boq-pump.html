@@ -673,6 +673,12 @@
                             </div>
                         </div>
 
+                        <div id="wrap-save-shop-default" class="pt-1 hidden">
+                            <button type="button" id="btn-save-shop-default" onclick="window.modSalePump.saveCurrentShopAsDefault()" class="w-full py-2 px-3 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 rounded-xl text-[11px] font-black transition cursor-pointer flex items-center justify-center gap-1.5 shadow-2xs">
+                                <i class="fas fa-save text-emerald-600"></i> Lưu Thông Tin Shop Này Làm Mặc Định
+                            </button>
+                        </div>
+
                         <!-- 5 BẢNG BÁO GIÁ ĐỘC QUYỀN (CHỐNG TRÙNG KHÁCH ĐẠI LÝ) -->
                         <div class="space-y-1.5 pt-2.5 border-t border-slate-200">
                             <label class="block text-[11px] font-black text-slate-800 uppercase tracking-wider flex items-center justify-between">
@@ -3334,6 +3340,90 @@ window.modSalePump = {
         setVal('shop-web', def.web);
         setVal('shop-addr', def.address);
         setVal('shop-sign-title', def.sign_title);
+        if (def.signer_name) setVal('shop-signer-name', def.signer_name);
+        window.modSalePump.syncShopPresetButtonsUI();
+    },
+
+    canSaveShopDefault: () => {
+        try {
+            if (typeof window.canViewBoqProfit === 'function' && window.canViewBoqProfit()) return true;
+            const u = JSON.parse(localStorage.getItem('sungo_user') || '{}');
+            const role = String(u.role || '').toUpperCase().trim();
+            return ['ADMIN', 'SUPER_ADMIN', 'GIAM_DOC', 'TONG_GIAM_DOC', 'DIRECTOR', 'KE_TOAN', 'KE_TOAN_TRUONG'].includes(role);
+        } catch(e) { return false; }
+    },
+
+    saveCurrentShopAsDefault: async () => {
+        if (window.modSalePump.currentShopMode === 'DEALER') {
+            alert('Đang ở chế độ Báo Giá Hộ Đại Lý — không lưu thông tin Đại lý làm mặc định công ty.');
+            return;
+        }
+        const btn = document.getElementById('btn-save-shop-default');
+        const origHtml = btn ? btn.innerHTML : '';
+        const brandName = (document.getElementById('shop-brand-name')?.value || '').trim();
+        const brandTag = (document.getElementById('shop-brand-tag')?.value || '').trim();
+        const compName = (document.getElementById('shop-comp-name')?.value || '').trim();
+        const phone = (document.getElementById('shop-phone')?.value || '').trim();
+        const web = (document.getElementById('shop-web')?.value || '').trim();
+        const addr = (document.getElementById('shop-addr')?.value || '').trim();
+        const signTitle = (document.getElementById('shop-sign-title')?.value || '').trim();
+        const signerName = (document.getElementById('shop-signer-name')?.value || '').trim();
+
+        if (!compName && !brandName) {
+            alert('Vui lòng nhập Tên Thương Hiệu hoặc Tên Doanh Nghiệp trước khi lưu mặc định!');
+            return;
+        }
+        if (btn) {
+            btn.disabled = true;
+            btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Đang lưu mặc định...';
+        }
+        try {
+            const payload = {
+                boq_brand_name: brandName,
+                boq_brand_tag: brandTag,
+                store_name: compName || brandName,
+                company_name: compName || brandName,
+                store_phone: phone,
+                company_hotline: phone,
+                company_website: web,
+                store_address: addr,
+                company_address: addr,
+                boq_sign_title: signTitle,
+                boq_signer_name: signerName
+            };
+            const res = await fetch('/api/settings', {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+            const json = await res.json();
+            if (!res.ok || !json.success) {
+                throw new Error(json.error || 'Không thể lưu cấu hình mặc định Shop.');
+            }
+            const curDef = window.modSalePump.getCompanyDefaultShop();
+            const nextDef = {
+                ...curDef,
+                preset_label: curDef.is_hq ? 'Chuẩn SUNGO' : `Chuẩn ${brandName || curDef.short_name}`,
+                brand_name: brandName || curDef.brand_name,
+                brand_tag: brandTag,
+                company_name: compName || curDef.company_name,
+                phone,
+                web,
+                address: addr,
+                sign_title: signTitle || curDef.sign_title,
+                signer_name: signerName
+            };
+            window.modSalePump.companyDefaultShop = nextDef;
+            const btnSungo = document.getElementById('btn-shop-preset-sungo');
+            if (btnSungo) btnSungo.innerHTML = `<i class="fas fa-sun text-xs"></i> ${nextDef.preset_label}`;
+            if (btn) {
+                btn.innerHTML = '<i class="fas fa-check-circle text-emerald-600"></i> Đã Lưu Mặc Định Shop!';
+                setTimeout(() => { btn.innerHTML = origHtml; btn.disabled = false; }, 2200);
+            }
+        } catch (err) {
+            alert('Lỗi lưu mặc định Shop: ' + (err.message || err));
+            if (btn) { btn.innerHTML = origHtml; btn.disabled = false; }
+        }
     },
 
     getCurrentShopInfo: () => {
@@ -3392,6 +3482,11 @@ window.modSalePump = {
             inpSigner.classList.toggle('border-blue-400', isDealer);
             inpSigner.classList.toggle('bg-blue-50/40', isDealer);
         }
+        const wrapSaveDef = document.getElementById('wrap-save-shop-default');
+        if (wrapSaveDef) {
+            const showBtn = !isDealer && window.modSalePump.canSaveShopDefault();
+            wrapSaveDef.classList.toggle('hidden', !showBtn);
+        }
     },
 
     setShopInfo: (info) => {
@@ -3436,11 +3531,13 @@ window.modSalePump = {
         const def = window.modSalePump.getCompanyDefaultShop();
         if (preset === 'SUNGO') {
             window.modSalePump.currentShopMode = 'SUNGO';
-            let defaultSigner = def.is_hq ? 'Đỗ Minh Trí' : '';
-            try {
-                const u = JSON.parse(localStorage.getItem('sungo_user') || '{}');
-                if (u.full_name || u.name) defaultSigner = u.full_name || u.name;
-            } catch(e) {}
+            let defaultSigner = def.signer_name || (def.is_hq ? 'Đỗ Minh Trí' : '');
+            if (!def.signer_name) {
+                try {
+                    const u = JSON.parse(localStorage.getItem('sungo_user') || '{}');
+                    if (u.full_name || u.name) defaultSigner = u.full_name || u.name;
+                } catch(e) {}
+            }
             window.modSalePump.setQuotationTheme('gold');
             if (!isEditingQuote) {
                 if (document.getElementById('quote-prefix-select')) document.getElementById('quote-prefix-select').value = 'PMP-';

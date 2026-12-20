@@ -88,6 +88,36 @@
                     <label class="block text-xs font-bold text-slate-500 uppercase mb-1.5">Địa Chỉ Trụ Sở / Văn Phòng</label>
                     <input type="text" id="set-store-address" class="w-full border border-slate-300 rounded-xl p-3 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
                 </div>
+
+                <!-- THÔNG TIN SHOP MẶC ĐỊNH CHO BÁO GIÁ BOQ -->
+                <div class="pt-4 mt-4 border-t border-slate-200 space-y-4">
+                    <div class="flex items-center justify-between">
+                        <h4 class="text-xs font-black text-amber-700 uppercase tracking-wider flex items-center gap-1.5">
+                            <i class="fas fa-store text-amber-500"></i> Thông Tin Shop Mặc Định Trên Báo Giá BOQ (4 Hệ)
+                        </h4>
+                        <span class="text-[11px] text-slate-400 font-medium">Tự động điền sẵn khi tạo báo giá mới</span>
+                    </div>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div>
+                            <label class="block text-xs font-bold text-slate-500 uppercase mb-1.5">Tên Thương Hiệu (Logo Text)</label>
+                            <input type="text" id="set-boq-brand-name" placeholder="VD: ĐIỆN NĂNG 5S hoặc SUNGO SOLAR" class="w-full border border-slate-300 rounded-xl p-3 text-sm font-black outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-100">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold text-slate-500 uppercase mb-1.5">Slogan / Định Vị (Dưới Logo)</label>
+                            <input type="text" id="set-boq-brand-tag" placeholder="VD: GIẢI PHÁP ĐIỆN MẶT TRỜI" class="w-full border border-slate-300 rounded-xl p-3 text-sm outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-100">
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div>
+                            <label class="block text-xs font-bold text-slate-500 uppercase mb-1.5">Chức Danh Ký Mặc Định (BOQ)</label>
+                            <input type="text" id="set-boq-sign-title" placeholder="VD: ĐẠI DIỆN ĐIỆN NĂNG 5S" class="w-full border border-slate-300 rounded-xl p-3 text-sm font-bold outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-100">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold text-slate-500 uppercase mb-1.5">Người Ký / Phụ Trách Mặc Định</label>
+                            <input type="text" id="set-boq-signer-name" placeholder="Để trống để tự lấy tên nhân viên đang đăng nhập" class="w-full border border-slate-300 rounded-xl p-3 text-sm outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-100">
+                        </div>
+                    </div>
+                </div>
             </div>
 
             <!-- TAB: WAREHOUSES -->
@@ -1524,6 +1554,10 @@ window.modSettings = {
                 if (document.getElementById('set-company-website')) document.getElementById('set-company-website').value = storeWebVal;
                 if (document.getElementById('set-store-address')) document.getElementById('set-store-address').value = storeAddrVal;
                 if (document.getElementById('set-store-logo')) document.getElementById('set-store-logo').value = storeLogoVal;
+                if (document.getElementById('set-boq-brand-name')) document.getElementById('set-boq-brand-name').value = d.boq_brand_name || def.brand_name || '';
+                if (document.getElementById('set-boq-brand-tag')) document.getElementById('set-boq-brand-tag').value = d.boq_brand_tag || def.brand_tag || '';
+                if (document.getElementById('set-boq-sign-title')) document.getElementById('set-boq-sign-title').value = d.boq_sign_title || def.sign_title || '';
+                if (document.getElementById('set-boq-signer-name')) document.getElementById('set-boq-signer-name').value = d.boq_signer_name || '';
 
                 // Tab Order Quote (Báo Giá & Hóa Đơn Đơn Hàng)
                 if (document.getElementById('set-order-store-name')) document.getElementById('set-order-store-name').value = d.quote_store_name || storeNameVal;
@@ -2409,23 +2443,35 @@ window.modSettings = {
         // Đảm bảo dữ liệu form hiện tại được ghi nhận vào cache quoteTemplates
         window.modSettings.saveCurrentQuoteFormToCache();
 
-        const storeName = document.getElementById('set-store-name')?.value || document.getElementById('set-order-store-name')?.value || 'CÔNG TY TNHH NĂNG LƯỢNG MẶT TRỜI SUNGO';
-        const storePhone = document.getElementById('set-store-phone')?.value || document.getElementById('set-order-store-phone')?.value || '0937.039.889';
-        const storeTax = document.getElementById('set-store-tax')?.value || document.getElementById('set-order-store-tax')?.value || '0315614349';
-        const companyEmail = document.getElementById('set-company-email')?.value || document.getElementById('set-order-store-email')?.value || 'contact@sungo.vn';
-        const companyWebsite = document.getElementById('set-company-website')?.value || 'www.sungo.vn';
-        const storeAddr = document.getElementById('set-store-address')?.value || document.getElementById('set-order-store-address')?.value || '419/13 Song Hành Hà Nội, P. Trường Thọ, TP. Thủ Đức, TP.HCM';
-        const storeLogo = document.getElementById('set-store-logo')?.value || document.getElementById('set-order-store-logo')?.value || 'https://sungo.vn/wp-content/uploads/2023/11/logo-sungo.png';
+        const def = (typeof window.getActiveCompanyDefaults === 'function') ? window.getActiveCompanyDefaults() : { is_hq: true, company_name: 'CÔNG TY TNHH NĂNG LƯỢNG MẶT TRỜI SUNGO', phone: '', tax_code: '', email: '', web: '', address: '', logo: '' };
+        const storeName = (document.getElementById('set-store-name')?.value || document.getElementById('set-order-store-name')?.value || def.company_name || '').trim();
+        const storePhone = (document.getElementById('set-store-phone')?.value || document.getElementById('set-order-store-phone')?.value || '').trim();
+        const storeTax = (document.getElementById('set-store-tax')?.value || document.getElementById('set-order-store-tax')?.value || '').trim();
+        const companyEmail = (document.getElementById('set-company-email')?.value || document.getElementById('set-order-store-email')?.value || '').trim();
+        const companyWebsite = (document.getElementById('set-company-website')?.value || '').trim();
+        const storeAddr = (document.getElementById('set-store-address')?.value || document.getElementById('set-order-store-address')?.value || '').trim();
+        const storeLogo = (document.getElementById('set-store-logo')?.value || document.getElementById('set-order-store-logo')?.value || '').trim();
+        const boqBrandName = (document.getElementById('set-boq-brand-name')?.value || '').trim();
+        const boqBrandTag = (document.getElementById('set-boq-brand-tag')?.value || '').trim();
+        const boqSignTitle = (document.getElementById('set-boq-sign-title')?.value || '').trim();
+        const boqSignerName = (document.getElementById('set-boq-signer-name')?.value || '').trim();
 
         const payload = {
             store_name: storeName,
+            company_name: storeName,
             store_phone: storePhone,
             company_hotline: storePhone,
             company_email: companyEmail,
             company_website: companyWebsite,
             store_address: storeAddr,
+            company_address: storeAddr,
             store_tax: storeTax,
+            tax_code: storeTax,
             store_logo: storeLogo,
+            boq_brand_name: boqBrandName,
+            boq_brand_tag: boqBrandTag,
+            boq_sign_title: boqSignTitle,
+            boq_signer_name: boqSignerName,
 
             // Cấu hình Báo Giá & Hóa Đơn Đơn Hàng (Order Management)
             quote_store_name: document.getElementById('set-order-store-name')?.value || storeName,

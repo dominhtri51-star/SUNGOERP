@@ -1,5 +1,5 @@
 // SUNGO ERP - Service Worker for PWA
-const CACHE_NAME = 'sungo-erp-v58-branch-company-defaults-20261220';
+const CACHE_NAME = 'sungo-erp-v59-boq-quick-shop-default-20261220';
 let isUserLoggedOut = false;
 
 self.addEventListener('message', (event) => {
