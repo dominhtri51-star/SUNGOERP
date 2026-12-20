@@ -107,12 +107,18 @@ const NEED_MSG = {
   chat: 'Bạn chỉ có quyền XEM tài khoản Zalo này, không được nhắn tin/chỉnh sửa.'
 };
 
-async function assertAccountInCompany(req, accountId) {
+async function assertAccountInCompany(req, accountId, { allowAssigned = false } = {}) {
   V.id(accountId, 'accountId');
   const { rows } = await pool.query("SELECT id, UPPER(COALESCE(company_code, 'HQ')) AS company_code FROM zalo_accounts WHERE id = $1", [accountId]);
   if (!rows.length) throw new HttpError(404, 'Không tìm thấy tài khoản Zalo.');
   if (req.staff && !req.staff.is_holding_admin) {
     const staffCompany = String(req.staff.company_code || 'HQ').toUpperCase().trim() || 'HQ';
+    if (rows[0].company_code !== staffCompany && allowAssigned) {
+      // Tài khoản Zalo được phân quyền đích danh cho nhân viên -> dùng được ở mọi chi nhánh
+      const uid = parseInt(String(req.staff.id).replace(/^erp-/, ''), 10) || 0;
+      const acc = await pool.query('SELECT 1 FROM zalo_staff_access WHERE user_id = $1 AND zalo_account_id = $2 LIMIT 1', [uid, accountId]);
+      if (acc.rows.length) return rows[0];
+    }
     if (rows[0].company_code !== staffCompany) {
       throw new HttpError(403, 'Tài khoản Zalo này thuộc công ty/chi nhánh khác — bạn không có quyền truy cập!');
     }
@@ -616,7 +622,7 @@ router.post('/accounts/qr', rateLimiter({ name: 'zalo-qr', max: 6 }), wrap(async
   const name = V.str(req.body?.name, 'Tên tài khoản', { max: 60 });
   let ownerStaffId = null;
   if (accountId) {
-    await assertAccountInCompany(req, accountId);
+    await assertAccountInCompany(req, accountId, { allowAssigned: true });
     if (!(await isOwnerOrAdmin(req, accountId))) throw new HttpError(403, 'Chỉ admin hoặc chủ Zalo này mới được kết nối lại.');
   } else if (req.staff.role === 'admin') {
     ownerStaffId = req.body?.ownerStaffId ? parseInt(String(req.body.ownerStaffId).replace(/^erp-/, ''), 10) : null;
@@ -636,14 +642,14 @@ router.post('/accounts/qr', rateLimiter({ name: 'zalo-qr', max: 6 }), wrap(async
 
 router.get('/accounts/:id/login-state', wrap(async req => {
   const id = V.id(req.params.id);
-  await assertAccountInCompany(req, id);
+  await assertAccountInCompany(req, id, { allowAssigned: true });
   if (!(await isOwnerOrAdmin(req, id))) throw new HttpError(403, 'Bạn không có quyền với tài khoản Zalo này.');
   return zaloService.getLoginState(id);
 }));
 
 router.post('/accounts/:id/cancel-login', wrap(async req => {
   const id = V.id(req.params.id);
-  await assertAccountInCompany(req, id);
+  await assertAccountInCompany(req, id, { allowAssigned: true });
   if (!(await isOwnerOrAdmin(req, id))) throw new HttpError(403, 'Bạn không có quyền với tài khoản Zalo này.');
   zaloService.cancelLogin(id);
   return { ok: true };
@@ -674,7 +680,7 @@ router.post('/accounts/sync-history', rateLimiter({ name: 'zalo-sync-history', m
   let targetIds = [];
 
   if (reqAcc) {
-    await assertAccountInCompany(req, reqAcc);
+    await assertAccountInCompany(req, reqAcc, { allowAssigned: true });
     if (!map.has(reqAcc) && !(req.staff.role === 'admin' && isHoldingAdmin)) {
       throw new HttpError(403, 'Bạn không có quyền đồng bộ tài khoản Zalo này.');
     }
@@ -687,7 +693,7 @@ router.post('/accounts/sync-history', rateLimiter({ name: 'zalo-sync-history', m
     const { rows } = (req.staff.role === 'admin' && isHoldingAdmin)
       ? await pool.query("SELECT id FROM zalo_accounts WHERE status = 'connected' OR session_data IS NOT NULL")
       : (req.staff.role === 'admin'
-          ? await pool.query("SELECT id FROM zalo_accounts WHERE UPPER(COALESCE(company_code, 'HQ')) = $1 AND (status = 'connected' OR session_data IS NOT NULL)", [staffCompany])
+          ? await pool.query("SELECT id FROM zalo_accounts WHERE (UPPER(COALESCE(company_code, 'HQ')) = $1 OR id = ANY($2::text[])) AND (status = 'connected' OR session_data IS NOT NULL)", [staffCompany, allowed])
           : await pool.query("SELECT id FROM zalo_accounts WHERE id = ANY($1::text[]) AND (status = 'connected' OR session_data IS NOT NULL)", [allowed]));
     targetIds = rows.map(r => r.id);
   }

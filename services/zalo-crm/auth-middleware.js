@@ -168,16 +168,16 @@ async function zaloAccessMap(staff) {
   const isHoldingAdmin = Boolean(staff.is_holding_admin);
 
   if (!isHoldingAdmin) {
-    // Cô lập tuyệt đối theo company_code: nhân sự / giám đốc chi nhánh KHÔNG BAO GIỜ thấy tài khoản Zalo của Hội sở hoặc chi nhánh khác
-    const { rows } = await pool.query(`
-      SELECT sa.zalo_account_id, sa.level
-      FROM zalo_staff_access sa
-      JOIN zalo_accounts a ON a.id = sa.zalo_account_id
-      WHERE sa.user_id = $1 AND UPPER(COALESCE(a.company_code, 'HQ')) = $2
-    `, [userId, staffCompany]);
+    // 1. Tài khoản Zalo được phân quyền đích danh cho nhân viên: ĐI THEO NHÂN VIÊN ở mọi công ty con / chi nhánh
+    const { rows } = await pool.query(
+      'SELECT zalo_account_id, level FROM zalo_staff_access WHERE user_id = $1',
+      [userId]
+    );
     for (const r of rows) {
       map.set(r.zalo_account_id, r.level);
     }
+    // 2. Giám đốc chi nhánh: toàn quyền các tài khoản Zalo thuộc chính công ty mình
+    //    (KHÔNG tự thấy tài khoản Zalo của Hội sở / chi nhánh khác nếu không được phân quyền đích danh)
     if (staff.role === 'admin') {
       const { rows: ownAccs } = await pool.query(`
         SELECT id FROM zalo_accounts WHERE UPPER(COALESCE(company_code, 'HQ')) = $1
@@ -189,8 +189,10 @@ async function zaloAccessMap(staff) {
     return map;
   }
 
-  // Holding Admin: nếu đang đứng ở chi nhánh khác HQ thì chỉ hiện tài khoản Zalo của chi nhánh đó
+  // Holding Admin: nếu đang đứng ở chi nhánh khác HQ thì hiện tài khoản Zalo của chi nhánh đó + tài khoản được phân quyền đích danh
   if (staffCompany !== 'HQ') {
+    const { rows: own } = await pool.query('SELECT zalo_account_id, level FROM zalo_staff_access WHERE user_id = $1', [userId]);
+    for (const r of own) map.set(r.zalo_account_id, r.level);
     const { rows } = await pool.query(`
       SELECT id FROM zalo_accounts WHERE UPPER(COALESCE(company_code, 'HQ')) = $1
     `, [staffCompany]);
