@@ -1,13 +1,86 @@
 const express = require('express');
 const router = express.Router();
 
+function getCustomModules(req) {
+    if (!req.user || !req.user.custom_modules) return [];
+    if (Array.isArray(req.user.custom_modules)) return req.user.custom_modules.map(m => String(m).trim());
+    if (typeof req.user.custom_modules === 'string') {
+        try {
+            const parsed = JSON.parse(req.user.custom_modules);
+            if (Array.isArray(parsed)) return parsed.map(m => String(m).trim());
+        } catch (e) {}
+    }
+    return [];
+}
+
 function isAuthorizedAdmin(req) {
     if (req.user && req.user.role) {
         const userRole = String(req.user.role).toUpperCase().trim();
         const adminRoles = ["ADMIN", "SUPER_ADMIN", "GIAM_DOC", "TONG_GIAM_DOC", "DIRECTOR", "KE_TOAN", "KE_TOAN_TRUONG"];
-        return adminRoles.includes(userRole);
+        if (adminRoles.includes(userRole)) return true;
+        const customMods = getCustomModules(req);
+        if (customMods.some(m => ["*", "*:EDIT", "all", "settings", "settings:EDIT"].includes(m))) {
+            return true;
+        }
     }
     return false;
+}
+
+function canManageWarehouses(req) {
+    if (isAuthorizedAdmin(req)) return true;
+    if (req.user && req.user.role) {
+        const userRole = String(req.user.role).toUpperCase().trim();
+        if (["THU_MUA", "QUAN_LY_KHO", "SALE_ADMIN"].includes(userRole)) return true;
+        const customMods = getCustomModules(req);
+        if (customMods.some(m => [
+            "procurement-inventory", "procurement-inventory:EDIT",
+            "inventory-dash:EDIT", "admin-products:EDIT"
+        ].includes(m))) {
+            return true;
+        }
+    }
+    return false;
+}
+
+function sanitizeWarehousesList(rawList) {
+    let arr = rawList;
+    if (typeof arr === 'string') {
+        try { arr = JSON.parse(arr); } catch (e) { arr = []; }
+    }
+    if (!Array.isArray(arr)) return [];
+    const seenIds = new Set();
+    const cleaned = [];
+    arr.forEach((w, idx) => {
+        if (!w || typeof w !== 'object') return;
+        let code = String(w.code || '').trim().toUpperCase();
+        let name = String(w.name || '').trim();
+        if (!code && !name) return;
+        if (!name) name = code;
+        if (!code) {
+            code = name
+                .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+                .replace(/đ/gi, 'd')
+                .replace(/[^a-zA-Z0-9\s]/g, ' ')
+                .trim()
+                .split(/\s+/)
+                .map(part => part[0] || '')
+                .join('')
+                .toUpperCase() || `KHO_${idx + 1}`;
+        }
+        let id = String(w.id || '').trim();
+        if (!id || seenIds.has(id)) {
+            id = `W_${Date.now()}_${idx}`;
+        }
+        seenIds.add(id);
+        cleaned.push({
+            id,
+            code,
+            name,
+            address: String(w.address || '').trim(),
+            manager: String(w.manager || '').trim()
+        });
+    });
+    return cleaned;
 }
 const pool = require('../config/database');
 
@@ -82,6 +155,7 @@ const DEFAULT_ROLE_PERMISSIONS = {
         'accounting-payments': 'EDIT',
         'contract-billing': 'EDIT',
         'accounting-vat': 'EDIT',
+        'accounting-input-vat': 'EDIT',
         'accounting-tax': 'EDIT',
         'business-health': 'EDIT',
         'hr-employees': 'EDIT',
@@ -255,23 +329,33 @@ const initTable = async () => {
 initTable();
 
 // ========================================================
-// BỘ NHỚ ĐỆM RAM SERVER CHO CẤU HÌNH HỆ THỐNG (SYSTEM SETTINGS)
-// Giảm 95% lượt quét bảng system_settings
+// BỘ NHỚ ĐỆM RAM SERVER CHO CẤU HÌNH HỆ THỐNG (TÁCH THEO TỪNG CÔNG TY / SHOP)
 // ========================================================
-let cachedSettingsResult = null;
-let cachedSettingsTimestamp = 0;
+const settingsCacheByCompany = new Map(); // companyCode -> { data, ts }
 const SETTINGS_CACHE_TTL_MS = 120 * 1000; // 120 giây (2 phút)
 
-function invalidateSettingsCache() {
-    cachedSettingsResult = null;
-    cachedSettingsTimestamp = 0;
+function getSettingsCacheKey() {
+    const ctx = pool && typeof pool.getCompanyContext === 'function' ? pool.getCompanyContext() : null;
+    return (ctx && ctx.code) ? String(ctx.code).toUpperCase() : 'HQ';
+}
+
+function invalidateSettingsCache(companyCode) {
+    if (companyCode === '*') {
+        settingsCacheByCompany.clear();
+    } else if (companyCode) {
+        settingsCacheByCompany.delete(String(companyCode).toUpperCase());
+    } else {
+        settingsCacheByCompany.delete(getSettingsCacheKey());
+    }
 }
 
 // Lấy danh sách cấu hình
 router.get('/', async (req, res) => {
     const now = Date.now();
-    if (cachedSettingsResult && (now - cachedSettingsTimestamp < SETTINGS_CACHE_TTL_MS)) {
-        return res.json({ success: true, data: cachedSettingsResult });
+    const cacheKey = getSettingsCacheKey();
+    const cached = settingsCacheByCompany.get(cacheKey);
+    if (cached && (now - cached.ts < SETTINGS_CACHE_TTL_MS)) {
+        return res.json({ success: true, data: cached.data });
     }
 
     let data = {};
@@ -290,13 +374,31 @@ router.get('/', async (req, res) => {
         console.warn("DB settings fallback:", e.message);
     }
     
-    // Merge fallback từ file nếu có
-    try {
-        if (fs.existsSync(settingsFile)) {
-            const fileData = JSON.parse(fs.readFileSync(settingsFile, 'utf8'));
-            data = { ...fileData, ...data };
-        }
-    } catch(e) {}
+    // Hợp nhất danh sách Kho chung từ HQ để mọi Công ty Con bán chéo kho & dùng Bảng giá thông minh theo từng kho
+    if (cacheKey !== 'HQ' && pool && pool.hq) {
+        try {
+            const hqShared = await pool.hq.query(
+                "SELECT setting_key, setting_value FROM system_settings WHERE setting_key IN ('warehouses', 'role_permissions')"
+            );
+            for (const row of hqShared.rows || []) {
+                let parsedVal = row.setting_value;
+                try { parsedVal = JSON.parse(row.setting_value); } catch (_) {}
+                if (row.setting_key === 'warehouses' && Array.isArray(parsedVal) && parsedVal.length > 0) {
+                    data.warehouses = parsedVal;
+                }
+                if (row.setting_key === 'role_permissions' && !data.role_permissions && parsedVal && typeof parsedVal === 'object') {
+                    data.role_permissions = parsedVal;
+                }
+            }
+        } catch (_) {}
+    }
+
+    // Gắn sẵn kho mặc định của đúng Shop/Công ty đang chọn (HQ=Biên Hoà, GIALAI=Gia Lai, BMT=Buôn Mê Thuột...)
+    if (req.company && req.company.default_warehouse_id) {
+        data.default_warehouse_id = req.company.default_warehouse_id;
+    } else if (!data.default_warehouse_id && Array.isArray(data.warehouses) && data.warehouses[0]) {
+        data.default_warehouse_id = data.warehouses[0].id;
+    }
 
     // Đảm bảo luôn có role_permissions đầy đủ
     let mergedPerms = { ...DEFAULT_ROLE_PERMISSIONS };
@@ -340,19 +442,186 @@ router.get('/', async (req, res) => {
             }
         }
     }
+
+    // Đảm bảo toàn bộ nhân viên nội bộ luôn có quyền tra cứu Bảng Giá Theo Cấp & Xuất PDF AI (#price-list)
+    const priceListRoles = ['ADMIN', 'SUPER_ADMIN', 'GIAM_DOC', 'SALE', 'SALES', 'TRUONG_PHONG_KD', 'SALE_LEAD', 'SALE_ADMIN', 'KE_TOAN', 'KE_TOAN_TRUONG', 'THU_MUA', 'NHAN_VIEN_KHO', 'WAREHOUSE', 'KY_THUAT', 'TECH', 'BAO_HANH'];
+    for (const pr of priceListRoles) {
+        if (!mergedPerms[pr]) {
+            mergedPerms[pr] = { 'price-list': 'EDIT' };
+        } else if (Array.isArray(mergedPerms[pr])) {
+            if (!mergedPerms[pr].includes('*') && !mergedPerms[pr].includes('price-list')) {
+                mergedPerms[pr].push('price-list');
+            }
+        } else if (typeof mergedPerms[pr] === 'object') {
+            if (mergedPerms[pr]['*'] === undefined && mergedPerms[pr]['price-list'] === undefined) {
+                mergedPerms[pr]['price-list'] = 'EDIT';
+            }
+        }
+    }
+    // Đảm bảo nhân viên bán hàng, chi nhánh, kho & quản trị có quyền mở module Lên Đơn Chi Nhánh & Quét QR (#branch-pos)
+    const branchPosRoles = ['ADMIN', 'SUPER_ADMIN', 'GIAM_DOC', 'SALE', 'SALES', 'TRUONG_PHONG_KD', 'SALE_LEAD', 'SALE_ADMIN', 'KE_TOAN', 'KE_TOAN_TRUONG', 'NHAN_VIEN_KHO', 'WAREHOUSE'];
+    for (const br of branchPosRoles) {
+        if (!mergedPerms[br]) {
+            mergedPerms[br] = { 'branch-pos': 'EDIT' };
+        } else if (Array.isArray(mergedPerms[br])) {
+            if (!mergedPerms[br].includes('*') && !mergedPerms[br].includes('branch-pos')) {
+                mergedPerms[br].push('branch-pos');
+            }
+        } else if (typeof mergedPerms[br] === 'object') {
+            if (mergedPerms[br]['*'] === undefined && mergedPerms[br]['branch-pos'] === undefined) {
+                mergedPerms[br]['branch-pos'] = 'EDIT';
+            }
+        }
+    }
+    // Đảm bảo các vai trò Kế toán & Quản trị (hoặc vai trò đã có quyền accounting-vat) luôn có quyền Quản Lý Hóa Đơn Đầu Vào (#accounting-input-vat)
+    const inputVatRoles = ['ADMIN', 'SUPER_ADMIN', 'GIAM_DOC', 'KE_TOAN', 'KE_TOAN_TRUONG'];
+    for (const rKey of Object.keys(mergedPerms)) {
+        const permObj = mergedPerms[rKey];
+        const isDefaultRole = inputVatRoles.includes(rKey);
+        if (Array.isArray(permObj)) {
+            if (!permObj.includes('*') && !permObj.includes('accounting-input-vat') && (isDefaultRole || permObj.includes('accounting-vat'))) {
+                permObj.push('accounting-input-vat');
+            }
+        } else if (permObj && typeof permObj === 'object') {
+            if (permObj['*'] === undefined && permObj['accounting-input-vat'] === undefined) {
+                if (permObj['accounting-vat'] && permObj['accounting-vat'] !== 'NONE') {
+                    permObj['accounting-input-vat'] = permObj['accounting-vat'];
+                } else if (isDefaultRole) {
+                    permObj['accounting-input-vat'] = 'EDIT';
+                }
+            }
+        }
+    }
     data.role_permissions = mergedPerms;
 
-    // Đảm bảo luôn có quote_templates đầy đủ cho 4 hệ thống
-    if (!data.quote_templates || typeof data.quote_templates !== 'object') {
-        data.quote_templates = DEFAULT_QUOTE_TEMPLATES;
-    } else {
-        data.quote_templates = { ...DEFAULT_QUOTE_TEMPLATES, ...data.quote_templates };
+    // Đảm bảo luôn có quote_templates đầy đủ cho 4 hệ thống (không mutate DEFAULT_QUOTE_TEMPLATES)
+    const rawTemplates = (data.quote_templates && typeof data.quote_templates === 'object') ? data.quote_templates : {};
+    const mergedTemplates = {};
+    for (const sysKey of ['hybrid', 'ongrid', 'offgrid', 'pump']) {
+        mergedTemplates[sysKey] = {
+            ...(DEFAULT_QUOTE_TEMPLATES[sysKey] || {}),
+            ...(rawTemplates[sysKey] && typeof rawTemplates[sysKey] === 'object' ? rawTemplates[sysKey] : {})
+        };
     }
 
-    cachedSettingsResult = data;
-    cachedSettingsTimestamp = now;
+    // Chuẩn hóa thông tin mặc định theo đúng Chi nhánh / Công ty con đang chọn (tránh lộ mặc định SUNGO Hội sở)
+    const comp = req.company || null;
+    if (comp) {
+        data._company = {
+            code: comp.code || cacheKey,
+            name: comp.name || '',
+            short_name: comp.short_name || '',
+            tax_code: comp.tax_code || '',
+            phone: comp.phone || '',
+            address: comp.address || '',
+            logo_url: comp.logo_url || '',
+            domain: comp.domain || '',
+            is_hq: Boolean(comp.is_hq || cacheKey === 'HQ')
+        };
+    }
+
+    if (cacheKey !== 'HQ') {
+        const compName = String(data.store_name || data.company_name || (comp && comp.name) || '').trim();
+        const compShort = String(data.store_short_name || (comp && comp.short_name) || compName || cacheKey).trim();
+        const isSungoNamed = compShort.toUpperCase().includes('SUNGO') || compName.toUpperCase().includes('SUNGO');
+
+        if (!data.store_name && compName) data.store_name = compName;
+        if (!data.company_name && compName) data.company_name = compName;
+        if (!data.store_short_name && compShort) data.store_short_name = compShort;
+        if (!data.store_tax && comp && comp.tax_code) data.store_tax = comp.tax_code;
+        if (!data.tax_code && comp && comp.tax_code) data.tax_code = comp.tax_code;
+        if (!data.store_phone && comp && comp.phone) data.store_phone = comp.phone;
+        if (!data.company_hotline && (data.store_phone || (comp && comp.phone))) data.company_hotline = data.store_phone || comp.phone;
+        if (!data.store_address && comp && comp.address) data.store_address = comp.address;
+        if (!data.company_address && (data.store_address || (comp && comp.address))) data.company_address = data.store_address || comp.address;
+
+        if (!isSungoNamed) {
+            if (String(data.company_website || '').trim().toLowerCase() === 'www.sungo.vn') {
+                data.company_website = '';
+            }
+            if (String(data.store_logo || '').includes('logo-sungo.png')) {
+                data.store_logo = (comp && comp.logo_url) ? comp.logo_url : '';
+            }
+            if (String(data.quote_store_logo || '').includes('logo-sungo.png')) {
+                data.quote_store_logo = data.store_logo || '';
+            }
+        }
+
+        const branchDefaultSign = `ĐẠI DIỆN ${compShort.toUpperCase()}`;
+        for (const sysKey of ['hybrid', 'ongrid', 'offgrid', 'pump']) {
+            const rs = String(mergedTemplates[sysKey].right_sign || '').trim();
+            if (!rs || rs.toUpperCase() === 'ĐẠI DIỆN SUNGO SOLAR') {
+                mergedTemplates[sysKey].right_sign = branchDefaultSign;
+            }
+        }
+    }
+    data.quote_templates = mergedTemplates;
+
+    settingsCacheByCompany.set(cacheKey, { data, ts: now });
 
     return res.json({ success: true, data });
+});
+
+// Lưu riêng danh sách Kho hàng (Chỉ Admin Hội sở mới được thêm/sửa/xóa danh sách kho hệ thống)
+router.put('/warehouses', async (req, res) => {
+    if (!Boolean(req.user && req.user.is_holding_admin)) {
+        return res.status(403).json({
+            success: false,
+            error: "⛔ TỪ CHỐI TRUY CẬP: Chỉ Admin Hội sở mới có quyền thêm/sửa/xóa danh sách kho hệ thống!"
+        });
+    }
+    try {
+        const rawWarehouses = req.body && req.body.warehouses !== undefined ? req.body.warehouses : req.body;
+        if (!Array.isArray(rawWarehouses)) {
+            return res.status(400).json({ success: false, error: "Dữ liệu danh sách kho không hợp lệ!" });
+        }
+        const cleanWarehouses = sanitizeWarehousesList(rawWarehouses);
+
+        // Kiểm tra trùng mã kho
+        const seenCodes = new Set();
+        for (const w of cleanWarehouses) {
+            if (seenCodes.has(w.code)) {
+                return res.status(400).json({
+                    success: false,
+                    error: `Mã kho "${w.code}" bị trùng lặp! Vui lòng đặt mã kho khác nhau.`
+                });
+            }
+            seenCodes.add(w.code);
+        }
+
+        const hqDb = pool && pool.hq ? pool.hq : pool;
+        if (hqDb && typeof hqDb.query === 'function') {
+            await hqDb.query(
+                'INSERT INTO system_settings (setting_key, setting_value) VALUES ($1, $2) ON CONFLICT (setting_key) DO UPDATE SET setting_value = EXCLUDED.setting_value',
+                ['warehouses', JSON.stringify(cleanWarehouses)]
+            );
+        }
+
+        invalidateSettingsCache('*');
+
+        // Đồng bộ lưu ra file JSON fallback
+        try {
+            const dataDir = path.join(__dirname, '../data');
+            if (!fs.existsSync(dataDir)) fs.mkdirSync(dataDir, { recursive: true });
+            let current = {};
+            if (fs.existsSync(settingsFile)) {
+                try { current = JSON.parse(fs.readFileSync(settingsFile, 'utf8')); } catch(e) {}
+            }
+            current.warehouses = cleanWarehouses;
+            fs.writeFileSync(settingsFile, JSON.stringify(current, null, 2), 'utf8');
+        } catch (fe) {
+            console.warn("Lỗi ghi file settings.json fallback (warehouses):", fe.message);
+        }
+
+        return res.json({
+            success: true,
+            warehouses: cleanWarehouses,
+            message: "Đã cập nhật danh sách kho vào hệ thống!"
+        });
+    } catch (e) {
+        console.error("Lỗi API lưu danh sách kho:", e);
+        return res.status(500).json({ success: false, error: e.message });
+    }
 });
 
 // Lưu cấu hình
@@ -362,11 +631,21 @@ router.put('/', async (req, res) => {
     }
     let client;
     try {
+        const bodyToSave = { ...(req.body || {}) };
+        // Giám đốc chi nhánh chỉ được lưu Thông tin chung / Mẫu in của chi nhánh, KHÔNG được ghi đè danh sách kho tổng hoặc phân quyền RBAC hệ thống
+        if (!Boolean(req.user && req.user.is_holding_admin)) {
+            delete bodyToSave.warehouses;
+            delete bodyToSave.role_permissions;
+        }
+        if (bodyToSave.warehouses !== undefined) {
+            bodyToSave.warehouses = sanitizeWarehousesList(bodyToSave.warehouses);
+        }
+
         if (pool && typeof pool.connect === 'function') {
             client = await pool.connect();
             await client.query('BEGIN');
             
-            for (const [key, value] of Object.entries(req.body)) {
+            for (const [key, value] of Object.entries(bodyToSave)) {
                 const strValue = typeof value === 'object' ? JSON.stringify(value) : String(value);
                 await client.query(
                     'INSERT INTO system_settings (setting_key, setting_value) VALUES ($1, $2) ON CONFLICT (setting_key) DO UPDATE SET setting_value = EXCLUDED.setting_value',
@@ -387,7 +666,7 @@ router.put('/', async (req, res) => {
             if (fs.existsSync(settingsFile)) {
                 try { current = JSON.parse(fs.readFileSync(settingsFile, 'utf8')); } catch(e) {}
             }
-            current = { ...current, ...req.body };
+            current = { ...current, ...bodyToSave };
             fs.writeFileSync(settingsFile, JSON.stringify(current, null, 2), 'utf8');
         } catch(fe) {
             console.warn("Lỗi ghi file settings.json fallback:", fe.message);
@@ -403,4 +682,5 @@ router.put('/', async (req, res) => {
     }
 });
 
+router.invalidateSettingsCache = invalidateSettingsCache;
 module.exports = router;

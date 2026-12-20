@@ -30,6 +30,19 @@
                 <span class="flex items-center gap-2.5"><i class="fas fa-user-shield w-5 text-center text-amber-500"></i> Phân Quyền (RBAC)</span>
                 <span class="bg-amber-100 text-amber-800 text-[10px] px-2 py-0.5 rounded-full font-black">Nâng cao</span>
             </button>
+            <script>
+            (function(){
+                try {
+                    const u = JSON.parse(localStorage.getItem('sungo_user') || '{}');
+                    if (!u.is_holding_admin) {
+                        const w = document.getElementById('btn-tab-warehouses');
+                        const p = document.getElementById('btn-tab-permissions');
+                        if (w) w.classList.add('hidden');
+                        if (p) p.classList.add('hidden');
+                    }
+                } catch(_) {}
+            })();
+            </script>
             <button id="btn-tab-delivery" onclick="window.modSettings.switchTab('delivery')" class="tab-btn w-full text-left px-4 py-3 rounded-xl font-bold text-[13px] text-slate-600 hover:bg-slate-50 transition flex items-center gap-2.5">
                 <i class="fas fa-truck-loading w-5 text-center text-indigo-600"></i> Mẫu Xuất Kho & Gửi Hàng
             </button>
@@ -79,13 +92,21 @@
 
             <!-- TAB: WAREHOUSES -->
             <div id="tab-warehouses" class="setting-tab hidden space-y-5">
-                <div class="flex justify-between items-center border-b pb-3 mb-5">
-                    <h3 class="font-black text-slate-800 uppercase flex items-center gap-2">
-                        <i class="fas fa-warehouse text-emerald-600"></i> Quản Lý Đa Kho (WMS)
-                    </h3>
-                    <button onclick="window.modSettings.addWarehouse()" class="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-xl text-xs font-bold transition shadow-sm flex items-center gap-1.5">
-                        <i class="fas fa-plus"></i> Thêm Kho Mới
-                    </button>
+                <div class="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-3 border-b pb-3 mb-5">
+                    <div>
+                        <h3 class="font-black text-slate-800 uppercase flex items-center gap-2">
+                            <i class="fas fa-warehouse text-emerald-600"></i> Quản Lý Đa Kho (WMS)
+                        </h3>
+                        <p class="text-xs text-slate-500 mt-0.5">Mọi thao tác Thêm, Sửa, Xóa kho đều tự động lưu trực tiếp vào cơ sở dữ liệu và đồng bộ sang Kho &amp; Sản phẩm.</p>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <span id="wh-sync-badge" class="hidden text-xs font-bold px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200">
+                            <i class="fas fa-check-circle mr-1"></i>Đã lưu CSDL
+                        </span>
+                        <button type="button" onclick="window.modSettings.openWarehouseModal()" class="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-xl text-xs font-bold transition shadow-sm flex items-center gap-1.5 cursor-pointer">
+                            <i class="fas fa-plus"></i> Thêm Kho Mới
+                        </button>
+                    </div>
                 </div>
                 
                 <div class="overflow-x-auto border border-slate-200 rounded-xl">
@@ -96,13 +117,60 @@
                                 <th class="p-3.5 border-b">Tên Kho</th>
                                 <th class="p-3.5 border-b">Địa Chỉ / Vị Trí</th>
                                 <th class="p-3.5 border-b">Người Phụ Trách</th>
-                                <th class="p-3.5 border-b text-center">Thao Tác</th>
+                                <th class="p-3.5 border-b text-center w-36">Thao Tác</th>
                             </tr>
                         </thead>
                         <tbody id="set-warehouses-list" class="divide-y divide-slate-100">
                             <!-- Dữ liệu kho render tại đây -->
                         </tbody>
                     </table>
+                </div>
+
+                <!-- MODAL THÊM / CHỈNH SỬA KHO HÀNG -->
+                <div id="modal-warehouse-editor" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 hidden">
+                    <div class="bg-white rounded-t-2xl sm:rounded-2xl shadow-2xl border border-slate-200 w-full max-w-md overflow-hidden animate-in fade-in zoom-in-95 duration-200">
+                        <div class="p-4 bg-gradient-to-r from-emerald-700 to-teal-600 text-white flex justify-between items-center">
+                            <div class="flex items-center gap-2">
+                                <div class="w-8 h-8 rounded-lg bg-white/15 flex items-center justify-center text-white"><i class="fas fa-warehouse"></i></div>
+                                <div>
+                                    <h4 id="wh-modal-title" class="font-black text-xs sm:text-sm uppercase tracking-wide">Thêm Kho Hàng Mới</h4>
+                                    <p class="text-[10px] text-emerald-100">Lưu trực tiếp vào hệ thống đa kho WMS</p>
+                                </div>
+                            </div>
+                            <button type="button" onclick="window.modSettings.closeWarehouseModal()" class="w-7 h-7 rounded-lg bg-white/10 hover:bg-white/20 text-white flex items-center justify-center cursor-pointer">
+                                <i class="fas fa-times text-xs"></i>
+                            </button>
+                        </div>
+                        <div class="p-4 space-y-3.5 text-xs">
+                            <input type="hidden" id="wh-edit-index" value="-1">
+                            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                                <div>
+                                    <label class="block text-[11px] font-black text-slate-600 uppercase mb-1">Mã Kho <span class="text-red-500">*</span></label>
+                                    <input type="text" id="wh-input-code" placeholder="VD: KHN" class="w-full border border-slate-300 focus:border-emerald-500 rounded-xl px-3 py-2 font-black text-blue-700 uppercase outline-none">
+                                </div>
+                                <div class="sm:col-span-2">
+                                    <label class="block text-[11px] font-black text-slate-600 uppercase mb-1">Tên Kho Hàng <span class="text-red-500">*</span></label>
+                                    <input type="text" id="wh-input-name" placeholder="VD: Kho Hà Nội" class="w-full border border-slate-300 focus:border-emerald-500 rounded-xl px-3 py-2 font-bold text-slate-800 outline-none">
+                                </div>
+                            </div>
+                            <div>
+                                <label class="block text-[11px] font-black text-slate-600 uppercase mb-1">Địa Chỉ / Vị Trí Kho</label>
+                                <input type="text" id="wh-input-address" placeholder="VD: Khu CN Vĩnh Tuy, Hoàng Mai, Hà Nội" class="w-full border border-slate-300 focus:border-emerald-500 rounded-xl px-3 py-2 text-slate-700 outline-none">
+                            </div>
+                            <div>
+                                <label class="block text-[11px] font-black text-slate-600 uppercase mb-1">Người Phụ Trách &amp; SĐT (Thủ Kho)</label>
+                                <input type="text" id="wh-input-manager" placeholder="VD: Anh Nam - 0909123456" class="w-full border border-slate-300 focus:border-emerald-500 rounded-xl px-3 py-2 text-slate-700 outline-none">
+                            </div>
+                        </div>
+                        <div class="p-3.5 bg-slate-50 border-t border-slate-200 flex justify-end gap-2">
+                            <button type="button" onclick="window.modSettings.closeWarehouseModal()" class="px-4 py-2 rounded-xl border border-slate-300 hover:bg-slate-100 text-slate-700 font-bold text-xs cursor-pointer">
+                                Hủy
+                            </button>
+                            <button type="button" id="btn-save-warehouse-modal" onclick="window.modSettings.submitWarehouseModal()" class="bg-emerald-600 hover:bg-emerald-700 text-white px-5 py-2 rounded-xl font-black text-xs shadow-sm transition flex items-center gap-1.5 cursor-pointer">
+                                <i class="fas fa-save"></i> <span>Lưu Kho Hàng</span>
+                            </button>
+                        </div>
+                    </div>
                 </div>
             </div>
 
@@ -873,8 +941,9 @@ window.modSettings = {
         if (document.getElementById('set-quote-tech-desc')) document.getElementById('set-quote-tech-desc').value = tpl.tech_desc || '';
         if (document.getElementById('set-quote-primary-color')) document.getElementById('set-quote-primary-color').value = tpl.primary_color || '#f59e0b';
         if (document.getElementById('set-quote-notes')) document.getElementById('set-quote-notes').value = tpl.notes || '';
+        const defSign = window.modSettings._defaultRightSign || (typeof window.getActiveCompanyDefaults === 'function' ? window.getActiveCompanyDefaults().sign_title : 'ĐẠI DIỆN SUNGO SOLAR');
         if (document.getElementById('set-quote-left-sign')) document.getElementById('set-quote-left-sign').value = tpl.left_sign || 'ĐẠI DIỆN KHÁCH HÀNG';
-        if (document.getElementById('set-quote-right-sign')) document.getElementById('set-quote-right-sign').value = tpl.right_sign || 'ĐẠI DIỆN SUNGO SOLAR';
+        if (document.getElementById('set-quote-right-sign')) document.getElementById('set-quote-right-sign').value = tpl.right_sign || defSign;
 
         window.modSettings.updateQuotePreview();
     },
@@ -887,8 +956,9 @@ window.modSettings = {
         window.modSettings.quoteTemplates[cur].tech_desc = document.getElementById('set-quote-tech-desc')?.value || '';
         window.modSettings.quoteTemplates[cur].primary_color = document.getElementById('set-quote-primary-color')?.value || '#f59e0b';
         window.modSettings.quoteTemplates[cur].notes = document.getElementById('set-quote-notes')?.value || '';
+        const defSign = window.modSettings._defaultRightSign || (typeof window.getActiveCompanyDefaults === 'function' ? window.getActiveCompanyDefaults().sign_title : 'ĐẠI DIỆN SUNGO SOLAR');
         window.modSettings.quoteTemplates[cur].left_sign = document.getElementById('set-quote-left-sign')?.value || 'ĐẠI DIỆN KHÁCH HÀNG';
-        window.modSettings.quoteTemplates[cur].right_sign = document.getElementById('set-quote-right-sign')?.value || 'ĐẠI DIỆN SUNGO SOLAR';
+        window.modSettings.quoteTemplates[cur].right_sign = document.getElementById('set-quote-right-sign')?.value || defSign;
     },
 
     onQuoteFieldInput: () => {
@@ -1064,10 +1134,11 @@ window.modSettings = {
 
         const storeName = document.getElementById('set-store-name')?.value || 'CÔNG TY TNHH NĂNG LƯỢNG MẶT TRỜI SUNGO';
         const storeTax = document.getElementById('set-store-tax')?.value || '0315614349';
-        const storePhone = document.getElementById('set-store-phone')?.value || document.getElementById('set-company-hotline')?.value || '0937.039.889';
-        const storeEmail = document.getElementById('set-company-email')?.value || 'contact@sungo.vn';
-        const storeAddr = document.getElementById('set-store-address')?.value || '419/13 Song Hành Hà Nội, P. Trường Thọ, TP. Thủ Đức, TP.HCM';
-        const storeLogo = document.getElementById('set-store-logo')?.value || 'https://sungo.vn/wp-content/uploads/2023/11/logo-sungo.png';
+        const def = (typeof window.getActiveCompanyDefaults === 'function') ? window.getActiveCompanyDefaults() : { brand_name: 'SUNGO SOLAR', phone: '0937.039.889', email: 'contact@sungo.vn', address: '419/13 Song Hành Hà Nội, P. Trường Thọ, TP. Thủ Đức, TP.HCM', logo: '', sign_title: 'ĐẠI DIỆN SUNGO SOLAR' };
+        const storePhone = document.getElementById('set-store-phone')?.value || document.getElementById('set-company-hotline')?.value || def.phone || '';
+        const storeEmail = document.getElementById('set-company-email')?.value || def.email || '';
+        const storeAddr = document.getElementById('set-store-address')?.value || def.address || '';
+        const storeLogo = document.getElementById('set-store-logo')?.value || def.logo || '';
 
         const quoteTitle = document.getElementById('set-quote-title')?.value || 'BẢNG BÁO GIÁ HỆ THỐNG ĐIỆN MẶT TRỜI';
         const techSolution = document.getElementById('set-quote-tech-solution')?.value || 'HYBRID ATS BACKUP';
@@ -1076,11 +1147,11 @@ window.modSettings = {
         
         const notes = document.getElementById('set-quote-notes')?.value || 'Cảm ơn Quý khách đã tin tưởng và sử dụng sản phẩm của chúng tôi!';
         const leftSign = document.getElementById('set-quote-left-sign')?.value || 'ĐẠI DIỆN KHÁCH HÀNG';
-        const rightSign = document.getElementById('set-quote-right-sign')?.value || 'ĐẠI DIỆN SUNGO SOLAR';
+        const rightSign = document.getElementById('set-quote-right-sign')?.value || window.modSettings._defaultRightSign || def.sign_title || 'ĐẠI DIỆN ĐƠN VỊ BÁN HÀNG';
 
         const logoHtml = storeLogo 
             ? `<img src="${storeLogo}" style="max-height:48px; max-width:140px; object-fit:contain;" alt="Logo">`
-            : `<div style="font-weight:900; font-size:18px; color:${primaryColor};">SUNGO SOLAR</div>`;
+            : `<div style="font-weight:900; font-size:16px; color:${primaryColor};">${def.brand_name || 'SOLAR'}</div>`;
 
         // Tạo danh sách thiết bị mẫu theo hệ đang chọn
         const curSys = window.modSettings.selectedQuoteSystem;
@@ -1422,13 +1493,28 @@ window.modSettings = {
             const json = await res.json();
             if(json.success && json.data) {
                 const d = json.data;
-                const storeNameVal = d.store_name || 'CÔNG TY TNHH NĂNG LƯỢNG MẶT TRỜI SUNGO';
-                const storeTaxVal = d.store_tax || '0315614349';
-                const storePhoneVal = d.store_phone || d.company_hotline || '0937.039.889';
-                const storeEmailVal = d.company_email || 'contact@sungo.vn';
-                const storeWebVal = d.company_website || 'www.sungo.vn';
-                const storeAddrVal = d.store_address || '419/13 Song Hành Hà Nội, P. Trường Thọ, TP. Thủ Đức, TP.HCM';
-                const storeLogoVal = d.store_logo || 'https://sungo.vn/wp-content/uploads/2023/11/logo-sungo.png';
+                const def = (typeof window.getActiveCompanyDefaults === 'function')
+                    ? window.getActiveCompanyDefaults(d)
+                    : {
+                        is_hq: true,
+                        company_name: 'CÔNG TY TNHH NĂNG LƯỢNG MẶT TRỜI SUNGO',
+                        tax_code: '0315614349',
+                        phone: '0937.039.889',
+                        email: 'contact@sungo.vn',
+                        web: 'www.sungo.vn',
+                        address: '419/13 Song Hành Hà Nội, P. Trường Thọ, TP. Thủ Đức, TP.HCM',
+                        logo: 'https://sungo.vn/wp-content/uploads/2023/11/logo-sungo.png',
+                        sign_title: 'ĐẠI DIỆN SUNGO SOLAR'
+                    };
+                window.modSettings._defaultRightSign = def.sign_title;
+
+                const storeNameVal = d.store_name || def.company_name;
+                const storeTaxVal = d.store_tax || def.tax_code;
+                const storePhoneVal = d.store_phone || d.company_hotline || def.phone;
+                const storeEmailVal = d.company_email || def.email;
+                const storeWebVal = def.web;
+                const storeAddrVal = d.store_address || def.address;
+                const storeLogoVal = def.logo;
 
                 // Tab General
                 if (document.getElementById('set-store-name')) document.getElementById('set-store-name').value = storeNameVal;
@@ -1471,7 +1557,26 @@ window.modSettings = {
 
                 // Multi-System Quote Templates (BOQ)
                 if (d.quote_templates && typeof d.quote_templates === 'object') {
-                    window.modSettings.quoteTemplates = { ...window.modSettings.quoteTemplates, ...d.quote_templates };
+                    const nextTpls = { ...window.modSettings.quoteTemplates };
+                    for (const k of ['hybrid', 'ongrid', 'offgrid', 'pump']) {
+                        nextTpls[k] = {
+                            ...(nextTpls[k] || {}),
+                            ...(d.quote_templates[k] || {})
+                        };
+                        if (!def.is_hq && (!nextTpls[k].right_sign || String(nextTpls[k].right_sign).trim().toUpperCase() === 'ĐẠI DIỆN SUNGO SOLAR')) {
+                            nextTpls[k].right_sign = def.sign_title;
+                        }
+                    }
+                    window.modSettings.quoteTemplates = nextTpls;
+                } else if (!def.is_hq) {
+                    for (const k of ['hybrid', 'ongrid', 'offgrid', 'pump']) {
+                        if (window.modSettings.quoteTemplates[k]) {
+                            window.modSettings.quoteTemplates[k] = {
+                                ...window.modSettings.quoteTemplates[k],
+                                right_sign: def.sign_title
+                            };
+                        }
+                    }
                 }
                 
                 // Mặc định nạp mẫu Hybrid
@@ -1546,47 +1651,171 @@ window.modSettings = {
         }
     },
     
+    escWhHtml: (str) => String(str === null || str === undefined ? '' : str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;'),
+
+    showWarehouseSyncBadge: (msg, isError = false) => {
+        const badge = document.getElementById('wh-sync-badge');
+        if (!badge) return;
+        badge.classList.remove('hidden');
+        if (isError) {
+            badge.className = 'text-xs font-bold px-2.5 py-1 rounded-lg bg-red-50 text-red-700 border border-red-200';
+            badge.innerHTML = `<i class="fas fa-exclamation-circle mr-1"></i>${window.modSettings.escWhHtml(msg)}`;
+        } else {
+            badge.className = 'text-xs font-bold px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200';
+            badge.innerHTML = `<i class="fas fa-check-circle mr-1"></i>${window.modSettings.escWhHtml(msg)}`;
+        }
+    },
+
+    persistWarehouses: async (nextWarehouses) => {
+        let role = "ADMIN";
+        try {
+            const u = JSON.parse(localStorage.getItem("sungo_user") || localStorage.getItem("currentUser") || sessionStorage.getItem("sungo_user") || "{}");
+            if (u && u.role) role = u.role;
+        } catch (e) {}
+
+        const res = await fetch('/api/settings/warehouses', {
+            method: 'PUT',
+            headers: {
+                'Content-Type': 'application/json',
+                'x-user-role': role
+            },
+            body: JSON.stringify({ warehouses: nextWarehouses })
+        });
+        const json = await res.json().catch(() => ({}));
+        if (!res.ok || json.success === false) {
+            throw new Error(json.error || `Lỗi lưu danh sách kho (HTTP ${res.status})`);
+        }
+        window.modSettings.warehouses = Array.isArray(json.warehouses) ? json.warehouses : nextWarehouses;
+        window.modSettings.renderWarehouses();
+        return window.modSettings.warehouses;
+    },
+
     renderWarehouses: () => {
         const tbody = document.getElementById('set-warehouses-list');
-        if(!tbody) return;
-        if(window.modSettings.warehouses.length === 0) {
-            tbody.innerHTML = '<tr><td colspan="5" class="p-4 text-center text-slate-400">Chưa có kho nào được thiết lập.</td></tr>';
+        if (!tbody) return;
+        if (!Array.isArray(window.modSettings.warehouses) || window.modSettings.warehouses.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="5" class="p-6 text-center text-slate-400 font-medium">Chưa có kho nào được thiết lập. Bấm <b>+ Thêm Kho Mới</b> để khởi tạo kho.</td></tr>';
             return;
         }
+        const esc = window.modSettings.escWhHtml;
         tbody.innerHTML = window.modSettings.warehouses.map((w, index) => `
-            <tr class="hover:bg-slate-50">
-                <td class="p-3.5 font-bold text-blue-600">${w.code}</td>
-                <td class="p-3.5 font-bold text-slate-800">${w.name}</td>
-                <td class="p-3.5 text-slate-600 text-xs">${w.address}</td>
-                <td class="p-3.5 text-slate-800 font-medium">${w.manager}</td>
+            <tr class="hover:bg-slate-50 transition">
+                <td class="p-3.5 font-black text-blue-600">${esc(w.code || '')}</td>
+                <td class="p-3.5 font-bold text-slate-800">${esc(w.name || '')}</td>
+                <td class="p-3.5 text-slate-600 text-xs">${esc(w.address || '---')}</td>
+                <td class="p-3.5 text-slate-800 font-medium text-xs sm:text-sm">${esc(w.manager || '---')}</td>
                 <td class="p-3.5 text-center">
-                    <button onclick="window.modSettings.removeWarehouse(${index})" class="text-red-500 hover:text-red-700 bg-red-50 px-2.5 py-1 rounded-lg text-xs font-bold transition"><i class="fas fa-trash"></i> Xóa</button>
+                    <div class="inline-flex items-center gap-1.5">
+                        <button type="button" onclick="window.modSettings.openWarehouseModal(${index})" class="text-blue-600 hover:text-blue-800 bg-blue-50 hover:bg-blue-100 px-2.5 py-1 rounded-lg text-xs font-bold transition cursor-pointer"><i class="fas fa-pen"></i> Sửa</button>
+                        <button type="button" onclick="window.modSettings.removeWarehouse(${index})" class="text-red-500 hover:text-red-700 bg-red-50 hover:bg-red-100 px-2.5 py-1 rounded-lg text-xs font-bold transition cursor-pointer"><i class="fas fa-trash"></i> Xóa</button>
+                    </div>
                 </td>
             </tr>
         `).join('');
     },
-    
-    addWarehouse: () => {
-        const code = prompt("Nhập Mã Kho (VD: KHO_HCM_1):");
-        if(!code) return;
-        const name = prompt("Nhập Tên Kho (VD: Kho Trung Tâm Quận 1):");
-        const address = prompt("Nhập Địa Chỉ Kho:");
-        const manager = prompt("Tên Người Phụ Trách (Thủ Kho):");
-        
-        window.modSettings.warehouses.push({
-            id: 'W_' + Date.now(), 
-            code: code.trim().toUpperCase(),
-            name: name,
-            address: address,
-            manager: manager
-        });
-        window.modSettings.renderWarehouses();
+
+    openWarehouseModal: (editIndex = -1) => {
+        const modal = document.getElementById('modal-warehouse-editor');
+        if (!modal) return;
+        const isEdit = typeof editIndex === 'number' && editIndex >= 0 && window.modSettings.warehouses[editIndex];
+        const target = isEdit ? window.modSettings.warehouses[editIndex] : null;
+
+        document.getElementById('wh-edit-index').value = isEdit ? String(editIndex) : '-1';
+        document.getElementById('wh-modal-title').innerText = isEdit ? `Chỉnh Sửa Kho: ${target.name || target.code}` : 'Thêm Kho Hàng Mới';
+        document.getElementById('wh-input-code').value = isEdit ? (target.code || '') : '';
+        document.getElementById('wh-input-name').value = isEdit ? (target.name || '') : '';
+        document.getElementById('wh-input-address').value = isEdit ? (target.address || '') : '';
+        document.getElementById('wh-input-manager').value = isEdit ? (target.manager || '') : '';
+
+        modal.classList.remove('hidden');
+        setTimeout(() => {
+            const firstInput = document.getElementById(isEdit ? 'wh-input-name' : 'wh-input-code');
+            if (firstInput) firstInput.focus();
+        }, 60);
     },
-    
-    removeWarehouse: (index) => {
-        if(confirm("Bạn có chắc chắn muốn xóa kho này khỏi hệ thống?")) {
-            window.modSettings.warehouses.splice(index, 1);
-            window.modSettings.renderWarehouses();
+
+    closeWarehouseModal: () => {
+        const modal = document.getElementById('modal-warehouse-editor');
+        if (modal) modal.classList.add('hidden');
+    },
+
+    addWarehouse: () => {
+        window.modSettings.openWarehouseModal(-1);
+    },
+
+    submitWarehouseModal: async () => {
+        const idx = parseInt(document.getElementById('wh-edit-index')?.value || '-1', 10);
+        const code = (document.getElementById('wh-input-code')?.value || '').trim().toUpperCase();
+        const name = (document.getElementById('wh-input-name')?.value || '').trim();
+        const address = (document.getElementById('wh-input-address')?.value || '').trim();
+        const manager = (document.getElementById('wh-input-manager')?.value || '').trim();
+
+        if (!code) return alert('⚠️ Vui lòng nhập Mã Kho (VD: KHN, KBH, KCT)!');
+        if (!name) return alert('⚠️ Vui lòng nhập Tên Kho Hàng!');
+
+        const duplicateIdx = window.modSettings.warehouses.findIndex((w, i) => i !== idx && String(w.code || '').trim().toUpperCase() === code);
+        if (duplicateIdx !== -1) {
+            return alert(`⚠️ Mã kho "${code}" đã tồn tại (${window.modSettings.warehouses[duplicateIdx].name})! Vui lòng đặt mã kho khác.`);
+        }
+
+        const nextList = [...window.modSettings.warehouses];
+        if (idx >= 0 && nextList[idx]) {
+            nextList[idx] = {
+                ...nextList[idx],
+                id: nextList[idx].id || ('W_' + Date.now()),
+                code,
+                name,
+                address,
+                manager
+            };
+        } else {
+            nextList.push({
+                id: 'W_' + Date.now(),
+                code,
+                name,
+                address,
+                manager
+            });
+        }
+
+        const btn = document.getElementById('btn-save-warehouse-modal');
+        if (btn) {
+            btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> <span>Đang lưu...</span>';
+            btn.classList.add('opacity-50', 'pointer-events-none');
+        }
+
+        try {
+            await window.modSettings.persistWarehouses(nextList);
+            window.modSettings.closeWarehouseModal();
+            window.modSettings.showWarehouseSyncBadge(idx >= 0 ? `Đã cập nhật "${name}"` : `Đã thêm "${name}" vào hệ thống`);
+        } catch (err) {
+            window.modSettings.showWarehouseSyncBadge('Lỗi lưu kho', true);
+            alert('❌ ' + err.message);
+        } finally {
+            if (btn) {
+                btn.innerHTML = '<i class="fas fa-save"></i> <span>Lưu Kho Hàng</span>';
+                btn.classList.remove('opacity-50', 'pointer-events-none');
+            }
+        }
+    },
+
+    removeWarehouse: async (index) => {
+        const target = window.modSettings.warehouses[index];
+        if (!target) return;
+        if (!confirm(`❓ Bạn có chắc chắn muốn xóa kho "${target.name || target.code}" khỏi hệ thống?`)) return;
+
+        const nextList = window.modSettings.warehouses.filter((_, i) => i !== index);
+        try {
+            await window.modSettings.persistWarehouses(nextList);
+            window.modSettings.showWarehouseSyncBadge(`Đã xóa "${target.name || target.code}"`);
+        } catch (err) {
+            window.modSettings.showWarehouseSyncBadge('Lỗi xóa kho', true);
+            alert('❌ ' + err.message);
         }
     },
 

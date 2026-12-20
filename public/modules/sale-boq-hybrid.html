@@ -2171,6 +2171,7 @@ window.modSaleHybrid = {
         window.modSaleHybrid.setQuotationTheme('gold');
         window.modSaleHybrid.setQuickQuoteDate(0);
         window.modSaleHybrid.generateNewQuoteCode();
+        window.modSaleHybrid.applyActiveCompanyDefaults(window.modSaleHybrid.getCompanyDefaultShop(), false);
         window.modSaleHybrid.updateShopInfoFromInputs();
         window.modSaleHybrid.renderSignatureBlocks();
         window.modSaleHybrid.loadCompanySettings();
@@ -3293,10 +3294,59 @@ window.modSaleHybrid = {
         window.modSaleHybrid.updateCollapsedSummaries();
     },
 
+    companyDefaultShop: null,
+
+    getCompanyDefaultShop: () => {
+        if (window.modSaleHybrid.companyDefaultShop) return window.modSaleHybrid.companyDefaultShop;
+        if (typeof window.getActiveCompanyDefaults === 'function') {
+            return window.getActiveCompanyDefaults({}, 'hybrid');
+        }
+        return {
+            is_hq: true,
+            code: 'HQ',
+            short_name: 'SUNGO',
+            preset_label: 'Chuẩn SUNGO',
+            brand_name: 'SUNGO SOLAR',
+            brand_tag: 'RMS HYBRID TECHNOLOGY',
+            company_name: 'CÔNG TY TNHH ĐIỆN MẶT TRỜI SUNGO',
+            phone: '0855.959.656',
+            web: 'www.sungo.vn',
+            address: '419/13 Song Hành Hà Nội, P. Trường Thọ, TP. Thủ Đức, TP.HCM',
+            sign_title: 'ĐẠI DIỆN SUNGO SOLAR'
+        };
+    },
+
+    applyActiveCompanyDefaults: (def, forceUpdate = false) => {
+        if (!def) return;
+        const btnSungo = document.getElementById('btn-shop-preset-sungo');
+        if (btnSungo) {
+            btnSungo.innerHTML = `<i class="fas fa-sun text-xs"></i> ${def.preset_label || 'Chuẩn SUNGO'}`;
+        }
+        if (!forceUpdate && (window.modSaleHybrid.editingQuotationId || window.modSaleHybrid.currentShopMode === 'DEALER')) return;
+        const setVal = (id, val) => {
+            const el = document.getElementById(id);
+            if (el) el.value = val !== undefined && val !== null ? val : '';
+        };
+        setVal('shop-brand-name', def.brand_name);
+        setVal('shop-brand-tag', def.brand_tag);
+        setVal('shop-comp-name', def.company_name);
+        setVal('shop-phone', def.phone);
+        setVal('shop-web', def.web);
+        setVal('shop-addr', def.address);
+        setVal('shop-sign-title', def.sign_title);
+    },
+
     getCurrentShopInfo: () => {
-        const signTitle = document.getElementById('shop-sign-title')?.value?.trim() || 'ĐẠI DIỆN SUNGO SOLAR';
+        const def = window.modSaleHybrid.getCompanyDefaultShop();
+        const signTitle = document.getElementById('shop-sign-title')?.value?.trim() || def.sign_title || 'ĐẠI DIỆN BÁN HÀNG';
         const isDealer = window.modSaleHybrid.currentShopMode === 'DEALER' || signTitle.toUpperCase().includes('ĐẠI LÝ');
         const rawSigner = document.getElementById('shop-signer-name')?.value?.trim() || '';
+        let fallbackSigner = '';
+        try {
+            const u = JSON.parse(localStorage.getItem('sungo_user') || '{}');
+            fallbackSigner = u.full_name || u.name || '';
+        } catch(e) {}
+        if (!fallbackSigner && def.is_hq) fallbackSigner = 'Đỗ Minh Trí';
         return {
             shop_mode: isDealer ? 'DEALER' : 'SUNGO',
             theme: window.modSaleHybrid.activeTheme || 'gold',
@@ -3304,14 +3354,14 @@ window.modSaleHybrid = {
             quote_validity: document.getElementById('quote-validity-select')?.value || '15 ngày',
             quote_prefix: document.getElementById('quote-prefix-select')?.value || 'HYB-',
             quote_code: document.getElementById('quote-code-display')?.value?.trim() || document.getElementById('pdf-q-code')?.innerText?.trim() || '',
-            brand_name: document.getElementById('shop-brand-name')?.value?.trim() || 'SUNGO SOLAR',
-            brand_tag: document.getElementById('shop-brand-tag')?.value?.trim() || 'RMS HYBRID TECHNOLOGY',
-            company_name: document.getElementById('shop-comp-name')?.value?.trim() || 'CÔNG TY TNHH ĐIỆN MẶT TRỜI SUNGO',
-            phone: document.getElementById('shop-phone')?.value?.trim() || '0855.959.656',
-            web: document.getElementById('shop-web')?.value?.trim() || 'www.sungo.vn',
-            address: document.getElementById('shop-addr')?.value?.trim() || '419/13 Song Hành Hà Nội, P. Trường Thọ, TP. Thủ Đức, TP.HCM',
+            brand_name: document.getElementById('shop-brand-name')?.value?.trim() || def.brand_name || '',
+            brand_tag: document.getElementById('shop-brand-tag')?.value?.trim() || '',
+            company_name: document.getElementById('shop-comp-name')?.value?.trim() || def.company_name || '',
+            phone: document.getElementById('shop-phone')?.value?.trim() || '',
+            web: document.getElementById('shop-web')?.value?.trim() || '',
+            address: document.getElementById('shop-addr')?.value?.trim() || '',
             sign_title: signTitle,
-            signer_name: isDealer ? rawSigner : (rawSigner || 'Đỗ Minh Trí')
+            signer_name: isDealer ? rawSigner : (rawSigner || fallbackSigner)
         };
     },
 
@@ -3346,6 +3396,7 @@ window.modSaleHybrid = {
 
     setShopInfo: (info) => {
         if (!info) return;
+        const def = window.modSaleHybrid.getCompanyDefaultShop();
         const isDealer = info.shop_mode === 'DEALER' || (info.sign_title || '').toUpperCase().includes('ĐẠI LÝ');
         window.modSaleHybrid.currentShopMode = isDealer ? 'DEALER' : 'SUNGO';
         if (info.theme) window.modSaleHybrid.setQuotationTheme(info.theme);
@@ -3368,13 +3419,13 @@ window.modSaleHybrid = {
             if (cInput) cInput.value = info.quote_code;
             window.modSaleHybrid.onCustomCodeInput(info.quote_code);
         }
-        if (document.getElementById('shop-brand-name')) document.getElementById('shop-brand-name').value = info.brand_name || 'SUNGO SOLAR';
-        if (document.getElementById('shop-brand-tag')) document.getElementById('shop-brand-tag').value = info.brand_tag || 'RMS HYBRID TECHNOLOGY';
-        if (document.getElementById('shop-comp-name')) document.getElementById('shop-comp-name').value = info.company_name || 'CÔNG TY TNHH ĐIỆN MẶT TRỜI SUNGO';
-        if (document.getElementById('shop-phone')) document.getElementById('shop-phone').value = info.phone || '0855.959.656';
-        if (document.getElementById('shop-web')) document.getElementById('shop-web').value = info.web || 'www.sungo.vn';
-        if (document.getElementById('shop-addr')) document.getElementById('shop-addr').value = info.address || '';
-        if (document.getElementById('shop-sign-title')) document.getElementById('shop-sign-title').value = info.sign_title || 'ĐẠI DIỆN BÁN HÀNG';
+        if (document.getElementById('shop-brand-name')) document.getElementById('shop-brand-name').value = info.brand_name !== undefined ? info.brand_name : def.brand_name;
+        if (document.getElementById('shop-brand-tag')) document.getElementById('shop-brand-tag').value = info.brand_tag !== undefined ? info.brand_tag : def.brand_tag;
+        if (document.getElementById('shop-comp-name')) document.getElementById('shop-comp-name').value = info.company_name !== undefined ? info.company_name : def.company_name;
+        if (document.getElementById('shop-phone')) document.getElementById('shop-phone').value = info.phone !== undefined ? info.phone : def.phone;
+        if (document.getElementById('shop-web')) document.getElementById('shop-web').value = info.web !== undefined ? info.web : def.web;
+        if (document.getElementById('shop-addr')) document.getElementById('shop-addr').value = info.address !== undefined ? info.address : def.address;
+        if (document.getElementById('shop-sign-title')) document.getElementById('shop-sign-title').value = info.sign_title !== undefined ? info.sign_title : def.sign_title;
         if (document.getElementById('shop-signer-name')) document.getElementById('shop-signer-name').value = info.signer_name !== undefined ? (info.signer_name || '') : '';
         window.modSaleHybrid.syncShopPresetButtonsUI();
         window.modSaleHybrid.updateShopInfoFromInputs();
@@ -3382,9 +3433,10 @@ window.modSaleHybrid = {
 
     applyShopPreset: (preset) => {
         const isEditingQuote = Boolean(window.modSaleHybrid.editingQuotationId);
+        const def = window.modSaleHybrid.getCompanyDefaultShop();
         if (preset === 'SUNGO') {
             window.modSaleHybrid.currentShopMode = 'SUNGO';
-            let defaultSigner = 'Đỗ Minh Trí';
+            let defaultSigner = def.is_hq ? 'Đỗ Minh Trí' : '';
             try {
                 const u = JSON.parse(localStorage.getItem('sungo_user') || '{}');
                 if (u.full_name || u.name) defaultSigner = u.full_name || u.name;
@@ -3397,13 +3449,13 @@ window.modSaleHybrid = {
             window.modSaleHybrid.setShopInfo({
                 shop_mode: 'SUNGO',
                 theme: 'gold',
-                brand_name: 'SUNGO SOLAR',
-                brand_tag: 'RMS HYBRID TECHNOLOGY',
-                company_name: 'CÔNG TY TNHH ĐIỆN MẶT TRỜI SUNGO',
-                phone: '0855.959.656',
-                web: 'www.sungo.vn',
-                address: '419/13 Song Hành Hà Nội, P. Trường Thọ, TP. Thủ Đức, TP.HCM',
-                sign_title: 'ĐẠI DIỆN SUNGO SOLAR',
+                brand_name: def.brand_name,
+                brand_tag: def.brand_tag,
+                company_name: def.company_name,
+                phone: def.phone,
+                web: def.web,
+                address: def.address,
+                sign_title: def.sign_title,
                 signer_name: defaultSigner
             });
             window.modSaleHybrid.renderSignatureBlocks();
@@ -3425,7 +3477,7 @@ window.modSaleHybrid = {
                 shop_mode: 'DEALER',
                 theme: randomTheme,
                 brand_name: 'ĐẠI LÝ ĐIỆN MẶT TRỜI',
-                brand_tag: 'ĐỐI TÁC ỦY QUYỀN SUNGO',
+                brand_tag: def.is_hq ? 'ĐỐI TÁC ỦY QUYỀN SUNGO' : `ĐỐI TÁC ỦY QUYỀN ${def.brand_name}`,
                 company_name: 'TRUNG TÂM NĂNG LƯỢNG MẶT TRỜI (ĐẠI LÝ)',
                 phone: '09xx.xxx.xxx',
                 web: 'daily-solar.vn',
@@ -3709,26 +3761,13 @@ window.modSaleHybrid = {
             const json = await res.json();
             if (json.success && json.data) {
                 const d = json.data;
-                const compName = d.store_name || d.quote_store_name || 'CÔNG TY TNHH NĂNG LƯỢNG MẶT TRỜI SUNGO';
-                const compPhone = d.company_hotline || d.store_phone || d.quote_store_phone || '0937.039.889';
-                const compEmail = d.company_email || d.quote_store_email || 'contact@sungo.vn';
-                const compWeb = d.company_website || 'www.sungo.vn';
-                const compAddr = d.store_address || d.quote_store_address || '419/13 Song Hành Hà Nội, P. Trường Thọ, TP. Thủ Đức, TP.HCM';
-
-                if (compName && document.getElementById('shop-comp-name') && (!document.getElementById('shop-comp-name').value || document.getElementById('shop-comp-name').value === 'CÔNG TY TNHH ĐIỆN MẶT TRỜI SUNGO')) {
-                    document.getElementById('shop-comp-name').value = compName;
-                }
-                if (compPhone && document.getElementById('shop-phone') && (!document.getElementById('shop-phone').value || document.getElementById('shop-phone').value === '0855.959.656')) {
-                    document.getElementById('shop-phone').value = compPhone;
-                }
-                if (compWeb && document.getElementById('shop-web') && (!document.getElementById('shop-web').value || document.getElementById('shop-web').value === 'www.sungo.vn')) {
-                    document.getElementById('shop-web').value = compWeb;
-                }
-                if (compAddr && document.getElementById('shop-addr') && (!document.getElementById('shop-addr').value || document.getElementById('shop-addr').value.includes('Song Hành Hà Nội'))) {
-                    document.getElementById('shop-addr').value = compAddr;
-                }
-
+                const def = (typeof window.getActiveCompanyDefaults === 'function')
+                    ? window.getActiveCompanyDefaults(d, 'hybrid')
+                    : window.modSaleHybrid.getCompanyDefaultShop();
+                window.modSaleHybrid.companyDefaultShop = def;
+                window.modSaleHybrid.applyActiveCompanyDefaults(def, false);
                 window.modSaleHybrid.updateShopInfoFromInputs();
+                window.modSaleHybrid.renderSignatureBlocks();
             }
         } catch(e) {
             console.warn('Lỗi loadCompanySettings hybrid:', e);

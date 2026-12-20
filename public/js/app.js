@@ -1179,6 +1179,82 @@ function getMenuForRole(role, customModules = [], dynamicRolePerms = null) {
 }
 window.getMenuForRole = getMenuForRole;
 
+// --- CHUẨN HÓA THÔNG TIN MẶC ĐỊNH THEO CÔNG TY / CHI NHÁNH ĐANG CHỌN ---
+window.getActiveCompanyDefaults = function(settingsData = null, sysKey = null) {
+    const d = (settingsData && typeof settingsData === 'object') ? settingsData : {};
+    const wsComp = (window.SungoWorkspace && window.SungoWorkspace.activeCompany) || window.__sungoCompany || d._company || {};
+    const code = String(
+        wsComp.code ||
+        (d._company && d._company.code) ||
+        localStorage.getItem('sungo_active_company') ||
+        'HQ'
+    ).toUpperCase().trim();
+    const isHq = code === 'HQ' || wsComp.is_hq === true;
+
+    const systemTagMap = {
+        hybrid: 'RMS HYBRID TECHNOLOGY',
+        ongrid: 'RMS ZERO-EXPORT TECHNOLOGY',
+        offgrid: 'RMS OFF-GRID TECHNOLOGY',
+        pump: 'RMS SOLAR PUMP TECHNOLOGY'
+    };
+    const branchTagMap = {
+        hybrid: 'GIẢI PHÁP ĐIỆN MẶT TRỜI HYBRID',
+        ongrid: 'GIẢI PHÁP ĐIỆN MẶT TRỜI BÁM TẢI',
+        offgrid: 'GIẢI PHÁP ĐIỆN MẶT TRỜI ĐỘC LẬP',
+        pump: 'GIẢI PHÁP BƠM NƯỚC MẶT TRỜI'
+    };
+    const qt = (d.quote_templates && sysKey && d.quote_templates[sysKey]) ? d.quote_templates[sysKey] : {};
+
+    if (isHq) {
+        return {
+            is_hq: true,
+            code: 'HQ',
+            short_name: 'SUNGO',
+            preset_label: 'Chuẩn SUNGO',
+            brand_name: 'SUNGO SOLAR',
+            brand_tag: (sysKey && systemTagMap[sysKey]) || 'RMS HYBRID TECHNOLOGY',
+            company_name: d.store_name || d.quote_store_name || 'CÔNG TY TNHH ĐIỆN MẶT TRỜI SUNGO',
+            tax_code: d.store_tax || d.tax_code || '0315614349',
+            phone: d.company_hotline || d.store_phone || d.quote_store_phone || '0855.959.656',
+            email: d.company_email || d.quote_store_email || 'contact@sungo.vn',
+            web: d.company_website || 'www.sungo.vn',
+            address: d.store_address || d.quote_store_address || '419/13 Song Hành Hà Nội, P. Trường Thọ, TP. Thủ Đức, TP.HCM',
+            logo: d.store_logo || 'https://sungo.vn/wp-content/uploads/2023/11/logo-sungo.png',
+            sign_title: (qt.right_sign || '').trim() || 'ĐẠI DIỆN SUNGO SOLAR'
+        };
+    }
+
+    const compName = String(d.store_name || d.company_name || d.quote_store_name || wsComp.name || '').trim();
+    const shortName = String(d.store_short_name || wsComp.short_name || compName || code).trim();
+    const brandName = shortName.toUpperCase();
+    const isSungoNamed = brandName.includes('SUNGO') || compName.toUpperCase().includes('SUNGO');
+    const rawWeb = String(d.company_website || '').trim();
+    const web = (!isSungoNamed && rawWeb.toLowerCase() === 'www.sungo.vn') ? '' : rawWeb;
+    const rawLogo = String(d.store_logo || '').trim();
+    const logo = (!isSungoNamed && rawLogo.includes('logo-sungo.png')) ? String(wsComp.logo_url || '').trim() : (rawLogo || String(wsComp.logo_url || '').trim());
+    const rawSign = String(qt.right_sign || '').trim();
+    const signTitle = (rawSign && rawSign.toUpperCase() !== 'ĐẠI DIỆN SUNGO SOLAR')
+        ? rawSign
+        : `ĐẠI DIỆN ${brandName}`;
+
+    return {
+        is_hq: false,
+        code,
+        short_name: shortName,
+        preset_label: `Chuẩn ${shortName}`,
+        brand_name: brandName,
+        brand_tag: (sysKey && branchTagMap[sysKey]) || 'GIẢI PHÁP ĐIỆN MẶT TRỜI',
+        company_name: compName || shortName,
+        tax_code: String(d.store_tax || d.tax_code || wsComp.tax_code || '').trim(),
+        phone: String(d.company_hotline || d.store_phone || d.quote_store_phone || wsComp.phone || '').trim(),
+        email: String(d.company_email || d.quote_store_email || '').trim(),
+        web,
+        address: String(d.store_address || d.company_address || d.quote_store_address || wsComp.address || '').trim(),
+        logo,
+        sign_title: signTitle
+    };
+};
+
 // --- PHÂN QUYỀN XEM LỢI NHUẬN & GIÁ VỐN BOQ (ADMIN HỘI SỞ HOẶC GIÁM ĐỐC / ADMIN CHI NHÁNH ĐANG CHỌN) ---
 window.canViewBoqProfit = function(user = null) {
     if (!user) {

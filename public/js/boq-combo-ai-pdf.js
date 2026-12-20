@@ -1250,6 +1250,20 @@
         openAiPdfFromCombo(combo) {
             if (!combo) return;
             const u = getCurrentUser() || {};
+            const sysKey = String(combo.system_type || 'HYBRID').toLowerCase();
+            const def = (typeof window.getActiveCompanyDefaults === 'function')
+                ? window.getActiveCompanyDefaults({}, sysKey)
+                : {
+                    brand_name: 'SUNGO SOLAR',
+                    company_name: 'CÔNG TY TNHH NĂNG LƯỢNG MẶT TRỜI SUNGO',
+                    phone: '0937.039.889',
+                    web: 'www.sungo.vn',
+                    address: '419/13 Song Hành Hà Nội, P. Trường Thọ, TP. Thủ Đức, TP.HCM',
+                    sign_title: 'ĐẠI DIỆN ĐƠN VỊ LẬP BÁO GIÁ'
+                };
+            const activeBuilderShop = (this._mountedBuilder && typeof this._mountedBuilder.getCurrentShopInfo === 'function')
+                ? this._mountedBuilder.getCurrentShopInfo()
+                : null;
             const snapshot = {
                 quotation_code: combo.combo_code || `CB-${combo.id}`,
                 system_type: combo.system_type || 'HYBRID',
@@ -1262,13 +1276,13 @@
                 total_amount: parseNum(combo.computed_grand_total),
                 notes: combo.technical_notes || '• Thiết bị mới 100% chính hãng, kích hoạt bảo hành điện tử theo Serial Number nhà sản xuất.\n• Báo giá có hiệu lực trong vòng 15 ngày kể từ ngày lập.',
                 shop_info: {
-                    brand_name: 'SUNGO SOLAR',
-                    company_name: 'CÔNG TY TNHH NĂNG LƯỢNG MẶT TRỜI SUNGO',
-                    phone: '0937.039.889',
-                    web: 'www.sungo.vn',
-                    address: '419/13 Song Hành Hà Nội, P. Trường Thọ, TP. Thủ Đức, TP.HCM',
-                    sign_title: 'ĐẠI DIỆN ĐƠN VỊ LẬP BÁO GIÁ',
-                    signer_name: u.full_name || u.name || 'Phòng Kinh Doanh SUNGO'
+                    brand_name: (activeBuilderShop && activeBuilderShop.brand_name) || def.brand_name,
+                    company_name: (activeBuilderShop && activeBuilderShop.company_name) || def.company_name,
+                    phone: (activeBuilderShop && activeBuilderShop.phone !== undefined) ? activeBuilderShop.phone : def.phone,
+                    web: (activeBuilderShop && activeBuilderShop.web !== undefined) ? activeBuilderShop.web : def.web,
+                    address: (activeBuilderShop && activeBuilderShop.address !== undefined) ? activeBuilderShop.address : def.address,
+                    sign_title: (activeBuilderShop && activeBuilderShop.sign_title) || def.sign_title || 'ĐẠI DIỆN ĐƠN VỊ LẬP BÁO GIÁ',
+                    signer_name: (activeBuilderShop && activeBuilderShop.signer_name) || u.full_name || u.name || `Phòng Kinh Doanh ${def.short_name || ''}`.trim()
                 },
                 items: (combo.items || []).map(i => ({
                     sku: i.sku || '',
@@ -1311,6 +1325,16 @@
             })) : [];
 
             const isSavedDealer = shop.shop_mode === 'DEALER' || (shop.sign_title || '').toUpperCase().includes('ĐẠI LÝ');
+            const def = (typeof window.getActiveCompanyDefaults === 'function')
+                ? window.getActiveCompanyDefaults(printCfg, String(q.system_type || 'HYBRID').toLowerCase())
+                : {
+                    brand_name: 'SUNGO SOLAR',
+                    company_name: 'CÔNG TY TNHH NĂNG LƯỢNG MẶT TRỜI SUNGO',
+                    phone: '0937.039.889',
+                    web: 'www.sungo.vn',
+                    address: '419/13 Song Hành Hà Nội, P. Trường Thọ, TP. Thủ Đức, TP.HCM',
+                    sign_title: 'ĐẠI DIỆN ĐƠN VỊ LẬP BÁO GIÁ'
+                };
             const snapshot = {
                 quotation_code: q.quotation_code || `BOQ-${q.id || ''}`,
                 system_type: String(q.system_type || 'HYBRID').toUpperCase(),
@@ -1325,12 +1349,12 @@
                 notes: q.notes || printCfg.quote_notes || '• Thiết bị mới 100% chính hãng, kích hoạt bảo hành điện tử theo Serial Number nhà sản xuất.\n• Toàn bộ thiết bị đạt chứng nhận tiêu chuẩn chất lượng quốc tế (TUV, CE, IEC).\n• Báo giá có hiệu lực trong vòng 15 ngày kể từ ngày lập.',
                 shop_info: {
                     shop_mode: isSavedDealer ? 'DEALER' : 'SUNGO',
-                    brand_name: shop.brand_name || q.brand_name || printCfg.store_name || 'SUNGO SOLAR',
-                    company_name: shop.company_name || printCfg.store_name || 'CÔNG TY TNHH NĂNG LƯỢNG MẶT TRỜI SUNGO',
-                    phone: shop.phone || printCfg.store_phone || '0937.039.889',
-                    web: shop.web || printCfg.store_website || 'www.sungo.vn',
-                    address: shop.address || printCfg.store_address || '419/13 Song Hành Hà Nội, P. Trường Thọ, TP. Thủ Đức, TP.HCM',
-                    sign_title: shop.sign_title || printCfg.store_sign || 'ĐẠI DIỆN ĐƠN VỊ LẬP BÁO GIÁ',
+                    brand_name: shop.brand_name || q.brand_name || printCfg.store_name || def.brand_name,
+                    company_name: shop.company_name || printCfg.store_name || def.company_name,
+                    phone: shop.phone !== undefined ? shop.phone : (printCfg.store_phone || def.phone),
+                    web: shop.web !== undefined ? shop.web : (printCfg.store_website || def.web),
+                    address: shop.address !== undefined ? shop.address : (printCfg.store_address || def.address),
+                    sign_title: shop.sign_title || printCfg.store_sign || def.sign_title || 'ĐẠI DIỆN ĐƠN VỊ LẬP BÁO GIÁ',
                     signer_name: isSavedDealer
                         ? (shop.signer_name || '')
                         : (shop.signer_name || q.sales_signed_name || q.sale_name || q.created_by || 'Phòng Kinh Doanh')
@@ -1355,12 +1379,15 @@
         // =====================================================================
         buildStyledQuoteHtml(snapshot, options = {}) {
             const shop = snapshot.shop_info || {};
-            const brandTitle = (shop.company_name || shop.brand_name || 'CÔNG TY TNHH NĂNG LƯỢNG MẶT TRỜI SUNGO').trim();
+            const def = (typeof window.getActiveCompanyDefaults === 'function')
+                ? window.getActiveCompanyDefaults({}, String(snapshot.system_type || 'HYBRID').toLowerCase())
+                : { company_name: 'CÔNG TY TNHH NĂNG LƯỢNG MẶT TRỜI SUNGO', phone: '0937.039.889', sign_title: 'ĐẠI DIỆN ĐƠN VỊ LẬP BÁO GIÁ' };
+            const brandTitle = (shop.company_name || shop.brand_name || def.company_name || '').trim();
             const brandShort = (shop.brand_name || brandTitle).trim();
-            const brandPhone = (shop.phone || '0937.039.889').trim();
+            const brandPhone = (shop.phone !== undefined ? shop.phone : (def.phone || '')).trim();
             const brandAddr = (shop.address || '').trim();
             const brandWeb = (shop.web || '').trim();
-            const signRightTitle = (shop.sign_title || 'ĐẠI DIỆN ĐƠN VỊ LẬP BÁO GIÁ').trim();
+            const signRightTitle = (shop.sign_title || def.sign_title || 'ĐẠI DIỆN ĐƠN VỊ LẬP BÁO GIÁ').trim();
             const isDealerSign = shop.shop_mode === 'DEALER' || signRightTitle.toUpperCase().includes('ĐẠI LÝ');
             const signerName = isDealerSign
                 ? ((shop.signer_name || snapshot.signatures?.sales_signed_name || '').trim() || '(Đại diện Đại lý ký & ghi rõ họ tên)')
