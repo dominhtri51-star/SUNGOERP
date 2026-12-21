@@ -734,12 +734,16 @@ async function ensureSchemaAndSeed() {
                 technical_notes TEXT DEFAULT '',
                 is_priority BOOLEAN DEFAULT FALSE,
                 is_active BOOLEAN DEFAULT TRUE,
+                share_to_shop BOOLEAN NOT NULL DEFAULT FALSE,
                 sort_order INT DEFAULT 0,
                 created_by VARCHAR(120) DEFAULT 'System',
                 created_at TIMESTAMP DEFAULT NOW(),
                 updated_at TIMESTAMP DEFAULT NOW()
             );
         `);
+
+        // Bổ sung cột kiểm soát chia sẻ công khai lên SUNGO Shop (mặc định TẮT để bảo mật công thức BOQ nội bộ)
+        await pool.query(`ALTER TABLE boq_combo_templates ADD COLUMN IF NOT EXISTS share_to_shop BOOLEAN NOT NULL DEFAULT FALSE;`);
 
         await pool.query(`
             CREATE TABLE IF NOT EXISTS boq_combo_strategy (
@@ -972,6 +976,7 @@ function enrichComboRow(row, lookup, branchCostTier = null) {
         technical_notes: row.technical_notes || '',
         is_priority: !!row.is_priority,
         is_active: row.is_active !== false,
+        share_to_shop: !!row.share_to_shop,
         sort_order: parseInt(row.sort_order, 10) || 0,
         created_by: row.created_by || 'Admin',
         created_at: row.created_at,
@@ -1051,6 +1056,7 @@ function sanitizeComboPayload(body = {}) {
         technical_notes: String(body.technical_notes || '').trim().slice(0, 2000),
         is_priority: !!body.is_priority,
         is_active: body.is_active !== false,
+        share_to_shop: !!body.share_to_shop,
         sort_order: parseInt(body.sort_order, 10) || 0
     };
 }
@@ -1408,20 +1414,21 @@ router.post('/', async (req, res) => {
             data.combo_code = `${data.combo_code}-${Math.floor(100 + Math.random() * 900)}`;
         }
 
+        const allowShareShop = canManageBoqCombos(req) && !!data.share_to_shop;
         const ins = await pool.query(
             `INSERT INTO boq_combo_templates (
                 combo_code, title, subtitle, system_type, category_tag, badge_label,
                 system_kwp, monthly_bill_suggest, warranty_years, phase_type,
                 items, labor_items, include_labor, technical_notes,
-                is_priority, is_active, sort_order, created_by, created_at, updated_at
+                is_priority, is_active, share_to_shop, sort_order, created_by, created_at, updated_at
             ) VALUES (
-                $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11::jsonb,$12::jsonb,$13,$14,$15,$16,$17,$18,NOW(),NOW()
+                $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11::jsonb,$12::jsonb,$13,$14,$15,$16,$17,$18,$19,NOW(),NOW()
             ) RETURNING *`,
             [
                 data.combo_code, data.title, data.subtitle, data.system_type, data.category_tag, data.badge_label,
                 data.system_kwp, data.monthly_bill_suggest, data.warranty_years, data.phase_type,
                 JSON.stringify(data.items), JSON.stringify(data.labor_items), data.include_labor, data.technical_notes,
-                data.is_priority, data.is_active, data.sort_order, actor
+                data.is_priority, data.is_active, allowShareShop, data.sort_order, actor
             ]
         );
 
@@ -1461,6 +1468,10 @@ router.put('/:id', async (req, res) => {
                 vals.push(req.body.is_priority);
                 fields.push(`is_priority = $${vals.length}`);
             }
+            if (typeof req.body.share_to_shop === 'boolean') {
+                vals.push(req.body.share_to_shop);
+                fields.push(`share_to_shop = $${vals.length}`);
+            }
             if (req.body.sort_order !== undefined) {
                 vals.push(parseInt(req.body.sort_order, 10) || 0);
                 fields.push(`sort_order = $${vals.length}`);
@@ -1495,8 +1506,8 @@ router.put('/:id', async (req, res) => {
                 monthly_bill_suggest = $8, warranty_years = $9, phase_type = $10,
                 items = $11::jsonb, labor_items = $12::jsonb, include_labor = $13,
                 technical_notes = $14, is_priority = $15, is_active = $16,
-                sort_order = $17, updated_at = NOW()
-             WHERE id = $18
+                share_to_shop = $17, sort_order = $18, updated_at = NOW()
+             WHERE id = $19
              RETURNING *`,
             [
                 data.combo_code, data.title, data.subtitle, data.system_type,
@@ -1504,7 +1515,7 @@ router.put('/:id', async (req, res) => {
                 data.monthly_bill_suggest, data.warranty_years, data.phase_type,
                 JSON.stringify(data.items), JSON.stringify(data.labor_items), data.include_labor,
                 data.technical_notes, data.is_priority, data.is_active,
-                data.sort_order, id
+                data.share_to_shop, data.sort_order, id
             ]
         );
 
@@ -1549,9 +1560,9 @@ router.post('/:id/duplicate', async (req, res) => {
                 combo_code, title, subtitle, system_type, category_tag, badge_label,
                 system_kwp, monthly_bill_suggest, warranty_years, phase_type,
                 items, labor_items, include_labor, technical_notes,
-                is_priority, is_active, sort_order, created_by
+                is_priority, is_active, share_to_shop, sort_order, created_by
             ) VALUES (
-                $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11::jsonb,$12::jsonb,$13,$14,$15,$16,$17,$18
+                $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11::jsonb,$12::jsonb,$13,$14,$15,$16,FALSE,$17,$18
             ) RETURNING *`,
             [
                 newCode, newTitle, src.subtitle, src.system_type, src.category_tag, src.badge_label,

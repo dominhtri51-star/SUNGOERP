@@ -1,5 +1,5 @@
 // SUNGO Shop (shop.sungo.vn) - Dedicated Web App Service Worker
-const SHOP_CACHE_NAME = 'sungo-shop-pwa-v2-contractor-hub-20261221';
+const SHOP_CACHE_NAME = 'sungo-shop-pwa-v3-combo-privacy-20261221';
 const SHOP_STATIC_ASSETS = [
     '/shop-manifest.json',
     '/icons/shop-icon-192.png',

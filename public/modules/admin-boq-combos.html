@@ -1,0 +1,1672 @@
+<div class="max-w-7xl mx-auto p-2.5 sm:p-4 md:p-6 space-y-4 pb-28 md:pb-10 text-sm" id="admin-boq-combos-root">
+    <!-- HEADER QUẢN TRỊ MẪU COMBO BOQ & HÀNG HOT SẴN KHO -->
+    <div class="bg-gradient-to-r from-slate-950 via-slate-900 to-slate-950 text-white p-4 sm:p-6 rounded-2xl shadow-xl border border-slate-800 flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4">
+        <div class="flex items-start sm:items-center gap-3.5">
+            <div class="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-gradient-to-br from-amber-400 via-orange-500 to-rose-500 text-slate-950 flex items-center justify-center text-2xl shadow-lg shadow-amber-500/20 shrink-0 font-black">
+                <i class="fas fa-wand-magic-sparkles"></i>
+            </div>
+            <div>
+                <div class="flex flex-wrap items-center gap-2">
+                    <h1 class="font-black text-base sm:text-xl tracking-tight text-white">CÀI ĐẶT MẪU BÁO GIÁ BOQ & HÀNG HOT SẴN KHO</h1>
+                    <span class="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase bg-amber-400/20 text-amber-300 border border-amber-400/30">Giá Chốt Mức 2 Tự Động</span>
+                </div>
+                <p class="text-xs text-slate-300 mt-1 leading-relaxed">
+                    Thiết lập sẵn các gói <b>Combo 5 năm, Combo 10 năm, Combo 3 triệu tiền điện, Bơm nước sẵn kho...</b> và ghim thiết bị tồn kho lớn để nhân viên Sale chọn 1 chạm là ra báo giá chuẩn.
+                </p>
+            </div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2 w-full lg:w-auto justify-end">
+            <button type="button" onclick="loadModule('sale-boq', 'Báo Giá Dự Án (BOQ)')" class="bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 px-3.5 py-2 rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer">
+                <i class="fas fa-arrow-left text-amber-400"></i> Trang Báo Giá BOQ
+            </button>
+            <button type="button" onclick="window.modAdminBoqCombos.loadAll(true)" class="bg-slate-800 hover:bg-slate-700 text-white border border-slate-700 px-3.5 py-2 rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer" title="Đồng bộ tồn kho & Giá Mức 2 mới nhất">
+                <i class="fas fa-sync-alt" id="abc-refresh-icon"></i> Làm Mới Kho & Giá
+            </button>
+            <button type="button" id="abc-btn-create-combo" onclick="window.modAdminBoqCombos.openComboModal()" class="bg-gradient-to-r from-amber-400 to-orange-500 hover:from-amber-500 hover:to-orange-600 text-slate-950 px-4 py-2 rounded-xl text-xs font-black shadow-lg shadow-amber-500/20 transition flex items-center gap-1.5 cursor-pointer">
+                <i class="fas fa-plus-circle"></i> Tạo Mẫu Combo Mới
+            </button>
+        </div>
+    </div>
+
+    <!-- DẢI THỐNG KÊ KPI NHANH -->
+    <div class="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4">
+        <div class="bg-white p-3.5 sm:p-4 rounded-2xl border border-slate-200 shadow-2xs flex items-center justify-between">
+            <div>
+                <p class="text-[10px] font-black uppercase text-slate-400 tracking-wider">Tổng Mẫu Báo Giá</p>
+                <div class="text-xl sm:text-2xl font-black text-slate-900 mt-1" id="abc-kpi-total">0</div>
+                <p class="text-[11px] text-slate-500 mt-0.5 truncate" id="abc-kpi-breakdown">4 phân hệ Solar</p>
+            </div>
+            <div class="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center text-lg shrink-0">
+                <i class="fas fa-layer-group"></i>
+            </div>
+        </div>
+
+        <div class="bg-white p-3.5 sm:p-4 rounded-2xl border border-slate-200 shadow-2xs flex items-center justify-between">
+            <div>
+                <p class="text-[10px] font-black uppercase text-slate-400 tracking-wider">Đang Mở Cho Sale</p>
+                <div class="text-xl sm:text-2xl font-black text-indigo-600 mt-1" id="abc-kpi-active">0</div>
+                <p class="text-[11px] text-slate-500 mt-0.5">Chọn 1 chạm trên BOQ</p>
+            </div>
+            <div class="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center text-lg shrink-0">
+                <i class="fas fa-bolt"></i>
+            </div>
+        </div>
+
+        <div class="bg-white p-3.5 sm:p-4 rounded-2xl border border-emerald-200 shadow-2xs flex items-center justify-between">
+            <div>
+                <p class="text-[10px] font-black uppercase text-emerald-600 tracking-wider">Đủ 100% Hàng Sẵn Kho</p>
+                <div class="text-xl sm:text-2xl font-black text-emerald-600 mt-1" id="abc-kpi-instock">0</div>
+                <p class="text-[11px] text-emerald-700/80 mt-0.5">Có thể xuất kho ngay</p>
+            </div>
+            <div class="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center text-lg shrink-0">
+                <i class="fas fa-boxes-packing"></i>
+            </div>
+        </div>
+
+        <div class="bg-white p-3.5 sm:p-4 rounded-2xl border border-amber-200 shadow-2xs flex items-center justify-between">
+            <div>
+                <p class="text-[10px] font-black uppercase text-amber-600 tracking-wider">Mã Hàng Hot Đang Ghim</p>
+                <div class="text-xl sm:text-2xl font-black text-amber-600 mt-1" id="abc-kpi-featured">0</div>
+                <p class="text-[11px] text-amber-700/80 mt-0.5">Ưu tiên đầu bảng chọn</p>
+            </div>
+            <div class="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center text-lg shrink-0">
+                <i class="fas fa-fire"></i>
+            </div>
+        </div>
+    </div>
+
+    <!-- THANH CHUYỂN TAB CHÍNH -->
+    <div class="bg-white p-1.5 rounded-2xl border border-slate-200 shadow-2xs flex flex-wrap sm:flex-nowrap gap-1.5">
+        <button type="button" id="abc-tab-btn-combos" onclick="window.modAdminBoqCombos.switchMainTab('combos')" class="flex-1 py-2.5 px-4 rounded-xl text-xs sm:text-sm font-black transition flex items-center justify-center gap-2 bg-slate-900 text-white shadow-sm cursor-pointer">
+            <i class="fas fa-cubes text-amber-400"></i>
+            <span>1. Danh Sách Mẫu Combo Báo Giá (5 Năm • 10 Năm • Tiền Điện • Bơm Nước)</span>
+        </button>
+        <button type="button" id="abc-tab-btn-strategy" onclick="window.modAdminBoqCombos.switchMainTab('strategy')" class="flex-1 py-2.5 px-4 rounded-xl text-xs sm:text-sm font-bold transition flex items-center justify-center gap-2 text-slate-600 hover:bg-slate-100 cursor-pointer">
+            <i class="fas fa-fire-flame-curved text-orange-500"></i>
+            <span>2. Chiến Lược Đẩy Hàng Hot / Sẵn Kho & Thiết Bị Mặc Định</span>
+        </button>
+    </div>
+
+    <!-- =================================================================== -->
+    <!-- TAB 1: DANH SÁCH MẪU COMBO BÁO GIÁ CHUẨN                            -->
+    <!-- =================================================================== -->
+    <div id="abc-panel-combos" class="space-y-4">
+        <!-- BỘ LỌC HỆ THỐNG + TAG NHANH + TÌM KIẾM -->
+        <div class="bg-white p-3.5 sm:p-4 rounded-2xl border border-slate-200 shadow-2xs space-y-3">
+            <div class="flex flex-col lg:flex-row justify-between items-stretch lg:items-center gap-2.5">
+                <!-- Lọc theo 4 Phân hệ -->
+                <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5" id="abc-sys-filters">
+                    <button type="button" onclick="window.modAdminBoqCombos.setSystemFilter('ALL')" data-sys="ALL" class="abc-sys-pill px-3 py-1.5 rounded-xl text-xs font-black bg-slate-900 text-white shrink-0 cursor-pointer transition">Tất cả hệ</button>
+                    <button type="button" onclick="window.modAdminBoqCombos.setSystemFilter('HYBRID')" data-sys="HYBRID" class="abc-sys-pill px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-100 text-slate-700 hover:bg-amber-50 shrink-0 cursor-pointer transition">⚡ Hybrid Lưu Trữ</button>
+                    <button type="button" onclick="window.modAdminBoqCombos.setSystemFilter('ONGRID')" data-sys="ONGRID" class="abc-sys-pill px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-100 text-slate-700 hover:bg-orange-50 shrink-0 cursor-pointer transition">☀️ Hòa Lưới Bám Tải</button>
+                    <button type="button" onclick="window.modAdminBoqCombos.setSystemFilter('PUMP')" data-sys="PUMP" class="abc-sys-pill px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-100 text-slate-700 hover:bg-blue-50 shrink-0 cursor-pointer transition">💧 Bơm Nước NLMT</button>
+                    <button type="button" onclick="window.modAdminBoqCombos.setSystemFilter('OFFGRID')" data-sys="OFFGRID" class="abc-sys-pill px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-100 text-slate-700 hover:bg-emerald-50 shrink-0 cursor-pointer transition">🔋 Độc Lập Off-Grid</button>
+                </div>
+
+                <!-- Ô tìm kiếm -->
+                <div class="relative w-full lg:w-80">
+                    <i class="fas fa-search absolute left-3 top-2.5 text-slate-400 text-xs"></i>
+                    <input type="text" id="abc-combo-search" oninput="window.modAdminBoqCombos.renderCombos()" placeholder="Tìm Combo 5 năm, 10 năm, 3 triệu, mã SKU..." class="w-full pl-8 pr-3 py-1.5 border border-slate-200 rounded-xl text-xs font-medium outline-none focus:border-amber-500 bg-slate-50 focus:bg-white transition">
+                </div>
+            </div>
+
+            <!-- Lọc nhanh theo kiểu gói & tình trạng tồn kho -->
+            <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-1 border-t border-slate-100" id="abc-tag-filters">
+                <span class="text-[10px] font-black uppercase text-slate-400 mr-1 shrink-0"><i class="fas fa-tags mr-1"></i>Nhóm gói:</span>
+                <button type="button" onclick="window.modAdminBoqCombos.setQuickFilter('ALL')" data-qf="ALL" class="abc-qf-pill px-2.5 py-1 rounded-lg text-[11px] font-black bg-amber-100 text-amber-900 border border-amber-300 shrink-0 cursor-pointer">Tất cả</button>
+                <button type="button" onclick="window.modAdminBoqCombos.setQuickFilter('SHARED_SHOP')" data-qf="SHARED_SHOP" class="abc-qf-pill px-2.5 py-1 rounded-lg text-[11px] font-bold bg-white text-sky-700 border border-sky-200 hover:bg-sky-50 shrink-0 cursor-pointer">🌐 Đang chia sẻ Shop</button>
+                <button type="button" onclick="window.modAdminBoqCombos.setQuickFilter('STOCK_READY')" data-qf="STOCK_READY" class="abc-qf-pill px-2.5 py-1 rounded-lg text-[11px] font-bold bg-white text-slate-600 border border-slate-200 hover:bg-emerald-50 shrink-0 cursor-pointer">✅ Đủ hàng sẵn kho</button>
+                <button type="button" onclick="window.modAdminBoqCombos.setQuickFilter('PRIORITY')" data-qf="PRIORITY" class="abc-qf-pill px-2.5 py-1 rounded-lg text-[11px] font-bold bg-white text-slate-600 border border-slate-200 hover:bg-orange-50 shrink-0 cursor-pointer">🔥 Đang ghim ưu tiên</button>
+                <button type="button" onclick="window.modAdminBoqCombos.setQuickFilter('5_NAM')" data-qf="5_NAM" class="abc-qf-pill px-2.5 py-1 rounded-lg text-[11px] font-bold bg-white text-slate-600 border border-slate-200 hover:bg-slate-50 shrink-0 cursor-pointer">🛡️ Combo 5 Năm</button>
+                <button type="button" onclick="window.modAdminBoqCombos.setQuickFilter('10_NAM')" data-qf="10_NAM" class="abc-qf-pill px-2.5 py-1 rounded-lg text-[11px] font-bold bg-white text-slate-600 border border-slate-200 hover:bg-slate-50 shrink-0 cursor-pointer">👑 Combo 10 Năm</button>
+                <button type="button" onclick="window.modAdminBoqCombos.setQuickFilter('TIEN_DIEN')" data-qf="TIEN_DIEN" class="abc-qf-pill px-2.5 py-1 rounded-lg text-[11px] font-bold bg-white text-slate-600 border border-slate-200 hover:bg-slate-50 shrink-0 cursor-pointer">⚡ Theo Tiền Điện (2-5 Triệu)</button>
+            </div>
+        </div>
+
+        <!-- LƯỚI DANH SÁCH COMBO CARDS -->
+        <div id="abc-combos-grid" class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <div class="col-span-full bg-white p-10 rounded-2xl border border-slate-200 text-center text-slate-400">
+                <i class="fas fa-spinner fa-spin text-2xl text-amber-500 mb-2"></i>
+                <p class="text-xs font-bold">Đang tải danh sách mẫu Combo BOQ & đồng bộ tồn kho...</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- =================================================================== -->
+    <!-- TAB 2: CHIẾN LƯỢC ĐẨY HÀNG HOT / SẴN KHO & THIẾT BỊ MẶC ĐỊNH        -->
+    <!-- =================================================================== -->
+    <div id="abc-panel-strategy" class="hidden space-y-5">
+        <!-- THANH LƯU CHIẾN LƯỢC -->
+        <div class="bg-gradient-to-r from-amber-50 via-orange-50 to-amber-50 border border-amber-300 p-4 rounded-2xl flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+            <div>
+                <h3 class="font-black text-slate-900 text-sm flex items-center gap-2">
+                    <i class="fas fa-fire text-orange-600"></i>
+                    Chiến Lược Ưu Tiên Hàng Sẵn Kho & Thiết Bị Chủ Lực Theo Thời Điểm
+                </h3>
+                <p class="text-xs text-slate-600 mt-0.5">
+                    Các mã thiết bị được ghim tại đây sẽ tự động gắn nhãn <b>🔥 Hàng Hot / Sẵn Kho</b> và đẩy lên đầu danh sách chọn thiết bị khi nhân viên Sale lập báo giá BOQ.
+                </p>
+            </div>
+            <button type="button" id="abc-btn-save-strategy" onclick="window.modAdminBoqCombos.saveStrategy()" class="bg-slate-900 hover:bg-black text-white px-5 py-2.5 rounded-xl text-xs font-black shadow-md transition flex items-center gap-2 shrink-0 cursor-pointer">
+                <i class="fas fa-save text-amber-400"></i> Lưu Chiến Lược Hàng Hot
+            </button>
+        </div>
+
+        <!-- PHẦN A: THIẾT BỊ MẶC ĐỊNH KHI MỞ BẢNG TÍNH 4 PHÂN HỆ BOQ -->
+        <div class="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-2xs space-y-4">
+            <div class="border-b border-slate-100 pb-3">
+                <h4 class="font-black text-slate-900 text-sm flex items-center gap-2">
+                    <i class="fas fa-sliders text-blue-600"></i>
+                    A1. Cấu Hình Thiết Bị Mặc Định Cho 4 Phân Hệ BOQ Nội Bộ
+                </h4>
+                <p class="text-xs text-slate-500 mt-0.5">Khi nhân viên Sale mở trang tính BOQ trên ERP (Hybrid, Bám tải, Bơm nước, Độc lập), hệ thống sẽ tự chọn sẵn các mã hàng chủ lực này.</p>
+            </div>
+            <div id="abc-default-systems-grid" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+        </div>
+
+        <!-- PHẦN A2: THIẾT KẾ VẬT TƯ GỢI Ý TRÊN MÁY TÍNH CÔNG SUẤT APP SUNGO SHOP & WEB -->
+        <div class="bg-white p-4 sm:p-5 rounded-2xl border-2 border-emerald-200 shadow-2xs space-y-4">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-emerald-100 pb-3">
+                <div>
+                    <div class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-black uppercase mb-1">
+                        <i class="fas fa-mobile-screen-button"></i> Điều Khiển Trực Tiếp App SUNGO Shop (iOS / Android / Web)
+                    </div>
+                    <h4 class="font-black text-slate-900 text-sm flex items-center gap-2">
+                        A2. Thiết Kế Vật Tư Gợi Ý Cho Màn Hình "Tính Công Suất Điện Mặt Trời"
+                    </h4>
+                    <p class="text-xs text-slate-500 mt-0.5">
+                        Kết hợp tự động: Ưu tiên khớp <b>Mẫu Combo ở Tab 1</b> nếu trùng tầm tiền điện/kWp; các mức công suất lẻ tự động ghép chuẩn theo <b>Bảng Thiết Bị Chủ Lực</b> dưới đây (tự đọc đúng Wp tấm pin, kWh pin lưu trữ & tự ghép song song biến tần lớn).
+                    </p>
+                </div>
+                <button type="button" onclick="window.modAdminBoqCombos.saveStrategy()" class="bg-emerald-700 hover:bg-emerald-800 text-white px-4 py-2 rounded-xl text-xs font-black shadow-xs transition flex items-center gap-1.5 shrink-0 cursor-pointer">
+                    <i class="fas fa-check-circle"></i> Lưu Cấu Hình App Ngay
+                </button>
+            </div>
+            <div id="abc-app-calculator-config" class="space-y-4"></div>
+        </div>
+
+        <!-- PHẦN B: GHIM MÃ HÀNG HOT / TỒN KHO LỚN ƯU TIÊN BÁN -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+            <!-- Danh sách đang ghim -->
+            <div class="lg:col-span-6 bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-2xs flex flex-col">
+                <div class="flex items-center justify-between border-b border-slate-100 pb-3 mb-3">
+                    <div>
+                        <h4 class="font-black text-slate-900 text-sm flex items-center gap-2">
+                            <i class="fas fa-thumbtack text-orange-500"></i>
+                            B1. Danh Sách Mã Hàng Đang Ghim Ưu Tiên (<span id="abc-pinned-count">0</span>)
+                        </h4>
+                        <p class="text-[11px] text-slate-500 mt-0.5">Tùy chỉnh nhãn hiển thị cho Sale (VD: Hàng Hot Sẵn Kho, Xả Kho Giá Tốt...)</p>
+                    </div>
+                </div>
+                <div id="abc-pinned-list" class="space-y-2.5 max-h-[540px] overflow-y-auto pr-1 flex-1"></div>
+            </div>
+
+            <!-- Kho sản phẩm ERP để chọn ghim -->
+            <div class="lg:col-span-6 bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-2xs flex flex-col">
+                <div class="border-b border-slate-100 pb-3 mb-3 space-y-2.5">
+                    <h4 class="font-black text-slate-900 text-sm flex items-center gap-2">
+                        <i class="fas fa-warehouse text-emerald-600"></i>
+                        B2. Tra Cứu Tồn Kho Thực Tế Để Ghim Đẩy Bán
+                    </h4>
+                    <div class="flex flex-col sm:flex-row gap-2">
+                        <div class="relative flex-1">
+                            <i class="fas fa-search absolute left-3 top-2.5 text-slate-400 text-xs"></i>
+                            <input type="text" id="abc-strat-prod-search" oninput="window.modAdminBoqCombos.renderStrategyCatalog()" placeholder="Tìm tên sản phẩm, mã SKU, danh mục..." class="w-full pl-8 pr-3 py-1.5 border border-slate-200 rounded-xl text-xs outline-none focus:border-emerald-500">
+                        </div>
+                        <label class="inline-flex items-center gap-1.5 text-xs font-bold text-slate-700 bg-emerald-50 border border-emerald-200 px-3 py-1.5 rounded-xl cursor-pointer shrink-0">
+                            <input type="checkbox" id="abc-strat-only-stock" checked onchange="window.modAdminBoqCombos.renderStrategyCatalog()" class="accent-emerald-600">
+                            <span>Chỉ hiện sẵn kho (&gt;0)</span>
+                        </label>
+                    </div>
+                </div>
+                <div id="abc-strat-catalog-list" class="space-y-2 max-h-[500px] overflow-y-auto pr-1 flex-1"></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ======================================================================= -->
+<!-- MODAL TẠO / CHỈNH SỬA MẪU COMBO BÁO GIÁ BOQ CHUẨN                       -->
+<!-- ======================================================================= -->
+<div id="modal-boq-combo-editor" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/75 backdrop-blur-xs p-2 sm:p-4 overflow-y-auto">
+    <div class="bg-white w-full max-w-6xl rounded-2xl shadow-2xl border border-slate-200 flex flex-col max-h-[95vh] overflow-hidden my-auto">
+        <!-- Modal Header -->
+        <div class="bg-slate-950 text-white px-4 sm:px-6 py-3.5 flex items-center justify-between shrink-0">
+            <div class="flex items-center gap-2.5">
+                <div class="w-9 h-9 rounded-xl bg-amber-400 text-slate-950 flex items-center justify-center font-black">
+                    <i class="fas fa-cubes"></i>
+                </div>
+                <div>
+                    <h3 class="font-black text-sm sm:text-base" id="abc-modal-title">Tạo Mẫu Combo Báo Giá BOQ Mới</h3>
+                    <p class="text-[11px] text-slate-400">Tự động liên kết Giá Mức 2 (Giá chốt) & kiểm tra tồn kho theo thời gian thực</p>
+                </div>
+            </div>
+            <button type="button" onclick="window.modAdminBoqCombos.closeComboModal()" class="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 flex items-center justify-center cursor-pointer">
+                <i class="fas fa-times"></i>
+            </button>
+        </div>
+
+        <!-- Modal Body -->
+        <div class="p-4 sm:p-6 overflow-y-auto space-y-5 flex-1 bg-slate-50/60">
+            <input type="hidden" id="abc-f-id" value="">
+
+            <!-- KHỐI 1: THÔNG TIN ĐỊNH DANH & PHÂN LOẠI COMBO -->
+            <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs space-y-3.5">
+                <h4 class="font-black text-xs uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
+                    <i class="fas fa-tag text-amber-500"></i> 1. Thông Tin Gói Mẫu & Nhãn Phân Loại Nhanh
+                </h4>
+
+                <div class="grid grid-cols-1 md:grid-cols-12 gap-3">
+                    <div class="md:col-span-6">
+                        <label class="block text-[11px] font-black text-slate-700 mb-1">Tên Mẫu Báo Giá / Combo <span class="text-red-500">*</span></label>
+                        <input type="text" id="abc-f-title" placeholder="VD: Combo Hybrid 7.38kWp Lưu Trữ 16kWh — Gói Cao Cấp 10 Năm" class="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs font-bold outline-none focus:border-amber-500">
+                    </div>
+                    <div class="md:col-span-3">
+                        <label class="block text-[11px] font-black text-slate-700 mb-1">Phân Hệ Báo Giá <span class="text-red-500">*</span></label>
+                        <select id="abc-f-system" class="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs font-black outline-none focus:border-amber-500 bg-white">
+                            <option value="HYBRID">⚡ Hệ Hybrid Lưu Trữ</option>
+                            <option value="ONGRID">☀️ Hệ Hòa Lưới Bám Tải</option>
+                            <option value="PUMP">💧 Hệ Bơm Nước NLMT</option>
+                            <option value="OFFGRID">🔋 Hệ Độc Lập Off-Grid</option>
+                        </select>
+                    </div>
+                    <div class="md:col-span-3">
+                        <label class="block text-[11px] font-black text-slate-700 mb-1">Mã Combo (Tự sinh nếu trống)</label>
+                        <input type="text" id="abc-f-code" placeholder="VD: CB-HYB-10Y-7KW" class="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs font-mono font-bold uppercase outline-none focus:border-amber-500">
+                    </div>
+                </div>
+
+                <!-- Nhóm gói (Combo 5 năm, 10 năm, 3 triệu tiền điện...) -->
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-[11px] font-black text-slate-700 mb-1">Nhóm Gói (Theo Năm BH / Mức Tiền Điện)</label>
+                        <input type="text" id="abc-f-cat-tag" placeholder="VD: Combo 10 Năm, Combo 3 Triệu Tiền Điện..." class="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs font-bold outline-none focus:border-amber-500">
+                        <div class="flex flex-wrap gap-1 mt-1.5">
+                            <button type="button" onclick="document.getElementById('abc-f-cat-tag').value='Combo 5 Năm'; document.getElementById('abc-f-warranty').value='5';" class="px-2 py-0.5 rounded-md bg-slate-100 hover:bg-amber-100 text-[10px] font-bold text-slate-700 cursor-pointer">Combo 5 Năm</button>
+                            <button type="button" onclick="document.getElementById('abc-f-cat-tag').value='Combo 10 Năm'; document.getElementById('abc-f-warranty').value='10';" class="px-2 py-0.5 rounded-md bg-slate-100 hover:bg-amber-100 text-[10px] font-bold text-slate-700 cursor-pointer">Combo 10 Năm</button>
+                            <button type="button" onclick="document.getElementById('abc-f-cat-tag').value='Combo 2 Triệu Tiền Điện'; document.getElementById('abc-f-bill').value='2000000';" class="px-2 py-0.5 rounded-md bg-slate-100 hover:bg-amber-100 text-[10px] font-bold text-slate-700 cursor-pointer">Combo 2 Triệu Điện</button>
+                            <button type="button" onclick="document.getElementById('abc-f-cat-tag').value='Combo 3 Triệu Tiền Điện'; document.getElementById('abc-f-bill').value='3000000';" class="px-2 py-0.5 rounded-md bg-slate-100 hover:bg-amber-100 text-[10px] font-bold text-slate-700 cursor-pointer">Combo 3 Triệu Điện</button>
+                            <button type="button" onclick="document.getElementById('abc-f-cat-tag').value='Combo 5 Triệu Tiền Điện'; document.getElementById('abc-f-bill').value='5000000';" class="px-2 py-0.5 rounded-md bg-slate-100 hover:bg-amber-100 text-[10px] font-bold text-slate-700 cursor-pointer">Combo 5 Triệu Điện</button>
+                            <button type="button" onclick="document.getElementById('abc-f-cat-tag').value='Bơm Nước Sẵn Kho'" class="px-2 py-0.5 rounded-md bg-slate-100 hover:bg-blue-100 text-[10px] font-bold text-slate-700 cursor-pointer">Bơm Nước Sẵn Kho</button>
+                        </div>
+                    </div>
+
+                    <div>
+                        <label class="block text-[11px] font-black text-slate-700 mb-1">Nhãn Nổi Bật Gợi Ý Cho Sale (Badge)</label>
+                        <input type="text" id="abc-f-badge" placeholder="VD: 🔥 Hàng Hot Sẵn Kho - Ưu Tiên Bán" class="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs font-bold outline-none focus:border-amber-500">
+                        <div class="flex flex-wrap gap-1 mt-1.5">
+                            <button type="button" onclick="document.getElementById('abc-f-badge').value='🔥 Hàng Hot Sẵn Kho'" class="px-2 py-0.5 rounded-md bg-orange-50 hover:bg-orange-100 text-[10px] font-bold text-orange-700 cursor-pointer">🔥 Hàng Hot Sẵn Kho</button>
+                            <button type="button" onclick="document.getElementById('abc-f-badge').value='⭐ Bán Chạy Nhất'" class="px-2 py-0.5 rounded-md bg-amber-50 hover:bg-amber-100 text-[10px] font-bold text-amber-800 cursor-pointer">⭐ Bán Chạy Nhất</button>
+                            <button type="button" onclick="document.getElementById('abc-f-badge').value='🛡️ Bảo Hành 10 Năm VIP'" class="px-2 py-0.5 rounded-md bg-indigo-50 hover:bg-indigo-100 text-[10px] font-bold text-indigo-700 cursor-pointer">🛡️ Bảo Hành 10 Năm VIP</button>
+                            <button type="button" onclick="document.getElementById('abc-f-badge').value='📦 Tồn Kho Lớn - Chốt Nhanh'" class="px-2 py-0.5 rounded-md bg-emerald-50 hover:bg-emerald-100 text-[10px] font-bold text-emerald-700 cursor-pointer">📦 Tồn Kho Lớn</button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-2 sm:grid-cols-5 gap-3">
+                    <div>
+                        <label class="block text-[11px] font-bold text-slate-600 mb-1">Công Suất Hệ (kWp)</label>
+                        <input type="number" step="0.01" id="abc-f-kwp" value="0" class="w-full border border-slate-300 rounded-xl px-3 py-1.5 text-xs font-bold outline-none focus:border-amber-500">
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-bold text-slate-600 mb-1">Tiền Điện Gợi Ý (đ/tháng)</label>
+                        <input type="number" step="100000" id="abc-f-bill" value="0" class="w-full border border-slate-300 rounded-xl px-3 py-1.5 text-xs font-bold outline-none focus:border-amber-500">
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-bold text-slate-600 mb-1">Số Năm Bảo Hành</label>
+                        <input type="number" id="abc-f-warranty" value="5" class="w-full border border-slate-300 rounded-xl px-3 py-1.5 text-xs font-bold outline-none focus:border-amber-500">
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-bold text-slate-600 mb-1">Hệ Điện (Pha)</label>
+                        <select id="abc-f-phase" class="w-full border border-slate-300 rounded-xl px-3 py-1.5 text-xs font-bold outline-none focus:border-amber-500 bg-white">
+                            <option value="1_PHASE">1 Pha (220V)</option>
+                            <option value="3_PHASE">3 Pha (380V)</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-bold text-slate-600 mb-1">Thứ Tự Ưu Tiên</label>
+                        <input type="number" id="abc-f-sort" value="10" class="w-full border border-slate-300 rounded-xl px-3 py-1.5 text-xs font-bold outline-none focus:border-amber-500">
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-[11px] font-bold text-slate-600 mb-1">Mô Tả Ngắn / Gợi Ý Tư Vấn Khách Hàng</label>
+                    <input type="text" id="abc-f-subtitle" placeholder="VD: Dành cho hộ gia đình tiền điện 2.5 - 3.5 triệu/tháng, chạy điều hòa & sinh hoạt cả đêm khi mất điện" class="w-full border border-slate-300 rounded-xl px-3 py-1.5 text-xs outline-none focus:border-amber-500">
+                </div>
+
+                <div class="flex flex-wrap items-center gap-4 pt-1">
+                    <label class="inline-flex items-center gap-2 text-xs font-bold text-slate-800 cursor-pointer">
+                        <input type="checkbox" id="abc-f-priority" checked class="w-4 h-4 accent-orange-600">
+                        <span>🔥 Ghim ưu tiên nổi bật đầu bảng</span>
+                    </label>
+                    <label class="inline-flex items-center gap-2 text-xs font-bold text-slate-800 cursor-pointer">
+                        <input type="checkbox" id="abc-f-active" checked class="w-4 h-4 accent-emerald-600">
+                        <span>✅ Đang mở cho Sale chọn báo giá</span>
+                    </label>
+                    <label class="inline-flex items-center gap-2 text-xs font-bold text-slate-800 cursor-pointer">
+                        <input type="checkbox" id="abc-f-include-labor" checked onchange="window.modAdminBoqCombos.renderModalItems()" class="w-4 h-4 accent-blue-600">
+                        <span>🛠️ Kèm gói Nhân công & Lắp đặt trọn gói</span>
+                    </label>
+                    <label class="inline-flex items-center gap-2 text-xs font-bold text-sky-900 bg-sky-50 border border-sky-200 px-3 py-1.5 rounded-xl cursor-pointer" title="Mặc định TẮT để bảo mật công thức BOQ nội bộ. Chỉ bật nếu muốn chia sẻ công khai gói này lên App SUNGO Shop.">
+                        <input type="checkbox" id="abc-f-share-shop" class="w-4 h-4 accent-sky-600">
+                        <span>🌐 Chia sẻ công khai lên App SUNGO Shop</span>
+                    </label>
+                </div>
+            </div>
+
+            <!-- KHỐI 2: CHỌN & ĐỊNH LƯỢNG THIẾT BỊ TRONG COMBO -->
+            <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs space-y-3.5">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div>
+                        <h4 class="font-black text-xs uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
+                            <i class="fas fa-solar-panel text-emerald-600"></i> 2. Danh Mục Thiết Bị & Vật Tư Trong Mẫu Combo
+                        </h4>
+                        <p class="text-[11px] text-slate-500 mt-0.5">Mặc định tự động lấy <b>Giá Mức 2 (Giá chốt)</b> mới nhất từ Danh mục Sản phẩm; hoặc chuyển sang Giá Cố Định khi chạy khuyến mãi.</p>
+                    </div>
+                </div>
+
+                <!-- Thanh tìm thêm sản phẩm từ kho ERP -->
+                <div class="bg-slate-50 p-3 rounded-xl border border-slate-200 space-y-2.5">
+                    <div class="flex flex-col sm:flex-row gap-2">
+                        <div class="relative flex-1">
+                            <i class="fas fa-search absolute left-3 top-2.5 text-slate-400 text-xs"></i>
+                            <input type="text" id="abc-modal-prod-search" oninput="window.modAdminBoqCombos.renderModalProductPicker()" placeholder="Gõ tên sản phẩm hoặc mã SKU để thêm vào Combo (VD: RAPD 615, Sunways, Apess, Bơm...)" class="w-full pl-8 pr-3 py-1.5 bg-white border border-slate-300 rounded-xl text-xs font-medium outline-none focus:border-amber-500">
+                        </div>
+                        <label class="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 px-3 py-1.5 rounded-xl cursor-pointer shrink-0">
+                            <input type="checkbox" id="abc-modal-only-stock" checked onchange="window.modAdminBoqCombos.renderModalProductPicker()" class="accent-emerald-600">
+                            <span>Chỉ hiện hàng sẵn kho (&gt;0)</span>
+                        </label>
+                    </div>
+                    <div id="abc-modal-prod-results" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2 max-h-48 overflow-y-auto pr-1"></div>
+                </div>
+
+                <!-- Bảng danh sách thiết bị đã thêm -->
+                <div class="overflow-x-auto border border-slate-200 rounded-xl">
+                    <table class="w-full text-left text-xs">
+                        <thead class="bg-slate-100 text-slate-600 uppercase text-[10px] font-black border-b border-slate-200">
+                            <tr>
+                                <th class="p-2.5 text-center w-8">#</th>
+                                <th class="p-2.5">Thiết Bị & Tồn Kho Thực Tế</th>
+                                <th class="p-2.5 text-center w-20">ĐVT</th>
+                                <th class="p-2.5 text-center w-28">Số Lượng</th>
+                                <th class="p-2.5 w-40">Chế Độ Giá</th>
+                                <th class="p-2.5 text-right w-32">Đơn Giá (VNĐ)</th>
+                                <th class="p-2.5 text-right w-32">Thành Tiền</th>
+                                <th class="p-2.5 text-center w-20">Xóa</th>
+                            </tr>
+                        </thead>
+                        <tbody id="abc-modal-items-tbody" class="divide-y divide-slate-100"></tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- KHỐI 3: HẠNG MỤC NHÂN CÔNG & GHI CHÚ KỸ THUẬT -->
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+                <div class="lg:col-span-7 bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs space-y-3">
+                    <div class="flex items-center justify-between">
+                        <h4 class="font-black text-xs uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
+                            <i class="fas fa-helmet-safety text-blue-600"></i> 3. Hạng Mục Nhân Công & Vật Tư Phụ Lắp Đặt
+                        </h4>
+                        <div class="flex items-center gap-1.5">
+                            <button type="button" onclick="window.modAdminBoqCombos.addPresetLabor()" class="px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 text-[11px] font-bold cursor-pointer">+ Mẫu trọn gói</button>
+                            <button type="button" onclick="window.modAdminBoqCombos.addEmptyLabor()" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-bold cursor-pointer">+ Thêm dòng</button>
+                        </div>
+                    </div>
+                    <div id="abc-modal-labor-list" class="space-y-2"></div>
+                </div>
+
+                <div class="lg:col-span-5 bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs space-y-2">
+                    <h4 class="font-black text-xs uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
+                        <i class="fas fa-file-signature text-indigo-600"></i> 4. Ghi Chú Kỹ Thuật & Cam Kết Bảo Hành Trên PDF
+                    </h4>
+                    <textarea id="abc-f-notes" rows="5" placeholder="• Thiết bị mới 100% chính hãng, kích hoạt bảo hành điện tử theo Serial Number.&#10;• Hỗ trợ giám sát sản lượng 24/7 qua ứng dụng điện thoại." class="w-full border border-slate-300 rounded-xl p-2.5 text-xs outline-none focus:border-amber-500 leading-relaxed"></textarea>
+                </div>
+            </div>
+        </div>
+
+        <!-- Modal Footer -->
+        <div class="bg-white border-t border-slate-200 px-4 sm:px-6 py-3.5 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 shrink-0">
+            <div class="flex flex-wrap items-center gap-3 text-xs" id="abc-modal-summary"></div>
+            <div class="flex items-center justify-end gap-2">
+                <button type="button" onclick="window.modAdminBoqCombos.closeComboModal()" class="px-4 py-2 rounded-xl border border-slate-300 text-slate-700 font-bold text-xs hover:bg-slate-100 cursor-pointer">Hủy Bỏ</button>
+                <button type="button" id="abc-btn-save-combo" onclick="window.modAdminBoqCombos.saveCombo()" class="px-5 py-2 rounded-xl bg-gradient-to-r from-amber-400 to-orange-500 hover:from-amber-500 hover:to-orange-600 text-slate-950 font-black text-xs shadow-md flex items-center gap-1.5 cursor-pointer">
+                    <i class="fas fa-save"></i> Lưu Mẫu Combo Chuẩn
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+window.modAdminBoqCombos = {
+    combos: [],
+    products: [],
+    productMap: {},
+    strategy: {
+        featured_skus: [],
+        sku_badges: {},
+        default_by_system: {
+            HYBRID: { panel_sku: '', inverter_sku: '', battery_sku: '' },
+            ONGRID: { panel_sku: '', inverter_sku: '', battery_sku: '' },
+            PUMP: { panel_sku: '', inverter_sku: '', battery_sku: '' },
+            OFFGRID: { panel_sku: '', inverter_sku: '', battery_sku: '' }
+        }
+    },
+    canManage: false,
+    mainTab: 'combos',
+    sysFilter: 'ALL',
+    quickFilter: 'ALL',
+    editingItems: [],
+    editingLabor: [],
+
+    esc(s) {
+        return String(s == null ? '' : s)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    },
+
+    fmt(n) {
+        return new Intl.NumberFormat('vi-VN').format(Math.round(Number(n) || 0));
+    },
+
+    fold(s) {
+        return String(s || '')
+            .normalize('NFD')
+            .replace(/[\u0300-\u036f]/g, '')
+            .replace(/đ/g, 'd')
+            .replace(/Đ/g, 'D')
+            .toLowerCase();
+    },
+
+    getTier2Price(p) {
+        if (!p) return 0;
+        const p2 = Number(p.price_2 || 0);
+        if (p2 > 0) return p2;
+        const candidates = [p.price_1, p.retail_price, p.price_3, p.wholesale_price, p.price];
+        for (const c of candidates) {
+            if (Number(c || 0) > 0) return Number(c);
+        }
+        return 0;
+    },
+
+    canSeeCost() {
+        // Chỉ Admin mới được xem giá vốn & lợi nhuận BOQ Combo (không mở cho SALE_ADMIN/KE_TOAN)
+        if (typeof window.canViewBoqProfit === 'function') {
+            return window.canViewBoqProfit() && this.canViewProfit !== false;
+        }
+        return this.canViewProfit === true;
+    },
+
+    async init() {
+        await this.loadAll(false);
+    },
+
+    async loadAll(forceRefresh = false) {
+        const icon = document.getElementById('abc-refresh-icon');
+        if (icon) icon.classList.add('fa-spin');
+
+        try {
+            const [comboRes, prodRes] = await Promise.all([
+                fetch('/api/boq-combos?include_inactive=1&t=' + Date.now()),
+                fetch('/api/products?t=' + Date.now())
+            ]);
+
+            const comboJson = await comboRes.json();
+            const prodJson = await prodRes.json();
+
+            const rawProducts = Array.isArray(prodJson) ? prodJson : (prodJson.data || prodJson.products || []);
+            this.products = rawProducts.filter(p => p && p.sku).map(p => {
+                const st = Number(p.stock_qty ?? p.stock_quantity ?? p.stock ?? 0);
+                const nm = p.product_name || p.name || p.sku;
+                return { ...p, name: nm, product_name: nm, stock_qty: st, stock_quantity: st };
+            });
+            this.productMap = {};
+            this.products.forEach(p => {
+                this.productMap[String(p.sku).trim().toUpperCase()] = p;
+            });
+
+            if (comboJson && comboJson.success) {
+                this.combos = Array.isArray(comboJson.combos) ? comboJson.combos : [];
+                this.canManage = !!comboJson.can_manage;
+                this.canViewProfit = (typeof comboJson.can_view_profit === 'boolean')
+                    ? comboJson.can_view_profit
+                    : (typeof window.canViewBoqProfit === 'function' ? window.canViewBoqProfit() : false);
+                const st = comboJson.strategy || {};
+                const rawDefs = st.default_by_system || st.default_systems || {};
+                const rawCalc = st.calculator_config || {};
+                this.strategy = {
+                    featured_skus: Array.isArray(st.featured_skus) ? [...st.featured_skus] : [],
+                    sku_badges: (st.sku_badges && typeof st.sku_badges === 'object') ? { ...st.sku_badges } : {},
+                    default_by_system: {
+                        HYBRID: { panel_sku: '', inverter_sku: '', battery_sku: '', ...(rawDefs.HYBRID || {}) },
+                        ONGRID: { panel_sku: '', inverter_sku: '', battery_sku: '', ...(rawDefs.ONGRID || {}) },
+                        PUMP: { panel_sku: '', inverter_sku: '', battery_sku: '', ...(rawDefs.PUMP || {}) },
+                        OFFGRID: { panel_sku: '', inverter_sku: '', battery_sku: '', ...(rawDefs.OFFGRID || {}) }
+                    },
+                    calculator_config: {
+                        match_combo_first: rawCalc.match_combo_first !== false,
+                        combo_tolerance_pct: Number(rawCalc.combo_tolerance_pct) || 22,
+                        panel_sku: rawCalc.panel_sku || (rawDefs.HYBRID && rawDefs.HYBRID.panel_sku) || '',
+                        battery_sku: rawCalc.battery_sku || (rawDefs.HYBRID && rawDefs.HYBRID.battery_sku) || '',
+                        inverters: {
+                            HYBRID_1P: { up_to_5kw: '', up_to_8kw: '', up_to_12kw: '', over_12kw: '', ...((rawCalc.inverters && rawCalc.inverters.HYBRID_1P) || {}) },
+                            HYBRID_3P: { up_to_10kw: '', up_to_15kw: '', over_15kw: '', ...((rawCalc.inverters && rawCalc.inverters.HYBRID_3P) || {}) },
+                            ONGRID_1P: { up_to_5kw: '', up_to_10kw: '', ...((rawCalc.inverters && rawCalc.inverters.ONGRID_1P) || {}) },
+                            ONGRID_3P: { up_to_15kw: '', over_15kw: '', ...((rawCalc.inverters && rawCalc.inverters.ONGRID_3P) || {}) }
+                        },
+                        cabinets: {
+                            HYBRID_1P: '', HYBRID_3P: '', ONGRID_1P: '', ONGRID_3P: '',
+                            ...(rawCalc.cabinets || {})
+                        },
+                        extra_items: Array.isArray(rawCalc.extra_items) ? [...rawCalc.extra_items] : []
+                    }
+                };
+            }
+
+            if (forceRefresh && window.SungoBoqEngine) {
+                await window.SungoBoqEngine.fetchData(true);
+            }
+
+            this.applyRoleUI();
+            this.renderKpis();
+            this.renderCombos();
+            this.renderStrategyTab();
+        } catch (err) {
+            console.error('[modAdminBoqCombos] loadAll error:', err);
+        } finally {
+            if (icon) icon.classList.remove('fa-spin');
+        }
+    },
+
+    applyRoleUI() {
+        const btnCreate = document.getElementById('abc-btn-create-combo');
+        const btnSaveStrat = document.getElementById('abc-btn-save-strategy');
+        const tabStrat = document.getElementById('abc-tab-btn-strategy');
+        if (!this.canManage) {
+            if (btnCreate) btnCreate.classList.add('hidden');
+            if (btnSaveStrat) btnSaveStrat.classList.add('hidden');
+            if (tabStrat) tabStrat.classList.add('hidden');
+        } else {
+            if (btnCreate) btnCreate.classList.remove('hidden');
+            if (btnSaveStrat) btnSaveStrat.classList.remove('hidden');
+            if (tabStrat) tabStrat.classList.remove('hidden');
+        }
+    },
+
+    renderKpis() {
+        const total = this.combos.length;
+        const active = this.combos.filter(c => c.is_active).length;
+        const inStock = this.combos.filter(c => c.is_active && c.stock_ready).length;
+        const featured = (this.strategy.featured_skus || []).length;
+
+        const counts = { HYBRID: 0, ONGRID: 0, PUMP: 0, OFFGRID: 0 };
+        this.combos.forEach(c => {
+            const k = String(c.system_type || 'HYBRID').toUpperCase();
+            if (counts[k] !== undefined) counts[k]++;
+        });
+
+        const elTot = document.getElementById('abc-kpi-total');
+        const elBrk = document.getElementById('abc-kpi-breakdown');
+        const elAct = document.getElementById('abc-kpi-active');
+        const elStk = document.getElementById('abc-kpi-instock');
+        const elFea = document.getElementById('abc-kpi-featured');
+
+        if (elTot) elTot.textContent = total;
+        if (elBrk) elBrk.textContent = `Hybrid: ${counts.HYBRID} • Bám tải: ${counts.ONGRID} • Bơm: ${counts.PUMP} • Độc lập: ${counts.OFFGRID}`;
+        if (elAct) elAct.textContent = active;
+        if (elStk) elStk.textContent = inStock;
+        if (elFea) elFea.textContent = featured;
+    },
+
+    switchMainTab(tab) {
+        this.mainTab = tab;
+        const pCombos = document.getElementById('abc-panel-combos');
+        const pStrat = document.getElementById('abc-panel-strategy');
+        const bCombos = document.getElementById('abc-tab-btn-combos');
+        const bStrat = document.getElementById('abc-tab-btn-strategy');
+
+        if (tab === 'strategy') {
+            pCombos?.classList.add('hidden');
+            pStrat?.classList.remove('hidden');
+            if (bStrat) bStrat.className = 'flex-1 py-2.5 px-4 rounded-xl text-xs sm:text-sm font-black transition flex items-center justify-center gap-2 bg-slate-900 text-white shadow-sm cursor-pointer';
+            if (bCombos) bCombos.className = 'flex-1 py-2.5 px-4 rounded-xl text-xs sm:text-sm font-bold transition flex items-center justify-center gap-2 text-slate-600 hover:bg-slate-100 cursor-pointer';
+            this.renderStrategyTab();
+        } else {
+            pStrat?.classList.add('hidden');
+            pCombos?.classList.remove('hidden');
+            if (bCombos) bCombos.className = 'flex-1 py-2.5 px-4 rounded-xl text-xs sm:text-sm font-black transition flex items-center justify-center gap-2 bg-slate-900 text-white shadow-sm cursor-pointer';
+            if (bStrat) bStrat.className = 'flex-1 py-2.5 px-4 rounded-xl text-xs sm:text-sm font-bold transition flex items-center justify-center gap-2 text-slate-600 hover:bg-slate-100 cursor-pointer';
+        }
+    },
+
+    setSystemFilter(sys) {
+        this.sysFilter = sys;
+        document.querySelectorAll('.abc-sys-pill').forEach(btn => {
+            const active = btn.getAttribute('data-sys') === sys;
+            btn.className = active
+                ? 'abc-sys-pill px-3 py-1.5 rounded-xl text-xs font-black bg-slate-900 text-white shrink-0 cursor-pointer transition'
+                : 'abc-sys-pill px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-100 text-slate-700 hover:bg-slate-200 shrink-0 cursor-pointer transition';
+        });
+        this.renderCombos();
+    },
+
+    setQuickFilter(qf) {
+        this.quickFilter = qf;
+        document.querySelectorAll('.abc-qf-pill').forEach(btn => {
+            const active = btn.getAttribute('data-qf') === qf;
+            btn.className = active
+                ? 'abc-qf-pill px-2.5 py-1 rounded-lg text-[11px] font-black bg-amber-100 text-amber-900 border border-amber-300 shrink-0 cursor-pointer'
+                : 'abc-qf-pill px-2.5 py-1 rounded-lg text-[11px] font-bold bg-white text-slate-600 border border-slate-200 hover:bg-slate-50 shrink-0 cursor-pointer';
+        });
+        this.renderCombos();
+    },
+
+    sysMeta(sys) {
+        const map = {
+            HYBRID: { label: '⚡ Hybrid Lưu Trữ', cls: 'bg-amber-100 text-amber-900 border-amber-300' },
+            ONGRID: { label: '☀️ Hòa Lưới Bám Tải', cls: 'bg-orange-100 text-orange-900 border-orange-300' },
+            PUMP: { label: '💧 Bơm Nước NLMT', cls: 'bg-blue-100 text-blue-900 border-blue-300' },
+            OFFGRID: { label: '🔋 Độc Lập Off-Grid', cls: 'bg-emerald-100 text-emerald-900 border-emerald-300' }
+        };
+        return map[String(sys || 'HYBRID').toUpperCase()] || map.HYBRID;
+    },
+
+    renderCombos() {
+        const grid = document.getElementById('abc-combos-grid');
+        if (!grid) return;
+
+        const kw = this.fold(document.getElementById('abc-combo-search')?.value || '');
+        const showCost = this.canSeeCost();
+
+        const filtered = this.combos.filter(c => {
+            if (!this.canManage && !c.is_active) return false;
+            if (this.sysFilter !== 'ALL' && String(c.system_type).toUpperCase() !== this.sysFilter) return false;
+
+            const hay = this.fold([
+                c.title, c.subtitle, c.combo_code, c.category_tag, c.badge_label,
+                ...(c.items || []).map(i => `${i.sku} ${i.product_name}`)
+            ].join(' '));
+
+            if (this.quickFilter === 'STOCK_READY' && !c.stock_ready) return false;
+            if (this.quickFilter === 'SHARED_SHOP' && !c.share_to_shop) return false;
+            if (this.quickFilter === 'PRIORITY' && !c.is_priority) return false;
+            if (this.quickFilter === '5_NAM' && !hay.includes('5 nam') && Number(c.warranty_years) !== 5) return false;
+            if (this.quickFilter === '10_NAM' && !hay.includes('10 nam') && Number(c.warranty_years) < 10) return false;
+            if (this.quickFilter === 'TIEN_DIEN' && !hay.includes('tien dien') && !(Number(c.monthly_bill_suggest) > 0)) return false;
+
+            if (kw && !hay.includes(kw)) return false;
+            return true;
+        });
+
+        if (filtered.length === 0) {
+            grid.innerHTML = `
+                <div class="col-span-full bg-white p-10 rounded-2xl border border-dashed border-slate-300 text-center space-y-2">
+                    <div class="text-3xl">📦</div>
+                    <h4 class="font-black text-slate-800 text-sm">Chưa có mẫu Combo nào khớp bộ lọc</h4>
+                    <p class="text-xs text-slate-500">Hãy bấm "Tạo Mẫu Combo Mới" hoặc xóa từ khóa tìm kiếm để xem toàn bộ danh sách.</p>
+                </div>
+            `;
+            return;
+        }
+
+        grid.innerHTML = filtered.map(c => {
+            const sm = this.sysMeta(c.system_type);
+            const items = Array.isArray(c.items) ? c.items : [];
+            const shortageList = Array.isArray(c.shortage_items) ? c.shortage_items : [];
+            const margin = Number(c.computed_margin_pct || 0);
+            const marginCls = margin < 12 ? 'text-red-600' : (margin < 20 ? 'text-amber-600' : 'text-emerald-600');
+
+            const stockBadge = c.stock_ready
+                ? `<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-black bg-emerald-100 text-emerald-800 border border-emerald-300"><i class="fas fa-check-circle"></i> Sẵn kho đủ ${c.max_sets_in_stock || 1} bộ</span>`
+                : `<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-rose-50 text-rose-700 border border-rose-200" title="${this.esc(shortageList.map(s => `${s.sku}: cần ${s.need}, tồn ${s.stock}`).join(' | '))}"><i class="fas fa-triangle-exclamation"></i> Thiếu kho: ${this.esc(shortageList.slice(0, 2).map(s => `${s.sku} (${s.stock}/${s.need})`).join(', '))}</span>`;
+
+            const itemsHtml = items.slice(0, 6).map(it => {
+                const ok = Number(it.stock_qty || 0) >= Number(it.quantity || 1);
+                return `
+                    <div class="flex items-center justify-between gap-2 py-1 text-xs border-b border-slate-100 last:border-b-0">
+                        <div class="min-w-0 flex items-center gap-1.5">
+                            <span class="font-mono text-[10px] font-black px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 shrink-0">${this.esc(it.sku || '---')}</span>
+                            <span class="font-semibold text-slate-800 truncate">${this.esc(it.product_name)}</span>
+                        </div>
+                        <div class="flex items-center gap-2 shrink-0">
+                            <span class="text-[10px] font-bold ${ok ? 'text-emerald-600' : 'text-rose-600'}">Kho: ${this.fmt(it.stock_qty || 0)}</span>
+                            <span class="font-black text-slate-900">x${it.quantity}</span>
+                            <span class="text-slate-600 font-medium w-20 text-right">${this.fmt(it.unit_price)}đ</span>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+
+            const moreCount = items.length > 6 ? `<div class="text-[11px] text-slate-400 font-bold pt-1">+ ${items.length - 6} hạng mục vật tư phụ khác...</div>` : '';
+
+            return `
+                <div class="bg-white rounded-2xl border-2 ${c.is_active ? (c.is_priority ? 'border-amber-300' : 'border-slate-200') : 'border-slate-200 opacity-65'} shadow-2xs hover:shadow-md transition flex flex-col justify-between overflow-hidden">
+                    <div class="p-4 space-y-3">
+                        <!-- Top Badges & Quick Toggles -->
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <div class="flex flex-wrap items-center gap-1.5">
+                                <span class="px-2.5 py-0.5 rounded-full text-[10px] font-black border ${sm.cls}">${sm.label}</span>
+                                ${c.category_tag ? `<span class="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-indigo-50 text-indigo-800 border border-indigo-200">${this.esc(c.category_tag)}</span>` : ''}
+                                ${c.badge_label ? `<span class="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-orange-50 text-orange-700 border border-orange-200">${this.esc(c.badge_label)}</span>` : ''}
+                            </div>
+                            ${this.canManage ? `
+                            <div class="flex flex-wrap items-center gap-1.5">
+                                <button type="button" onclick="window.modAdminBoqCombos.quickToggle(${c.id}, 'share_to_shop', ${!c.share_to_shop})" class="px-2 py-0.5 rounded-lg text-[10px] font-black border transition cursor-pointer ${c.share_to_shop ? 'bg-sky-600 text-white border-sky-700' : 'bg-slate-100 text-slate-500 border-slate-200 hover:border-sky-300'}" title="${c.share_to_shop ? 'Đang chia sẻ công khai lên SUNGO Shop — bấm để ẩn về nội bộ ERP' : 'Đang bảo mật nội bộ ERP — bấm để chia sẻ gói này lên SUNGO Shop'}">
+                                    ${c.share_to_shop ? '🌐 Chia sẻ Shop' : '🔒 Nội bộ ERP'}
+                                </button>
+                                <button type="button" onclick="window.modAdminBoqCombos.quickToggle(${c.id}, 'is_priority', ${!c.is_priority})" class="px-2 py-0.5 rounded-lg text-[10px] font-black border transition cursor-pointer ${c.is_priority ? 'bg-orange-500 text-white border-orange-600' : 'bg-slate-100 text-slate-500 border-slate-200'}" title="Bật/Tắt ghim ưu tiên">
+                                    🔥 Ưu tiên
+                                </button>
+                                <button type="button" onclick="window.modAdminBoqCombos.quickToggle(${c.id}, 'is_active', ${!c.is_active})" class="px-2 py-0.5 rounded-lg text-[10px] font-black border transition cursor-pointer ${c.is_active ? 'bg-emerald-600 text-white border-emerald-700' : 'bg-slate-200 text-slate-600 border-slate-300'}" title="Mở/Ẩn mẫu combo này cho Sale nội bộ">
+                                    ${c.is_active ? 'Đang Bật' : 'Đang Ẩn'}
+                                </button>
+                            </div>
+                            ` : (c.share_to_shop ? `<span class="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-sky-50 text-sky-700 border border-sky-200">🌐 Đang chia sẻ Shop</span>` : `<span class="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-slate-100 text-slate-500 border border-slate-200">🔒 Nội bộ ERP</span>`)}
+                        </div>
+
+                        <!-- Title & Specs -->
+                        <div>
+                            <div class="flex items-start justify-between gap-2">
+                                <h3 class="font-black text-slate-900 text-sm sm:text-base leading-snug">${this.esc(c.title)}</h3>
+                                <span class="font-mono text-[10px] text-slate-400 font-bold shrink-0">${this.esc(c.combo_code)}</span>
+                            </div>
+                            ${c.subtitle ? `<p class="text-xs text-slate-500 mt-1 line-clamp-2">${this.esc(c.subtitle)}</p>` : ''}
+                        </div>
+
+                        <!-- Technical Pills + Warehouse Readiness -->
+                        <div class="flex flex-wrap items-center gap-1.5">
+                            ${Number(c.system_kwp) > 0 ? `<span class="px-2 py-0.5 rounded-lg bg-slate-100 text-slate-700 text-[11px] font-bold">⚡ ${c.system_kwp} kWp</span>` : ''}
+                            ${Number(c.monthly_bill_suggest) > 0 ? `<span class="px-2 py-0.5 rounded-lg bg-amber-50 text-amber-800 text-[11px] font-bold">💡 Điện ~${this.fmt(c.monthly_bill_suggest)}đ/tháng</span>` : ''}
+                            <span class="px-2 py-0.5 rounded-lg bg-slate-100 text-slate-700 text-[11px] font-bold">🛡️ BH ${c.warranty_years || 5} năm • ${String(c.phase_type || '').toUpperCase() === '3_PHASE' ? '3 Pha' : '1 Pha'}</span>
+                            ${stockBadge}
+                        </div>
+
+                        <!-- Items Preview Box -->
+                        <div class="bg-slate-50/90 rounded-xl p-2.5 border border-slate-200/80">
+                            ${itemsHtml}
+                            ${moreCount}
+                            ${c.include_labor && Number(c.computed_labor_total) > 0 ? `
+                                <div class="flex items-center justify-between text-[11px] text-blue-700 font-bold pt-1.5 mt-1 border-t border-slate-200/70">
+                                    <span>🛠️ Trọn gói nhân công & lắp đặt hoàn thiện</span>
+                                    <span>+${this.fmt(c.computed_labor_total)}đ</span>
+                                </div>
+                            ` : ''}
+                        </div>
+                    </div>
+
+                    <!-- Footer Price & Actions -->
+                    <div class="bg-slate-50 px-4 py-3 border-t border-slate-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                        <div>
+                            <div class="text-[10px] font-black uppercase text-slate-400">Giá Chốt Mức 2 Trọn Gói</div>
+                            <div class="text-base sm:text-lg font-black text-amber-700">${this.fmt(c.computed_grand_total)} đ</div>
+                            ${showCost ? `
+                                <div class="text-[11px] text-slate-500">
+                                    Vốn: <b>${this.fmt(c.computed_cost_total)}đ</b> • Lãi gộp: <b class="${marginCls}">${this.fmt(c.computed_gross_profit ?? c.computed_profit)}đ (${margin}%)</b>
+                                </div>
+                            ` : ''}
+                        </div>
+
+                        <div class="flex flex-wrap items-center gap-1.5">
+                            <button type="button" onclick="window.modAdminBoqCombos.useComboNow(${c.id})" class="bg-gradient-to-r from-amber-400 to-orange-500 hover:from-amber-500 hover:to-orange-600 text-slate-950 px-3 py-1.5 rounded-xl text-xs font-black shadow-2xs transition flex items-center gap-1 cursor-pointer">
+                                <i class="fas fa-bolt"></i> Báo Giá Ngay
+                            </button>
+                            <button type="button" onclick="window.modAdminBoqCombos.previewAiPdf(${c.id})" class="bg-slate-900 hover:bg-black text-white px-2.5 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1 cursor-pointer" title="Xem thử & Xuất PDF Đa Phong Cách bằng AI">
+                                ✨ PDF AI
+                            </button>
+                            ${this.canManage ? `
+                                <button type="button" onclick="window.modAdminBoqCombos.openComboModal(${c.id})" class="bg-white hover:bg-blue-50 text-blue-700 border border-slate-200 px-2.5 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer" title="Chỉnh sửa mẫu Combo">
+                                    <i class="fas fa-pen"></i>
+                                </button>
+                                <button type="button" onclick="window.modAdminBoqCombos.duplicateCombo(${c.id})" class="bg-white hover:bg-indigo-50 text-indigo-700 border border-slate-200 px-2.5 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer" title="Nhân bản nhanh để tạo gói mới">
+                                    <i class="fas fa-copy"></i>
+                                </button>
+                                <button type="button" onclick="window.modAdminBoqCombos.deleteCombo(${c.id})" class="bg-white hover:bg-red-50 text-red-600 border border-slate-200 px-2.5 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer" title="Xóa mẫu Combo">
+                                    <i class="fas fa-trash-alt"></i>
+                                </button>
+                            ` : ''}
+                        </div>
+                    </div>
+                </div>
+            `;
+        }).join('');
+    },
+
+    useComboNow(id) {
+        const combo = this.combos.find(c => Number(c.id) === Number(id));
+        if (!combo) return;
+        if (window.SungoBoqEngine) {
+            window.SungoBoqEngine.launchComboIntoBoq(combo);
+        }
+    },
+
+    previewAiPdf(id) {
+        const combo = this.combos.find(c => Number(c.id) === Number(id));
+        if (!combo) return;
+        if (window.SungoBoqEngine) {
+            window.SungoBoqEngine.openAiPdfFromCombo(combo);
+        }
+    },
+
+    async quickToggle(id, field, val) {
+        try {
+            const res = await fetch(`/api/boq-combos/${id}`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ quick_toggle: true, [field]: val })
+            });
+            const json = await res.json();
+            if (json.success) {
+                await this.loadAll(true);
+            } else {
+                alert('❌ ' + (json.error || 'Không thể cập nhật trạng thái'));
+            }
+        } catch (e) {
+            alert('❌ Lỗi kết nối máy chủ!');
+        }
+    },
+
+    async duplicateCombo(id) {
+        try {
+            const res = await fetch(`/api/boq-combos/${id}/duplicate`, { method: 'POST' });
+            const json = await res.json();
+            if (json.success) {
+                await this.loadAll(true);
+                if (json.id) this.openComboModal(json.id);
+            } else {
+                alert('❌ ' + (json.error || 'Không thể nhân bản mẫu Combo'));
+            }
+        } catch (e) {
+            alert('❌ Lỗi kết nối khi nhân bản Combo!');
+        }
+    },
+
+    async deleteCombo(id) {
+        const c = this.combos.find(x => Number(x.id) === Number(id));
+        if (!c) return;
+        if (!confirm(`Xác nhận xóa mẫu Combo "${c.title}" (${c.combo_code})?`)) return;
+
+        try {
+            const res = await fetch(`/api/boq-combos/${id}`, { method: 'DELETE' });
+            const json = await res.json();
+            if (json.success) {
+                await this.loadAll(true);
+            } else {
+                alert('❌ ' + (json.error || 'Không thể xóa mẫu Combo'));
+            }
+        } catch (e) {
+            alert('❌ Lỗi kết nối máy chủ!');
+        }
+    },
+
+    // =====================================================================
+    // MODAL EDITOR LOGIC
+    // =====================================================================
+    openComboModal(id = null) {
+        const modal = document.getElementById('modal-boq-combo-editor');
+        if (!modal) return;
+
+        const combo = id ? this.combos.find(c => Number(c.id) === Number(id)) : null;
+        document.getElementById('abc-modal-title').textContent = combo
+            ? `Chỉnh Sửa Mẫu Combo: ${combo.title}`
+            : 'Tạo Mẫu Combo Báo Giá BOQ Mới';
+
+        document.getElementById('abc-f-id').value = combo ? combo.id : '';
+        document.getElementById('abc-f-title').value = combo ? (combo.title || '') : '';
+        document.getElementById('abc-f-system').value = combo ? (combo.system_type || 'HYBRID') : (this.sysFilter !== 'ALL' ? this.sysFilter : 'HYBRID');
+        document.getElementById('abc-f-code').value = combo ? (combo.combo_code || '') : '';
+        document.getElementById('abc-f-cat-tag').value = combo ? (combo.category_tag || '') : 'Combo 5 Năm';
+        document.getElementById('abc-f-badge').value = combo ? (combo.badge_label || '') : '🔥 Hàng Hot Sẵn Kho';
+        document.getElementById('abc-f-kwp').value = combo ? (combo.system_kwp || 0) : 0;
+        document.getElementById('abc-f-bill').value = combo ? (combo.monthly_bill_suggest || 0) : 0;
+        document.getElementById('abc-f-warranty').value = combo ? (combo.warranty_years || 5) : 5;
+        document.getElementById('abc-f-phase').value = (combo && String(combo.phase_type || '').toUpperCase().includes('3')) ? '3_PHASE' : '1_PHASE';
+        document.getElementById('abc-f-sort').value = combo ? (combo.sort_order ?? 10) : 10;
+        document.getElementById('abc-f-subtitle').value = combo ? (combo.subtitle || '') : '';
+        document.getElementById('abc-f-priority').checked = combo ? !!combo.is_priority : true;
+        document.getElementById('abc-f-active').checked = combo ? !!combo.is_active : true;
+        document.getElementById('abc-f-include-labor').checked = combo ? (combo.include_labor !== false) : true;
+        const shareShopEl = document.getElementById('abc-f-share-shop');
+        if (shareShopEl) shareShopEl.checked = combo ? !!combo.share_to_shop : false;
+        document.getElementById('abc-f-notes').value = combo
+            ? (combo.technical_notes || '')
+            : '• Thiết bị mới 100% chính hãng, kích hoạt bảo hành điện tử theo Serial Number nhà sản xuất.\n• Hỗ trợ cài đặt giám sát sản lượng điện thông minh 24/7 trên điện thoại.\n• Báo giá có hiệu lực 15 ngày kể từ ngày lập.';
+
+        this.editingItems = combo && Array.isArray(combo.items)
+            ? combo.items.map(it => ({
+                sku: it.sku || '',
+                product_name: it.product_name || '',
+                unit: it.unit || 'Bộ',
+                quantity: Number(it.quantity || 1),
+                price_mode: it.price_mode === 'CUSTOM' ? 'CUSTOM' : 'TIER_2',
+                custom_price: Number(it.unit_price || 0),
+                description: it.description || ''
+            }))
+            : [];
+
+        this.editingLabor = combo && Array.isArray(combo.labor_items) && combo.labor_items.length > 0
+            ? combo.labor_items.map(l => ({
+                name: l.name || 'Nhân công lắp đặt & hoàn thiện hệ thống',
+                unit: l.unit || 'Trọn gói',
+                qty: Number(l.qty || 1),
+                price: Number(l.price || 0),
+                wholesale: Number(l.wholesale || Math.round(Number(l.price || 0) * 0.7))
+            }))
+            : [
+                { name: 'Nhân công lắp đặt, đấu nối, vận chuyển & bàn giao trọn gói', unit: 'Gói', qty: 1, price: 6500000, wholesale: 4500000 }
+            ];
+
+        document.getElementById('abc-modal-prod-search').value = '';
+        this.renderModalProductPicker();
+        this.renderModalItems();
+        this.renderModalLabor();
+
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+    },
+
+    closeComboModal() {
+        const modal = document.getElementById('modal-boq-combo-editor');
+        if (!modal) return;
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+    },
+
+    renderModalProductPicker() {
+        const box = document.getElementById('abc-modal-prod-results');
+        if (!box) return;
+
+        const kw = this.fold(document.getElementById('abc-modal-prod-search')?.value || '');
+        const onlyStock = document.getElementById('abc-modal-only-stock')?.checked;
+        const featuredSet = new Set((this.strategy.featured_skus || []).map(s => String(s).toUpperCase()));
+
+        let list = this.products.filter(p => {
+            const stock = Number(p.stock_quantity ?? p.stock ?? 0);
+            if (onlyStock && stock <= 0) return false;
+            if (!kw) return true;
+            const hay = this.fold(`${p.sku} ${p.name} ${p.category || ''}`);
+            return hay.includes(kw);
+        });
+
+        list.sort((a, b) => {
+            const fa = featuredSet.has(String(a.sku).toUpperCase()) ? 1 : 0;
+            const fb = featuredSet.has(String(b.sku).toUpperCase()) ? 1 : 0;
+            if (fb !== fa) return fb - fa;
+            return Number(b.stock_quantity ?? b.stock ?? 0) - Number(a.stock_quantity ?? a.stock ?? 0);
+        });
+
+        const top = list.slice(0, 18);
+        if (top.length === 0) {
+            box.innerHTML = `<div class="col-span-full text-center text-xs text-slate-400 py-3">Không tìm thấy sản phẩm phù hợp. Hãy thử bỏ tích "Chỉ hiện hàng sẵn kho".</div>`;
+            return;
+        }
+
+        box.innerHTML = top.map(p => {
+            const sku = String(p.sku).trim();
+            const stock = Number(p.stock_quantity ?? p.stock ?? 0);
+            const p2 = this.getTier2Price(p);
+            const isHot = featuredSet.has(sku.toUpperCase());
+            return `
+                <div class="bg-white border ${isHot ? 'border-amber-300 bg-amber-50/30' : 'border-slate-200'} rounded-xl p-2 flex items-center justify-between gap-2 hover:border-amber-400 transition">
+                    <div class="min-w-0">
+                        <div class="flex items-center gap-1">
+                            <span class="font-mono text-[10px] font-black px-1.5 py-0.2 rounded bg-slate-100 text-slate-700">${this.esc(sku)}</span>
+                            ${isHot ? `<span class="text-[9px] font-black text-orange-600">🔥 HOT</span>` : ''}
+                            <span class="text-[10px] font-bold ${stock > 0 ? 'text-emerald-600' : 'text-rose-500'}">Kho: ${this.fmt(stock)}</span>
+                        </div>
+                        <div class="text-xs font-bold text-slate-800 truncate mt-0.5" title="${this.esc(p.name)}">${this.esc(p.name)}</div>
+                        <div class="text-[11px] font-black text-amber-700">Giá Mức 2: ${this.fmt(p2)} đ</div>
+                    </div>
+                    <button type="button" onclick="window.modAdminBoqCombos.addProductToCombo('${this.esc(sku)}')" class="bg-slate-900 hover:bg-amber-500 hover:text-slate-950 text-white px-2.5 py-1.5 rounded-lg text-[11px] font-black shrink-0 transition cursor-pointer">
+                        + Thêm
+                    </button>
+                </div>
+            `;
+        }).join('');
+    },
+
+    addProductToCombo(sku) {
+        const key = String(sku || '').trim().toUpperCase();
+        const existing = this.editingItems.find(x => String(x.sku).toUpperCase() === key);
+        if (existing) {
+            existing.quantity = Number(existing.quantity || 1) + 1;
+        } else {
+            const p = this.productMap[key];
+            if (!p) return;
+            this.editingItems.push({
+                sku: p.sku,
+                product_name: p.name,
+                unit: p.unit || 'Bộ',
+                quantity: 1,
+                price_mode: 'TIER_2',
+                custom_price: this.getTier2Price(p),
+                description: p.specifications || p.description || ''
+            });
+        }
+        this.renderModalItems();
+    },
+
+    updateModalItem(idx, field, val) {
+        const it = this.editingItems[idx];
+        if (!it) return;
+        if (field === 'quantity') {
+            it.quantity = Math.max(1, Number(val) || 1);
+        } else if (field === 'price_mode') {
+            it.price_mode = val === 'CUSTOM' ? 'CUSTOM' : 'TIER_2';
+            if (it.price_mode === 'CUSTOM' && !(it.custom_price > 0)) {
+                const p = this.productMap[String(it.sku).toUpperCase()];
+                it.custom_price = this.getTier2Price(p);
+            }
+        } else if (field === 'custom_price') {
+            it.custom_price = Math.max(0, Number(val) || 0);
+        } else if (field === 'unit') {
+            it.unit = val;
+        }
+        this.renderModalItems();
+    },
+
+    removeModalItem(idx) {
+        this.editingItems.splice(idx, 1);
+        this.renderModalItems();
+    },
+
+    renderModalItems() {
+        const tbody = document.getElementById('abc-modal-items-tbody');
+        if (!tbody) return;
+
+        if (this.editingItems.length === 0) {
+            tbody.innerHTML = `<tr><td colspan="8" class="p-6 text-center text-slate-400 text-xs">Chưa có thiết bị nào. Hãy tìm và bấm <b>+ Thêm</b> ở khung phía trên.</td></tr>`;
+            this.renderModalSummary();
+            return;
+        }
+
+        tbody.innerHTML = this.editingItems.map((it, idx) => {
+            const p = this.productMap[String(it.sku || '').toUpperCase()];
+            const tier2 = p ? this.getTier2Price(p) : Number(it.custom_price || 0);
+            const stock = p ? Number(p.stock_quantity ?? p.stock ?? 0) : 0;
+            const unitPrice = it.price_mode === 'CUSTOM' ? Number(it.custom_price || 0) : tier2;
+            const lineTotal = Math.round(unitPrice * Number(it.quantity || 1));
+            const enough = stock >= Number(it.quantity || 1);
+
+            return `
+                <tr class="hover:bg-slate-50">
+                    <td class="p-2.5 text-center font-mono text-slate-400">${idx + 1}</td>
+                    <td class="p-2.5">
+                        <div class="font-bold text-slate-900">${this.esc(p ? p.name : it.product_name)}</div>
+                        <div class="flex items-center gap-2 mt-0.5">
+                            <span class="font-mono text-[10px] font-black text-blue-700 bg-blue-50 px-1.5 rounded">${this.esc(it.sku)}</span>
+                            <span class="text-[10px] font-bold ${enough ? 'text-emerald-600' : 'text-rose-600'}">
+                                ${enough ? `✅ Tồn kho: ${this.fmt(stock)}` : `⚠️ Tồn kho: ${this.fmt(stock)} (Thiếu)`}
+                            </span>
+                        </div>
+                    </td>
+                    <td class="p-2.5 text-center">
+                        <input type="text" value="${this.esc(it.unit || 'Bộ')}" onchange="window.modAdminBoqCombos.updateModalItem(${idx}, 'unit', this.value)" class="w-16 text-center border border-slate-200 rounded-lg py-1 text-xs font-bold">
+                    </td>
+                    <td class="p-2.5 text-center">
+                        <div class="inline-flex items-center border border-slate-300 rounded-lg overflow-hidden bg-white">
+                            <button type="button" onclick="window.modAdminBoqCombos.updateModalItem(${idx}, 'quantity', ${Number(it.quantity || 1) - 1})" class="px-2 py-1 hover:bg-slate-100 font-black cursor-pointer">-</button>
+                            <input type="number" min="1" value="${it.quantity}" onchange="window.modAdminBoqCombos.updateModalItem(${idx}, 'quantity', this.value)" class="w-12 text-center text-xs font-black outline-none">
+                            <button type="button" onclick="window.modAdminBoqCombos.updateModalItem(${idx}, 'quantity', ${Number(it.quantity || 1) + 1})" class="px-2 py-1 hover:bg-slate-100 font-black cursor-pointer">+</button>
+                        </div>
+                    </td>
+                    <td class="p-2.5">
+                        <select onchange="window.modAdminBoqCombos.updateModalItem(${idx}, 'price_mode', this.value)" class="w-full border border-slate-200 rounded-lg px-2 py-1 text-[11px] font-bold bg-white">
+                            <option value="TIER_2" ${it.price_mode !== 'CUSTOM' ? 'selected' : ''}>⚡ Tự động Giá Mức 2</option>
+                            <option value="CUSTOM" ${it.price_mode === 'CUSTOM' ? 'selected' : ''}>🔒 Giá Combo Cố Định</option>
+                        </select>
+                    </td>
+                    <td class="p-2.5 text-right">
+                        ${it.price_mode === 'CUSTOM'
+                            ? `<input type="number" step="1000" value="${unitPrice}" onchange="window.modAdminBoqCombos.updateModalItem(${idx}, 'custom_price', this.value)" class="w-28 text-right border border-amber-400 bg-amber-50 rounded-lg px-2 py-1 text-xs font-black">`
+                            : `<span class="font-bold text-slate-700">${this.fmt(unitPrice)} đ</span>`
+                        }
+                    </td>
+                    <td class="p-2.5 text-right font-black text-slate-900">${this.fmt(lineTotal)} đ</td>
+                    <td class="p-2.5 text-center">
+                        <button type="button" onclick="window.modAdminBoqCombos.removeModalItem(${idx})" class="text-red-500 hover:text-red-700 p-1 cursor-pointer">
+                            <i class="fas fa-trash-alt"></i>
+                        </button>
+                    </td>
+                </tr>
+            `;
+        }).join('');
+
+        this.renderModalSummary();
+    },
+
+    renderModalLabor() {
+        const box = document.getElementById('abc-modal-labor-list');
+        if (!box) return;
+        if (this.editingLabor.length === 0) {
+            box.innerHTML = `<div class="text-xs text-slate-400 italic py-2">Không có hạng mục nhân công đi kèm.</div>`;
+            this.renderModalSummary();
+            return;
+        }
+        box.innerHTML = this.editingLabor.map((lb, idx) => `
+            <div class="grid grid-cols-12 gap-1.5 items-center bg-slate-50 p-2 rounded-xl border border-slate-200">
+                <input type="text" value="${this.esc(lb.name)}" onchange="window.modAdminBoqCombos.editingLabor[${idx}].name=this.value" placeholder="Tên hạng mục thi công" class="col-span-6 border border-slate-200 bg-white rounded-lg px-2 py-1 text-xs font-semibold">
+                <input type="number" min="1" value="${lb.qty || 1}" onchange="window.modAdminBoqCombos.editingLabor[${idx}].qty=Number(this.value||1); window.modAdminBoqCombos.renderModalSummary();" class="col-span-2 border border-slate-200 bg-white rounded-lg px-2 py-1 text-xs text-center font-bold">
+                <input type="number" step="100000" value="${lb.price || 0}" onchange="window.modAdminBoqCombos.editingLabor[${idx}].price=Number(this.value||0); window.modAdminBoqCombos.renderModalSummary();" class="col-span-3 border border-slate-200 bg-white rounded-lg px-2 py-1 text-xs text-right font-bold">
+                <button type="button" onclick="window.modAdminBoqCombos.editingLabor.splice(${idx},1); window.modAdminBoqCombos.renderModalLabor();" class="col-span-1 text-center text-red-500 hover:text-red-700 cursor-pointer"><i class="fas fa-times"></i></button>
+            </div>
+        `).join('');
+        this.renderModalSummary();
+    },
+
+    addEmptyLabor() {
+        this.editingLabor.push({ name: 'Hạng mục nhân công & vật tư phụ lắp đặt', unit: 'Trọn gói', qty: 1, price: 3000000, wholesale: 2000000 });
+        this.renderModalLabor();
+    },
+
+    addPresetLabor() {
+        this.editingLabor = [
+            { name: 'Nhân công lắp đặt, đấu nối tủ điện, vận chuyển & hướng dẫn vận hành trọn gói', unit: 'Trọn gói', qty: 1, price: 6500000, wholesale: 4500000 }
+        ];
+        this.renderModalLabor();
+    },
+
+    renderModalSummary() {
+        const box = document.getElementById('abc-modal-summary');
+        if (!box) return;
+
+        let equipTotal = 0;
+        let costTotal = 0;
+        let allInStock = this.editingItems.length > 0;
+
+        this.editingItems.forEach(it => {
+            const p = this.productMap[String(it.sku || '').toUpperCase()];
+            const tier2 = p ? this.getTier2Price(p) : Number(it.custom_price || 0);
+            const cost = p ? Number(p.import_price || p.cost_price || 0) : 0;
+            const stock = p ? Number(p.stock_quantity ?? p.stock ?? 0) : 0;
+            const qty = Number(it.quantity || 1);
+            const price = it.price_mode === 'CUSTOM' ? Number(it.custom_price || 0) : tier2;
+
+            equipTotal += price * qty;
+            costTotal += cost * qty;
+            if (stock < qty) allInStock = false;
+        });
+
+        const includeLabor = document.getElementById('abc-f-include-labor')?.checked;
+        let laborTotal = 0;
+        if (includeLabor) {
+            this.editingLabor.forEach(l => {
+                const q = Number(l.qty || 1);
+                const pr = Number(l.price || 0);
+                laborTotal += q * pr;
+                costTotal += q * Number(l.wholesale || Math.round(pr * 0.7));
+            });
+        }
+
+        const grand = equipTotal + laborTotal;
+        const profit = grand - costTotal;
+        const margin = grand > 0 ? ((profit / grand) * 100).toFixed(1) : '0.0';
+
+        box.innerHTML = `
+            <div>Thiết bị: <b>${this.fmt(equipTotal)}đ</b></div>
+            ${includeLabor ? `<div>+ Nhân công: <b>${this.fmt(laborTotal)}đ</b></div>` : ''}
+            <div class="text-sm font-black text-amber-700">= Tổng trọn gói: ${this.fmt(grand)} đ</div>
+            ${this.canSeeCost() ? `<div class="text-slate-500">(Lãi dự kiến: <b class="text-emerald-600">${margin}%</b>)</div>` : ''}
+            <span class="px-2 py-0.5 rounded-full text-[11px] font-bold ${allInStock ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}">
+                ${allInStock ? '✅ Đủ tồn kho' : '⚠️ Có mã thiếu tồn kho'}
+            </span>
+        `;
+    },
+
+    async saveCombo() {
+        const id = document.getElementById('abc-f-id').value;
+        const title = document.getElementById('abc-f-title').value.trim();
+        if (!title) return alert('⚠️ Vui lòng nhập Tên Mẫu Báo Giá / Combo!');
+        if (this.editingItems.length === 0) return alert('⚠️ Vui lòng thêm ít nhất 1 thiết bị vào mẫu Combo!');
+
+        const payload = {
+            title,
+            combo_code: document.getElementById('abc-f-code').value.trim(),
+            system_type: document.getElementById('abc-f-system').value,
+            category_tag: document.getElementById('abc-f-cat-tag').value.trim(),
+            badge_label: document.getElementById('abc-f-badge').value.trim(),
+            system_kwp: Number(document.getElementById('abc-f-kwp').value || 0),
+            monthly_bill_suggest: Number(document.getElementById('abc-f-bill').value || 0),
+            warranty_years: Number(document.getElementById('abc-f-warranty').value || 5),
+            phase_type: document.getElementById('abc-f-phase').value,
+            sort_order: Number(document.getElementById('abc-f-sort').value || 10),
+            subtitle: document.getElementById('abc-f-subtitle').value.trim(),
+            is_priority: document.getElementById('abc-f-priority').checked,
+            is_active: document.getElementById('abc-f-active').checked,
+            share_to_shop: !!(document.getElementById('abc-f-share-shop') && document.getElementById('abc-f-share-shop').checked),
+            include_labor: document.getElementById('abc-f-include-labor').checked,
+            technical_notes: document.getElementById('abc-f-notes').value.trim(),
+            items: this.editingItems,
+            labor_items: this.editingLabor
+        };
+
+        const btn = document.getElementById('abc-btn-save-combo');
+        if (btn) btn.disabled = true;
+
+        try {
+            const url = id ? `/api/boq-combos/${id}` : '/api/boq-combos';
+            const method = id ? 'PUT' : 'POST';
+            const res = await fetch(url, {
+                method,
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+            const json = await res.json();
+            if (json.success) {
+                this.closeComboModal();
+                await this.loadAll(true);
+            } else {
+                alert('❌ Lỗi lưu Combo: ' + (json.error || 'Không xác định'));
+            }
+        } catch (e) {
+            alert('❌ Không thể kết nối máy chủ để lưu mẫu Combo!');
+        } finally {
+            if (btn) btn.disabled = false;
+        }
+    },
+
+    // =====================================================================
+    // TAB 2: STRATEGY (HOT IN-STOCK SKUS & DEFAULT SYSTEM CORE EQUIPMENT)
+    // =====================================================================
+    renderStrategyTab() {
+        this.renderDefaultSystems();
+        this.renderAppCalculatorConfig();
+        this.renderPinnedHotSkus();
+        this.renderStrategyCatalog();
+    },
+
+    renderAppCalculatorConfig() {
+        const box = document.getElementById('abc-app-calculator-config');
+        if (!box) return;
+        if (!this.strategy.calculator_config) {
+            this.strategy.calculator_config = {
+                match_combo_first: true,
+                combo_tolerance_pct: 22,
+                panel_sku: '',
+                battery_sku: '',
+                inverters: {
+                    HYBRID_1P: { up_to_5kw: '', up_to_8kw: '', up_to_12kw: '', over_12kw: '' },
+                    HYBRID_3P: { up_to_10kw: '', up_to_15kw: '', over_15kw: '' },
+                    ONGRID_1P: { up_to_5kw: '', up_to_10kw: '' },
+                    ONGRID_3P: { up_to_15kw: '', over_15kw: '' }
+                },
+                cabinets: { HYBRID_1P: '', HYBRID_3P: '', ONGRID_1P: '', ONGRID_3P: '' },
+                extra_items: []
+            };
+        }
+        const cfg = this.strategy.calculator_config;
+        const sortedProds = [...this.products].sort((a, b) => Number(b.stock_quantity ?? b.stock ?? 0) - Number(a.stock_quantity ?? a.stock ?? 0));
+
+        const buildSelectOpts = (selectedSku, includeHints, excludePump = true) => {
+            const selUp = String(selectedSku || '').toUpperCase();
+            const matching = sortedProds.filter(p => {
+                if (String(p.sku).toUpperCase() === selUp) return true;
+                const hay = this.fold(`${p.name} ${p.category || ''} ${p.sku}`);
+                if (excludePump && /\b(bom|pump|solpump|motor|vfd)\b/.test(hay)) return false;
+                return includeHints.some(k => hay.includes(k));
+            });
+            const pool = matching.length > 0 ? matching : sortedProds.slice(0, 60);
+            return `<option value="">-- Tự động chọn sẵn kho phù hợp nhất --</option>` + pool.map(p => {
+                const st = Number(p.stock_quantity ?? p.stock ?? 0);
+                const p2 = this.getTier2Price(p);
+                const isSel = String(p.sku).toUpperCase() === selUp ? 'selected' : '';
+                return `<option value="${this.esc(p.sku)}" ${isSel}>[${this.esc(p.sku)}] ${this.esc(p.name)} — Kho: ${st} — ${this.fmt(p2)}đ</option>`;
+            }).join('');
+        };
+
+        const panelOpts = buildSelectOpts(cfg.panel_sku, ['tam pin', 'pin mat troi', 'wp', 'n-type', 'longi', 'jinko', 'lc solar', 'ja ', 'trina', 'canadian']);
+        const batOpts = buildSelectOpts(cfg.battery_sku, ['pin luu tru', 'luu tru', 'lithium', 'lifepo4', 'kwh', 'gg power', 'apess', 'dyness']);
+        const hybInvHints = ['hybrid', 'bien tan', 'inverter', 'deye', 'luxpower', 'sungrow', 'zeno', 'cergy', 'sunways'];
+        const ongInvHints = ['hoa luoi', 'bien tan', 'inverter', 'solis', 'sungrow', 'huawei', 'growatt', 'sunways', 'goodwe'];
+        const cabHints = ['tu dien'];
+
+        box.innerHTML = `
+            <!-- Cài đặt chế độ kết hợp Cách 2 + Cách 1 -->
+            <div class="p-3.5 rounded-2xl bg-emerald-50/60 border border-emerald-200 flex flex-col md:flex-row md:items-center justify-between gap-3">
+                <label class="inline-flex items-center gap-2.5 text-xs font-black text-slate-900 cursor-pointer">
+                    <input type="checkbox" ${cfg.match_combo_first !== false ? 'checked' : ''} onchange="window.modAdminBoqCombos.strategy.calculator_config.match_combo_first=this.checked" class="w-4 h-4 accent-emerald-600">
+                    <span>⚡ Ưu tiên khớp Gói Combo mẫu bạn thiết kế ở Tab 1 (nếu sát mức tiền điện / kWp khách chọn)</span>
+                </label>
+                <div class="flex items-center gap-2 text-xs">
+                    <span class="font-bold text-slate-600">Độ rộng khớp Combo:</span>
+                    <select onchange="window.modAdminBoqCombos.strategy.calculator_config.combo_tolerance_pct=Number(this.value)" class="border border-emerald-300 rounded-lg px-2.5 py-1 text-xs font-black bg-white text-emerald-900">
+                        <option value="15" ${Number(cfg.combo_tolerance_pct) === 15 ? 'selected' : ''}>±15% (Khớp sát)</option>
+                        <option value="22" ${Number(cfg.combo_tolerance_pct || 22) === 22 ? 'selected' : ''}>±22% (Khuyên dùng)</option>
+                        <option value="32" ${Number(cfg.combo_tolerance_pct) === 32 ? 'selected' : ''}>±32% (Ưu tiên đẩy Combo rộng)</option>
+                    </select>
+                </div>
+            </div>
+
+            <!-- Tấm pin & Pin lưu trữ chủ lực -->
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                <div class="p-3.5 rounded-2xl border border-slate-200 bg-slate-50/50 space-y-1.5">
+                    <label class="block text-xs font-black text-slate-800">☀️ Tấm Pin Mặt Trời Chủ Lực (Tự đọc Wp thật để chia số tấm)</label>
+                    <select onchange="window.modAdminBoqCombos.strategy.calculator_config.panel_sku=this.value" class="w-full border border-slate-300 rounded-xl px-2.5 py-1.5 text-xs font-semibold bg-white">
+                        ${panelOpts}
+                    </select>
+                </div>
+                <div class="p-3.5 rounded-2xl border border-slate-200 bg-slate-50/50 space-y-1.5">
+                    <label class="block text-xs font-black text-slate-800">🔋 Pin Lưu Trữ Lithium Chủ Lực (Tự chia theo đúng kWh thật: 5kWh / 16kWh...)</label>
+                    <select onchange="window.modAdminBoqCombos.strategy.calculator_config.battery_sku=this.value" class="w-full border border-slate-300 rounded-xl px-2.5 py-1.5 text-xs font-semibold bg-white">
+                        ${batOpts}
+                    </select>
+                </div>
+            </div>
+
+            <!-- Biến tần chủ lực theo từng mốc công suất & Pha -->
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-3.5">
+                <div class="p-3.5 rounded-2xl border border-amber-200 bg-amber-50/30 space-y-2.5">
+                    <div class="font-black text-xs text-slate-900">⚡ Biến Tần HYBRID 1 Pha Theo Mốc Công Suất</div>
+                    <div>
+                        <label class="block text-[11px] font-bold text-slate-600 mb-1">Mốc nhỏ ≤ 5 kW (Hộ gia đình tiền điện 1.5 – 2.2 triệu)</label>
+                        <select onchange="window.modAdminBoqCombos.strategy.calculator_config.inverters.HYBRID_1P.up_to_5kw=this.value" class="w-full border border-slate-300 rounded-xl px-2.5 py-1.5 text-xs font-semibold bg-white">
+                            ${buildSelectOpts(cfg.inverters?.HYBRID_1P?.up_to_5kw, hybInvHints)}
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-bold text-slate-600 mb-1">Mốc phổ thông 6 – 8 kW (Tiền điện 2.5 – 4 triệu)</label>
+                        <select onchange="window.modAdminBoqCombos.strategy.calculator_config.inverters.HYBRID_1P.up_to_8kw=this.value" class="w-full border border-slate-300 rounded-xl px-2.5 py-1.5 text-xs font-semibold bg-white">
+                            ${buildSelectOpts(cfg.inverters?.HYBRID_1P?.up_to_8kw, hybInvHints)}
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-bold text-slate-600 mb-1">Mốc lớn 10 – 12 kW (Tiền điện 4.5 – 6.5 triệu; trên 12kW tự ghép song song)</label>
+                        <select onchange="window.modAdminBoqCombos.strategy.calculator_config.inverters.HYBRID_1P.up_to_12kw=this.value; window.modAdminBoqCombos.strategy.calculator_config.inverters.HYBRID_1P.over_12kw=this.value;" class="w-full border border-slate-300 rounded-xl px-2.5 py-1.5 text-xs font-semibold bg-white">
+                            ${buildSelectOpts(cfg.inverters?.HYBRID_1P?.up_to_12kw, hybInvHints)}
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-bold text-slate-600 mb-1">Tủ điện bảo vệ Hybrid 1 Pha đồng bộ</label>
+                        <select onchange="window.modAdminBoqCombos.strategy.calculator_config.cabinets.HYBRID_1P=this.value" class="w-full border border-slate-300 rounded-xl px-2.5 py-1.5 text-xs font-semibold bg-white">
+                            ${buildSelectOpts(cfg.cabinets?.HYBRID_1P, cabHints)}
+                        </select>
+                    </div>
+                </div>
+
+                <div class="p-3.5 rounded-2xl border border-indigo-200 bg-indigo-50/30 space-y-2.5">
+                    <div class="font-black text-xs text-slate-900">⚡ Biến Tần HYBRID 3 Pha & HÒA LƯỚI Chủ Lực</div>
+                    <div>
+                        <label class="block text-[11px] font-bold text-slate-600 mb-1">Hybrid 3 Pha 8 – 15 kW (Biệt thự / Kinh doanh 380V)</label>
+                        <select onchange="window.modAdminBoqCombos.strategy.calculator_config.inverters.HYBRID_3P.up_to_10kw=this.value; window.modAdminBoqCombos.strategy.calculator_config.inverters.HYBRID_3P.up_to_15kw=this.value;" class="w-full border border-slate-300 rounded-xl px-2.5 py-1.5 text-xs font-semibold bg-white">
+                            ${buildSelectOpts(cfg.inverters?.HYBRID_3P?.up_to_15kw || cfg.inverters?.HYBRID_3P?.up_to_10kw, hybInvHints)}
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-bold text-slate-600 mb-1">Hybrid 3 Pha công suất lớn ≥ 20 kW</label>
+                        <select onchange="window.modAdminBoqCombos.strategy.calculator_config.inverters.HYBRID_3P.over_15kw=this.value" class="w-full border border-slate-300 rounded-xl px-2.5 py-1.5 text-xs font-semibold bg-white">
+                            ${buildSelectOpts(cfg.inverters?.HYBRID_3P?.over_15kw, hybInvHints)}
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-bold text-slate-600 mb-1">Hòa lưới Bám tải 1 Pha (5 – 10 kW)</label>
+                        <select onchange="window.modAdminBoqCombos.strategy.calculator_config.inverters.ONGRID_1P.up_to_5kw=this.value; window.modAdminBoqCombos.strategy.calculator_config.inverters.ONGRID_1P.up_to_10kw=this.value;" class="w-full border border-slate-300 rounded-xl px-2.5 py-1.5 text-xs font-semibold bg-white">
+                            ${buildSelectOpts(cfg.inverters?.ONGRID_1P?.up_to_10kw || cfg.inverters?.ONGRID_1P?.up_to_5kw, ongInvHints)}
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-bold text-slate-600 mb-1">Hòa lưới Bám tải 3 Pha (10 – 30 kW+)</label>
+                        <select onchange="window.modAdminBoqCombos.strategy.calculator_config.inverters.ONGRID_3P.up_to_15kw=this.value; window.modAdminBoqCombos.strategy.calculator_config.inverters.ONGRID_3P.over_15kw=this.value;" class="w-full border border-slate-300 rounded-xl px-2.5 py-1.5 text-xs font-semibold bg-white">
+                            ${buildSelectOpts(cfg.inverters?.ONGRID_3P?.up_to_15kw, ongInvHints)}
+                        </select>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Vật tư phụ đính kèm tùy chọn (Ray nhôm, dây DC, kẹp pin...) -->
+            <div class="p-3.5 rounded-2xl border border-slate-200 bg-slate-50/60 space-y-2.5">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                        <div class="font-black text-xs text-slate-900">🧰 Vật Tư Phụ / Phụ Kiện Tự Động Gợi Ý Thêm (Tùy chọn)</div>
+                        <p class="text-[11px] text-slate-500">Nếu muốn danh sách gợi ý trên App đính kèm thêm dây DC, Jack MC4 hoặc thanh ray nhôm theo số tấm pin, bấm + Thêm dòng phụ kiện.</p>
+                    </div>
+                    <button type="button" onclick="window.modAdminBoqCombos.addCalculatorExtraItem()" class="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-amber-500 text-white hover:text-slate-950 text-[11px] font-black transition cursor-pointer">
+                        + Thêm Phụ Kiện Gợi Ý
+                    </button>
+                </div>
+                <div class="space-y-2">
+                    ${(cfg.extra_items || []).length === 0
+                        ? `<div class="text-[11px] text-slate-400 italic">Đang để gọn 4 vật tư chính (Tấm pin, Biến tần, Lưu trữ, Tủ điện).</div>`
+                        : (cfg.extra_items || []).map((ex, idx) => `
+                            <div class="grid grid-cols-1 md:grid-cols-12 gap-2 items-center bg-white p-2 rounded-xl border border-slate-200">
+                                <select onchange="window.modAdminBoqCombos.strategy.calculator_config.extra_items[${idx}].sku=this.value" class="md:col-span-6 border border-slate-300 rounded-lg px-2 py-1.5 text-xs font-semibold">
+                                    ${buildSelectOpts(ex.sku, ['day dc', 'mc4', 'ray', 'kep', 'tu dien', 'tiep dia', 'cb', 'aptomat', 'phu kien'])}
+                                </select>
+                                <select onchange="window.modAdminBoqCombos.strategy.calculator_config.extra_items[${idx}].qty_mode=this.value" class="md:col-span-3 border border-slate-300 rounded-lg px-2 py-1.5 text-xs font-bold">
+                                    <option value="FIXED" ${ex.qty_mode === 'FIXED' ? 'selected' : ''}>Số lượng cố định</option>
+                                    <option value="PER_PANEL" ${ex.qty_mode === 'PER_PANEL' ? 'selected' : ''}>Nhân theo số tấm pin</option>
+                                    <option value="PER_KWP" ${ex.qty_mode === 'PER_KWP' ? 'selected' : ''}>Nhân theo số kWp</option>
+                                </select>
+                                <input type="number" step="0.1" min="0.1" value="${ex.qty_factor || 1}" onchange="window.modAdminBoqCombos.strategy.calculator_config.extra_items[${idx}].qty_factor=Number(this.value||1)" class="md:col-span-2 border border-slate-300 rounded-lg px-2 py-1.5 text-xs text-center font-black" title="Hệ số nhân">
+                                <button type="button" onclick="window.modAdminBoqCombos.removeCalculatorExtraItem(${idx})" class="md:col-span-1 text-red-500 hover:text-red-700 text-center cursor-pointer"><i class="fas fa-trash-alt"></i></button>
+                            </div>
+                        `).join('')
+                    }
+                </div>
+            </div>
+        `;
+    },
+
+    addCalculatorExtraItem() {
+        if (!this.strategy.calculator_config) return;
+        if (!Array.isArray(this.strategy.calculator_config.extra_items)) {
+            this.strategy.calculator_config.extra_items = [];
+        }
+        this.strategy.calculator_config.extra_items.push({
+            sku: '',
+            role_label: 'VẬT TƯ PHỤ & PHỤ KIỆN LẮP ĐẶT',
+            qty_mode: 'FIXED',
+            qty_factor: 1
+        });
+        this.renderAppCalculatorConfig();
+    },
+
+    removeCalculatorExtraItem(idx) {
+        if (!this.strategy.calculator_config?.extra_items) return;
+        this.strategy.calculator_config.extra_items.splice(idx, 1);
+        this.renderAppCalculatorConfig();
+    },
+
+    renderDefaultSystems() {
+        const grid = document.getElementById('abc-default-systems-grid');
+        if (!grid) return;
+
+        const systems = [
+            { id: 'HYBRID', title: '⚡ Hệ Hybrid Lưu Trữ VIP', hasBattery: true, border: 'border-amber-200 bg-amber-50/30' },
+            { id: 'ONGRID', title: '☀️ Hệ Hòa Lưới Bám Tải', hasBattery: false, border: 'border-orange-200 bg-orange-50/30' },
+            { id: 'PUMP', title: '💧 Hệ Bơm Nước NLMT', hasBattery: false, border: 'border-blue-200 bg-blue-50/30' },
+            { id: 'OFFGRID', title: '🔋 Hệ Độc Lập Off-Grid', hasBattery: true, border: 'border-emerald-200 bg-emerald-50/30' }
+        ];
+
+        const sortedProds = [...this.products].sort((a, b) => Number(b.stock_quantity ?? b.stock ?? 0) - Number(a.stock_quantity ?? a.stock ?? 0));
+
+        const buildOptions = (selectedSku, keywordHints) => {
+            const selUp = String(selectedSku || '').toUpperCase();
+            const matching = sortedProds.filter(p => {
+                if (String(p.sku).toUpperCase() === selUp) return true;
+                const hay = this.fold(`${p.name} ${p.category || ''} ${p.sku}`);
+                return keywordHints.some(k => hay.includes(k));
+            });
+            const pool = matching.length > 0 ? matching : sortedProds.slice(0, 80);
+            return `<option value="">-- Tự động theo thuật toán mặc định --</option>` + pool.map(p => {
+                const st = Number(p.stock_quantity ?? p.stock ?? 0);
+                const p2 = this.getTier2Price(p);
+                const isSel = String(p.sku).toUpperCase() === selUp ? 'selected' : '';
+                return `<option value="${this.esc(p.sku)}" ${isSel}>[${this.esc(p.sku)}] ${this.esc(p.name)} — Kho: ${st} — Giá chốt: ${this.fmt(p2)}đ</option>`;
+            }).join('');
+        };
+
+        grid.innerHTML = systems.map(sys => {
+            const cfg = this.strategy.default_by_system?.[sys.id] || {};
+            const invLabel = sys.id === 'PUMP' ? 'Biến Tần Bơm / Motor Bơm Mặc Định' : 'Biến Tần (Inverter) Mặc Định';
+            const invHints = sys.id === 'PUMP' ? ['bom', 'pump', 'solpump', 'invt', 'motor', 'voltique'] : ['inverter', 'bien tan', 'hybrid', 'sunways', 'sungrow', 'cergy', 'deye', 'luxpower', 'anern', 'senergy'];
+
+            return `
+                <div class="p-3.5 rounded-2xl border ${sys.border} space-y-2.5">
+                    <div class="font-black text-slate-900 text-xs sm:text-sm">${sys.title}</div>
+                    <div>
+                        <label class="block text-[11px] font-bold text-slate-600 mb-1">Tấm Pin Mặt Trời Mặc Định</label>
+                        <select onchange="window.modAdminBoqCombos.strategy.default_by_system['${sys.id}'].panel_sku=this.value" class="w-full border border-slate-300 rounded-xl px-2.5 py-1.5 text-xs font-semibold bg-white">
+                            ${buildOptions(cfg.panel_sku, ['tam pin', 'panel', 'rapd', 'jinko', 'longi', 'ja ', 'canadian', 'astronergy', 'trina'])}
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-bold text-slate-600 mb-1">${invLabel}</label>
+                        <select onchange="window.modAdminBoqCombos.strategy.default_by_system['${sys.id}'].inverter_sku=this.value" class="w-full border border-slate-300 rounded-xl px-2.5 py-1.5 text-xs font-semibold bg-white">
+                            ${buildOptions(cfg.inverter_sku, invHints)}
+                        </select>
+                    </div>
+                    ${sys.hasBattery ? `
+                    <div>
+                        <label class="block text-[11px] font-bold text-slate-600 mb-1">Pin Lưu Trữ Lithium Mặc Định</label>
+                        <select onchange="window.modAdminBoqCombos.strategy.default_by_system['${sys.id}'].battery_sku=this.value" class="w-full border border-slate-300 rounded-xl px-2.5 py-1.5 text-xs font-semibold bg-white">
+                            ${buildOptions(cfg.battery_sku, ['luu tru', 'battery', 'lithium', 'apess', 'gg power', 'jaixi', 'dyness', 'pylontech', 'kwh', 'ah'])}
+                        </select>
+                    </div>
+                    ` : ''}
+                </div>
+            `;
+        }).join('');
+    },
+
+    renderPinnedHotSkus() {
+        const box = document.getElementById('abc-pinned-list');
+        const cnt = document.getElementById('abc-pinned-count');
+        const list = this.strategy.featured_skus || [];
+        if (cnt) cnt.textContent = list.length;
+        if (!box) return;
+
+        if (list.length === 0) {
+            box.innerHTML = `<div class="p-8 text-center text-xs text-slate-400 border border-dashed border-slate-200 rounded-xl">Chưa ghim mã Hàng Hot nào. Hãy bấm <b>+ Ghim Hot</b> ở danh sách tồn kho bên phải.</div>`;
+            return;
+        }
+
+        box.innerHTML = list.map((sku, idx) => {
+            const key = String(sku).toUpperCase();
+            const p = this.productMap[key];
+            const stock = p ? Number(p.stock_quantity ?? p.stock ?? 0) : 0;
+            const p2 = p ? this.getTier2Price(p) : 0;
+            const badge = this.strategy.sku_badges?.[sku] || this.strategy.sku_badges?.[key] || '🔥 Hàng Hot Sẵn Kho';
+
+            return `
+                <div class="p-3 rounded-xl border border-amber-200 bg-amber-50/40 space-y-2">
+                    <div class="flex items-start justify-between gap-2">
+                        <div class="min-w-0">
+                            <div class="flex items-center gap-1.5">
+                                <span class="font-mono text-[10px] font-black px-1.5 py-0.5 rounded bg-slate-900 text-amber-300">${this.esc(sku)}</span>
+                                <span class="text-[11px] font-black ${stock > 0 ? 'text-emerald-700' : 'text-rose-600'}">Tồn kho: ${this.fmt(stock)}</span>
+                                <span class="text-[11px] font-bold text-amber-800">• Giá chốt: ${this.fmt(p2)}đ</span>
+                            </div>
+                            <div class="font-bold text-slate-900 text-xs mt-0.5">${this.esc(p ? p.name : 'Mã hàng ' + sku)}</div>
+                        </div>
+                        <button type="button" onclick="window.modAdminBoqCombos.unpinHotSku('${this.esc(sku)}')" class="text-xs font-bold text-red-500 hover:text-red-700 px-2 py-1 cursor-pointer" title="Bỏ ghim">
+                            <i class="fas fa-times"></i>
+                        </button>
+                    </div>
+                    <div class="flex items-center gap-1.5">
+                        <span class="text-[10px] font-bold text-slate-500 shrink-0">Nhãn ưu tiên:</span>
+                        <input type="text" value="${this.esc(badge)}" oninput="window.modAdminBoqCombos.setSkuBadge('${this.esc(sku)}', this.value)" class="flex-1 border border-amber-300 bg-white rounded-lg px-2.5 py-1 text-xs font-bold text-orange-800 outline-none">
+                    </div>
+                </div>
+            `;
+        }).join('');
+    },
+
+    renderStrategyCatalog() {
+        const box = document.getElementById('abc-strat-catalog-list');
+        if (!box) return;
+
+        const kw = this.fold(document.getElementById('abc-strat-prod-search')?.value || '');
+        const onlyStock = document.getElementById('abc-strat-only-stock')?.checked;
+        const pinnedSet = new Set((this.strategy.featured_skus || []).map(s => String(s).toUpperCase()));
+
+        let list = this.products.filter(p => {
+            const stock = Number(p.stock_quantity ?? p.stock ?? 0);
+            if (onlyStock && stock <= 0) return false;
+            if (!kw) return true;
+            return this.fold(`${p.sku} ${p.name} ${p.category || ''}`).includes(kw);
+        });
+
+        list.sort((a, b) => Number(b.stock_quantity ?? b.stock ?? 0) - Number(a.stock_quantity ?? a.stock ?? 0));
+
+        box.innerHTML = list.slice(0, 40).map(p => {
+            const sku = String(p.sku).trim();
+            const isPinned = pinnedSet.has(sku.toUpperCase());
+            const stock = Number(p.stock_quantity ?? p.stock ?? 0);
+            const p2 = this.getTier2Price(p);
+
+            return `
+                <div class="p-2.5 rounded-xl border ${isPinned ? 'border-amber-300 bg-amber-50/40' : 'border-slate-200 bg-white'} flex items-center justify-between gap-2">
+                    <div class="min-w-0">
+                        <div class="flex items-center gap-1.5">
+                            <span class="font-mono text-[10px] font-black px-1.5 py-0.5 rounded bg-slate-100 text-slate-700">${this.esc(sku)}</span>
+                            <span class="text-[11px] font-black ${stock > 10 ? 'text-emerald-600' : (stock > 0 ? 'text-blue-600' : 'text-rose-500')}">Tồn: ${this.fmt(stock)}</span>
+                            <span class="text-[11px] font-bold text-slate-600">• Giá Mức 2: ${this.fmt(p2)}đ</span>
+                        </div>
+                        <div class="text-xs font-bold text-slate-800 truncate mt-0.5">${this.esc(p.name)}</div>
+                    </div>
+                    ${isPinned
+                        ? `<span class="px-2.5 py-1 rounded-lg bg-amber-100 text-amber-800 text-[11px] font-black shrink-0">🔥 Đã ghim</span>`
+                        : `<button type="button" onclick="window.modAdminBoqCombos.pinHotSku('${this.esc(sku)}')" class="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-orange-500 text-white text-[11px] font-black shrink-0 transition cursor-pointer">+ Ghim Hot</button>`
+                    }
+                </div>
+            `;
+        }).join('');
+    },
+
+    pinHotSku(sku) {
+        const clean = String(sku || '').trim().toUpperCase();
+        if (!clean) return;
+        if (!this.strategy.featured_skus.map(s => String(s).toUpperCase()).includes(clean)) {
+            this.strategy.featured_skus.unshift(clean);
+        }
+        if (!this.strategy.sku_badges[clean]) {
+            this.strategy.sku_badges[clean] = '🔥 Hàng Hot Sẵn Kho';
+        }
+        this.renderKpis();
+        this.renderPinnedHotSkus();
+        this.renderStrategyCatalog();
+    },
+
+    unpinHotSku(sku) {
+        const clean = String(sku || '').trim().toUpperCase();
+        this.strategy.featured_skus = (this.strategy.featured_skus || []).filter(s => String(s).toUpperCase() !== clean);
+        this.renderKpis();
+        this.renderPinnedHotSkus();
+        this.renderStrategyCatalog();
+    },
+
+    setSkuBadge(sku, text) {
+        const clean = String(sku || '').trim().toUpperCase();
+        if (!this.strategy.sku_badges) this.strategy.sku_badges = {};
+        this.strategy.sku_badges[clean] = text;
+    },
+
+    async saveStrategy() {
+        const btn = document.getElementById('abc-btn-save-strategy');
+        if (btn) btn.disabled = true;
+        try {
+            const res = await fetch('/api/boq-combos/strategy', {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(this.strategy)
+            });
+            const json = await res.json();
+            if (json.success) {
+                if (window.SungoBoqEngine) await window.SungoBoqEngine.fetchData(true);
+                alert('✅ Đã lưu Chiến lược Hàng Hot / Sẵn kho & Thiết bị mặc định cho toàn hệ thống BOQ!');
+            } else {
+                alert('❌ ' + (json.error || 'Không thể lưu chiến lược'));
+            }
+        } catch (e) {
+            alert('❌ Lỗi kết nối máy chủ khi lưu chiến lược!');
+        } finally {
+            if (btn) btn.disabled = false;
+        }
+    }
+};
+
+window.modAdminBoqCombos.init();
+</script>

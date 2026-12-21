@@ -1516,12 +1516,14 @@ router.get('/combos', async (req, res) => {
             if (p.sku) bySku.set(String(p.sku).trim().toUpperCase(), p);
         });
 
-        // 1. Tải danh sách Gói Combo đang hoạt động từ CSDL (hoặc file mẫu nếu bảng chưa khởi tạo)
+        // 1. Tải CHỈ những Gói Combo mà Hội sở chủ động bật "Chia sẻ lên SUNGO Shop" (share_to_shop = TRUE)
+        // Bảo vệ tuyệt đối bí mật cấu hình BOQ nội bộ của SUNGO & các công ty con!
         let rawCombos = [];
         let featuredSkus = [];
         let skuBadges = {};
         try {
-            const conds = ['is_active = TRUE'];
+            await pool.query('ALTER TABLE boq_combo_templates ADD COLUMN IF NOT EXISTS share_to_shop BOOLEAN NOT NULL DEFAULT FALSE').catch(() => {});
+            const conds = ['is_active = TRUE', 'COALESCE(share_to_shop, FALSE) = TRUE'];
             const params = [];
             if (sysFilter && sysFilter !== 'ALL') {
                 params.push(sysFilter);
@@ -1544,14 +1546,14 @@ router.get('/combos', async (req, res) => {
                 skuBadges = stRes.rows[0].config.sku_badges || {};
             }
         } catch (_) {
-            // Fallback an toàn sang file JSON nếu bảng BOQ chưa được khởi tạo
+            // Fallback an toàn sang file JSON (chỉ lấy gói có share_to_shop === true)
             try {
                 const fs = require('fs');
                 const path = require('path');
                 const fbPath = path.join(__dirname, '../data/boq-combos.json');
                 if (fs.existsSync(fbPath)) {
                     const fb = JSON.parse(fs.readFileSync(fbPath, 'utf8'));
-                    rawCombos = (fb.combos || []).filter(c => c.is_active !== false);
+                    rawCombos = (fb.combos || []).filter(c => c.is_active !== false && c.share_to_shop === true);
                     if (sysFilter && sysFilter !== 'ALL') {
                         rawCombos = rawCombos.filter(c => String(c.system_type || '').toUpperCase() === sysFilter);
                     }
@@ -2715,12 +2717,13 @@ router.get('/solar-calculator/recommend', async (req, res) => {
             if (stRes.rows[0] && stRes.rows[0].config) {
                 strategy = stRes.rows[0].config;
             }
+            await pool.query('ALTER TABLE boq_combo_templates ADD COLUMN IF NOT EXISTS share_to_shop BOOLEAN NOT NULL DEFAULT FALSE').catch(() => {});
             const cbRes = await pool.query(
                 `SELECT id, combo_code, title, subtitle, system_type, category_tag, badge_label,
                         system_kwp, monthly_bill_suggest, warranty_years, phase_type,
                         items, labor_items, include_labor, technical_notes, is_priority, sort_order
                  FROM boq_combo_templates
-                 WHERE is_active = TRUE AND UPPER(system_type) = $1
+                 WHERE is_active = TRUE AND COALESCE(share_to_shop, FALSE) = TRUE AND UPPER(system_type) = $1
                  ORDER BY is_priority DESC, sort_order ASC, id DESC`,
                 [erpSysType]
             );
