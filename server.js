@@ -214,6 +214,11 @@ app.use((req, res, next) => {
             res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
             return res.sendFile(path.join(__dirname, 'public', 'delete-account.html'));
         }
+        // 4b. Link nộp ảnh & cập nhật thi công nhanh cho đội thợ thời vụ (bảo vệ bằng Token + PIN, không lộ ERP)
+        if (pLower === '/thi-cong' || pLower.startsWith('/thi-cong/')) {
+            res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+            return res.sendFile(path.join(__dirname, 'public', 'contractor-field.html'));
+        }
 
         // 5. Nếu truy cập bất kỳ đường dẫn nào khác (kể cả /index.html, /dashboard.html, /portal, /portal.html, /login...)
         // -> Chuyển hướng 302 ngay về trang gốc https://shop.sungo.vn/ để không bao giờ lộ giao diện ERP!
@@ -311,6 +316,10 @@ app.use('/api/v1/external', require('./routes/externalProducts.route'));
 // ==========================================
 app.get(['/portal', '/shop', '/store', '/dat-hang', '/san-pham', '/khach-hang'], (req, res) => {
     res.sendFile(path.join(__dirname, 'public', 'portal.html'));
+});
+app.get(['/thi-cong', '/thi-cong/*'], (req, res) => {
+    res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+    res.sendFile(path.join(__dirname, 'public', 'contractor-field.html'));
 });
 
 

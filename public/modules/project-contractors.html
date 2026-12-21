@@ -626,6 +626,20 @@
   </div>
 </div>
 
+<!-- ==================== MODAL: LINK NỘP ẢNH NHANH CHO THỢ THỜI VỤ (ZALO) ==================== -->
+<div id="modal-pc-magic-link" onclick="if(event.target === this) window.modProjContractors.closeMagicLinkModal()" class="hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4">
+  <div class="bg-white rounded-3xl max-w-lg w-full max-h-[90vh] flex flex-col shadow-2xl overflow-hidden" onclick="event.stopPropagation()">
+    <div class="flex justify-between items-center border-b px-5 py-4 bg-gradient-to-r from-indigo-900 via-blue-900 to-emerald-900 text-white shrink-0">
+      <div>
+        <h3 id="pc-ml-title" class="text-sm font-black flex items-center gap-2"><i class="fas fa-link text-amber-300"></i> Link Thợ Nộp Ảnh Nhanh (Gửi Zalo)</h3>
+        <p class="text-[11px] text-slate-300 mt-0.5">Không cần tải app hay đăng nhập — mở link nhập mã PIN để Check-in, chụp ảnh &amp; lưu App Inverter.</p>
+      </div>
+      <button type="button" onclick="window.modProjContractors.closeMagicLinkModal()" class="w-7 h-7 rounded-full bg-white/10 hover:bg-white/20 text-white font-bold flex items-center justify-center text-sm cursor-pointer">&times;</button>
+    </div>
+    <div id="pc-ml-body" class="p-5 overflow-y-auto space-y-3.5 text-xs"></div>
+  </div>
+</div>
+
 <script>
 window.modProjContractors = {
   projects: [],
@@ -658,7 +672,7 @@ window.modProjContractors = {
   loadTeams: async () => {
     try {
       const [teamRes, userRes] = await Promise.all([
-        fetch("/api/bidding/teams?t=" + Date.now()).then(r => r.json()).catch(() => ({ success: false, data: [] })),
+        fetch("/api/bidding/teams?include_shared=1&t=" + Date.now()).then(r => r.json()).catch(() => ({ success: false, data: [] })),
         fetch("/api/users?t=" + Date.now()).then(r => r.json()).catch(() => ({ success: false, data: [] }))
       ]);
       if (teamRes.success) {
@@ -1205,6 +1219,9 @@ window.modProjContractors = {
               "</div>" +
             "</div>" +
             "<div class='flex flex-wrap items-center gap-2'>" +
+              "<button type='button' onclick='window.modProjContractors.openMagicLinkModal(" + p.id + ")' class='px-3 py-2 " + (p.magic_link_info && p.magic_link_info.active ? "bg-emerald-500/25 hover:bg-emerald-500/35 text-emerald-200 border-emerald-400/50" : "bg-white/10 hover:bg-white/20 text-amber-200 border-white/20") + " border font-black rounded-xl text-xs transition flex items-center gap-1.5 cursor-pointer' title='Tạo link gửi Zalo cho thợ thời vụ nộp ảnh nghiệm thu (không cần đăng nhập)'>" +
+                "<i class='fas fa-link'></i> " + (p.magic_link_info && p.magic_link_info.active ? ("Link Thợ (PIN: " + esc(p.magic_link_info.pin) + ")") : "Link Thợ Nộp Ảnh") +
+              "</button>" +
               "<select id='pc-quick-progress' onchange='window.modProjContractors.quickUpdateProgress(" + p.id + ")' class='text-xs font-black bg-white text-slate-900 rounded-xl px-3 py-2 outline-none cursor-pointer'>" +
                 [0, 10, 25, 40, 50, 60, 75, 90, 100].map(v => "<option value='" + v + "' " + (Math.abs(Number(p.progress || 0) - v) <= 6 ? "selected" : "") + ">Tiến độ: " + v + "%</option>").join("") +
               "</select>" +
@@ -1880,6 +1897,112 @@ window.modProjContractors = {
     } catch (e) {
       alert("❌ Không xóa được ảnh!");
     }
+  },
+
+  _lastMagicZaloMsg: "",
+  openMagicLinkModal: (projectId) => {
+    const p = window.modProjContractors.currentProject;
+    if (!p || Number(p.id) !== Number(projectId)) return;
+    const esc = window.modProjContractors.escAttr;
+    const ml = p.magic_link_info || null;
+    const body = document.getElementById("pc-ml-body");
+    document.getElementById("pc-ml-title").innerHTML = "<i class='fas fa-link text-amber-300'></i> Link Thợ Nộp Ảnh — " + esc(p.project_code);
+
+    const statusBox = !ml
+      ? "<div class='p-3 rounded-2xl bg-slate-50 border border-slate-200 text-slate-600'>Chưa tạo Link nộp ảnh cho dự án này. Bấm <strong>Tạo Link &amp; Mã PIN</strong> bên dưới để gửi Zalo cho đội thợ.</div>"
+      : (ml.active
+        ? "<div class='p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 space-y-2'>" +
+            "<div class='flex items-center justify-between'><span class='font-black text-emerald-900'>🟢 Link đang hoạt động</span><span class='px-2 py-0.5 rounded-lg bg-emerald-600 text-white font-mono font-black'>PIN: " + esc(ml.pin) + "</span></div>" +
+            "<p class='text-[11px] text-emerald-800'>Người nhận: <strong>" + esc(ml.worker_label) + "</strong> • Đã gửi: <strong>" + (ml.submission_count || 0) + " lượt</strong>" + (ml.expires_at ? (" • Hạn: " + new Date(ml.expires_at).toLocaleDateString("vi-VN")) : "") + "</p>" +
+            (ml.url ? "<input type='text' readonly value='" + esc(ml.url) + "' onclick='this.select()' class='w-full px-2.5 py-1.5 rounded-xl bg-white border border-emerald-300 font-mono text-[11px] text-blue-700'>" : "") +
+            "<div class='flex flex-wrap gap-2 pt-1'>" +
+              "<button type='button' onclick='window.modProjContractors.copyExistingMagicZalo()' class='flex-1 py-2 px-3 bg-emerald-600 hover:bg-emerald-700 text-white font-black rounded-xl cursor-pointer'><i class='fas fa-copy mr-1'></i> Copy Tin Nhắn Zalo</button>" +
+              "<button type='button' onclick='window.modProjContractors.revokeMagicLink(" + p.id + ")' class='py-2 px-3 bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 font-bold rounded-xl cursor-pointer'><i class='fas fa-lock mr-1'></i> Khóa Link</button>" +
+            "</div>" +
+          "</div>"
+        : "<div class='p-3 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 font-bold'>" +
+            (ml.auto_locked_completed ? "🔒 Dự án đã hoàn tất 100% — Link đã tự động khóa." : (ml.revoked ? "⛔ Link trước đó đã bị thu hồi." : "⏰ Link trước đó đã hết hạn.")) +
+          "</div>");
+
+    if (ml && ml.active && ml.url) {
+      window.modProjContractors._lastMagicZaloMsg =
+        "📋 HỒ SƠ THI CÔNG DỰ ÁN: " + p.project_code + " — " + p.project_name + "\n" +
+        "📍 Địa chỉ: " + (p.address || [p.district, p.province_city].filter(Boolean).join(", ") || "Xem trong link") + "\n" +
+        "⚡ Hệ thống: " + (p.system_type || "Hybrid") + " " + (p.capacity_kwp || 0) + " kWp\n" +
+        "🔗 Link cập nhật tiến độ & chụp ảnh nghiệm thu (không cần đăng nhập):\n" + ml.url + "\n" +
+        "🔐 Mã PIN mở hồ sơ: " + ml.pin + "\n" +
+        "(Bấm link → nhập PIN để Check-in GPS, tick công việc, chụp ảnh hiện trường & lưu tài khoản App Inverter)";
+    } else {
+      window.modProjContractors._lastMagicZaloMsg = "";
+    }
+
+    body.innerHTML =
+      statusBox +
+      "<div class='p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-2.5'>" +
+        "<p class='font-black text-slate-800 uppercase text-[11px]'>" + (ml && ml.active ? "🔄 Đổi Link / Tạo Mã PIN Mới (Hủy link cũ)" : "➕ Tạo Link Nộp Ảnh Nhanh Cho Đội Thợ") + "</p>" +
+        "<div class='grid grid-cols-1 sm:grid-cols-2 gap-2.5'>" +
+          "<div><label class='block font-bold text-slate-600 mb-1'>Tên đội thợ / kỹ thuật nhận link</label><input type='text' id='pc-ml-worker' value='" + esc((ml && ml.worker_label) || p.assigned_contractor_name || "Đội thợ thi công") + "' class='w-full px-3 py-2 bg-white border border-slate-300 rounded-xl font-bold'></div>" +
+          "<div><label class='block font-bold text-slate-600 mb-1'>Mã PIN 4 số (để trống = tự sinh)</label><input type='text' id='pc-ml-pin' maxlength='6' placeholder='VD: 4829' class='w-full px-3 py-2 bg-white border border-slate-300 rounded-xl font-mono font-bold'></div>" +
+        "</div>" +
+        "<button type='button' onclick='window.modProjContractors.generateMagicLink(" + p.id + ")' class='w-full py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white font-black rounded-xl cursor-pointer shadow'>" +
+          "<i class='fas fa-wand-magic-sparkles mr-1'></i> " + (ml && ml.active ? "Tạo Link & PIN Mới" : "Tạo Link Gửi Zalo Ngay") +
+        "</button>" +
+      "</div>" +
+      "<div id='pc-ml-zalo-preview' class='" + (window.modProjContractors._lastMagicZaloMsg ? "" : "hidden") + " space-y-1'>" +
+        "<label class='block font-bold text-slate-700'>Nội dung tin nhắn Zalo (tự động ẩn giá hợp đồng &amp; giá vốn):</label>" +
+        "<textarea id='pc-ml-zalo-area' rows='6' readonly class='w-full p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-[11px] text-slate-700'>" + esc(window.modProjContractors._lastMagicZaloMsg) + "</textarea>" +
+      "</div>";
+
+    document.getElementById("modal-pc-magic-link").classList.remove("hidden");
+  },
+
+  generateMagicLink: async (projectId) => {
+    const worker_label = (document.getElementById("pc-ml-worker")?.value || "").trim();
+    const pin = (document.getElementById("pc-ml-pin")?.value || "").trim();
+    try {
+      const res = await fetch("/api/bidding/projects/" + projectId + "/magic-link", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ worker_label, pin })
+      });
+      const json = await res.json();
+      if (!json.success) throw new Error(json.error || "Không tạo được link");
+      window.modProjContractors._lastMagicZaloMsg = json.data.zalo_message || "";
+      if (navigator.clipboard && window.modProjContractors._lastMagicZaloMsg) {
+        navigator.clipboard.writeText(window.modProjContractors._lastMagicZaloMsg).catch(() => {});
+      }
+      alert("✅ Đã tạo Link & Mã PIN: " + json.data.pin + " (đã tự động copy tin nhắn gửi Zalo)!");
+      await window.modProjContractors.openDetail(projectId, window.modProjContractors.activeDetailTab || "work");
+      window.modProjContractors.openMagicLinkModal(projectId);
+    } catch (e) {
+      alert("❌ " + e.message);
+    }
+  },
+
+  copyExistingMagicZalo: () => {
+    const txt = window.modProjContractors._lastMagicZaloMsg || document.getElementById("pc-ml-zalo-area")?.value || "";
+    if (!txt) return;
+    if (navigator.clipboard) {
+      navigator.clipboard.writeText(txt).then(() => alert("✅ Đã copy tin nhắn Link + Mã PIN! Dán vào Zalo gửi thợ là dùng được ngay."));
+    }
+  },
+
+  revokeMagicLink: async (projectId) => {
+    if (!confirm("Thu hồi và khóa ngay Link nộp ảnh của dự án này? Đội thợ sẽ không mở lại được link cũ.")) return;
+    try {
+      const res = await fetch("/api/bidding/projects/" + projectId + "/magic-link", { method: "DELETE" });
+      const json = await res.json();
+      if (!json.success) throw new Error(json.error || "Không khóa được link");
+      alert(json.message);
+      window.modProjContractors.closeMagicLinkModal();
+      await window.modProjContractors.openDetail(projectId, window.modProjContractors.activeDetailTab || "work");
+    } catch (e) {
+      alert("❌ " + e.message);
+    }
+  },
+
+  closeMagicLinkModal: () => {
+    document.getElementById("modal-pc-magic-link").classList.add("hidden");
   },
 
   advanceProjectStep: async (projectId, newStatus, defaultPct) => {

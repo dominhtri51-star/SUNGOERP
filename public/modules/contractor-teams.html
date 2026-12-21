@@ -24,24 +24,28 @@
   </div>
 
   <!-- KPI Summary (Click để lọc nhanh) -->
-  <div class="grid grid-cols-2 lg:grid-cols-5 gap-2.5 shrink-0">
+  <div class="grid grid-cols-2 lg:grid-cols-6 gap-2.5 shrink-0">
     <button type="button" onclick="window.modContractorTeams.quickFilterStatus('')" class="text-left bg-white hover:border-blue-400 p-3.5 rounded-2xl border border-slate-200 shadow-2xs flex items-center gap-3 cursor-pointer transition">
       <div class="w-9 h-9 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center text-base shrink-0"><i class="fas fa-users"></i></div>
       <div><p class="text-[10px] font-bold text-slate-400 uppercase">Tổng Đội Thầu</p><h3 id="ct-kpi-total" class="text-base font-black text-slate-900">0</h3></div>
+    </button>
+    <button type="button" id="ct-kpi-pending-card" onclick="window.modContractorTeams.quickFilterStatus('PENDING_APPROVAL')" class="text-left bg-white hover:border-amber-400 p-3.5 rounded-2xl border border-slate-200 shadow-2xs flex items-center gap-3 cursor-pointer transition">
+      <div class="w-9 h-9 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center text-base shrink-0"><i class="fas fa-user-clock"></i></div>
+      <div><p class="text-[10px] font-bold text-amber-700 uppercase">Chờ Duyệt App</p><h3 id="ct-kpi-pending" class="text-base font-black text-amber-600">0</h3></div>
     </button>
     <button type="button" onclick="window.modContractorTeams.quickFilterStatus('ACTIVE')" class="text-left bg-white hover:border-emerald-400 p-3.5 rounded-2xl border border-slate-200 shadow-2xs flex items-center gap-3 cursor-pointer transition">
       <div class="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center text-base shrink-0"><i class="fas fa-check-circle"></i></div>
       <div><p class="text-[10px] font-bold text-slate-400 uppercase">Đang Hợp Tác</p><h3 id="ct-kpi-active" class="text-base font-black text-emerald-700">0</h3></div>
     </button>
-    <button type="button" onclick="window.modContractorTeams.quickFilterStatus('PAUSED')" class="text-left bg-white hover:border-amber-400 p-3.5 rounded-2xl border border-slate-200 shadow-2xs flex items-center gap-3 cursor-pointer transition">
-      <div class="w-9 h-9 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center text-base shrink-0"><i class="fas fa-pause-circle"></i></div>
-      <div><p class="text-[10px] font-bold text-slate-400 uppercase">Tạm Ngưng / Khóa</p><h3 id="ct-kpi-paused" class="text-base font-black text-amber-600">0</h3></div>
+    <button type="button" onclick="window.modContractorTeams.quickFilterStatus('PAUSED')" class="text-left bg-white hover:border-slate-400 p-3.5 rounded-2xl border border-slate-200 shadow-2xs flex items-center gap-3 cursor-pointer transition">
+      <div class="w-9 h-9 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center text-base shrink-0"><i class="fas fa-pause-circle"></i></div>
+      <div><p class="text-[10px] font-bold text-slate-400 uppercase">Tạm Ngưng / Khóa</p><h3 id="ct-kpi-paused" class="text-base font-black text-slate-700">0</h3></div>
     </button>
     <div class="bg-white p-3.5 rounded-2xl border border-slate-200 shadow-2xs flex items-center gap-3">
       <div class="w-9 h-9 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center text-base shrink-0"><i class="fas fa-hard-hat"></i></div>
       <div><p class="text-[10px] font-bold text-slate-400 uppercase">Dự Án Đã Giao</p><h3 id="ct-kpi-projects" class="text-base font-black text-indigo-700">0</h3></div>
     </div>
-    <div class="bg-rose-50/70 p-3.5 rounded-2xl border border-rose-200 shadow-2xs col-span-2 lg:col-span-1 flex flex-col justify-center">
+    <div class="bg-rose-50/70 p-3.5 rounded-2xl border border-rose-200 shadow-2xs flex flex-col justify-center">
       <p class="text-[10px] font-black text-rose-700 uppercase">Còn Phải Trả Thầu</p>
       <h3 id="ct-kpi-payable" class="text-sm sm:text-base font-black text-rose-700">0 đ</h3>
     </div>
@@ -62,8 +66,9 @@
       </select>
       <select id="ct-filter-status" onchange="window.modContractorTeams.filter()" class="text-xs border border-slate-200 rounded-xl px-2.5 py-2 outline-none font-bold bg-slate-50 text-slate-700">
         <option value="">Tất cả trạng thái</option>
+        <option value="PENDING_APPROVAL">⏳ Chờ duyệt đăng ký App</option>
         <option value="ACTIVE">🟢 Đang hợp tác</option>
-        <option value="PAUSED">⏸️ Tạm ngưng</option>
+        <option value="PAUSED">⏸️ Tạm ngưng / Khóa</option>
         <option value="BLACKLIST">⛔ Ngưng hợp tác</option>
       </select>
     </div>
@@ -178,6 +183,17 @@
   </div>
 </div>
 
+<!-- Modal: Cấp Tài Khoản & Link Kích Hoạt App SUNGO Shop -->
+<div id="modal-ct-portal" onclick="if(event.target === this) window.modContractorTeams.closePortalModal()" class="hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4">
+  <div class="bg-white rounded-3xl max-w-lg w-full shadow-2xl overflow-hidden" onclick="event.stopPropagation()">
+    <div class="flex justify-between items-center border-b px-5 py-4 bg-gradient-to-r from-emerald-900 to-teal-900 text-white">
+      <h3 id="ct-portal-title" class="text-sm font-black flex items-center gap-2"><i class="fas fa-key text-amber-300"></i> Cấp Tài Khoản App SUNGO Shop</h3>
+      <button type="button" onclick="window.modContractorTeams.closePortalModal()" class="w-7 h-7 rounded-full bg-white/10 hover:bg-white/20 text-white font-bold flex items-center justify-center text-sm cursor-pointer">&times;</button>
+    </div>
+    <div id="ct-portal-body" class="p-5 space-y-3.5 text-xs"></div>
+  </div>
+</div>
+
 <!-- Modal: Xem Lịch Sử Dự Án & Công Nợ Của Đội Thầu -->
 <div id="modal-ct-history" onclick="if(event.target === this) window.modContractorTeams.closeHistoryModal()" class="hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4">
   <div class="bg-white rounded-3xl max-w-2xl w-full max-h-[85vh] flex flex-col shadow-2xl overflow-hidden" onclick="event.stopPropagation()">
@@ -214,9 +230,16 @@ window.modContractorTeams = {
   renderKPIs: () => {
     const list = window.modContractorTeams.teams || [];
     const setTxt = (id, v) => { const el = document.getElementById(id); if (el) el.innerText = v; };
+    const pendingCnt = list.filter(t => String(t.status || "").toUpperCase() === "PENDING_APPROVAL").length;
     setTxt("ct-kpi-total", list.length);
-    setTxt("ct-kpi-active", list.filter(t => (t.status || "ACTIVE") === "ACTIVE").length);
-    setTxt("ct-kpi-paused", list.filter(t => (t.status || "ACTIVE") !== "ACTIVE").length);
+    setTxt("ct-kpi-pending", pendingCnt);
+    const pCard = document.getElementById("ct-kpi-pending-card");
+    if (pCard) {
+      pCard.classList.toggle("border-amber-400", pendingCnt > 0);
+      pCard.classList.toggle("bg-amber-50/70", pendingCnt > 0);
+    }
+    setTxt("ct-kpi-active", list.filter(t => String(t.status || "ACTIVE").toUpperCase() === "ACTIVE").length);
+    setTxt("ct-kpi-paused", list.filter(t => ["PAUSED", "BLACKLIST"].includes(String(t.status || "ACTIVE").toUpperCase())).length);
     setTxt("ct-kpi-projects", list.reduce((s, t) => s + (Number(t.assigned_projects_count) || 0), 0));
     const payable = list.reduce((s, t) => s + (Number(t.remaining_payable) || 0), 0);
     setTxt("ct-kpi-payable", Math.round(payable).toLocaleString("vi-VN") + " đ");
@@ -250,17 +273,40 @@ window.modContractorTeams = {
         : (t.type === "SUPPLIER"
           ? `<span class="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold text-[10px]">NHÀ CUNG CẤP</span>`
           : `<span class="px-2 py-0.5 rounded bg-blue-100 text-blue-800 font-bold text-[10px]">ĐỘI THI CÔNG</span>`);
-      const statusBadge = st === "ACTIVE"
-        ? `<span class="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-bold text-[10px]">🟢 Đang hợp tác</span>`
-        : (st === "BLACKLIST"
-          ? `<span class="px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200 font-bold text-[10px]">⛔ Ngưng hợp tác</span>`
-          : `<span class="px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 font-bold text-[10px]">⏸️ Tạm ngưng</span>`);
+      const statusBadge = st === "PENDING_APPROVAL"
+        ? `<span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300 font-black text-[10px]">⏳ Chờ duyệt đăng ký</span>`
+        : (st === "ACTIVE"
+          ? `<span class="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-bold text-[10px]">🟢 Đang hợp tác</span>`
+          : (st === "BLACKLIST"
+            ? `<span class="px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200 font-bold text-[10px]">⛔ Ngưng hợp tác</span>`
+            : `<span class="px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 font-bold text-[10px]">⏸️ Tạm ngưng</span>`));
+      const portalBadge = st === "PENDING_APPROVAL"
+        ? `<div class="p-2.5 rounded-xl bg-amber-50 border border-amber-300 flex items-center justify-between gap-2 text-[11px]">
+             <span class="font-bold text-amber-900"><i class="fas fa-mobile-screen-button mr-1"></i> Tự đăng ký từ SUNGO Shop — đang chờ duyệt</span>
+           </div>`
+        : (st !== "ACTIVE" || t.portal_enabled === false
+          ? `<div class="px-2.5 py-1.5 rounded-xl bg-rose-50/70 border border-rose-200 text-[11px] font-bold text-rose-700 flex items-center justify-between">
+               <span><i class="fas fa-lock mr-1"></i> App SUNGO Shop: Đang khóa</span>
+               ${st === "ACTIVE" ? `<button type="button" onclick="window.modContractorTeams.openPortalLinkModal(${t.id})" class="text-emerald-700 underline cursor-pointer">Mở lại</button>` : ""}
+             </div>`
+          : (t.portal_has_password
+            ? `<div class="px-2.5 py-1.5 rounded-xl bg-emerald-50/70 border border-emerald-200 text-[11px] font-bold text-emerald-800 flex items-center justify-between">
+                 <span><i class="fas fa-mobile-screen-button mr-1 text-emerald-600"></i> App SUNGO Shop: Đã kích hoạt</span>
+                 <button type="button" onclick="window.modContractorTeams.revokePortal(${t.id}, '${esc(t.name)}')" class="text-rose-600 hover:underline cursor-pointer text-[10px]">Khóa TK</button>
+               </div>`
+            : (t.portal_has_pending_link
+              ? `<div class="px-2.5 py-1.5 rounded-xl bg-blue-50 border border-blue-200 text-[11px] font-bold text-blue-800 flex items-center justify-between">
+                   <span><i class="fas fa-link mr-1"></i> Đã tạo link đặt MK (chờ đội thầu mở)</span>
+                 </div>`
+              : `<div class="px-2.5 py-1.5 rounded-xl bg-slate-50 border border-slate-200 text-[11px] text-slate-600 flex items-center justify-between">
+                   <span><i class="fas fa-key mr-1 text-slate-400"></i> Chưa cấp mật khẩu App riêng</span>
+                 </div>`)));
       const nextToggleStatus = st === "ACTIVE" ? "PAUSED" : "ACTIVE";
       const assignedCnt = Number(t.assigned_projects_count) || 0;
       const payable = Number(t.remaining_payable) || 0;
 
       return `
-        <div class="bg-white rounded-2xl border ${st === "ACTIVE" ? "border-slate-200" : "border-amber-200 bg-amber-50/20"} p-4 sm:p-5 shadow-xs flex flex-col justify-between space-y-3.5 hover:shadow-md transition">
+        <div class="bg-white rounded-2xl border ${st === "PENDING_APPROVAL" ? "border-amber-400 ring-2 ring-amber-200/70" : (st === "ACTIVE" ? "border-slate-200" : "border-amber-200 bg-amber-50/20")} p-4 sm:p-5 shadow-xs flex flex-col justify-between space-y-3.5 hover:shadow-md transition">
           <div class="space-y-3">
             <div class="flex justify-between items-start gap-2">
               <div class="min-w-0">
@@ -275,6 +321,8 @@ window.modContractorTeams = {
                 <i class="fas fa-star text-amber-400"></i> ${Number(t.rating_avg || 5).toFixed(1)}
               </div>
             </div>
+
+            ${portalBadge}
 
             <div class="grid grid-cols-2 gap-2 text-xs bg-slate-50 p-3 rounded-xl border border-slate-100">
               <div>
@@ -309,18 +357,30 @@ window.modContractorTeams = {
 
           <!-- Thanh Thao Tác Quản Trị -->
           <div class="flex flex-wrap items-center gap-1.5 pt-3 border-t border-slate-100">
-            <button type="button" onclick="window.modContractorTeams.openFormModal(${t.id})" class="flex-1 py-1.5 px-2.5 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl text-xs cursor-pointer flex items-center justify-center gap-1">
-              <i class="fas fa-edit"></i> Sửa
-            </button>
-            <button type="button" onclick="window.modContractorTeams.openHistoryModal(${t.id})" class="flex-1 py-1.5 px-2.5 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold rounded-xl text-xs cursor-pointer flex items-center justify-center gap-1">
-              <i class="fas fa-folder-open"></i> Dự Án (${assignedCnt})
-            </button>
-            <button type="button" onclick="window.modContractorTeams.toggleStatus(${t.id}, '${nextToggleStatus}')" class="py-1.5 px-2.5 ${st === "ACTIVE" ? "bg-amber-50 hover:bg-amber-100 text-amber-800 border-amber-200" : "bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border-emerald-200"} border font-bold rounded-xl text-xs cursor-pointer" title="${st === "ACTIVE" ? "Tạm ngưng hợp tác" : "Mở lại hợp tác"}">
-              <i class="fas ${st === "ACTIVE" ? "fa-pause" : "fa-play"}"></i>
-            </button>
-            <button type="button" onclick="window.modContractorTeams.deleteTeam(${t.id}, '${esc(t.name)}')" class="py-1.5 px-2.5 bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 font-bold rounded-xl text-xs cursor-pointer" title="Xóa hồ sơ đội thầu">
-              <i class="fas fa-trash-alt"></i>
-            </button>
+            ${st === "PENDING_APPROVAL" ? `
+              <button type="button" onclick="window.modContractorTeams.approveTeam(${t.id}, '${esc(t.name)}')" class="flex-1 py-2 px-3 bg-emerald-600 hover:bg-emerald-700 text-white font-black rounded-xl text-xs cursor-pointer flex items-center justify-center gap-1 shadow-xs">
+                <i class="fas fa-check-circle"></i> Duyệt &amp; Mở App
+              </button>
+              <button type="button" onclick="window.modContractorTeams.deleteTeam(${t.id}, '${esc(t.name)}')" class="py-2 px-3 bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 font-bold rounded-xl text-xs cursor-pointer">
+                <i class="fas fa-times"></i> Từ Chối
+              </button>
+            ` : `
+              <button type="button" onclick="window.modContractorTeams.openPortalLinkModal(${t.id})" class="flex-1 py-1.5 px-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-black rounded-xl text-xs cursor-pointer flex items-center justify-center gap-1 whitespace-nowrap" title="Tạo link kích hoạt / đặt mật khẩu App SUNGO Shop gửi qua Zalo">
+                <i class="fas fa-key"></i> Cấp TK App
+              </button>
+              <button type="button" onclick="window.modContractorTeams.openFormModal(${t.id})" class="py-1.5 px-2.5 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl text-xs cursor-pointer flex items-center justify-center gap-1">
+                <i class="fas fa-edit"></i> Sửa
+              </button>
+              <button type="button" onclick="window.modContractorTeams.openHistoryModal(${t.id})" class="py-1.5 px-2.5 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold rounded-xl text-xs cursor-pointer flex items-center justify-center gap-1">
+                <i class="fas fa-folder-open"></i> ${assignedCnt}
+              </button>
+              <button type="button" onclick="window.modContractorTeams.toggleStatus(${t.id}, '${nextToggleStatus}')" class="py-1.5 px-2.5 ${st === "ACTIVE" ? "bg-amber-50 hover:bg-amber-100 text-amber-800 border-amber-200" : "bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border-emerald-200"} border font-bold rounded-xl text-xs cursor-pointer" title="${st === "ACTIVE" ? "Tạm ngưng & khóa quyền App" : "Mở lại hợp tác"}">
+                <i class="fas ${st === "ACTIVE" ? "fa-pause" : "fa-play"}"></i>
+              </button>
+              <button type="button" onclick="window.modContractorTeams.deleteTeam(${t.id}, '${esc(t.name)}')" class="py-1.5 px-2.5 bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 font-bold rounded-xl text-xs cursor-pointer" title="Xóa hồ sơ đội thầu">
+                <i class="fas fa-trash-alt"></i>
+              </button>
+            `}
           </div>
         </div>
       `;
@@ -340,7 +400,7 @@ window.modContractorTeams = {
         (t.coverage_areas || "").toLowerCase().includes(term);
       const matchType = !type || t.type === type;
       const curSt = String(t.status || "ACTIVE").toUpperCase();
-      const matchStatus = !status || (status === "PAUSED" ? curSt !== "ACTIVE" : curSt === status);
+      const matchStatus = !status || (status === "PAUSED" ? ["PAUSED", "BLACKLIST"].includes(curSt) : curSt === status);
       return matchTerm && matchType && matchStatus;
     });
 
@@ -471,6 +531,93 @@ window.modContractorTeams = {
 
   closeHistoryModal: () => {
     document.getElementById("modal-ct-history").classList.add("hidden");
+  },
+
+  approveTeam: async (teamId, name) => {
+    if (!confirm(`Xác nhận DUYỆT đội thầu "${name}" và mở quyền truy cập Sàn Dự Án trên App SUNGO Shop?`)) return;
+    try {
+      const res = await fetch("/api/bidding/teams/" + teamId + "/approve", { method: "POST" });
+      const json = await res.json();
+      if (!json.success) throw new Error(json.error || "Không duyệt được hồ sơ");
+      alert(json.message);
+      await window.modContractorTeams.load();
+    } catch (err) {
+      alert("❌ " + err.message);
+    }
+  },
+
+  revokePortal: async (teamId, name) => {
+    if (!confirm(`Thu hồi ngay quyền đăng nhập Cổng Nhà Thầu trên SUNGO Shop của "${name}"?`)) return;
+    try {
+      const res = await fetch("/api/bidding/teams/" + teamId + "/revoke-portal", { method: "POST" });
+      const json = await res.json();
+      if (!json.success) throw new Error(json.error || "Không thu hồi được");
+      alert(json.message);
+      await window.modContractorTeams.load();
+    } catch (err) {
+      alert("❌ " + err.message);
+    }
+  },
+
+  _lastPortalZaloMsg: "",
+  openPortalLinkModal: async (teamId) => {
+    const t = window.modContractorTeams.teams.find(x => Number(x.id) === Number(teamId));
+    if (!t) return;
+    const esc = window.modContractorTeams.esc;
+    document.getElementById("ct-portal-title").innerHTML = `<i class="fas fa-key text-amber-300"></i> Cấp TK App SUNGO Shop — ${esc(t.name)}`;
+    document.getElementById("ct-portal-body").innerHTML = `<div class="py-6 text-center text-slate-500"><i class="fas fa-spinner fa-spin mr-1"></i> Đang tạo link kích hoạt bảo mật (72 giờ)...</div>`;
+    document.getElementById("modal-ct-portal").classList.remove("hidden");
+
+    try {
+      const res = await fetch("/api/bidding/teams/" + teamId + "/portal-link", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({})
+      });
+      const json = await res.json();
+      if (!json.success) throw new Error(json.error || "Không tạo được link");
+      const d = json.data;
+      window.modContractorTeams._lastPortalZaloMsg = d.zalo_message || d.url;
+      document.getElementById("ct-portal-body").innerHTML = `
+        <div class="p-3 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-900 space-y-1">
+          <p class="font-black">✅ Link đặt mật khẩu 1 lần trên App SUNGO Shop đã sẵn sàng!</p>
+          <p class="text-[11px] text-emerald-700">Chỉ dùng cho Cổng Nhà Thầu tại <strong>shop.sungo.vn</strong> — hoàn toàn tách biệt khỏi SUNGO ERP nội bộ.</p>
+        </div>
+        <div class="space-y-1">
+          <label class="block font-bold text-slate-700">SĐT đăng nhập của đội trưởng</label>
+          <div class="px-3 py-2 rounded-xl bg-slate-100 font-mono font-black text-slate-900">${esc(t.phone || "---")}</div>
+        </div>
+        <div class="space-y-1">
+          <label class="block font-bold text-slate-700">Link kích hoạt (hiệu lực 72 giờ)</label>
+          <input type="text" readonly value="${esc(d.url)}" onclick="this.select()" class="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-300 font-mono text-[11px] text-blue-700">
+        </div>
+        <div class="space-y-1">
+          <label class="block font-bold text-slate-700">Tin nhắn mẫu gửi Zalo cho đội thầu</label>
+          <textarea id="ct-portal-zalo-txt" rows="6" readonly class="w-full p-3 rounded-xl bg-slate-50 border border-slate-200 text-[11px] font-medium text-slate-700">${esc(d.zalo_message)}</textarea>
+        </div>
+        <div class="flex flex-wrap justify-between gap-2 pt-2 border-t">
+          <button type="button" onclick="window.modContractorTeams.copyPortalZalo()" class="flex-1 py-2.5 px-4 bg-emerald-600 hover:bg-emerald-700 text-white font-black rounded-xl cursor-pointer flex items-center justify-center gap-1.5 shadow">
+            <i class="fas fa-copy"></i> Copy Tin Nhắn Gửi Zalo
+          </button>
+          <button type="button" onclick="window.modContractorTeams.closePortalModal()" class="py-2.5 px-4 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl cursor-pointer">Đóng</button>
+        </div>
+      `;
+      await window.modContractorTeams.load();
+    } catch (err) {
+      document.getElementById("ct-portal-body").innerHTML = `<div class="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 font-bold">❌ ${esc(err.message)}</div>`;
+    }
+  },
+
+  copyPortalZalo: () => {
+    const txt = window.modContractorTeams._lastPortalZaloMsg || document.getElementById("ct-portal-zalo-txt")?.value || "";
+    if (!txt) return;
+    if (navigator.clipboard) {
+      navigator.clipboard.writeText(txt).then(() => alert("✅ Đã copy tin nhắn cấp tài khoản App SUNGO Shop! Dán vào Zalo gửi cho đội trưởng là xong."));
+    }
+  },
+
+  closePortalModal: () => {
+    document.getElementById("modal-ct-portal").classList.add("hidden");
   }
 };
 

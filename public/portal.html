@@ -2,22 +2,34 @@
 <html lang="vi">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0">
-    <title>Cổng Đặt Hàng Năng Lượng Mặt Trời SUNGO | B2B & B2C Chính Hãng Giá Sỉ</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover">
+    <title>SUNGO Shop | Ứng Dụng Đặt Hàng Điện Mặt Trời Chính Hãng Giá Sỉ</title>
+
+    <!-- PWA / Web App Configuration & Home Screen Icons -->
+    <link rel="manifest" href="/shop-manifest.json">
+    <meta name="theme-color" content="#ffffff">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <meta name="apple-mobile-web-app-title" content="SUNGO Shop">
+    <meta name="application-name" content="SUNGO Shop">
+    <link rel="icon" type="image/png" sizes="64x64" href="/icons/shop-favicon-64.png">
+    <link rel="icon" type="image/png" sizes="192x192" href="/icons/shop-icon-192.png">
+    <link rel="apple-touch-icon" sizes="180x180" href="/icons/shop-apple-touch-icon.png">
     
     <!-- SEO & Metadata -->
-    <meta name="description" content="Cổng đặt hàng trực tuyến thiết bị điện năng lượng mặt trời SUNGO. Cung cấp biến tần hybrid, pin lưu trữ Lithium, bơm năng lượng mặt trời, tấm pin NLMT chính hãng. Đăng ký nhận giá sỉ ưu đãi.">
-    <meta name="keywords" content="điện mặt trời sungo, cổng khách hàng sungo, biến tần hybrid sungo, pin lithium năng lượng mặt trời, inverter sungrow deye luxpower, bơm năng lượng mặt trời, giá sỉ điện mặt trời">
+    <meta name="description" content="Ứng dụng đặt hàng trực tuyến thiết bị điện năng lượng mặt trời SUNGO. Cung cấp biến tần hybrid, pin lưu trữ Lithium, bơm năng lượng mặt trời, tấm pin NLMT chính hãng. Đăng ký nhận giá sỉ ưu đãi.">
+    <meta name="keywords" content="điện mặt trời sungo, app sungo shop, cổng khách hàng sungo, biến tần hybrid sungo, pin lithium năng lượng mặt trời, inverter sungrow deye luxpower, bơm năng lượng mặt trời, giá sỉ điện mặt trời">
     <meta name="author" content="CÔNG TY TNHH ĐIỆN MẶT TRỜI SUNGO">
     <meta name="robots" content="index, follow">
-    <link rel="canonical" href="https://app.sungo.vn/portal">
+    <link rel="canonical" href="https://shop.sungo.vn/">
     
-    <!-- Open Graph / Facebook -->
+    <!-- Open Graph / Facebook / Zalo -->
     <meta property="og:type" content="website">
-    <meta property="og:url" content="https://app.sungo.vn/portal">
-    <meta property="og:title" content="Cổng Đặt Hàng Năng Lượng Mặt Trời SUNGO | Giá Sỉ & Đại Lý">
-    <meta property="og:description" content="Đặt hàng thiết bị năng lượng mặt trời chính hãng nhanh chóng. Hưởng giá sỉ mức 2 khi đăng nhập. Thanh toán VietQR tự động.">
-    <meta property="og:image" content="https://app.sungo.vn/assets/logo.png">
+    <meta property="og:url" content="https://shop.sungo.vn/">
+    <meta property="og:title" content="SUNGO Shop | Ứng Dụng Đặt Hàng Điện Mặt Trời Giá Sỉ & Đại Lý">
+    <meta property="og:description" content="Đặt hàng thiết bị năng lượng mặt trời chính hãng nhanh chóng. Hưởng giá sỉ ưu đãi khi đăng nhập. Thanh toán VietQR tự động.">
+    <meta property="og:image" content="https://shop.sungo.vn/icons/shop-og-share.png">
 
     <!-- Schema.org JSON-LD -->
     <script type="application/ld+json">
@@ -25,8 +37,8 @@
       "@context": "https://schema.org",
       "@type": "Store",
       "name": "SUNGO Solar - Cổng Đặt Hàng Trực Tuyến",
-      "url": "https://app.sungo.vn/portal",
-      "telephone": "+84979888999",
+      "url": "https://shop.sungo.vn/",
+      "telephone": "+84389537893",
       "address": {
         "@type": "PostalAddress",
         "addressLocality": "Thủ Đức",
@@ -35,6 +47,22 @@
       },
       "priceRange": "₫₫"
     }
+    </script>
+
+    <!-- Early Capture for 1-Click Desktop PWA Shortcut Install (Must run in <head> so event is never missed!) -->
+    <script>
+        window.__sungoDeferredPrompt = null;
+        window.addEventListener('beforeinstallprompt', function (e) {
+            e.preventDefault();
+            window.__sungoDeferredPrompt = e;
+            window.dispatchEvent(new CustomEvent('sungo:pwa-ready'));
+        });
+        (function () {
+            var h = (window.location.hostname || '').toLowerCase();
+            if ('serviceWorker' in navigator && (h.indexOf('shop.') === 0 || h.indexOf('store.') === 0 || h === 'localhost')) {
+                navigator.serviceWorker.register('/shop-sw.js', { scope: '/' }).catch(function () {});
+            }
+        })();
     </script>
 
     <!-- Google Identity Services (Google Sign-In) -->
@@ -163,11 +191,9 @@
             /* Header gọn + tự thu khi cuộn xuống */
             .m-hdr { box-shadow: 0 1px 0 rgba(15,23,42,.06); background: rgba(255,255,255,.97); }
             .m-hdr > div { padding-left: 14px; padding-right: 14px; }
-            .m-brand-row { height: 54px !important; max-height: 54px; gap: 10px !important; transition: max-height .22s ease, opacity .18s ease; overflow: hidden; }
+            .m-brand-row { height: 54px !important; max-height: 54px; gap: 8px !important; transition: max-height .22s ease, opacity .18s ease; overflow: hidden; }
             .m-hdr.m-collapsed .m-brand-row { max-height: 0; opacity: 0; }
-            #brand-home-link > div:first-child { width: 36px; height: 36px; border-radius: 11px; }
-            #brand-home-link > div:first-child i { font-size: 16px; }
-            #brand-home-link span.text-xl { font-size: 19px; }
+            #brand-home-link img.brand-logo-img { height: 34px; width: auto; }
             .m-search-row { padding-bottom: 8px !important; }
             #mobile-search-input { font-size: 16px; padding: 9px 14px 9px 40px; border-radius: 999px; background: #f1f5f9; border-color: transparent; }
             .m-search-row i.fa-magnifying-glass { top: 50% !important; transform: translateY(-50%); left: 15px !important; font-size: 13px; }
@@ -275,8 +301,8 @@
             .m-sheet-item .chev { margin-left: auto; color: #cbd5e1; font-size: 12px; }
 
             /* Modal → bottom sheet */
-            #product-detail-modal, #checkout-modal, #my-orders-modal, #auth-modal { align-items: flex-end !important; padding: 0 !important; }
-            #product-detail-modal > div, #checkout-modal > div, #my-orders-modal > div, #auth-modal > div { width: 100%; max-width: 100% !important; max-height: 92vh !important; overflow-y: auto; margin: 0 !important; border-radius: 24px 24px 0 0 !important; border: 0 !important; animation: mSheetUp .26s ease; padding-bottom: env(safe-area-inset-bottom); }
+            #product-detail-modal, #checkout-modal, #my-orders-modal, #auth-modal, #shop-install-guide-modal { align-items: flex-end !important; padding: 0 !important; }
+            #product-detail-modal > div, #checkout-modal > div, #my-orders-modal > div, #auth-modal > div, #shop-install-guide-modal > div { width: 100%; max-width: 100% !important; max-height: 92vh !important; overflow-y: auto; margin: 0 !important; border-radius: 24px 24px 0 0 !important; border: 0 !important; animation: mSheetUp .26s ease; padding-bottom: env(safe-area-inset-bottom); }
             #auth-modal > div { padding: 22px 18px calc(22px + env(safe-area-inset-bottom)) !important; }
             #product-detail-content { padding: 18px 16px 22px !important; }
             #cart-drawer { max-width: 100% !important; }
@@ -284,6 +310,37 @@
             #mobile-category-drawer > div:last-child { width: 86%; border-radius: 0 22px 22px 0; }
         }
         @keyframes mSheetUp { from { transform: translateY(40px); opacity: .4; } to { transform: none; opacity: 1; } }
+        @keyframes pwaFloatIn { from { transform: translateY(24px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+        @keyframes pwaBounceDown { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(5px); } }
+        button, a, .mcard, .mcard-row-item, .mcard-list-item { -webkit-tap-highlight-color: transparent; }
+
+        /* Tối ưu giao diện khi chạy ở chế độ Standalone Web App (Đã cài ra màn hình chính) */
+        @media all and (display-mode: standalone) {
+            #portal-header { padding-top: env(safe-area-inset-top); }
+            .shop-install-trigger, #shop-pwa-welcome-prompt { display: none !important; }
+        }
+        html.is-standalone-webapp .shop-install-trigger,
+        html.is-standalone-webapp #shop-pwa-welcome-prompt {
+            display: none !important;
+        }
+        #shop-pwa-welcome-prompt {
+            position: fixed;
+            z-index: 46;
+            right: 22px;
+            bottom: 22px;
+            width: 386px;
+            max-width: calc(100vw - 24px);
+            animation: pwaFloatIn .32s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+        @media (max-width: 767px) {
+            #shop-pwa-welcome-prompt {
+                left: 10px;
+                right: 10px;
+                width: auto;
+                max-width: none;
+                bottom: calc(68px + env(safe-area-inset-bottom));
+            }
+        }
     </style>
     <script>
         // Breakpoint mobile dùng chung cho các hàm render (desktop giữ nguyên giao diện cũ)
@@ -298,7 +355,7 @@
         <div class="max-w-7xl mx-auto flex items-center justify-between">
             <div class="overflow-hidden w-full whitespace-nowrap">
                 <div id="top-announcement-text" class="animate-marquee inline-block font-extrabold text-[12px] tracking-wide text-slate-950 cursor-pointer">
-                    🔥 CHÍNH SÁCH GIÁ SỈ TẬN GỐC CHO ĐẠI LÝ &amp; THỢ LẮP ĐẶT • BẢO HÀNH CHÍNH HÃNG CO/CQ • GIAO HỎA TỐC TOÀN QUỐC • HOTLINE: 0988.762.435
+                    🔥 CHÍNH SÁCH GIÁ SỈ TẬN GỐC CHO ĐẠI LÝ &amp; THỢ LẮP ĐẶT • BẢO HÀNH CHÍNH HÃNG CO/CQ • GIAO HỎA TỐC TOÀN QUỐC • HOTLINE: 0389.537.893
                 </div>
             </div>
         </div>
@@ -322,8 +379,8 @@
                 </span>
             </div>
             <div class="flex items-center gap-4 text-xs font-medium">
-                <a href="tel:0988762435" id="topbar-hotline-link" class="hover:text-emerald-300 transition flex items-center gap-1">
-                    <i class="fas fa-phone-volume text-emerald-400"></i> Hotline: <span id="topbar-hotline-val">0988.762.435</span>
+                <a href="tel:0389537893" id="topbar-hotline-link" class="hover:text-emerald-300 transition flex items-center gap-1">
+                    <i class="fas fa-phone-volume text-emerald-400"></i> Hotline: <span id="topbar-hotline-val">0389.537.893</span>
                 </a>
                 <a href="/warranty" target="_blank" class="hover:text-emerald-300 transition hidden sm:flex items-center gap-1">
                     <i class="fas fa-shield-halved text-emerald-400"></i> Tra Cứu Bảo Hành
@@ -338,16 +395,13 @@
             <div class="m-brand-row flex items-center justify-between h-16 sm:h-20 gap-3 sm:gap-6">
                 
                 <!-- Logo & Brand -->
-                <a href="/portal" id="brand-home-link" class="flex items-center gap-3 shrink-0 group">
-                    <div class="w-10 h-10 sm:w-12 sm:h-12 rounded-xl bg-gradient-to-tr from-sungo-700 to-emerald-500 flex items-center justify-center text-white shadow-md shadow-emerald-500/20 group-hover:scale-105 transition transform">
-                        <i class="fas fa-solar-panel text-lg sm:text-xl"></i>
-                    </div>
-                    <div>
+                <a href="/" id="brand-home-link" class="flex items-center gap-2.5 sm:gap-3 shrink-0 group">
+                    <img src="/icons/shop-logo-horizontal.png" alt="SUNGO - Go with Sunshine" class="brand-logo-img h-9 sm:h-11 w-auto object-contain group-hover:scale-[1.03] transition transform select-none">
+                    <div class="hidden lg:block pl-2.5 border-l border-slate-200">
                         <div class="flex items-center gap-1.5">
-                            <span class="text-xl sm:text-2xl font-black tracking-tight text-slate-900 group-hover:text-sungo-600 transition">SUNGO</span>
-                            <span class="m-hide text-xs font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-sungo-100 text-sungo-700">PORTAL</span>
+                            <span class="text-[11px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200">WEB APP</span>
                         </div>
-                        <p class="text-[11px] text-slate-500 font-medium hidden sm:block">Cổng Đặt Hàng B2B & B2C Chính Hãng</p>
+                        <p class="text-[11px] text-slate-500 font-semibold mt-0.5">Cổng Đặt Hàng B2B &amp; B2C Chính Hãng</p>
                     </div>
                 </a>
 
@@ -365,8 +419,32 @@
                 </div>
 
                 <!-- Right Action Buttons -->
-                <div class="flex items-center gap-2 sm:gap-3">
+                <div class="flex items-center gap-1.5 sm:gap-2.5">
                     
+                    <!-- Install App (Mobile) / Create Desktop Shortcut (PC) Button -->
+                    <button type="button" id="btn-header-install-app" onclick="openShopAppInstallAction()" class="shop-install-trigger h-9 sm:h-auto px-2.5 sm:px-3.5 sm:py-2 rounded-full sm:rounded-xl bg-gradient-to-r from-amber-50 to-sky-50 hover:from-amber-100 hover:to-sky-100 text-slate-800 font-extrabold text-[11px] sm:text-xs flex items-center gap-1.5 border border-amber-300/80 shadow-xs transition active:scale-95 cursor-pointer shrink-0" title="Tải ứng dụng SUNGO Shop hoặc Tạo Shortcut ra màn hình">
+                        <i id="header-install-icon" class="fas fa-mobile-screen-button text-amber-500 text-xs sm:text-sm"></i>
+                        <span id="header-install-label">Tải App</span>
+                    </button>
+
+                    <!-- Báo Giá & Tính Công Suất Button (Desktop & Tablet) -->
+                    <button type="button" onclick="openShopQuoteHub('hub')" class="m-hide relative p-2.5 sm:px-3.5 sm:py-2.5 rounded-xl bg-gradient-to-r from-amber-50 to-emerald-50 hover:from-amber-100 hover:to-emerald-100 text-emerald-900 font-extrabold text-xs sm:text-sm flex items-center gap-1.5 border border-emerald-300 shadow-xs transition active:scale-95 cursor-pointer shrink-0" title="Công cụ Tính công suất, Gói Combo & Xuất Báo giá PDF AI">
+                        <i class="fas fa-file-invoice text-emerald-600 text-base"></i>
+                        <span class="hidden sm:inline">Báo Giá</span>
+                    </button>
+
+                    <!-- QR Order Button (Desktop & Tablet) -->
+                    <button type="button" onclick="openShopQrScanner()" class="m-hide relative p-2.5 sm:px-3.5 sm:py-2.5 rounded-xl bg-gradient-to-r from-emerald-50 to-teal-50 hover:from-emerald-100 hover:to-teal-100 text-emerald-800 font-extrabold text-xs sm:text-sm flex items-center gap-1.5 border border-emerald-300 shadow-xs transition active:scale-95 cursor-pointer shrink-0" title="Quét mã QR trên Menu hoặc sản phẩm để đặt hàng nhanh">
+                        <i class="fas fa-qrcode text-emerald-600 text-base"></i>
+                        <span class="hidden sm:inline">Quét QR</span>
+                    </button>
+
+                    <!-- Mobile Top Cart Icon (hiển thị trên điện thoại khi tab giữa là Báo giá giống App v2.1.0) -->
+                    <button type="button" onclick="toggleCartDrawer(true)" class="m-only-flex relative w-9 h-9 rounded-full bg-slate-100 text-slate-800 items-center justify-center border border-slate-200 shrink-0" aria-label="Giỏ hàng">
+                        <i class="fas fa-cart-shopping text-sm"></i>
+                        <span id="m-top-cart-badge" class="hidden absolute -top-1 -right-1 min-w-[17px] h-[17px] px-1 rounded-full bg-rose-500 text-white text-[9.5px] font-extrabold items-center justify-center">0</span>
+                    </button>
+
                     <!-- Cart Button -->
                     <button onclick="toggleCartDrawer(true)" class="m-hide relative p-2.5 sm:px-4 sm:py-2.5 rounded-xl bg-slate-100 hover:bg-emerald-50 hover:text-sungo-600 text-slate-700 font-semibold text-sm flex items-center gap-2 border border-slate-200 transition">
                         <i class="fas fa-cart-shopping text-base sm:text-lg"></i>
@@ -377,9 +455,9 @@
                     <!-- Actions Area (Hotline & Đăng Nhập) -->
                     <div id="auth-actions-container" class="relative flex items-center gap-2">
                         <!-- Dynamic: Rendered by renderUserAuthNav() -->
-                        <a href="tel:0988762435" id="nav-hotline-link" class="hidden sm:inline-flex items-center gap-1.5 px-3 py-2.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 font-bold text-xs border border-amber-200 transition">
+                        <a href="tel:0389537893" id="nav-hotline-link" class="hidden sm:inline-flex items-center gap-1.5 px-3 py-2.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 font-bold text-xs border border-amber-200 transition">
                             <i class="fas fa-phone-volume text-amber-600"></i>
-                            <span id="nav-hotline-val">0988.762.435</span>
+                            <span id="nav-hotline-val">0389.537.893</span>
                         </a>
                         <button onclick="openAuthModal('login')" class="px-3.5 sm:px-4 py-2.5 rounded-xl bg-gradient-to-r from-sungo-600 to-emerald-600 hover:from-sungo-700 hover:to-emerald-700 text-white font-bold text-xs sm:text-sm shadow-md shadow-emerald-600/20 flex items-center gap-2 transition transform active:scale-95 cursor-pointer">
                             <i class="fas fa-key text-amber-300"></i>
@@ -391,13 +469,20 @@
 
             </div>
 
-            <!-- Mobile Search Bar -->
+            <!-- Mobile Search Bar + Quick QR Scan Button -->
             <div class="m-search-row pb-3 md:hidden">
-                <div class="relative">
-                    <input type="text" id="mobile-search-input" 
-                           placeholder="Tìm kiếm sản phẩm, thương hiệu, mã SKU..."
-                           class="w-full pl-10 pr-9 py-2 bg-slate-100 border border-slate-200 rounded-xl text-xs focus:bg-white focus:outline-none focus:ring-2 focus:ring-sungo-500">
-                    <i class="fas fa-magnifying-glass absolute left-3.5 top-2.5 text-slate-400 text-xs"></i>
+                <div class="flex items-center gap-2">
+                    <div class="relative flex-1 min-w-0">
+                        <input type="text" id="mobile-search-input" 
+                               placeholder="Tìm sản phẩm, mã SKU..."
+                               class="w-full pl-10 pr-9 py-2 bg-slate-100 border border-slate-200 rounded-xl text-xs focus:bg-white focus:outline-none focus:ring-2 focus:ring-sungo-500">
+                        <i class="fas fa-magnifying-glass absolute left-3.5 top-2.5 text-slate-400 text-xs"></i>
+                    </div>
+                    <button type="button" onclick="openShopQrScanner()" aria-label="Quét mã QR đặt hàng"
+                        class="h-10 px-3 rounded-full bg-gradient-to-r from-sungo-600 to-emerald-600 text-white font-extrabold text-xs shadow-sm shadow-emerald-600/25 flex items-center gap-1.5 shrink-0 active:scale-95 transition cursor-pointer">
+                        <i class="fas fa-qrcode text-sm"></i>
+                        <span>Quét QR</span>
+                    </button>
                 </div>
             </div>
 
@@ -405,6 +490,9 @@
             <div id="m-pills-slot">
                 <button type="button" class="m-cat-chip" onclick="toggleMobileCategoryDrawer(true)" aria-label="Mở danh mục">
                     <i class="fas fa-bars-staggered"></i><span>Danh mục</span>
+                </button>
+                <button type="button" class="m-cat-chip" onclick="openShopQuoteHub('hub')" style="background:#ecfdf5;border:1px solid #6ee7b7;color:#047857;" aria-label="Công cụ Báo giá">
+                    <i class="fas fa-file-invoice"></i><span>Báo giá</span>
                 </button>
             </div>
 
@@ -463,6 +551,23 @@
                         </span>
                     </div>
 
+                    <!-- Khối Công Cụ Báo Giá Nhanh Cho Thợ & Đại Lý (Desktop Sidebar) -->
+                    <div class="mb-3.5 p-3 rounded-2xl bg-gradient-to-br from-emerald-900 via-emerald-800 to-teal-900 text-white space-y-2 shadow-md">
+                        <div class="flex items-center justify-between">
+                            <span class="text-[10px] font-black uppercase tracking-wider text-amber-300"><i class="fas fa-wand-magic-sparkles mr-1"></i>Công cụ Báo giá</span>
+                            <span class="text-[9.5px] font-bold bg-white/15 px-2 py-0.5 rounded-full">Mới v2.1</span>
+                        </div>
+                        <button type="button" onclick="openShopQuoteHub('calculator')" class="w-full py-2 px-2.5 rounded-xl bg-white/12 hover:bg-white/20 text-left text-xs font-extrabold flex items-center justify-between transition cursor-pointer">
+                            <span>⚡ Tính công suất Solar</span><i class="fas fa-chevron-right text-[10px] text-amber-300"></i>
+                        </button>
+                        <button type="button" onclick="openShopQuoteHub('pdf')" class="w-full py-2 px-2.5 rounded-xl bg-white/12 hover:bg-white/20 text-left text-xs font-extrabold flex items-center justify-between transition cursor-pointer">
+                            <span>✨ Tạo báo giá PDF AI</span><i class="fas fa-chevron-right text-[10px] text-amber-300"></i>
+                        </button>
+                        <button type="button" onclick="openShopQuoteHub('combos')" class="w-full py-2 px-2.5 rounded-xl bg-white/12 hover:bg-white/20 text-left text-xs font-extrabold flex items-center justify-between transition cursor-pointer">
+                            <span>📦 Combo trọn gói</span><i class="fas fa-chevron-right text-[10px] text-amber-300"></i>
+                        </button>
+                    </div>
+
                     <!-- "Tất Cả Danh Mục" Button -->
                     <button onclick="selectMasterGroup('all')" id="btn-sidebar-all" class="w-full mb-3 px-3.5 py-2.5 rounded-2xl text-xs font-bold transition-all duration-200 flex items-center justify-between group cursor-pointer select-none bg-gradient-to-r from-sungo-600 to-emerald-600 text-white shadow-md shadow-emerald-600/25">
                         <div class="flex items-center gap-2.5">
@@ -484,9 +589,9 @@
                             <span>Hỗ Trợ Báo Giá Sỉ</span>
                         </div>
                         <p class="text-[11px] text-slate-500 mb-2 leading-relaxed">Tư vấn kỹ thuật & chọn cấu hình Solar nhanh 24/7:</p>
-                        <a href="tel:0918889988" class="inline-flex items-center gap-1.5 text-xs font-black text-sungo-700 hover:text-emerald-800 transition">
+                        <a href="tel:0389537893" class="inline-flex items-center gap-1.5 text-xs font-black text-sungo-700 hover:text-emerald-800 transition">
                             <i class="fas fa-phone-volume text-[11px]"></i>
-                            <span>0918.889.988</span>
+                            <span>0389.537.893</span>
                         </a>
                     </div>
 
@@ -616,11 +721,11 @@
     <footer class="bg-slate-900 text-slate-400 text-xs py-10 border-t border-slate-800 mt-12">
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 grid grid-cols-1 md:grid-cols-4 gap-8">
             <div class="space-y-3">
-                <div class="flex items-center gap-2 text-white font-extrabold text-lg">
-                    <div class="w-8 h-8 rounded-lg bg-sungo-600 flex items-center justify-center text-white">
-                        <i class="fas fa-solar-panel"></i>
+                <div class="flex items-center gap-2.5 text-white font-extrabold text-lg">
+                    <div class="bg-white px-2.5 py-1.5 rounded-xl shadow-sm flex items-center justify-center">
+                        <img src="/icons/shop-logo-horizontal.png" alt="SUNGO" class="h-7 w-auto object-contain">
                     </div>
-                    <span id="footer-brand-title">SUNGO SOLAR</span>
+                    <span id="footer-brand-title" class="sr-only">SUNGO SOLAR</span>
                 </div>
                 <div id="footer-company-desc" class="text-slate-400 leading-relaxed text-[11px] space-y-1">
                     <b class="text-slate-200" id="footer-company-name">CÔNG TY TNHH ĐIỆN MẶT TRỜI SUNGO</b>
@@ -633,7 +738,7 @@
                 </div>
                 <!-- Social links -->
                 <div id="footer-social-links" class="flex items-center gap-2 pt-1">
-                    <a id="footer-social-zalo" href="https://zalo.me/0988762435" target="_blank" class="w-7 h-7 rounded-lg bg-blue-600 hover:bg-blue-700 text-white flex items-center justify-center font-bold text-xs transition shadow-sm" title="Zalo Official">
+                    <a id="footer-social-zalo" href="https://zalo.me/0389537893" target="_blank" class="w-7 h-7 rounded-lg bg-blue-600 hover:bg-blue-700 text-white flex items-center justify-center font-bold text-xs transition shadow-sm" title="Zalo Official">
                         Z
                     </a>
                     <a id="footer-social-fb" href="https://facebook.com/sungo.vn" target="_blank" class="w-7 h-7 rounded-lg bg-blue-800 hover:bg-blue-900 text-white flex items-center justify-center text-xs transition shadow-sm" title="Facebook">
@@ -648,8 +753,8 @@
             <div>
                 <h4 class="text-white font-bold text-xs uppercase tracking-wider mb-3">Trung Tâm Hỗ Trợ</h4>
                 <ul class="space-y-2 text-[11px]">
-                    <li><a href="tel:0988762435" id="footer-hotline-sales-link" class="hover:text-emerald-400 transition"><i class="fas fa-phone mr-1.5"></i> Hotline Bán Hàng: <span id="footer-hotline-sales-val">0988.762.435</span></a></li>
-                    <li><a href="tel:0988762435" id="footer-hotline-tech-link" class="hover:text-emerald-400 transition"><i class="fas fa-headset mr-1.5"></i> Hỗ Trợ Kỹ Thuật: <span id="footer-hotline-tech-val">0988.762.435</span></a></li>
+                    <li><a href="tel:0389537893" id="footer-hotline-sales-link" class="hover:text-emerald-400 transition"><i class="fas fa-phone mr-1.5"></i> Hotline Bán Hàng: <span id="footer-hotline-sales-val">0389.537.893</span></a></li>
+                    <li><a href="tel:0389537893" id="footer-hotline-tech-link" class="hover:text-emerald-400 transition"><i class="fas fa-headset mr-1.5"></i> Hỗ Trợ Kỹ Thuật: <span id="footer-hotline-tech-val">0389.537.893</span></a></li>
                     <li><a href="/warranty" target="_blank" class="hover:text-emerald-400 transition"><i class="fas fa-shield-check mr-1.5"></i> Cổng Tra Cứu Bảo Hành</a></li>
                     <li><span id="footer-work-hours" class="hover:text-white"><i class="fas fa-clock mr-1.5"></i> Giờ làm việc: 08:00 - 17:30 (Thứ 2 - Thứ 7)</span></li>
                 </ul>
@@ -675,6 +780,26 @@
                         <i class="fas fa-shield-alt"></i> Hệ thống tự động tạo mã VietQR theo từng đơn
                     </p>
                 </div>
+                <!-- Official Mobile App Store & Google Play Badges in Footer -->
+                <div class="mt-3 pt-3 border-t border-slate-800">
+                    <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-2">Tải Ứng Dụng Di Động Chính Thức</div>
+                    <div class="grid grid-cols-2 gap-2">
+                        <a href="https://apps.apple.com/vn/app/sungo-shop/id6840580989" target="_blank" rel="noopener" class="flex items-center gap-2 px-2.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white transition">
+                            <i class="fab fa-apple text-lg text-white"></i>
+                            <div class="leading-tight">
+                                <div class="text-[8.5px] text-slate-400">Tải về trên</div>
+                                <div class="text-[11px] font-extrabold">App Store</div>
+                            </div>
+                        </a>
+                        <a href="https://play.google.com/store/apps/details?id=vn.sungo.shop" target="_blank" rel="noopener" class="flex items-center gap-2 px-2.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white transition">
+                            <i class="fab fa-google-play text-base text-emerald-400"></i>
+                            <div class="leading-tight">
+                                <div class="text-[8.5px] text-slate-400">Tải nội dung trên</div>
+                                <div class="text-[11px] font-extrabold">Google Play</div>
+                            </div>
+                        </a>
+                    </div>
+                </div>
             </div>
         </div>
 
@@ -697,9 +822,14 @@
                 <h3 class="font-extrabold text-slate-900 text-base">Giỏ Hàng Của Bạn</h3>
                 <span id="drawer-cart-count" class="px-2 py-0.5 rounded-full bg-sungo-100 text-sungo-800 text-xs font-bold">0</span>
             </div>
-            <button onclick="toggleCartDrawer(false)" class="w-8 h-8 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-600 flex items-center justify-center transition">
-                <i class="fas fa-xmark text-sm"></i>
-            </button>
+            <div class="flex items-center gap-2">
+                <button type="button" onclick="clearAllPortalCart()" id="btn-clear-all-cart" class="hidden px-2.5 py-1 rounded-full bg-rose-50 hover:bg-rose-100 text-rose-600 text-xs font-extrabold items-center gap-1 transition cursor-pointer">
+                    <i class="fas fa-trash-can text-[11px]"></i><span>Xóa hết</span>
+                </button>
+                <button onclick="toggleCartDrawer(false)" class="w-8 h-8 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-600 flex items-center justify-center transition">
+                    <i class="fas fa-xmark text-sm"></i>
+                </button>
+            </div>
         </div>
 
         <!-- Items List -->
@@ -710,7 +840,7 @@
         <!-- Drawer Footer -->
         <div class="p-4 sm:p-5 border-t border-slate-200 bg-slate-50 space-y-3">
             <div class="flex items-center justify-between text-xs text-slate-500">
-                <span>Tạm tính (<span id="cart-drawer-subtotal-qty">0</span> món):</span>
+                <span>Tạm tính (<span id="cart-drawer-subtotal-qty">0</span> hạng mục):</span>
                 <span id="cart-drawer-subtotal-money" class="text-sm font-bold text-slate-900 font-mono">0 đ</span>
             </div>
             <div class="flex items-center justify-between text-xs text-slate-500">
@@ -721,9 +851,14 @@
                 <span class="font-bold text-slate-900 text-sm">Tổng thanh toán:</span>
                 <span id="cart-drawer-total-money" class="text-lg sm:text-xl font-extrabold text-sungo-600 font-mono">0 đ</span>
             </div>
-            <button onclick="openCheckoutModal()" id="btn-proceed-checkout" class="w-full py-3.5 rounded-xl bg-sungo-600 hover:bg-sungo-700 text-white font-bold text-sm shadow-lg shadow-sungo-600/30 flex items-center justify-center gap-2 transition transform active:scale-95 disabled:opacity-50 disabled:pointer-events-none">
-                <i class="fas fa-credit-card"></i> Tiến Hành Đặt Hàng
-            </button>
+            <div class="grid grid-cols-12 gap-2">
+                <button type="button" id="btn-cart-export-pdf" onclick="toggleCartDrawer(false); openShopQuoteHub('pdf-from-cart');" class="col-span-5 py-3.5 px-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border-2 border-emerald-600 font-extrabold text-xs flex items-center justify-center gap-1.5 transition cursor-pointer disabled:opacity-50 disabled:pointer-events-none">
+                    <i class="fas fa-file-pdf text-emerald-700"></i><span>Báo Giá PDF</span>
+                </button>
+                <button onclick="openCheckoutModal()" id="btn-proceed-checkout" class="col-span-7 py-3.5 px-3 rounded-xl bg-sungo-600 hover:bg-sungo-700 text-white font-bold text-xs sm:text-sm shadow-lg shadow-sungo-600/30 flex items-center justify-center gap-2 transition transform active:scale-95 disabled:opacity-50 disabled:pointer-events-none">
+                    <i class="fas fa-credit-card"></i><span>Đặt Hàng Ngay</span>
+                </button>
+            </div>
         </div>
     </div>
 
@@ -1004,7 +1139,7 @@
                     <div>
                         <div class="flex items-center justify-between mb-1">
                             <label for="login-password" class="block text-xs font-bold text-slate-700">Mật khẩu *</label>
-                            <a href="tel:0988762435" class="text-[11px] text-sungo-600 hover:underline">Quên mật khẩu? Gọi SUNGO</a>
+                            <a href="tel:0389537893" class="text-[11px] text-sungo-600 hover:underline">Quên mật khẩu? Gọi SUNGO</a>
                         </div>
                         <div class="relative">
                             <input type="password" id="login-password" required autocomplete="current-password" placeholder="Nhập mật khẩu..." class="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm font-medium focus:bg-white focus:outline-none focus:ring-2 focus:ring-sungo-500 focus:border-sungo-500 transition pr-10">
@@ -1171,8 +1306,8 @@
             <h3 id="notice-modal-title" class="text-base font-black text-slate-900 mb-2">Thông báo</h3>
             <p id="notice-modal-body" class="text-xs text-slate-600 leading-relaxed"></p>
             <div class="mt-5 flex flex-col sm:flex-row gap-2 justify-center">
-                <a href="tel:0988762435" class="px-4 py-2.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 font-bold text-xs border border-amber-200 transition">
-                    <i class="fas fa-phone-volume"></i> Gọi 0988.762.435
+                <a href="tel:0389537893" class="px-4 py-2.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 font-bold text-xs border border-amber-200 transition">
+                    <i class="fas fa-phone-volume"></i> Gọi 0389.537.893
                 </a>
                 <button onclick="closeNoticeModal()" class="px-5 py-2.5 rounded-xl bg-sungo-600 hover:bg-sungo-700 text-white font-bold text-xs transition cursor-pointer">Đã hiểu</button>
             </div>
@@ -1227,19 +1362,70 @@
     </div>
 
     <!-- Toast Notification Container -->
-    <!-- MOBILE: Thanh điều hướng dưới + sheet tài khoản (chỉ hiện <= 767px) -->
+    <!-- MOBILE: Thanh điều hướng dưới + sheet tài khoản (chỉ hiện <= 767px) — Đồng bộ Tab giữa "Báo giá" giống App v2.1.0 -->
     <nav id="m-bottom-nav" aria-label="Điều hướng nhanh">
-        <button type="button" class="on" onclick="mNavHome()"><i class="fas fa-house"></i><span>Trang chủ</span></button>
-        <button type="button" onclick="toggleMobileCategoryDrawer(true)"><i class="fas fa-grip"></i><span>Danh mục</span></button>
-        <button type="button" class="m-nav-cart" onclick="toggleCartDrawer(true)"><span class="m-ic"><i class="fas fa-cart-shopping"></i><b id="m-cart-badge" class="zero">0</b></span><span>Giỏ hàng</span></button>
-        <button type="button" onclick="mNavOrders()"><i class="fas fa-receipt"></i><span>Đơn hàng</span></button>
-        <button type="button" onclick="openMobileAccountSheet()"><i class="fas fa-circle-user"></i><span id="m-nav-acc-label">Tài khoản</span></button>
+        <button type="button" id="m-nav-btn-home" class="on" onclick="mNavHome()"><i class="fas fa-house"></i><span>Cửa hàng</span></button>
+        <button type="button" id="m-nav-btn-cat" onclick="toggleMobileCategoryDrawer(true)"><i class="fas fa-grip"></i><span>Danh mục</span></button>
+        <button type="button" id="m-nav-btn-quote" class="m-nav-cart" onclick="openShopQuoteHub('hub')"><span class="m-ic"><i class="fas fa-file-invoice"></i></span><span>Báo giá</span></button>
+        <button type="button" id="m-nav-btn-orders" onclick="mNavOrders()"><i class="fas fa-receipt"></i><span>Đơn hàng</span></button>
+        <button type="button" id="m-nav-btn-acc" onclick="openMobileAccountSheet()"><i class="fas fa-circle-user"></i><span id="m-nav-acc-label">Tài khoản</span></button>
     </nav>
     <div id="m-account-sheet">
         <div class="m-sheet-bg" onclick="closeMobileAccountSheet()"></div>
         <div class="m-sheet">
             <div style="width:40px;height:4px;border-radius:4px;background:#cbd5e1;margin:2px auto 12px"></div>
             <div id="m-account-sheet-body"></div>
+        </div>
+    </div>
+
+    <!-- GỢI Ý KHÁCH TẢI APP CHÍNH THỨC (TRÊN ĐIỆN THOẠI) HOẶC TẠO SHORTCUT 1 CLICK (TRÊN MÁY TÍNH) -->
+    <div id="shop-pwa-welcome-prompt" class="hidden" role="region" aria-label="Tải ứng dụng SUNGO Shop">
+        <div class="bg-white/98 backdrop-blur-xl rounded-2xl border border-emerald-300/80 shadow-[0_18px_45px_-10px_rgba(15,23,42,0.28)] p-3.5 sm:p-4">
+            <div class="flex items-start gap-3">
+                <div class="w-14 h-14 rounded-2xl bg-white border border-slate-200 shadow-md p-1.5 flex items-center justify-center shrink-0">
+                    <img src="/icons/shop-icon-192.png" alt="App SUNGO Shop" class="w-full h-full object-contain rounded-xl">
+                </div>
+                <div class="flex-1 min-w-0">
+                    <div class="flex items-center gap-1.5">
+                        <span id="shop-pwa-badge-tag" class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-black uppercase tracking-wider">App Chính Thức</span>
+                        <span id="shop-pwa-badge-sub" class="text-[11px] font-bold text-sky-600">Miễn phí • 1 chạm</span>
+                    </div>
+                    <h4 id="shop-pwa-heading" class="text-[13.5px] sm:text-sm font-black text-slate-900 leading-snug mt-1">Tải ứng dụng SUNGO Shop</h4>
+                    <p id="shop-pwa-desc" class="text-[11.5px] text-slate-600 leading-snug mt-0.5">Xem giá sỉ đại lý nhanh hơn, lập báo giá PDF AI &amp; đặt hàng mượt mà!</p>
+                </div>
+                <button type="button" onclick="dismissShopWelcomePrompt(true)" class="w-7 h-7 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-500 flex items-center justify-center text-xs shrink-0 transition cursor-pointer" aria-label="Đóng gợi ý">
+                    <i class="fas fa-xmark"></i>
+                </button>
+            </div>
+            <div class="flex items-center gap-2 mt-3">
+                <button type="button" onclick="openShopAppInstallAction(true)" class="flex-1 h-10 rounded-xl bg-gradient-to-r from-sungo-700 via-sungo-600 to-emerald-600 hover:opacity-95 text-white font-extrabold text-xs sm:text-[13px] shadow-md shadow-emerald-600/20 flex items-center justify-center gap-2 transition active:scale-[0.98] cursor-pointer">
+                    <i id="shop-pwa-cta-icon" class="fas fa-download"></i>
+                    <span id="shop-pwa-cta-label">Tải Ứng Dụng Ngay</span>
+                </button>
+                <button type="button" onclick="dismissShopWelcomePrompt(true)" class="h-10 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold text-xs transition cursor-pointer shrink-0">
+                    Để sau
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL TẢI APP STORE / GOOGLE PLAY (ĐIỆN THOẠI) & SHORTCUT 1 CLICK (MÁY TÍNH) -->
+    <div id="shop-install-guide-modal" class="fixed inset-0 z-[60] bg-slate-900/60 backdrop-blur-xs hidden flex items-center justify-center p-4">
+        <div class="bg-white rounded-3xl max-w-md w-full shadow-2xl border border-slate-200 overflow-hidden">
+            <div class="bg-gradient-to-br from-emerald-50 via-white to-amber-50 px-5 pt-5 pb-4 border-b border-slate-100 relative">
+                <button type="button" onclick="closeShopInstallGuideModal()" class="w-8 h-8 rounded-full bg-slate-200/70 hover:bg-slate-300/80 text-slate-700 flex items-center justify-center text-sm absolute top-4 right-4 transition cursor-pointer" aria-label="Đóng">
+                    <i class="fas fa-xmark"></i>
+                </button>
+                <div class="flex flex-col items-center text-center">
+                    <div class="w-20 h-20 rounded-[22px] bg-white border border-slate-200 shadow-lg p-2 flex items-center justify-center mb-2.5">
+                        <img src="/icons/shop-icon-512.png" alt="Logo App SUNGO Shop" class="w-full h-full object-contain">
+                    </div>
+                    <span id="shop-install-modal-tag" class="text-[11px] font-extrabold text-emerald-800 bg-emerald-100 px-2.5 py-0.5 rounded-full mb-1">SUNGO Shop v2.1</span>
+                    <h3 id="shop-install-modal-title" class="text-base sm:text-lg font-black text-slate-900">Tải Ứng Dụng SUNGO Shop</h3>
+                    <p id="shop-install-modal-sub" class="text-xs text-slate-500 mt-0.5">Ứng dụng chính thức dành cho Khách hàng, Thợ &amp; Đại lý Solar</p>
+                </div>
+            </div>
+            <div id="shop-install-guide-body" class="p-5 space-y-3 text-xs text-slate-700"></div>
         </div>
     </div>
 
@@ -1294,20 +1480,21 @@
         }
 
         const TIER_BADGES = {
-            1: { name: 'Khách Lẻ', color: 'bg-emerald-100 text-emerald-800' },
-            2: { name: 'Đại Lý / Khách Sỉ', color: 'bg-teal-100 text-teal-800' },
-            3: { name: 'Đại Lý Cấp 1', color: 'bg-blue-100 text-blue-800' },
-            4: { name: 'Đại Lý VIP', color: 'bg-indigo-100 text-indigo-800' },
-            5: { name: 'Nhà Phân Phối', color: 'bg-purple-100 text-purple-800' },
-            6: { name: 'Đối Tác Chiến Lược', color: 'bg-amber-100 text-amber-800' }
+            1: { name: 'Giá Niêm Yết', color: 'bg-emerald-100 text-emerald-800' },
+            2: { name: 'Giá Khuyến Mãi', color: 'bg-teal-100 text-teal-800' },
+            3: { name: 'Giá Thợ', color: 'bg-blue-100 text-blue-800' },
+            4: { name: 'Giá Sỉ VIP', color: 'bg-indigo-100 text-indigo-800' },
+            5: { name: 'Giá Super VIP', color: 'bg-purple-100 text-purple-800' },
+            6: { name: 'NPP', color: 'bg-amber-100 text-amber-800' }
         };
 
         // Initialize App
         document.addEventListener('DOMContentLoaded', async () => {
-            // Tối ưu tên miền riêng (shop.sungo.vn): giữ liên kết logo về '/' thay vì '/portal'
-            if (window.location.hostname.startsWith('shop.') || window.location.hostname.startsWith('store.')) {
-                const brandHome = document.getElementById('brand-home-link');
-                if (brandHome) brandHome.setAttribute('href', '/');
+            // Tối ưu tên miền riêng (shop.sungo.vn -> '/', app.sungo.vn/portal -> '/portal')
+            const brandHome = document.getElementById('brand-home-link');
+            if (brandHome) {
+                const isDedicatedShopDomain = window.location.hostname.startsWith('shop.') || window.location.hostname.startsWith('store.');
+                brandHome.setAttribute('href', isDedicatedShopDomain ? '/' : '/portal');
             }
 
             applyPortalConfig(PORTAL_CONFIG);
@@ -1353,6 +1540,12 @@
                 loadCategories(),
                 loadProducts()
             ]);
+
+            // Deep-link từ mã QR trên Menu Catalogue / Tem QR: https://shop.sungo.vn/?pid=<id>
+            const deepPid = parseInt(urlParams.get('pid') || urlParams.get('product') || urlParams.get('product_id'), 10);
+            if (Number.isFinite(deepPid) && deepPid > 0) {
+                openProductDetailModal(deepPid);
+            }
         });
 
         // -------------------------------------------------------------
@@ -1416,9 +1609,9 @@
         }
 
         let PORTAL_CONFIG = {
-            hotline_sales: '0988.762.435',
-            hotline_tech: '0988.762.435',
-            zalo_phone: '0988762435',
+            hotline_sales: '0389.537.893',
+            hotline_tech: '0389.537.893',
+            zalo_phone: '0389537893',
             work_hours: '08:00 – 17:30 (Thứ 2 – Thứ 7)',
             company_name: 'CÔNG TY TNHH ĐIỆN MẶT TRỜI SUNGO',
             company_desc: 'Đơn vị chuyên nhập khẩu, phân phối và lắp đặt trọn gói hệ thống điện năng lượng mặt trời hòa lưới, hybrid và lưu trữ công nghiệp hàng đầu Việt Nam.',
@@ -1432,8 +1625,8 @@
             bank_account: '19134128005010',
             bank_holder: 'CONG TY TNHH DIEN MAT TROI SUNGO',
             announcement_enabled: true,
-            announcement_text: '🔥 CHÍNH SÁCH GIÁ SỈ TẬN GỐC CHO ĐẠI LÝ & THỢ LẮP ĐẶT • BẢO HÀNH CHÍNH HÃNG CO/CQ • GIAO HỎA TỐC TOÀN QUỐC • HOTLINE: 0988.762.435',
-            social_zalo: 'https://zalo.me/0988762435',
+            announcement_text: '🔥 CHÍNH SÁCH GIÁ SỈ TẬN GỐC CHO ĐẠI LÝ & THỢ LẮP ĐẶT • BẢO HÀNH CHÍNH HÃNG CO/CQ • GIAO HỎA TỐC TOÀN QUỐC • HOTLINE: 0389.537.893',
+            social_zalo: 'https://zalo.me/0389537893',
             social_facebook: 'https://facebook.com/sungo.vn',
             social_youtube: 'https://youtube.com/@sungosolar'
         };
@@ -1450,7 +1643,7 @@
             window.PORTAL_CONFIG = PORTAL_CONFIG;
 
             // 1. Hotline
-            const salesPhone = PORTAL_CONFIG.hotline_sales || '0988.762.435';
+            const salesPhone = PORTAL_CONFIG.hotline_sales || '0389.537.893';
             const techPhone = PORTAL_CONFIG.hotline_tech || salesPhone;
             const cleanSales = salesPhone.replace(/[^0-9]/g, '');
             const cleanTech = techPhone.replace(/[^0-9]/g, '');
@@ -1721,6 +1914,10 @@
 
                 container.innerHTML = `
                     <div class="flex items-center gap-2">
+                        <button type="button" id="nav-contractor-btn" onclick="window.SungoContractorHub && window.SungoContractorHub.open()" class="px-2.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs border border-slate-200 flex items-center gap-1.5 transition cursor-pointer">
+                            <i class="fas fa-helmet-safety text-emerald-600"></i>
+                            <span class="hidden lg:inline">Nhà Thầu</span>
+                        </button>
                         <button type="button" onclick="openMyOrdersModal()" class="px-3 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-bold text-xs border border-emerald-200 flex items-center gap-1.5 transition cursor-pointer">
                             <i class="fas fa-receipt text-sungo-600"></i>
                             <span class="hidden sm:inline">Đơn Hàng Của Tôi</span>
@@ -1741,10 +1938,14 @@
                     </div>
                 `;
             } else {
-                const sPhone = (window.PORTAL_CONFIG && window.PORTAL_CONFIG.hotline_sales) || '0988.762.435';
+                const sPhone = (window.PORTAL_CONFIG && window.PORTAL_CONFIG.hotline_sales) || '0389.537.893';
                 const cPhone = sPhone.replace(/[^0-9]/g, '');
                 container.innerHTML = `
                     <div class="flex items-center gap-2">
+                        <button type="button" id="nav-contractor-btn" onclick="window.SungoContractorHub && window.SungoContractorHub.open()" class="hidden md:inline-flex items-center gap-1.5 px-2.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs border border-slate-200 transition cursor-pointer">
+                            <i class="fas fa-helmet-safety text-emerald-600"></i>
+                            <span>Nhà Thầu</span>
+                        </button>
                         <a href="tel:${cPhone}" id="nav-hotline-link" class="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 font-bold text-xs border border-amber-200 transition">
                             <i class="fas fa-phone-volume text-amber-600"></i>
                             <span id="nav-hotline-val">${sPhone}</span>
@@ -1756,6 +1957,7 @@
                     </div>
                 `;
             }
+            if (window.SungoContractorHub) window.SungoContractorHub.syncShopBadges();
         }
 
         function openAuthModal(tab = 'login') {
@@ -1928,6 +2130,7 @@
                 showToast('Đã đăng xuất tài khoản thành công!');
             }
             renderUserAuthNav();
+            if (window.SungoContractorHub) window.SungoContractorHub.checkStatus();
             loadProducts();
         }
 
@@ -2621,8 +2824,8 @@
                     </div>
                 </div>
                 <div class="flex items-center gap-2">
-                    <a href="tel:0988762435" class="px-3.5 py-2 rounded-xl bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs border border-slate-200 shadow-sm transition flex items-center gap-1.5 shrink-0">
-                        <i class="fas fa-phone-volume text-sungo-600"></i> Hotline: 0988.762.435
+                    <a href="tel:0389537893" class="px-3.5 py-2 rounded-xl bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs border border-slate-200 shadow-sm transition flex items-center gap-1.5 shrink-0">
+                        <i class="fas fa-phone-volume text-sungo-600"></i> Hotline: 0389.537.893
                     </a>
                 </div>
             `;
@@ -2681,11 +2884,11 @@
                                 <span class="text-slate-500 font-medium">Giá sản phẩm:</span>
                                 <span class="font-black text-sungo-600 text-sm">Liên hệ báo giá</span>
                             </div>
-                            <div class="text-[11px] text-slate-400"><i class="fas fa-headset mr-1"></i>Hotline / Zalo: 0988.762.435</div>
+                            <div class="text-[11px] text-slate-400"><i class="fas fa-headset mr-1"></i>Hotline / Zalo: 0389.537.893</div>
                         </div>
                     `;
                     actionHtml = `
-                        <a href="https://zalo.me/0988762435" target="_blank" class="w-full py-2.5 px-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-extrabold text-xs flex items-center justify-center gap-1.5 shadow-sm transition cursor-pointer">
+                        <a href="https://zalo.me/0389537893" target="_blank" class="w-full py-2.5 px-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-extrabold text-xs flex items-center justify-center gap-1.5 shadow-sm transition cursor-pointer">
                             <i class="fas fa-comment-dots"></i> Liên Hệ Báo Giá
                         </a>
                     `;
@@ -2793,11 +2996,11 @@
                         <div class="text-right space-y-1">
                             <div class="text-xs text-slate-400 font-medium">Báo giá đại lý:</div>
                             <div class="text-lg font-black text-sungo-600">Liên hệ báo giá</div>
-                            <div class="text-[11px] text-slate-400"><i class="fas fa-headset mr-1"></i>Hotline: 0988.762.435</div>
+                            <div class="text-[11px] text-slate-400"><i class="fas fa-headset mr-1"></i>Hotline: 0389.537.893</div>
                         </div>
                     `;
                     actionHtml = `
-                        <a href="https://zalo.me/0988762435" target="_blank" class="w-full py-2.5 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-extrabold text-xs flex items-center justify-center gap-2 shadow-sm transition">
+                        <a href="https://zalo.me/0389537893" target="_blank" class="w-full py-2.5 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-extrabold text-xs flex items-center justify-center gap-2 shadow-sm transition">
                             <i class="fas fa-comment-dots"></i> Liên Hệ Báo Giá
                         </a>
                     `;
@@ -2897,7 +3100,7 @@
                 if (isContact) {
                     priceHtml = `<span class="text-xs font-bold text-sungo-600">Liên hệ báo giá</span>`;
                     actionBtn = `
-                        <a href="https://zalo.me/0988762435" target="_blank" class="w-8 h-8 rounded-xl bg-blue-50 text-blue-600 hover:bg-blue-600 hover:text-white flex items-center justify-center text-xs transition cursor-pointer" title="Liên hệ Zalo">
+                        <a href="https://zalo.me/0389537893" target="_blank" class="w-8 h-8 rounded-xl bg-blue-50 text-blue-600 hover:bg-blue-600 hover:text-white flex items-center justify-center text-xs transition cursor-pointer" title="Liên hệ Zalo">
                             <i class="fas fa-comment-dots"></i>
                         </a>
                     `;
@@ -3183,10 +3386,35 @@
             const sheet = document.getElementById('m-account-sheet');
             const body = document.getElementById('m-account-sheet-body');
             if (!sheet || !body) return;
-            const sPhone = (window.PORTAL_CONFIG && window.PORTAL_CONFIG.hotline_sales) || '0988.762.435';
+            const sPhone = (window.PORTAL_CONFIG && window.PORTAL_CONFIG.hotline_sales) || '0389.537.893';
             const cPhone = sPhone.replace(/[^0-9]/g, '');
             const item = (icon, label, action, extra = '') => `<button type="button" class="m-sheet-item" onclick="${action}"><i class="fas ${icon} lead" ${extra}></i><span>${label}</span><i class="fas fa-chevron-right chev"></i></button>`;
+            const isInstalledApp = window.isShopStandaloneApp && window.isShopStandaloneApp();
+            const installRow = isInstalledApp
+                ? ''
+                : `<button type="button" class="m-sheet-item" onclick="closeMobileAccountSheet();openShopAppInstallAction()" style="background:linear-gradient(90deg,#ecfdf5,#fffbeb);border-radius:14px;padding:11px 10px;margin:6px 0;border:1px solid #6ee7b7;">
+                    <img src="/icons/shop-icon-192.png" alt="SUNGO" style="width:36px;height:36px;border-radius:10px;object-fit:contain;background:#fff;padding:2px;border:1px solid #e2e8f0;flex-shrink:0;">
+                    <div style="flex:1;min-width:0;line-height:1.25;">
+                        <div style="font-size:13.5px;font-weight:800;color:#0f172a;">📲 Tải App trên App Store &amp; CH Play</div>
+                        <div style="font-size:11px;font-weight:600;color:#047857;margin-top:2px;">Ứng dụng SUNGO Shop chính thức cho iOS &amp; Android</div>
+                    </div>
+                    <i class="fas fa-chevron-right chev" style="color:#059669;"></i>
+                   </button>`;
+            const ch = window.SungoContractorHub && window.SungoContractorHub.state;
+            const contractorRow = (ch && ch.isContractor)
+                ? `<button type="button" class="m-sheet-item" onclick="closeMobileAccountSheet();window.SungoContractorHub.open()" style="background:linear-gradient(90deg,#fef3c7,#ecfdf5);border-radius:14px;padding:11px 10px;margin:6px 0;border:1px solid #fbbf24;">
+                    <i class="fas fa-helmet-safety lead" style="background:#f59e0b;color:#fff;"></i>
+                    <div style="flex:1;min-width:0;line-height:1.25;">
+                        <div style="font-size:13.5px;font-weight:900;color:#0f172a;">🛠️ Cổng Nhà Thầu &amp; Thi Công</div>
+                        <div style="font-size:11px;font-weight:700;color:#047857;margin-top:2px;">Sàn Dự Án (${ch.counts?.marketplace_open || 0}) • Công trình của tôi (${ch.counts?.my_projects || 0})</div>
+                    </div>
+                    <i class="fas fa-chevron-right chev" style="color:#d97706;"></i>
+                   </button>`
+                : item('fa-helmet-safety', 'Cổng Nhà Thầu / Đăng ký Đối tác Thi công', 'closeMobileAccountSheet();window.SungoContractorHub&&window.SungoContractorHub.open()');
             const common = `
+                ${contractorRow}
+                ${installRow}
+                ${item('fa-wand-magic-sparkles', 'Công cụ Báo giá & PDF AI', 'closeMobileAccountSheet();openShopQuoteHub(\'hub\')')}
                 <a class="m-sheet-item" href="tel:${cPhone}"><i class="fas fa-phone-volume lead"></i><span>Gọi hotline <b class="text-sungo-700">${escapeHtml(sPhone)}</b></span><i class="fas fa-chevron-right chev"></i></a>
                 <a class="m-sheet-item" href="/warranty" target="_blank"><i class="fas fa-shield-halved lead"></i><span>Tra cứu bảo hành</span><i class="fas fa-chevron-right chev"></i></a>`;
             if (STATE.token && STATE.customer) {
@@ -3210,9 +3438,11 @@
             } else {
                 body.innerHTML = `
                     <div class="text-center pb-4">
-                        <div class="w-12 h-12 rounded-2xl bg-sungo-600 text-white flex items-center justify-center mx-auto mb-2 text-lg"><i class="fas fa-store"></i></div>
-                        <div class="font-extrabold text-slate-900">Cổng giá sỉ SUNGO</div>
-                        <div class="text-xs text-slate-500 mt-1">Đăng nhập để xem giá sỉ &amp; đặt hàng nhanh</div>
+                        <div class="w-16 h-16 rounded-2xl bg-white border border-slate-200 shadow-md p-1.5 flex items-center justify-center mx-auto mb-2.5">
+                            <img src="/icons/shop-icon-192.png" alt="SUNGO Shop" class="w-full h-full object-contain">
+                        </div>
+                        <div class="font-extrabold text-slate-900">Ứng dụng Giá Sỉ SUNGO Shop</div>
+                        <div class="text-xs text-slate-500 mt-1">Đăng nhập để xem giá sỉ đại lý &amp; đặt hàng nhanh</div>
                         <div class="grid grid-cols-2 gap-2 mt-4">
                             <button type="button" onclick="closeMobileAccountSheet();openAuthModal('login')" class="h-11 rounded-xl bg-sungo-600 text-white font-bold text-sm">Đăng nhập</button>
                             <button type="button" onclick="closeMobileAccountSheet();openAuthModal('register')" class="h-11 rounded-xl bg-emerald-50 text-sungo-700 border border-emerald-200 font-bold text-sm">Đăng ký</button>
@@ -3230,11 +3460,19 @@
 
         function syncMobileCartBadge() {
             const src = document.getElementById('cart-badge-count');
+            const n = src ? (parseInt(src.textContent, 10) || 0) : 0;
+            const label = n > 99 ? '99+' : String(n);
             const dst = document.getElementById('m-cart-badge');
-            if (!src || !dst) return;
-            const n = parseInt(src.textContent, 10) || 0;
-            dst.textContent = n > 99 ? '99+' : String(n);
-            dst.classList.toggle('zero', n <= 0);
+            if (dst) {
+                dst.textContent = label;
+                dst.classList.toggle('zero', n <= 0);
+            }
+            const topDst = document.getElementById('m-top-cart-badge');
+            if (topDst) {
+                topDst.textContent = label;
+                topDst.classList.toggle('hidden', n <= 0);
+                topDst.classList.toggle('flex', n > 0);
+            }
         }
 
         function placeMobilePills() {
@@ -3407,6 +3645,7 @@
                 }
 
                 const p = data.product;
+                STATE.lastDetailProduct = p;
 
                 let priceBlock = '';
                 let actionBlock = '';
@@ -3423,7 +3662,7 @@
                     `;
                     actionBlock = `
                         <div class="pt-4 border-t border-slate-200">
-                            <a href="https://zalo.me/0988762435" target="_blank" class="w-full py-3.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-extrabold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-lg shadow-blue-600/30 transition transform active:scale-98 cursor-pointer">
+                            <a href="https://zalo.me/0389537893" target="_blank" class="w-full py-3.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-extrabold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-lg shadow-blue-600/30 transition transform active:scale-98 cursor-pointer">
                                 <i class="fas fa-comment-dots"></i> Nhận Báo Giá Trực Tiếp Qua Zalo / Hotline
                             </a>
                         </div>
@@ -3556,48 +3795,57 @@
 
         function addToCartFromDetail(productId, checkoutNow = false) {
             const input = document.getElementById('detail-qty-input');
-            const qty = parseInt(input.value, 10) || 1;
-            addToCart(productId, qty, checkoutNow);
+            const qty = parseInt(input?.value, 10) || 1;
+            const detailObj = (STATE.lastDetailProduct && Number(STATE.lastDetailProduct.id) === Number(productId))
+                ? STATE.lastDetailProduct
+                : null;
+            addToCart(productId, qty, checkoutNow, detailObj, false);
             closeProductDetailModal();
         }
 
         // -------------------------------------------------------------
         // Cart Operations
         // -------------------------------------------------------------
-        function addToCart(productId, quantity = 1, checkoutNow = false) {
-            const p = STATE.products.find(item => item.id === productId);
+        function addToCart(productId, quantity = 1, checkoutNow = false, productObj = null, silentDrawer = false) {
+            const p = productObj || STATE.products.find(item => Number(item.id) === Number(productId))
+                || (STATE.lastDetailProduct && Number(STATE.lastDetailProduct.id) === Number(productId) ? STATE.lastDetailProduct : null);
             if (!p) {
                 showToast('Không tìm thấy sản phẩm!', 'error');
-                return;
+                return false;
             }
 
-            const existingIndex = STATE.cart.findIndex(it => it.product_id === productId);
-            const appliedPrice = p.price; // Already calculated according to user's tier
+            const existingIndex = STATE.cart.findIndex(it => Number(it.product_id) === Number(p.id));
+            const appliedPrice = Number(p.price ?? p.retail_price ?? 0); // Already calculated according to user's tier
+            const retailPrice = Math.max(Number(p.retail_price || 0), appliedPrice);
 
             if (existingIndex >= 0) {
                 STATE.cart[existingIndex].quantity += quantity;
                 STATE.cart[existingIndex].price = appliedPrice; // update if tier changed
+                STATE.cart[existingIndex].retail_price = retailPrice;
             } else {
                 STATE.cart.push({
                     product_id: p.id,
-                    sku: p.sku,
-                    product_name: p.product_name,
-                    image_url: p.image_url,
+                    sku: p.sku || '',
+                    product_name: p.product_name || 'Sản phẩm SUNGO',
+                    image_url: p.image_url || '',
                     unit: p.unit || 'Bộ',
                     price: appliedPrice,
+                    retail_price: retailPrice,
                     quantity: quantity
                 });
             }
 
             saveCart();
             updateCartBadge();
-            showToast(`Đã thêm "${p.product_name.slice(0, 28)}..." vào giỏ hàng!`);
-
-            if (checkoutNow) {
-                openCheckoutModal();
-            } else {
-                toggleCartDrawer(true);
+            if (!silentDrawer) {
+                showToast(`Đã thêm "${(p.product_name || '').slice(0, 28)}..." vào giỏ hàng!`);
+                if (checkoutNow) {
+                    openCheckoutModal();
+                } else {
+                    toggleCartDrawer(true);
+                }
             }
+            return true;
         }
 
         function removeFromCart(productId) {
@@ -3620,10 +3868,22 @@
             localStorage.setItem('sungo_portal_cart', JSON.stringify(STATE.cart));
         }
 
+        function clearAllPortalCart() {
+            if (STATE.cart.length === 0) return;
+            if (!confirm(`Xóa toàn bộ ${STATE.cart.length} hạng mục trong giỏ hàng để chọn lại từ đầu?`)) return;
+            STATE.cart = [];
+            saveCart();
+            updateCartBadge();
+            renderCartDrawer();
+            showToast('Đã làm trống giỏ hàng!');
+        }
+
         function updateCartBadge() {
-            const count = STATE.cart.reduce((sum, it) => sum + it.quantity, 0);
+            // Đếm theo số hạng mục (mã hàng) để khi chọn gói có 70 mét dây DC không nhảy 99+
+            const count = STATE.cart.length;
             const badge = document.getElementById('cart-badge-count');
             if (badge) badge.textContent = count;
+            if (typeof syncMobileCartBadge === 'function') syncMobileCartBadge();
         }
 
         function toggleCartDrawer(show) {
@@ -3648,14 +3908,22 @@
             const countBadge = document.getElementById('drawer-cart-count');
             const proceedBtn = document.getElementById('btn-proceed-checkout');
 
-            const totalCount = STATE.cart.reduce((sum, it) => sum + it.quantity, 0);
+            const quoteBtn = document.getElementById('btn-cart-export-pdf');
+            const clearBtn = document.getElementById('btn-clear-all-cart');
+
+            const lineCount = STATE.cart.length;
             const totalMoney = STATE.cart.reduce((sum, it) => sum + (it.price * it.quantity), 0);
 
-            countBadge.textContent = totalCount;
-            subtotalQtyEl.textContent = totalCount;
+            countBadge.textContent = lineCount;
+            subtotalQtyEl.textContent = lineCount;
             subtotalMoneyEl.textContent = formatVND(totalMoney);
             totalMoneyEl.textContent = formatVND(totalMoney);
-            proceedBtn.disabled = STATE.cart.length === 0;
+            proceedBtn.disabled = lineCount === 0;
+            if (quoteBtn) quoteBtn.disabled = lineCount === 0;
+            if (clearBtn) {
+                clearBtn.classList.toggle('hidden', lineCount === 0);
+                clearBtn.classList.toggle('inline-flex', lineCount > 0);
+            }
 
             if (STATE.cart.length === 0) {
                 list.innerHTML = `
@@ -4060,6 +4328,640 @@
                 showToast('Lỗi hủy đơn: ' + err.message, 'error');
             }
         }
+
+        // =============================================================
+        // SUNGO SHOP — TẢI APP STORE / CH PLAY (ĐIỆN THOẠI) & SHORTCUT 1 CLICK (MÁY TÍNH)
+        // =============================================================
+        (function initSungoShopWebApp() {
+            const SNOOZE_KEY = 'sungo_shop_pwa_snooze_until';
+            const INSTALLED_KEY = 'sungo_shop_pwa_installed';
+            const APP_STORE_URL = 'https://apps.apple.com/vn/app/sungo-shop/id6840580989';
+            const GOOGLE_PLAY_URL = 'https://play.google.com/store/apps/details?id=vn.sungo.shop';
+            const DIRECT_APK_URL = 'https://expo.dev/artifacts/eas/rkQBCALqpI50DYe-Vc4uXVYtlLNwVRTpa1I0yhGr5Oo.apk';
+
+            function getDeferredPrompt() {
+                return window.__sungoDeferredPrompt || null;
+            }
+            function clearDeferredPrompt() {
+                window.__sungoDeferredPrompt = null;
+            }
+
+            function detectStandaloneMode() {
+                return (
+                    (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) ||
+                    window.navigator.standalone === true ||
+                    document.referrer.includes('android-app://')
+                );
+            }
+            window.isShopStandaloneApp = detectStandaloneMode;
+
+            function getPlatformEnv() {
+                const ua = navigator.userAgent || '';
+                const isIOS = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+                const isAndroid = /Android/i.test(ua);
+                const isMobile = isIOS || isAndroid;
+                const isMacDesktop = !isMobile && /Macintosh|Mac OS X/i.test(ua);
+                const isWindows = !isMobile && /Win32|Win64|Windows/i.test(ua);
+                return { isIOS, isAndroid, isMobile, isMacDesktop, isWindows };
+            }
+
+            function syncPlatformHeaderButton() {
+                const env = getPlatformEnv();
+                const iconEl = document.getElementById('header-install-icon');
+                const lblEl = document.getElementById('header-install-label');
+                if (!env.isMobile) {
+                    if (iconEl) iconEl.className = 'fas fa-desktop text-emerald-600 text-xs sm:text-sm';
+                    if (lblEl) lblEl.textContent = 'Tạo Shortcut';
+                } else {
+                    if (iconEl) iconEl.className = 'fas fa-mobile-screen-button text-amber-500 text-xs sm:text-sm';
+                    if (lblEl) lblEl.textContent = 'Tải App';
+                }
+            }
+
+            function syncStandaloneUI() {
+                syncPlatformHeaderButton();
+                if (detectStandaloneMode()) {
+                    document.documentElement.classList.add('is-standalone-webapp');
+                    try { localStorage.setItem(INSTALLED_KEY, '1'); } catch (_) {}
+                    const promptEl = document.getElementById('shop-pwa-welcome-prompt');
+                    if (promptEl) promptEl.classList.add('hidden');
+                }
+            }
+            syncStandaloneUI();
+
+            // Lắng nghe sự kiện PWA 1-Click từ <head>
+            window.addEventListener('sungo:pwa-ready', () => {
+                try { localStorage.removeItem(INSTALLED_KEY); } catch (_) {}
+                maybeShowNewCustomerWelcomePrompt();
+            });
+
+            window.addEventListener('appinstalled', () => {
+                clearDeferredPrompt();
+                try { localStorage.setItem(INSTALLED_KEY, '1'); } catch (_) {}
+                dismissShopWelcomePrompt(false);
+                closeShopInstallGuideModal();
+                document.querySelectorAll('.shop-install-trigger').forEach((el) => el.classList.add('hidden'));
+                if (typeof showToast === 'function') {
+                    showToast('🎉 Đã tạo Shortcut ứng dụng SUNGO Shop ra màn hình máy tính thành công!');
+                }
+            });
+
+            // Tải file Shortcut hệ điều hành thật (.url cho Windows / .webloc cho macOS) chỉ với 1 Click!
+            window.downloadDesktopOsShortcut = function() {
+                const env = getPlatformEnv();
+                const targetUrl = window.location.origin + '/?source=desktop-shortcut';
+                const iconUrl = window.location.origin + '/favicon.ico';
+                let content = '';
+                let filename = 'SUNGO Shop.url';
+                let mime = 'application/octet-stream';
+
+                if (env.isMacDesktop) {
+                    filename = 'SUNGO Shop.webloc';
+                    mime = 'application/x-apple-plist';
+                    content = [
+                        '<?xml version="1.0" encoding="UTF-8"?>',
+                        '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">',
+                        '<plist version="1.0">',
+                        '<dict>',
+                        '\t<key>URL</key>',
+                        `\t<string>${targetUrl}</string>`,
+                        '</dict>',
+                        '</plist>'
+                    ].join('\n');
+                } else {
+                    filename = 'SUNGO Shop.url';
+                    content = [
+                        '[InternetShortcut]',
+                        `URL=${targetUrl}`,
+                        `IconFile=${iconUrl}`,
+                        'IconIndex=0',
+                        ''
+                    ].join('\r\n');
+                }
+
+                const blob = new Blob([content], { type: mime });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = filename;
+                document.body.appendChild(a);
+                a.click();
+                setTimeout(() => {
+                    document.body.removeChild(a);
+                    URL.revokeObjectURL(url);
+                }, 300);
+
+                if (typeof showToast === 'function') {
+                    showToast(`⚡ Đã tải Shortcut "${filename}"! Hãy đặt ngoài Desktop để mở 1 chạm.`);
+                }
+            };
+
+            function maybeShowNewCustomerWelcomePrompt() {
+                if (detectStandaloneMode()) return;
+                const env = getPlatformEnv();
+                try {
+                    if (!env.isMobile && localStorage.getItem(INSTALLED_KEY) === '1' && !getDeferredPrompt()) return;
+                    const snoozedUntil = parseInt(localStorage.getItem(SNOOZE_KEY) || '0', 10);
+                    if (snoozedUntil && Date.now() < snoozedUntil) return;
+                } catch (_) {}
+
+                const promptEl = document.getElementById('shop-pwa-welcome-prompt');
+                if (!promptEl) return;
+
+                const tagEl = document.getElementById('shop-pwa-badge-tag');
+                const subEl = document.getElementById('shop-pwa-badge-sub');
+                const headEl = document.getElementById('shop-pwa-heading');
+                const descEl = document.getElementById('shop-pwa-desc');
+                const ctaIcon = document.getElementById('shop-pwa-cta-icon');
+                const ctaLbl = document.getElementById('shop-pwa-cta-label');
+
+                if (env.isIOS) {
+                    if (tagEl) tagEl.textContent = 'App Store Chính Thức';
+                    if (subEl) subEl.textContent = 'iPhone & iPad';
+                    if (headEl) headEl.textContent = 'Tải ứng dụng SUNGO Shop trên App Store';
+                    if (descEl) descEl.textContent = 'Bản gốc mượt mà • Lập báo giá PDF AI, tính công suất & xem giá sỉ đại lý!';
+                    if (ctaIcon) ctaIcon.className = 'fab fa-apple text-base';
+                    if (ctaLbl) ctaLbl.textContent = 'Tải trên App Store';
+                } else if (env.isAndroid) {
+                    if (tagEl) tagEl.textContent = 'Google Play • Android';
+                    if (subEl) subEl.textContent = 'Bản chính thức';
+                    if (headEl) headEl.textContent = 'Tải ứng dụng SUNGO Shop cho Android';
+                    if (descEl) descEl.textContent = 'Tải trên CH Play • Công cụ báo giá PDF AI, tính công suất & đặt hàng giá sỉ!';
+                    if (ctaIcon) ctaIcon.className = 'fab fa-google-play text-sm';
+                    if (ctaLbl) ctaLbl.textContent = 'Tải trên Google Play';
+                } else {
+                    if (tagEl) tagEl.textContent = 'Shortcut Máy Tính';
+                    if (subEl) subEl.textContent = '1 Phát Ăn Ngay';
+                    if (headEl) headEl.textContent = 'Tạo Shortcut SUNGO Shop ra Desktop';
+                    if (descEl) descEl.textContent = 'Ghim thẳng biểu tượng SUNGO ra màn hình máy tính để mở nhanh trong 1 click!';
+                    if (ctaIcon) ctaIcon.className = 'fas fa-bolt';
+                    if (ctaLbl) ctaLbl.textContent = 'Tạo Shortcut Ra Màn Hình';
+                }
+
+                promptEl.classList.remove('hidden');
+            }
+
+            window.dismissShopWelcomePrompt = function(snooze24h) {
+                const promptEl = document.getElementById('shop-pwa-welcome-prompt');
+                if (promptEl) promptEl.classList.add('hidden');
+                if (snooze24h) {
+                    try {
+                        localStorage.setItem(SNOOZE_KEY, String(Date.now() + 24 * 60 * 60 * 1000));
+                    } catch (_) {}
+                }
+            };
+
+            window.closeShopInstallGuideModal = function() {
+                const modal = document.getElementById('shop-install-guide-modal');
+                if (modal) modal.classList.add('hidden');
+            };
+
+            // Hành động thông minh theo từng thiết bị:
+            // - iPhone/iPad bấm từ Banner chào -> mở thẳng App Store 1 chạm! Bấm từ nút Header -> hiện bảng chọn Store chuyên nghiệp.
+            // - Máy tính -> nếu Chrome/Edge hỗ trợ PWA prompt thì bật hộp thoại Cài đặt ra Desktop 1-click ngay lập tức! Nếu không (Safari/Firefox) -> tải ngay file Shortcut OS + hiện modal gọn.
+            window.openShopAppInstallAction = async function(fromBanner) {
+                const env = getPlatformEnv();
+
+                // 1. Trên iPhone / iPad: nếu bấm từ banner "Tải trên App Store" -> bay thẳng sang App Store luôn!
+                if (env.isIOS && fromBanner) {
+                    window.dismissShopWelcomePrompt(true);
+                    window.location.href = APP_STORE_URL;
+                    return;
+                }
+
+                // 2. Trên Máy tính (Windows / macOS): ưu tiên kích hoạt Native 1-Click PWA Install ra thẳng Desktop & Taskbar/Dock!
+                if (!env.isMobile) {
+                    const dp = getDeferredPrompt();
+                    if (dp) {
+                        try {
+                            dp.prompt();
+                            const choice = await dp.userChoice;
+                            if (choice && choice.outcome === 'accepted') {
+                                clearDeferredPrompt();
+                                try { localStorage.setItem(INSTALLED_KEY, '1'); } catch (_) {}
+                                window.dismissShopWelcomePrompt(false);
+                            }
+                            return;
+                        } catch (err) {
+                            console.warn('Desktop native install prompt fallback:', err);
+                        }
+                    }
+                    // Nếu trình duyệt không có beforeinstallprompt (Safari Mac, Firefox, hoặc đã cài) -> tải ngay file Shortcut Desktop 1 phát ăn ngay!
+                    window.downloadDesktopOsShortcut();
+                    renderAndOpenShopInstallGuide();
+                    return;
+                }
+
+                // 3. Trên Điện thoại (iOS / Android): mở bảng Tải App Chính Thức trên App Store & Google Play (CH Play)
+                renderAndOpenShopInstallGuide();
+            };
+
+            function buildOfficialStoreButtonsHtml(primaryPlatform) {
+                const appleCard = `
+                    <a href="${APP_STORE_URL}" target="_blank" rel="noopener" onclick="dismissShopWelcomePrompt(true)"
+                       class="w-full p-3.5 rounded-2xl ${primaryPlatform === 'ios' ? 'bg-slate-950 text-white shadow-lg ring-2 ring-emerald-500' : 'bg-slate-900 hover:bg-black text-white shadow-md'} flex items-center justify-between gap-3 transition active:scale-[0.98]">
+                        <div class="flex items-center gap-3.5">
+                            <i class="fab fa-apple text-3xl text-white w-8 text-center"></i>
+                            <div class="text-left">
+                                <div class="text-[10px] uppercase tracking-wider text-slate-300 font-semibold">Tải về cho iPhone &amp; iPad</div>
+                                <div class="text-base font-black leading-tight">Apple App Store</div>
+                            </div>
+                        </div>
+                        <span class="px-3 py-1 rounded-full bg-white/15 text-[11px] font-extrabold">Tải ngay →</span>
+                    </a>
+                `;
+
+                const googleCard = `
+                    <a href="${GOOGLE_PLAY_URL}" target="_blank" rel="noopener" onclick="dismissShopWelcomePrompt(true)"
+                       class="w-full p-3.5 rounded-2xl ${primaryPlatform === 'android' ? 'bg-gradient-to-r from-emerald-700 to-sungo-600 text-white shadow-lg ring-2 ring-amber-400' : 'bg-emerald-700 hover:bg-emerald-800 text-white shadow-md'} flex items-center justify-between gap-3 transition active:scale-[0.98]">
+                        <div class="flex items-center gap-3.5">
+                            <i class="fab fa-google-play text-2xl text-amber-300 w-8 text-center"></i>
+                            <div class="text-left">
+                                <div class="text-[10px] uppercase tracking-wider text-emerald-100 font-semibold">Tải về cho điện thoại Android</div>
+                                <div class="text-base font-black leading-tight">Google Play (CH Play)</div>
+                            </div>
+                        </div>
+                        <span class="px-3 py-1 rounded-full bg-white/20 text-[11px] font-extrabold">Tải ngay →</span>
+                    </a>
+                `;
+
+                return primaryPlatform === 'android'
+                    ? `${googleCard}${appleCard}`
+                    : `${appleCard}${googleCard}`;
+            }
+
+            function renderAndOpenShopInstallGuide() {
+                const modal = document.getElementById('shop-install-guide-modal');
+                const body = document.getElementById('shop-install-guide-body');
+                const mTag = document.getElementById('shop-install-modal-tag');
+                const mTitle = document.getElementById('shop-install-modal-title');
+                const mSub = document.getElementById('shop-install-modal-sub');
+                if (!modal || !body) return;
+
+                const env = getPlatformEnv();
+
+                if (env.isMobile) {
+                    if (mTag) mTag.textContent = 'Ứng Dụng Di Động Chính Thức';
+                    if (mTitle) mTitle.textContent = 'Tải SUNGO Shop trên Kho Ứng Dụng';
+                    if (mSub) mSub.textContent = 'Tra cứu giá sỉ, tính công suất & xuất báo giá PDF AI chuyên nghiệp';
+
+                    body.innerHTML = `
+                        <div class="space-y-2.5">
+                            ${buildOfficialStoreButtonsHtml(env.isAndroid ? 'android' : 'ios')}
+                        </div>
+                        ${env.isAndroid ? `
+                            <div class="pt-2 border-t border-slate-100 text-center">
+                                <a href="${DIRECT_APK_URL}" class="inline-flex items-center gap-1.5 text-[11.5px] font-bold text-slate-500 hover:text-emerald-700 py-1 transition">
+                                    <i class="fas fa-file-arrow-down text-emerald-600"></i>
+                                    <span>Thiết bị không có CH Play? Tải trực tiếp bộ cài Android (.APK v2.1)</span>
+                                </a>
+                            </div>
+                        ` : ''}
+                        <div class="p-3 rounded-2xl bg-emerald-50/70 border border-emerald-200/80 text-[11.5px] text-emerald-900 flex items-center gap-2.5">
+                            <i class="fas fa-shield-check text-emerald-600 text-base shrink-0"></i>
+                            <span>Bản chính thức đã kiểm duyệt bảo mật • Đăng nhập chung tài khoản Đại lý với Web.</span>
+                        </div>
+                    `;
+                } else {
+                    const shortcutExt = env.isMacDesktop ? 'SUNGO Shop.webloc' : 'SUNGO Shop.url';
+                    if (mTag) mTag.textContent = 'Shortcut Máy Tính • 1 Click';
+                    if (mTitle) mTitle.textContent = 'Đã tải Shortcut ra Máy Tính!';
+                    if (mSub) mSub.textContent = 'Mở nhanh SUNGO Shop ngay từ màn hình Desktop không cần mở lại trình duyệt';
+
+                    body.innerHTML = `
+                        <div class="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-950 space-y-2">
+                            <div class="font-extrabold text-xs flex items-center gap-2 text-emerald-800">
+                                <i class="fas fa-circle-check text-emerald-600 text-sm"></i>
+                                <span>Tệp lối tắt <b>"${shortcutExt}"</b> vừa được tải về máy!</span>
+                            </div>
+                            <p class="text-[11.5px] text-slate-600 leading-relaxed">
+                                Bạn chỉ cần kéo tệp <b>${shortcutExt}</b> từ thư mục Tải xuống (Downloads) thả ra ngoài màn hình <b>Desktop</b> là lần sau nhấp đúp mở thẳng 1 chạm!
+                            </p>
+                            <button type="button" onclick="downloadDesktopOsShortcut()" class="w-full h-10 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-extrabold text-xs flex items-center justify-center gap-2 shadow-sm cursor-pointer transition">
+                                <i class="fas fa-bolt text-amber-300"></i> Tải lại tệp Shortcut ra Máy tính
+                            </button>
+                        </div>
+
+                        <div class="pt-2 border-t border-slate-100 space-y-2">
+                            <div class="text-[11px] font-extrabold uppercase tracking-wider text-slate-400 text-center">Hoặc tải App SUNGO Shop trên Điện thoại</div>
+                            <div class="grid grid-cols-2 gap-2">
+                                <a href="${APP_STORE_URL}" target="_blank" rel="noopener" class="p-2.5 rounded-xl bg-slate-900 hover:bg-black text-white flex items-center justify-center gap-2 transition">
+                                    <i class="fab fa-apple text-xl"></i>
+                                    <div class="text-left leading-tight">
+                                        <div class="text-[9px] text-slate-300">Tải trên</div>
+                                        <div class="text-xs font-black">App Store</div>
+                                    </div>
+                                </a>
+                                <a href="${GOOGLE_PLAY_URL}" target="_blank" rel="noopener" class="p-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white flex items-center justify-center gap-2 transition">
+                                    <i class="fab fa-google-play text-lg text-amber-300"></i>
+                                    <div class="text-left leading-tight">
+                                        <div class="text-[9px] text-emerald-100">Tải trên</div>
+                                        <div class="text-xs font-black">Google Play</div>
+                                    </div>
+                                </a>
+                            </div>
+                        </div>
+                    `;
+                }
+
+                modal.classList.remove('hidden');
+            }
+
+            document.addEventListener('DOMContentLoaded', () => {
+                syncPlatformHeaderButton();
+                const guideModal = document.getElementById('shop-install-guide-modal');
+                if (guideModal) {
+                    guideModal.addEventListener('click', (ev) => {
+                        if (ev.target === guideModal) closeShopInstallGuideModal();
+                    });
+                }
+                setTimeout(maybeShowNewCustomerWelcomePrompt, 1500);
+            });
+        })();
     </script>
+    <!-- MODAL QUÉT MÃ QR ĐẶT HÀNG TRỰC TIẾP TRÊN SHOP.SUNGO.VN -->
+    <div id="shop-qr-scanner-modal" class="hidden fixed inset-0 z-[120] bg-slate-950/90 backdrop-blur-sm flex items-center justify-center p-3">
+        <div class="bg-white rounded-3xl w-full max-w-md overflow-hidden shadow-2xl flex flex-col max-h-[92vh]">
+            <div class="bg-gradient-to-r from-sungo-600 to-emerald-600 text-white px-4 py-3.5 flex items-center justify-between">
+                <div class="flex items-center gap-2.5">
+                    <span class="w-9 h-9 rounded-xl bg-white/20 flex items-center justify-center shrink-0">
+                        <i class="fas fa-qrcode text-lg"></i>
+                    </span>
+                    <div>
+                        <div class="text-sm font-black leading-tight">Quét Mã QR Đặt Hàng</div>
+                        <div class="text-[11px] text-emerald-100 font-medium">Quét mã trên Menu SUNGO hoặc tem sản phẩm</div>
+                    </div>
+                </div>
+                <button type="button" onclick="closeShopQrScanner(false)" class="w-9 h-9 rounded-full bg-white/20 hover:bg-white/30 text-white flex items-center justify-center cursor-pointer">
+                    <i class="fas fa-times"></i>
+                </button>
+            </div>
+
+            <div class="p-3.5 space-y-3 overflow-y-auto">
+                <!-- 2 Chế độ quét: Thêm thẳng vào giỏ (liên tục) hoặc Xem chi tiết -->
+                <div class="grid grid-cols-2 gap-1.5 bg-slate-100 p-1 rounded-xl">
+                    <button type="button" id="shop-qr-mode-cart" onclick="setShopQrScanMode('cart')"
+                        class="py-2 px-2 rounded-lg text-[11px] font-black bg-emerald-600 text-white shadow-xs cursor-pointer transition">
+                        🛒 Quét Thêm Vào Giỏ
+                    </button>
+                    <button type="button" id="shop-qr-mode-detail" onclick="setShopQrScanMode('detail')"
+                        class="py-2 px-2 rounded-lg text-[11px] font-bold text-slate-600 hover:bg-white/70 cursor-pointer transition">
+                        👁️ Quét Xem Chi Tiết
+                    </button>
+                </div>
+
+                <!-- Khung Camera -->
+                <div class="relative rounded-2xl overflow-hidden bg-slate-900 min-h-[250px] flex items-center justify-center">
+                    <div id="shop-qr-reader" class="w-full"></div>
+                    <div id="shop-qr-cam-loading" class="absolute inset-0 flex flex-col items-center justify-center text-white text-xs font-bold gap-2 p-4 text-center">
+                        <i class="fas fa-camera fa-pulse text-3xl text-emerald-400"></i>
+                        <span>Đang mở camera điện thoại...<br><span class="text-slate-300 font-normal">Vui lòng bấm "Cho phép" (Allow) nếu trình duyệt hỏi quyền Camera.</span></span>
+                    </div>
+                </div>
+
+                <!-- Kết quả sản phẩm vừa quét -->
+                <div id="shop-qr-feedback" class="hidden rounded-2xl p-3 border-2"></div>
+
+                <!-- Dự phòng quét ảnh & nhập mã SKU -->
+                <div class="flex items-center gap-1.5">
+                    <input id="shop-qr-manual-input" type="text" autocomplete="off"
+                        onkeydown="if(event.key==='Enter'){ event.preventDefault(); submitShopManualQr(); }"
+                        placeholder="Hoặc gõ mã SKU (VD: LC630, SP0033)..."
+                        class="flex-1 px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold outline-none focus:border-sungo-500" />
+                    <button type="button" onclick="submitShopManualQr()"
+                        class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-xs font-black cursor-pointer shrink-0">
+                        Tìm
+                    </button>
+                    <label class="px-2.5 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-xs font-black cursor-pointer shrink-0 flex items-center gap-1" title="Chọn ảnh chụp có mã QR từ thư viện">
+                        <i class="fas fa-image"></i>
+                        <input type="file" id="shop-qr-file-input" accept="image/*" class="hidden" onchange="scanShopQrFromFile(this)" />
+                    </label>
+                </div>
+            </div>
+
+            <div class="p-3 bg-slate-50 border-t border-slate-200">
+                <button type="button" onclick="closeShopQrScanner(true)"
+                    class="w-full py-3 rounded-xl bg-gradient-to-r from-sungo-600 to-emerald-600 hover:from-sungo-700 hover:to-emerald-700 text-white text-xs sm:text-sm font-black shadow-md flex items-center justify-center gap-2 cursor-pointer">
+                    <i class="fas fa-cart-shopping"></i>
+                    <span id="shop-qr-checkout-label">XEM GIỎ HÀNG &amp; ĐẶT HÀNG NGAY (0 món)</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        (function () {
+            let shopQrScanner = null;
+            let shopQrActive = false;
+            let shopQrMode = 'cart'; // 'cart' | 'detail'
+            let lastScanCode = '';
+            let lastScanTime = 0;
+
+            function playShopBeep(ok = true) {
+                try {
+                    const Ctx = window.AudioContext || window.webkitAudioContext;
+                    if (!Ctx) return;
+                    const ctx = new Ctx();
+                    const osc = ctx.createOscillator();
+                    const gain = ctx.createGain();
+                    osc.type = ok ? 'sine' : 'sawtooth';
+                    osc.frequency.setValueAtTime(ok ? 1180 : 260, ctx.currentTime);
+                    gain.gain.setValueAtTime(0.16, ctx.currentTime);
+                    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + (ok ? 0.12 : 0.24));
+                    osc.connect(gain);
+                    gain.connect(ctx.destination);
+                    osc.start();
+                    osc.stop(ctx.currentTime + (ok ? 0.13 : 0.25));
+                } catch (_) {}
+                try { if (navigator.vibrate) navigator.vibrate(ok ? 65 : [70, 50, 70]); } catch (_) {}
+            }
+
+            function ensureShopQrLib() {
+                if (typeof window.Html5Qrcode !== 'undefined') return Promise.resolve();
+                return new Promise((resolve, reject) => {
+                    const exist = document.querySelector('script[data-shop-qrlib="1"]');
+                    if (exist) {
+                        exist.addEventListener('load', () => resolve());
+                        exist.addEventListener('error', () => reject(new Error('Không tải được thư viện quét QR')));
+                        return;
+                    }
+                    const s = document.createElement('script');
+                    s.src = '/assets/html5-qrcode.min.js';
+                    s.dataset.shopQrlib = '1';
+                    s.onload = () => resolve();
+                    s.onerror = () => {
+                        const s2 = document.createElement('script');
+                        s2.src = 'https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js';
+                        s2.onload = () => resolve();
+                        s2.onerror = () => reject(new Error('Không tải được bộ quét camera QR!'));
+                        document.head.appendChild(s2);
+                    };
+                    document.head.appendChild(s);
+                });
+            }
+
+            function updateShopQrCartBar() {
+                const lbl = document.getElementById('shop-qr-checkout-label');
+                if (!lbl) return;
+                const totalQty = (STATE.cart || []).reduce((s, it) => s + (Number(it.quantity) || 0), 0);
+                const totalAmt = (STATE.cart || []).reduce((s, it) => s + ((Number(it.quantity) || 0) * (Number(it.price) || 0)), 0);
+                lbl.textContent = totalQty > 0
+                    ? `XEM GIỎ & ĐẶT HÀNG NGAY (${totalQty} món • ${formatVND(totalAmt)})`
+                    : 'XEM GIỎ HÀNG & ĐẶT HÀNG NGAY (0 món)';
+            }
+
+            window.setShopQrScanMode = function (mode) {
+                shopQrMode = mode === 'detail' ? 'detail' : 'cart';
+                const bCart = document.getElementById('shop-qr-mode-cart');
+                const bDet = document.getElementById('shop-qr-mode-detail');
+                if (bCart) bCart.className = 'py-2 px-2 rounded-lg text-[11px] cursor-pointer transition ' + (shopQrMode === 'cart' ? 'font-black bg-emerald-600 text-white shadow-xs' : 'font-bold text-slate-600 hover:bg-white/70');
+                if (bDet) bDet.className = 'py-2 px-2 rounded-lg text-[11px] cursor-pointer transition ' + (shopQrMode === 'detail' ? 'font-black bg-indigo-600 text-white shadow-xs' : 'font-bold text-slate-600 hover:bg-white/70');
+            };
+
+            function renderShopQrFeedback(html, isOk = true) {
+                const box = document.getElementById('shop-qr-feedback');
+                if (!box) return;
+                box.className = 'rounded-2xl p-3 border-2 text-xs ' + (isOk ? 'bg-emerald-50 border-emerald-400 text-emerald-950' : 'bg-rose-50 border-rose-300 text-rose-800');
+                box.innerHTML = html;
+                box.classList.remove('hidden');
+            }
+
+            async function handleShopQrCode(rawCode) {
+                const code = String(rawCode || '').trim();
+                if (!code) return;
+                const now = Date.now();
+                if (code === lastScanCode && (now - lastScanTime) < 1600) return;
+                lastScanCode = code;
+                lastScanTime = now;
+
+                try {
+                    const headers = {};
+                    if (STATE.token) headers['Authorization'] = `Bearer ${STATE.token}`;
+                    const res = await fetch(`/api/portal/products/lookup?code=${encodeURIComponent(code)}`, { headers });
+                    const data = await res.json();
+
+                    if (!data.success || !data.product) {
+                        playShopBeep(false);
+                        renderShopQrFeedback(`<div class="font-bold"><i class="fas fa-exclamation-triangle mr-1"></i> ${escapeHtml(data.error || 'Không tìm thấy sản phẩm cho mã QR này!')}</div>`, false);
+                        return;
+                    }
+
+                    const p = data.product;
+                    playShopBeep(true);
+                    const isContact = (Number(p.retail_price) <= 0) || Boolean(p.contact_for_price);
+
+                    if (shopQrMode === 'detail' || isContact) {
+                        await closeShopQrScanner(false);
+                        openProductDetailModal(p.id);
+                        return;
+                    }
+
+                    // Thêm thẳng vào giỏ hàng (giữ camera mở để khách quét tiếp các món khác trên Menu!)
+                    addToCart(p.id, 1, false, p, true);
+                    updateShopQrCartBar();
+                    const inCart = STATE.cart.find(it => Number(it.product_id) === Number(p.id));
+                    const curQty = inCart ? inCart.quantity : 1;
+                    const priceText = formatVND(p.price ?? p.retail_price ?? 0);
+
+                    renderShopQrFeedback(`
+                        <div class="flex items-center gap-2.5">
+                            ${p.image_url ? `<img src="${escapeAttr(p.image_url)}" class="w-12 h-12 rounded-xl object-contain bg-white border border-emerald-200 p-1 shrink-0">` : ''}
+                            <div class="min-w-0 flex-1">
+                                <div class="text-[10px] font-black text-emerald-700 uppercase"><i class="fas fa-check-circle mr-1"></i> Đã thêm vào giỏ (SL: ${curQty})</div>
+                                <div class="font-black text-slate-900 truncate mt-0.5">${escapeHtml(p.product_name)}</div>
+                                <div class="text-[11px] font-black text-rose-600 mt-0.5">${priceText} <span class="text-slate-500 font-semibold">/ ${escapeHtml(p.unit || 'Bộ')}</span></div>
+                            </div>
+                            <button type="button" onclick="closeShopQrScanner(false); openProductDetailModal(${p.id});"
+                                class="px-2 py-1.5 rounded-lg bg-white border border-emerald-300 text-emerald-800 text-[10px] font-black shrink-0 cursor-pointer">
+                                Xem SP
+                            </button>
+                        </div>
+                    `, true);
+                } catch (err) {
+                    playShopBeep(false);
+                    renderShopQrFeedback(`<div class="font-bold">Lỗi kết nối khi tra cứu mã QR. Vui lòng thử lại!</div>`, false);
+                }
+            }
+
+            window.openShopQrScanner = async function () {
+                const modal = document.getElementById('shop-qr-scanner-modal');
+                const loading = document.getElementById('shop-qr-cam-loading');
+                const fb = document.getElementById('shop-qr-feedback');
+                if (modal) modal.classList.remove('hidden');
+                if (loading) {
+                    loading.classList.remove('hidden');
+                    loading.innerHTML = `<i class="fas fa-camera fa-pulse text-3xl text-emerald-400"></i><span>Đang mở camera điện thoại...<br><span class="text-slate-300 font-normal">Vui lòng bấm "Cho phép" (Allow) nếu trình duyệt hỏi quyền Camera.</span></span>`;
+                }
+                if (fb) fb.classList.add('hidden');
+                updateShopQrCartBar();
+
+                try {
+                    await ensureShopQrLib();
+                    if (shopQrScanner) {
+                        try { await shopQrScanner.stop(); } catch (_) {}
+                        try { shopQrScanner.clear(); } catch (_) {}
+                    }
+                    shopQrScanner = new window.Html5Qrcode('shop-qr-reader');
+                    await shopQrScanner.start(
+                        { facingMode: 'environment' },
+                        { fps: 12, qrbox: { width: 225, height: 225 }, aspectRatio: 1.0 },
+                        (decodedText) => handleShopQrCode(decodedText),
+                        () => {}
+                    );
+                    shopQrActive = true;
+                    if (loading) loading.classList.add('hidden');
+                } catch (err) {
+                    if (loading) {
+                        loading.classList.remove('hidden');
+                        loading.innerHTML = `<i class="fas fa-video-slash text-3xl text-amber-400"></i><span class="text-amber-200 font-black">Không mở được Camera trực tiếp</span><span class="text-slate-300 text-[11px] font-normal">Vui lòng cấp quyền Camera, hoặc bấm biểu tượng <b>Chọn ảnh</b> hay gõ mã SKU ở bên dưới!</span>`;
+                    }
+                }
+            };
+
+            window.closeShopQrScanner = async function (openCart = false) {
+                shopQrActive = false;
+                if (shopQrScanner) {
+                    try { await shopQrScanner.stop(); } catch (_) {}
+                    try { shopQrScanner.clear(); } catch (_) {}
+                }
+                document.getElementById('shop-qr-scanner-modal')?.classList.add('hidden');
+                if (openCart) {
+                    toggleCartDrawer(true);
+                }
+            };
+
+            window.submitShopManualQr = async function () {
+                const el = document.getElementById('shop-qr-manual-input');
+                const val = (el?.value || '').trim();
+                if (!val) return;
+                lastScanCode = '';
+                await handleShopQrCode(val);
+                if (el) el.value = '';
+            };
+
+            window.scanShopQrFromFile = async function (inputEl) {
+                const file = inputEl?.files?.[0];
+                if (!file) return;
+                try {
+                    await ensureShopQrLib();
+                    if (!shopQrScanner) shopQrScanner = new window.Html5Qrcode('shop-qr-reader');
+                    if (shopQrActive) {
+                        try { await shopQrScanner.stop(); } catch (_) {}
+                        shopQrActive = false;
+                    }
+                    const decoded = await shopQrScanner.scanFile(file, true);
+                    lastScanCode = '';
+                    await handleShopQrCode(decoded);
+                } catch (_) {
+                    playShopBeep(false);
+                    renderShopQrFeedback(`<div class="font-bold">Không đọc được mã QR trong ảnh này. Vui lòng chụp rõ mã QR hơn!</div>`, false);
+                } finally {
+                    inputEl.value = '';
+                }
+            };
+        })();
+    </script>
+    <script src="/assets/shop-quote-studio.js?v=2.1.0"></script>
+    <script src="/assets/shop-contractor-hub.js?v=1.0.0"></script>
 </body>
 </html>

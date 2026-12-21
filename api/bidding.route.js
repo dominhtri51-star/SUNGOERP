@@ -4,6 +4,7 @@ const path = require("path");
 const router = express.Router();
 const pool = require("../config/database");
 const trashBin = require("../services/trashBin.service");
+const contractorSvc = require("../services/contractorPortal.service");
 
 const dataDir = path.join(__dirname, "../data");
 const dbFile = path.join(dataDir, "bidding_projects.json");
@@ -95,7 +96,7 @@ function writeDB(file, data) {
     fs.writeFileSync(file, JSON.stringify(data, null, 2), "utf8");
 }
 
-// Helper: Phân quyền & bảo mật thông tin (Data Masking)
+// Helper: Phân quyền & bảo mật thông tin (Data Masking — Allowlist chặt cho vai trò ngoài công ty)
 function maskProjectForRole(p, role = 'ADMIN', teamId = null) {
     if (!p) return null;
     const isInternal = ['ADMIN', 'SUPER_ADMIN', 'GIAM_DOC', 'QUAN_LY', 'SALE_ADMIN', 'KE_TOAN'].includes(role);
@@ -105,36 +106,20 @@ function maskProjectForRole(p, role = 'ADMIN', teamId = null) {
         Number(p.assigned_supplier_id) === Number(teamId)
     );
 
-    // Nếu là Admin nội bộ hoặc Nhà thầu đã được giao dự án -> Giữ nguyên thông tin đầy đủ
-    if (isInternal || isAwarded) {
-        return {
-            ...p,
-            is_unlocked: true
-        };
+    // Nếu là Nhân sự nội bộ ERP -> Giữ thông tin đầy đủ (nhưng luôn ẩn token_hash của Magic Link)
+    if (isInternal) {
+        const clean = { ...p, is_unlocked: true, magic_link_info: contractorSvc.safeMagicLinkErpInfo(p) };
+        delete clean.magic_link;
+        return clean;
     }
 
-    // Đối với các nhà thầu xem trên Sàn Đấu Thầu (Marketplace)
-    const masked = { ...p };
-    masked.is_unlocked = false;
-    masked.customer_phone = "🔒 [Chỉ mở khóa sau khi trúng thầu]";
-    masked.customer_contact_person = "🔒 [Ẩn khi mở thầu]";
-    masked.customer_name = p.customer_type === 'Doanh nghiệp' ? 'Khách Hàng Doanh Nghiệp' : 'Khách Hàng Nhà Dân';
-    
-    const safeLoc = [p.district, p.province_city].filter(Boolean).join(', ');
-    masked.address = safeLoc ? `Khu vực: ${safeLoc} (Số nhà cụ thể mở khóa khi trúng thầu)` : (p.province_city || 'TP. Hồ Chí Minh');
-    masked.gps_location = '';
-
-    // Đối với nhà thầu thi công hoặc giám sát: chỉ giữ số lượng & quy cách thiết bị để tính nhân công, ẩn giá vốn nội bộ
-    if (role === 'NHA_THAU_THI_CONG' || role === 'NHA_THAU_GIAM_SAT') {
-        masked.bom_items = (p.bom_items || []).map(b => ({
-            name: b.name,
-            qty: b.qty,
-            unit: b.unit,
-            note: b.note || ''
-        }));
+    // Nếu là Nhà thầu đã được giao dự án -> CHỈ mở thông tin công trình & tiền công của đội đó (tuyệt đối khóa giá hợp đồng, giá vốn, lãi lỗ!)
+    if (isAwarded) {
+        return contractorSvc.sanitizeProjectForAwardedContractor(p, teamId, p.handover_data || null);
     }
 
-    return masked;
+    // Đối với các nhà thầu xem trên Sàn Đấu Thầu (Marketplace) -> Khóa toàn bộ PII khách + tài chính
+    return contractorSvc.sanitizeProjectForMarketplace(p, p.my_bid || null, p.bids_count || 0);
 }
 
 // 1. GET /api/bidding/projects (Admin & Quản Lý Dự Án - Lấy danh sách kèm số lượng hồ sơ thầu)
@@ -922,14 +907,21 @@ router.delete("/projects/:id", async (req, res) => {
     }
 });
 
-// 15. GET / POST / PUT / PATCH / DELETE /api/bidding/teams (Quản trị đầy đủ Danh bạ đội thầu)
+// 15. GET / POST / PUT / PATCH / DELETE /api/bidding/teams (Quản trị đầy đủ Danh bạ đội thầu & Tài khoản SUNGO Shop)
 router.get("/teams", (req, res) => {
     try {
         const activeCode = getReqCompanyCode(req);
         const isHoldingAdmin = Boolean(req.user && req.user.is_holding_admin);
+        const includeShared = req.query.include_shared === "1" || req.query.include_shared === "true";
         let teams = readDB(teamsFile);
         if (activeCode !== "HQ") {
-            teams = teams.filter(t => String(t.company_code || "HQ").toUpperCase().trim() === activeCode);
+            teams = teams.filter(t => {
+                const tc = String(t.company_code || "HQ").toUpperCase().trim();
+                if (tc === activeCode) return true;
+                // Khi chọn đội thầu cho dự án (?include_shared=1), chi nhánh có thể chọn đội thầu toàn quốc đã được Hội sở duyệt (ACTIVE)
+                if (includeShared && tc === "HQ" && String(t.status || "ACTIVE").toUpperCase() === "ACTIVE") return true;
+                return false;
+            });
         } else if (!isHoldingAdmin) {
             teams = teams.filter(t => String(t.company_code || "HQ").toUpperCase().trim() === "HQ");
         }
@@ -940,6 +932,7 @@ router.get("/teams", (req, res) => {
         );
 
         const enriched = teams.map(t => {
+            const safeT = contractorSvc.safeTeamErpDto(t);
             const matchedProjs = projects.filter(p =>
                 Number(p.assigned_contractor_id) === Number(t.id) ||
                 Number(p.assigned_supervisor_id) === Number(t.id) ||
@@ -957,9 +950,10 @@ router.get("/teams", (req, res) => {
                 }
             }
             const doneCount = matchedProjs.filter(p => p.status === "COMPLETED").length;
+            const teamComp = String(t.company_code || "HQ").toUpperCase().trim();
             return {
-                ...t,
-                status: t.status || "ACTIVE",
+                ...safeT,
+                is_shared_hq_team: activeCode !== "HQ" && teamComp === "HQ",
                 rating_avg: Number(t.rating_avg) || 5.0,
                 assigned_projects_count: matchedProjs.length,
                 completed_projects_count: doneCount,
@@ -976,6 +970,14 @@ router.get("/teams", (req, res) => {
                     agreed_price: Math.round(parseFloat(p.contractor_agreed_price || p.labor_cost || 0) || 0)
                 }))
             };
+        });
+
+        // Ưu tiên đẩy hồ sơ PENDING_APPROVAL lên đầu danh sách để Giám đốc duyệt nhanh
+        enriched.sort((a, b) => {
+            const pa = a.status === "PENDING_APPROVAL" ? 0 : 1;
+            const pb = b.status === "PENDING_APPROVAL" ? 0 : 1;
+            if (pa !== pb) return pa - pb;
+            return Number(b.id) - Number(a.id);
         });
 
         res.json({ success: true, data: enriched });
@@ -1066,14 +1068,132 @@ router.put("/teams/:id", (req, res) => {
 router.patch("/teams/:id/status", (req, res) => {
     try {
         const teamId = Number(req.params.id);
+        const activeCode = getReqCompanyCode(req);
+        const isHoldingAdmin = Boolean(req.user && req.user.is_holding_admin);
         const teams = readDB(teamsFile);
         const idx = teams.findIndex(t => Number(t.id) === teamId);
         if (idx === -1) return res.status(404).json({ success: false, error: "Không tìm thấy hồ sơ đội thầu" });
+        const teamComp = String(teams[idx].company_code || "HQ").toUpperCase().trim();
+        if (activeCode !== "HQ" && teamComp !== activeCode) {
+            return res.status(403).json({ success: false, error: "⛔ Không có quyền đổi trạng thái đội thầu của công ty khác" });
+        }
+        if (activeCode === "HQ" && !isHoldingAdmin && teamComp !== "HQ") {
+            return res.status(403).json({ success: false, error: "⛔ Không có quyền đổi trạng thái đội thầu này" });
+        }
         const nextStatus = String(req.body?.status || "ACTIVE").toUpperCase();
-        teams[idx].status = ["ACTIVE", "PAUSED", "BLACKLIST"].includes(nextStatus) ? nextStatus : "ACTIVE";
+        teams[idx].status = ["ACTIVE", "PAUSED", "BLACKLIST", "PENDING_APPROVAL"].includes(nextStatus) ? nextStatus : "ACTIVE";
+        // Khi tạm ngưng / khóa đội thầu -> lập tức tăng token_version để đá văng mọi phiên đang mở trên SUNGO Shop!
+        if (teams[idx].status !== "ACTIVE") {
+            teams[idx].portal_token_version = (Number(teams[idx].portal_token_version) || 1) + 1;
+        } else {
+            teams[idx].portal_enabled = true;
+        }
         teams[idx].updated_at = new Date().toISOString();
         writeDB(teamsFile, teams);
-        res.json({ success: true, data: teams[idx], message: "✅ Đã cập nhật trạng thái đội thầu!" });
+        res.json({
+            success: true,
+            data: contractorSvc.safeTeamErpDto(teams[idx]),
+            message: teams[idx].status === "ACTIVE"
+                ? "✅ Đã mở lại hợp tác & quyền Cổng Nhà Thầu!"
+                : "🔒 Đã tạm ngưng & thu hồi ngay quyền đăng nhập Cổng Nhà Thầu trên App!"
+        });
+    } catch (err) {
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+
+// POST /api/bidding/teams/:id/approve (Duyệt hồ sơ Nhà thầu tự đăng ký từ SUNGO Shop)
+router.post("/teams/:id/approve", (req, res) => {
+    try {
+        const teamId = Number(req.params.id);
+        const activeCode = getReqCompanyCode(req);
+        const isHoldingAdmin = Boolean(req.user && req.user.is_holding_admin);
+        const teams = readDB(teamsFile);
+        const idx = teams.findIndex(t => Number(t.id) === teamId);
+        if (idx === -1) return res.status(404).json({ success: false, error: "Không tìm thấy hồ sơ đội thầu" });
+        const teamComp = String(teams[idx].company_code || "HQ").toUpperCase().trim();
+        if (activeCode !== "HQ" && teamComp !== activeCode) {
+            return res.status(403).json({ success: false, error: "⛔ Không có quyền duyệt đội thầu của công ty khác" });
+        }
+        if (activeCode === "HQ" && !isHoldingAdmin && teamComp !== "HQ") {
+            return res.status(403).json({ success: false, error: "⛔ Không có quyền duyệt đội thầu này" });
+        }
+        const actor = (req.user && (req.user.full_name || req.user.name || req.user.username)) || "Giám đốc";
+        teams[idx].status = "ACTIVE";
+        teams[idx].portal_enabled = true;
+        teams[idx].approved_by = actor;
+        teams[idx].approved_at = new Date().toISOString();
+        teams[idx].updated_at = new Date().toISOString();
+        writeDB(teamsFile, teams);
+        res.json({
+            success: true,
+            data: contractorSvc.safeTeamErpDto(teams[idx]),
+            message: `✅ Đã duyệt đội thầu "${teams[idx].name}"! Tài khoản đã được mở quyền xem Sàn Dự Án trên SUNGO Shop.`
+        });
+    } catch (err) {
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+
+// POST /api/bidding/teams/:id/portal-link (Tạo link đặt mật khẩu 1 lần gửi Zalo cho đội trưởng)
+router.post("/teams/:id/portal-link", (req, res) => {
+    try {
+        const teamId = Number(req.params.id);
+        const activeCode = getReqCompanyCode(req);
+        const isHoldingAdmin = Boolean(req.user && req.user.is_holding_admin);
+        const teams = readDB(teamsFile);
+        const cur = teams.find(t => Number(t.id) === teamId);
+        if (!cur) return res.status(404).json({ success: false, error: "Không tìm thấy hồ sơ đội thầu" });
+        const teamComp = String(cur.company_code || "HQ").toUpperCase().trim();
+        if (activeCode !== "HQ" && teamComp !== activeCode) {
+            return res.status(403).json({ success: false, error: "⛔ Không có quyền cấp tài khoản cho đội thầu công ty khác" });
+        }
+        if (activeCode === "HQ" && !isHoldingAdmin && teamComp !== "HQ") {
+            return res.status(403).json({ success: false, error: "⛔ Không có quyền cấp tài khoản cho đội thầu này" });
+        }
+        if (!String(cur.phone || "").trim()) {
+            return res.status(400).json({ success: false, error: "Hồ sơ đội thầu chưa có Số điện thoại! Vui lòng bấm Sửa để nhập SĐT đội trưởng trước." });
+        }
+        const actor = (req.user && (req.user.full_name || req.user.name || req.user.username)) || "Admin";
+        const out = contractorSvc.createSetupLinkForTeam(teamId, actor, { resetSessions: Boolean(req.body && req.body.reset_sessions) });
+        if (!out) return res.status(404).json({ success: false, error: "Không tìm thấy hồ sơ đội thầu" });
+        res.json({
+            success: true,
+            message: "✅ Đã tạo Link kích hoạt tài khoản Cổng Nhà Thầu trên SUNGO Shop (hiệu lực 72 giờ)!",
+            data: out
+        });
+    } catch (err) {
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+
+// POST /api/bidding/teams/:id/revoke-portal (Thu hồi tức thì quyền đăng nhập Cổng Nhà Thầu trên SUNGO Shop)
+router.post("/teams/:id/revoke-portal", (req, res) => {
+    try {
+        const teamId = Number(req.params.id);
+        const activeCode = getReqCompanyCode(req);
+        const isHoldingAdmin = Boolean(req.user && req.user.is_holding_admin);
+        const teams = readDB(teamsFile);
+        const idx = teams.findIndex(t => Number(t.id) === teamId);
+        if (idx === -1) return res.status(404).json({ success: false, error: "Không tìm thấy hồ sơ đội thầu" });
+        const teamComp = String(teams[idx].company_code || "HQ").toUpperCase().trim();
+        if (activeCode !== "HQ" && teamComp !== activeCode) {
+            return res.status(403).json({ success: false, error: "⛔ Không có quyền khóa tài khoản đội thầu công ty khác" });
+        }
+        if (activeCode === "HQ" && !isHoldingAdmin && teamComp !== "HQ") {
+            return res.status(403).json({ success: false, error: "⛔ Không có quyền khóa tài khoản đội thầu này" });
+        }
+        teams[idx].portal_enabled = false;
+        teams[idx].portal_setup_token_hash = null;
+        teams[idx].portal_setup_expires_at = null;
+        teams[idx].portal_token_version = (Number(teams[idx].portal_token_version) || 1) + 1;
+        teams[idx].updated_at = new Date().toISOString();
+        writeDB(teamsFile, teams);
+        res.json({
+            success: true,
+            data: contractorSvc.safeTeamErpDto(teams[idx]),
+            message: "🔒 Đã thu hồi & đá văng phiên đăng nhập App SUNGO Shop của đội thầu này ngay lập tức!"
+        });
     } catch (err) {
         res.status(500).json({ success: false, error: err.message });
     }
@@ -1547,6 +1667,54 @@ router.delete("/projects/:id/bids/:bidId", (req, res) => {
         const filtered = bids.filter(b => !(Number(b.id) === bidId && Number(b.project_id) === projectId));
         writeDB(bidsFile, filtered);
         res.json({ success: true, message: "🗑️ Đã xóa hồ sơ chào giá đội thầu!" });
+    } catch (err) {
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+
+// POST /api/bidding/projects/:id/magic-link (Tạo Link nộp ảnh & cập nhật tiến độ gửi Zalo cho thợ thời vụ)
+router.post("/projects/:id/magic-link", (req, res) => {
+    try {
+        const projectId = Number(req.params.id);
+        const projects = readDB(dbFile);
+        const project = projects.find(x => Number(x.id) === projectId);
+        if (!project) return res.status(404).json({ success: false, error: "Không tìm thấy dự án" });
+        if (!assertProjectCompanyAccess(req, project)) {
+            return res.status(403).json({ success: false, error: "⛔ Không có quyền tạo link cho dự án của chi nhánh khác" });
+        }
+        if (String(project.status || "").toUpperCase() === "COMPLETED") {
+            return res.status(400).json({ success: false, error: "Dự án đã hoàn tất nghiệm thu. Nếu cần mở lại, hãy chuyển bước trước khi tạo link." });
+        }
+        const actor = (req.user && (req.user.full_name || req.user.name || req.user.username)) || "Quản trị";
+        const out = contractorSvc.createOrRefreshMagicLink(projectId, actor, req.body || {});
+        if (!out) return res.status(404).json({ success: false, error: "Không tìm thấy dự án" });
+        res.json({
+            success: true,
+            message: "✅ Đã tạo Link nộp ảnh nhanh + Mã PIN cho dự án! Anh copy gửi Zalo cho đội thợ là dùng được ngay.",
+            data: out
+        });
+    } catch (err) {
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+
+// DELETE /api/bidding/projects/:id/magic-link (Thu hồi & khóa Link nộp ảnh nhanh)
+router.delete("/projects/:id/magic-link", (req, res) => {
+    try {
+        const projectId = Number(req.params.id);
+        const projects = readDB(dbFile);
+        const project = projects.find(x => Number(x.id) === projectId);
+        if (!project) return res.status(404).json({ success: false, error: "Không tìm thấy dự án" });
+        if (!assertProjectCompanyAccess(req, project)) {
+            return res.status(403).json({ success: false, error: "⛔ Không có quyền thu hồi link dự án của chi nhánh khác" });
+        }
+        const actor = (req.user && (req.user.full_name || req.user.name || req.user.username)) || "Quản trị";
+        const info = contractorSvc.revokeMagicLink(projectId, actor);
+        res.json({
+            success: true,
+            message: "🔒 Đã thu hồi & khóa Link nộp ảnh của dự án này!",
+            data: info
+        });
     } catch (err) {
         res.status(500).json({ success: false, error: err.message });
     }
