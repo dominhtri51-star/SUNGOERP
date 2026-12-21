@@ -4,75 +4,80 @@
   <div class="bg-gradient-to-r from-slate-900 via-indigo-950 to-blue-950 rounded-2xl p-4 sm:p-5 text-white shadow-lg shrink-0 flex flex-col md:flex-row justify-between items-start md:items-center gap-3">
     <div>
       <div class="flex items-center gap-2">
-        <span class="px-2.5 py-0.5 bg-blue-500/20 text-blue-300 font-black rounded-lg text-[10px] border border-blue-400/30 uppercase tracking-wider">QUẢN TRỊ CÔNG TY</span>
-        <span class="px-2.5 py-0.5 bg-emerald-500/20 text-emerald-300 text-[10px] font-bold rounded-lg">EPC Project Management</span>
+        <span class="px-2.5 py-0.5 bg-blue-500/20 text-blue-300 font-black rounded-lg text-[10px] border border-blue-400/30 uppercase tracking-wider">DỰ ÁN SOLAR EPC</span>
+        <span class="px-2.5 py-0.5 bg-emerald-500/20 text-emerald-300 text-[10px] font-bold rounded-lg">Thu/Chi • Tiến Độ • Đội Thầu</span>
       </div>
       <h1 class="text-base sm:text-xl font-black text-white mt-1 flex items-center gap-2">
-        <i class="fas fa-project-diagram text-amber-400"></i> Quản Lý Dự Án & Chỉ Định / Duyệt Thầu
+        <i class="fas fa-project-diagram text-amber-400"></i> Quản Lý Dự Án
       </h1>
-      <p class="text-xs text-slate-300 mt-0.5">Tạo dự án (từ BOQ chốt), đăng mở thầu, so sánh báo giá, chỉ định đội thầu hợp lý & theo dõi nghiệm thu.</p>
+      <p class="text-xs text-slate-300 mt-0.5">Theo dõi toàn trình dự án từ BOQ chốt, quản lý thu tiền khách &amp; chi trả đội thầu, điều phối thi công và nghiệm thu.</p>
     </div>
 
     <!-- Actions -->
     <div class="flex flex-wrap md:flex-nowrap items-center gap-2 w-full md:w-auto">
       <button type="button" onclick="window.modProjContractors.openCreateModal()" class="flex-1 md:flex-initial px-3.5 py-2 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 active:scale-95 text-white font-bold rounded-xl text-xs shadow-md transition flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap">
-        <i class="fas fa-plus-circle"></i> Tạo & Đăng Dự Án
+        <i class="fas fa-plus-circle"></i> Tạo Dự Án Mới
       </button>
       <button type="button" onclick="loadModule('marketplace', 'Sàn Đấu Thầu (Marketplace)')" class="flex-1 md:flex-initial px-3 py-2 bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 font-bold rounded-xl text-xs backdrop-blur-sm transition flex items-center justify-center gap-1.5 border border-amber-400/30 cursor-pointer whitespace-nowrap">
         <i class="fas fa-gavel"></i> Sàn Đấu Thầu
       </button>
       <button type="button" onclick="loadModule('contractor-teams', 'Hồ Sơ Danh Bạ Nhà Thầu')" class="flex-1 md:flex-initial px-3 py-2 bg-white/10 hover:bg-white/20 text-white font-bold rounded-xl text-xs backdrop-blur-sm transition flex items-center justify-center gap-1.5 border border-white/10 cursor-pointer whitespace-nowrap">
-        <i class="fas fa-user-shield"></i> Danh Bạ
+        <i class="fas fa-user-shield"></i> Đội Thầu
       </button>
     </div>
   </div>
 
-  <!-- KPI Stats -->
-  <div class="grid grid-cols-2 lg:grid-cols-5 gap-2.5 sm:gap-3 shrink-0">
-    <div class="bg-white p-3.5 sm:p-4 rounded-2xl border border-slate-200 shadow-2xs flex items-center gap-3">
-      <div class="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center text-lg font-black shrink-0">
+  <!-- KPI Stats (Click để lọc nhanh 1 chạm) -->
+  <div class="grid grid-cols-2 lg:grid-cols-6 gap-2.5 sm:gap-3 shrink-0">
+    <button type="button" onclick="window.modProjContractors.quickFilterStatus('')" class="text-left bg-white hover:border-blue-400 p-3.5 rounded-2xl border border-slate-200 shadow-2xs flex items-center gap-3 transition cursor-pointer">
+      <div class="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center text-base font-black shrink-0">
         <i class="fas fa-tasks"></i>
       </div>
-      <div>
-        <p class="text-[10px] font-bold text-slate-400 uppercase">Tổng Dự Án</p>
+      <div class="min-w-0">
+        <p class="text-[10px] font-bold text-slate-400 uppercase truncate">Tổng Dự Án</p>
         <h3 class="text-base sm:text-lg font-black text-slate-800" id="pc-kpi-total">0</h3>
       </div>
-    </div>
-    <div class="bg-white p-3.5 sm:p-4 rounded-2xl border border-slate-200 shadow-2xs flex items-center gap-3">
-      <div class="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center text-lg font-black shrink-0">
+    </button>
+    <button type="button" onclick="window.modProjContractors.quickFilterStatus('OPEN_BIDDING')" class="text-left bg-white hover:border-amber-400 p-3.5 rounded-2xl border border-slate-200 shadow-2xs flex items-center gap-3 transition cursor-pointer">
+      <div class="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center text-base font-black shrink-0">
         <i class="fas fa-bullhorn"></i>
       </div>
-      <div>
-        <p class="text-[10px] font-bold text-slate-400 uppercase">Đang Mở Thầu</p>
+      <div class="min-w-0">
+        <p class="text-[10px] font-bold text-slate-400 uppercase truncate">Chờ Giao Thầu</p>
         <h3 class="text-base sm:text-lg font-black text-amber-600" id="pc-kpi-bidding">0</h3>
       </div>
-    </div>
-    <div class="bg-white p-3.5 sm:p-4 rounded-2xl border border-slate-200 shadow-2xs flex items-center gap-3">
-      <div class="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center text-lg font-black shrink-0">
+    </button>
+    <button type="button" onclick="window.modProjContractors.quickFilterStatus('IN_PROGRESS')" class="text-left bg-white hover:border-indigo-400 p-3.5 rounded-2xl border border-slate-200 shadow-2xs flex items-center gap-3 transition cursor-pointer">
+      <div class="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center text-base font-black shrink-0">
         <i class="fas fa-hard-hat"></i>
       </div>
-      <div>
-        <p class="text-[10px] font-bold text-slate-400 uppercase">Đang Triển Khai</p>
+      <div class="min-w-0">
+        <p class="text-[10px] font-bold text-slate-400 uppercase truncate">Đang Triển Khai</p>
         <h3 class="text-base sm:text-lg font-black text-indigo-600" id="pc-kpi-progress">0</h3>
       </div>
-    </div>
-    <div class="bg-white p-3.5 sm:p-4 rounded-2xl border border-slate-200 shadow-2xs flex items-center gap-3">
-      <div class="w-10 h-10 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center text-lg font-black shrink-0">
+    </button>
+    <button type="button" onclick="window.modProjContractors.quickFilterStatus('UNDER_INSPECTION')" class="text-left bg-white hover:border-purple-400 p-3.5 rounded-2xl border border-slate-200 shadow-2xs flex items-center gap-3 transition cursor-pointer">
+      <div class="w-10 h-10 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center text-base font-black shrink-0">
         <i class="fas fa-clipboard-check"></i>
       </div>
-      <div>
-        <p class="text-[10px] font-bold text-slate-400 uppercase">Chờ Nghiệm Thu</p>
+      <div class="min-w-0">
+        <p class="text-[10px] font-bold text-slate-400 uppercase truncate">Chờ Nghiệm Thu</p>
         <h3 class="text-base sm:text-lg font-black text-purple-600" id="pc-kpi-inspect">0</h3>
       </div>
-    </div>
-    <div class="bg-white p-3.5 sm:p-4 rounded-2xl border border-slate-200 shadow-2xs flex items-center gap-3 col-span-2 lg:col-span-1">
-      <div class="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center text-lg font-black shrink-0">
+    </button>
+    <button type="button" onclick="window.modProjContractors.quickFilterStatus('COMPLETED')" class="text-left bg-white hover:border-emerald-400 p-3.5 rounded-2xl border border-slate-200 shadow-2xs flex items-center gap-3 transition cursor-pointer">
+      <div class="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center text-base font-black shrink-0">
         <i class="fas fa-check-double"></i>
       </div>
-      <div>
-        <p class="text-[10px] font-bold text-slate-400 uppercase">Đã Hoàn Tất</p>
+      <div class="min-w-0">
+        <p class="text-[10px] font-bold text-slate-400 uppercase truncate">Đã Hoàn Tất</p>
         <h3 class="text-base sm:text-lg font-black text-emerald-600" id="pc-kpi-done">0</h3>
       </div>
+    </button>
+    <div class="bg-gradient-to-br from-emerald-50 to-teal-50/70 p-3.5 rounded-2xl border border-emerald-200 shadow-2xs flex flex-col justify-center">
+      <p class="text-[10px] font-black text-emerald-800 uppercase truncate">Tổng Giá Trị HĐ</p>
+      <h3 class="text-sm sm:text-base font-black text-emerald-700 truncate" id="pc-kpi-contract">0 đ</h3>
+      <p class="text-[10px] font-bold text-slate-600 truncate">Đã thu: <span id="pc-kpi-collected" class="text-emerald-700 font-black">0 đ</span></p>
     </div>
   </div>
 
@@ -102,11 +107,11 @@
     <table class="w-full text-left text-xs whitespace-nowrap">
       <thead class="bg-slate-100 font-black text-slate-600 uppercase border-b sticky top-0 z-10">
         <tr>
-          <th class="p-3 pl-4">Mã & Dự Án</th>
-          <th class="p-3">Khách Hàng & Vị Trí</th>
-          <th class="p-3">Cấu Hình Kỹ Thuật</th>
-          <th class="p-3">Khảo Sát & Ảnh</th>
-          <th class="p-3">Đơn Vị Phụ Trách / Báo Giá</th>
+          <th class="p-3 pl-4">Mã &amp; Dự Án</th>
+          <th class="p-3">Khách Hàng &amp; Vị Trí</th>
+          <th class="p-3">Hệ Thống</th>
+          <th class="p-3">Giá Trị HĐ &amp; Thu Tiền</th>
+          <th class="p-3">Đội Thầu / Nhân Công</th>
           <th class="p-3 text-center">Tiến Độ</th>
           <th class="p-3 text-center">Trạng Thái</th>
           <th class="p-3 pr-4 text-center">Thao Tác</th>
@@ -706,6 +711,12 @@ window.modProjContractors = {
     }
   },
 
+  quickFilterStatus: (statusVal) => {
+    const sel = document.getElementById("pc-filter-status");
+    if (sel) sel.value = statusVal || "";
+    window.modProjContractors.filter();
+  },
+
   renderKPIs: () => {
     const list = window.modProjContractors.projects;
     document.getElementById("pc-kpi-total").innerText = list.length;
@@ -713,6 +724,12 @@ window.modProjContractors = {
     document.getElementById("pc-kpi-progress").innerText = list.filter(x => x.status === "IN_PROGRESS" || x.status === "ASSIGNED").length;
     document.getElementById("pc-kpi-inspect").innerText = list.filter(x => x.status === "UNDER_INSPECTION" || (x.progress >= 90 && x.status !== "COMPLETED")).length;
     document.getElementById("pc-kpi-done").innerText = list.filter(x => x.status === "COMPLETED").length;
+    const sumContract = list.reduce((s, x) => s + (parseFloat(x.contract_value) || 0), 0);
+    const sumCollected = list.reduce((s, x) => s + (parseFloat(x.settlement_amount) || 0), 0);
+    const elContract = document.getElementById("pc-kpi-contract");
+    const elCollected = document.getElementById("pc-kpi-collected");
+    if (elContract) elContract.innerText = Math.round(sumContract).toLocaleString("vi-VN") + " đ";
+    if (elCollected) elCollected.innerText = Math.round(sumCollected).toLocaleString("vi-VN") + " đ";
   },
 
   populateTeamSelects: () => {
@@ -821,31 +838,40 @@ window.modProjContractors = {
           const photosCount = (p.survey_photos || []).length;
           const statusBadge = window.modProjContractors.getStatusBadge(p);
 
+          const contractVal = Math.round(parseFloat(p.contract_value) || 0);
+          const collectedVal = Math.round(parseFloat(p.settlement_amount) || 0);
+          const collectPct = contractVal > 0 ? Math.min(100, Math.round((collectedVal / contractVal) * 100)) : 0;
+
           return "<tr class='hover:bg-blue-50/40 transition'>" +
             "<td class='p-3.5 pl-4'>" +
               "<div class='flex items-center gap-2'>" +
                 "<span class='px-2 py-0.5 rounded bg-blue-100 text-blue-800 font-mono font-black text-xs'>" + p.project_code + "</span>" +
                 "<strong class='text-slate-900 font-bold hover:text-blue-600 cursor-pointer' onclick='window.modProjContractors.openDetail(" + p.id + ")'>" + p.project_name + "</strong>" +
               "</div>" +
+              ((p.quotation_code || p.order_code) ? (
+                "<div class='flex items-center gap-1.5 mt-1 text-[10px] font-mono text-slate-500'>" +
+                  (p.quotation_code ? "<span class='px-1.5 py-0.5 bg-amber-50 text-amber-800 border border-amber-200 rounded'>BOQ: " + p.quotation_code + "</span>" : "") +
+                  (p.order_code ? "<span class='px-1.5 py-0.5 bg-slate-100 text-slate-700 border border-slate-200 rounded'>ĐH: " + p.order_code + "</span>" : "") +
+                "</div>"
+              ) : "") +
             "</td>" +
             "<td class='p-3.5'>" +
               "<strong class='text-slate-800'>" + p.customer_name + "</strong>" +
-              "<p class='text-slate-500 text-[11px]'>" + (p.province_city || "") + (p.district ? " • " + p.district : "") + "</p>" +
+              "<p class='text-slate-500 text-[11px]'>" + (p.customer_phone ? ("📞 " + p.customer_phone + " • ") : "") + (p.address || [p.district, p.province_city].filter(Boolean).join(", ") || "---") + "</p>" +
             "</td>" +
             "<td class='p-3.5'>" +
               "<strong class='text-amber-600 font-black'>" + p.capacity_kwp + " kWp</strong>" +
               "<p class='text-slate-500 text-[11px]'>" + p.system_type + " • " + (p.roof_type || "Mái tôn") + "</p>" +
             "</td>" +
             "<td class='p-3.5'>" +
-              (photosCount > 0 ? (
-                "<span class='px-2 py-1 bg-indigo-50 text-indigo-700 font-bold rounded-lg text-xs border border-indigo-200 flex items-center gap-1 w-fit cursor-pointer' onclick='window.modProjContractors.openDetail(" + p.id + ")'>" +
-                  "<i class='fas fa-camera'></i> " + photosCount + " ảnh khảo sát" +
-                "</span>"
-              ) : "<span class='text-slate-400 text-xs italic'>Chưa có ảnh</span>") +
+              "<strong class='text-slate-900 font-black block'>" + (contractVal > 0 ? formatPrice(contractVal) : "---") + "</strong>" +
+              "<div class='flex items-center gap-1.5 mt-0.5'>" +
+                "<span class='text-[10px] font-bold " + (collectedVal > 0 ? "text-emerald-700" : "text-slate-400") + "'>Thu: " + (collectedVal > 0 ? formatPrice(collectedVal) : "0 đ") + " (" + collectPct + "%)</span>" +
+              "</div>" +
             "</td>" +
             "<td class='p-3.5'>" +
-              "<strong class='text-blue-900 block'>" + (p.assigned_contractor_name || (isBidding ? "📢 Đang mở thầu (" + bidsCount + " báo giá)" : "Chưa chọn")) + "</strong>" +
-              "<span class='text-emerald-700 font-bold text-[11px]'>" + formatPrice(p.labor_cost) + "</span>" +
+              "<strong class='text-blue-900 block'>" + (p.assigned_contractor_name && p.assigned_contractor_name !== "Chưa chỉ định" ? p.assigned_contractor_name : (isBidding ? "📢 Chờ giao thầu (" + bidsCount + " BG)" : "Chưa chỉ định")) + "</strong>" +
+              "<span class='text-emerald-700 font-bold text-[11px]'>Thi công: " + formatPrice(p.construction_revenue || p.labor_cost) + "</span>" +
             "</td>" +
             "<td class='p-3.5 text-center'>" +
               "<div class='flex items-center justify-center gap-1.5'>" +
@@ -858,8 +884,8 @@ window.modProjContractors = {
             "<td class='p-3.5 text-center'>" + statusBadge + "</td>" +
             "<td class='p-3.5 pr-4 text-center'>" +
               "<div class='flex items-center justify-center gap-1.5'>" +
-                "<button onclick='window.modProjContractors.openDetail(" + p.id + ")' class='px-2.5 py-1 bg-slate-900 hover:bg-black text-white text-xs font-bold rounded-lg shadow-sm cursor-pointer' title='Xem chi tiết'>" +
-                  "Chi Tiết" +
+                "<button onclick='window.modProjContractors.openDetail(" + p.id + ")' class='px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-lg shadow-sm cursor-pointer flex items-center gap-1' title='Mở hồ sơ dự án & Thu/Chi'>" +
+                  "<i class='fas fa-wallet'></i> Thu/Chi" +
                 "</button>" +
                 "<button onclick='window.modProjContractors.openEditModal(" + p.id + ")' class='px-2.5 py-1 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-lg shadow-sm cursor-pointer flex items-center gap-1' title='Chỉnh sửa dự án'>" +
                   "<i class='fas fa-edit'></i> Sửa" +
@@ -915,14 +941,14 @@ window.modProjContractors = {
             "<!-- Specs Grid -->" +
             "<div class='grid grid-cols-2 gap-2 text-xs'>" +
               "<div class='p-2 bg-amber-50/70 border border-amber-200/60 rounded-xl'>" +
-                "<span class='text-[10px] text-amber-700 font-bold uppercase block'>Công suất</span>" +
-                "<strong class='text-amber-800 font-black text-sm'>" + p.capacity_kwp + " kWp</strong>" +
-                "<span class='text-[10px] text-slate-500 block truncate'>" + (p.system_type || "Hybrid") + "</span>" +
+                "<span class='text-[10px] text-amber-700 font-bold uppercase block'>Giá Trị HĐ (" + p.capacity_kwp + " kWp)</span>" +
+                "<strong class='text-amber-900 font-black text-sm'>" + formatPrice(p.contract_value) + "</strong>" +
+                "<span class='text-[10px] text-slate-500 block truncate'>" + (p.system_type || "Hybrid") + (p.quotation_code ? " • " + p.quotation_code : "") + "</span>" +
               "</div>" +
               "<div class='p-2 bg-emerald-50/70 border border-emerald-200/60 rounded-xl'>" +
-                "<span class='text-[10px] text-emerald-700 font-bold uppercase block'>Nhân công</span>" +
-                "<strong class='text-emerald-800 font-black text-sm'>" + formatPrice(p.labor_cost) + "</strong>" +
-                "<span class='text-[10px] text-slate-500 block truncate'>" + (p.assigned_contractor_name || "Đang mở thầu") + "</span>" +
+                "<span class='text-[10px] text-emerald-700 font-bold uppercase block'>Đã Thu / Đội Thầu</span>" +
+                "<strong class='text-emerald-800 font-black text-sm'>" + formatPrice(p.settlement_amount || 0) + "</strong>" +
+                "<span class='text-[10px] text-slate-500 block truncate'>" + (p.assigned_contractor_name || "Chưa chỉ định") + "</span>" +
               "</div>" +
             "</div>" +
 
@@ -937,10 +963,10 @@ window.modProjContractors = {
               "</div>" +
             "</div>" +
 
-            "<!-- Action Buttons (Chi tiết, Sửa, Xóa) -->" +
+            "<!-- Action Buttons (Thu/Chi, Sửa, Xóa) -->" +
             "<div class='flex items-center gap-2 pt-1 border-t border-slate-100'>" +
-              "<button onclick='window.modProjContractors.openDetail(" + p.id + ")' class='flex-1 py-2 bg-slate-900 hover:bg-black active:scale-95 text-white font-bold rounded-xl text-xs flex items-center justify-center gap-1.5 shadow-sm transition cursor-pointer'>" +
-                "<i class='fas fa-eye'></i> Chi Tiết" +
+              "<button onclick='window.modProjContractors.openDetail(" + p.id + ")' class='flex-1 py-2 bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white font-bold rounded-xl text-xs flex items-center justify-center gap-1.5 shadow-sm transition cursor-pointer'>" +
+                "<i class='fas fa-wallet'></i> Thu/Chi &amp; Chi Tiết" +
               "</button>" +
               "<button onclick='window.modProjContractors.openEditModal(" + p.id + ")' class='flex-1 py-2 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 active:scale-95 text-white font-bold rounded-xl text-xs flex items-center justify-center gap-1.5 shadow-sm transition cursor-pointer'>" +
                 "<i class='fas fa-edit'></i> Sửa Dự Án" +
@@ -1007,56 +1033,105 @@ window.modProjContractors = {
         "</div>"
       ) : "<p class='text-slate-400 italic text-xs bg-white p-3 rounded-xl border border-slate-100'>Chưa có ảnh khảo sát hiện trường.</p>";
 
+      const bomItems = Array.isArray(p.bom_items) ? p.bom_items : [];
+      const bomHtml = bomItems.length > 0 ? (
+        "<div class='overflow-x-auto bg-white rounded-xl border border-slate-200'>" +
+          "<table class='w-full text-left text-xs'>" +
+            "<thead class='bg-slate-50 text-[10px] font-black text-slate-600 uppercase border-b'>" +
+              "<tr><th class='p-2.5 w-10 text-center'>#</th><th class='p-2.5'>Mã / Tên Thiết Bị &amp; Vật Tư</th><th class='p-2.5 text-center'>SL</th><th class='p-2.5'>ĐVT</th><th class='p-2.5'>Ghi Chú</th></tr>" +
+            "</thead>" +
+            "<tbody class='divide-y divide-slate-100'>" +
+              bomItems.map((it, idx) => (
+                "<tr><td class='p-2 text-center text-slate-400 font-bold'>" + (idx + 1) + "</td>" +
+                "<td class='p-2 font-bold text-slate-800'>" + (it.sku ? "<span class='font-mono text-[10px] text-blue-700 bg-blue-50 px-1.5 py-0.5 rounded mr-1.5'>" + it.sku + "</span>" : "") + (it.name || it.product_name || "Vật tư") + "</td>" +
+                "<td class='p-2 text-center font-black text-slate-900'>" + (it.qty || it.quantity || 1) + "</td>" +
+                "<td class='p-2 text-slate-600'>" + (it.unit || "Bộ") + "</td>" +
+                "<td class='p-2 text-slate-500 text-[11px]'>" + (it.note || "---") + "</td></tr>"
+              )).join("") +
+            "</tbody>" +
+          "</table>" +
+        "</div>"
+      ) : "<p class='text-xs text-slate-400 italic bg-white p-3 rounded-xl border border-slate-100'>Chưa có danh mục vật tư BOM.</p>";
+
       container.classList.remove("hidden");
       container.scrollIntoView({ behavior: "smooth" });
 
-      container.innerHTML = "<div class='flex justify-between items-start border-b pb-3'>" +
+      container.innerHTML = "<div class='flex flex-wrap justify-between items-start gap-3 border-b pb-3'>" +
           "<div>" +
             "<button onclick='window.modProjContractors.closeDetail()' class='text-xs font-bold text-slate-500 hover:text-slate-800 mb-1 flex items-center gap-1 cursor-pointer'>" +
               "<i class='fas fa-times'></i> Đóng chi tiết" +
             "</button>" +
-            "<div class='flex items-center gap-2'>" +
+            "<div class='flex flex-wrap items-center gap-2'>" +
               "<span class='px-2.5 py-1 bg-blue-100 text-blue-800 font-mono font-black text-xs rounded-lg'>" + p.project_code + "</span>" +
-              "<h2 class='text-lg font-black text-slate-900'>" + p.project_name + "</h2>" +
+              "<h2 class='text-base sm:text-lg font-black text-slate-900'>" + p.project_name + "</h2>" +
             "</div>" +
-            "<p class='text-xs text-slate-500 mt-0.5'>Khách hàng: <strong>" + p.customer_name + "</strong> (📞 " + p.customer_phone + ") • Địa chỉ: " + (p.address || (p.district + ", " + p.province_city)) + "</p>" +
+            "<p class='text-xs text-slate-500 mt-0.5'>Khách hàng: <strong>" + p.customer_name + "</strong> (📞 " + (p.customer_phone || "---") + ") • Địa chỉ: " + (p.address || [p.district, p.province_city].filter(Boolean).join(", ") || "---") + "</p>" +
           "</div>" +
-          "<div class='text-right space-y-1.5'>" +
-            "<div>" +
-              "<span class='text-[10px] text-slate-400 uppercase font-bold block'>Đơn Vị Phụ Trách</span>" +
-              "<strong class='text-blue-900 text-sm font-black'>" + (p.assigned_contractor_name || "Đang mở thầu") + "</strong>" +
-              "<span class='text-emerald-700 font-black text-xs block'>" + formatPrice(p.labor_cost) + "</span>" +
-            "</div>" +
-            "<button onclick='window.modProjContractors.openEditModal(" + p.id + ")' class='px-3.5 py-1.5 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 active:scale-95 text-white font-bold rounded-xl text-xs shadow-md transition flex items-center gap-1.5 cursor-pointer ml-auto'>" +
-              "<i class='fas fa-edit'></i> Chỉnh Sửa Dự Án" +
+          "<div class='flex flex-wrap items-center gap-2'>" +
+            "<select id='pc-quick-status' onchange='window.modProjContractors.quickUpdateProgress(" + p.id + ")' class='text-xs font-bold bg-slate-50 border border-slate-300 rounded-xl px-2.5 py-1.5 outline-none'>" +
+              "<option value='OPEN_BIDDING' " + (p.status === "OPEN_BIDDING" || p.status === "NEW" ? "selected" : "") + ">📢 Chờ giao thầu</option>" +
+              "<option value='ASSIGNED' " + (p.status === "ASSIGNED" ? "selected" : "") + ">🔵 Đã giao đội thầu</option>" +
+              "<option value='IN_PROGRESS' " + (p.status === "IN_PROGRESS" ? "selected" : "") + ">🟠 Đang thi công</option>" +
+              "<option value='UNDER_INSPECTION' " + (p.status === "UNDER_INSPECTION" ? "selected" : "") + ">🟣 Chờ nghiệm thu</option>" +
+              "<option value='COMPLETED' " + (p.status === "COMPLETED" ? "selected" : "") + ">🟢 Đã hoàn tất</option>" +
+            "</select>" +
+            "<select id='pc-quick-progress' onchange='window.modProjContractors.quickUpdateProgress(" + p.id + ")' class='text-xs font-black bg-slate-50 border border-slate-300 rounded-xl px-2.5 py-1.5 outline-none'>" +
+              [0, 10, 25, 50, 75, 90, 100].map(v => "<option value='" + v + "' " + (Number(p.progress || 0) === v ? "selected" : "") + ">Tiến độ: " + v + "%</option>").join("") +
+            "</select>" +
+            "<button onclick='window.modProjContractors.openEditModal(" + p.id + ")' class='px-3.5 py-1.5 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 active:scale-95 text-white font-bold rounded-xl text-xs shadow-md transition flex items-center gap-1.5 cursor-pointer'>" +
+              "<i class='fas fa-edit'></i> Sửa Dự Án" +
             "</button>" +
           "</div>" +
         "</div>" +
 
-        "<!-- 💰 KHỐI TÀI CHÍNH & THU/CHI DỰ ÁN (Thu tiền khách, Chi đội thầu, Lãi/Lỗ thực tế) -->" +
-        "<div id='pc-finance-panel' class='bg-white p-4 sm:p-5 rounded-2xl border-2 border-emerald-200 shadow-xs space-y-4'>" +
-          "<div class='flex items-center gap-2 text-xs text-slate-400 py-2'><i class='fas fa-spinner fa-spin'></i> Đang tải sổ Tài Chính & Thu/Chi Dự Án...</div>" +
+        "<!-- 3 TAB CHI TIẾT DỰ ÁN GỌN GÀNG -->" +
+        "<div class='flex flex-wrap items-center gap-1.5 bg-slate-100 p-1 rounded-xl text-xs'>" +
+          "<button type='button' id='pc-dtab-btn-finance' onclick='window.modProjContractors.switchDetailTab(\"finance\")' class='flex-1 sm:flex-initial px-3.5 py-2 rounded-lg font-black bg-white text-emerald-700 shadow-2xs cursor-pointer transition flex items-center justify-center gap-1.5'>" +
+            "<i class='fas fa-wallet'></i> 1. Tài Chính &amp; Thu/Chi" +
+          "</button>" +
+          "<button type='button' id='pc-dtab-btn-bids' onclick='window.modProjContractors.switchDetailTab(\"bids\")' class='flex-1 sm:flex-initial px-3.5 py-2 rounded-lg font-bold text-slate-600 hover:text-slate-900 cursor-pointer transition flex items-center justify-center gap-1.5'>" +
+            "<i class='fas fa-hard-hat'></i> 2. Đội Thầu &amp; Báo Giá (" + bids.length + ")" +
+          "</button>" +
+          "<button type='button' id='pc-dtab-btn-bom' onclick='window.modProjContractors.switchDetailTab(\"bom\")' class='flex-1 sm:flex-initial px-3.5 py-2 rounded-lg font-bold text-slate-600 hover:text-slate-900 cursor-pointer transition flex items-center justify-center gap-1.5'>" +
+            "<i class='fas fa-boxes'></i> 3. Vật Tư BOM (" + bomItems.length + ") &amp; Ảnh (" + photos.length + ")" +
+          "</button>" +
         "</div>" +
 
-        "<!-- 📸 ALBUM ẢNH KHẢO SÁT HIỆN TRƯỜNG & GHI CHÚ -->" +
-        "<div class='bg-indigo-50/50 p-4 sm:p-5 rounded-2xl border-2 border-indigo-200 space-y-3'>" +
-          "<h4 class='font-black text-indigo-950 uppercase tracking-wider text-xs flex items-center gap-2'>" +
-            "<i class='fas fa-camera text-indigo-600 text-base'></i> Album Ảnh Khảo Sát Hiện Trường (" + photos.length + " Ảnh)" +
-          "</h4>" +
-          photosHtml +
-          "<div class='grid grid-cols-1 md:grid-cols-2 gap-3 text-xs pt-1'>" +
-            "<div class='bg-white p-3 rounded-xl border border-indigo-100'>" +
-              "<strong class='text-indigo-950 block mb-1'>📝 Ghi Chú Hiện Trường:</strong>" +
-              "<p class='text-slate-700 leading-relaxed'>" + (p.site_notes || "Chưa có ghi chú hiện trường cụ thể.") + "</p>" +
-            "</div>" +
-            "<div class='bg-white p-3 rounded-xl border border-indigo-100'>" +
-              "<strong class='text-indigo-950 block mb-1'>⚙️ Yêu Cầu Kỹ Thuật & An Toàn:</strong>" +
-              "<p class='text-slate-700 leading-relaxed'>" + (p.construction_requirements || "Thi công chuẩn an toàn điện & bảo hộ lao động.") + "</p>" +
+        "<!-- TAB 1: 💰 KHỐI TÀI CHÍNH & THU/CHI DỰ ÁN -->" +
+        "<div id='pc-dtab-finance'>" +
+          "<div id='pc-finance-panel' class='bg-white p-4 sm:p-5 rounded-2xl border-2 border-emerald-200 shadow-xs space-y-4'>" +
+            "<div class='flex items-center gap-2 text-xs text-slate-400 py-2'><i class='fas fa-spinner fa-spin'></i> Đang tải sổ Tài Chính &amp; Thu/Chi Dự Án...</div>" +
+          "</div>" +
+        "</div>" +
+
+        "<!-- TAB 3: 📋 VẬT TƯ BOM & ẢNH KHẢO SÁT -->" +
+        "<div id='pc-dtab-bom' class='hidden space-y-4'>" +
+          "<div class='bg-slate-50 p-4 sm:p-5 rounded-2xl border border-slate-200 space-y-3'>" +
+            "<h4 class='font-black text-slate-800 uppercase tracking-wider text-xs flex items-center gap-2'>" +
+              "<i class='fas fa-boxes text-blue-600 text-base'></i> Danh Mục Vật Tư Thiết Bị Dự Án (" + bomItems.length + " Hạng Mục)" +
+            "</h4>" +
+            bomHtml +
+          "</div>" +
+          "<div class='bg-indigo-50/50 p-4 sm:p-5 rounded-2xl border-2 border-indigo-200 space-y-3'>" +
+            "<h4 class='font-black text-indigo-950 uppercase tracking-wider text-xs flex items-center gap-2'>" +
+              "<i class='fas fa-camera text-indigo-600 text-base'></i> Album Ảnh Khảo Sát Hiện Trường (" + photos.length + " Ảnh)" +
+            "</h4>" +
+            photosHtml +
+            "<div class='grid grid-cols-1 md:grid-cols-2 gap-3 text-xs pt-1'>" +
+              "<div class='bg-white p-3 rounded-xl border border-indigo-100'>" +
+                "<strong class='text-indigo-950 block mb-1'>📝 Ghi Chú Hiện Trường:</strong>" +
+                "<p class='text-slate-700 leading-relaxed'>" + (p.site_notes || "Chưa có ghi chú hiện trường cụ thể.") + "</p>" +
+              "</div>" +
+              "<div class='bg-white p-3 rounded-xl border border-indigo-100'>" +
+                "<strong class='text-indigo-950 block mb-1'>⚙️ Yêu Cầu Kỹ Thuật &amp; An Toàn:</strong>" +
+                "<p class='text-slate-700 leading-relaxed'>" + (p.construction_requirements || "Thi công chuẩn an toàn điện &amp; bảo hộ lao động.") + "</p>" +
+              "</div>" +
             "</div>" +
           "</div>" +
         "</div>" +
 
-        "<!-- Khối BÁO GIÁ ĐẤU THẦU CỦA CÁC ĐỘI THẦU (Dành cho Admin duyệt thầu) -->" +
+        "<!-- TAB 2: 👷 ĐỘI THẦU & BÁO GIÁ -->" +
+        "<div id='pc-dtab-bids' class='hidden'>" +
         "<div class='bg-gradient-to-r from-amber-50 to-orange-50 p-4 sm:p-5 rounded-2xl border-2 border-amber-300 space-y-3'>" +
           "<div class='flex justify-between items-center border-b border-amber-200 pb-2'>" +
             "<h4 class='font-black text-amber-950 uppercase tracking-wider text-xs flex items-center gap-2'>" +
@@ -1124,11 +1199,44 @@ window.modProjContractors = {
               "</table>" +
             "</div>"
           )) +
-        "</div>";
+        "</div></div>";
 
       // Tải dữ liệu Tài Chính & Thu/Chi Dự Án song song
       window.modProjContractors.loadProjectFinance(p.id);
     } catch(err) { console.error(err); }
+  },
+
+  switchDetailTab: (tabKey) => {
+    ["finance", "bids", "bom"].forEach(k => {
+      const pane = document.getElementById("pc-dtab-" + k);
+      const btn = document.getElementById("pc-dtab-btn-" + k);
+      if (pane) pane.classList.toggle("hidden", k !== tabKey);
+      if (btn) {
+        btn.className = k === tabKey
+          ? "flex-1 sm:flex-initial px-3.5 py-2 rounded-lg font-black bg-white text-emerald-700 shadow-2xs cursor-pointer transition flex items-center justify-center gap-1.5"
+          : "flex-1 sm:flex-initial px-3.5 py-2 rounded-lg font-bold text-slate-600 hover:text-slate-900 cursor-pointer transition flex items-center justify-center gap-1.5";
+      }
+    });
+  },
+
+  quickUpdateProgress: async (projectId) => {
+    const status = document.getElementById("pc-quick-status")?.value;
+    const progress = Number(document.getElementById("pc-quick-progress")?.value || 0);
+    try {
+      const res = await fetch("/api/bidding/projects/" + projectId, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status, progress })
+      });
+      const json = await res.json();
+      if (json.success) {
+        await window.modProjContractors.loadProjects();
+      } else {
+        alert("❌ Không cập nhật được trạng thái: " + (json.error || ""));
+      }
+    } catch (e) {
+      alert("❌ Lỗi kết nối khi cập nhật tiến độ!");
+    }
   },
 
   loadProjectFinance: async (projectId) => {

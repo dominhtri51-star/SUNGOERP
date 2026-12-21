@@ -539,7 +539,7 @@ const ALL_SYSTEM_GROUPS = [
         group: 'Quản Lý Dự Án & Nhà Thầu', 
         roles: ['ADMIN', 'SUPER_ADMIN', 'GIAM_DOC', 'SALE_ADMIN'], 
         items: [ 
-            { id: 'project-contractors', icon: 'fa-project-diagram', title: 'Dự Án & Chỉ Định Thầu', desc: 'Quản lý tổng thầu & giao việc' }, 
+            { id: 'project-contractors', icon: 'fa-project-diagram', title: 'Quản Lý Dự Án', desc: 'Theo dõi dự án, thu chi thi công & giao đội thầu' }, 
             { id: 'contractor-teams', icon: 'fa-user-shield', title: 'Hồ Sơ Danh Bạ Nhà Thầu', desc: 'Danh bạ đội thi công, giám sát' }, 
             { id: 'marketplace', icon: 'fa-gavel', title: 'Sàn Đấu Thầu (Marketplace)', desc: 'Đăng tin công trình, mời thầu' } 
         ] 
