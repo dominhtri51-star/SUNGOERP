@@ -1,13 +1,16 @@
 /**
- * SUNGO ERP – Màn hình chính kiểu Launchpad (lưới icon ứng dụng)
+ * SUNGO ERP – Màn hình chính kiểu Launchpad (lưới icon ứng dụng + Nhóm thư mục kiểu iOS)
  *
  * - Hiện ngay sau khi đăng nhập (dashboard.html không có #module) và khi bấm "Ứng Dụng".
  * - Chỉ hiện các phân hệ mà tài khoản được phép (dùng chung getMenuForRole với sidebar).
- * - Bấm icon → mở phân hệ. Địa chỉ #home để nút Back của trình duyệt / điện thoại quay về đây.
- * - Nhân viên tự sắp xếp: giữ lâu 1 icon (hoặc bấm nút Sắp xếp) → icon rung → kéo thả đổi chỗ,
- *   bấm "–" để ẩn app ít dùng → Xong. Lưu theo từng nhân viên: máy này (localStorage) + server
- *   (/api/ui-prefs/launcher) để điện thoại và máy tính dùng chung một thứ tự.
- * - Không đổi phân quyền: ẩn / sắp xếp chỉ là giao diện, app không có quyền thì vẫn không hiện.
+ * - Bấm icon → mở phân hệ. Bấm nhóm thư mục → mở popup kính mờ kiểu iOS.
+ * - Nhân viên tự sắp xếp & tạo nhóm:
+ *     + Giữ lâu 1 icon (hoặc bấm nút Sắp xếp ✛) → icon rung → kéo thả đổi chỗ,
+ *       kéo 1 app đè vào tâm app khác (hoặc vào 1 nhóm) để GOM NHÓM kiểu iPhone,
+ *       hoặc bấm nút "+ Tạo nhóm" để chọn nhanh nhiều app cùng lúc!
+ *     + Bấm "–" để ẩn app ít dùng, hoặc "×" để giải tán nhóm (đưa các app ra ngoài, không mất app).
+ * - Lưu theo từng nhân viên: localStorage + server (/api/ui-prefs/launcher) để điện thoại và máy tính đồng bộ.
+ * - Không đổi phân quyền: ẩn / nhóm / sắp xếp chỉ là giao diện, app không có quyền vẫn không hiện.
  */
 (function () {
     'use strict';
@@ -59,9 +62,11 @@
         'contractor-portal': 'teal', 'contractor-my-profile': 'brown'
     };
     const FALLBACK = ['blue', 'green', 'orange', 'purple', 'teal', 'pink', 'indigo', 'amber'];
+    const QUICK_FOLDER_NAMES = ['Bán Hàng', 'Kế Toán', 'Kho & Mua', 'Dự Án', 'Nhân Sự', 'CSKH & Zalo', 'Quản Trị'];
 
+    const isFolderId = id => /^fld_[a-z0-9_-]{1,40}$/i.test(String(id || ''));
     const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-    const fold = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase();
+    const fold = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase();
 
     function currentUser() {
         try { return JSON.parse(localStorage.getItem('sungo_user') || 'null'); } catch (e) { return null; }
@@ -83,7 +88,7 @@
                 id: it.id,
                 title: it.title,
                 desc: it.desc || '',
-                group: g.group,
+                group: g.group || '',
                 icon: String(it.icon || 'fa-circle').split(/\s+/).filter(c => c.startsWith('fa-')).join(' '),
                 label: SHORT[it.id] || String(it.title).replace(/\s*\(.*?\)\s*/g, ' ').trim()
             });
@@ -102,6 +107,16 @@
         if (h < 14) return 'Chào buổi trưa';
         if (h < 18) return 'Chào buổi chiều';
         return 'Chào buổi tối';
+    }
+
+    function suggestFolderName(appA, appB) {
+        const gA = String(appA && appA.group || '').trim();
+        const gB = String(appB && appB.group || '').trim();
+        const raw = gA || gB || 'Nhóm mới';
+        const cleaned = raw.replace(/^[^\p{L}\p{N}]+/u, '').trim();
+        if (!cleaned) return 'Nhóm mới';
+        if (cleaned.length <= 20) return cleaned;
+        return cleaned.split(/[&–-]/)[0].trim().slice(0, 20) || 'Nhóm mới';
     }
 
     // ------------------------------------------------------------------ giao diện
@@ -135,7 +150,7 @@
 #sungo-launcher .sl-head{text-align:center;padding:6px 16px 4px}
 #sungo-launcher .sl-head h2{font-size:20px;font-weight:800;text-shadow:0 1px 3px rgba(0,0,0,.35)}
 #sungo-launcher .sl-head p{font-size:12px;opacity:.75;margin-top:2px}
-#sungo-launcher .sl-search{max-width:390px;margin:12px auto 4px;padding:0 16px;display:flex;gap:8px;align-items:center}
+#sungo-launcher .sl-search{max-width:420px;margin:12px auto 4px;padding:0 16px;display:flex;gap:8px;align-items:center}
 #sungo-launcher .sl-search-box{position:relative;flex:1;min-width:0}
 #sungo-launcher .sl-search input{width:100%;height:36px;border-radius:10px;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.14);
   color:#fff;padding:0 12px 0 34px;font-size:14px;outline:none;-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
@@ -150,11 +165,11 @@
   #sungo-launcher .sl-scroll{padding-bottom:40px}}
 @media(min-width:1100px){#sungo-launcher .sl-grid{grid-template-columns:repeat(7,minmax(0,1fr))}}
 #sungo-launcher .sl-app{display:flex;flex-direction:column;align-items:center;gap:7px;background:none;border:0;color:inherit;cursor:pointer;
-  padding:4px 0;border-radius:16px;outline:none;-webkit-tap-highlight-color:transparent}
+  padding:4px 0;border-radius:16px;outline:none;-webkit-tap-highlight-color:transparent;position:relative}
 #sungo-launcher .sl-app:focus-visible .sl-ico{box-shadow:0 0 0 3px #fff,0 8px 18px rgba(0,0,0,.35)}
 #sungo-launcher .sl-ico{width:62px;height:62px;border-radius:15px;display:flex;align-items:center;justify-content:center;position:relative;
   font-size:26px;color:#fff;box-shadow:0 6px 14px rgba(0,0,0,.28),inset 0 1px 0 rgba(255,255,255,.45),inset 0 -2px 6px rgba(0,0,0,.12);
-  transition:transform .15s ease}
+  transition:transform .15s ease,box-shadow .15s ease}
 #sungo-launcher .sl-ico::after{content:"";position:absolute;inset:0;border-radius:inherit;background:linear-gradient(180deg,rgba(255,255,255,.28),rgba(255,255,255,0) 48%);pointer-events:none}
 #sungo-launcher .sl-ico i{filter:drop-shadow(0 1px 1px rgba(0,0,0,.25));position:relative;z-index:1}
 #sungo-launcher .sl-ico.is-light{color:#1e293b}
@@ -164,9 +179,132 @@
 #sungo-launcher .sl-label{font-size:11.5px;font-weight:600;line-height:1.2;text-align:center;max-width:92px;text-shadow:0 1px 3px rgba(0,0,0,.5);
   display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 @media(min-width:768px){#sungo-launcher .sl-label{font-size:13px;max-width:120px}}
-#sungo-launcher .sl-badge{position:absolute;top:-6px;right:-6px;z-index:2;min-width:22px;height:22px;padding:0 6px;border-radius:11px;background:#ef4444;
+#sungo-launcher .sl-badge{position:absolute;top:-6px;right:-6px;z-index:3;min-width:22px;height:22px;padding:0 6px;border-radius:11px;background:#ef4444;
   color:#fff;font-size:11px;font-weight:900;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(0,0,0,.35)}
 #sungo-launcher .sl-empty{text-align:center;opacity:.8;font-size:14px;padding:40px 0}
+
+/* ---- iOS FROSTED GLASS FOLDER TILE ---- */
+#sungo-launcher .sl-ico.sl-folder-ico{
+  background:rgba(255,255,255,.24)!important;
+  -webkit-backdrop-filter:blur(18px) saturate(165%);
+  backdrop-filter:blur(18px) saturate(165%);
+  border:1px solid rgba(255,255,255,.36);
+  box-shadow:0 8px 20px rgba(0,0,0,.26),inset 0 1px 0 rgba(255,255,255,.48);
+  padding:6px;box-sizing:border-box;
+}
+#sungo-launcher .sl-ico.sl-folder-ico::after{background:linear-gradient(180deg,rgba(255,255,255,.18),rgba(255,255,255,0) 55%)}
+@media(min-width:768px){#sungo-launcher .sl-ico.sl-folder-ico{padding:8px}}
+#sungo-launcher .sl-mini-grid{
+  width:100%;height:100%;display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,1fr);
+  gap:3px;position:relative;z-index:1;align-content:start;
+}
+@media(min-width:768px){#sungo-launcher .sl-mini-grid{gap:4px}}
+#sungo-launcher .sl-mini-ico{
+  width:100%;height:100%;border-radius:4px;display:flex;align-items:center;justify-content:center;
+  font-size:8px;color:#fff;box-shadow:0 1px 2px rgba(0,0,0,.22);overflow:hidden;
+}
+#sungo-launcher .sl-mini-ico.is-light{color:#1e293b}
+@media(min-width:768px){#sungo-launcher .sl-mini-ico{border-radius:5px;font-size:10px}}
+#sungo-launcher .sl-mini-ico i{filter:none}
+
+/* ---- DRAG-TO-MERGE TARGET GLOW ---- */
+#sungo-launcher .sl-app.is-drop-merge .sl-ico{
+  transform:scale(1.16)!important;
+  animation:none!important;
+  box-shadow:0 0 0 3px rgba(255,255,255,.95),0 0 28px rgba(251,191,36,.72),0 10px 24px rgba(0,0,0,.4)!important;
+}
+#sungo-launcher .sl-app.is-drop-merge::before{
+  content:"Gom nhóm";position:absolute;top:-22px;left:50%;transform:translateX(-50%);
+  background:#f59e0b;color:#0f172a;font-size:10px;font-weight:900;padding:2px 7px;border-radius:999px;
+  white-space:nowrap;box-shadow:0 3px 10px rgba(0,0,0,.35);z-index:5;pointer-events:none;
+}
+
+/* ---- iOS FOLDER OPEN OVERLAY ---- */
+#sungo-launcher .sl-folder-overlay{
+  position:fixed;inset:0;z-index:45;display:none;flex-direction:column;align-items:center;justify-content:center;
+  padding:20px 16px calc(24px + env(safe-area-inset-bottom,0px));
+  background:rgba(15,23,42,.56);-webkit-backdrop-filter:blur(22px) saturate(150%);backdrop-filter:blur(22px) saturate(150%);
+  animation:sl-fade .18s ease-out;
+}
+#sungo-launcher .sl-folder-overlay.is-open{display:flex}
+@keyframes sl-fade{from{opacity:0}to{opacity:1}}
+#sungo-launcher .sl-folder-title-wrap{
+  display:flex;align-items:center;justify-content:center;gap:8px;margin-bottom:16px;max-width:340px;width:100%;
+}
+#sungo-launcher .sl-folder-title-input{
+  background:transparent;border:0;border-bottom:2px solid transparent;color:#fff;font-size:24px;font-weight:800;
+  text-align:center;outline:none;padding:4px 10px;border-radius:12px;width:100%;max-width:300px;
+  text-shadow:0 2px 8px rgba(0,0,0,.35);transition:background .15s,border-color .15s;
+}
+#sungo-launcher .sl-folder-title-input:focus{background:rgba(255,255,255,.16);border-bottom-color:#fbbf24}
+#sungo-launcher .sl-folder-card{
+  width:min(92vw,360px);max-height:66vh;overflow-y:auto;-webkit-overflow-scrolling:touch;
+  background:rgba(255,255,255,.22);border:1px solid rgba(255,255,255,.36);border-radius:30px;
+  padding:22px 16px;box-shadow:0 24px 60px rgba(0,0,0,.42),inset 0 1px 0 rgba(255,255,255,.45);
+  animation:sl-pop .2s cubic-bezier(.2,.9,.3,1.08);
+}
+@media(min-width:768px){#sungo-launcher .sl-folder-card{width:min(86vw,500px);padding:26px 22px}}
+@keyframes sl-pop{from{opacity:0;transform:scale(.82)}to{opacity:1;transform:scale(1)}}
+#sungo-launcher .sl-folder-grid{
+  display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px 8px;
+}
+@media(min-width:768px){#sungo-launcher .sl-folder-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:22px 12px}}
+#sungo-launcher .sl-folder-grid .sl-ico{width:60px;height:60px;border-radius:15px;font-size:24px}
+@media(min-width:768px){#sungo-launcher .sl-folder-grid .sl-ico{width:70px;height:70px;border-radius:17px;font-size:28px}}
+#sungo-launcher .sl-folder-out{
+  position:absolute;top:-7px;right:-7px;z-index:4;width:24px;height:24px;border-radius:50%;
+  background:rgba(239,68,68,.92);border:1.5px solid #fff;color:#fff;font-size:11px;font-weight:900;
+  display:flex;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(0,0,0,.35);cursor:pointer;
+}
+#sungo-launcher .sl-folder-actions{
+  display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px;margin-top:16px;
+}
+
+/* ---- MODAL TẠO / CHỈNH SỬA NHÓM NHANH ---- */
+#sungo-launcher .sl-picker-overlay{
+  position:fixed;inset:0;z-index:48;display:none;align-items:center;justify-content:center;padding:14px;
+  background:rgba(15,23,42,.72);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);
+}
+#sungo-launcher .sl-picker-overlay.is-open{display:flex}
+#sungo-launcher .sl-picker-box{
+  width:min(96vw,520px);max-height:86vh;display:flex;flex-direction:column;
+  background:#0f172a;border:1px solid rgba(255,255,255,.16);border-radius:24px;overflow:hidden;
+  box-shadow:0 24px 60px rgba(0,0,0,.55);color:#fff;
+}
+#sungo-launcher .sl-picker-head{padding:14px 16px;border-bottom:1px solid rgba(255,255,255,.1);display:flex;align-items:center;justify-content:space-between;gap:8px}
+#sungo-launcher .sl-picker-head h3{font-size:15px;font-weight:900;margin:0}
+#sungo-launcher .sl-picker-body{padding:14px 16px;overflow-y:auto;flex:1;display:flex;flex-direction:column;gap:12px}
+#sungo-launcher .sl-picker-input{
+  width:100%;height:40px;border-radius:12px;border:1px solid rgba(255,255,255,.22);background:rgba(255,255,255,.08);
+  color:#fff;padding:0 12px;font-size:14px;font-weight:700;outline:none;box-sizing:border-box;
+}
+#sungo-launcher .sl-picker-input:focus{border-color:#fbbf24;background:rgba(255,255,255,.14)}
+#sungo-launcher .sl-chips{display:flex;flex-wrap:wrap;gap:6px}
+#sungo-launcher .sl-chip{
+  padding:4px 10px;border-radius:999px;font-size:11px;font-weight:700;background:rgba(255,255,255,.1);
+  border:1px solid rgba(255,255,255,.16);color:#e2e8f0;cursor:pointer;
+}
+#sungo-launcher .sl-chip:hover{background:rgba(251,191,36,.22);border-color:#fbbf24;color:#fef3c7}
+#sungo-launcher .sl-picker-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+@media(min-width:480px){#sungo-launcher .sl-picker-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+#sungo-launcher .sl-pick-item{
+  display:flex;flex-direction:column;align-items:center;gap:5px;padding:8px 4px;border-radius:14px;
+  background:rgba(255,255,255,.05);border:1.5px solid transparent;cursor:pointer;position:relative;color:#fff;
+  transition:background .12s,border-color .12s;
+}
+#sungo-launcher .sl-pick-item.is-picked{background:rgba(16,185,129,.22);border-color:#34d399}
+#sungo-launcher .sl-pick-item.is-other{opacity:.62}
+#sungo-launcher .sl-pick-ico{width:40px;height:40px;border-radius:11px;display:flex;align-items:center;justify-content:center;font-size:17px;color:#fff}
+#sungo-launcher .sl-pick-ico.is-light{color:#1e293b}
+#sungo-launcher .sl-pick-lbl{font-size:10.5px;font-weight:700;text-align:center;line-height:1.15;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#sungo-launcher .sl-pick-tag{font-size:9px;color:#fbbf24;font-weight:700;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#sungo-launcher .sl-pick-chk{
+  position:absolute;top:5px;right:5px;width:18px;height:18px;border-radius:50%;background:#10b981;color:#fff;
+  font-size:10px;font-weight:900;display:none;align-items:center;justify-content:center;
+}
+#sungo-launcher .sl-pick-item.is-picked .sl-pick-chk{display:flex}
+#sungo-launcher .sl-picker-foot{padding:12px 16px;border-top:1px solid rgba(255,255,255,.1);display:flex;align-items:center;justify-content:space-between;gap:8px}
+
 #sungo-launcher .sl-menu{position:absolute;right:16px;top:calc(max(14px,calc(env(safe-area-inset-top,0px) + 10px)) + 46px);width:240px;
   background:rgba(15,23,42,.92);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);border:1px solid rgba(255,255,255,.12);border-radius:16px;
   padding:8px;display:none;z-index:3;box-shadow:0 20px 40px rgba(0,0,0,.4)}
@@ -178,16 +316,20 @@
   cursor:pointer;display:flex;align-items:center;gap:10px}
 #sungo-launcher .sl-menu button:hover{background:rgba(255,255,255,.08)}
 #sungo-launcher .sl-menu button.sl-danger{color:#fca5a5}
+
 /* ---- chế độ sắp xếp ---- */
-#sungo-launcher .sl-editbar{display:none;max-width:560px;margin:12px auto 4px;padding:0 16px;align-items:center;gap:8px}
+#sungo-launcher .sl-editbar{display:none;max-width:640px;margin:10px auto 4px;padding:0 12px;align-items:center;gap:6px;flex-wrap:wrap;justify-content:center}
 #sungo-launcher.is-editing .sl-editbar{display:flex}
 #sungo-launcher.is-editing .sl-search{display:none}
-#sungo-launcher .sl-editbar .sl-hint{flex:1;min-width:0;font-size:12px;font-weight:600;opacity:.9;line-height:1.3}
-#sungo-launcher .sl-pill{height:34px;padding:0 14px;border-radius:17px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.14);
-  color:#fff;font-size:13px;font-weight:700;cursor:pointer;white-space:nowrap}
+#sungo-launcher .sl-editbar .sl-hint{width:100%;text-align:center;font-size:11.5px;font-weight:600;opacity:.9;line-height:1.3;margin-bottom:2px}
+#sungo-launcher .sl-pill{height:33px;padding:0 12px;border-radius:17px;border:1px solid rgba(255,255,255,.22);background:rgba(255,255,255,.14);
+  color:#fff;font-size:12.5px;font-weight:700;cursor:pointer;white-space:nowrap;display:inline-flex;align-items:center;gap:5px}
 #sungo-launcher .sl-pill:hover{background:rgba(255,255,255,.24)}
 #sungo-launcher .sl-pill.is-primary{background:#f59e0b;border-color:#f59e0b;color:#0f172a}
 #sungo-launcher .sl-pill.is-primary:hover{background:#fbbf24}
+#sungo-launcher .sl-pill.is-green{background:rgba(16,185,129,.88);border-color:#34d399;color:#fff}
+#sungo-launcher .sl-pill.is-green:hover{background:#10b981}
+#sungo-launcher .sl-pill.is-danger{background:rgba(239,68,68,.24);border-color:rgba(248,113,113,.55);color:#fecaca}
 #sungo-launcher .sl-app{-webkit-touch-callout:none}
 #sungo-launcher.is-editing .sl-app{touch-action:none;cursor:grab}
 #sungo-launcher.is-editing .sl-app:hover .sl-ico{transform:none}
@@ -201,6 +343,7 @@
   border:1.5px solid rgba(255,255,255,.78);color:#fff;font-size:15px;font-weight:900;line-height:1;display:none;align-items:center;justify-content:center;
   box-shadow:0 3px 8px rgba(0,0,0,.45);cursor:pointer}
 #sungo-launcher .sl-x.is-add{background:rgba(22,163,74,.9)}
+#sungo-launcher .sl-x.is-ungroup{background:rgba(239,68,68,.9);font-size:12px}
 #sungo-launcher.is-editing .sl-x{display:flex}
 #sungo-launcher .sl-app.sl-placeholder{opacity:.25}
 #sungo-launcher .sl-ghost{position:fixed;z-index:10;pointer-events:none;margin:0;transform:scale(1.12);transition:transform .12s ease;
@@ -243,7 +386,8 @@ body.sungo-launcher-open #btn-notif-mobile,body.sungo-launcher-open #sungo-ai-fa
                 <div class="sl-avatar" id="sl-avatar" title="Tài khoản" role="button" tabindex="0" aria-label="Tài khoản">AD</div>
                 <div class="sl-menu" id="sl-menu">
                     <div class="sl-who"><b id="sl-menu-name"></b><span id="sl-menu-role"></span></div>
-                    <button type="button" data-act="arrange"><i class="fas fa-up-down-left-right"></i> Sắp xếp ứng dụng</button>
+                    <button type="button" data-act="new-folder"><i class="fas fa-folder-plus"></i> Tạo nhóm ứng dụng</button>
+                    <button type="button" data-act="arrange"><i class="fas fa-up-down-left-right"></i> Sắp xếp &amp; gom nhóm</button>
                     <button type="button" data-act="avatar"><i class="fas fa-camera"></i> Hồ sơ &amp; Ảnh đại diện</button>
                     <button type="button" data-act="privacy"><i class="fas fa-user-shield"></i> Tài khoản &amp; Quyền riêng tư</button>
                     <button type="button" data-act="menu"><i class="fas fa-list"></i> Xem menu dạng danh sách</button>
@@ -260,10 +404,12 @@ body.sungo-launcher-open #btn-notif-mobile,body.sungo-launcher-open #sungo-ai-fa
                     <i class="fas fa-magnifying-glass"></i>
                     <input type="search" id="sl-q" placeholder="Tìm kiếm ứng dụng" autocomplete="off" aria-label="Tìm kiếm ứng dụng">
                 </div>
-                <button type="button" class="sl-btn sl-edit-btn" id="sl-edit-btn" title="Sắp xếp ứng dụng" aria-label="Sắp xếp ứng dụng"><i class="fas fa-up-down-left-right"></i></button>
+                <button type="button" class="sl-btn sl-edit-btn" id="sl-new-folder-btn" title="Tạo nhóm ứng dụng" aria-label="Tạo nhóm ứng dụng"><i class="fas fa-folder-plus"></i></button>
+                <button type="button" class="sl-btn sl-edit-btn" id="sl-edit-btn" title="Sắp xếp & gom nhóm ứng dụng" aria-label="Sắp xếp ứng dụng"><i class="fas fa-up-down-left-right"></i></button>
             </div>
             <div class="sl-editbar">
-                <span class="sl-hint">Kéo thả để đổi chỗ · Bấm <b>–</b> để ẩn</span>
+                <span class="sl-hint">Kéo đè lên nhau để <b>Gom nhóm</b> · Kéo sang bên để <b>Đổi chỗ</b> · Bấm <b>–</b> để ẩn</span>
+                <button type="button" class="sl-pill is-green" id="sl-edit-new-folder"><i class="fas fa-folder-plus"></i> Tạo nhóm</button>
                 <button type="button" class="sl-pill" id="sl-reset">Mặc định</button>
                 <button type="button" class="sl-pill is-primary" id="sl-done">Xong</button>
             </div>
@@ -273,13 +419,56 @@ body.sungo-launcher-open #btn-notif-mobile,body.sungo-launcher-open #sungo-ai-fa
                     <h3>Ứng dụng đã ẩn · bấm + để hiện lại</h3>
                     <div class="sl-grid" id="sl-tray-grid" role="list"></div>
                 </div>
+            </div>
+
+            <!-- iOS FOLDER OVERLAY -->
+            <div class="sl-folder-overlay" id="sl-folder-overlay" role="dialog" aria-label="Nhóm ứng dụng">
+                <div class="sl-folder-title-wrap">
+                    <input type="text" class="sl-folder-title-input" id="sl-folder-title-input" maxlength="40" aria-label="Tên nhóm ứng dụng">
+                </div>
+                <div class="sl-folder-card" id="sl-folder-card">
+                    <div class="sl-folder-grid" id="sl-folder-grid"></div>
+                </div>
+                <div class="sl-folder-actions" id="sl-folder-actions">
+                    <button type="button" class="sl-pill is-green" id="sl-folder-edit-apps"><i class="fas fa-plus"></i> Thêm / Bớt app</button>
+                    <button type="button" class="sl-pill is-danger" id="sl-folder-ungroup"><i class="fas fa-folder-minus"></i> Giải tán nhóm</button>
+                    <button type="button" class="sl-pill" id="sl-folder-close">Đóng</button>
+                </div>
+            </div>
+
+            <!-- QUICK CREATE / EDIT FOLDER MODAL -->
+            <div class="sl-picker-overlay" id="sl-picker-overlay" role="dialog" aria-label="Tạo hoặc chỉnh sửa nhóm">
+                <div class="sl-picker-box">
+                    <div class="sl-picker-head">
+                        <h3 id="sl-picker-title"><i class="fas fa-folder-plus" style="color:#fbbf24;margin-right:6px"></i> Tạo Nhóm Ứng Dụng</h3>
+                        <button type="button" class="sl-btn" id="sl-picker-x" aria-label="Đóng">&times;</button>
+                    </div>
+                    <div class="sl-picker-body">
+                        <div>
+                            <div style="font-size:11.5px;font-weight:700;color:#cbd5e1;margin-bottom:6px">Tên nhóm (VD: Kế Toán, Bán Hàng, Kho...)</div>
+                            <input type="text" id="sl-picker-name" class="sl-picker-input" maxlength="40" placeholder="Nhập tên nhóm...">
+                            <div class="sl-chips" id="sl-picker-chips" style="margin-top:8px"></div>
+                        </div>
+                        <div>
+                            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+                                <span style="font-size:11.5px;font-weight:700;color:#cbd5e1">Chọn các ứng dụng đưa vào nhóm</span>
+                                <span id="sl-picker-count" style="font-size:11.5px;font-weight:800;color:#34d399">Đã chọn: 0</span>
+                            </div>
+                            <div class="sl-picker-grid" id="sl-picker-grid"></div>
+                        </div>
+                    </div>
+                    <div class="sl-picker-foot">
+                        <button type="button" class="sl-pill" id="sl-picker-cancel">Hủy</button>
+                        <button type="button" class="sl-pill is-primary" id="sl-picker-save"><i class="fas fa-check"></i> Lưu Nhóm</button>
+                    </div>
+                </div>
             </div>`;
         document.body.appendChild(root);
 
         root.querySelector('#sl-q').addEventListener('input', () => renderGrid());
         root.querySelector('#sl-q').addEventListener('keydown', e => {
             if (e.key === 'Enter') {
-                const first = root.querySelector('.sl-app');
+                const first = root.querySelector('#sl-grid .sl-app');
                 if (first) first.click();
             }
         });
@@ -288,20 +477,92 @@ body.sungo-launcher-open #btn-notif-mobile,body.sungo-launcher-open #sungo-ai-fa
             const x = e.target.closest('.sl-x');
             const btn = e.target.closest('.sl-app');
             if (!btn) return;
-            if (editing) { if (x) hideApp(btn.dataset.id); return; }
-            openApp(btn.dataset.id, btn.dataset.title);
+            const id = btn.dataset.id;
+            if (btn.dataset.kind === 'folder') {
+                if (editing) {
+                    if (x) { ungroupFolder(id); return; }
+                    openFolderOverlay(id);
+                    return;
+                }
+                openFolderOverlay(id);
+                return;
+            }
+            if (editing) { if (x) hideApp(id); return; }
+            openApp(id, btn.dataset.title);
         });
         root.querySelector('#sl-tray-grid').addEventListener('click', e => {
             const btn = e.target.closest('.sl-app');
             if (btn && editing) unhideApp(btn.dataset.id);
         });
         root.querySelector('#sl-edit-btn').addEventListener('click', () => enterEdit());
+        root.querySelector('#sl-new-folder-btn').addEventListener('click', () => openFolderPicker(null));
+        root.querySelector('#sl-edit-new-folder').addEventListener('click', () => openFolderPicker(null));
         root.querySelector('#sl-done').addEventListener('click', () => exitEdit());
         root.querySelector('#sl-reset').addEventListener('click', () => {
-            commitLayout({ order: [], hidden: [] });
+            if (getFolders().length && !confirm('Đưa toàn bộ icon về mặc định và giải tán các nhóm hiện tại?')) return;
+            closeFolderOverlay();
+            commitLayout({ order: [], hidden: [], folders: [] });
             renderGrid();
-            if (window.showToast) window.showToast('Đã đưa các icon về thứ tự mặc định', 'success');
+            if (window.showToast) window.showToast('Đã đưa các icon về mặc định', 'success');
         });
+
+        // Folder overlay events
+        const fOverlay = root.querySelector('#sl-folder-overlay');
+        fOverlay.addEventListener('click', e => {
+            if (e.target === fOverlay) closeFolderOverlay();
+        });
+        root.querySelector('#sl-folder-close').addEventListener('click', () => closeFolderOverlay());
+        root.querySelector('#sl-folder-title-input').addEventListener('change', e => {
+            if (openFolderId) renameFolder(openFolderId, e.target.value);
+        });
+        root.querySelector('#sl-folder-title-input').addEventListener('keydown', e => {
+            if (e.key === 'Enter') { e.preventDefault(); e.target.blur(); }
+        });
+        root.querySelector('#sl-folder-edit-apps').addEventListener('click', () => {
+            if (openFolderId) openFolderPicker(openFolderId);
+        });
+        root.querySelector('#sl-folder-ungroup').addEventListener('click', () => {
+            if (openFolderId) ungroupFolder(openFolderId);
+        });
+        root.querySelector('#sl-folder-grid').addEventListener('click', e => {
+            const outBtn = e.target.closest('.sl-folder-out');
+            const btn = e.target.closest('.sl-app');
+            if (!btn) return;
+            if (outBtn) {
+                e.stopPropagation();
+                removeAppFromFolder(openFolderId, btn.dataset.id);
+                return;
+            }
+            if (editing) return;
+            const id = btn.dataset.id;
+            const title = btn.dataset.title;
+            closeFolderOverlay();
+            openApp(id, title);
+        });
+
+        // Folder picker events
+        const pOverlay = root.querySelector('#sl-picker-overlay');
+        pOverlay.addEventListener('click', e => { if (e.target === pOverlay) closeFolderPicker(); });
+        root.querySelector('#sl-picker-x').addEventListener('click', () => closeFolderPicker());
+        root.querySelector('#sl-picker-cancel').addEventListener('click', () => closeFolderPicker());
+        root.querySelector('#sl-picker-save').addEventListener('click', () => saveFolderPicker());
+        root.querySelector('#sl-picker-chips').addEventListener('click', e => {
+            const ch = e.target.closest('.sl-chip');
+            if (!ch) return;
+            const inp = document.getElementById('sl-picker-name');
+            if (inp) { inp.value = ch.dataset.name || ''; inp.focus(); }
+        });
+        root.querySelector('#sl-picker-grid').addEventListener('click', e => {
+            const item = e.target.closest('.sl-pick-item');
+            if (!item) return;
+            const aid = item.dataset.id;
+            if (pickerSelected.has(aid)) pickerSelected.delete(aid);
+            else pickerSelected.add(aid);
+            item.classList.toggle('is-picked', pickerSelected.has(aid));
+            const cnt = document.getElementById('sl-picker-count');
+            if (cnt) cnt.textContent = 'Đã chọn: ' + pickerSelected.size;
+        });
+
         const g = root.querySelector('#sl-grid');
         g.addEventListener('pointerdown', onPointerDown);
         g.addEventListener('keydown', onGridKey);
@@ -318,6 +579,7 @@ body.sungo-launcher-open #btn-notif-mobile,body.sungo-launcher-open #sungo-ai-fa
             if (!b) return;
             menu.classList.remove('is-open');
             const act = b.dataset.act;
+            if (act === 'new-folder') openFolderPicker(null);
             if (act === 'arrange') enterEdit();
             if (act === 'avatar') window.openChangeAvatarModal && window.openChangeAvatarModal('avatar');
             if (act === 'privacy') {
@@ -352,74 +614,65 @@ body.sungo-launcher-open #btn-notif-mobile,body.sungo-launcher-open #sungo-ai-fa
         syncBadges();
     }
 
+    function badgeCountForApp(appId) {
+        if (appId === 'workplace') return Number(window.__wpUnreadCount) || 0;
+        return 0;
+    }
+
     function appHtml(a, i, opts = {}) {
         const [c1, c2] = colorOf(a.id, i);
         const light = COLOR[a.id] === 'white' || COLOR[a.id] === 'yellow';
-        const wp = window.__wpUnreadCount || 0;
-        const badge = !opts.tray && a.id === 'workplace' && wp > 0 ? `<span class="sl-badge" id="sl-badge-workplace">${wp > 99 ? '99+' : wp}</span>` : '';
-        const x = opts.tray
-            ? `<span class="sl-x is-add" aria-hidden="true">+</span>`
-            : `<span class="sl-x" role="button" aria-label="Ẩn ${esc(a.label)}" title="Ẩn khỏi màn hình">–</span>`;
-        return `<button type="button" class="sl-app" role="listitem" data-id="${esc(a.id)}" data-title="${esc(a.title)}" title="${esc(a.title)}${a.desc ? ' — ' + esc(a.desc) : ''}">
-            <span class="sl-ico${light ? ' is-light' : ''}" style="background:linear-gradient(180deg,${c1},${c2})">${x}${badge}<i class="fas ${esc(a.icon)}"></i></span>
+        const bc = !opts.tray ? badgeCountForApp(a.id) : 0;
+        const badge = bc > 0 ? `<span class="sl-badge" ${a.id === 'workplace' ? 'id="sl-badge-workplace"' : ''}>${bc > 99 ? '99+' : bc}</span>` : '';
+        let ctrl = '';
+        if (opts.inFolder) {
+            ctrl = editing ? `<span class="sl-folder-out" role="button" title="Đưa ra màn hình chính"><i class="fas fa-arrow-up-right-from-square"></i></span>` : '';
+        } else if (opts.tray) {
+            ctrl = `<span class="sl-x is-add" aria-hidden="true">+</span>`;
+        } else {
+            ctrl = `<span class="sl-x" role="button" aria-label="Ẩn ${esc(a.label)}" title="Ẩn khỏi màn hình">–</span>`;
+        }
+        return `<button type="button" class="sl-app" role="listitem" data-kind="app" data-id="${esc(a.id)}" data-title="${esc(a.title)}" title="${esc(a.title)}${a.desc ? ' — ' + esc(a.desc) : ''}">
+            <span class="sl-ico${light ? ' is-light' : ''}" style="background:linear-gradient(180deg,${c1},${c2})">${ctrl}${badge}<i class="fas ${esc(a.icon)}"></i></span>
             <span class="sl-label">${esc(a.label)}</span>
         </button>`;
     }
 
-    function renderGrid() {
-        const grid = document.getElementById('sl-grid');
-        if (!grid) return;
-        const qEl = document.getElementById('sl-q');
-        const q = editing ? '' : fold(qEl.value.trim());
-        const all = orderedApps(allowedApps());
-        const hidden = hiddenSet();
-        const tray = document.getElementById('sl-tray');
-        const trayGrid = document.getElementById('sl-tray-grid');
-        const colorIdx = new Map(allowedApps().map((a, i) => [a.id, i])); // màu cố định theo vị trí mặc định
-
-        let apps;
-        if (q) apps = all.filter(a => fold(a.label + ' ' + a.title + ' ' + a.desc + ' ' + a.group).includes(q)); // tìm cả app đã ẩn
-        else apps = all.filter(a => !hidden.has(a.id));
-
-        if (!apps.length) {
-            const msg = q ? 'Không tìm thấy ứng dụng phù hợp'
-                : (all.length ? 'Bạn đã ẩn tất cả ứng dụng — bấm nút Sắp xếp để hiện lại' : 'Tài khoản chưa được cấp quyền phân hệ nào');
-            grid.innerHTML = `<div class="sl-empty" style="grid-column:1/-1">${msg}</div>`;
-        } else {
-            grid.innerHTML = apps.map(a => appHtml(a, colorIdx.get(a.id) || 0)).join('');
-        }
-
-        const hiddenApps = all.filter(a => hidden.has(a.id));
-        trayGrid.innerHTML = hiddenApps.map(a => appHtml(a, colorIdx.get(a.id) || 0, { tray: true })).join('');
-        tray.classList.toggle('has-items', hiddenApps.length > 0);
+    function folderHtml(folder, appMap, colorIdx) {
+        const visibleApps = (folder.items || []).map(id => appMap.get(id)).filter(Boolean);
+        const totalBadge = visibleApps.reduce((s, a) => s + badgeCountForApp(a.id), 0);
+        const badge = totalBadge > 0 ? `<span class="sl-badge">${totalBadge > 99 ? '99+' : totalBadge}</span>` : '';
+        const minis = visibleApps.slice(0, 9).map(a => {
+            const [c1, c2] = colorOf(a.id, colorIdx.get(a.id) || 0);
+            const light = COLOR[a.id] === 'white' || COLOR[a.id] === 'yellow';
+            return `<span class="sl-mini-ico${light ? ' is-light' : ''}" style="background:linear-gradient(180deg,${c1},${c2})"><i class="fas ${esc(a.icon)}"></i></span>`;
+        }).join('');
+        const x = `<span class="sl-x is-ungroup" role="button" aria-label="Giải tán nhóm ${esc(folder.name)}" title="Giải tán nhóm (đưa app ra ngoài)">×</span>`;
+        return `<button type="button" class="sl-app sl-folder" role="listitem" data-kind="folder" data-id="${esc(folder.id)}" data-title="${esc(folder.name)}" title="Nhóm ${esc(folder.name)} (${visibleApps.length} ứng dụng)">
+            <span class="sl-ico sl-folder-ico">${x}${badge}<span class="sl-mini-grid">${minis}</span></span>
+            <span class="sl-label">${esc(folder.name)}</span>
+        </button>`;
     }
 
-    function syncBadges() {
-        const dot = document.getElementById('sl-bell-dot');
-        if (dot) {
-            const src = document.getElementById('notif-badge-desktop') || document.getElementById('notif-badge-mobile');
-            const n = src && !src.classList.contains('hidden') ? src.textContent.trim() : '';
-            dot.style.display = n && n !== '0' ? 'flex' : 'none';
-            dot.textContent = n;
-        }
-    }
-
-    // ------------------------------------------------------------------ thứ tự & ẩn (theo nhân viên)
-    let layout = null;          // { order: [id...], hidden: [id...], updatedAt }
+    // ------------------------------------------------------------------ trạng thái layout & thư mục
+    let layout = null;          // { v: 2, order: [id|fld_id...], hidden: [id...], folders: [{id,name,items}], updatedAt }
     let editing = false;
-    let drag = null;            // trạng thái kéo thả
-    let pending = null;         // đã nhấn, chưa kéo đủ xa
-    let pressTimer = null;      // giữ lâu để vào chế độ sắp xếp
+    let drag = null;
+    let pending = null;
+    let pressTimer = null;
     let suppressClick = false;
     let serverSynced = false;
     let pushTimer = null;
+    let openFolderId = null;
+    let pickerFolderId = null;
+    let pickerSelected = new Set();
 
     const layoutKey = () => 'sungo_launcher_layout_' + ((currentUser() || {}).id || 'guest');
     function loadLocal() {
         try { return JSON.parse(localStorage.getItem(layoutKey()) || 'null'); } catch (e) { return null; }
     }
     function saveLocal(l) {
-        try { localStorage.setItem(layoutKey(), JSON.stringify(l)); } catch (e) { /* bộ nhớ trình duyệt bị chặn */ }
+        try { localStorage.setItem(layoutKey(), JSON.stringify(l)); } catch (e) {}
     }
     function pushServer(l) {
         clearTimeout(pushTimer);
@@ -443,50 +696,350 @@ body.sungo-launcher-open #btn-notif-mobile,body.sungo-launcher-open #sungo-ai-fa
             if (srv && (!loc || (srv.updatedAt || 0) > (loc.updatedAt || 0))) {
                 layout = srv;
                 saveLocal(srv);
-                if (isOpen && !drag) renderGrid();
+                if (isOpen && !drag) {
+                    renderGrid();
+                    if (openFolderId) renderFolderOverlay();
+                }
             } else if (loc && (!srv || (loc.updatedAt || 0) > (srv.updatedAt || 0))) {
                 pushServer(loc);
             }
         } catch (e) { serverSynced = false; }
     }
+    function getFolders() {
+        return Array.isArray(layout && layout.folders) ? layout.folders.map(f => ({
+            id: f.id,
+            name: f.name || 'Nhóm mới',
+            items: Array.isArray(f.items) ? [...f.items] : []
+        })) : [];
+    }
+    function hiddenSet() { return new Set((layout && layout.hidden) || []); }
+    function folderAppSet(folders) {
+        const s = new Set();
+        (folders || getFolders()).forEach(f => (f.items || []).forEach(id => s.add(id)));
+        return s;
+    }
     function commitLayout(l) {
-        layout = { order: l.order || [], hidden: l.hidden || [], updatedAt: Date.now() };
+        const cleanFolders = Array.isArray(l.folders) ? l.folders : getFolders();
+        layout = {
+            v: 2,
+            order: Array.isArray(l.order) ? l.order : ((layout && layout.order) || []),
+            hidden: Array.isArray(l.hidden) ? l.hidden : [...hiddenSet()],
+            folders: cleanFolders,
+            updatedAt: Date.now()
+        };
         saveLocal(layout);
         pushServer(layout);
     }
-    function hiddenSet() { return new Set((layout && layout.hidden) || []); }
-    function orderedApps(apps) {
+
+    function buildTopEntries(apps) {
+        const appMap = new Map(apps.map(a => [a.id, a]));
+        const hidden = hiddenSet();
+        const folders = getFolders();
+        const inFolder = folderAppSet(folders);
+        const entries = [];
+
+        folders.forEach(f => {
+            const validItems = f.items.filter(id => appMap.has(id));
+            if (validItems.length > 0 || editing) {
+                entries.push({ kind: 'folder', id: f.id, folder: f });
+            }
+        });
+        apps.forEach((a, idx) => {
+            if (!hidden.has(a.id) && !inFolder.has(a.id)) {
+                entries.push({ kind: 'app', id: a.id, app: a, defIdx: idx });
+            }
+        });
+
         const order = (layout && layout.order) || [];
         const pos = new Map(order.map((id, i) => [id, i]));
-        const def = new Map(apps.map((a, i) => [a.id, i]));
-        return apps.slice().sort((a, b) => {
+        entries.sort((a, b) => {
             const pa = pos.has(a.id) ? pos.get(a.id) : null;
             const pb = pos.has(b.id) ? pos.get(b.id) : null;
             if (pa !== null && pb !== null) return pa - pb;
-            if (pa !== null) return -1;   // app đã xếp đứng trước
-            if (pb !== null) return 1;    // app mới được cấp quyền thêm vào cuối
-            return def.get(a.id) - def.get(b.id);
+            if (pa !== null) return -1;
+            if (pb !== null) return 1;
+            if (a.kind !== b.kind) return a.kind === 'folder' ? -1 : 1;
+            return (a.defIdx || 0) - (b.defIdx || 0);
         });
+        return entries;
     }
+
     function currentOrderFromDom() {
         const grid = document.getElementById('sl-grid');
-        const visible = [...grid.querySelectorAll('.sl-app')].map(n => n.dataset.id);
-        const hidden = hiddenSet();
-        const rest = orderedApps(allowedApps()).map(a => a.id).filter(id => hidden.has(id) && !visible.includes(id));
+        const visible = grid ? [...grid.querySelectorAll(':scope > .sl-app')].map(n => n.dataset.id) : [];
+        const old = (layout && layout.order) || [];
+        const rest = old.filter(id => !visible.includes(id));
         return visible.concat(rest);
     }
+
+    function renderGrid() {
+        const grid = document.getElementById('sl-grid');
+        if (!grid) return;
+        const qEl = document.getElementById('sl-q');
+        const q = editing ? '' : fold(qEl.value.trim());
+        const apps = allowedApps();
+        const appMap = new Map(apps.map(a => [a.id, a]));
+        const colorIdx = new Map(apps.map((a, i) => [a.id, i]));
+        const hidden = hiddenSet();
+        const inFolder = folderAppSet();
+        const tray = document.getElementById('sl-tray');
+        const trayGrid = document.getElementById('sl-tray-grid');
+
+        if (q) {
+            // Tìm kiếm quét cả app trong nhóm và app đã ẩn!
+            const matched = apps.filter(a => fold(a.label + ' ' + a.title + ' ' + a.desc + ' ' + a.group).includes(q));
+            if (!matched.length) {
+                grid.innerHTML = `<div class="sl-empty" style="grid-column:1/-1">Không tìm thấy ứng dụng phù hợp</div>`;
+            } else {
+                grid.innerHTML = matched.map(a => appHtml(a, colorIdx.get(a.id) || 0)).join('');
+            }
+        } else {
+            const entries = buildTopEntries(apps);
+            if (!entries.length) {
+                const msg = apps.length
+                    ? 'Bạn đã ẩn tất cả ứng dụng — bấm nút Sắp xếp để hiện lại'
+                    : 'Tài khoản chưa được cấp quyền phân hệ nào';
+                grid.innerHTML = `<div class="sl-empty" style="grid-column:1/-1">${msg}</div>`;
+            } else {
+                grid.innerHTML = entries.map(en =>
+                    en.kind === 'folder'
+                        ? folderHtml(en.folder, appMap, colorIdx)
+                        : appHtml(en.app, colorIdx.get(en.app.id) || 0)
+                ).join('');
+            }
+        }
+
+        const hiddenApps = apps.filter(a => hidden.has(a.id) && !inFolder.has(a.id));
+        trayGrid.innerHTML = hiddenApps.map(a => appHtml(a, colorIdx.get(a.id) || 0, { tray: true })).join('');
+        tray.classList.toggle('has-items', hiddenApps.length > 0);
+    }
+
+    // ------------------------------------------------------------------ thao tác nhóm thư mục
+    function createFolderFromApps(appIds, name, insertAtId = null) {
+        const unique = [...new Set(appIds.filter(id => id && !isFolderId(id)))];
+        if (!unique.length) return null;
+        const folders = getFolders().map(f => ({
+            ...f,
+            items: f.items.filter(id => !unique.includes(id))
+        })).filter(f => f.items.length > 0);
+
+        const fid = 'fld_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+        folders.push({ id: fid, name: String(name || 'Nhóm mới').trim().slice(0, 40) || 'Nhóm mới', items: unique });
+
+        const hidden = hiddenSet();
+        unique.forEach(id => hidden.delete(id));
+
+        let order = currentOrderFromDom();
+        if (insertAtId && order.includes(insertAtId)) {
+            const pos = order.indexOf(insertAtId);
+            order = order.filter(id => !unique.includes(id));
+            order.splice(Math.min(pos, order.length), 0, fid);
+        } else {
+            order = order.filter(id => !unique.includes(id));
+            order.unshift(fid);
+        }
+        commitLayout({ order, hidden: [...hidden], folders });
+        renderGrid();
+        return fid;
+    }
+
+    function addAppToFolder(folderId, appId) {
+        if (!folderId || !appId || isFolderId(appId)) return;
+        const folders = getFolders().map(f => ({
+            ...f,
+            items: f.items.filter(id => id !== appId)
+        }));
+        const target = folders.find(f => f.id === folderId);
+        if (!target) return;
+        target.items.push(appId);
+        const hidden = hiddenSet();
+        hidden.delete(appId);
+        const order = currentOrderFromDom().filter(id => id !== appId);
+        commitLayout({ order, hidden: [...hidden], folders: folders.filter(f => f.items.length > 0) });
+        renderGrid();
+        if (window.showToast) window.showToast(`Đã thêm vào nhóm "${target.name}"`, 'success');
+    }
+
+    function removeAppFromFolder(folderId, appId) {
+        const folders = getFolders();
+        const f = folders.find(x => x.id === folderId);
+        if (!f) return;
+        f.items = f.items.filter(id => id !== appId);
+        let order = currentOrderFromDom();
+        const fPos = order.indexOf(folderId);
+        order = order.filter(id => id !== appId);
+        if (fPos !== -1) order.splice(fPos + 1, 0, appId);
+        else order.push(appId);
+
+        const nextFolders = folders.filter(x => x.items.length > 0);
+        if (!nextFolders.some(x => x.id === folderId)) {
+            order = order.filter(id => id !== folderId);
+            closeFolderOverlay();
+        }
+        commitLayout({ order, hidden: [...hiddenSet()], folders: nextFolders });
+        renderGrid();
+        if (openFolderId === folderId) renderFolderOverlay();
+    }
+
+    function renameFolder(folderId, newName) {
+        const folders = getFolders();
+        const f = folders.find(x => x.id === folderId);
+        if (!f) return;
+        f.name = String(newName || 'Nhóm mới').trim().slice(0, 40) || 'Nhóm mới';
+        commitLayout({ order: currentOrderFromDom(), hidden: [...hiddenSet()], folders });
+        renderGrid();
+    }
+
+    function ungroupFolder(folderId) {
+        const folders = getFolders();
+        const f = folders.find(x => x.id === folderId);
+        if (!f) return;
+        let order = currentOrderFromDom();
+        const idx = order.indexOf(folderId);
+        order = order.filter(id => id !== folderId && !f.items.includes(id));
+        if (idx !== -1) order.splice(idx, 0, ...f.items);
+        else order.push(...f.items);
+        const nextFolders = folders.filter(x => x.id !== folderId);
+        if (openFolderId === folderId) closeFolderOverlay();
+        commitLayout({ order, hidden: [...hiddenSet()], folders: nextFolders });
+        renderGrid();
+        if (window.showToast) window.showToast(`Đã giải tán nhóm "${f.name}"`, 'success');
+    }
+
+    function openFolderOverlay(folderId) {
+        const f = getFolders().find(x => x.id === folderId);
+        if (!f) return;
+        openFolderId = folderId;
+        renderFolderOverlay();
+        document.getElementById('sl-folder-overlay')?.classList.add('is-open');
+    }
+
+    function renderFolderOverlay() {
+        const f = getFolders().find(x => x.id === openFolderId);
+        if (!f) { closeFolderOverlay(); return; }
+        const apps = allowedApps();
+        const appMap = new Map(apps.map(a => [a.id, a]));
+        const colorIdx = new Map(apps.map((a, i) => [a.id, i]));
+        const titleInp = document.getElementById('sl-folder-title-input');
+        if (titleInp && document.activeElement !== titleInp) titleInp.value = f.name;
+        const grid = document.getElementById('sl-folder-grid');
+        if (!grid) return;
+        const visible = f.items.map(id => appMap.get(id)).filter(Boolean);
+        grid.innerHTML = visible.length
+            ? visible.map(a => appHtml(a, colorIdx.get(a.id) || 0, { inFolder: true })).join('')
+            : `<div class="sl-empty" style="grid-column:1/-1;padding:20px 0">Nhóm đang trống · bấm <b>Thêm / Bớt app</b> bên dưới</div>`;
+    }
+
+    function closeFolderOverlay() {
+        openFolderId = null;
+        document.getElementById('sl-folder-overlay')?.classList.remove('is-open');
+    }
+
+    function openFolderPicker(folderId) {
+        pickerFolderId = folderId || null;
+        const folders = getFolders();
+        const curFolder = pickerFolderId ? folders.find(f => f.id === pickerFolderId) : null;
+        pickerSelected = new Set(curFolder ? curFolder.items : []);
+
+        const apps = allowedApps();
+        const colorIdx = new Map(apps.map((a, i) => [a.id, i]));
+        const appToFolder = new Map();
+        folders.forEach(f => {
+            if (f.id === pickerFolderId) return;
+            f.items.forEach(aid => appToFolder.set(aid, f.name));
+        });
+
+        document.getElementById('sl-picker-title').innerHTML = curFolder
+            ? `<i class="fas fa-folder-open" style="color:#fbbf24;margin-right:6px"></i> Sửa Nhóm: ${esc(curFolder.name)}`
+            : `<i class="fas fa-folder-plus" style="color:#fbbf24;margin-right:6px"></i> Tạo Nhóm Ứng Dụng Mới`;
+        const nameInp = document.getElementById('sl-picker-name');
+        nameInp.value = curFolder ? curFolder.name : '';
+        document.getElementById('sl-picker-chips').innerHTML = QUICK_FOLDER_NAMES
+            .map(n => `<button type="button" class="sl-chip" data-name="${esc(n)}">${esc(n)}</button>`).join('');
+        document.getElementById('sl-picker-count').textContent = 'Đã chọn: ' + pickerSelected.size;
+        document.getElementById('sl-picker-grid').innerHTML = apps.map(a => {
+            const [c1, c2] = colorOf(a.id, colorIdx.get(a.id) || 0);
+            const light = COLOR[a.id] === 'white' || COLOR[a.id] === 'yellow';
+            const picked = pickerSelected.has(a.id);
+            const otherName = appToFolder.get(a.id) || '';
+            return `<button type="button" class="sl-pick-item${picked ? ' is-picked' : ''}${otherName && !picked ? ' is-other' : ''}" data-id="${esc(a.id)}">
+                <span class="sl-pick-chk"><i class="fas fa-check"></i></span>
+                <span class="sl-pick-ico${light ? ' is-light' : ''}" style="background:linear-gradient(180deg,${c1},${c2})"><i class="fas ${esc(a.icon)}"></i></span>
+                <span class="sl-pick-lbl">${esc(a.label)}</span>
+                ${otherName ? `<span class="sl-pick-tag">📁 ${esc(otherName)}</span>` : ''}
+            </button>`;
+        }).join('');
+
+        document.getElementById('sl-picker-overlay')?.classList.add('is-open');
+        setTimeout(() => { if (!curFolder) nameInp.focus(); }, 60);
+    }
+
+    function closeFolderPicker() {
+        pickerFolderId = null;
+        document.getElementById('sl-picker-overlay')?.classList.remove('is-open');
+    }
+
+    function saveFolderPicker() {
+        const name = (document.getElementById('sl-picker-name')?.value || '').trim() || 'Nhóm mới';
+        const chosen = [...pickerSelected];
+        if (!chosen.length) {
+            if (window.showToast) window.showToast('Vui lòng chọn ít nhất 1 ứng dụng cho nhóm', 'error');
+            else alert('Vui lòng chọn ít nhất 1 ứng dụng cho nhóm!');
+            return;
+        }
+
+        if (pickerFolderId) {
+            const folders = getFolders();
+            const cur = folders.find(f => f.id === pickerFolderId);
+            const removed = cur ? cur.items.filter(id => !chosen.includes(id)) : [];
+            const nextFolders = folders.map(f => {
+                if (f.id === pickerFolderId) return { ...f, name: name.slice(0, 40), items: chosen };
+                return { ...f, items: f.items.filter(id => !chosen.includes(id)) };
+            }).filter(f => f.items.length > 0);
+
+            const hidden = hiddenSet();
+            chosen.forEach(id => hidden.delete(id));
+            let order = currentOrderFromDom().filter(id => !chosen.includes(id));
+            const fPos = order.indexOf(pickerFolderId);
+            if (removed.length) {
+                order = order.filter(id => !removed.includes(id));
+                if (fPos !== -1) order.splice(fPos + 1, 0, ...removed);
+                else order.push(...removed);
+            }
+            commitLayout({ order, hidden: [...hidden], folders: nextFolders });
+            renderGrid();
+            if (openFolderId === pickerFolderId) renderFolderOverlay();
+            if (window.showToast) window.showToast(`Đã cập nhật nhóm "${name}" (${chosen.length} app)`, 'success');
+        } else {
+            createFolderFromApps(chosen, name);
+            if (window.showToast) window.showToast(`Đã tạo nhóm "${name}" (${chosen.length} app)`, 'success');
+        }
+        closeFolderPicker();
+    }
+
+    function syncBadges() {
+        const dot = document.getElementById('sl-bell-dot');
+        if (dot) {
+            const src = document.getElementById('notif-badge-desktop') || document.getElementById('notif-badge-mobile');
+            const n = src && !src.classList.contains('hidden') ? src.textContent.trim() : '';
+            dot.style.display = n && n !== '0' ? 'flex' : 'none';
+            dot.textContent = n;
+        }
+    }
+
     function hideApp(id) {
+        if (isFolderId(id)) { ungroupFolder(id); return; }
         const hidden = hiddenSet();
         hidden.add(id);
-        commitLayout({ order: currentOrderFromDom(), hidden: [...hidden] });
+        commitLayout({ order: currentOrderFromDom(), hidden: [...hidden], folders: getFolders() });
         renderGrid();
     }
     function unhideApp(id) {
         const hidden = hiddenSet();
         hidden.delete(id);
         const order = currentOrderFromDom().filter(x => x !== id);
-        order.push(id); // hiện lại ở cuối
-        commitLayout({ order, hidden: [...hidden] });
+        order.push(id);
+        commitLayout({ order, hidden: [...hidden], folders: getFolders() });
         renderGrid();
     }
 
@@ -499,6 +1052,7 @@ body.sungo-launcher-open #btn-notif-mobile,body.sungo-launcher-open #sungo-ai-fa
         document.getElementById('sl-menu')?.classList.remove('is-open');
         root.classList.add('is-editing');
         renderGrid();
+        if (openFolderId) renderFolderOverlay();
     }
     function exitEdit() {
         const root = document.getElementById('sungo-launcher');
@@ -506,17 +1060,24 @@ body.sungo-launcher-open #btn-notif-mobile,body.sungo-launcher-open #sungo-ai-fa
         editing = false;
         if (root) root.classList.remove('is-editing');
         renderGrid();
+        if (openFolderId) renderFolderOverlay();
     }
 
-    // ---- kéo thả bằng Pointer Events (chuột + cảm ứng) ----
+    // ---- kéo thả bằng Pointer Events (đổi chỗ + kéo đè vào tâm để gom nhóm kiểu iOS!) ----
+    function clearMergeTarget() {
+        if (drag && drag.mergeTarget) {
+            drag.mergeTarget.classList.remove('is-drop-merge');
+            drag.mergeTarget = null;
+        }
+    }
+
     function onPointerDown(e) {
-        const app = e.target.closest('.sl-app');
+        const app = e.target.closest('#sl-grid > .sl-app');
         if (!app || (e.pointerType === 'mouse' && e.button !== 0)) return;
         if (e.target.closest('.sl-x')) return;
         const pt = { x: e.clientX, y: e.clientY };
 
         if (!editing) {
-            // Giữ lâu 0,5 giây (không di chuyển) → vào chế độ sắp xếp
             clearTimeout(pressTimer);
             const startPt = pt;
             const onMove = ev => { if (Math.hypot(ev.clientX - startPt.x, ev.clientY - startPt.y) > 8) clear(); };
@@ -557,7 +1118,7 @@ body.sungo-launcher-open #btn-notif-mobile,body.sungo-launcher-open #sungo-ai-fa
         drag.x = e.clientX; drag.y = e.clientY;
         drag.ghost.style.left = (drag.x - drag.dx) + 'px';
         drag.ghost.style.top = (drag.y - drag.dy) + 'px';
-        reorderAt(drag.x, drag.y);
+        reorderOrMergeAt(drag.x, drag.y);
     }
 
     function beginDrag(el, pt) {
@@ -570,7 +1131,19 @@ body.sungo-launcher-open #btn-notif-mobile,body.sungo-launcher-open #sungo-ai-fa
         ghost.style.top = r.top + 'px';
         document.getElementById('sungo-launcher').appendChild(ghost);
         el.classList.add('sl-placeholder');
-        drag = { el, ghost, dx: pt.x - r.left, dy: pt.y - r.top, x: pt.x, y: pt.y, raf: 0, moved: false };
+        drag = {
+            el,
+            kind: el.dataset.kind || 'app',
+            id: el.dataset.id,
+            ghost,
+            dx: pt.x - r.left,
+            dy: pt.y - r.top,
+            x: pt.x,
+            y: pt.y,
+            raf: 0,
+            moved: false,
+            mergeTarget: null
+        };
         const loop = () => { if (!drag) return; autoScroll(); drag.raf = requestAnimationFrame(loop); };
         drag.raf = requestAnimationFrame(loop);
     }
@@ -582,12 +1155,12 @@ body.sungo-launcher-open #btn-notif-mobile,body.sungo-launcher-open #sungo-ai-fa
         if (drag.y < r.top + edge) sc.scrollTop -= Math.ceil((r.top + edge - drag.y) / 6);
         else if (drag.y > r.bottom - edge) sc.scrollTop += Math.ceil((drag.y - (r.bottom - edge)) / 6);
         else return;
-        reorderAt(drag.x, drag.y);
+        reorderOrMergeAt(drag.x, drag.y);
     }
 
     function flip(mutate) {
         const grid = document.getElementById('sl-grid');
-        const items = [...grid.querySelectorAll('.sl-app')];
+        const items = [...grid.querySelectorAll(':scope > .sl-app')];
         const first = new Map(items.map(n => [n, n.getBoundingClientRect()]));
         mutate();
         items.forEach(n => {
@@ -603,26 +1176,46 @@ body.sungo-launcher-open #btn-notif-mobile,body.sungo-launcher-open #sungo-ai-fa
         });
     }
 
-    function reorderAt(x, y) {
+    function reorderOrMergeAt(x, y) {
         const grid = document.getElementById('sl-grid');
         const ph = drag.el;
         drag.ghost.style.visibility = 'hidden';
         const under = document.elementFromPoint(x, y);
         drag.ghost.style.visibility = '';
-        const target = under && under.closest('#sl-grid .sl-app');
-        // Bỏ qua icon đang trượt về chỗ mới (tránh giật qua lại)
-        if (target && target.getAnimations && target.getAnimations().length) return;
-        if (performance.now() < (drag.lockUntil || 0)) return;
+        const target = under && under.closest('#sl-grid > .sl-app');
+
         if (target && target !== ph) {
-            const items = [...grid.querySelectorAll('.sl-app')];
+            // Nếu đang kéo 1 APP lẻ và đưa vào VÙNG TÂM của 1 App khác hoặc 1 Nhóm -> bật chế độ GOM NHÓM kiểu iOS!
+            if (drag.kind === 'app') {
+                const ico = target.querySelector('.sl-ico') || target;
+                const ir = ico.getBoundingClientRect();
+                const cx = ir.left + ir.width / 2;
+                const cy = ir.top + ir.height / 2;
+                const inCenterZone = Math.abs(x - cx) <= ir.width * 0.34 && Math.abs(y - cy) <= ir.height * 0.38;
+                if (inCenterZone) {
+                    if (drag.mergeTarget !== target) {
+                        clearMergeTarget();
+                        drag.mergeTarget = target;
+                        target.classList.add('is-drop-merge');
+                        if (navigator.vibrate) { try { navigator.vibrate(8); } catch (_) {} }
+                    }
+                    return;
+                }
+            }
+
+            clearMergeTarget();
+            if (target.getAnimations && target.getAnimations().length) return;
+            if (performance.now() < (drag.lockUntil || 0)) return;
+            const items = [...grid.querySelectorAll(':scope > .sl-app')];
             const from = items.indexOf(ph), to = items.indexOf(target);
             flip(() => grid.insertBefore(ph, from < to ? target.nextSibling : target));
             drag.moved = true;
-            drag.lockUntil = performance.now() + 120;
+            drag.lockUntil = performance.now() + 130;
             return;
         }
-        // Kéo ra sau icon cuối cùng → đưa về cuối
-        const items = [...grid.querySelectorAll('.sl-app')];
+
+        clearMergeTarget();
+        const items = [...grid.querySelectorAll(':scope > .sl-app')];
         const last = items[items.length - 1];
         if (last && last !== ph) {
             const lr = last.getBoundingClientRect();
@@ -640,8 +1233,36 @@ body.sungo-launcher-open #btn-notif-mobile,body.sungo-launcher-open #sungo-ai-fa
         pending = null;
         if (!drag) return;
         const d = drag;
+        const mergeTarget = d.mergeTarget;
+        clearMergeTarget();
         drag = null;
         cancelAnimationFrame(d.raf);
+
+        // Nếu đang thả vào tâm 1 icon khác / nhóm khác -> GOM NHÓM ngay!
+        if (mergeTarget && d.kind === 'app') {
+            d.ghost.remove();
+            d.el.classList.remove('sl-placeholder');
+            suppressClick = true;
+            setTimeout(() => { suppressClick = false; }, 120);
+
+            const targetKind = mergeTarget.dataset.kind || 'app';
+            const targetId = mergeTarget.dataset.id;
+            if (targetKind === 'folder') {
+                addAppToFolder(targetId, d.id);
+            } else if (targetId && targetId !== d.id) {
+                const apps = allowedApps();
+                const a1 = apps.find(x => x.id === targetId);
+                const a2 = apps.find(x => x.id === d.id);
+                const suggested = suggestFolderName(a1, a2);
+                const newFid = createFolderFromApps([targetId, d.id], suggested, targetId);
+                if (newFid) {
+                    if (window.showToast) window.showToast(`Đã tạo nhóm "${suggested}" — bấm tên nhóm để đổi tên`, 'success');
+                    openFolderOverlay(newFid);
+                }
+            }
+            return;
+        }
+
         const r = d.el.getBoundingClientRect();
         d.ghost.style.transition = 'left .15s ease, top .15s ease, transform .15s ease';
         d.ghost.style.left = r.left + 'px';
@@ -650,11 +1271,12 @@ body.sungo-launcher-open #btn-notif-mobile,body.sungo-launcher-open #sungo-ai-fa
         setTimeout(() => { d.ghost.remove(); d.el.classList.remove('sl-placeholder'); }, 150);
         suppressClick = true;
         setTimeout(() => { suppressClick = false; }, 50);
-        if (d.moved) commitLayout({ order: currentOrderFromDom(), hidden: [...hiddenSet()] });
+        if (d.moved) commitLayout({ order: currentOrderFromDom(), hidden: [...hiddenSet()], folders: getFolders() });
     }
 
     function cancelDrag() {
         if (drag) {
+            clearMergeTarget();
             cancelAnimationFrame(drag.raf);
             drag.ghost.remove();
             drag.el.classList.remove('sl-placeholder');
@@ -666,13 +1288,12 @@ body.sungo-launcher-open #btn-notif-mobile,body.sungo-launcher-open #sungo-ai-fa
         document.removeEventListener('pointercancel', onPointerUp);
     }
 
-    // Bàn phím trong chế độ sắp xếp: mũi tên trái/phải di chuyển icon đang chọn, Delete để ẩn
     function onGridKey(e) {
         if (!editing) return;
-        const app = e.target.closest('.sl-app');
+        const app = e.target.closest('#sl-grid > .sl-app');
         if (!app) return;
         const grid = document.getElementById('sl-grid');
-        const items = [...grid.querySelectorAll('.sl-app')];
+        const items = [...grid.querySelectorAll(':scope > .sl-app')];
         const i = items.indexOf(app);
         let j = null;
         if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') j = i - 1;
@@ -682,7 +1303,7 @@ body.sungo-launcher-open #btn-notif-mobile,body.sungo-launcher-open #sungo-ai-fa
         e.preventDefault();
         flip(() => grid.insertBefore(app, j > i ? items[j].nextSibling : items[j]));
         app.focus();
-        commitLayout({ order: currentOrderFromDom(), hidden: [...hiddenSet()] });
+        commitLayout({ order: currentOrderFromDom(), hidden: [...hiddenSet()], folders: getFolders() });
     }
 
     // ------------------------------------------------------------------ mở / đóng
@@ -714,6 +1335,8 @@ body.sungo-launcher-open #btn-notif-mobile,body.sungo-launcher-open #sungo-ai-fa
     function hide() {
         const root = document.getElementById('sungo-launcher');
         if (!root || !isOpen) return;
+        closeFolderPicker();
+        closeFolderOverlay();
         if (editing) exitEdit();
         isOpen = false;
         document.body.classList.remove('sungo-launcher-open');
@@ -737,22 +1360,25 @@ body.sungo-launcher-open #btn-notif-mobile,body.sungo-launcher-open #sungo-ai-fa
         }
     }
 
-    // Esc: quay lại phân hệ đang mở (nếu có)
     document.addEventListener('keydown', e => {
-        if (e.key === 'Escape' && isOpen && editing) { if (!drag) exitEdit(); return; }
-        if (e.key === 'Escape' && isOpen && window.__currentModuleId) {
+        if (e.key === 'Escape' && isOpen) {
+            if (document.getElementById('sl-picker-overlay')?.classList.contains('is-open')) { closeFolderPicker(); return; }
+            if (openFolderId) { closeFolderOverlay(); return; }
+            if (editing) { if (!drag) exitEdit(); return; }
             const menu = document.getElementById('sl-menu');
             if (menu && menu.classList.contains('is-open')) { menu.classList.remove('is-open'); return; }
-            history.back();
+            if (window.__currentModuleId) history.back();
         }
     });
 
-    // Badge Workplace & chuông: cập nhật cả trên màn hình chính
     const origWp = window.updateWorkplaceBottomBadge;
     if (typeof origWp === 'function') {
         window.updateWorkplaceBottomBadge = function (n) {
             origWp.apply(this, arguments);
-            if (isOpen && !drag) renderGrid();
+            if (isOpen && !drag) {
+                renderGrid();
+                if (openFolderId) renderFolderOverlay();
+            }
         };
     }
     setInterval(() => { if (isOpen) syncBadges(); }, 3000);
@@ -764,12 +1390,14 @@ body.sungo-launcher-open #btn-notif-mobile,body.sungo-launcher-open #sungo-ai-fa
             if (isOpen) {
                 renderHeader();
                 renderGrid();
+                if (openFolderId) renderFolderOverlay();
             }
             if (window.SungoWorkspace && typeof window.SungoWorkspace.renderLaunchpadShopControls === 'function') {
                 window.SungoWorkspace.renderLaunchpadShopControls();
             }
         },
         arrange: () => enterEdit(),
+        createFolder: () => openFolderPicker(null),
         isEditing: () => editing
     };
 })();

@@ -32,6 +32,7 @@ ensureTable().catch(e => console.warn('[ui-prefs] Chưa tạo được bảng us
 
 const ALLOWED_KEYS = new Set(['launcher']);
 const ID_RE = /^[a-z0-9][a-z0-9._-]{0,59}$/i;
+const FOLDER_ID_RE = /^fld_[a-z0-9_-]{1,40}$/i;
 
 function staffId(req) {
     const id = parseInt(req.user && req.user.id, 10);
@@ -47,6 +48,31 @@ function cleanIdList(v, max = 300) {
         const s = String(x || '').trim();
         if (ID_RE.test(s) && !seen.has(s)) { seen.add(s); out.push(s); }
         if (out.length >= max) break;
+    }
+    return out;
+}
+
+function cleanFolders(v, maxFolders = 40, maxItems = 60) {
+    if (!Array.isArray(v)) return [];
+    const out = [];
+    const seenFolderIds = new Set();
+    const usedApps = new Set();
+    for (const f of v) {
+        if (!f || typeof f !== 'object') continue;
+        const fid = String(f.id || '').trim();
+        if (!FOLDER_ID_RE.test(fid) || seenFolderIds.has(fid)) continue;
+        const name = String(f.name || 'Nhóm mới').trim().slice(0, 40) || 'Nhóm mới';
+        const items = [];
+        for (const rawApp of (Array.isArray(f.items) ? f.items : [])) {
+            const aid = String(rawApp || '').trim();
+            if (!ID_RE.test(aid) || FOLDER_ID_RE.test(aid) || usedApps.has(aid)) continue;
+            usedApps.add(aid);
+            items.push(aid);
+            if (items.length >= maxItems) break;
+        }
+        seenFolderIds.add(fid);
+        out.push({ id: fid, name, items });
+        if (out.length >= maxFolders) break;
     }
     return out;
 }
@@ -77,9 +103,10 @@ router.put('/:key', async (req, res) => {
             return res.json({ success: true, layout: null });
         }
         const value = {
-            v: 1,
+            v: 2,
             order: cleanIdList(l.order),
             hidden: cleanIdList(l.hidden),
+            folders: cleanFolders(l.folders),
             updatedAt: Number.isFinite(Number(l.updatedAt)) ? Number(l.updatedAt) : Date.now()
         };
         await ensureTable();
