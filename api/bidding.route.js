@@ -196,8 +196,13 @@ router.get("/marketplace", (req, res) => {
         const role = req.headers['x-user-role'] || req.query.role || 'NHA_THAU_THI_CONG';
         const teamId = req.query.team_id ? Number(req.query.team_id) : null;
 
-        // Lọc các dự án đang mở thầu hoặc dự án mới
-        let marketProjects = projects.filter(p => p.status === 'OPEN_BIDDING' || p.status === 'NEW' || !p.assigned_contractor_id);
+        // Chỉ hiển thị các dự án công ty CHỦ ĐỘNG bật mời thầu công khai (is_public_bidding === true)
+        // Các dự án công ty tự thi công (execution_mode === 'INTERNAL' hoặc is_public_bidding === false) tuyệt đối KHÔNG hiện lên Sàn!
+        let marketProjects = projects.filter(p => {
+            if (p.is_public_bidding === true) return true;
+            if (p.is_public_bidding === false || p.execution_mode === 'INTERNAL') return false;
+            return p.status === 'OPEN_BIDDING' && !p.assigned_contractor_id;
+        });
         marketProjects.sort((a, b) => Number(b.id) - Number(a.id));
 
         const enriched = marketProjects.map(p => {
@@ -548,6 +553,14 @@ router.post("/projects/:id/award", (req, res) => {
         if (contractor) {
             projects[pIndex].assigned_contractor_id = Number(winningContractorId);
             projects[pIndex].assigned_contractor_name = contractor.name;
+            projects[pIndex].assigned_contractor_phone = contractor.phone || "";
+        } else if (bid_id) {
+            const bid = bids.find(b => Number(b.id) === Number(bid_id) && Number(b.project_id) === projectId);
+            if (bid) {
+                projects[pIndex].assigned_contractor_id = bid.team_id ? Number(bid.team_id) : null;
+                projects[pIndex].assigned_contractor_name = bid.team_name || "Đội thầu ngoài";
+                projects[pIndex].assigned_contractor_phone = bid.team_phone || "";
+            }
         }
         if (supervisor) {
             projects[pIndex].assigned_supervisor_id = Number(supervisor_id);
@@ -559,10 +572,21 @@ router.post("/projects/:id/award", (req, res) => {
         }
         if (finalLaborCost) {
             projects[pIndex].labor_cost = finalLaborCost;
+            projects[pIndex].contractor_agreed_price = finalLaborCost;
         }
 
-        // Đóng thầu & chuyển sang trạng thái đã giao việc
+        // Đóng mời thầu công khai & chuyển sang chế độ Giao thầu ngoài
+        projects[pIndex].execution_mode = "DIRECT_OUTSOURCE";
+        projects[pIndex].is_public_bidding = false;
         projects[pIndex].status = "ASSIGNED";
+        if (!Array.isArray(projects[pIndex].project_logs)) projects[pIndex].project_logs = [];
+        projects[pIndex].project_logs.unshift({
+            id: "LOG-" + Date.now(),
+            author: (req.user && (req.user.full_name || req.user.username)) || "Quản trị",
+            stage: "VAT_TU",
+            text: `[Duyệt giao thầu ngoài] Giao cho ${projects[pIndex].assigned_contractor_name} • Giá khoán: ${Math.round(finalLaborCost || 0).toLocaleString("vi-VN")} đ`,
+            created_at: new Date().toISOString()
+        });
         if (notes) projects[pIndex].construction_requirements = (projects[pIndex].construction_requirements ? projects[pIndex].construction_requirements + '\n' : '') + notes;
 
         // Cập nhật trạng thái các bids
@@ -1238,6 +1262,157 @@ router.delete("/projects/:id/finance/:entryId", async (req, res) => {
         writeDB(dbFile, projects);
 
         res.json({ success: true, message: "🗑️ Đã xóa khoản thu/chi dự án & đồng bộ lại Sổ Quỹ / Sổ Chi!", data: summary });
+    } catch (err) {
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+
+// POST /api/bidding/projects/:id/outsource-config (Cấu hình rõ chế độ: Nội bộ tự làm / Giao trực tiếp thầu ngoài / Mở mời thầu Sàn)
+router.post("/projects/:id/outsource-config", (req, res) => {
+    try {
+        const projectId = Number(req.params.id);
+        let projects = readDB(dbFile);
+        const teams = readDB(teamsFile);
+        const pIndex = projects.findIndex(x => Number(x.id) === projectId);
+        if (pIndex === -1) return res.status(404).json({ success: false, error: "Không tìm thấy dự án" });
+        if (!assertProjectCompanyAccess(req, projects[pIndex])) {
+            return res.status(403).json({ success: false, error: "⛔ Không có quyền cấu hình dự án của chi nhánh khác" });
+        }
+
+        const b = req.body || {};
+        const mode = String(b.execution_mode || "INTERNAL").toUpperCase();
+        const actor = (req.user && (req.user.full_name || req.user.name || req.user.username)) || "Quản trị";
+        const p = projects[pIndex];
+        if (!Array.isArray(p.project_logs)) p.project_logs = [];
+
+        if (mode === "INTERNAL") {
+            p.execution_mode = "INTERNAL";
+            p.is_public_bidding = false;
+            p.assigned_contractor_id = null;
+            p.assigned_contractor_name = String(b.assigned_contractor_name || "Nhân viên công ty tự thi công").trim();
+            p.assigned_contractor_phone = "";
+            p.contractor_agreed_price = 0;
+            if (p.status === "OPEN_BIDDING") p.status = "ASSIGNED";
+            p.project_logs.unshift({
+                id: "LOG-" + Date.now(),
+                author: actor,
+                text: `[Chế độ thực hiện] Chuyển về Nhân viên công ty tự thi công (đã tắt mời thầu ngoài).`,
+                created_at: new Date().toISOString()
+            });
+        } else if (mode === "DIRECT_OUTSOURCE") {
+            const teamId = b.contractor_id ? Number(b.contractor_id) : null;
+            const team = teamId ? teams.find(t => Number(t.id) === teamId) : null;
+            const cName = String(b.contractor_name || (team ? team.name : "")).trim();
+            const cPhone = String(b.contractor_phone || (team ? team.phone : "")).trim();
+            const agreedPrice = Math.round(parseFloat(b.contractor_agreed_price) || 0);
+            if (!cName) return res.status(400).json({ success: false, error: "Vui lòng chọn hoặc nhập tên đội thầu ngoài!" });
+
+            p.execution_mode = "DIRECT_OUTSOURCE";
+            p.is_public_bidding = false;
+            p.assigned_contractor_id = teamId;
+            p.assigned_contractor_name = cName;
+            p.assigned_contractor_phone = cPhone;
+            p.contractor_agreed_price = agreedPrice;
+            if (agreedPrice > 0) p.labor_cost = agreedPrice;
+            p.contractor_terms = String(b.contractor_terms || "").trim();
+            if (p.status === "OPEN_BIDDING" || p.status === "NEW") p.status = "ASSIGNED";
+            p.project_logs.unshift({
+                id: "LOG-" + Date.now(),
+                author: actor,
+                text: `[Giao thầu ngoài trực tiếp] ${cName}${cPhone ? " (" + cPhone + ")" : ""} • Giá khoán: ${agreedPrice.toLocaleString("vi-VN")} đ`,
+                created_at: new Date().toISOString()
+            });
+        } else if (mode === "MARKETPLACE") {
+            const budget = Math.round(parseFloat(b.bidding_budget) || parseFloat(p.labor_cost) || 0);
+            p.execution_mode = "MARKETPLACE";
+            p.is_public_bidding = true;
+            p.bidding_budget = budget;
+            if (budget > 0) p.labor_cost = budget;
+            p.bidding_deadline = String(b.bidding_deadline || "").trim();
+            p.bidding_note = String(b.bidding_note || "").trim();
+            p.project_logs.unshift({
+                id: "LOG-" + Date.now(),
+                author: actor,
+                text: `[Mở mời thầu trên Sàn] Ngân sách dự kiến: ${budget.toLocaleString("vi-VN")} đ${p.bidding_deadline ? " • Hạn: " + p.bidding_deadline : ""}`,
+                created_at: new Date().toISOString()
+            });
+        }
+
+        p.updated_at = new Date().toISOString();
+        projects[pIndex] = p;
+        writeDB(dbFile, projects);
+        res.json({ success: true, data: p, message: "✅ Đã cập nhật cấu hình thầu ngoài cho dự án!" });
+    } catch (err) {
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+
+// POST /api/bidding/projects/:id/manual-bid (Nhập hộ báo giá của đội thầu gửi qua Zalo/điện thoại để so sánh)
+router.post("/projects/:id/manual-bid", (req, res) => {
+    try {
+        const projectId = Number(req.params.id);
+        const projects = readDB(dbFile);
+        const project = projects.find(x => Number(x.id) === projectId);
+        if (!project) return res.status(404).json({ success: false, error: "Không tìm thấy dự án" });
+        if (!assertProjectCompanyAccess(req, project)) {
+            return res.status(403).json({ success: false, error: "⛔ Không có quyền thao tác dự án của chi nhánh khác" });
+        }
+
+        const b = req.body || {};
+        const teamName = String(b.team_name || "").trim();
+        const price = Math.round(parseFloat(b.total_bid_amount || b.labor_price) || 0);
+        if (!teamName || price <= 0) {
+            return res.status(400).json({ success: false, error: "Vui lòng nhập Tên đội thầu và Giá chào lớn hơn 0!" });
+        }
+
+        const bids = readDB(bidsFile);
+        const newBidId = bids.length > 0 ? Math.max(...bids.map(x => Number(x.id) || 0)) + 1 : 1;
+        const newBid = {
+            id: newBidId,
+            project_id: projectId,
+            project_code: project.project_code,
+            project_name: project.project_name,
+            team_id: b.team_id ? Number(b.team_id) : null,
+            team_name: teamName,
+            team_phone: String(b.team_phone || "").trim(),
+            team_rating: 5,
+            bidder_type: "CONSTRUCTION",
+            labor_price: price,
+            extra_cost: 0,
+            total_bid_amount: price,
+            team_size: parseInt(b.team_size, 10) || 4,
+            estimated_days: parseInt(b.estimated_days, 10) || 2,
+            warranty_months: parseInt(b.warranty_months, 10) || 24,
+            notes: String(b.notes || "Nhập báo giá ngoài (Zalo / Điện thoại)").trim(),
+            source: "MANUAL",
+            status: "PENDING",
+            created_at: new Date().toISOString()
+        };
+
+        bids.push(newBid);
+        writeDB(bidsFile, bids);
+        res.status(201).json({ success: true, data: newBid, message: "✅ Đã thêm báo giá đội thầu vào bảng so sánh!" });
+    } catch (err) {
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+
+// DELETE /api/bidding/projects/:id/bids/:bidId (Xóa / Từ chối hồ sơ chào giá đội thầu)
+router.delete("/projects/:id/bids/:bidId", (req, res) => {
+    try {
+        const projectId = Number(req.params.id);
+        const bidId = Number(req.params.bidId);
+        const projects = readDB(dbFile);
+        const project = projects.find(x => Number(x.id) === projectId);
+        if (!project) return res.status(404).json({ success: false, error: "Không tìm thấy dự án" });
+        if (!assertProjectCompanyAccess(req, project)) {
+            return res.status(403).json({ success: false, error: "⛔ Không có quyền thao tác dự án của chi nhánh khác" });
+        }
+
+        const bids = readDB(bidsFile);
+        const filtered = bids.filter(b => !(Number(b.id) === bidId && Number(b.project_id) === projectId));
+        writeDB(bidsFile, filtered);
+        res.json({ success: true, message: "🗑️ Đã xóa hồ sơ chào giá đội thầu!" });
     } catch (err) {
         res.status(500).json({ success: false, error: err.message });
     }
