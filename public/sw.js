@@ -1,5 +1,5 @@
 // SUNGO ERP - Service Worker for PWA
-const CACHE_NAME = 'sungo-erp-v62-boq-won-crm-po-project-revenue-20261221';
+const CACHE_NAME = 'sungo-erp-v63-project-finance-cashflow-pnl-20261221';
 let isUserLoggedOut = false;
 
 self.addEventListener('message', (event) => {

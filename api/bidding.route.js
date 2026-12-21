@@ -863,4 +863,304 @@ router.post("/teams", (req, res) => {
     }
 });
 
+// ============================================================================
+// TÀI CHÍNH & THU/CHI DỰ ÁN (Thu tiền khách theo đợt, Chi đội thầu & Phát sinh)
+// Đồng bộ trực tiếp vào Sổ Quỹ (cash_transactions) & Sổ Chi (expenses) của đúng công ty
+// ============================================================================
+function getReqCompanyCode(req) {
+    return String(
+        (req.company && req.company.code) ||
+        (req.user && req.user.active_company_code) ||
+        'HQ'
+    ).toUpperCase().trim() || 'HQ';
+}
+
+function assertProjectCompanyAccess(req, project) {
+    const activeCode = getReqCompanyCode(req);
+    const projCode = String(project.company_code || 'HQ').toUpperCase().trim() || 'HQ';
+    const isHoldingAdmin = Boolean(req.user && req.user.is_holding_admin);
+    if (activeCode === 'HQ' && isHoldingAdmin) return true;
+    return activeCode === projCode;
+}
+
+async function computeProjectFinanceSummary(project) {
+    let linkedOrder = null;
+    if (pool && typeof pool.query === 'function' && (project.order_id || project.order_code)) {
+        try {
+            const ordRes = project.order_id
+                ? await pool.query('SELECT id, order_code, status, COALESCE(total_amount,0) AS total_amount, COALESCE(cost_of_goods,0) AS cost_of_goods, COALESCE(paid_amount,0) AS paid_amount FROM orders WHERE id = $1 LIMIT 1', [project.order_id])
+                : await pool.query('SELECT id, order_code, status, COALESCE(total_amount,0) AS total_amount, COALESCE(cost_of_goods,0) AS cost_of_goods, COALESCE(paid_amount,0) AS paid_amount FROM orders WHERE order_code = $1 LIMIT 1', [project.order_code]);
+            if (ordRes.rows.length > 0) linkedOrder = ordRes.rows[0];
+        } catch (_) {}
+    }
+
+    const entries = Array.isArray(project.finance_entries) ? project.finance_entries : [];
+    const equipmentRevenue = linkedOrder
+        ? Math.round(parseFloat(linkedOrder.total_amount) || 0)
+        : Math.round(parseFloat(project.equipment_revenue) || 0);
+    const equipmentCost = linkedOrder
+        ? Math.round(parseFloat(linkedOrder.cost_of_goods) || 0)
+        : Math.round(parseFloat(project.estimated_cost) || 0);
+    const orderPaidAmount = linkedOrder ? Math.round(parseFloat(linkedOrder.paid_amount) || 0) : 0;
+
+    const constructionRevenue = Math.round(
+        parseFloat(project.construction_revenue) ||
+        parseFloat(project.labor_cost) ||
+        Math.max(0, (parseFloat(project.contract_value) || 0) - equipmentRevenue)
+    );
+    const contractValue = Math.round(
+        parseFloat(project.contract_value) ||
+        (equipmentRevenue + constructionRevenue)
+    );
+
+    let projectCollected = 0;
+    let contractorPaid = 0;
+    let siteExpenses = 0;
+    for (const e of entries) {
+        const amt = Math.round(parseFloat(e.amount) || 0);
+        if (e.entry_type === 'INCOME') {
+            projectCollected += amt;
+        } else if (e.entry_type === 'EXPENSE') {
+            if (e.sub_type === 'CONTRACTOR_PAY') contractorPaid += amt;
+            else siteExpenses += amt;
+        }
+    }
+
+    const totalCollected = projectCollected + orderPaidAmount;
+    const remainingReceivable = Math.max(0, contractValue - totalCollected);
+    const totalConstructionCost = contractorPaid + siteExpenses;
+    const totalProjectCost = equipmentCost + totalConstructionCost;
+    const actualProfit = contractValue - totalProjectCost;
+    const profitMarginPct = contractValue > 0 ? Math.round((actualProfit / contractValue) * 1000) / 10 : 0;
+
+    return {
+        project_id: project.id,
+        project_code: project.project_code,
+        order_id: linkedOrder ? linkedOrder.id : (project.order_id || null),
+        order_code: linkedOrder ? linkedOrder.order_code : (project.order_code || ''),
+        order_status: linkedOrder ? linkedOrder.status : '',
+        contract_value: contractValue,
+        equipment_revenue: equipmentRevenue,
+        construction_revenue: constructionRevenue,
+        equipment_cost: equipmentCost,
+        order_paid_amount: orderPaidAmount,
+        project_collected: projectCollected,
+        total_collected: totalCollected,
+        remaining_receivable: remainingReceivable,
+        contractor_paid: contractorPaid,
+        site_expenses: siteExpenses,
+        total_construction_cost: totalConstructionCost,
+        total_project_cost: totalProjectCost,
+        actual_profit: actualProfit,
+        profit_margin_pct: profitMarginPct,
+        entries: [...entries].sort((a, b) => String(b.date || b.created_at || '').localeCompare(String(a.date || a.created_at || '')))
+    };
+}
+
+// GET /api/bidding/projects/:id/finance
+router.get("/projects/:id/finance", async (req, res) => {
+    try {
+        const id = Number(req.params.id);
+        const projects = readDB(dbFile);
+        const project = projects.find(x => Number(x.id) === id);
+        if (!project) return res.status(404).json({ success: false, error: "Không tìm thấy dự án" });
+        if (!assertProjectCompanyAccess(req, project)) {
+            return res.status(403).json({ success: false, error: "⛔ Không có quyền xem tài chính dự án của công ty/chi nhánh khác" });
+        }
+        const summary = await computeProjectFinanceSummary(project);
+        res.json({ success: true, data: summary });
+    } catch (err) {
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+
+// POST /api/bidding/projects/:id/finance (Ghi nhận Thu khách hàng hoặc Chi đội thầu / Phát sinh công trình)
+router.post("/projects/:id/finance", async (req, res) => {
+    try {
+        const id = Number(req.params.id);
+        const projects = readDB(dbFile);
+        const idx = projects.findIndex(x => Number(x.id) === id);
+        if (idx === -1) return res.status(404).json({ success: false, error: "Không tìm thấy dự án" });
+        const project = projects[idx];
+        if (!assertProjectCompanyAccess(req, project)) {
+            return res.status(403).json({ success: false, error: "⛔ Không có quyền cập nhật tài chính dự án của công ty/chi nhánh khác" });
+        }
+
+        const b = req.body || {};
+        const entryType = String(b.entry_type || '').toUpperCase() === 'EXPENSE' ? 'EXPENSE' : 'INCOME';
+        const amount = Math.round(parseFloat(String(b.amount || 0).replace(/[^\d.-]/g, '')) || 0);
+        if (amount <= 0) {
+            return res.status(400).json({ success: false, error: "Vui lòng nhập số tiền lớn hơn 0!" });
+        }
+
+        const subType = String(b.sub_type || (entryType === 'INCOME' ? 'CONSTRUCTION_FEE' : 'CONTRACTOR_PAY')).toUpperCase();
+        const paymentMethod = String(b.payment_method || 'Chuyển khoản').trim();
+        const sourceFund = String(b.source_fund || (paymentMethod.toLowerCase().includes('tiền mặt') ? 'TIEN_MAT' : 'TK_CONG_TY')).trim();
+        const entryDate = String(b.date || new Date().toISOString().slice(0, 10)).slice(0, 10);
+        const targetName = String(b.target_name || (entryType === 'INCOME' ? project.customer_name : (project.assigned_contractor_name || 'Đội thầu thi công'))).trim();
+        const notes = String(b.notes || '').trim();
+        const actorName = (req.user && (req.user.full_name || req.user.name || req.user.username)) || 'Admin';
+
+        const subLabels = {
+            DEPOSIT: 'Thu tiền cọc dự án',
+            CONSTRUCTION_FEE: 'Thu tiền thi công & lắp đặt',
+            EQUIPMENT_STAGE: 'Thu đợt giao vật tư dự án',
+            HANDOVER: 'Thu nghiệm thu bàn giao dự án',
+            CONTRACTOR_PAY: 'Chi trả đội thầu thi công',
+            TRANSPORT: 'Chi vận chuyển / cẩu hàng công trình',
+            EXTRA_MATERIAL: 'Chi vật tư phụ mua ngoài công trình',
+            SITE_EXPENSE: 'Chi phí phát sinh công trình'
+        };
+        const label = subLabels[subType] || (entryType === 'INCOME' ? 'Thu tiền dự án' : 'Chi phí dự án');
+        const fullNote = `[Dự án ${project.project_code}] ${label}${notes ? ' — ' + notes : ''}`;
+
+        let cashTxId = null;
+        let cashTxCode = null;
+        let expenseId = null;
+
+        // 1. Ghi nhận vào Sổ Quỹ (cash_transactions) của đúng công ty đang chọn
+        if (pool && typeof pool.query === 'function') {
+            try {
+                cashTxCode = `${entryType === 'INCOME' ? 'PT' : 'PC'}-DA-${Date.now().toString().slice(-6)}`;
+                const ctRes = await pool.query(
+                    `INSERT INTO cash_transactions (
+                        code, type, target_name, amount, notes, payment_method,
+                        customer_id, category, tax_status, source_fund, order_id, order_code, created_at
+                     ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'KHONG_HOA_DON', $9, $10, $11, $12::timestamp)
+                     RETURNING id`,
+                    [
+                        cashTxCode,
+                        entryType === 'INCOME' ? 'THU' : 'CHI',
+                        targetName,
+                        amount,
+                        fullNote,
+                        paymentMethod,
+                        entryType === 'INCOME' ? (project.customer_id || null) : null,
+                        label,
+                        sourceFund,
+                        project.order_id || null,
+                        project.order_code || null,
+                        `${entryDate} 12:00:00`
+                    ]
+                );
+                cashTxId = ctRes.rows[0]?.id || null;
+            } catch (ctErr) {
+                console.warn('[ProjectFinance] Lỗi ghi cash_transactions:', ctErr.message);
+            }
+
+            // 2. Nếu là khoản CHI (trả đội thầu / phát sinh công trình) -> ghi thêm vào Sổ Chi (expenses) để tính đúng Lãi/Lỗ báo cáo
+            if (entryType === 'EXPENSE') {
+                try {
+                    const expCategory = subType === 'CONTRACTOR_PAY' ? 'CHI PHÍ ĐỘI THẦU THI CÔNG' : 'CHI PHÍ CÔNG TRÌNH DỰ ÁN';
+                    const expRes = await pool.query(
+                        `INSERT INTO expenses (
+                            expense_date, category, description, vendor_name, has_invoice,
+                            amount_before_tax, vat_rate, vat_amount, total_amount,
+                            tax_status, source_fund, payment_type, notes, source_type, created_at
+                         ) VALUES ($1::date, $2, $3, $4, false, $5, 0, 0, $5, 'KHONG_HOA_DON', $6, $7, $8, 'PROJECT_FINANCE', NOW())
+                         RETURNING id`,
+                        [
+                            entryDate,
+                            expCategory,
+                            fullNote,
+                            targetName,
+                            amount,
+                            sourceFund,
+                            paymentMethod.toLowerCase().includes('tiền mặt') ? 'CASH' : 'BANK',
+                            `Tạo từ Hồ sơ Dự án ${project.project_code} (${actorName})`
+                        ]
+                    );
+                    expenseId = expRes.rows[0]?.id || null;
+                } catch (expErr) {
+                    console.warn('[ProjectFinance] Lỗi ghi expenses:', expErr.message);
+                }
+            }
+        }
+
+        const newEntry = {
+            id: 'PF-' + Date.now(),
+            entry_type: entryType,
+            sub_type: subType,
+            label,
+            date: entryDate,
+            amount,
+            payment_method: paymentMethod,
+            source_fund: sourceFund,
+            target_name: targetName,
+            notes,
+            cash_tx_id: cashTxId,
+            cash_tx_code: cashTxCode,
+            expense_id: expenseId,
+            created_by: actorName,
+            created_at: new Date().toISOString()
+        };
+
+        if (!Array.isArray(project.finance_entries)) project.finance_entries = [];
+        project.finance_entries.push(newEntry);
+
+        const summary = await computeProjectFinanceSummary(project);
+        project.settlement_amount = summary.total_collected;
+        project.settlement_status = summary.remaining_receivable <= 0 && summary.contract_value > 0
+            ? 'Đã thu đủ'
+            : (summary.total_collected > 0 ? 'Đã thu 1 phần' : 'Chưa thanh toán');
+
+        projects[idx] = project;
+        writeDB(dbFile, projects);
+
+        res.status(201).json({
+            success: true,
+            message: entryType === 'INCOME'
+                ? `✅ Đã ghi nhận thu ${amount.toLocaleString('vi-VN')} đ cho dự án & đồng bộ Sổ Quỹ!`
+                : `✅ Đã ghi nhận chi ${amount.toLocaleString('vi-VN')} đ cho dự án & đồng bộ Sổ Quỹ + Sổ Chi!`,
+            entry: newEntry,
+            data: summary
+        });
+    } catch (err) {
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+
+// DELETE /api/bidding/projects/:id/finance/:entryId
+router.delete("/projects/:id/finance/:entryId", async (req, res) => {
+    try {
+        const id = Number(req.params.id);
+        const entryId = String(req.params.entryId || '');
+        const projects = readDB(dbFile);
+        const idx = projects.findIndex(x => Number(x.id) === id);
+        if (idx === -1) return res.status(404).json({ success: false, error: "Không tìm thấy dự án" });
+        const project = projects[idx];
+        if (!assertProjectCompanyAccess(req, project)) {
+            return res.status(403).json({ success: false, error: "⛔ Không có quyền xóa giao dịch dự án của công ty/chi nhánh khác" });
+        }
+
+        const list = Array.isArray(project.finance_entries) ? project.finance_entries : [];
+        const target = list.find(e => String(e.id) === entryId);
+        if (!target) return res.status(404).json({ success: false, error: "Không tìm thấy khoản thu/chi này" });
+
+        // Xóa phiếu liên kết ở Sổ Quỹ & Sổ Chi để sổ sách kế toán luôn khớp 100%
+        if (pool && typeof pool.query === 'function') {
+            if (target.cash_tx_id) {
+                await pool.query('DELETE FROM cash_transactions WHERE id = $1', [target.cash_tx_id]).catch(() => {});
+            }
+            if (target.expense_id) {
+                await pool.query('DELETE FROM expenses WHERE id = $1', [target.expense_id]).catch(() => {});
+            }
+        }
+
+        project.finance_entries = list.filter(e => String(e.id) !== entryId);
+        const summary = await computeProjectFinanceSummary(project);
+        project.settlement_amount = summary.total_collected;
+        project.settlement_status = summary.remaining_receivable <= 0 && summary.contract_value > 0
+            ? 'Đã thu đủ'
+            : (summary.total_collected > 0 ? 'Đã thu 1 phần' : 'Chưa thanh toán');
+
+        projects[idx] = project;
+        writeDB(dbFile, projects);
+
+        res.json({ success: true, message: "🗑️ Đã xóa khoản thu/chi dự án & đồng bộ lại Sổ Quỹ / Sổ Chi!", data: summary });
+    } catch (err) {
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+
 module.exports = router;

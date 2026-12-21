@@ -1033,6 +1033,11 @@ window.modProjContractors = {
           "</div>" +
         "</div>" +
 
+        "<!-- 💰 KHỐI TÀI CHÍNH & THU/CHI DỰ ÁN (Thu tiền khách, Chi đội thầu, Lãi/Lỗ thực tế) -->" +
+        "<div id='pc-finance-panel' class='bg-white p-4 sm:p-5 rounded-2xl border-2 border-emerald-200 shadow-xs space-y-4'>" +
+          "<div class='flex items-center gap-2 text-xs text-slate-400 py-2'><i class='fas fa-spinner fa-spin'></i> Đang tải sổ Tài Chính & Thu/Chi Dự Án...</div>" +
+        "</div>" +
+
         "<!-- 📸 ALBUM ẢNH KHẢO SÁT HIỆN TRƯỜNG & GHI CHÚ -->" +
         "<div class='bg-indigo-50/50 p-4 sm:p-5 rounded-2xl border-2 border-indigo-200 space-y-3'>" +
           "<h4 class='font-black text-indigo-950 uppercase tracking-wider text-xs flex items-center gap-2'>" +
@@ -1120,7 +1125,235 @@ window.modProjContractors = {
             "</div>"
           )) +
         "</div>";
+
+      // Tải dữ liệu Tài Chính & Thu/Chi Dự Án song song
+      window.modProjContractors.loadProjectFinance(p.id);
     } catch(err) { console.error(err); }
+  },
+
+  loadProjectFinance: async (projectId) => {
+    const panel = document.getElementById("pc-finance-panel");
+    if (!panel) return;
+    try {
+      const res = await fetch("/api/bidding/projects/" + projectId + "/finance?t=" + Date.now());
+      const json = await res.json();
+      if (!json.success || !json.data) {
+        panel.innerHTML = "<p class='text-xs text-rose-500'>Không tải được dữ liệu tài chính dự án.</p>";
+        return;
+      }
+      window.modProjContractors.renderProjectFinance(json.data);
+    } catch (e) {
+      panel.innerHTML = "<p class='text-xs text-rose-500'>Lỗi tải tài chính dự án: " + e.message + "</p>";
+    }
+  },
+
+  renderProjectFinance: (fin) => {
+    const panel = document.getElementById("pc-finance-panel");
+    if (!panel || !fin) return;
+    const fmt = (v) => Math.round(Number(v) || 0).toLocaleString("vi-VN") + " đ";
+    const pctCollect = fin.contract_value > 0 ? Math.min(100, Math.round((fin.total_collected / fin.contract_value) * 100)) : 0;
+    const profitColor = fin.actual_profit >= 0 ? "text-emerald-700" : "text-rose-600";
+    const entries = fin.entries || [];
+    const todayStr = new Date().toISOString().slice(0, 10);
+
+    panel.innerHTML =
+      "<div class='flex flex-wrap justify-between items-center gap-2 border-b border-emerald-100 pb-3'>" +
+        "<div>" +
+          "<h4 class='font-black text-emerald-950 uppercase tracking-wider text-xs flex items-center gap-2'>" +
+            "<i class='fas fa-wallet text-emerald-600 text-base'></i> Tài Chính, Thu Tiền Khách &amp; Chi Phí Thi Công Dự Án" +
+          "</h4>" +
+          "<p class='text-[11px] text-slate-500 mt-0.5'>Mọi khoản Thu/Chi ghi tại đây tự động đồng bộ Sổ Quỹ &amp; Sổ Chi của công ty" + (fin.order_code ? (" • Đơn vật tư: <strong class='font-mono text-slate-700'>" + fin.order_code + "</strong>") : "") + "</p>" +
+        "</div>" +
+        "<div class='flex flex-wrap items-center gap-2'>" +
+          "<button type='button' onclick='window.modProjContractors.toggleFinanceForm(\"INCOME\")' class='px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-black rounded-xl text-xs shadow-xs transition flex items-center gap-1.5 cursor-pointer'>" +
+            "<i class='fas fa-plus-circle'></i> + Thu Tiền Khách" +
+          "</button>" +
+          "<button type='button' onclick='window.modProjContractors.toggleFinanceForm(\"EXPENSE\")' class='px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white font-black rounded-xl text-xs shadow-xs transition flex items-center gap-1.5 cursor-pointer'>" +
+            "<i class='fas fa-minus-circle'></i> + Chi Đội Thầu / Công Trình" +
+          "</button>" +
+        "</div>" +
+      "</div>" +
+
+      "<div class='grid grid-cols-2 lg:grid-cols-5 gap-2.5 text-xs'>" +
+        "<div class='p-3 rounded-xl bg-slate-50 border border-slate-200'>" +
+          "<span class='text-[10px] font-bold text-slate-500 uppercase block'>Giá Trị Hợp Đồng</span>" +
+          "<strong class='text-sm font-black text-slate-900 block mt-0.5'>" + fmt(fin.contract_value) + "</strong>" +
+          "<span class='text-[10px] text-slate-500 block mt-0.5'>Vật tư: " + fmt(fin.equipment_revenue) + "<br>Thi công: " + fmt(fin.construction_revenue) + "</span>" +
+        "</div>" +
+        "<div class='p-3 rounded-xl bg-emerald-50/70 border border-emerald-200'>" +
+          "<span class='text-[10px] font-bold text-emerald-700 uppercase block'>Đã Thu Khách (" + pctCollect + "%)</span>" +
+          "<strong class='text-sm font-black text-emerald-700 block mt-0.5'>" + fmt(fin.total_collected) + "</strong>" +
+          "<span class='text-[10px] text-rose-600 font-bold block mt-0.5'>Còn phải thu: " + fmt(fin.remaining_receivable) + "</span>" +
+        "</div>" +
+        "<div class='p-3 rounded-xl bg-blue-50/60 border border-blue-200'>" +
+          "<span class='text-[10px] font-bold text-blue-700 uppercase block'>Giá Vốn Vật Tư</span>" +
+          "<strong class='text-sm font-black text-blue-900 block mt-0.5'>" + fmt(fin.equipment_cost) + "</strong>" +
+          "<span class='text-[10px] text-slate-500 block mt-0.5'>Kéo tự động từ Đơn vật tư / PO</span>" +
+        "</div>" +
+        "<div class='p-3 rounded-xl bg-rose-50/70 border border-rose-200'>" +
+          "<span class='text-[10px] font-bold text-rose-700 uppercase block'>Chi Thi Công &amp; Phát Sinh</span>" +
+          "<strong class='text-sm font-black text-rose-700 block mt-0.5'>" + fmt(fin.total_construction_cost) + "</strong>" +
+          "<span class='text-[10px] text-slate-500 block mt-0.5'>Đội thầu: " + fmt(fin.contractor_paid) + "<br>Phát sinh: " + fmt(fin.site_expenses) + "</span>" +
+        "</div>" +
+        "<div class='p-3 rounded-xl bg-amber-50/80 border border-amber-300 col-span-2 lg:col-span-1'>" +
+          "<span class='text-[10px] font-bold text-amber-800 uppercase block'>Lãi Thực Tế Dự Án</span>" +
+          "<strong class='text-sm font-black " + profitColor + " block mt-0.5'>" + fmt(fin.actual_profit) + "</strong>" +
+          "<span class='text-[10px] font-bold text-amber-800 block mt-0.5'>Biên lợi nhuận: " + fin.profit_margin_pct + "%</span>" +
+        "</div>" +
+      "</div>" +
+
+      "<!-- Form nhập nhanh Thu / Chi Dự Án -->" +
+      "<div id='pc-finance-form-wrap' class='hidden p-4 rounded-xl border-2 bg-slate-50 space-y-3'>" +
+        "<div class='flex justify-between items-center'>" +
+          "<strong id='pc-fin-form-title' class='text-xs font-black uppercase'></strong>" +
+          "<button type='button' onclick='document.getElementById(\"pc-finance-form-wrap\").classList.add(\"hidden\")' class='text-slate-400 hover:text-slate-700 text-xs cursor-pointer'><i class='fas fa-times'></i></button>" +
+        "</div>" +
+        "<input type='hidden' id='pc-fin-type' value='INCOME'>" +
+        "<div class='grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 text-xs'>" +
+          "<div>" +
+            "<label class='block text-[10px] font-bold text-slate-500 uppercase mb-1'>Hạng Mục</label>" +
+            "<select id='pc-fin-subtype' class='w-full bg-white border border-slate-300 rounded-xl p-2 text-xs font-bold'></select>" +
+          "</div>" +
+          "<div>" +
+            "<label class='block text-[10px] font-bold text-slate-500 uppercase mb-1'>Số Tiền (VNĐ)</label>" +
+            "<input type='number' id='pc-fin-amount' placeholder='VD: 15000000' class='w-full bg-white border border-slate-300 rounded-xl p-2 text-xs font-black text-slate-900'>" +
+          "</div>" +
+          "<div>" +
+            "<label class='block text-[10px] font-bold text-slate-500 uppercase mb-1'>Hình Thức</label>" +
+            "<select id='pc-fin-method' class='w-full bg-white border border-slate-300 rounded-xl p-2 text-xs font-bold'>" +
+              "<option value='Chuyển khoản'>Chuyển khoản (TK Công ty)</option>" +
+              "<option value='Tiền mặt'>Tiền mặt (Quỹ tiền mặt)</option>" +
+            "</select>" +
+          "</div>" +
+          "<div>" +
+            "<label class='block text-[10px] font-bold text-slate-500 uppercase mb-1'>Ngày Giao Dịch</label>" +
+            "<input type='date' id='pc-fin-date' value='" + todayStr + "' class='w-full bg-white border border-slate-300 rounded-xl p-2 text-xs font-bold'>" +
+          "</div>" +
+        "</div>" +
+        "<div class='grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs'>" +
+          "<div>" +
+            "<label class='block text-[10px] font-bold text-slate-500 uppercase mb-1'>Người Nộp / Đội Thầu Nhận</label>" +
+            "<input type='text' id='pc-fin-target' class='w-full bg-white border border-slate-300 rounded-xl p-2 text-xs font-bold'>" +
+          "</div>" +
+          "<div>" +
+            "<label class='block text-[10px] font-bold text-slate-500 uppercase mb-1'>Ghi Chú Chi Tiết</label>" +
+            "<input type='text' id='pc-fin-notes' placeholder='VD: Khách chuyển cọc đợt 1 / Tạm ứng đội thầu 30%...' class='w-full bg-white border border-slate-300 rounded-xl p-2 text-xs'>" +
+          "</div>" +
+        "</div>" +
+        "<div class='flex justify-end gap-2'>" +
+          "<button type='button' onclick='document.getElementById(\"pc-finance-form-wrap\").classList.add(\"hidden\")' class='px-3 py-1.5 bg-white border border-slate-300 text-slate-600 rounded-xl text-xs font-bold cursor-pointer'>Hủy</button>" +
+          "<button type='button' id='pc-fin-submit-btn' onclick='window.modProjContractors.submitProjectFinance(" + fin.project_id + ")' class='px-4 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-black cursor-pointer shadow-xs'>Lưu &amp; Đồng Bộ Sổ Quỹ</button>" +
+        "</div>" +
+      "</div>" +
+
+      (entries.length === 0 ? (
+        "<p class='text-xs text-slate-400 italic py-1'>Chưa có giao dịch Thu tiền khách hoặc Chi thi công nào được ghi nhận cho dự án này.</p>"
+      ) : (
+        "<div class='overflow-x-auto'>" +
+          "<table class='w-full text-left text-xs whitespace-nowrap bg-white rounded-xl border border-slate-200'>" +
+            "<thead class='bg-slate-50 text-[10px] font-black text-slate-600 uppercase border-b'>" +
+              "<tr>" +
+                "<th class='p-2.5'>Ngày / Mã Phiếu</th>" +
+                "<th class='p-2.5'>Loại &amp; Hạng Mục</th>" +
+                "<th class='p-2.5'>Đối Tượng</th>" +
+                "<th class='p-2.5 text-right'>Số Tiền</th>" +
+                "<th class='p-2.5'>Hình Thức &amp; Ghi Chú</th>" +
+                "<th class='p-2.5 text-center'>Xóa</th>" +
+              "</tr>" +
+            "</thead>" +
+            "<tbody class='divide-y divide-slate-100'>" +
+              entries.map(e => {
+                const isInc = e.entry_type === "INCOME";
+                return "<tr class='hover:bg-slate-50/70'>" +
+                  "<td class='p-2.5'><div class='font-bold text-slate-800'>" + (e.date || "") + "</div><div class='text-[10px] font-mono text-slate-400'>" + (e.cash_tx_code || e.id) + "</div></td>" +
+                  "<td class='p-2.5'><span class='px-2 py-0.5 rounded-full text-[10px] font-black " + (isInc ? "bg-emerald-100 text-emerald-800" : "bg-rose-100 text-rose-800") + "'>" + (isInc ? "THU" : "CHI") + "</span> <span class='font-bold text-slate-700 ml-1'>" + (e.label || "") + "</span></td>" +
+                  "<td class='p-2.5 font-semibold text-slate-700'>" + (e.target_name || "---") + "</td>" +
+                  "<td class='p-2.5 text-right font-black " + (isInc ? "text-emerald-700" : "text-rose-600") + "'>" + (isInc ? "+" : "-") + fmt(e.amount) + "</td>" +
+                  "<td class='p-2.5 text-slate-600 text-[11px] max-w-[240px] truncate' title='" + (e.notes || "") + "'>" + (e.payment_method || "") + (e.notes ? (" • " + e.notes) : "") + "</td>" +
+                  "<td class='p-2.5 text-center'><button type='button' onclick='window.modProjContractors.deleteProjectFinance(" + fin.project_id + ", \"" + e.id + "\")' class='text-rose-500 hover:text-rose-700 p-1 cursor-pointer' title='Xóa giao dịch &amp; phiếu quỹ liên kết'><i class='fas fa-trash-alt'></i></button></td>" +
+                "</tr>";
+              }).join("") +
+            "</tbody>" +
+          "</table>" +
+        "</div>"
+      ));
+  },
+
+  toggleFinanceForm: (type) => {
+    const wrap = document.getElementById("pc-finance-form-wrap");
+    const typeEl = document.getElementById("pc-fin-type");
+    const titleEl = document.getElementById("pc-fin-form-title");
+    const subEl = document.getElementById("pc-fin-subtype");
+    const targetEl = document.getElementById("pc-fin-target");
+    const btnEl = document.getElementById("pc-fin-submit-btn");
+    const p = window.modProjContractors.currentProject || {};
+    if (!wrap || !typeEl || !subEl) return;
+
+    typeEl.value = type;
+    wrap.classList.remove("hidden", "border-emerald-300", "border-rose-300", "bg-emerald-50/40", "bg-rose-50/40");
+    if (type === "INCOME") {
+      wrap.classList.add("border-emerald-300", "bg-emerald-50/40");
+      if (titleEl) titleEl.innerHTML = "<i class='fas fa-plus-circle text-emerald-600 mr-1'></i> Ghi Nhận Thu Tiền Khách Hàng (Dự Án)";
+      subEl.innerHTML =
+        "<option value='CONSTRUCTION_FEE'>Thu tiền thi công &amp; lắp đặt</option>" +
+        "<option value='DEPOSIT'>Thu tiền cọc hợp đồng</option>" +
+        "<option value='EQUIPMENT_STAGE'>Thu đợt giao vật tư</option>" +
+        "<option value='HANDOVER'>Thu nghiệm thu bàn giao</option>";
+      if (targetEl) targetEl.value = p.customer_name || "";
+      if (btnEl) btnEl.className = "px-4 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-black cursor-pointer shadow-xs";
+    } else {
+      wrap.classList.add("border-rose-300", "bg-rose-50/40");
+      if (titleEl) titleEl.innerHTML = "<i class='fas fa-minus-circle text-rose-600 mr-1'></i> Ghi Nhận Chi Đội Thầu / Chi Phí Công Trình";
+      subEl.innerHTML =
+        "<option value='CONTRACTOR_PAY'>Chi trả đội thầu thi công</option>" +
+        "<option value='TRANSPORT'>Chi vận chuyển / cẩu hàng</option>" +
+        "<option value='EXTRA_MATERIAL'>Chi vật tư phụ mua ngoài</option>" +
+        "<option value='SITE_EXPENSE'>Chi phí phát sinh công trình khác</option>";
+      if (targetEl) targetEl.value = (p.assigned_contractor_name && p.assigned_contractor_name !== "Chưa chỉ định") ? p.assigned_contractor_name : "Đội thầu thi công";
+      if (btnEl) btnEl.className = "px-4 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-black cursor-pointer shadow-xs";
+    }
+    const amtEl = document.getElementById("pc-fin-amount");
+    if (amtEl) { amtEl.value = ""; amtEl.focus(); }
+  },
+
+  submitProjectFinance: async (projectId) => {
+    const entry_type = document.getElementById("pc-fin-type")?.value || "INCOME";
+    const sub_type = document.getElementById("pc-fin-subtype")?.value || "";
+    const amount = parseFloat(document.getElementById("pc-fin-amount")?.value || "0") || 0;
+    const payment_method = document.getElementById("pc-fin-method")?.value || "Chuyển khoản";
+    const date = document.getElementById("pc-fin-date")?.value || new Date().toISOString().slice(0, 10);
+    const target_name = document.getElementById("pc-fin-target")?.value || "";
+    const notes = document.getElementById("pc-fin-notes")?.value || "";
+    if (amount <= 0) return alert("Vui lòng nhập số tiền hợp lệ lớn hơn 0!");
+
+    const btn = document.getElementById("pc-fin-submit-btn");
+    if (btn) btn.disabled = true;
+    try {
+      const res = await fetch("/api/bidding/projects/" + projectId + "/finance", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ entry_type, sub_type, amount, payment_method, date, target_name, notes })
+      });
+      const json = await res.json();
+      if (!json.success) throw new Error(json.error || "Lỗi lưu giao dịch");
+      alert(json.message);
+      window.modProjContractors.renderProjectFinance(json.data);
+    } catch (e) {
+      alert("❌ " + e.message);
+      if (btn) btn.disabled = false;
+    }
+  },
+
+  deleteProjectFinance: async (projectId, entryId) => {
+    if (!confirm("Xóa khoản Thu/Chi này khỏi Hồ sơ Dự án (đồng thời xóa phiếu liên kết ở Sổ Quỹ / Sổ Chi)?")) return;
+    try {
+      const res = await fetch("/api/bidding/projects/" + projectId + "/finance/" + encodeURIComponent(entryId), { method: "DELETE" });
+      const json = await res.json();
+      if (!json.success) throw new Error(json.error || "Không xóa được");
+      window.modProjContractors.renderProjectFinance(json.data);
+    } catch (e) {
+      alert("❌ " + e.message);
+    }
   },
 
   awardBid: async (projectId, bidId) => {

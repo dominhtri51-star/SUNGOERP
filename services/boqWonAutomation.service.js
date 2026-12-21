@@ -239,10 +239,9 @@ async function ensureOrderForWonQuotation({ dbPool, req, quotation, customerId }
         return { order_id: existing.id, order_code: existing.order_code, created: false };
     }
 
-    // Tạo đơn hàng mới trong transaction
+    // Tạo đơn hàng mới trong transaction — CHỈ CHỨA VẬT TƯ / THIẾT BỊ (phần thi công quản lý thu/chi & chi phí đội thầu tại Hồ Sơ Dự Án)
     const orderCode = 'DH-' + Date.now().toString().slice(-6);
     const items = Array.isArray(quotation.items) ? quotation.items : [];
-    const laborItems = (quotation.include_labor !== false && Array.isArray(quotation.labor_items)) ? quotation.labor_items : [];
     const qItemPids = [...new Set(items.map(it => parseInt(it.product_id, 10)).filter(Boolean))];
 
     const qProdCostMap = new Map();
@@ -273,34 +272,10 @@ async function ensureOrderForWonQuotation({ dbPool, req, quotation, customerId }
         return { pId, sku: it.sku || '', name: it.product_name || it.name || 'Vật tư BOQ', qty, price, itemTotal, unitCost };
     });
 
-    // Ghi nhận hạng mục nhân công thi công (nếu có) vào đơn hàng dự án để tổng doanh thu khớp 100% BOQ
-    let laborRevenue = 0;
-    let laborCost = 0;
-    for (const l of laborItems) {
-        const lQty = parseFloat(l.qty || l.quantity || 1) || 1;
-        const lPrice = parseFloat(l.price || l.unit_price || 0) || 0;
-        const lCost = parseFloat(l.cost || l.wholesale_price || 0) || Math.round(lPrice * 0.7);
-        if (lPrice > 0) {
-            laborRevenue += Math.round(lQty * lPrice);
-            laborCost += Math.round(lQty * lCost);
-        }
-    }
-    if (laborRevenue > 0) {
-        qTotalCogs += laborCost;
-        preparedItems.push({
-            pId: null,
-            sku: 'LABOR-EPC',
-            name: `Thi công & lắp đặt hệ thống (${quotation.system_kwp || 0} kWp)`,
-            qty: 1,
-            price: laborRevenue,
-            itemTotal: laborRevenue,
-            unitCost: laborCost
-        });
-    }
-
     qTotalCogs = Math.round(qTotalCogs);
     const itemsSum = preparedItems.reduce((s, x) => s + x.itemTotal, 0);
-    const qTotalAmt = Math.round(parseFloat(quotation.total_amount) || itemsSum || 0);
+    // Tổng đơn hàng = tổng tiền vật tư thiết bị (tiền thi công quản lý riêng tại Hồ sơ Dự án)
+    const qTotalAmt = Math.round(itemsSum || parseFloat(quotation.total_amount) || 0);
     const qGrossProfit = Math.round(qTotalAmt - qTotalCogs);
 
     const client = await dbPool.connect();
@@ -387,7 +362,9 @@ function ensureProjectForWonQuotation({ quotation, customerId, orderId, orderCod
 
     const sysMap = { HYBRID: 'Hybrid', ONGRID: 'On-Grid', OFFGRID: 'Off-Grid', PUMP: 'Solar Pump' };
     const sysType = sysMap[String(quotation.system_type || 'HYBRID').toUpperCase()] || 'Hybrid';
-    const contractVal = Math.round(parseFloat(quotation.total_amount) || 0);
+    const equipRev = Math.round(items.reduce((s, it) => s + ((parseFloat(it.quantity || it.qty || 1) || 0) * (parseFloat(it.price || it.unit_price || 0) || 0)), 0));
+    const contractVal = Math.round(parseFloat(quotation.total_amount) || (equipRev + totalLabor));
+    const constructionRev = Math.round(totalLabor > 0 ? totalLabor : Math.max(0, contractVal - equipRev));
     const estCost = Math.round(parseFloat(quotation.total_cost) || 0);
 
     const newProject = {
@@ -424,9 +401,12 @@ function ensureProjectForWonQuotation({ quotation, customerId, orderId, orderCod
         floor_count: '2 tầng',
         ladder_access: 'Lối thang bộ lên mái',
         contract_value: contractVal,
+        equipment_revenue: equipRev,
+        construction_revenue: constructionRev,
         estimated_cost: estCost,
         estimated_profit: Math.max(0, contractVal - estCost),
         labor_cost: Math.round(totalLabor),
+        finance_entries: [],
         assigned_contractor_id: null,
         assigned_contractor_name: 'Chưa chỉ định',
         assigned_supervisor_id: null,

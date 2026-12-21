@@ -860,10 +860,13 @@ router.get('/quick', async (req, res) => {
             console.error("Lỗi statusRes:", e.message);
         }
 
-        // 7. GHI NHẬN DOANH THU DỰ ÁN BOQ ĐÃ CHỐT TRONG KỲ (Tách riêng để đưa vào báo cáo doanh thu dự án)
+        // 7. GHI NHẬN DOANH THU & LÃI/LỖ DỰ ÁN (Tách rõ Vật tư vs Thi công, Thu thực tế & Chi đội thầu)
         let projectRevenue = {
             won_count: 0,
             contract_revenue: 0,
+            construction_revenue: 0,
+            project_collected: 0,
+            contractor_expenses: 0,
             estimated_cost: 0,
             estimated_profit: 0,
             realized_revenue: 0,
@@ -886,14 +889,29 @@ router.get('/quick', async (req, res) => {
                 const contractRev = parseFloat(pr.contract_revenue) || 0;
                 const estCost = parseFloat(pr.estimated_cost) || 0;
                 const realizedRev = parseFloat(pr.realized_revenue) || 0;
-                projectRevenue = {
-                    won_count: parseInt(pr.won_count, 10) || 0,
-                    contract_revenue: Math.round(contractRev),
-                    estimated_cost: Math.round(estCost),
-                    estimated_profit: Math.round(Math.max(0, contractRev - estCost)),
-                    realized_revenue: Math.round(realizedRev),
-                    pending_revenue: Math.round(Math.max(0, contractRev - realizedRev))
-                };
+                projectRevenue.won_count = parseInt(pr.won_count, 10) || 0;
+                projectRevenue.contract_revenue = Math.round(contractRev);
+                projectRevenue.estimated_cost = Math.round(estCost);
+                projectRevenue.estimated_profit = Math.round(Math.max(0, contractRev - estCost));
+                projectRevenue.realized_revenue = Math.round(realizedRev);
+                projectRevenue.pending_revenue = Math.round(Math.max(0, contractRev - realizedRev));
+            }
+            // Cộng tổng tiền thi công, đã thu thực tế & chi trả đội thầu từ Hồ sơ Dự án của đúng công ty
+            const fsMod = require('fs');
+            const pathMod = require('path');
+            const projFile = pathMod.join(__dirname, '../data/bidding_projects.json');
+            if (fsMod.existsSync(projFile)) {
+                const activeCode = String((req.company && req.company.code) || (req.user && req.user.active_company_code) || 'HQ').toUpperCase().trim() || 'HQ';
+                const allProjs = JSON.parse(fsMod.readFileSync(projFile, 'utf8') || '[]');
+                for (const p of allProjs) {
+                    if (String(p.company_code || 'HQ').toUpperCase().trim() !== activeCode) continue;
+                    projectRevenue.construction_revenue += Math.round(parseFloat(p.construction_revenue || p.labor_cost || 0) || 0);
+                    for (const e of (Array.isArray(p.finance_entries) ? p.finance_entries : [])) {
+                        const amt = Math.round(parseFloat(e.amount) || 0);
+                        if (e.entry_type === 'INCOME') projectRevenue.project_collected += amt;
+                        else if (e.entry_type === 'EXPENSE') projectRevenue.contractor_expenses += amt;
+                    }
+                }
             }
         } catch (e) {
             console.warn("Lỗi projectRevenue:", e.message);
