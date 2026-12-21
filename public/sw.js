@@ -1,5 +1,5 @@
 // SUNGO ERP - Service Worker for PWA
-const CACHE_NAME = 'sungo-erp-v68-project-outsource-3modes-bidding-20261221';
+const CACHE_NAME = 'sungo-erp-v69-contractor-teams-full-crud-20261221';
 let isUserLoggedOut = false;
 
 self.addEventListener('message', (event) => {

@@ -67,8 +67,8 @@ const DEFAULT_TEAMS = [
 const initDB = () => {
     try {
         if (!fs.existsSync(dataDir)) fs.mkdirSync(dataDir, { recursive: true });
-        if (!fs.existsSync(teamsFile) || JSON.parse(fs.readFileSync(teamsFile, "utf8") || "[]").length === 0) {
-            fs.writeFileSync(teamsFile, JSON.stringify(DEFAULT_TEAMS, null, 2), "utf8");
+        if (!fs.existsSync(teamsFile)) {
+            fs.writeFileSync(teamsFile, "[]", "utf8");
         }
         if (!fs.existsSync(dbFile)) {
             if (fs.existsSync(legacyDbFile)) {
@@ -922,11 +922,63 @@ router.delete("/projects/:id", async (req, res) => {
     }
 });
 
-// 15. GET & POST /api/bidding/teams (Danh bạ nhà thầu)
+// 15. GET / POST / PUT / PATCH / DELETE /api/bidding/teams (Quản trị đầy đủ Danh bạ đội thầu)
 router.get("/teams", (req, res) => {
     try {
-        const teams = readDB(teamsFile);
-        res.json({ success: true, data: teams });
+        const activeCode = getReqCompanyCode(req);
+        const isHoldingAdmin = Boolean(req.user && req.user.is_holding_admin);
+        let teams = readDB(teamsFile);
+        if (activeCode !== "HQ") {
+            teams = teams.filter(t => String(t.company_code || "HQ").toUpperCase().trim() === activeCode);
+        } else if (!isHoldingAdmin) {
+            teams = teams.filter(t => String(t.company_code || "HQ").toUpperCase().trim() === "HQ");
+        }
+        const projects = readDB(dbFile).filter(p =>
+            activeCode === "HQ" && isHoldingAdmin
+                ? true
+                : String(p.company_code || "HQ").toUpperCase().trim() === activeCode
+        );
+
+        const enriched = teams.map(t => {
+            const matchedProjs = projects.filter(p =>
+                Number(p.assigned_contractor_id) === Number(t.id) ||
+                Number(p.assigned_supervisor_id) === Number(t.id) ||
+                Number(p.assigned_supplier_id) === Number(t.id) ||
+                (t.name && String(p.assigned_contractor_name || "").trim().toLowerCase() === String(t.name).trim().toLowerCase())
+            );
+            let totalAgreed = 0;
+            let totalPaid = 0;
+            for (const mp of matchedProjs) {
+                totalAgreed += Math.round(parseFloat(mp.contractor_agreed_price || mp.labor_cost || 0) || 0);
+                for (const fe of (Array.isArray(mp.finance_entries) ? mp.finance_entries : [])) {
+                    if (fe.entry_type === "EXPENSE" && fe.sub_type === "CONTRACTOR_PAY") {
+                        totalPaid += Math.round(parseFloat(fe.amount) || 0);
+                    }
+                }
+            }
+            const doneCount = matchedProjs.filter(p => p.status === "COMPLETED").length;
+            return {
+                ...t,
+                status: t.status || "ACTIVE",
+                rating_avg: Number(t.rating_avg) || 5.0,
+                assigned_projects_count: matchedProjs.length,
+                completed_projects_count: doneCount,
+                total_agreed_amount: totalAgreed,
+                total_paid_amount: totalPaid,
+                remaining_payable: Math.max(0, totalAgreed - totalPaid),
+                recent_projects: matchedProjs.slice(0, 10).map(p => ({
+                    id: p.id,
+                    project_code: p.project_code,
+                    project_name: p.project_name,
+                    customer_name: p.customer_name,
+                    status: p.status,
+                    progress: p.progress || 0,
+                    agreed_price: Math.round(parseFloat(p.contractor_agreed_price || p.labor_cost || 0) || 0)
+                }))
+            };
+        });
+
+        res.json({ success: true, data: enriched });
     } catch(err) {
         res.status(500).json({ success: false, error: err.message });
     }
@@ -935,31 +987,113 @@ router.get("/teams", (req, res) => {
 router.post("/teams", (req, res) => {
     try {
         const teams = readDB(teamsFile);
-        const b = req.body;
+        const b = req.body || {};
+        const activeCode = getReqCompanyCode(req);
         const newId = teams.length > 0 ? Math.max(...teams.map(d => Number(d.id) || 0)) + 1 : 1;
 
         const newTeam = {
             id: newId,
+            company_code: activeCode,
             code: b.code || ("TEAM-" + String(newId).padStart(2, "0")),
-            name: b.name || "Đội Thi Công Mới",
+            name: String(b.name || "Đội Thi Công Mới").trim(),
             type: b.type || "CONSTRUCTION",
-            leader: b.leader || "",
-            phone: b.phone || "",
-            email: b.email || "",
-            coverage_areas: b.coverage_areas || "TP.HCM và lân cận",
-            member_count: parseInt(b.member_count) || 4,
-            rating_avg: 5.0,
-            total_projects_done: 0,
-            skills: b.skills || "Lắp đặt điện mặt trời dân dụng & công nghiệp",
-            bank_info: b.bank_info || "",
-            status: "ACTIVE",
+            leader: String(b.leader || "").trim(),
+            phone: String(b.phone || "").trim(),
+            email: String(b.email || "").trim(),
+            coverage_areas: String(b.coverage_areas || "TP.HCM và lân cận").trim(),
+            member_count: parseInt(b.member_count, 10) || 4,
+            unit_price_per_kwp: Math.round(parseFloat(b.unit_price_per_kwp) || 0),
+            rating_avg: Math.min(5, Math.max(1, parseFloat(b.rating_avg) || 5.0)),
+            total_projects_done: parseInt(b.total_projects_done, 10) || 0,
+            skills: String(b.skills || "Lắp đặt điện mặt trời dân dụng & công nghiệp").trim(),
+            bank_info: String(b.bank_info || "").trim(),
+            internal_note: String(b.internal_note || "").trim(),
+            status: b.status || "ACTIVE",
             created_at: new Date().toISOString()
         };
 
         teams.push(newTeam);
         writeDB(teamsFile, teams);
-        res.status(201).json({ success: true, data: newTeam, message: "✅ Đã lưu hồ sơ nhà thầu mới!" });
+        res.status(201).json({ success: true, data: newTeam, message: "✅ Đã lưu hồ sơ đội thầu mới!" });
     } catch(err) {
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+
+router.put("/teams/:id", (req, res) => {
+    try {
+        const teamId = Number(req.params.id);
+        const activeCode = getReqCompanyCode(req);
+        const isHoldingAdmin = Boolean(req.user && req.user.is_holding_admin);
+        const teams = readDB(teamsFile);
+        const idx = teams.findIndex(t => Number(t.id) === teamId);
+        if (idx === -1) return res.status(404).json({ success: false, error: "Không tìm thấy hồ sơ đội thầu" });
+        const cur = teams[idx];
+        const teamComp = String(cur.company_code || "HQ").toUpperCase().trim();
+        if (activeCode !== "HQ" && teamComp !== activeCode) {
+            return res.status(403).json({ success: false, error: "⛔ Không có quyền sửa đội thầu của công ty khác" });
+        }
+        if (activeCode === "HQ" && !isHoldingAdmin && teamComp !== "HQ") {
+            return res.status(403).json({ success: false, error: "⛔ Không có quyền sửa đội thầu này" });
+        }
+
+        const b = req.body || {};
+        teams[idx] = {
+            ...cur,
+            name: b.name !== undefined ? String(b.name).trim() : cur.name,
+            type: b.type !== undefined ? b.type : cur.type,
+            leader: b.leader !== undefined ? String(b.leader).trim() : cur.leader,
+            phone: b.phone !== undefined ? String(b.phone).trim() : cur.phone,
+            email: b.email !== undefined ? String(b.email).trim() : cur.email,
+            coverage_areas: b.coverage_areas !== undefined ? String(b.coverage_areas).trim() : cur.coverage_areas,
+            member_count: b.member_count !== undefined ? (parseInt(b.member_count, 10) || 1) : cur.member_count,
+            unit_price_per_kwp: b.unit_price_per_kwp !== undefined ? Math.round(parseFloat(b.unit_price_per_kwp) || 0) : (cur.unit_price_per_kwp || 0),
+            rating_avg: b.rating_avg !== undefined ? Math.min(5, Math.max(1, parseFloat(b.rating_avg) || 5)) : (cur.rating_avg || 5),
+            skills: b.skills !== undefined ? String(b.skills).trim() : cur.skills,
+            bank_info: b.bank_info !== undefined ? String(b.bank_info).trim() : cur.bank_info,
+            internal_note: b.internal_note !== undefined ? String(b.internal_note).trim() : (cur.internal_note || ""),
+            status: b.status !== undefined ? b.status : (cur.status || "ACTIVE"),
+            updated_at: new Date().toISOString()
+        };
+
+        writeDB(teamsFile, teams);
+        res.json({ success: true, data: teams[idx], message: "✅ Đã cập nhật hồ sơ đội thầu!" });
+    } catch (err) {
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+
+router.patch("/teams/:id/status", (req, res) => {
+    try {
+        const teamId = Number(req.params.id);
+        const teams = readDB(teamsFile);
+        const idx = teams.findIndex(t => Number(t.id) === teamId);
+        if (idx === -1) return res.status(404).json({ success: false, error: "Không tìm thấy hồ sơ đội thầu" });
+        const nextStatus = String(req.body?.status || "ACTIVE").toUpperCase();
+        teams[idx].status = ["ACTIVE", "PAUSED", "BLACKLIST"].includes(nextStatus) ? nextStatus : "ACTIVE";
+        teams[idx].updated_at = new Date().toISOString();
+        writeDB(teamsFile, teams);
+        res.json({ success: true, data: teams[idx], message: "✅ Đã cập nhật trạng thái đội thầu!" });
+    } catch (err) {
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+
+router.delete("/teams/:id", (req, res) => {
+    try {
+        const teamId = Number(req.params.id);
+        const activeCode = getReqCompanyCode(req);
+        const teams = readDB(teamsFile);
+        const target = teams.find(t => Number(t.id) === teamId);
+        if (!target) return res.status(404).json({ success: false, error: "Không tìm thấy hồ sơ đội thầu" });
+        const teamComp = String(target.company_code || "HQ").toUpperCase().trim();
+        if (activeCode !== "HQ" && teamComp !== activeCode) {
+            return res.status(403).json({ success: false, error: "⛔ Không có quyền xóa đội thầu của công ty khác" });
+        }
+        const remaining = teams.filter(t => Number(t.id) !== teamId);
+        writeDB(teamsFile, remaining);
+        res.json({ success: true, message: `🗑️ Đã xóa hồ sơ đội thầu "${target.name}"!` });
+    } catch (err) {
         res.status(500).json({ success: false, error: err.message });
     }
 });
