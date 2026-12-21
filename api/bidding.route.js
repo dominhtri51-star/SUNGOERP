@@ -2,6 +2,8 @@ const express = require("express");
 const fs = require("fs");
 const path = require("path");
 const router = express.Router();
+const pool = require("../config/database");
+const trashBin = require("../services/trashBin.service");
 
 const dataDir = path.join(__dirname, "../data");
 const dbFile = path.join(dataDir, "bidding_projects.json");
@@ -139,6 +141,18 @@ function maskProjectForRole(p, role = 'ADMIN', teamId = null) {
 router.get("/projects", (req, res) => {
     try {
         let projects = readDB(dbFile);
+        const activeCompanyCode = String(
+            (req.company && req.company.code) ||
+            (req.user && req.user.active_company_code) ||
+            'HQ'
+        ).toUpperCase().trim() || 'HQ';
+        const isHoldingAdmin = Boolean(req.user && req.user.is_holding_admin);
+        // Cô lập danh sách dự án theo công ty/chi nhánh (chi nhánh chỉ thấy dự án của mình; Hội sở thấy dự án HQ hoặc tất cả nếu Holding Admin)
+        if (activeCompanyCode !== 'HQ') {
+            projects = projects.filter(p => String(p.company_code || 'HQ').toUpperCase().trim() === activeCompanyCode);
+        } else if (!isHoldingAdmin) {
+            projects = projects.filter(p => String(p.company_code || 'HQ').toUpperCase().trim() === 'HQ');
+        }
         const teams = readDB(teamsFile);
         const bids = readDB(bidsFile);
         const handovers = readDB(handoverFile);
@@ -285,8 +299,14 @@ router.post("/projects", (req, res) => {
         const contractorTeam = teams.find(t => Number(t.id) === assignedContractorId);
         const status = b.status || (assignedContractorId ? "ASSIGNED" : "OPEN_BIDDING");
 
+        const activeCompanyCode = String(
+            (req.company && req.company.code) ||
+            (req.user && req.user.active_company_code) ||
+            'HQ'
+        ).toUpperCase().trim() || 'HQ';
         const newProject = {
             id: newId,
+            company_code: activeCompanyCode,
             project_code: b.project_code || ("DA-2026-" + String(newId).padStart(3, "0")),
             project_name: b.project_name || "Dự Án Solar EPC",
             customer_name: b.customer_name || "Khách Hàng",
@@ -750,8 +770,8 @@ router.post("/projects/:id/evaluate", (req, res) => {
     }
 });
 
-// 14. DELETE /api/bidding/projects/:id (Admin xóa dự án rác)
-router.delete("/projects/:id", (req, res) => {
+// 14. DELETE /api/bidding/projects/:id (Xóa 2 Lớp - Chuyển Dự Án vào Thùng Rác chờ Giám đốc duyệt)
+router.delete("/projects/:id", async (req, res) => {
     try {
         const projectId = Number(req.params.id);
         let projects = readDB(dbFile);
@@ -761,15 +781,41 @@ router.delete("/projects/:id", (req, res) => {
         const p = projects.find(x => Number(x.id) === projectId);
         if (!p) return res.status(404).json({ success: false, error: "Không tìm thấy dự án" });
 
+        const relatedBids = bids.filter(x => Number(x.project_id) === projectId);
+        const relatedHandovers = handovers.filter(x => Number(x.project_id) === projectId);
+
+        await trashBin.moveToTrash(pool, {
+            entity_type: "PROJECT",
+            entity_label: "Dự án",
+            original_id: projectId,
+            item_code: p.project_code || ("DA-" + projectId),
+            item_title: p.project_name || (`Dự án #${projectId}`),
+            item_subtitle: `Khách hàng: ${p.customer_name || "---"} • Công suất: ${p.capacity_kwp || 0} kWp (${p.system_type || "Solar"})`,
+            amount: parseFloat(p.labor_cost || p.settlement_amount || 0),
+            source_module: "project-contractors",
+            req,
+            payload: {
+                sub_type: "BIDDING_PROJECT",
+                project: p,
+                bids: relatedBids,
+                handovers: relatedHandovers
+            }
+        });
+
         projects = projects.filter(x => Number(x.id) !== projectId);
         bids = bids.filter(x => Number(x.project_id) !== projectId);
         handovers = handovers.filter(x => Number(x.project_id) !== projectId);
 
         writeDB(dbFile, projects);
+        try { writeDB(legacyDbFile, projects); } catch (e) {}
         writeDB(bidsFile, bids);
         writeDB(handoverFile, handovers);
 
-        res.json({ success: true, message: `✅ Đã xóa dự án "${p.project_name || ('#' + projectId)}" và các chứng từ liên quan!` });
+        res.json({
+            success: true,
+            trashed: true,
+            message: `🗑️ Đã chuyển dự án "${p.project_name || ('#' + projectId)}" vào Thùng Rác (Lớp 1)! Khi nào rảnh Giám đốc sẽ duyệt xóa vĩnh viễn hoặc khôi phục lại.`
+        });
     } catch(err) {
         res.status(500).json({ success: false, error: err.message });
     }

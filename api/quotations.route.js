@@ -7,6 +7,7 @@ const pricing = require('../services/pricing.service');
 const priceAudit = require('../services/price-audit.service');
 const customerDebt = require('../services/customerDebt.service');
 const trashBin = require('../services/trashBin.service');
+const boqWonAutomation = require('../services/boqWonAutomation.service');
 
 const dbFile = path.join(__dirname, '../data/quotations.json');
 
@@ -1006,7 +1007,30 @@ router.put('/:id/status', async (req, res) => {
         }
 
         console.log(`⚡ Đã cập nhật trạng thái Báo Giá ${updatedQuote.quotation_code} sang: ${status}`);
-        res.json({ success: true, can_view_profit: isBoqProfitAdmin(req), quotation: sanitizeQuotationForRole(updatedQuote, req) });
+        let automation = null;
+        if (String(status).toUpperCase() === 'WON' && pool && typeof pool.query === 'function') {
+            try {
+                await ensureQuotationsSchema(req);
+                automation = await boqWonAutomation.runBoqWonAutomation({
+                    dbPool: pool,
+                    req,
+                    quotation: updatedQuote
+                });
+                if (automation.crm && automation.crm.customer_id) updatedQuote.customer_id = automation.crm.customer_id;
+                if (automation.order && automation.order.order_code) {
+                    updatedQuote.converted_order_code = automation.order.order_code;
+                    updatedQuote.converted_order_id = automation.order.order_id;
+                }
+            } catch (autoErr) {
+                console.error('Lỗi tự động hóa khi chốt BOQ:', autoErr.message);
+            }
+        }
+        res.json({
+            success: true,
+            can_view_profit: isBoqProfitAdmin(req),
+            quotation: sanitizeQuotationForRole(updatedQuote, req),
+            automation
+        });
     } catch (e) {
         res.status(500).json({ success: false, error: e.message });
     }
@@ -1039,90 +1063,36 @@ router.post('/:id/convert-to-order', async (req, res) => {
 
         let order_code = 'DH-' + (q.quotation_code || ('BOQ' + Math.floor(Date.now()/1000)));
         let orderId = null;
+        let automation = null;
 
-        // Lưu vào PostgreSQL nếu kết nối sẵn sàng
+        // Chạy luồng tự động hóa chuẩn 4 bước: CRM + Đơn hàng & Doanh thu + PO Hội sở + Hồ sơ Dự án
         if (pool && typeof pool.query === 'function') {
-            const client = await pool.connect();
             try {
-                await client.query('BEGIN');
-                // Tránh lỗi trùng order_code nếu báo giá từng được chuyển đơn trước đó
-                const dupOrd = await client.query('SELECT id FROM orders WHERE order_code = $1 LIMIT 1', [order_code]);
-                if (dupOrd.rows.length > 0) {
-                    order_code = `${order_code}-${String(Date.now()).slice(-4)}`;
-                }
-
-                // Mang theo mã khách CRM sang đơn hàng.
-                let convCustomerId = (await quotationsHasCustomerId()) ? (q.customer_id || null) : null;
-                if (!convCustomerId) {
-                    const found = await findCrmCustomer({ phone: q.phone, customer_name: q.customer_name });
-                    convCustomerId = found ? found.id : null;
-                }
-                const qItemPids = [...new Set((q.items || []).map(it => parseInt(it.product_id, 10)).filter(Boolean))];
-                const qProdCostMap = new Map();
-                if (qItemPids.length > 0) {
-                    const qProdRes = await (pool.hq || client).query(
-                        `SELECT id,
-                                COALESCE(NULLIF(import_price::text, '')::numeric, 0) AS import_price,
-                                COALESCE(NULLIF(wholesale_price::text, '')::numeric, 0) AS wholesale_price,
-                                price_2, price_3, price_4, price_5, price_6
-                         FROM products WHERE id = ANY($1::int[])`,
-                        [qItemPids]
-                    );
-                    qProdRes.rows.forEach(r => qProdCostMap.set(r.id, Math.max(0, Math.round(resolveEffectiveUnitCost(r, req)))));
-                }
-
-                let qTotalCogs = 0;
-                const isBranchConvert = isActiveBranchContext(req);
-                const preparedQItems = (q.items || []).map(it => {
-                    const qty = parseFloat(it.quantity || it.qty || 1) || 0;
-                    const price = parseFloat(it.price || it.unit_price || 0) || 0;
-                    const itemTotal = qty * price;
-                    const pId = it.product_id ? parseInt(it.product_id, 10) : null;
-                    const dbCost = pId ? (qProdCostMap.get(pId) || 0) : 0;
-                    const unitCost = isBranchConvert && dbCost > 0
-                        ? dbCost
-                        : Math.max(0, Math.round(parseFloat(it.import_price || it.cost_price) || dbCost));
-                    qTotalCogs += qty * unitCost;
-                    return { pId, sku: it.sku || '', name: it.product_name || 'Vật tư BOQ', qty, price, itemTotal, unitCost };
+                automation = await boqWonAutomation.runBoqWonAutomation({
+                    dbPool: pool,
+                    req,
+                    quotation: q
                 });
-                qTotalCogs = Math.round(qTotalCogs);
-                const qTotalAmt = Math.round(parseFloat(q.total_amount) || 0);
-                const qGrossProfit = Math.round(qTotalAmt - qTotalCogs);
-
-                const orderRes = await client.query(
-                    "INSERT INTO orders (order_code, customer_id, customer_name, customer_phone, subtotal_amount, total_amount, cost_of_goods, gross_profit, net_profit, status, created_at, notes) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'PENDING', NOW(), $10) RETURNING id",
-                    [order_code, convCustomerId, q.customer_name, q.phone, qTotalAmt, qTotalAmt, qTotalCogs, qGrossProfit, qGrossProfit, `Tạo tự động từ Báo Giá BOQ: ${q.quotation_code}`]
-                );
-                orderId = orderRes.rows[0].id;
-
-                for (const it of preparedQItems) {
-                    await client.query(
-                        "INSERT INTO order_items (order_id, product_id, sku, product_name, quantity, price, total, cost_price) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
-                        [orderId, it.pId, it.sku, it.name, it.qty, it.price, it.itemTotal, it.unitCost]
-                    );
-
-                    if (it.pId) {
-                        await (pool.hq || client).query("UPDATE products SET stock_qty = stock_qty - $1 WHERE id = $2 AND stock_qty >= $1", [it.qty, it.pId]);
-                    }
+                if (!automation.order || !automation.order.order_id) {
+                    const errDetail = (automation.errors && automation.errors.length)
+                        ? automation.errors.join(' | ')
+                        : 'Không thể tạo đơn hàng trong CSDL';
+                    return res.status(500).json({
+                        success: false,
+                        error: 'Không thể tạo đơn hàng trong CSDL: ' + errDetail
+                    });
                 }
-
-                // Cập nhật quotations trong PostgreSQL
-                await client.query(`
-                    UPDATE quotations 
-                    SET status = 'WON', converted_order_code = $1, converted_order_id = $2, converted_at = NOW(), updated_at = NOW() 
-                    WHERE id = $3 OR quotation_code = $4
-                `, [order_code, orderId, q.id || 0, q.quotation_code]);
-
-                await client.query('COMMIT');
+                order_code = automation.order.order_code;
+                orderId = automation.order.order_id;
+                if (automation.crm && automation.crm.customer_id) {
+                    q.customer_id = automation.crm.customer_id;
+                }
             } catch (dbErr) {
-                await client.query('ROLLBACK').catch(() => {});
-                console.error("Lỗi insert DB Order:", dbErr);
+                console.error("Lỗi tự động hóa convert-to-order:", dbErr);
                 return res.status(500).json({
                     success: false,
                     error: 'Không thể tạo đơn hàng trong CSDL: ' + (dbErr.message || 'Lỗi không xác định')
                 });
-            } finally {
-                client.release();
             }
         }
 
@@ -1137,9 +1107,10 @@ router.post('/:id/convert-to-order', async (req, res) => {
 
         res.json({
             success: true,
-            message: `Đã chuyển đổi Báo Giá ${q.quotation_code} thành Đơn Hàng ${order_code} thành công!`,
+            message: `Đã chốt Báo Giá ${q.quotation_code} & tự động đồng bộ toàn bộ hồ sơ!`,
             order_code: order_code,
             order_id: orderId,
+            automation,
             quotation: enrichQuotation({ ...q, status: 'WON', converted_order_code: order_code, converted_order_id: orderId })
         });
 

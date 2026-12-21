@@ -29,6 +29,9 @@
                 <button type="button" onclick="loadModule('sale-boq', 'Báo Giá Dự Án (BOQ)')" class="bg-blue-600 hover:bg-blue-700 active:scale-95 text-white px-2.5 py-1.5 rounded-xl font-black text-xs shadow-2xs transition flex items-center gap-1 shrink-0 cursor-pointer">
                     <i class="fas fa-plus"></i> <span class="hidden sm:inline">Tạo BOQ Mới</span><span class="sm:hidden">Tạo BOQ</span>
                 </button>
+                <button type="button" onclick="loadModule('admin-boq-combos', 'Cài Đặt Mẫu Combo BOQ & Hàng Hot')" class="bg-gradient-to-r from-amber-400 to-orange-500 hover:from-amber-500 hover:to-orange-600 active:scale-95 text-slate-950 px-2.5 py-1.5 rounded-xl font-black text-xs shadow-2xs transition flex items-center gap-1 shrink-0 cursor-pointer" title="Chọn & Cài đặt Mẫu Combo 5 năm, 10 năm, Hàng Hot sẵn kho">
+                    <i class="fas fa-wand-magic-sparkles"></i> <span class="hidden sm:inline">Mẫu Combo & Hàng Hot</span><span class="sm:hidden">Combo</span>
+                </button>
                 
                 <!-- Cặp chọn ngày Từ - Đến gộp chung 1 capsule gọn gàng -->
                 <div class="flex items-center gap-1 bg-slate-50 border border-slate-200 rounded-xl px-2 py-1 shrink-0 text-xs shadow-2xs">
@@ -40,6 +43,36 @@
                 <button type="button" onclick="window.modBoq.loadData()" class="bg-slate-900 hover:bg-black active:scale-95 text-white px-2.5 py-1.5 rounded-xl text-xs font-bold shadow-2xs transition flex items-center gap-1 shrink-0 cursor-pointer" title="Tải lại danh sách">
                     <i class="fas fa-sync-alt" id="boq-refresh-icon"></i> <span class="hidden sm:inline">Làm Mới</span>
                 </button>
+            </div>
+        </div>
+
+        <!-- BANNER AI TỰ ĐỘNG ĐỔI PHONG CÁCH BÀI TRÍ PDF (0Đ - KHÔNG TRÙNG MẪU - KHÓA CỨNG 100% GIÁ & SỐ LIỆU) -->
+        <div class="mb-2.5 p-3 sm:p-3.5 rounded-2xl border border-amber-300/90 bg-gradient-to-r from-amber-50/90 via-yellow-50/60 to-emerald-50/60 shadow-2xs flex flex-col lg:flex-row items-start lg:items-center justify-between gap-2.5 shrink-0">
+            <label class="flex items-start gap-2.5 cursor-pointer flex-1">
+                <input type="checkbox" id="boq-chk-auto-ai-pdf" checked onchange="window.modBoq.onToggleAiPdfPref()" class="mt-1 w-4 h-4 accent-orange-500 rounded cursor-pointer shrink-0">
+                <div class="text-xs leading-relaxed">
+                    <div class="flex flex-wrap items-center gap-1.5 font-black text-slate-900">
+                        <span class="text-orange-600">✨</span>
+                        <span>AI Miễn Phí Tự Động Đổi Phong Cách Bài Trí Báo Giá Khi Xuất PDF</span>
+                        <span class="px-2 py-0.5 rounded-full text-[9.5px] font-black uppercase bg-amber-500 text-slate-950 tracking-wide">0Đ • KHÔNG TRÙNG MẪU</span>
+                    </div>
+                    <p class="text-[11px] text-slate-600 mt-0.5">
+                        Lưu trữ cố định 1 định dạng chuẩn trong hệ thống; khi xuất PDF tự động biến đổi bố cục đầu trang, phông chữ, tông màu và khung bảng — <b class="text-slate-900">tuyệt đối giữ nguyên 100% nội dung, mã thiết bị, số lượng &amp; đơn giá.</b>
+                    </p>
+                </div>
+            </label>
+            <div class="w-full lg:w-80 shrink-0">
+                <select id="boq-sel-pref-archetype" onchange="window.modBoq.onChangePreferredArchetype(this.value)" class="w-full border border-amber-400 bg-white rounded-xl px-3 py-2 text-xs font-black text-slate-800 outline-none focus:border-orange-500 shadow-2xs cursor-pointer">
+                    <option value="auto-ai">✨ AI Tự Đổi Ngẫu Nhiên Mỗi Lần Xuất (8 Bố Cục)</option>
+                    <option value="minimal-swiss">1. Kỹ Thuật Tối Giản Bắc Âu (Minimal Swiss)</option>
+                    <option value="executive-split">2. Doanh Nghiệp Hiện Đại (Executive Split)</option>
+                    <option value="banner-hero">3. Tập Đoàn Năng Lượng (Banner Hero)</option>
+                    <option value="classic-contract">4. Hồ Sơ Dự Thầu Truyền Thống (Classic Serif)</option>
+                    <option value="sidebar-accent">5. Studio Kỹ Sư Solar (Sidebar Accent)</option>
+                    <option value="industrial-grid">6. Bản Vẽ Cơ Điện M&amp;E (Industrial Grid)</option>
+                    <option value="luxury-villa">7. Biệt Thự Cao Cấp (Luxury Villa)</option>
+                    <option value="compact-pro">8. Báo Giá Tinh Gọn 1 Trang A4 (Compact Pro)</option>
+                </select>
             </div>
         </div>
 
@@ -78,7 +111,7 @@
                             <th class="p-3">Sale Phụ Trách</th>
                             <th class="p-3 text-center">Hệ Thống & Công Suất</th>
                             <th class="p-3 text-right">Tổng Tiền Báo Giá</th>
-                            <th class="p-3 text-center">Biên Lợi Nhuận</th>
+                            <th id="boq-th-margin" class="hidden p-3 text-center">Biên Lợi Nhuận</th>
                             <th class="p-3 text-center">Trạng Thái</th>
                             <th class="p-3 pr-4 text-center">Thao Tác</th>
                         </tr>
@@ -120,8 +153,11 @@
                 <button id="btn-config-print-boq" onclick="window.modBoq.openPrintConfigModal()" class="hidden bg-purple-600 hover:bg-purple-700 text-white px-3 py-1.5 sm:py-2 rounded-xl text-xs font-bold shadow-2xs transition flex items-center gap-1.5 cursor-pointer whitespace-nowrap" title="Chỉ Admin: Cài đặt thông tin Shop & Mẫu in PDF">
                     <i class="fas fa-sliders-h text-purple-200"></i> CÀI ĐẶT MẪU IN
                 </button>
-                <button onclick="window.modBoq.exportPDF()" class="bg-slate-800 hover:bg-slate-900 text-white px-3 py-1.5 sm:py-2 rounded-xl text-xs font-bold shadow-2xs transition flex items-center gap-1.5 cursor-pointer whitespace-nowrap">
-                    <i class="fas fa-file-pdf text-red-400"></i> XUẤT PDF
+                <button onclick="window.modBoq.exportAiPDF()" class="bg-gradient-to-r from-slate-900 to-slate-800 hover:from-black hover:to-slate-900 text-white px-3.5 py-1.5 sm:py-2 rounded-xl text-xs font-black shadow-sm transition flex items-center gap-1.5 cursor-pointer whitespace-nowrap border border-amber-400/40" title="Xuất PDF Đa Phong Cách bằng AI (8 Bố cục • Không trùng mẫu • Khóa cứng 100% giá & số liệu)">
+                    <span class="text-amber-400">✨</span> AI XUẤT PDF
+                </button>
+                <button onclick="window.modBoq.exportPDF()" class="bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 px-2.5 py-1.5 sm:py-2 rounded-xl text-xs font-bold transition flex items-center gap-1 cursor-pointer whitespace-nowrap" title="In theo mẫu truyền thống cũ">
+                    <i class="fas fa-print text-slate-500"></i> Mẫu Cũ
                 </button>
                 <div id="dt-order-action-container">
                     <button onclick="window.modBoq.convertToOrder()" id="btn-convert-order" class="bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 sm:py-2 rounded-xl text-xs font-bold shadow-md transition flex items-center gap-1.5 cursor-pointer whitespace-nowrap">
@@ -151,12 +187,12 @@
                 <div class="bg-white p-3.5 sm:p-4 rounded-2xl border border-slate-200 shadow-2xs">
                     <p class="text-[10px] font-bold text-slate-400 uppercase">Tổng Giá Trị Báo Giá</p>
                     <h4 class="text-sm sm:text-base font-black text-emerald-600 mt-1" id="dt-total-amount">0 đ</h4>
-                    <p class="text-xs text-slate-500 mt-0.5" id="dt-cost-info">Giá vốn: 0 đ</p>
+                    <p class="text-xs text-slate-500 mt-0.5 hidden" id="dt-cost-info">Giá vốn: 0 đ</p>
                 </div>
                 <div class="bg-white p-3.5 sm:p-4 rounded-2xl border border-slate-200 shadow-2xs">
-                    <p class="text-[10px] font-bold text-slate-400 uppercase">Biên Lợi Nhuận & Trạng Thái</p>
+                    <p id="dt-status-card-label" class="text-[10px] font-bold text-slate-400 uppercase">Trạng Thái Báo Giá</p>
                     <div class="flex items-center gap-2 mt-1" id="dt-status-wrapper">
-                        <span id="dt-margin-badge" class="font-black text-sm">--%</span>
+                        <span id="dt-margin-badge" class="hidden font-black text-sm">--%</span>
                         <span id="dt-status-badge">---</span>
                     </div>
                     <p class="text-xs text-slate-500 mt-0.5" id="dt-approved-info"></p>
@@ -282,6 +318,9 @@
 <script>
 window.modBoq = {
     isAdminUser: function() {
+        if (typeof window.canViewBoqProfit === 'function') {
+            return window.canViewBoqProfit();
+        }
         try {
             var uStr = localStorage.getItem("sungo_user") || localStorage.getItem("currentUser") || sessionStorage.getItem("sungo_user");
             if (!uStr) return false;
@@ -306,7 +345,61 @@ window.modBoq = {
         const tzOffset = now.getTimezoneOffset() * 60000;
         document.getElementById('boq-date-from').value = new Date(past60.getTime() - tzOffset).toISOString().split('T')[0];
         document.getElementById('boq-date-to').value = new Date(now.getTime() - tzOffset).toISOString().split('T')[0];
+
+        if (window.SungoBoqEngine) {
+            const chk = document.getElementById('boq-chk-auto-ai-pdf');
+            const sel = document.getElementById('boq-sel-pref-archetype');
+            if (chk) chk.checked = window.SungoBoqEngine.isAutoAiEnabled();
+            if (sel) sel.value = window.SungoBoqEngine.getPreferredArchetype() || 'auto-ai';
+        }
         window.modBoq.loadData();
+    },
+
+    onToggleAiPdfPref: () => {
+        const chk = document.getElementById('boq-chk-auto-ai-pdf');
+        if (window.SungoBoqEngine && chk) {
+            window.SungoBoqEngine.setAutoAiEnabled(chk.checked);
+        }
+    },
+
+    onChangePreferredArchetype: (val) => {
+        if (window.SungoBoqEngine) {
+            window.SungoBoqEngine.setPreferredArchetype(val || 'auto-ai');
+        }
+    },
+
+    exportAiPDF: (qId) => {
+        let q = null;
+        if (qId) {
+            q = (window.modBoq.allData || []).find(x => Number(x.quotation_id || x.id) === Number(qId));
+        }
+        if (!q) q = window.modBoq.selectedQuotation;
+        if (!q) {
+            alert('Vui lòng chọn Báo Giá BOQ cần xuất PDF!');
+            return;
+        }
+
+        let s = {};
+        try {
+            const raw = localStorage.getItem('sungo_settings') || localStorage.getItem('sys_settings');
+            if (raw) s = JSON.parse(raw);
+        } catch (_) {}
+
+        const printCfg = {
+            store_name: s.quote_store_name || s.store_name || 'CÔNG TY TNHH NĂNG LƯỢNG MẶT TRỜI SUNGO',
+            store_phone: s.quote_store_phone || s.store_phone || s.company_hotline || '0937.039.889',
+            store_address: s.quote_store_address || s.store_address || s.company_address || '419/13 Song Hành Hà Nội, P. Trường Thọ, TP. Thủ Đức, TP.HCM',
+            store_website: s.quote_store_website || s.store_website || s.website || 'www.sungo.vn',
+            store_sign: s.quote_right_sign || 'ĐẠI DIỆN ĐƠN VỊ LẬP BÁO GIÁ',
+            quote_notes: s.quote_notes || ''
+        };
+
+        if (window.SungoBoqEngine && typeof window.SungoBoqEngine.openAiPdfFromSavedQuotation === 'function') {
+            window.SungoBoqEngine.openAiPdfFromSavedQuotation(q, printCfg);
+        } else {
+            window.modBoq.selectedQuotation = q;
+            window.modBoq.exportPDF();
+        }
     },
 
     loadData: async () => {
@@ -398,9 +491,12 @@ window.modBoq = {
     renderTable: (dataList) => {
         const tbody = document.getElementById('boq-tbody');
         const mobileCards = document.getElementById('boq-mobile-cards');
+        const canSeeProfit = window.modBoq.isAdminUser();
+        const thMargin = document.getElementById('boq-th-margin');
+        if (thMargin) thMargin.classList.toggle('hidden', !canSeeProfit);
 
         if(!dataList || dataList.length === 0) {
-            if (tbody) tbody.innerHTML = '<tr><td colspan="8" class="p-10 text-center text-slate-400 font-bold">Không có Báo Giá BOQ nào phù hợp điều kiện lọc.</td></tr>';
+            if (tbody) tbody.innerHTML = `<tr><td colspan="${canSeeProfit ? 8 : 7}" class="p-10 text-center text-slate-400 font-bold">Không có Báo Giá BOQ nào phù hợp điều kiện lọc.</td></tr>`;
             if (mobileCards) mobileCards.innerHTML = '<div class="p-8 text-center text-slate-400 font-bold text-xs bg-white rounded-2xl border border-slate-200">Không có Báo Giá BOQ nào phù hợp.</div>';
             return;
         }
@@ -460,12 +556,15 @@ window.modBoq = {
                         ${o.system_kwp ? `<div class="text-[11px] font-bold text-slate-600 mt-1">${o.system_kwp} kWp</div>` : ''}
                     </td>
                     <td class="p-3 text-right font-black text-slate-900 text-sm">${window.modBoq.fmt(o.total_amount)} đ</td>
-                    <td class="p-3 text-center ${marginClass}">${margin}%</td>
+                    ${canSeeProfit ? `<td class="p-3 text-center ${marginClass}">${margin}%</td>` : ''}
                     <td class="p-3 text-center">${stBadge}</td>
                     <td class="p-3 pr-4 text-center">
                         <div class="flex items-center justify-center gap-1.5">
                             <button onclick="window.modBoq.openDetail(${qId})" class="bg-blue-50 hover:bg-blue-100 text-blue-700 px-2.5 py-1.5 rounded-lg font-bold text-xs transition cursor-pointer" title="Xem Chi Tiết BOQ">
                                 <i class="fas fa-eye mr-1"></i> Xem
+                            </button>
+                            <button onclick="window.modBoq.exportAiPDF(${qId})" class="bg-slate-900 hover:bg-black text-white px-2.5 py-1.5 rounded-lg font-black text-xs transition cursor-pointer shadow-2xs flex items-center gap-1" title="AI Xuất PDF Đa Phong Cách (Khóa cứng 100% giá & số liệu)">
+                                <span class="text-amber-400">✨</span> AI Xuất PDF
                             </button>
                             ${canEdit ? `
                             <button onclick="window.modBoq.editQuotation(${qId})" class="bg-amber-500 hover:bg-amber-600 text-slate-950 px-2.5 py-1.5 rounded-lg font-black text-xs transition cursor-pointer shadow-2xs" title="Sửa Báo Giá Dự Án">
@@ -529,9 +628,11 @@ window.modBoq = {
                             <span class="text-slate-400">Sale:</span> <b class="text-slate-700">${o.sale_name || 'Sale'}</b>
                             ${o.system_kwp ? `<span class="ml-2 text-slate-400">CS:</span> <b class="text-blue-600">${o.system_kwp} kWp</b>` : ''}
                         </div>
+                        ${canSeeProfit ? `
                         <div>
                             <span class="text-slate-400">Lãi:</span> <b class="${marginClass}">${margin}%</b>
                         </div>
+                        ` : ''}
                     </div>
 
                     <!-- Dòng 4: Tổng tiền & Bộ nút thao tác -->
@@ -543,6 +644,9 @@ window.modBoq = {
                         <div class="flex items-center gap-1.5">
                             <button type="button" onclick="window.modBoq.openDetail(${qId})" class="bg-blue-50 hover:bg-blue-100 text-blue-700 font-black text-[11px] px-2.5 py-1 rounded-lg border border-blue-200 transition flex items-center gap-1 cursor-pointer">
                                 <i class="fas fa-eye text-[10px]"></i> Xem
+                            </button>
+                            <button type="button" onclick="window.modBoq.exportAiPDF(${qId})" class="bg-slate-900 hover:bg-black text-white font-black text-[11px] px-2.5 py-1 rounded-lg shadow-2xs transition flex items-center gap-1 cursor-pointer">
+                                <span class="text-amber-400">✨</span> PDF
                             </button>
                             ${canEdit ? `
                             <button type="button" onclick="window.modBoq.editQuotation(${qId})" class="bg-amber-500 hover:bg-amber-600 text-slate-950 font-black text-[11px] px-2.5 py-1 rounded-lg shadow-2xs transition flex items-center gap-1 cursor-pointer">
@@ -578,10 +682,23 @@ window.modBoq = {
         document.getElementById('dt-cust-phone').innerHTML = `<i class="fas fa-phone mr-1"></i>${q.phone || 'Chưa có SĐT'}`;
         document.getElementById('dt-project-name').innerText = q.project_name || 'Dự án Solar';
         document.getElementById('dt-system-spec').innerText = `Hệ: ${q.system_type} | Công suất: ${q.system_kwp || '0'} kWp`;
+        const canSeeProfit = window.modBoq.isAdminUser();
         document.getElementById('dt-total-amount').innerText = window.modBoq.fmt(q.total_amount) + ' đ';
-        document.getElementById('dt-cost-info').innerText = `Giá vốn: ${window.modBoq.fmt(q.total_cost)} đ`;
+        const costInfoEl = document.getElementById('dt-cost-info');
+        if (costInfoEl) {
+            costInfoEl.classList.toggle('hidden', !canSeeProfit);
+            costInfoEl.innerText = canSeeProfit ? `Giá vốn: ${window.modBoq.fmt(q.total_cost)} đ` : '';
+        }
 
-        document.getElementById('dt-margin-badge').innerText = `${q.profit_margin}%`;
+        const statusCardLabel = document.getElementById('dt-status-card-label');
+        if (statusCardLabel) {
+            statusCardLabel.innerText = canSeeProfit ? 'Biên Lợi Nhuận & Trạng Thái' : 'Trạng Thái Báo Giá';
+        }
+        const marginBadgeEl = document.getElementById('dt-margin-badge');
+        if (marginBadgeEl) {
+            marginBadgeEl.classList.toggle('hidden', !canSeeProfit);
+            marginBadgeEl.innerText = canSeeProfit ? `${q.profit_margin ?? 0}%` : '';
+        }
         document.getElementById('dt-status-badge').innerHTML = `<span class="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase bg-blue-100 text-blue-800">${q.status}</span>`;
 
         if (q.approved_by) {
@@ -830,7 +947,7 @@ window.modBoq = {
         if (!q) return alert("Vui lòng chọn Báo Giá cần tạo đơn!");
 
         const qId = q.quotation_id || q.id;
-        if (!confirm(`Xác nhận chuyển Báo Giá ${q.quotation_code} thành Đơn Hàng (Sale Order) xuất kho?`)) return;
+        if (!confirm(`Xác nhận chốt Báo Giá ${q.quotation_code}?\n\nHệ thống sẽ tự động:\n• Tạo/gắn Hồ sơ Khách hàng CRM & lịch sử báo giá\n• Tạo Đơn hàng & ghi nhận Doanh thu Dự án\n• Tạo Đơn mua hàng (PO) đặt vật tư từ Hội sở (nếu ở chi nhánh)\n• Tạo Hồ sơ Dự án để theo dõi & điều phối đội thầu`)) return;
 
         try {
             const res = await fetch(`/api/quotations/${qId}/convert-to-order`, {
@@ -839,7 +956,21 @@ window.modBoq = {
             });
             const json = await res.json();
             if (json.success) {
-                alert(`🎉 ${json.message}\n\nMã đơn hàng mới: ${json.order_code}`);
+                const auto = json.automation || {};
+                const lines = [`🎉 ${json.message || 'Đã chốt báo giá thành công!'}`];
+                if (auto.crm && auto.crm.customer_id) {
+                    lines.push(`• Hồ sơ CRM: ${auto.crm.customer_name} (${auto.crm.created ? 'Đã tạo mới' : 'Đã gắn lịch sử BOQ'})`);
+                }
+                if (json.order_code) {
+                    lines.push(`• Đơn hàng & Doanh thu Dự án: ${json.order_code}`);
+                }
+                if (auto.intercompany_po && auto.intercompany_po.po_code) {
+                    lines.push(`• PO đặt vật tư Hội sở: ${auto.intercompany_po.po_code} (Đơn HQ: ${auto.intercompany_po.hq_order_code || '---'})`);
+                }
+                if (auto.project && auto.project.project_code) {
+                    lines.push(`• Hồ sơ Dự án (Chỉ định thầu): ${auto.project.project_code}`);
+                }
+                alert(lines.join('\n'));
                 window.modBoq.loadData();
                 window.modBoq.showList();
             } else {

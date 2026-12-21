@@ -412,29 +412,29 @@ router.get('/quick', async (req, res) => {
         let diffDays = 1;
 
         if (period === 'day') {
-            dateFilter = "DATE(o.created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Ho_Chi_Minh') = (NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date";
-            orderDateFilter = "DATE(created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Ho_Chi_Minh') = (NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date";
-            cashDateFilter = "DATE(created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Ho_Chi_Minh') = (NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date";
+            dateFilter = "DATE(o.created_at) = (NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date";
+            orderDateFilter = "DATE(created_at) = (NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date";
+            cashDateFilter = "DATE(created_at) = (NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date";
             expDateFilter = "expense_date = (NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date";
         } else if (period === 'week') {
-            dateFilter = "o.created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Ho_Chi_Minh' >= date_trunc('week', NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')";
-            orderDateFilter = "created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Ho_Chi_Minh' >= date_trunc('week', NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')";
-            cashDateFilter = "created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Ho_Chi_Minh' >= date_trunc('week', NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')";
+            dateFilter = "o.created_at >= date_trunc('week', NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')";
+            orderDateFilter = "created_at >= date_trunc('week', NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')";
+            cashDateFilter = "created_at >= date_trunc('week', NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')";
             expDateFilter = "expense_date >= date_trunc('week', NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date";
         } else if (period === 'month') {
-            dateFilter = "o.created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Ho_Chi_Minh' >= date_trunc('month', NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')";
-            orderDateFilter = "created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Ho_Chi_Minh' >= date_trunc('month', NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')";
-            cashDateFilter = "created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Ho_Chi_Minh' >= date_trunc('month', NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')";
+            dateFilter = "o.created_at >= date_trunc('month', NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')";
+            orderDateFilter = "created_at >= date_trunc('month', NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')";
+            cashDateFilter = "created_at >= date_trunc('month', NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')";
             expDateFilter = "expense_date >= date_trunc('month', NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date";
         } else if (period === 'last_month') {
-            dateFilter = "o.created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Ho_Chi_Minh' >= date_trunc('month', NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh' - INTERVAL '1 month') AND o.created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Ho_Chi_Minh' < date_trunc('month', NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')";
-            orderDateFilter = "created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Ho_Chi_Minh' >= date_trunc('month', NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh' - INTERVAL '1 month') AND created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Ho_Chi_Minh' < date_trunc('month', NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')";
-            cashDateFilter = "created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Ho_Chi_Minh' >= date_trunc('month', NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh' - INTERVAL '1 month') AND created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Ho_Chi_Minh' < date_trunc('month', NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')";
+            dateFilter = "o.created_at >= date_trunc('month', NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh' - INTERVAL '1 month') AND o.created_at < date_trunc('month', NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')";
+            orderDateFilter = "created_at >= date_trunc('month', NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh' - INTERVAL '1 month') AND created_at < date_trunc('month', NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')";
+            cashDateFilter = "created_at >= date_trunc('month', NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh' - INTERVAL '1 month') AND created_at < date_trunc('month', NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')";
             expDateFilter = "expense_date >= date_trunc('month', NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh' - INTERVAL '1 month')::date AND expense_date < date_trunc('month', NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date";
         } else if (period === 'year') {
-            dateFilter = "o.created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Ho_Chi_Minh' >= date_trunc('year', NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')";
-            orderDateFilter = "created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Ho_Chi_Minh' >= date_trunc('year', NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')";
-            cashDateFilter = "created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Ho_Chi_Minh' >= date_trunc('year', NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')";
+            dateFilter = "o.created_at >= date_trunc('year', NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')";
+            orderDateFilter = "created_at >= date_trunc('year', NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')";
+            cashDateFilter = "created_at >= date_trunc('year', NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')";
             expDateFilter = "expense_date >= date_trunc('year', NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date";
         } else if (period === 'custom') {
             if (isValidDate(startDate) && isValidDate(endDate)) {
@@ -448,18 +448,19 @@ router.get('/quick', async (req, res) => {
                 customStart = todayStr;
                 customEnd = todayStr;
             }
-            dateFilter = `DATE(o.created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Ho_Chi_Minh') >= '${customStart}' AND DATE(o.created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Ho_Chi_Minh') <= '${customEnd}'`;
-            orderDateFilter = `DATE(created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Ho_Chi_Minh') >= '${customStart}' AND DATE(created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Ho_Chi_Minh') <= '${customEnd}'`;
-            cashDateFilter = `DATE(created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Ho_Chi_Minh') >= '${customStart}' AND DATE(created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Ho_Chi_Minh') <= '${customEnd}'`;
+            dateFilter = `DATE(o.created_at) >= '${customStart}' AND DATE(o.created_at) <= '${customEnd}'`;
+            orderDateFilter = `DATE(created_at) >= '${customStart}' AND DATE(created_at) <= '${customEnd}'`;
+            cashDateFilter = `DATE(created_at) >= '${customStart}' AND DATE(created_at) <= '${customEnd}'`;
             expDateFilter = `expense_date >= '${customStart}' AND expense_date <= '${customEnd}'`;
             diffDays = Math.ceil((new Date(customEnd) - new Date(customStart)) / (1000 * 60 * 60 * 24)) + 1;
         }
 
-        // 1. TỔNG QUAN DOANH THU & GIÁ VỐN (COGS)
+        // 1. TỔNG QUAN DOANH THU & GIÁ VỐN (COGS) — luôn dùng giá vốn đã chốt tại thời điểm bán (oi.cost_price)
+        const lockedUnitCostSql = "COALESCE(NULLIF(oi.cost_price, 0), NULLIF(p.import_price::text, '')::numeric, 0)";
         const salesQuery = `
             SELECT 
                 COALESCE(SUM(oi.quantity * oi.price), 0) AS revenue,
-                COALESCE(SUM(oi.quantity * COALESCE(p.import_price, 0)), 0) AS cogs,
+                COALESCE(SUM(oi.quantity * ${lockedUnitCostSql}), 0) AS cogs,
                 COUNT(DISTINCT o.id) AS completed_orders_count
             FROM order_items oi
             JOIN orders o ON oi.order_id = o.id
@@ -577,20 +578,20 @@ router.get('/quick', async (req, res) => {
         if (period === 'year') {
             timelineQuery = `
                 SELECT 
-                    EXTRACT(MONTH FROM o.created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Ho_Chi_Minh')::text as time_key,
+                    EXTRACT(MONTH FROM o.created_at)::text as time_key,
                     COALESCE(SUM(oi.quantity * oi.price), 0) AS revenue,
-                    COALESCE(SUM(oi.quantity * (oi.price - COALESCE(p.import_price, 0))), 0) AS profit
+                    COALESCE(SUM(oi.quantity * (oi.price - ${lockedUnitCostSql})), 0) AS profit
                 FROM order_items oi
                 JOIN orders o ON oi.order_id = o.id
                 LEFT JOIN products p ON oi.product_id = p.id
                 WHERE o.status = 'COMPLETED' AND ${dateFilter}
-                GROUP BY EXTRACT(MONTH FROM o.created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Ho_Chi_Minh')
-                ORDER BY EXTRACT(MONTH FROM o.created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Ho_Chi_Minh') ASC
+                GROUP BY EXTRACT(MONTH FROM o.created_at)
+                ORDER BY EXTRACT(MONTH FROM o.created_at) ASC
             `;
             timelineExpenseQuery = `
                 SELECT time_key, COALESCE(SUM(expenses), 0) AS expenses FROM (
                     SELECT 
-                        EXTRACT(MONTH FROM created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Ho_Chi_Minh')::text as time_key,
+                        EXTRACT(MONTH FROM created_at)::text as time_key,
                         amount as expenses
                     FROM cash_transactions
                     WHERE type = 'CHI' AND ${cashDateFilter}
@@ -607,20 +608,20 @@ router.get('/quick', async (req, res) => {
         } else if (period === 'month' || period === 'last_month' || period === 'week') {
             timelineQuery = `
                 SELECT 
-                    TO_CHAR(o.created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Ho_Chi_Minh', 'YYYY-MM-DD') as time_key,
+                    TO_CHAR(o.created_at, 'YYYY-MM-DD') as time_key,
                     COALESCE(SUM(oi.quantity * oi.price), 0) AS revenue,
-                    COALESCE(SUM(oi.quantity * (oi.price - COALESCE(p.import_price, 0))), 0) AS profit
+                    COALESCE(SUM(oi.quantity * (oi.price - ${lockedUnitCostSql})), 0) AS profit
                 FROM order_items oi
                 JOIN orders o ON oi.order_id = o.id
                 LEFT JOIN products p ON oi.product_id = p.id
                 WHERE o.status = 'COMPLETED' AND ${dateFilter}
-                GROUP BY TO_CHAR(o.created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Ho_Chi_Minh', 'YYYY-MM-DD')
+                GROUP BY TO_CHAR(o.created_at, 'YYYY-MM-DD')
                 ORDER BY time_key ASC
             `;
             timelineExpenseQuery = `
                 SELECT time_key, COALESCE(SUM(expenses), 0) AS expenses FROM (
                     SELECT 
-                        TO_CHAR(created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Ho_Chi_Minh', 'YYYY-MM-DD') as time_key,
+                        TO_CHAR(created_at, 'YYYY-MM-DD') as time_key,
                         amount as expenses
                     FROM cash_transactions
                     WHERE type = 'CHI' AND ${cashDateFilter}
@@ -638,20 +639,20 @@ router.get('/quick', async (req, res) => {
             if (diffDays <= 1) {
                 timelineQuery = `
                     SELECT 
-                        TO_CHAR(o.created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Ho_Chi_Minh', 'HH24:00') as time_key,
+                        TO_CHAR(o.created_at, 'HH24:00') as time_key,
                         COALESCE(SUM(oi.quantity * oi.price), 0) AS revenue,
-                        COALESCE(SUM(oi.quantity * (oi.price - COALESCE(p.import_price, 0))), 0) AS profit
+                        COALESCE(SUM(oi.quantity * (oi.price - ${lockedUnitCostSql})), 0) AS profit
                     FROM order_items oi
                     JOIN orders o ON oi.order_id = o.id
                     LEFT JOIN products p ON oi.product_id = p.id
                     WHERE o.status = 'COMPLETED' AND ${dateFilter}
-                    GROUP BY TO_CHAR(o.created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Ho_Chi_Minh', 'HH24:00')
+                    GROUP BY TO_CHAR(o.created_at, 'HH24:00')
                     ORDER BY time_key ASC
                 `;
                 timelineExpenseQuery = `
                     SELECT time_key, COALESCE(SUM(expenses), 0) AS expenses FROM (
                         SELECT 
-                            TO_CHAR(created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Ho_Chi_Minh', 'HH24:00') as time_key,
+                            TO_CHAR(created_at, 'HH24:00') as time_key,
                             amount as expenses
                         FROM cash_transactions
                         WHERE type = 'CHI' AND ${cashDateFilter}
@@ -662,20 +663,20 @@ router.get('/quick', async (req, res) => {
             } else if (diffDays <= 31) {
                 timelineQuery = `
                     SELECT 
-                        TO_CHAR(o.created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Ho_Chi_Minh', 'YYYY-MM-DD') as time_key,
+                        TO_CHAR(o.created_at, 'YYYY-MM-DD') as time_key,
                         COALESCE(SUM(oi.quantity * oi.price), 0) AS revenue,
-                        COALESCE(SUM(oi.quantity * (oi.price - COALESCE(p.import_price, 0))), 0) AS profit
+                        COALESCE(SUM(oi.quantity * (oi.price - ${lockedUnitCostSql})), 0) AS profit
                     FROM order_items oi
                     JOIN orders o ON oi.order_id = o.id
                     LEFT JOIN products p ON oi.product_id = p.id
                     WHERE o.status = 'COMPLETED' AND ${dateFilter}
-                    GROUP BY TO_CHAR(o.created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Ho_Chi_Minh', 'YYYY-MM-DD')
+                    GROUP BY TO_CHAR(o.created_at, 'YYYY-MM-DD')
                     ORDER BY time_key ASC
                 `;
                 timelineExpenseQuery = `
                     SELECT time_key, COALESCE(SUM(expenses), 0) AS expenses FROM (
                         SELECT 
-                            TO_CHAR(created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Ho_Chi_Minh', 'YYYY-MM-DD') as time_key,
+                            TO_CHAR(created_at, 'YYYY-MM-DD') as time_key,
                             amount as expenses
                         FROM cash_transactions
                         WHERE type = 'CHI' AND ${cashDateFilter}
@@ -692,20 +693,20 @@ router.get('/quick', async (req, res) => {
             } else {
                 timelineQuery = `
                     SELECT 
-                        TO_CHAR(o.created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Ho_Chi_Minh', 'YYYY-MM') as time_key,
+                        TO_CHAR(o.created_at, 'YYYY-MM') as time_key,
                         COALESCE(SUM(oi.quantity * oi.price), 0) AS revenue,
-                        COALESCE(SUM(oi.quantity * (oi.price - COALESCE(p.import_price, 0))), 0) AS profit
+                        COALESCE(SUM(oi.quantity * (oi.price - ${lockedUnitCostSql})), 0) AS profit
                     FROM order_items oi
                     JOIN orders o ON oi.order_id = o.id
                     LEFT JOIN products p ON oi.product_id = p.id
                     WHERE o.status = 'COMPLETED' AND ${dateFilter}
-                    GROUP BY TO_CHAR(o.created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Ho_Chi_Minh', 'YYYY-MM')
+                    GROUP BY TO_CHAR(o.created_at, 'YYYY-MM')
                     ORDER BY time_key ASC
                 `;
                 timelineExpenseQuery = `
                     SELECT time_key, COALESCE(SUM(expenses), 0) AS expenses FROM (
                         SELECT 
-                            TO_CHAR(created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Ho_Chi_Minh', 'YYYY-MM') as time_key,
+                            TO_CHAR(created_at, 'YYYY-MM') as time_key,
                             amount as expenses
                         FROM cash_transactions
                         WHERE type = 'CHI' AND ${cashDateFilter}
@@ -723,20 +724,20 @@ router.get('/quick', async (req, res) => {
         } else { // 'day'
             timelineQuery = `
                 SELECT 
-                    TO_CHAR(o.created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Ho_Chi_Minh', 'HH24:00') as time_key,
+                    TO_CHAR(o.created_at, 'HH24:00') as time_key,
                     COALESCE(SUM(oi.quantity * oi.price), 0) AS revenue,
-                    COALESCE(SUM(oi.quantity * (oi.price - COALESCE(p.import_price, 0))), 0) AS profit
+                    COALESCE(SUM(oi.quantity * (oi.price - ${lockedUnitCostSql})), 0) AS profit
                 FROM order_items oi
                 JOIN orders o ON oi.order_id = o.id
                 LEFT JOIN products p ON oi.product_id = p.id
                 WHERE o.status = 'COMPLETED' AND ${dateFilter}
-                GROUP BY TO_CHAR(o.created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Ho_Chi_Minh', 'HH24:00')
+                GROUP BY TO_CHAR(o.created_at, 'HH24:00')
                 ORDER BY time_key ASC
             `;
             timelineExpenseQuery = `
                 SELECT time_key, COALESCE(SUM(expenses), 0) AS expenses FROM (
                     SELECT 
-                        TO_CHAR(created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Ho_Chi_Minh', 'HH24:00') as time_key,
+                        TO_CHAR(created_at, 'HH24:00') as time_key,
                         amount as expenses
                     FROM cash_transactions
                     WHERE type = 'CHI' AND ${cashDateFilter}
@@ -779,7 +780,7 @@ router.get('/quick', async (req, res) => {
             console.error("Lỗi timelineQuery:", e.message);
         }
 
-        // 5. TRUY VẤN TOÀN BỘ SẢN PHẨM BÁN RA TRONG KỲ (KÈM GIÁ VỐN & LỢI NHUẬN TỪNG SẢN PHẨM)
+        // 5. TRUY VẤN TOÀN BỘ SẢN PHẨM BÁN RA TRONG KỲ (KÈM GIÁ VỐN CHỐT TẠI THỜI ĐIỂM BÁN & LỢI NHUẬN TỪNG SẢN PHẨM)
         let topProducts = [];
         try {
             const topProdRes = await pool.query(`
@@ -787,11 +788,15 @@ router.get('/quick', async (req, res) => {
                     COALESCE(p.id, oi.product_id) AS id,
                     COALESCE(p.sku, oi.sku, '--') AS sku,
                     COALESCE(p.product_name, oi.product_name, 'Sản phẩm khác') AS product_name,
-                    COALESCE(p.import_price, 0)::numeric AS unit_cost,
+                    CASE
+                        WHEN COALESCE(SUM(oi.quantity), 0) > 0
+                        THEN ROUND(COALESCE(SUM(oi.quantity * ${lockedUnitCostSql}), 0) / SUM(oi.quantity))
+                        ELSE COALESCE(NULLIF(p.import_price::text, '')::numeric, 0)
+                    END::numeric AS unit_cost,
                     COALESCE(SUM(oi.quantity), 0)::numeric AS total_qty,
                     COALESCE(SUM(oi.quantity * oi.price), 0)::numeric AS total_revenue,
-                    COALESCE(SUM(oi.quantity * COALESCE(p.import_price, 0)), 0)::numeric AS total_cost,
-                    COALESCE(SUM(oi.quantity * (oi.price - COALESCE(p.import_price, 0))), 0)::numeric AS total_profit
+                    COALESCE(SUM(oi.quantity * ${lockedUnitCostSql}), 0)::numeric AS total_cost,
+                    COALESCE(SUM(oi.quantity * (oi.price - ${lockedUnitCostSql})), 0)::numeric AS total_profit
                 FROM order_items oi
                 JOIN orders o ON oi.order_id = o.id
                 LEFT JOIN products p ON oi.product_id = p.id
@@ -855,6 +860,45 @@ router.get('/quick', async (req, res) => {
             console.error("Lỗi statusRes:", e.message);
         }
 
+        // 7. GHI NHẬN DOANH THU DỰ ÁN BOQ ĐÃ CHỐT TRONG KỲ (Tách riêng để đưa vào báo cáo doanh thu dự án)
+        let projectRevenue = {
+            won_count: 0,
+            contract_revenue: 0,
+            estimated_cost: 0,
+            estimated_profit: 0,
+            realized_revenue: 0,
+            pending_revenue: 0
+        };
+        try {
+            const qDateFilter = orderDateFilter.replace(/\bcreated_at\b/g, 'COALESCE(q.converted_at, q.updated_at, q.created_at)');
+            const projRes = await pool.query(`
+                SELECT
+                    COUNT(q.id)::int AS won_count,
+                    COALESCE(SUM(q.total_amount), 0)::numeric AS contract_revenue,
+                    COALESCE(SUM(q.total_cost), 0)::numeric AS estimated_cost,
+                    COALESCE(SUM(CASE WHEN o.status = 'COMPLETED' THEN q.total_amount ELSE 0 END), 0)::numeric AS realized_revenue
+                FROM quotations q
+                LEFT JOIN orders o ON (o.id = q.converted_order_id OR (q.converted_order_code IS NOT NULL AND o.order_code = q.converted_order_code))
+                WHERE UPPER(COALESCE(q.status, '')) = 'WON' AND ${qDateFilter}
+            `);
+            if (projRes.rows.length > 0) {
+                const pr = projRes.rows[0];
+                const contractRev = parseFloat(pr.contract_revenue) || 0;
+                const estCost = parseFloat(pr.estimated_cost) || 0;
+                const realizedRev = parseFloat(pr.realized_revenue) || 0;
+                projectRevenue = {
+                    won_count: parseInt(pr.won_count, 10) || 0,
+                    contract_revenue: Math.round(contractRev),
+                    estimated_cost: Math.round(estCost),
+                    estimated_profit: Math.round(Math.max(0, contractRev - estCost)),
+                    realized_revenue: Math.round(realizedRev),
+                    pending_revenue: Math.round(Math.max(0, contractRev - realizedRev))
+                };
+            }
+        } catch (e) {
+            console.warn("Lỗi projectRevenue:", e.message);
+        }
+
         res.json({
             success: true,
             data: { 
@@ -862,6 +906,7 @@ router.get('/quick', async (req, res) => {
                 profit, 
                 grossProfit: profit,
                 cogs,
+                projectRevenue,
                 operatingExpenses,
                 operatingExpensesCount,
                 interestExpenses,
