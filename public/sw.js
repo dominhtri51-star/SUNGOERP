@@ -1,5 +1,5 @@
 // SUNGO ERP - Service Worker for PWA
-const CACHE_NAME = 'sungo-erp-v64-quan-ly-du-an-ui-upgrade-20261221';
+const CACHE_NAME = 'sungo-erp-v65-project-internal-staff-defaults-20261221';
 let isUserLoggedOut = false;
 
 self.addEventListener('message', (event) => {

@@ -334,11 +334,11 @@ router.post("/projects", (req, res) => {
             ladder_access: b.ladder_access || "Lối thang bộ lên mái",
             labor_cost: parseFloat(b.labor_cost) || 0,
             assigned_contractor_id: assignedContractorId,
-            assigned_contractor_name: contractorTeam ? contractorTeam.name : (b.assigned_contractor_name || "Chưa chỉ định"),
+            assigned_contractor_name: contractorTeam ? contractorTeam.name : (b.assigned_contractor_name || "Nhân viên công ty tự thi công"),
             assigned_supervisor_id: b.assigned_supervisor_id ? Number(b.assigned_supervisor_id) : null,
-            assigned_supervisor_name: b.assigned_supervisor_name || "Đơn Vị Giám Sát EPC Pro",
+            assigned_supervisor_name: b.assigned_supervisor_name || "Nhân viên công ty tự giám sát",
             assigned_supplier_id: b.assigned_supplier_id ? Number(b.assigned_supplier_id) : null,
-            assigned_supplier_name: b.assigned_supplier_name || "Nhà Cung Cấp Pin & Inverter SunPower",
+            assigned_supplier_name: b.assigned_supplier_name || "SUNGO Hội Sở",
             expected_start_date: b.expected_start_date || "",
             expected_end_date: b.expected_end_date || "",
             sales_pic: b.sales_pic || "Admin",
@@ -390,19 +390,25 @@ router.put("/projects/:id", (req, res) => {
         const b = req.body;
         const teams = readDB(teamsFile);
         let assignedContractorName = projects[pIndex].assigned_contractor_name;
-        if (b.assigned_contractor_id !== undefined) {
+        if (b.assigned_contractor_name !== undefined && String(b.assigned_contractor_name).trim() !== "") {
+            assignedContractorName = String(b.assigned_contractor_name).trim();
+        } else if (b.assigned_contractor_id !== undefined) {
             const team = teams.find(t => Number(t.id) === Number(b.assigned_contractor_id));
-            assignedContractorName = team ? team.name : (b.assigned_contractor_id ? "Đội #" + b.assigned_contractor_id : "Chưa chỉ định");
+            assignedContractorName = team ? team.name : (b.assigned_contractor_id ? "Đội #" + b.assigned_contractor_id : "Nhân viên công ty tự thi công");
         }
         let assignedSupervisorName = projects[pIndex].assigned_supervisor_name;
-        if (b.assigned_supervisor_id !== undefined) {
+        if (b.assigned_supervisor_name !== undefined && String(b.assigned_supervisor_name).trim() !== "") {
+            assignedSupervisorName = String(b.assigned_supervisor_name).trim();
+        } else if (b.assigned_supervisor_id !== undefined) {
             const team = teams.find(t => Number(t.id) === Number(b.assigned_supervisor_id));
-            assignedSupervisorName = team ? team.name : "";
+            assignedSupervisorName = team ? team.name : "Nhân viên công ty tự giám sát";
         }
         let assignedSupplierName = projects[pIndex].assigned_supplier_name;
-        if (b.assigned_supplier_id !== undefined) {
+        if (b.assigned_supplier_name !== undefined && String(b.assigned_supplier_name).trim() !== "") {
+            assignedSupplierName = String(b.assigned_supplier_name).trim();
+        } else if (b.assigned_supplier_id !== undefined) {
             const team = teams.find(t => Number(t.id) === Number(b.assigned_supplier_id));
-            assignedSupplierName = team ? team.name : "";
+            assignedSupplierName = team ? team.name : "SUNGO Hội Sở";
         }
 
         projects[pIndex] = {

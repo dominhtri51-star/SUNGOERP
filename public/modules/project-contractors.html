@@ -650,14 +650,20 @@ window.modProjContractors = {
     } catch(e) { console.error(e); }
   },
 
+  internalStaff: [],
+
   loadTeams: async () => {
     try {
-      const res = await fetch("/api/bidding/teams?t=" + Date.now());
-      const json = await res.json();
-      if (json.success) {
-        window.modProjContractors.teams = json.data || [];
-        window.modProjContractors.populateTeamSelects();
+      const [teamRes, userRes] = await Promise.all([
+        fetch("/api/bidding/teams?t=" + Date.now()).then(r => r.json()).catch(() => ({ success: false, data: [] })),
+        fetch("/api/users?t=" + Date.now()).then(r => r.json()).catch(() => ({ success: false, data: [] }))
+      ]);
+      if (teamRes.success) {
+        window.modProjContractors.teams = teamRes.data || [];
       }
+      const rawUsers = Array.isArray(userRes.data) ? userRes.data : (Array.isArray(userRes.users) ? userRes.users : []);
+      window.modProjContractors.internalStaff = rawUsers.filter(u => u && (u.full_name || u.username));
+      window.modProjContractors.populateTeamSelects();
     } catch(e) { console.error(e); }
   },
 
@@ -733,28 +739,76 @@ window.modProjContractors = {
   },
 
   populateTeamSelects: () => {
-    const teams = window.modProjContractors.teams;
-    const contractorOpts = teams.filter(t => t.type === "CONSTRUCTION" || !t.type).map(t => "<option value='" + t.id + "'>" + t.name + " (Đội trưởng: " + t.leader + " - " + t.phone + ")</option>").join("");
-    const supervisorOpts = teams.filter(t => t.type === "SUPERVISOR").map(t => "<option value='" + t.id + "'>" + t.name + "</option>").join("");
-    const supplierOpts = teams.filter(t => t.type === "SUPPLIER").map(t => "<option value='" + t.id + "'>" + t.name + "</option>").join("");
+    const teams = window.modProjContractors.teams || [];
+    const staff = window.modProjContractors.internalStaff || [];
+    const staffOpts = staff.map(u => {
+      const nm = (u.full_name || u.username || "").trim();
+      const role = u.role ? (" (" + u.role + ")") : "";
+      return "<option value='STAFF:" + u.id + "' data-label='NV: " + nm.replace(/'/g, "") + "'>👤 " + nm + role + "</option>";
+    }).join("");
+    const contractorOpts = teams.filter(t => t.type === "CONSTRUCTION" || !t.type).map(t => "<option value='" + t.id + "' data-label='" + (t.name || "").replace(/'/g, "") + "'>" + t.name + " (Đội trưởng: " + t.leader + ")</option>").join("");
+    const supervisorOpts = teams.filter(t => t.type === "SUPERVISOR").map(t => "<option value='" + t.id + "' data-label='" + (t.name || "").replace(/'/g, "") + "'>" + t.name + "</option>").join("");
+    const supplierOpts = teams.filter(t => t.type === "SUPPLIER").map(t => "<option value='" + t.id + "' data-label='" + (t.name || "").replace(/'/g, "") + "'>" + t.name + "</option>").join("");
+
+    const buildContractorHtml = () =>
+      "<option value='INTERNAL_SELF' data-label='Nhân viên công ty tự thi công'>🏢 Nhân viên công ty tự thi công (Mặc định)</option>" +
+      (staffOpts ? "<optgroup label='Nhân viên nội bộ công ty'>" + staffOpts + "</optgroup>" : "") +
+      "<option value='' data-label='Chưa chỉ định'>-- Chưa Chỉ Định (Đăng Mở Thầu) --</option>" +
+      (contractorOpts ? "<optgroup label='Đội thầu bên ngoài'>" + contractorOpts + "</optgroup>" : "");
+
+    const buildSupervisorHtml = () =>
+      "<option value='INTERNAL_SUP' data-label='Nhân viên công ty tự giám sát'>🏢 Nhân viên công ty tự giám sát (Mặc định)</option>" +
+      (staffOpts ? "<optgroup label='Nhân viên nội bộ công ty'>" + staffOpts + "</optgroup>" : "") +
+      (supervisorOpts ? "<optgroup label='Đơn vị giám sát bên ngoài'>" + supervisorOpts + "</optgroup>" : "");
+
+    const buildSupplierHtml = () =>
+      "<option value='SUNGO_HQ' data-label='SUNGO Hội Sở'>☀️ SUNGO Hội Sở (Mặc định)</option>" +
+      (supplierOpts ? "<optgroup label='Nhà cung cấp khác'>" + supplierOpts + "</optgroup>" : "");
 
     const selCont = document.getElementById("np-contractor");
     const selSup = document.getElementById("np-supervisor");
     const selSupp = document.getElementById("np-supplier");
     const filterCont = document.getElementById("pc-filter-contractor");
 
-    if (selCont) selCont.innerHTML = "<option value=''>-- Chọn Đội Thi Công --</option>" + contractorOpts;
-    if (selSup) selSup.innerHTML = supervisorOpts || contractorOpts;
-    if (selSupp) selSupp.innerHTML = supplierOpts || contractorOpts;
-    if (filterCont) filterCont.innerHTML = "<option value=''>Tất cả nhà thầu</option>" + contractorOpts;
+    if (selCont) selCont.innerHTML = buildContractorHtml();
+    if (selSup) selSup.innerHTML = buildSupervisorHtml();
+    if (selSupp) selSupp.innerHTML = buildSupplierHtml();
+    if (filterCont) filterCont.innerHTML = "<option value=''>Tất cả đơn vị thi công</option>" + contractorOpts;
 
     // Cho Modal Chỉnh Sửa
     const epCont = document.getElementById("ep-contractor");
     const epSup = document.getElementById("ep-supervisor");
     const epSupp = document.getElementById("ep-supplier");
-    if (epCont) epCont.innerHTML = "<option value=''>-- Chưa Chỉ Định (Đang Mở Thầu) --</option>" + contractorOpts;
-    if (epSup) epSup.innerHTML = "<option value=''>-- Chưa Chỉ Định --</option>" + (supervisorOpts || contractorOpts);
-    if (epSupp) epSupp.innerHTML = "<option value=''>-- Chưa Chỉ Định --</option>" + (supplierOpts || contractorOpts);
+    if (epCont) epCont.innerHTML = buildContractorHtml();
+    if (epSup) epSup.innerHTML = buildSupervisorHtml();
+    if (epSupp) epSupp.innerHTML = buildSupplierHtml();
+  },
+
+  resolveSelectChoice: (selectId, defaultLabel) => {
+    const sel = document.getElementById(selectId);
+    if (!sel) return { id: null, name: defaultLabel };
+    const val = sel.value || "";
+    const opt = sel.options[sel.selectedIndex];
+    const label = (opt && opt.getAttribute("data-label")) || defaultLabel;
+    if (!val || val === "INTERNAL_SELF" || val === "INTERNAL_SUP" || val === "SUNGO_HQ" || val.startsWith("STAFF:")) {
+      return { id: null, name: label };
+    }
+    return { id: Number(val) || null, name: label };
+  },
+
+  setSelectByProjectField: (selectId, teamId, savedName, defaultVal) => {
+    const sel = document.getElementById(selectId);
+    if (!sel) return;
+    if (teamId != null && String(teamId) !== "" && Array.from(sel.options).some(o => o.value == String(teamId))) {
+      sel.value = String(teamId);
+      return;
+    }
+    const cleanName = String(savedName || "").trim().toLowerCase();
+    if (cleanName) {
+      const match = Array.from(sel.options).find(o => String(o.getAttribute("data-label") || "").trim().toLowerCase() === cleanName);
+      if (match) { sel.value = match.value; return; }
+    }
+    sel.value = defaultVal;
   },
 
   triggerPhotoInput: () => {
@@ -1513,8 +1567,12 @@ window.modProjContractors = {
 
   submitCreate: async (e) => {
     e.preventDefault();
-    const mode = document.querySelector('input[name="project_mode"]:checked')?.value || "OPEN_BIDDING";
-    const assignedContractor = mode === "ASSIGNED" ? document.getElementById("np-contractor").value : null;
+    const mode = document.querySelector('input[name="project_mode"]:checked')?.value || "ASSIGNED";
+    const contChoice = mode === "ASSIGNED"
+      ? window.modProjContractors.resolveSelectChoice("np-contractor", "Nhân viên công ty tự thi công")
+      : { id: null, name: "Nhân viên công ty tự thi công" };
+    const supChoice = window.modProjContractors.resolveSelectChoice("np-supervisor", "Nhân viên công ty tự giám sát");
+    const suppChoice = window.modProjContractors.resolveSelectChoice("np-supplier", "SUNGO Hội Sở");
 
     const payload = {
       project_name: document.getElementById("np-title").value.trim(),
@@ -1534,10 +1592,13 @@ window.modProjContractors = {
       construction_requirements: document.getElementById("np-tech-req").value.trim(),
       survey_photos: window.modProjContractors.surveyPhotos,
       status: mode,
-      assigned_contractor_id: assignedContractor,
+      assigned_contractor_id: contChoice.id,
+      assigned_contractor_name: contChoice.name,
       labor_cost: document.getElementById("np-labor-cost").value || 0,
-      assigned_supervisor_id: document.getElementById("np-supervisor").value || null,
-      assigned_supplier_id: document.getElementById("np-supplier").value || null,
+      assigned_supervisor_id: supChoice.id,
+      assigned_supervisor_name: supChoice.name,
+      assigned_supplier_id: suppChoice.id,
+      assigned_supplier_name: suppChoice.name,
       bom_items: []
     };
 
@@ -1598,9 +1659,9 @@ window.modProjContractors = {
     document.getElementById("ep-tech-req").value = p.construction_requirements || "";
 
     document.getElementById("ep-labor-cost").value = p.labor_cost || "";
-    document.getElementById("ep-contractor").value = p.assigned_contractor_id != null ? p.assigned_contractor_id : "";
-    document.getElementById("ep-supervisor").value = p.assigned_supervisor_id != null ? p.assigned_supervisor_id : "";
-    document.getElementById("ep-supplier").value = p.assigned_supplier_id != null ? p.assigned_supplier_id : "";
+    window.modProjContractors.setSelectByProjectField("ep-contractor", p.assigned_contractor_id, p.assigned_contractor_name, "INTERNAL_SELF");
+    window.modProjContractors.setSelectByProjectField("ep-supervisor", p.assigned_supervisor_id, p.assigned_supervisor_name, "INTERNAL_SUP");
+    window.modProjContractors.setSelectByProjectField("ep-supplier", p.assigned_supplier_id, p.assigned_supplier_name, "SUNGO_HQ");
 
     // BOM text
     if (p.bom_items && Array.isArray(p.bom_items) && p.bom_items.length > 0) {
@@ -1679,9 +1740,9 @@ window.modProjContractors = {
     const id = document.getElementById("ep-id").value;
     if (!id) return;
 
-    const contractorVal = document.getElementById("ep-contractor").value;
-    const supervisorVal = document.getElementById("ep-supervisor").value;
-    const supplierVal = document.getElementById("ep-supplier").value;
+    const contChoice = window.modProjContractors.resolveSelectChoice("ep-contractor", "Nhân viên công ty tự thi công");
+    const supChoice = window.modProjContractors.resolveSelectChoice("ep-supervisor", "Nhân viên công ty tự giám sát");
+    const suppChoice = window.modProjContractors.resolveSelectChoice("ep-supplier", "SUNGO Hội Sở");
 
     const payload = {
       project_name: document.getElementById("ep-title").value.trim(),
@@ -1703,9 +1764,12 @@ window.modProjContractors = {
       status: document.getElementById("ep-status").value,
       progress: Number(document.getElementById("ep-progress-input").value) || 0,
       labor_cost: Number(document.getElementById("ep-labor-cost").value) || 0,
-      assigned_contractor_id: contractorVal ? Number(contractorVal) : null,
-      assigned_supervisor_id: supervisorVal ? Number(supervisorVal) : null,
-      assigned_supplier_id: supplierVal ? Number(supplierVal) : null,
+      assigned_contractor_id: contChoice.id,
+      assigned_contractor_name: contChoice.name,
+      assigned_supervisor_id: supChoice.id,
+      assigned_supervisor_name: supChoice.name,
+      assigned_supplier_id: suppChoice.id,
+      assigned_supplier_name: suppChoice.name,
       bom_items: []
     };
 
