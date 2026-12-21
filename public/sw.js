@@ -1,5 +1,5 @@
 // SUNGO ERP - Service Worker for PWA
-const CACHE_NAME = 'sungo-erp-v66-unified-project-menu-5step-workflow-20261221';
+const CACHE_NAME = 'sungo-erp-v67-project-fullpage-workspace-checklist-inline-edit-20261221';
 let isUserLoggedOut = false;
 
 self.addEventListener('message', (event) => {

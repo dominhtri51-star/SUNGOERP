@@ -420,9 +420,15 @@ router.put("/projects/:id", (req, res) => {
             assigned_supplier_name: assignedSupplierName,
             progress: b.progress !== undefined ? Math.min(100, Math.max(0, Number(b.progress) || 0)) : (projects[pIndex].progress || 0),
             labor_cost: b.labor_cost !== undefined ? Number(b.labor_cost) || 0 : (projects[pIndex].labor_cost || 0),
+            contract_value: b.contract_value !== undefined ? Number(b.contract_value) || 0 : (projects[pIndex].contract_value || 0),
+            equipment_revenue: b.equipment_revenue !== undefined ? Number(b.equipment_revenue) || 0 : (projects[pIndex].equipment_revenue || 0),
+            construction_revenue: b.construction_revenue !== undefined ? Number(b.construction_revenue) || 0 : (projects[pIndex].construction_revenue || 0),
             capacity_kwp: b.capacity_kwp !== undefined ? Number(b.capacity_kwp) || 0 : (projects[pIndex].capacity_kwp || 0),
             battery_kwh: b.battery_kwh !== undefined ? Number(b.battery_kwh) || 0 : (projects[pIndex].battery_kwh || 0),
             survey_photos: Array.isArray(b.survey_photos) ? b.survey_photos : (projects[pIndex].survey_photos || []),
+            checklist: Array.isArray(b.checklist) ? b.checklist : (projects[pIndex].checklist || []),
+            project_logs: Array.isArray(b.project_logs) ? b.project_logs : (projects[pIndex].project_logs || []),
+            bom_items: Array.isArray(b.bom_items) ? b.bom_items : (projects[pIndex].bom_items || []),
             updated_at: new Date().toISOString()
         };
 
@@ -608,6 +614,26 @@ router.post("/projects/:id/checkin", (req, res) => {
         if (projects[pIndex].progress === 0) {
             projects[pIndex].progress = 10;
         }
+        // Tự động gộp ảnh & nhật ký check-in của đội thầu vào thẳng hồ sơ dự án
+        if (!Array.isArray(projects[pIndex].survey_photos)) projects[pIndex].survey_photos = [];
+        if (photo_url && !projects[pIndex].survey_photos.some(ph => (typeof ph === 'string' ? ph : ph.url) === photo_url)) {
+            projects[pIndex].survey_photos.push({
+                url: photo_url,
+                name: "Ảnh Check-in Hiện Trường",
+                caption: note || "Đội thầu check-in hiện trường",
+                stage: "THI_CONG",
+                source: "CONTRACTOR",
+                uploaded_at: new Date().toISOString()
+            });
+        }
+        if (!Array.isArray(projects[pIndex].project_logs)) projects[pIndex].project_logs = [];
+        projects[pIndex].project_logs.unshift({
+            id: "LOG-" + Date.now(),
+            author: projects[pIndex].assigned_contractor_name || "Đội thi công",
+            stage: "THI_CONG",
+            text: `[Check-in GPS] ${note || "Đội thợ đã có mặt tại hiện trường thi công."}`,
+            created_at: new Date().toISOString()
+        });
 
         writeDB(dbFile, projects);
         res.json({ success: true, message: "✅ Check-in GPS hiện trường thành công!", data: checkinRecord });
@@ -631,6 +657,14 @@ router.post("/projects/:id/progress", (req, res) => {
         if (projects[pIndex].progress >= 100) projects[pIndex].status = "UNDER_INSPECTION";
         if (stage_note) {
             projects[pIndex].stage_note = stage_note;
+            if (!Array.isArray(projects[pIndex].project_logs)) projects[pIndex].project_logs = [];
+            projects[pIndex].project_logs.unshift({
+                id: "LOG-" + Date.now(),
+                author: projects[pIndex].assigned_contractor_name || "Kỹ thuật thi công",
+                stage: "THI_CONG",
+                text: `[Cập nhật ${projects[pIndex].progress}%] ${stage_note}`,
+                created_at: new Date().toISOString()
+            });
         }
 
         writeDB(dbFile, projects);
@@ -668,7 +702,7 @@ router.post("/projects/:id/handover", (req, res) => {
         handovers.push(newHandover);
         writeDB(handoverFile, handovers);
 
-        // Cập nhật tiến độ dự án
+        // Cập nhật tiến độ dự án + tự động gộp toàn bộ ảnh nghiệm thu & thông tin App Inverter vào thẳng Hồ sơ Dự án
         let projects = readDB(dbFile);
         const pIndex = projects.findIndex(x => Number(x.id) === projectId);
         if (pIndex !== -1) {
@@ -676,6 +710,43 @@ router.post("/projects/:id/handover", (req, res) => {
             if (projects[pIndex].progress >= 90 && projects[pIndex].status === "IN_PROGRESS") {
                 projects[pIndex].status = "UNDER_INSPECTION";
             }
+            if (!Array.isArray(projects[pIndex].survey_photos)) projects[pIndex].survey_photos = [];
+            const handoverImgs = [
+                { url: b.img_panels, name: "Ảnh Nghiệm Thu Tấm Pin" },
+                { url: b.img_cabinet, name: "Ảnh Nghiệm Thu Tủ Điện" },
+                { url: b.img_inverter, name: "Ảnh Nghiệm Thu Inverter" },
+                { url: b.img_battery, name: "Ảnh Nghiệm Thu Pin Lưu Trữ" },
+                { url: b.img_wiring, name: "Ảnh Nghiệm Thu Đi Dây & Tiếp Địa" },
+                { url: b.img_app, name: "Ảnh Nghiệm Thu App Giám Sát" }
+            ];
+            for (const hi of handoverImgs) {
+                if (hi.url && !projects[pIndex].survey_photos.some(ph => (typeof ph === 'string' ? ph : ph.url) === hi.url)) {
+                    projects[pIndex].survey_photos.push({
+                        url: hi.url,
+                        name: hi.name,
+                        caption: hi.name,
+                        stage: "NGHIEM_THU",
+                        source: "HANDOVER",
+                        uploaded_at: new Date().toISOString()
+                    });
+                }
+            }
+            if (b.app_name || b.app_account) {
+                projects[pIndex].app_monitor = {
+                    app_name: b.app_name || "",
+                    app_account: b.app_account || "",
+                    app_password: b.app_password || "",
+                    app_status: b.app_status || "HOẠT ĐỘNG MƯỢT MÀ"
+                };
+            }
+            if (!Array.isArray(projects[pIndex].project_logs)) projects[pIndex].project_logs = [];
+            projects[pIndex].project_logs.unshift({
+                id: "LOG-" + Date.now(),
+                author: projects[pIndex].assigned_contractor_name || "Đội thi công",
+                stage: "NGHIEM_THU",
+                text: `[Nộp ảnh nghiệm thu & App Inverter] Đã tải bộ ảnh hoàn công${b.app_name ? ` • App: ${b.app_name} (${b.app_account || ''})` : ''}`,
+                created_at: new Date().toISOString()
+            });
             writeDB(dbFile, projects);
         }
 
@@ -901,23 +972,26 @@ async function computeProjectFinanceSummary(project) {
     }
 
     const entries = Array.isArray(project.finance_entries) ? project.finance_entries : [];
-    const equipmentRevenue = linkedOrder
-        ? Math.round(parseFloat(linkedOrder.total_amount) || 0)
-        : Math.round(parseFloat(project.equipment_revenue) || 0);
-    const equipmentCost = linkedOrder
-        ? Math.round(parseFloat(linkedOrder.cost_of_goods) || 0)
-        : Math.round(parseFloat(project.estimated_cost) || 0);
     const orderPaidAmount = linkedOrder ? Math.round(parseFloat(linkedOrder.paid_amount) || 0) : 0;
-
+    const rawOrderTotal = linkedOrder ? Math.round(parseFloat(linkedOrder.total_amount) || 0) : 0;
     const constructionRevenue = Math.round(
         parseFloat(project.construction_revenue) ||
         parseFloat(project.labor_cost) ||
-        Math.max(0, (parseFloat(project.contract_value) || 0) - equipmentRevenue)
+        0
     );
-    const contractValue = Math.round(
-        parseFloat(project.contract_value) ||
-        (equipmentRevenue + constructionRevenue)
-    );
+    const rawContract = Math.round(parseFloat(project.contract_value) || 0);
+    let equipmentRevenue = Math.round(parseFloat(project.equipment_revenue) || 0);
+    if (equipmentRevenue <= 0) {
+        if (rawContract > 0 && rawContract >= constructionRevenue) {
+            equipmentRevenue = Math.max(0, rawContract - constructionRevenue);
+        } else if (rawOrderTotal > 0) {
+            equipmentRevenue = rawOrderTotal;
+        }
+    }
+    const contractValue = rawContract > 0 ? rawContract : (equipmentRevenue + constructionRevenue);
+    const equipmentCost = linkedOrder && parseFloat(linkedOrder.cost_of_goods) > 0
+        ? Math.round(parseFloat(linkedOrder.cost_of_goods) || 0)
+        : Math.round(parseFloat(project.estimated_cost) || 0);
 
     let projectCollected = 0;
     let contractorPaid = 0;
