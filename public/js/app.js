@@ -536,12 +536,14 @@ const ALL_SYSTEM_GROUPS = [
         ] 
     },
     { 
-        group: 'Quản Lý Dự Án & Nhà Thầu', 
-        roles: ['ADMIN', 'SUPER_ADMIN', 'GIAM_DOC', 'SALE_ADMIN'], 
+        group: 'Quản Lý Dự Án', 
+        roles: ['ADMIN', 'SUPER_ADMIN', 'GIAM_DOC', 'SALE_ADMIN', 'KY_THUAT', 'TECH', 'NHA_THAU_THI_CONG', 'THAU_THI_CONG', 'NHA_THAU_GIAM_SAT', 'GIAM_SAT', 'NHA_CUNG_CAP', 'SUPPLIER'], 
         items: [ 
-            { id: 'project-contractors', icon: 'fa-project-diagram', title: 'Quản Lý Dự Án', desc: 'Theo dõi dự án, thu chi thi công & giao đội thầu' }, 
-            { id: 'contractor-teams', icon: 'fa-user-shield', title: 'Hồ Sơ Danh Bạ Nhà Thầu', desc: 'Danh bạ đội thi công, giám sát' }, 
-            { id: 'marketplace', icon: 'fa-gavel', title: 'Sàn Đấu Thầu (Marketplace)', desc: 'Đăng tin công trình, mời thầu' } 
+            { id: 'project-contractors', icon: 'fa-project-diagram', title: 'Quản Lý Dự Án', desc: 'Tiến độ 5 bước, thu chi công trình, vật tư & nghiệm thu' }, 
+            { id: 'contractor-teams', icon: 'fa-user-shield', title: 'Danh Bạ Đội Thầu', desc: 'Danh sách đội thi công & giám sát ngoài (tùy chọn)' }, 
+            { id: 'marketplace', icon: 'fa-gavel', title: 'Sàn Đấu Thầu', desc: 'Đăng tin mời thầu & xem báo giá từ đội thầu ngoài' },
+            { id: 'contractor-portal', icon: 'fa-clipboard-check', title: 'Dự Án Nhận & Nghiệm Thu', desc: 'Gửi báo cáo tiến độ, hình ảnh thi công', contractorOnly: true },
+            { id: 'contractor-my-profile', icon: 'fa-id-card', title: 'Hồ Sơ Năng Lực', desc: 'Hồ sơ năng lực nhà thầu', contractorOnly: true }
         ] 
     },
     { 
@@ -581,15 +583,6 @@ const ALL_SYSTEM_GROUPS = [
             { id: 'accounting-input-vat', icon: 'fa-file-import', title: 'Quản Lý Hóa Đơn Đầu Vào', desc: 'Kéo HĐĐT từ Tổng cục Thuế • Liên kết PO & Tờ khai Nhập khẩu' }, 
             { id: 'accounting-tax', icon: 'fa-file-excel', title: 'Báo Cáo Thuế (HTKK)', desc: 'Kết xuất dữ liệu thuế HTKK' } 
         ] 
-    },
-    {
-        group: 'Cổng Đối Tác & Nhà Thầu EPC',
-        roles: ['NHA_THAU_THI_CONG', 'THAU_THI_CONG', 'NHA_THAU_GIAM_SAT', 'GIAM_SAT', 'NHA_CUNG_CAP', 'SUPPLIER'],
-        items: [
-            { id: 'marketplace', icon: 'fa-gavel', title: 'Sàn Đấu Thầu (Marketplace)', desc: 'Xem dự án mở thầu & nộp báo giá' },
-            { id: 'contractor-portal', icon: 'fa-clipboard-check', title: 'Dự Án Nhận & Nghiệm Thu', desc: 'Gửi báo cáo tiến độ, hình ảnh thi công' },
-            { id: 'contractor-my-profile', icon: 'fa-id-card', title: 'Hồ Sơ Năng Lực', desc: 'Hồ sơ năng lực nhà thầu' }
-        ]
     }
 ];
 
@@ -1153,10 +1146,11 @@ window.isModuleHiddenForActiveCompany = function(moduleId) {
 
 function getMenuForRole(role, customModules = [], dynamicRolePerms = null) { 
     const isAdmin = role === 'SUPER_ADMIN' || role === 'ADMIN' || role === 'GIAM_DOC';
+    const isExternalContractor = ['NHA_THAU_THI_CONG', 'THAU_THI_CONG', 'NHA_THAU_GIAM_SAT', 'GIAM_SAT', 'NHA_CUNG_CAP', 'SUPPLIER'].includes(String(role || '').toUpperCase().trim());
     if (isAdmin) {
         return ALL_SYSTEM_GROUPS.map(group => ({
             ...group,
-            items: group.items.filter(item => !item.noMenu && !window.isModuleHiddenForActiveCompany(item.id))
+            items: group.items.filter(item => !item.noMenu && !item.contractorOnly && !window.isModuleHiddenForActiveCompany(item.id))
         })).filter(g => g.items.length > 0);
     }
     
@@ -1165,7 +1159,12 @@ function getMenuForRole(role, customModules = [], dynamicRolePerms = null) {
     // Lọc các nhóm menu theo danh sách được phép + ẩn module bị tắt theo chi nhánh
     const visibleGroups = [];
     ALL_SYSTEM_GROUPS.forEach(group => {
-        const allowedItems = group.items.filter(item => !item.noMenu && !window.isModuleHiddenForActiveCompany(item.id) && isModuleAllowed(item.id, dummyUser));
+        const allowedItems = group.items.filter(item =>
+            !item.noMenu &&
+            (!item.contractorOnly || isExternalContractor) &&
+            !window.isModuleHiddenForActiveCompany(item.id) &&
+            isModuleAllowed(item.id, dummyUser)
+        );
         if (allowedItems.length > 0) {
             visibleGroups.push({
                 group: group.group,
