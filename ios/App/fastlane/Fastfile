@@ -100,7 +100,7 @@ platform :ios do
       scheme: "App",
       clean: true,
       export_method: "app-store",
-      xcargs: "CURRENT_PROJECT_VERSION=#{next_build} MARKETING_VERSION=1.2",
+      xcargs: "CURRENT_PROJECT_VERSION=#{next_build} MARKETING_VERSION=1.3",
       export_options: {
         method: "app-store",
         teamID: resolved_team_id,
@@ -115,7 +115,7 @@ platform :ios do
     upload_to_testflight(
       api_key: api_key,
       app_identifier: app_id,
-      changelog: ENV["RELEASE_NOTES"] || "SUNGO ERP iOS v1.2: Gọi thoại Workplace chuẩn Native (Apple PushKit + CallKit + WebRTC Audio Engine) đổ chuông toàn màn hình kể cả khi khóa máy/tắt app",
+      changelog: ENV["RELEASE_NOTES"] || "SUNGO ERP iOS v1.3: Sửa triệt để lỗi bắt máy trên màn hình khóa bị tự ngắt & tối ưu âm thanh 2 chiều CallKit + Native WebRTC Audio",
       skip_waiting_for_build_processing: true,
       distribute_external: false
     )
@@ -163,7 +163,7 @@ platform :ios do
   lane :submit_appstore do
     api_key = load_asc_api_key
     app_id = (ENV["BUNDLE_ID"] || "vn.sungo.erp").strip
-    app_ver = (ENV["APP_VERSION"] || "1.2").strip
+    app_ver = (ENV["APP_VERSION"] || "1.3").strip
 
     latest_build = latest_testflight_build_number(
       api_key: api_key,

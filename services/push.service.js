@@ -430,6 +430,7 @@ async function sendCallCancelPushToUsers(targetUserIds, { call_id, reason = 'CAL
         if (!call_id || !Array.isArray(targetUserIds) || targetUserIds.length === 0) return { sent: 0 };
         const cleanIds = [...new Set(targetUserIds.map(id => parseInt(id, 10)).filter(id => Number.isFinite(id) && id > 0))];
         if (!cleanIds.length) return { sent: 0 };
+        const isAcceptSelfBroadcast = String(reason || '').toUpperCase().includes('ACCEPT');
         const [fcmRes, apnsRes] = await Promise.all([
             sendFcmPushToUsers(cleanIds, {
                 title: 'Cuộc gọi đã kết thúc',
@@ -440,7 +441,11 @@ async function sendCallCancelPushToUsers(targetUserIds, { call_id, reason = 'CAL
                 is_call: false,
                 call_id
             }, excludeUserId),
-            sendSilentApnsCancelToUsers(cleanIds, { call_id, reason, source }, excludeUserId)
+            // Không gửi Silent APNs CALL_CANCELLED cho CALL_ACCEPT về chính user vừa nghe máy
+            // (tránh iPhone tự ngắt cuộc gọi CallKit vừa bắt; các iPhone phụ tự tắt chuông qua ringing watchdog).
+            isAcceptSelfBroadcast
+                ? Promise.resolve({ sent: 0, expired: 0 })
+                : sendSilentApnsCancelToUsers(cleanIds, { call_id, reason, source }, excludeUserId)
         ]);
         return { sent: (fcmRes.sent || 0) + (apnsRes.sent || 0), fcm_sent: fcmRes.sent || 0, apns_sent: apnsRes.sent || 0 };
     } catch (e) {

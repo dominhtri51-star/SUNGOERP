@@ -29,6 +29,8 @@ final class SungoNativeWebRTCEngine: NSObject {
     private var peerConnection: RTCPeerConnection?
     private var localAudioTrack: RTCAudioTrack?
     private var hasRemoteDescription = false
+    private var isSettingRemoteDescription = false
+    private var isCallKitAudioActive = false
     private var pendingRemoteCandidates: [RTCIceCandidate] = []
     private var addedCandidateKeys: Set<String> = []
     private var pollTimer: DispatchSourceTimer?
@@ -46,6 +48,11 @@ final class SungoNativeWebRTCEngine: NSObject {
 
     private override init() {
         super.init()
+        let rtcConfig = RTCAudioSessionConfiguration.webRTC()
+        rtcConfig.category = AVAudioSession.Category.playAndRecord.rawValue
+        rtcConfig.mode = AVAudioSession.Mode.voiceChat.rawValue
+        rtcConfig.categoryOptions = [.allowBluetooth, .allowBluetoothA2DP]
+        RTCAudioSessionConfiguration.setWebRTC(rtcConfig)
         RTCAudioSession.sharedInstance().useManualAudio = true
     }
 
@@ -67,16 +74,25 @@ final class SungoNativeWebRTCEngine: NSObject {
     }
 
     func didActivateAudioSession(_ audioSession: AVAudioSession) {
+        isCallKitAudioActive = true
         let rtcAudio = RTCAudioSession.sharedInstance()
         rtcAudio.audioSessionDidActivate(audioSession)
+        rtcAudio.lockForConfiguration()
+        try? rtcAudio.setCategory(
+            .playAndRecord,
+            mode: .voiceChat,
+            options: [.allowBluetooth, .allowBluetoothA2DP]
+        )
+        rtcAudio.unlockForConfiguration()
         rtcAudio.isAudioEnabled = true
         applySpeakerRouting(isSpeakerOn)
     }
 
     func didDeactivateAudioSession(_ audioSession: AVAudioSession) {
+        isCallKitAudioActive = false
         let rtcAudio = RTCAudioSession.sharedInstance()
-        rtcAudio.audioSessionDidDeactivate(audioSession)
         rtcAudio.isAudioEnabled = false
+        rtcAudio.audioSessionDidDeactivate(audioSession)
     }
 
     func setMuted(_ muted: Bool) {
@@ -140,7 +156,7 @@ final class SungoNativeWebRTCEngine: NSObject {
     ) {
         workQueue.async { [weak self] in
             guard let self = self else { return }
-            self.teardownLocked()
+            self.teardownLocked(resetAudioRoute: false)
 
             guard let session = SungoSessionStore.shared.load() else {
                 let err = NSError(domain: "SungoWebRTC", code: 401, userInfo: [NSLocalizedDescriptionKey: "Chưa đăng nhập SUNGO ERP"])
@@ -217,7 +233,7 @@ final class SungoNativeWebRTCEngine: NSObject {
     ) {
         workQueue.async { [weak self] in
             guard let self = self else { return }
-            self.teardownLocked()
+            self.teardownLocked(resetAudioRoute: false)
 
             guard let session = SungoSessionStore.shared.load() else {
                 DispatchQueue.main.async {
@@ -311,20 +327,24 @@ final class SungoNativeWebRTCEngine: NSObject {
         }
         self.peerConnection = pc
 
-        let audioConstraints = RTCMediaConstraints(
-            mandatoryConstraints: [
-                "googEchoCancellation": "true",
-                "googAutoGainControl": "true",
-                "googNoiseSuppression": "true",
-                "googHighpassFilter": "true"
-            ],
-            optionalConstraints: nil
-        )
+        let audioConstraints = RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
         let audioSource = Self.factory.audioSource(with: audioConstraints)
         let audioTrack = Self.factory.audioTrack(with: audioSource, trackId: "ARDAMSa0")
         audioTrack.isEnabled = !self.isMuted
         self.localAudioTrack = audioTrack
         pc.add(audioTrack, streamIds: ["ARDAMS"])
+
+        // If CallKit already activated AVAudioSession before PeerConnection finished allocating,
+        // re-arm RTCAudioSession so VoiceProcessingIO starts recording & playout cleanly.
+        if self.isCallKitAudioActive {
+            DispatchQueue.main.async { [weak self] in
+                guard let self = self, self.isCallKitAudioActive else { return }
+                let rtcAudio = RTCAudioSession.sharedInstance()
+                rtcAudio.isAudioEnabled = false
+                rtcAudio.isAudioEnabled = true
+                self.applySpeakerRouting(self.isSpeakerOn)
+            }
+        }
     }
 
     private func createAndSendOfferLocked(session: SungoSessionStore.ActiveSession) {
@@ -356,11 +376,13 @@ final class SungoNativeWebRTCEngine: NSObject {
     }
 
     private func applyRemoteOfferAndSendAnswerLocked(sdpString: String, session: SungoSessionStore.ActiveSession) {
-        guard let pc = peerConnection, let ctx = context, !hasRemoteDescription else { return }
+        guard let pc = peerConnection, let ctx = context, !hasRemoteDescription, !isSettingRemoteDescription else { return }
+        isSettingRemoteDescription = true
         let remoteSdp = RTCSessionDescription(type: .offer, sdp: sdpString)
         pc.setRemoteDescription(remoteSdp) { [weak self] err in
             guard let self = self else { return }
             self.workQueue.async {
+                self.isSettingRemoteDescription = false
                 if let err = err {
                     print("[SUNGO WebRTC] setRemoteDescription(offer) error: \(err.localizedDescription)")
                     return
@@ -394,11 +416,13 @@ final class SungoNativeWebRTCEngine: NSObject {
     }
 
     private func applyRemoteAnswerLocked(sdpString: String) {
-        guard let pc = peerConnection, !hasRemoteDescription else { return }
+        guard let pc = peerConnection, !hasRemoteDescription, !isSettingRemoteDescription else { return }
+        isSettingRemoteDescription = true
         let remoteSdp = RTCSessionDescription(type: .answer, sdp: sdpString)
         pc.setRemoteDescription(remoteSdp) { [weak self] err in
             guard let self = self else { return }
             self.workQueue.async {
+                self.isSettingRemoteDescription = false
                 if let err = err {
                     print("[SUNGO WebRTC] setRemoteDescription(answer) error: \(err.localizedDescription)")
                     return
@@ -508,7 +532,7 @@ final class SungoNativeWebRTCEngine: NSObject {
         }
     }
 
-    private func teardownLocked() {
+    private func teardownLocked(resetAudioRoute: Bool = true) {
         pollTimer?.cancel()
         pollTimer = nil
 
@@ -518,6 +542,7 @@ final class SungoNativeWebRTCEngine: NSObject {
         peerConnection = nil
         localAudioTrack = nil
         hasRemoteDescription = false
+        isSettingRemoteDescription = false
         pendingRemoteCandidates.removeAll()
         addedCandidateKeys.removeAll()
 
@@ -526,7 +551,9 @@ final class SungoNativeWebRTCEngine: NSObject {
         isMuted = false
         isSpeakerOn = false
         connectedAt = nil
-        applySpeakerRouting(false)
+        if resetAudioRoute && !isCallKitAudioActive {
+            applySpeakerRouting(false)
+        }
     }
 
     private func emitState() {
@@ -636,7 +663,15 @@ final class SungoNativeWebRTCEngine: NSObject {
 extension SungoNativeWebRTCEngine: RTCPeerConnectionDelegate {
     func peerConnection(_ peerConnection: RTCPeerConnection, didChange stateChanged: RTCSignalingState) {}
 
-    func peerConnection(_ peerConnection: RTCPeerConnection, didAdd stream: RTCMediaStream) {}
+    func peerConnection(_ peerConnection: RTCPeerConnection, didAdd stream: RTCMediaStream) {
+        for track in stream.audioTracks {
+            track.isEnabled = true
+        }
+    }
+
+    func peerConnection(_ peerConnection: RTCPeerConnection, didStartReceivingOn transceiver: RTCRtpTransceiver) {
+        transceiver.receiver.track?.isEnabled = true
+    }
 
     func peerConnection(_ peerConnection: RTCPeerConnection, didRemove stream: RTCMediaStream) {}
 
@@ -647,6 +682,13 @@ extension SungoNativeWebRTCEngine: RTCPeerConnectionDelegate {
             guard let self = self, let ctx = self.context, !self.isEnding else { return }
             switch newState {
             case .connected, .completed:
+                if self.isCallKitAudioActive {
+                    DispatchQueue.main.async { [weak self] in
+                        guard let self = self, self.isCallKitAudioActive else { return }
+                        RTCAudioSession.sharedInstance().isAudioEnabled = true
+                        self.applySpeakerRouting(self.isSpeakerOn)
+                    }
+                }
                 if self.callStatus != "CONNECTED" {
                     self.callStatus = "CONNECTED"
                     self.connectedAt = self.connectedAt ?? Date()

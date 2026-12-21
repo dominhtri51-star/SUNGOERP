@@ -505,6 +505,11 @@ window.modNotifications = {
 
         // D. Cuộc gọi nội bộ SUNGO Workplace (1-1 hoặc Nhóm)
         if (signal.signal_type === 'INCOMING_CALL') {
+            // Trên iOS App Native (v1.2+), Apple CallKit + Native WebRTC tự xử lý toàn bộ cuộc gọi đến.
+            // Không hiện overlay HTML của WebView đè lên CallKit để tránh xung đột AVAudioSession gây mất tiếng.
+            if (window.SungoIOS && window.SungoIOS.supportsNativeVoIP) {
+                return;
+            }
             const onWorkplaceScreen = document.body && document.body.getAttribute('data-module') === 'workplace';
             const wpModalExists = !!document.getElementById('wp-incoming-call-modal');
             if (onWorkplaceScreen && wpModalExists && window.modWorkplace && typeof window.modWorkplace.handleCallSignal === 'function') {
@@ -1418,6 +1423,133 @@ window.modNotifications = {
         }
     },
 
+    nativeIosCallState: null,
+    nativeIosCallTimer: null,
+
+    initNativeIosCallHudBridge: function() {
+        if (this._nativeIosCallHudBound) return;
+        this._nativeIosCallHudBound = true;
+
+        window.addEventListener('sungo:native-call-state', (e) => {
+            this.syncNativeIosCallHud(e && e.detail ? e.detail : null);
+        });
+
+        const refreshFromNative = () => {
+            if (window.SungoIOS && window.SungoIOS.supportsNativeVoIP && typeof window.SungoIOS.getNativeCallState === 'function') {
+                window.SungoIOS.getNativeCallState().then((st) => {
+                    this.syncNativeIosCallHud(st || null);
+                }).catch(() => {});
+            } else if (window.__SUNGO_NATIVE_CALL_STATE__) {
+                this.syncNativeIosCallHud(window.__SUNGO_NATIVE_CALL_STATE__);
+            }
+        };
+
+        document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'visible') refreshFromNative();
+        });
+        setTimeout(refreshFromNative, 400);
+    },
+
+    ensureNativeIosCallHudDOM: function() {
+        let hud = document.getElementById('sungo-ios-native-call-hud');
+        if (hud) return hud;
+        hud = document.createElement('div');
+        hud.id = 'sungo-ios-native-call-hud';
+        hud.style.cssText = 'position:fixed;top:calc(env(safe-area-inset-top, 0px) + 10px);left:12px;right:12px;z-index:99998;display:none;max-width:440px;margin:0 auto;border-radius:20px;background:rgba(15,23,42,0.94);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);border:1px solid rgba(52,211,153,0.42);box-shadow:0 16px 40px rgba(0,0,0,0.45);padding:10px 12px;color:#fff;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;';
+        hud.innerHTML = `
+            <div style="display:flex;align-items:center;gap:10px;">
+                <div style="width:38px;height:38px;border-radius:999px;background:linear-gradient(135deg,#10b981,#0ea5e9);display:flex;align-items:center;justify-content:center;font-size:15px;flex-shrink:0;">
+                    <i class="fas fa-phone-volume"></i>
+                </div>
+                <div style="flex:1;min-width:0;">
+                    <div id="sich-name" style="font-size:13px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Cuộc gọi SUNGO</div>
+                    <div id="sich-status" style="font-size:11px;font-weight:700;color:#6ee7b7;">Đang kết nối...</div>
+                </div>
+                <button id="sich-btn-speaker" type="button" onclick="window.modNotifications.toggleNativeIosSpeaker()" title="Loa ngoài" style="width:36px;height:36px;border-radius:999px;border:none;background:rgba(255,255,255,0.14);color:#fff;font-size:14px;display:flex;align-items:center;justify-content:center;cursor:pointer;">
+                    <i class="fas fa-volume-up"></i>
+                </button>
+                <button id="sich-btn-mute" type="button" onclick="window.modNotifications.toggleNativeIosMute()" title="Tắt/Bật mic" style="width:36px;height:36px;border-radius:999px;border:none;background:rgba(255,255,255,0.14);color:#fff;font-size:14px;display:flex;align-items:center;justify-content:center;cursor:pointer;">
+                    <i class="fas fa-microphone"></i>
+                </button>
+                <button id="sich-btn-end" type="button" onclick="window.modNotifications.endNativeIosCall()" title="Kết thúc" style="width:36px;height:36px;border-radius:999px;border:none;background:#ef4444;color:#fff;font-size:14px;display:flex;align-items:center;justify-content:center;cursor:pointer;">
+                    <i class="fas fa-phone-slash"></i>
+                </button>
+            </div>
+        `;
+        document.body.appendChild(hud);
+        return hud;
+    },
+
+    syncNativeIosCallHud: function(state) {
+        if (!state || !state.active) {
+            this.nativeIosCallState = null;
+            if (this.nativeIosCallTimer) {
+                clearInterval(this.nativeIosCallTimer);
+                this.nativeIosCallTimer = null;
+            }
+            const hud = document.getElementById('sungo-ios-native-call-hud');
+            if (hud) hud.style.display = 'none';
+            return;
+        }
+        this.nativeIosCallState = state;
+        const hud = this.ensureNativeIosCallHudDOM();
+        hud.style.display = 'block';
+
+        const nameEl = document.getElementById('sich-name');
+        const statusEl = document.getElementById('sich-status');
+        const muteBtn = document.getElementById('sich-btn-mute');
+        const spkBtn = document.getElementById('sich-btn-speaker');
+
+        if (nameEl) nameEl.innerText = state.partner_name || 'Đồng nghiệp SUNGO';
+        if (muteBtn) {
+            muteBtn.style.background = state.is_muted ? '#e11d48' : 'rgba(255,255,255,0.14)';
+            muteBtn.innerHTML = state.is_muted ? '<i class="fas fa-microphone-slash"></i>' : '<i class="fas fa-microphone"></i>';
+        }
+        if (spkBtn) {
+            spkBtn.style.background = state.is_speaker ? '#0284c7' : 'rgba(255,255,255,0.14)';
+        }
+
+        const updateLabel = () => {
+            const st = this.nativeIosCallState;
+            if (!st || !statusEl) return;
+            const upper = String(st.status || '').toUpperCase();
+            if (upper === 'CONNECTED' && st.connected_at_ms) {
+                const sec = Math.max(Math.floor((Date.now() - Number(st.connected_at_ms)) / 1000), 0);
+                const mm = String(Math.floor(sec / 60)).padStart(2, '0');
+                const ss = String(sec % 60).padStart(2, '0');
+                statusEl.innerText = `Đang đàm thoại • ${mm}:${ss}`;
+            } else if (upper === 'RINGING') {
+                statusEl.innerText = 'Đang đổ chuông...';
+            } else {
+                statusEl.innerText = 'Đang kết nối âm thanh...';
+            }
+        };
+        updateLabel();
+        if (!this.nativeIosCallTimer) {
+            this.nativeIosCallTimer = setInterval(updateLabel, 1000);
+        }
+    },
+
+    toggleNativeIosMute: function() {
+        const nextMuted = !(this.nativeIosCallState && this.nativeIosCallState.is_muted);
+        if (window.SungoIOS && typeof window.SungoIOS.setNativeCallMuted === 'function') {
+            window.SungoIOS.setNativeCallMuted(nextMuted).catch(() => {});
+        }
+    },
+
+    toggleNativeIosSpeaker: function() {
+        const nextSpk = !(this.nativeIosCallState && this.nativeIosCallState.is_speaker);
+        if (window.SungoIOS && typeof window.SungoIOS.setNativeCallSpeaker === 'function') {
+            window.SungoIOS.setNativeCallSpeaker(nextSpk).catch(() => {});
+        }
+    },
+
+    endNativeIosCall: function() {
+        if (window.SungoIOS && typeof window.SungoIOS.endNativeCall === 'function') {
+            window.SungoIOS.endNativeCall().catch(() => {});
+        }
+    },
+
     formatRelativeTime: function(dateStr) {
         if (!dateStr) return '';
         try {
@@ -1467,7 +1599,11 @@ window.modNotifications = {
 };
 
 if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', () => window.modNotifications.init());
+    document.addEventListener('DOMContentLoaded', () => {
+        window.modNotifications.init();
+        window.modNotifications.initNativeIosCallHudBridge();
+    });
 } else {
     window.modNotifications.init();
+    window.modNotifications.initNativeIosCallHudBridge();
 }

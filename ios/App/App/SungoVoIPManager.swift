@@ -137,14 +137,23 @@ final class SungoVoIPManager: NSObject {
         URLSession.shared.dataTask(with: req) { _, _, _ in }.resume()
     }
 
+    func requestMicrophonePermissionIfNeeded() {
+        let session = AVAudioSession.sharedInstance()
+        if session.recordPermission == .undetermined {
+            session.requestRecordPermission { _ in }
+        }
+    }
+
     // MARK: - Silent Cancel Handling (from Silent APNs or Watchdog)
 
     func handleRemoteCallCancelled(callId: String, reason: String) {
         DispatchQueue.main.async { [weak self] in
             guard let self = self, let tracked = self.activeCall else { return }
             if !callId.isEmpty && tracked.callId != callId { return }
+            // Never kill a call that THIS device already answered when server broadcasts CALL_ACCEPT.
+            if tracked.isAnswered && reason.uppercased().contains("ACCEPT") { return }
             self.stopRingingWatchdog()
-            let cxReason: CXCallEndedReason = reason.contains("ACCEPT") ? .answeredElsewhere : .remoteEnded
+            let cxReason: CXCallEndedReason = reason.uppercased().contains("ACCEPT") ? .answeredElsewhere : .remoteEnded
             self.provider.reportCall(with: tracked.uuid, endedAt: Date(), reason: cxReason)
             SungoNativeWebRTCEngine.shared.endCall(notifyServer: false)
             self.activeCall = nil
@@ -168,6 +177,8 @@ final class SungoVoIPManager: NSObject {
                 completion(.failure(err))
                 return
             }
+
+            self.requestMicrophonePermissionIfNeeded()
 
             let uuid = UUID()
             let safeName = partnerName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Đồng nghiệp SUNGO" : partnerName

@@ -125,6 +125,7 @@ final class SungoPushManager {
             syncTokenToBackend(token: token)
         }
         SungoVoIPManager.shared.syncTokenToBackend()
+        SungoVoIPManager.shared.requestMicrophonePermissionIfNeeded()
     }
 
     func clearActiveSession() {

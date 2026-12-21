@@ -1,5 +1,5 @@
 // SUNGO ERP - Service Worker for PWA
-const CACHE_NAME = 'sungo-erp-v72-boq-combo-share-privacy-20261221';
+const CACHE_NAME = 'sungo-erp-v73-ios-voip-audio-fix-20261222';
 let isUserLoggedOut = false;
 
 self.addEventListener('message', (event) => {
