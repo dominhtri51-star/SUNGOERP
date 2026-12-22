@@ -164,7 +164,7 @@
                 </div>
                 <div class="min-w-0">
                     <h3 class="text-sm sm:text-base font-black truncate">Tải Media Lên (Tối đa 10 GB / file)</h3>
-                    <p class="text-[11px] text-slate-300 truncate">Tải thẳng Google Cloud 4 luồng song song • Tự nối lại khi rớt mạng</p>
+                    <p class="text-[11px] text-slate-300 truncate">Tăng tốc qua Server VN → Google Cloud • Tự nối lại khi rớt mạng</p>
                 </div>
             </div>
             <button type="button" onclick="window.modMediaLibrary.closeUploadModal()" class="w-9 h-9 rounded-xl bg-white/10 hover:bg-white/20 text-white flex items-center justify-center shrink-0 cursor-pointer">
@@ -214,6 +214,13 @@
             <div>
                 <label class="block text-xs font-bold text-slate-600 mb-1">Ghi chú / Kịch bản / Mô tả ngắn</label>
                 <textarea id="ml-up-desc" rows="2" placeholder="Ghi chú nội dung clip, kênh chạy quảng cáo hoặc lưu ý sử dụng..." class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"></textarea>
+            </div>
+
+            <div class="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-emerald-50 border border-emerald-200/80">
+                <label class="flex items-center gap-2 text-xs font-bold text-emerald-900 cursor-pointer select-none">
+                    <input id="ml-up-use-relay" type="checkbox" checked class="w-4 h-4 accent-emerald-600 rounded">
+                    <span><i class="fas fa-bolt text-amber-500 mr-1"></i>Tăng tốc qua Server Việt Nam (tránh nhà mạng bóp băng thông quốc tế)</span>
+                </label>
             </div>
 
             <!-- UPLOAD QUEUE LIST -->
@@ -428,40 +435,54 @@
         });
     }
 
-    function putChunkXhr(uploadUrl, chunkBlob, startByte, endByte, totalBytes, contentType, onProgress, xhrSet) {
+    function putChunkXhr(uploadUrl, chunkBlob, startByte, endByte, totalBytes, contentType, onProgress, xhrSet, useRelay) {
         return new Promise((resolve, reject) => {
             const xhr = new XMLHttpRequest();
             if (xhrSet) xhrSet.add(xhr);
             let lastProgressAt = Date.now();
             let lastLoaded = 0;
-            const startedAt = Date.now();
             let watchdogTimer = null;
-            let slowAborted = false;
+            let stalledAbort = false;
 
             const cleanup = () => {
                 if (watchdogTimer) { clearInterval(watchdogTimer); watchdogTimer = null; }
                 if (xhrSet) xhrSet.delete(xhr);
             };
 
-            // Watchdog phát hiện luồng TCP quốc tế bị nhà mạng bóp băng thông (<250 KB/s) hoặc treo >12s -> tự ngắt mở lại luồng mới nhanh hơn!
-            if (chunkBlob && chunkBlob.size >= 4 * 1024 * 1024) {
-                watchdogTimer = setInterval(() => {
-                    const now = Date.now();
-                    const idleSec = (now - lastProgressAt) / 1000;
-                    const totalSec = (now - startedAt) / 1000;
-                    const avgBps = totalSec > 0 ? lastLoaded / totalSec : 0;
-                    const pct = chunkBlob.size > 0 ? lastLoaded / chunkBlob.size : 1;
-                    if (idleSec >= 12 || (totalSec >= 10 && pct < 0.8 && avgBps < 250 * 1024)) {
-                        slowAborted = true;
-                        cleanup();
-                        try { xhr.abort(); } catch (_) {}
-                    }
-                }, 2500);
+            // Chỉ ngắt nếu luồng chết hẳn (0 byte tiến triển trong 35 giây liên tục) — KHÔNG bao giờ hủy gói đang chạy đều!
+            watchdogTimer = setInterval(() => {
+                if ((Date.now() - lastProgressAt) >= 35000) {
+                    stalledAbort = true;
+                    cleanup();
+                    try { xhr.abort(); } catch (_) {}
+                }
+            }, 5000);
+
+            if (useRelay) {
+                xhr.open('PUT', '/api/media-library/uploads/relay', true);
+                let tok = localStorage.getItem('sungo_token') || '';
+                if (!tok) {
+                    try { tok = (JSON.parse(localStorage.getItem('sungo_user') || '{}')).token || ''; } catch (_) {}
+                }
+                if (!tok) {
+                    try {
+                        const m = document.cookie.match(/(?:^|;\s*)sungo_token=([^;]+)/);
+                        if (m) tok = decodeURIComponent(m[1]);
+                    } catch (_) {}
+                }
+                if (tok) xhr.setRequestHeader('Authorization', 'Bearer ' + tok);
+                const activeCompany = (localStorage.getItem('sungo_active_company') || '').toUpperCase().trim();
+                if (activeCompany) xhr.setRequestHeader('X-Company-Code', activeCompany);
+                xhr.setRequestHeader('Content-Type', 'application/octet-stream');
+                xhr.setRequestHeader('X-GCS-Upload-Url', uploadUrl);
+                xhr.setRequestHeader('X-Content-Range', `bytes ${startByte}-${endByte}/${totalBytes}`);
+                xhr.setRequestHeader('X-Mime-Type', contentType || 'application/octet-stream');
+            } else {
+                xhr.open('PUT', uploadUrl, true);
+                xhr.setRequestHeader('Content-Type', contentType || 'application/octet-stream');
+                xhr.setRequestHeader('Content-Range', `bytes ${startByte}-${endByte}/${totalBytes}`);
             }
 
-            xhr.open('PUT', uploadUrl, true);
-            xhr.setRequestHeader('Content-Type', contentType || 'application/octet-stream');
-            xhr.setRequestHeader('Content-Range', `bytes ${startByte}-${endByte}/${totalBytes}`);
             xhr.upload.onprogress = (ev) => {
                 if (ev.lengthComputable) {
                     if (ev.loaded > lastLoaded) {
@@ -475,6 +496,17 @@
             };
             xhr.onload = () => {
                 cleanup();
+                if (useRelay) {
+                    try {
+                        const j = JSON.parse(xhr.responseText || '{}');
+                        if (xhr.status === 200 && j.success) {
+                            return resolve({ status: j.gcs_status || 200, range: j.range || '' });
+                        }
+                        return reject(new Error(j.error || `Relay HTTP ${xhr.status}`));
+                    } catch (_) {
+                        return reject(new Error(`Relay HTTP ${xhr.status}`));
+                    }
+                }
                 if (xhr.status === 200 || xhr.status === 201 || xhr.status === 308) {
                     resolve({ status: xhr.status, range: xhr.getResponseHeader('Range') || '' });
                 } else {
@@ -484,13 +516,20 @@
             xhr.onerror = () => { cleanup(); reject(new Error('Lỗi kết nối mạng khi gửi gói dữ liệu')); };
             xhr.onabort = () => {
                 cleanup();
-                reject(new Error(slowAborted ? 'SLOW_FLOW_RETRY' : 'ABORTED'));
+                reject(new Error(stalledAbort ? 'SLOW_FLOW_RETRY' : 'ABORTED'));
             };
             xhr.send(chunkBlob);
         });
     }
 
-    function queryResumableOffset(uploadUrl, totalBytes) {
+    function queryResumableOffset(uploadUrl, totalBytes, useRelay) {
+        if (useRelay) {
+            return fetch('/api/media-library/uploads/relay-status', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ upload_url: uploadUrl, total_bytes: totalBytes })
+            }).then(r => r.json()).then(j => (j && j.success ? j.offset : null)).catch(() => null);
+        }
         return new Promise((resolve) => {
             const xhr = new XMLHttpRequest();
             xhr.open('PUT', uploadUrl, true);
@@ -1126,7 +1165,7 @@
             const statEl = document.getElementById(`ml-q-stat-${q.uid}`);
             const barEl = document.getElementById(`ml-q-bar-${q.uid}`);
             if (statEl) {
-                const modeTag = q.uploadMode === 'parallel' ? ' • 4 luồng' : '';
+                const modeTag = q.useRelay ? ' • Tăng tốc VN' : (q.uploadMode === 'parallel' ? ' • Đa luồng' : '');
                 const speedInfo = q.status === 'UPLOADING' && q.speedBps > 0
                     ? ` • ${formatBytes(q.speedBps)}/s • Còn ${formatEta(q.etaSec)}`
                     : '';
@@ -1165,7 +1204,7 @@
                                     onchange="window.modMediaLibrary.updateQueueTitle('${q.uid}', this.value)"
                                     class="w-full bg-white px-2.5 py-1 rounded-lg border border-slate-200 text-xs font-bold text-slate-800">
                                 <div id="ml-q-stat-${q.uid}" class="text-[11px] text-slate-500 mt-1">
-                                    ${esc(q.file.name)} • <b>${formatBytes(q.uploadedBytes)} / ${formatBytes(q.file.size)}</b> (${q.progress.toFixed(1)}%)${q.uploadMode === 'parallel' ? ' • 4 luồng' : ''}${speedInfo}
+                                    ${esc(q.file.name)} • <b>${formatBytes(q.uploadedBytes)} / ${formatBytes(q.file.size)}</b> (${q.progress.toFixed(1)}%)${q.useRelay ? ' • Tăng tốc VN' : (q.uploadMode === 'parallel' ? ' • Đa luồng' : '')}${speedInfo}
                                 </div>
                                 ${q.error ? `<div class="text-[11px] text-rose-600 font-semibold mt-0.5">${esc(q.error)}</div>` : ''}
                             </div>
@@ -1247,6 +1286,9 @@
             const productSku = (document.getElementById('ml-up-sku') || {}).value || '';
             const tags = (document.getElementById('ml-up-tags') || {}).value || '';
             const description = (document.getElementById('ml-up-desc') || {}).value || '';
+            const relayEl = document.getElementById('ml-up-use-relay');
+            const useRelay = relayEl ? Boolean(relayEl.checked) : true;
+            q.useRelay = useRelay;
 
             try {
                 // 1. Trích xuất ảnh thumbnail & thời lượng ngay trên trình duyệt nếu là video
@@ -1279,14 +1321,14 @@
                     q.gcsPath = initJson.gcs_path;
                     q.thumbUploadUrl = initJson.thumb_upload_url;
                     q.thumbGcsPath = initJson.thumb_gcs_path;
-                    q.chunkSize = initJson.chunk_size || (32 * 1024 * 1024);
+                    q.chunkSize = initJson.chunk_size || (8 * 1024 * 1024);
                     this.renderUploadQueue();
                 }
 
                 // 3. Tải thumbnail nhỏ lên trước (nếu có)
                 if (vm.thumbBlob && q.thumbUploadUrl && !q._thumbDone) {
                     try {
-                        await putChunkXhr(q.thumbUploadUrl, vm.thumbBlob, 0, vm.thumbBlob.size - 1, vm.thumbBlob.size, 'image/jpeg', null, q._activeXhrs);
+                        await putChunkXhr(q.thumbUploadUrl, vm.thumbBlob, 0, vm.thumbBlob.size - 1, vm.thumbBlob.size, 'image/jpeg', null, q._activeXhrs, useRelay);
                         q._thumbDone = true;
                     } catch (_) {}
                 }
@@ -1296,13 +1338,12 @@
                 q._speedSamples = [{ t: Date.now(), b: q.uploadedBytes || 0 }];
 
                 if (q.uploadMode === 'parallel' && Array.isArray(q.parts) && q.parts.length > 0) {
-                    // 4 LUỒNG SONG SONG (Parallel Composite Upload -> tận dụng tối đa băng thông cáp quang!)
                     const recalcTotal = () => q.parts.reduce((acc, p) => acc + (p.done ? p.size : (p.uploaded || 0)), 0);
                     const uploadOnePart = async (part) => {
                         if (part.done) return;
                         let partOffset = part.uploaded || 0;
                         if (partOffset > 0) {
-                            const confirmed = await queryResumableOffset(part.upload_url, part.size);
+                            const confirmed = await queryResumableOffset(part.upload_url, part.size, useRelay);
                             if (confirmed !== null) partOffset = confirmed;
                         }
                         if (partOffset >= part.size) {
@@ -1311,7 +1352,7 @@
                             this.recordRollingSpeed(q, recalcTotal());
                             return;
                         }
-                        const subChunkSize = Math.min(q.chunkSize || (32 * 1024 * 1024), part.size);
+                        const subChunkSize = Math.min(q.chunkSize || (8 * 1024 * 1024), part.size);
                         while (partOffset < part.size) {
                             if (q.status !== 'UPLOADING') return;
                             const localEnd = Math.min(partOffset + subChunkSize, part.size) - 1;
@@ -1324,13 +1365,13 @@
                                     await putChunkXhr(part.upload_url, slice, partOffset, localEnd, part.size, 'application/octet-stream', (partSent) => {
                                         part.uploaded = Math.min(partSent, part.size);
                                         this.recordRollingSpeed(q, recalcTotal());
-                                    }, q._activeXhrs);
+                                    }, q._activeXhrs, useRelay);
                                     ok = true;
                                 } catch (err) {
                                     if (q.status !== 'UPLOADING' || err.message === 'ABORTED') return;
                                     if (attempt >= 5) throw err;
                                     await new Promise(r => setTimeout(r, 1200 * attempt));
-                                    const confirmed = await queryResumableOffset(part.upload_url, part.size);
+                                    const confirmed = await queryResumableOffset(part.upload_url, part.size, useRelay);
                                     if (confirmed !== null && confirmed > partOffset) {
                                         partOffset = confirmed;
                                         part.uploaded = confirmed;
@@ -1348,7 +1389,8 @@
                     };
 
                     let nextIdx = 0;
-                    const workerCount = Math.min(q.concurrency || 4, q.parts.length);
+                    const isMobile = /iPhone|iPad|Android/i.test(navigator.userAgent || '');
+                    const workerCount = Math.min(isMobile ? 2 : (q.concurrency || 3), q.parts.length);
                     const workers = Array.from({ length: workerCount }, async () => {
                         while (q.status === 'UPLOADING') {
                             const i = nextIdx++;
@@ -1359,10 +1401,10 @@
                     await Promise.all(workers);
                     if (q.status !== 'UPLOADING') return;
                 } else {
-                    // File nhỏ <= 32 MB: 1 luồng resumable trực tiếp
+                    // File nhỏ <= 24 MB: 1 luồng resumable trực tiếp
                     let offset = q.uploadedBytes || 0;
                     if (offset > 0) {
-                        const confirmed = await queryResumableOffset(q.uploadUrl, total);
+                        const confirmed = await queryResumableOffset(q.uploadUrl, total, useRelay);
                         if (confirmed !== null) offset = confirmed;
                     }
                     while (offset < total) {
@@ -1376,13 +1418,13 @@
                             try {
                                 await putChunkXhr(q.uploadUrl, chunk, offset, end, total, mime, (sentTotal) => {
                                     this.recordRollingSpeed(q, sentTotal);
-                                }, q._activeXhrs);
+                                }, q._activeXhrs, useRelay);
                                 chunkOk = true;
                             } catch (chunkErr) {
                                 if (q.status !== 'UPLOADING' || chunkErr.message === 'ABORTED') return;
                                 if (attempt >= 5) throw chunkErr;
                                 await new Promise(r => setTimeout(r, 1200 * attempt));
-                                const confirmed = await queryResumableOffset(q.uploadUrl, total);
+                                const confirmed = await queryResumableOffset(q.uploadUrl, total, useRelay);
                                 if (confirmed !== null && confirmed > offset) {
                                     offset = confirmed;
                                     chunkOk = true;

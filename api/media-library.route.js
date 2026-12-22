@@ -1,5 +1,6 @@
 const express = require('express');
 const crypto = require('crypto');
+const https = require('https');
 const path = require('path');
 const router = express.Router();
 const pool = require('../config/database');
@@ -7,8 +8,8 @@ const gdriveService = require('../services/googleDrive.service');
 
 // Giới hạn tối đa 10 GB mỗi file (10 * 1024^3 bytes)
 const MAX_MEDIA_FILE_BYTES = 10 * 1024 * 1024 * 1024;
-const DEFAULT_CHUNK_BYTES = 32 * 1024 * 1024; // 32 MB cho kết nối băng thông cao (bội số 256 KB theo chuẩn GCS)
-const PARALLEL_THRESHOLD_BYTES = 32 * 1024 * 1024; // File > 32 MB tự tách đa luồng song song (4 luồng cùng lúc)
+const DEFAULT_CHUNK_BYTES = 8 * 1024 * 1024; // 8 MB (bội số 256 KB — tối ưu mượt trên cả iPhone Wi-Fi/4G và không lặp lại nhiều khi nối mạng)
+const PARALLEL_THRESHOLD_BYTES = 24 * 1024 * 1024; // File > 24 MB tự tách đa luồng song song
 const MAX_GCS_COMPOSE_PARTS = 32; // Giới hạn ghép gốc của Google Cloud Storage combine()
 
 const VALID_CATEGORIES = new Set([
@@ -452,7 +453,7 @@ router.post('/uploads/init', async (req, res) => {
             thumbUploadUrl = tUri;
         }
 
-        // File > 32 MB: bật Parallel Composite Upload (tối đa 32 phần, tải song song 4 luồng lên GCS -> nhanh gấp 3–4 lần)
+        // File > 24 MB: bật Parallel Composite Upload (tối đa 32 phần, tải song song 3 luồng lên GCS -> nhanh & ổn định trên cả iPhone)
         if (fileSize > PARALLEL_THRESHOLD_BYTES) {
             const minPartSize = 16 * 1024 * 1024;
             const rawPartSize = Math.max(minPartSize, Math.ceil(fileSize / MAX_GCS_COMPOSE_PARTS));
@@ -486,7 +487,7 @@ router.post('/uploads/init', async (req, res) => {
             return res.json({
                 success: true,
                 mode: 'parallel',
-                concurrency: 4,
+                concurrency: 3,
                 parts,
                 gcs_path: gcsPath,
                 thumb_upload_url: thumbUploadUrl,
@@ -518,6 +519,111 @@ router.post('/uploads/init', async (req, res) => {
     } catch (err) {
         console.error('[MediaLibrary] POST /uploads/init error:', err.message);
         res.status(500).json({ success: false, error: 'Không thể khởi tạo phiên tải lên GCS: ' + err.message });
+    }
+});
+
+function isAllowedGcsUploadUrl(rawUrl) {
+    if (!rawUrl || !gdriveService.gcsBucketName) return false;
+    const prefix = `https://storage.googleapis.com/upload/storage/v1/b/${gdriveService.gcsBucketName}/o?`;
+    return String(rawUrl).startsWith(prefix);
+}
+
+/**
+ * 4.5 PUT /api/media-library/uploads/relay
+ * Chuyển tiếp luồng nhị phân 8MB trực tiếp (0 MB ghi ổ cứng VPS) qua tuyến Datacenter VN -> GCS Singapore
+ * Giúp vượt hoàn toàn tình trạng nhà mạng VN bóp băng thông quốc tế giờ cao điểm trên 4G/Wi-Fi cá nhân!
+ */
+router.put('/uploads/relay', (req, res) => {
+    const uploadUrl = String(req.headers['x-gcs-upload-url'] || '').trim();
+    const contentRange = String(req.headers['x-content-range'] || '').trim();
+    const mimeType = String(req.headers['x-mime-type'] || 'application/octet-stream').trim();
+    const contentLength = req.headers['content-length'];
+
+    if (!isAllowedGcsUploadUrl(uploadUrl) || !contentRange) {
+        return res.status(400).json({ success: false, error: 'Tham số phiên relay GCS không hợp lệ.' });
+    }
+
+    let parsedUrl;
+    try {
+        parsedUrl = new URL(uploadUrl);
+    } catch (_) {
+        return res.status(400).json({ success: false, error: 'URL upload không hợp lệ.' });
+    }
+
+    const outHeaders = {
+        'Content-Type': mimeType,
+        'Content-Range': contentRange
+    };
+    if (contentLength !== undefined) outHeaders['Content-Length'] = contentLength;
+
+    let responded = false;
+    const finish = (httpCode, payload) => {
+        if (responded || res.headersSent) return;
+        responded = true;
+        res.status(httpCode).json(payload);
+    };
+
+    const gcsReq = https.request({
+        hostname: parsedUrl.hostname,
+        port: 443,
+        path: parsedUrl.pathname + parsedUrl.search,
+        method: 'PUT',
+        headers: outHeaders,
+        timeout: 120000
+    }, (gcsRes) => {
+        let body = '';
+        gcsRes.setEncoding('utf8');
+        gcsRes.on('data', (c) => { if (body.length < 2048) body += c; });
+        gcsRes.on('end', () => {
+            const st = gcsRes.statusCode || 500;
+            if (st === 200 || st === 201 || st === 308) {
+                finish(200, { success: true, gcs_status: st, range: gcsRes.headers.range || '' });
+            } else {
+                finish(502, { success: false, gcs_status: st, error: `GCS HTTP ${st}`, detail: body.slice(0, 300) });
+            }
+        });
+    });
+
+    gcsReq.on('timeout', () => {
+        try { gcsReq.destroy(); } catch (_) {}
+        finish(504, { success: false, error: 'Timeout kết nối tới Google Cloud Storage' });
+    });
+    gcsReq.on('error', (err) => {
+        finish(502, { success: false, error: err.message });
+    });
+    req.on('aborted', () => {
+        try { gcsReq.destroy(); } catch (_) {}
+    });
+
+    req.pipe(gcsReq);
+});
+
+/**
+ * 4.6 POST /api/media-library/uploads/relay-status
+ * Kiểm tra offset thực tế đã nhận trên GCS qua server VN khi cần nối lại (Resume)
+ */
+router.post('/uploads/relay-status', async (req, res) => {
+    const uploadUrl = String(req.body?.upload_url || '').trim();
+    const totalBytes = Number(req.body?.total_bytes || 0);
+    if (!isAllowedGcsUploadUrl(uploadUrl) || !Number.isFinite(totalBytes) || totalBytes <= 0) {
+        return res.status(400).json({ success: false, error: 'Tham số không hợp lệ' });
+    }
+    try {
+        const gcsRes = await fetch(uploadUrl, {
+            method: 'PUT',
+            headers: { 'Content-Range': `bytes */${totalBytes}`, 'Content-Length': '0' }
+        });
+        if (gcsRes.status === 200 || gcsRes.status === 201) {
+            return res.json({ success: true, offset: totalBytes });
+        }
+        if (gcsRes.status === 308) {
+            const range = gcsRes.headers.get('range') || '';
+            const m = range.match(/bytes=0-(\d+)/);
+            return res.json({ success: true, offset: m ? Number(m[1]) + 1 : 0 });
+        }
+        return res.json({ success: false, offset: null });
+    } catch (e) {
+        return res.json({ success: false, offset: null, error: e.message });
     }
 });
 
