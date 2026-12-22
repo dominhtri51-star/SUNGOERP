@@ -391,6 +391,26 @@
                         placeholder="Ghi chú thêm cho đơn (không bắt buộc)..."
                         class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white text-xs font-medium text-slate-800 outline-none focus:border-emerald-500" />
 
+                    <!-- CHẾ ĐỘ HỘI SỞ GIAO HÀNG (CHỈ HIỆN KHI ĐĂNG NHẬP CHI NHÁNH / CÔNG TY CON) -->
+                    <div id="bpos-ic-delivery-mode-wrap" class="hidden rounded-xl border border-indigo-200 bg-indigo-50/70 p-2.5 space-y-1.5">
+                        <div class="text-[10px] font-black text-indigo-900 uppercase flex items-center gap-1.5">
+                            <i class="fas fa-truck-fast text-indigo-600"></i>
+                            <span>Hình thức Kho Hội sở giao hàng</span>
+                        </div>
+                        <div class="grid grid-cols-2 gap-1.5">
+                            <button type="button" id="bpos-ic-mode-direct" onclick="window.modBranchPos.setIntercompanyDeliveryMode('DIRECT_CUSTOMER')"
+                                class="px-2.5 py-2 rounded-lg border-2 text-left transition cursor-pointer border-emerald-500 bg-emerald-50 text-emerald-900">
+                                <div class="text-[11px] font-black flex items-center gap-1"><span>🚚</span><span>Giao thẳng khách</span></div>
+                                <div class="text-[9px] font-semibold text-slate-600 leading-tight mt-0.5">Phiếu gửi & xuất in tên CN (che Hội sở)</div>
+                            </button>
+                            <button type="button" id="bpos-ic-mode-branch" onclick="window.modBranchPos.setIntercompanyDeliveryMode('BRANCH_WAREHOUSE')"
+                                class="px-2.5 py-2 rounded-lg border-2 text-left transition cursor-pointer border-slate-200 bg-white text-slate-700 hover:border-slate-300">
+                                <div class="text-[11px] font-black flex items-center gap-1"><span>🏢</span><span>Giao về kho CN</span></div>
+                                <div class="text-[9px] font-semibold text-slate-500 leading-tight mt-0.5">Hội sở xuất giao về kho chi nhánh</div>
+                            </button>
+                        </div>
+                    </div>
+
                     <!-- THÔNG TIN GỬI HÀNG / CHÀNH XE (TÙY CHỌN CHO PHIẾU GỬI & XUẤT KHO) -->
                     <div class="rounded-xl border border-slate-200 bg-slate-50/70 overflow-hidden">
                         <button type="button" onclick="window.modBranchPos.toggleCarrierBox()"
@@ -962,8 +982,40 @@
         scannerActive: false,
         lastScannedKey: '',
         lastScannedAt: 0,
-        custSearchTimer: null
+        custSearchTimer: null,
+        intercompanyDeliveryMode: 'DIRECT_CUSTOMER'
     };
+
+    function isSubsidiaryWorkspace() {
+        const comp = (window.SungoWorkspace && window.SungoWorkspace.activeCompany) || window.__sungoCompany || null;
+        if (comp && typeof comp.is_hq === 'boolean') return !comp.is_hq;
+        const code = (localStorage.getItem('sungo_active_company') || 'HQ').toUpperCase().trim();
+        return Boolean(code && code !== 'HQ');
+    }
+
+    function setIntercompanyDeliveryMode(mode) {
+        const norm = (String(mode || '').toUpperCase() === 'BRANCH_WAREHOUSE') ? 'BRANCH_WAREHOUSE' : 'DIRECT_CUSTOMER';
+        state.intercompanyDeliveryMode = norm;
+        const btnDirect = document.getElementById('bpos-ic-mode-direct');
+        const btnBranch = document.getElementById('bpos-ic-mode-branch');
+        if (btnDirect) {
+            btnDirect.className = 'px-2.5 py-2 rounded-lg border-2 text-left transition cursor-pointer ' +
+                (norm === 'DIRECT_CUSTOMER'
+                    ? 'border-emerald-500 bg-emerald-50 text-emerald-900 shadow-2xs'
+                    : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300');
+        }
+        if (btnBranch) {
+            btnBranch.className = 'px-2.5 py-2 rounded-lg border-2 text-left transition cursor-pointer ' +
+                (norm === 'BRANCH_WAREHOUSE'
+                    ? 'border-indigo-500 bg-indigo-50 text-indigo-900 shadow-2xs'
+                    : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300');
+        }
+    }
+
+    function syncDeliveryModeWrapVisibility() {
+        const wrap = document.getElementById('bpos-ic-delivery-mode-wrap');
+        if (wrap) wrap.classList.toggle('hidden', !isSubsidiaryWorkspace());
+    }
 
     const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     const fmt = (n) => new Intl.NumberFormat('vi-VN').format(Math.round(Number(n) || 0)) + ' đ';
@@ -1056,6 +1108,8 @@
             state.warehouses = data.warehouses || [];
             state.categories = data.categories || [];
             state.canCreateOrder = data.user ? data.user.can_create_order !== false : true;
+            syncDeliveryModeWrapVisibility();
+            setIntercompanyDeliveryMode('DIRECT_CUSTOMER');
 
             const savedWh = localStorage.getItem(STORAGE_WH_KEY);
             const matchedSaved = savedWh && state.warehouses.find(w => w.id === savedWh);
@@ -1769,7 +1823,8 @@
             carrier_address: val('bpos-carrier-address'),
             recipient_name: val('bpos-recipient-name'),
             recipient_phone: val('bpos-recipient-phone'),
-            shipping_note: val('bpos-shipping-note')
+            shipping_note: val('bpos-shipping-note'),
+            intercompany_delivery_mode: state.intercompanyDeliveryMode || 'DIRECT_CUSTOMER'
         };
     }
 
@@ -1781,6 +1836,7 @@
         set('bpos-recipient-name', ord?.recipient_name || '');
         set('bpos-recipient-phone', ord?.recipient_phone || '');
         set('bpos-shipping-note', ord?.shipping_note || '');
+        setIntercompanyDeliveryMode(ord?.intercompany_delivery_mode || 'DIRECT_CUSTOMER');
         const hasAny = !!(ord && (ord.delivery_company || ord.driver_name || ord.carrier_address || ord.recipient_name || ord.recipient_phone || ord.shipping_note));
         toggleCarrierBox(hasAny);
     }
@@ -3563,6 +3619,7 @@
         payFull,
         payZero,
         toggleCarrierBox,
+        setIntercompanyDeliveryMode,
         startEditOrder,
         cancelEditOrder,
         editLastOrder,

@@ -32,6 +32,245 @@ const HQ_LOCKED_CANCEL_STATUSES = new Set(['SHIPPED', 'COMPLETED']);
 const HQ_SHIPPED_STATUSES = new Set(['COMPLETED']);
 const PO_RECEIVED_STATUSES = new Set(['HOÀN TẤT NHẬP KHO', 'ĐÃ NHẬP KHO', 'COMPLETED']);
 
+const DELIVERY_MODE_DIRECT = 'DIRECT_CUSTOMER';
+const DELIVERY_MODE_BRANCH_WH = 'BRANCH_WAREHOUSE';
+
+function normalizeDeliveryMode(raw) {
+    const up = String(raw || '').trim().toUpperCase();
+    if (up === DELIVERY_MODE_BRANCH_WH || up === 'BRANCH' || up === 'WAREHOUSE') return DELIVERY_MODE_BRANCH_WH;
+    return DELIVERY_MODE_DIRECT;
+}
+
+const _ensuredDeliveryModeDbs = new Set();
+async function ensureDeliveryModeColumn(dbPool) {
+    if (!dbPool || typeof dbPool.query !== 'function') return;
+    let dbKey = 'default';
+    try {
+        if (dbPool === pool && typeof pool.getCompanyContext === 'function') {
+            const ctx = pool.getCompanyContext();
+            dbKey = (ctx && (ctx.db_name || ctx.code)) ? String(ctx.db_name || ctx.code) : 'HQ';
+        } else if (dbPool === pool.hq) {
+            dbKey = 'HQ';
+        } else if (dbPool.options && dbPool.options.database) {
+            dbKey = String(dbPool.options.database);
+        }
+    } catch (_) {}
+    if (_ensuredDeliveryModeDbs.has(dbKey)) return;
+    try {
+        // Kiểm tra nhẹ trong information_schema trước — tránh khóa ACCESS EXCLUSIVE nếu cột đã có!
+        const chk = await dbPool.query(
+            `SELECT 1 FROM information_schema.columns WHERE table_name = 'orders' AND column_name = 'intercompany_delivery_mode' LIMIT 1`
+        );
+        if (!chk.rows.length) {
+            await dbPool.query(`ALTER TABLE orders ADD COLUMN IF NOT EXISTS intercompany_delivery_mode VARCHAR(30) DEFAULT 'DIRECT_CUSTOMER'`);
+        }
+        _ensuredDeliveryModeDbs.add(dbKey);
+    } catch (e) {
+        console.warn('[IntercompanyOrder] ensureDeliveryModeColumn warning:', e.message);
+    }
+}
+
+const _brandingCache = new Map();
+const BRANDING_CACHE_TTL_MS = 60 * 1000;
+
+async function getSubsidiaryBranding(subCode) {
+    const code = String(subCode || '').toUpperCase().trim();
+    if (!code || code === 'HQ') return null;
+    const cached = _brandingCache.get(code);
+    if (cached && (Date.now() - cached.ts) < BRANDING_CACHE_TTL_MS) {
+        return cached.data;
+    }
+    try {
+        const companyContext = require('./companyContext.service');
+        const subCompany = await companyContext.getCompanyByCode(code);
+        if (!subCompany || subCompany.is_hq) return null;
+
+        let settingsMap = {};
+        if (subCompany.db_name) {
+            const subPool = pool.getPoolForDb(subCompany.db_name);
+            if (subPool) {
+                try {
+                    const sRes = await subPool.query(
+                        `SELECT setting_key, setting_value FROM system_settings
+                         WHERE setting_key IN (
+                            'store_name','store_phone','store_address','store_logo','store_tax',
+                            'company_name','company_hotline','company_address','company_stamp_url',
+                            'shipping_sender_name','shipping_sender_phone','shipping_sender_address',
+                            'shipping_title','shipping_warning_text','shipping_footer_text',
+                            'delivery_store_name','delivery_store_phone','delivery_store_address',
+                            'delivery_title','delivery_notes','delivery_sign_deliverer','delivery_sign_receiver'
+                         )`
+                    );
+                    for (const r of (sRes.rows || [])) {
+                        settingsMap[r.setting_key] = r.setting_value;
+                    }
+                } catch (_) {}
+            }
+        }
+
+        const pick = (...vals) => {
+            for (const v of vals) {
+                if (v !== null && v !== undefined && String(v).trim() !== '') return String(v).trim();
+            }
+            return '';
+        };
+
+        const data = {
+            sub_company_code: code,
+            sub_company_name: pick(subCompany.name, settingsMap.company_name, settingsMap.store_name, code),
+            sub_short_name: pick(subCompany.short_name, subCompany.name, code),
+            sub_phone: pick(subCompany.phone, settingsMap.company_hotline, settingsMap.store_phone),
+            sub_address: pick(subCompany.address, settingsMap.company_address, settingsMap.store_address),
+            sub_tax: pick(subCompany.tax_code, settingsMap.store_tax),
+            sender_name: pick(settingsMap.shipping_sender_name, settingsMap.store_name, subCompany.name, subCompany.short_name, code),
+            sender_phone: pick(settingsMap.shipping_sender_phone, settingsMap.store_phone, subCompany.phone),
+            sender_address: pick(settingsMap.shipping_sender_address, settingsMap.store_address, subCompany.address),
+            sender_logo: pick(settingsMap.store_logo, subCompany.logo_url),
+            company_stamp_url: pick(settingsMap.company_stamp_url),
+            delivery_store_name: pick(settingsMap.delivery_store_name, settingsMap.store_name, subCompany.name, subCompany.short_name, code),
+            delivery_store_phone: pick(settingsMap.delivery_store_phone, settingsMap.store_phone, subCompany.phone),
+            delivery_store_address: pick(settingsMap.delivery_store_address, settingsMap.store_address, subCompany.address),
+            delivery_title: pick(settingsMap.delivery_title, 'PHIẾU XUẤT KHO KIÊM BIÊN BẢN GIAO HÀNG'),
+            delivery_notes: pick(settingsMap.delivery_notes),
+            delivery_sign_deliverer: pick(settingsMap.delivery_sign_deliverer, 'THỦ KHO XUẤT / NGƯỜI GIAO HÀNG'),
+            delivery_sign_receiver: pick(settingsMap.delivery_sign_receiver, 'BÊN NHẬN / NGƯỜI NHẬN HÀNG'),
+            shipping_title: pick(settingsMap.shipping_title, 'PHIẾU GỬI HÀNG CHÀNH XE'),
+            shipping_warning_text: pick(settingsMap.shipping_warning_text, '⚠️ HÀNG ĐIỆN TỬ - DỄ VỠ XIN NHẸ TAY • KHÔNG ĐÈ NẶNG'),
+            shipping_footer_text: pick(settingsMap.shipping_footer_text, 'Ký nhận chành xe: ........................')
+        };
+        _brandingCache.set(code, { ts: Date.now(), data });
+        return data;
+    } catch (e) {
+        console.warn('[IntercompanyOrder] getSubsidiaryBranding error:', e.message);
+        return null;
+    }
+}
+
+async function resolveIntercompanyBrandingForOrder(ord) {
+    if (!ord || !ord.order_code) return null;
+    const hqCode = String(ord.order_code).trim();
+    const m = hqCode.match(/^IC-([A-Z0-9_]+)-(.+?)(?:-BS\d+)?$/i);
+    if (!m) return null;
+    const subCode = String(m[1]).toUpperCase().trim();
+    const subOrderCode = String(m[2]).trim();
+    const branding = await getSubsidiaryBranding(subCode);
+    if (!branding) return null;
+    const deliveryMode = normalizeDeliveryMode(ord.intercompany_delivery_mode);
+    return {
+        is_intercompany: true,
+        is_supplementary: /-BS\d+$/i.test(hqCode),
+        sub_order_code: subOrderCode,
+        delivery_mode: deliveryMode,
+        ...branding
+    };
+}
+
+async function resolveSubsidiaryShipTo(subPool, order, subCompany) {
+    const deliveryMode = normalizeDeliveryMode(order.intercompany_delivery_mode);
+    const subCode = String(subCompany.code || '').toUpperCase().trim();
+    const subName = String(subCompany.name || subCompany.short_name || subCode).trim();
+    const subShort = String(subCompany.short_name || subName).trim();
+
+    let subCust = null;
+    if (order.customer_id) {
+        try {
+            const cRes = await subPool.query(
+                `SELECT id, full_name, name, phone, address FROM customers WHERE id = $1 LIMIT 1`,
+                [order.customer_id]
+            );
+            subCust = cRes.rows[0] || null;
+        } catch (_) {}
+    }
+
+    const endCustName = String(order.recipient_name || order.customer_name || (subCust && (subCust.full_name || subCust.name)) || 'Khách Lẻ').trim();
+    const endCustPhone = String(order.recipient_phone || order.customer_phone || (subCust && subCust.phone) || '').trim();
+    const endCustAddress = String(order.license_plate || order.customer_address || (subCust && subCust.address) || '').trim();
+
+    if (deliveryMode === DELIVERY_MODE_BRANCH_WH) {
+        return {
+            delivery_mode: DELIVERY_MODE_BRANCH_WH,
+            recipient_name: `Kho ${subShort} (${subCode})`,
+            recipient_phone: String(subCompany.phone || '').trim(),
+            license_plate: String(subCompany.address || '').trim(),
+            delivery_company: String(order.delivery_company || '').trim(),
+            carrier_address: String(order.carrier_address || '').trim(),
+            driver_name: String(order.driver_name || '').trim(),
+            vehicle_plate: String(order.vehicle_plate || '').trim(),
+            shipping_note: String(order.shipping_note || '').trim(),
+            fee_payer: String(order.fee_payer || '').trim(),
+            end_customer_name: endCustName,
+            end_customer_phone: endCustPhone,
+            end_customer_address: endCustAddress
+        };
+    }
+
+    return {
+        delivery_mode: DELIVERY_MODE_DIRECT,
+        recipient_name: endCustName,
+        recipient_phone: endCustPhone,
+        license_plate: endCustAddress,
+        delivery_company: String(order.delivery_company || '').trim(),
+        carrier_address: String(order.carrier_address || '').trim(),
+        driver_name: String(order.driver_name || '').trim(),
+        vehicle_plate: String(order.vehicle_plate || '').trim(),
+        shipping_note: String(order.shipping_note || '').trim(),
+        fee_payer: String(order.fee_payer || '').trim(),
+        end_customer_name: endCustName,
+        end_customer_phone: endCustPhone,
+        end_customer_address: endCustAddress
+    };
+}
+
+function isShipToDifferent(hqOrd, shipTo) {
+    if (!hqOrd || !shipTo) return false;
+    const eq = (a, b) => String(a || '').trim() === String(b || '').trim();
+    return !(
+        eq(hqOrd.intercompany_delivery_mode || DELIVERY_MODE_DIRECT, shipTo.delivery_mode) &&
+        eq(hqOrd.recipient_name, shipTo.recipient_name) &&
+        eq(hqOrd.recipient_phone, shipTo.recipient_phone) &&
+        eq(hqOrd.license_plate, shipTo.license_plate) &&
+        eq(hqOrd.delivery_company, shipTo.delivery_company) &&
+        eq(hqOrd.carrier_address, shipTo.carrier_address) &&
+        eq(hqOrd.driver_name, shipTo.driver_name) &&
+        eq(hqOrd.vehicle_plate, shipTo.vehicle_plate) &&
+        eq(hqOrd.shipping_note, shipTo.shipping_note)
+    );
+}
+
+async function syncShipToFieldsOnHqOrder(hqOrderId, shipTo, subCompany) {
+    if (!hqOrderId || !shipTo) return false;
+    await ensureDeliveryModeColumn(pool.hq);
+    const subAddr = String((subCompany && subCompany.address) || '').trim();
+    await pool.hq.query(
+        `UPDATE orders
+         SET customer_address = CASE WHEN COALESCE(TRIM(customer_address), '') = '' THEN $1 ELSE customer_address END,
+             recipient_name = $2,
+             recipient_phone = $3,
+             license_plate = $4,
+             delivery_company = $5,
+             carrier_address = $6,
+             driver_name = $7,
+             vehicle_plate = $8,
+             shipping_note = $9,
+             intercompany_delivery_mode = $10
+         WHERE id = $11`,
+        [
+            subAddr,
+            shipTo.recipient_name || '',
+            shipTo.recipient_phone || '',
+            shipTo.license_plate || '',
+            shipTo.delivery_company || '',
+            shipTo.carrier_address || '',
+            shipTo.driver_name || '',
+            shipTo.vehicle_plate || '',
+            shipTo.shipping_note || '',
+            shipTo.delivery_mode || DELIVERY_MODE_DIRECT,
+            hqOrderId
+        ]
+    );
+    return true;
+}
+
 function formatVnStamp(dateObj = new Date()) {
     const vn = new Date(dateObj.getTime() + 7 * 3600 * 1000);
     const dd = String(vn.getUTCDate()).padStart(2, '0');
@@ -303,10 +542,12 @@ async function createHqOrderWithItems({
     subCode,
     items,
     notes,
+    shipTo = null,
     warehouseId = null,
     warehouseName = null,
     status = 'PROCESSING'
 }) {
+    await ensureDeliveryModeColumn(pool.hq);
     const subCust = await ensureSubCustomerInHqDb(subCompany);
     const totalIntercompany = Math.round(items.reduce((s, it) => s + Math.round((parseFloat(it.quantity) || 0) * (parseFloat(it.price) || 0)), 0));
     const totalHqCogs = Math.round(items.reduce((s, it) => s + Math.round((parseFloat(it.quantity) || 0) * (parseFloat(it.cost_price) || 0)), 0));
@@ -317,17 +558,26 @@ async function createHqOrderWithItems({
         await hqClient.query('BEGIN');
         const ordIns = await hqClient.query(
             `INSERT INTO orders (
-                order_code, customer_id, customer_name, customer_phone,
+                order_code, customer_id, customer_name, customer_phone, customer_address,
                 subtotal_amount, total_amount, cost_of_goods, gross_profit, net_profit,
-                status, warehouse_id, warehouse_name, created_at, notes
+                status, warehouse_id, warehouse_name, created_at, notes,
+                recipient_name, recipient_phone, license_plate,
+                delivery_company, carrier_address, driver_name, vehicle_plate, shipping_note,
+                intercompany_delivery_mode
              ) VALUES (
-                $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, NOW(), $13
+                $1, $2, $3, $4, $5,
+                $6, $7, $8, $9, $10,
+                $11, $12, $13, NOW(), $14,
+                $15, $16, $17,
+                $18, $19, $20, $21, $22,
+                $23
              ) RETURNING id, order_code, status, customer_id`,
             [
                 hqOrderCode,
                 subCust.id,
                 `${subName} (${subCode})`,
                 subCompany.phone || subCust.phone || '',
+                subCompany.address || '',
                 totalIntercompany,
                 totalIntercompany,
                 totalHqCogs,
@@ -336,7 +586,16 @@ async function createHqOrderWithItems({
                 status,
                 warehouseId || null,
                 warehouseName || null,
-                notes
+                notes,
+                (shipTo && shipTo.recipient_name) || '',
+                (shipTo && shipTo.recipient_phone) || '',
+                (shipTo && shipTo.license_plate) || '',
+                (shipTo && shipTo.delivery_company) || '',
+                (shipTo && shipTo.carrier_address) || '',
+                (shipTo && shipTo.driver_name) || '',
+                (shipTo && shipTo.vehicle_plate) || '',
+                (shipTo && shipTo.shipping_note) || '',
+                (shipTo && shipTo.delivery_mode) || DELIVERY_MODE_DIRECT
             ]
         );
         const newHqOrder = ordIns.rows[0];
@@ -375,7 +634,8 @@ async function createHqOrderWithItems({
     }
 }
 
-async function updateOpenHqOrderInPlace({ hqOrder, newItems, syncLogLine, revertPackedIfAdded = true }) {
+async function updateOpenHqOrderInPlace({ hqOrder, newItems, syncLogLine, revertPackedIfAdded = true, shipTo = null }) {
+    await ensureDeliveryModeColumn(pool.hq);
     const hqClient = await pool.hq.connect();
     try {
         await hqClient.query('BEGIN');
@@ -481,9 +741,29 @@ async function updateOpenHqOrderInPlace({ hqOrder, newItems, syncLogLine, revert
                  gross_profit = $4,
                  net_profit = $5,
                  status = $6,
-                 notes = $7
+                 notes = $7,
+                 recipient_name = COALESCE($9, recipient_name),
+                 recipient_phone = COALESCE($10, recipient_phone),
+                 license_plate = COALESCE($11, license_plate),
+                 delivery_company = COALESCE($12, delivery_company),
+                 carrier_address = COALESCE($13, carrier_address),
+                 driver_name = COALESCE($14, driver_name),
+                 vehicle_plate = COALESCE($15, vehicle_plate),
+                 shipping_note = COALESCE($16, shipping_note),
+                 intercompany_delivery_mode = COALESCE($17, intercompany_delivery_mode)
              WHERE id = $8`,
-            [newSubtotal, newTotal, newCogs, newGrossProfit, newGrossProfit, nextStatus, nextNotes, curOrd.id]
+            [
+                newSubtotal, newTotal, newCogs, newGrossProfit, newGrossProfit, nextStatus, nextNotes, curOrd.id,
+                shipTo ? (shipTo.recipient_name || '') : null,
+                shipTo ? (shipTo.recipient_phone || '') : null,
+                shipTo ? (shipTo.license_plate || '') : null,
+                shipTo ? (shipTo.delivery_company || '') : null,
+                shipTo ? (shipTo.carrier_address || '') : null,
+                shipTo ? (shipTo.driver_name || '') : null,
+                shipTo ? (shipTo.vehicle_plate || '') : null,
+                shipTo ? (shipTo.shipping_note || '') : null,
+                shipTo ? (shipTo.delivery_mode || DELIVERY_MODE_DIRECT) : null
+            ]
         );
 
         if (curOrd.customer_id) {
@@ -570,6 +850,8 @@ async function syncSubsidiaryOrderToHq({
     const subCode = String(subCompany.code).toUpperCase().trim();
     const subName = String(subCompany.name || subCompany.short_name || subCode).trim();
     const actorName = actorUser ? (actorUser.full_name || actorUser.name || actorUser.username || subName) : subName;
+
+    await Promise.all([ensureDeliveryModeColumn(pool.hq), ensureDeliveryModeColumn(subPool)]);
 
     // 1. Đọc đơn hàng từ DB chi nhánh
     const ordRes = await subPool.query(`SELECT * FROM orders WHERE id = $1 LIMIT 1`, [orderId]);
@@ -676,6 +958,7 @@ async function syncSubsidiaryOrderToHq({
     }
 
     const { preparedItems, totalIntercompany, totalHqCogs } = await resolveHqTransferItems(rawItems, subCompany);
+    const shipTo = await resolveSubsidiaryShipTo(subPool, order, subCompany);
     const stamp = formatVnStamp();
 
     // -------------------------------------------------------------------------
@@ -702,7 +985,8 @@ async function syncSubsidiaryOrderToHq({
         );
         const createdPo = poIns.rows[0];
 
-        const hqNotes = `Đơn nội bộ tự động từ chi nhánh ${subName} (${subCode}) | Đơn CN: ${order.order_code} | PO CN: ${poCode} | KH cuối: ${order.customer_name || '---'}${order.customer_phone ? ' (' + order.customer_phone + ')' : ''}`;
+        const modeDesc = shipTo.delivery_mode === DELIVERY_MODE_BRANCH_WH ? 'Giao về kho chi nhánh' : 'Giao thẳng khách';
+        const hqNotes = `Đơn nội bộ tự động từ chi nhánh ${subName} (${subCode}) | ${modeDesc} | Đơn CN: ${order.order_code} | PO CN: ${poCode} | KH cuối: ${shipTo.end_customer_name}${shipTo.end_customer_phone ? ' (' + shipTo.end_customer_phone + ')' : ''}${shipTo.end_customer_address ? ' | Đ/C: ' + shipTo.end_customer_address : ''}`;
         const createdHqOrder = await createHqOrderWithItems({
             hqOrderCode,
             subCompany,
@@ -710,6 +994,7 @@ async function syncSubsidiaryOrderToHq({
             subCode,
             items: preparedItems,
             notes: hqNotes,
+            shipTo,
             warehouseId: order.warehouse_id || null,
             warehouseName: order.warehouse_name || null,
             status: 'PROCESSING'
@@ -837,7 +1122,8 @@ async function syncSubsidiaryOrderToHq({
     // 3. Đồng bộ Đơn Hàng trên Hội Sở!
     if (!baseHq) {
         // Chưa có đơn HQ gốc -> tạo mới luôn
-        const hqNotes = `Đơn nội bộ tự động từ chi nhánh ${subName} (${subCode}) | Đơn CN: ${order.order_code} | PO CN: ${poCode} | KH cuối: ${order.customer_name || '---'}${order.customer_phone ? ' (' + order.customer_phone + ')' : ''}`;
+        const modeDesc = shipTo.delivery_mode === DELIVERY_MODE_BRANCH_WH ? 'Giao về kho chi nhánh' : 'Giao thẳng khách';
+        const hqNotes = `Đơn nội bộ tự động từ chi nhánh ${subName} (${subCode}) | ${modeDesc} | Đơn CN: ${order.order_code} | PO CN: ${poCode} | KH cuối: ${shipTo.end_customer_name}${shipTo.end_customer_phone ? ' (' + shipTo.end_customer_phone + ')' : ''}${shipTo.end_customer_address ? ' | Đ/C: ' + shipTo.end_customer_address : ''}`;
         const created = await createHqOrderWithItems({
             hqOrderCode,
             subCompany,
@@ -845,6 +1131,7 @@ async function syncSubsidiaryOrderToHq({
             subCode,
             items: preparedItems,
             notes: hqNotes,
+            shipTo,
             warehouseId: order.warehouse_id || null,
             warehouseName: order.warehouse_name || null,
             status: 'PROCESSING'
@@ -865,14 +1152,15 @@ async function syncSubsidiaryOrderToHq({
     const isBaseHqOpen = HQ_OPEN_STATUSES.has(baseHqStatus);
 
     if (isBaseHqOpen && activeHqOrders.length === 1) {
-        // TRƯỜNG HỢP 1: Đơn Hội sở CHƯA GIAO -> cập nhật trực tiếp toàn bộ mặt hàng + tồn kho + công nợ!
+        // TRƯỜNG HỢP 1: Đơn Hội sở CHƯA HOÀN TẤT -> cập nhật trực tiếp toàn bộ mặt hàng + tồn kho + công nợ + thông tin giao nhận Ship-To!
         if (overallDiff.changed) {
             const syncLine = `⚠️ [ĐỒNG BỘ SỬA ĐƠN CN ${stamp}] ${overallDiff.summaryText} (bởi ${actorName})`;
             const updRes = await updateOpenHqOrderInPlace({
                 hqOrder: baseHq,
                 newItems: preparedItems,
                 syncLogLine: syncLine,
-                revertPackedIfAdded: true
+                revertPackedIfAdded: true,
+                shipTo
             });
             if (updRes.updated) {
                 updatedHqOrder = true;
@@ -898,6 +1186,10 @@ async function syncSubsidiaryOrderToHq({
                     });
                 } catch (_) {}
             }
+        } else if (isShipToDifferent(baseHq, shipTo)) {
+            // Chỉ thay đổi thông tin người nhận / địa chỉ giao / chành xe / chế độ giao hàng -> đồng bộ Ship-To ngay!
+            await syncShipToFieldsOnHqOrder(baseHq.id, shipTo, subCompany);
+            updatedHqOrder = true;
         }
     } else if (overallDiff.changed) {
         // TRƯỜNG HỢP 2: Đơn HQ gốc ĐÃ GIAO (SHIPPED / COMPLETED) -> giữ nguyên chứng từ đã giao & xử lý phần chênh lệch!
@@ -934,6 +1226,7 @@ async function syncSubsidiaryOrderToHq({
                     subCode,
                     items: overallDiff.added,
                     notes: suppNotes,
+                    shipTo,
                     warehouseId: baseHq.warehouse_id || order.warehouse_id || null,
                     warehouseName: baseHq.warehouse_name || order.warehouse_name || null,
                     status: 'PROCESSING'
@@ -1225,7 +1518,15 @@ async function syncHqOrderStatusBackToSubsidiary({ hqOrderId, actorUser, statusC
 module.exports = {
     syncSubsidiaryOrderToHq,
     syncHqOrderStatusBackToSubsidiary,
+    resolveIntercompanyBrandingForOrder,
+    getSubsidiaryBranding,
+    resolveSubsidiaryShipTo,
+    syncShipToFieldsOnHqOrder,
+    ensureDeliveryModeColumn,
+    normalizeDeliveryMode,
     computeItemsDiff,
+    DELIVERY_MODE_DIRECT,
+    DELIVERY_MODE_BRANCH_WH,
     HQ_SUPPLIER_CODE,
     HQ_SUPPLIER_NAME
 };

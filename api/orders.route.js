@@ -481,6 +481,7 @@ async function attachFifoPaymentStatus(clientOrPool, orders) {
 // GET: LẤY DANH SÁCH ĐƠN HÀNG (Tích hợp Khóa SQL "Mù Kho Khác" cho Thủ kho & Cô lập đơn Chi nhánh)
 router.get('/', async (req, res) => {
     try {
+        await intercompanyOrder.ensureDeliveryModeColumn(pool);
         const { date_from, date_to, limit, status, search } = req.query;
         const scope = getOrderAccessScope(req);
         let query = `
@@ -501,6 +502,7 @@ router.get('/', async (req, res) => {
                 o.quote_sign_token, o.customer_address, o.carrier_address, o.recipient_name,
                 o.recipient_phone, o.vehicle_plate, o.shipping_note, o.dispatched_by, o.dispatched_at,
                 o.warehouse_commission, o.fee_payer,
+                COALESCE(o.intercompany_delivery_mode, 'DIRECT_CUSTOMER') as intercompany_delivery_mode,
                 COALESCE(NULLIF(o.customer_name, ''), c.full_name, 'Khách Lẻ') as customer_name,
                 COALESCE(NULLIF(o.customer_phone, ''), c.phone, '') as customer_phone,
                 c.tier as customer_tier,
@@ -683,6 +685,14 @@ router.get('/', async (req, res) => {
                 }
                 o.has_zero_cost = o.items.length > 0 && o.items.some(i => parseFloat(i.import_price) <= 0);
             });
+            // Gắn thông tin thương hiệu Chi nhánh (White-label & Bill-To/Ship-To) cho các đơn nội bộ IC-... bên Hội sở
+            if (!req.company || req.company.is_hq) {
+                await Promise.all(orders.map(async (o) => {
+                    if (o.order_code && /^IC-/i.test(o.order_code)) {
+                        o.intercompany_branding = await intercompanyOrder.resolveIntercompanyBrandingForOrder(o).catch(() => null);
+                    }
+                }));
+            }
         }
         res.json({ success: true, data: orders, count: orders.length });
     } catch (err) { res.status(500).json({ success: false, error: err.message }); }
@@ -832,10 +842,16 @@ router.get('/:id', async (req, res) => {
         const hasUnassignedWh = normalizedItems.length > 0
             ? normalizedItems.some(i => !i.raw_warehouse_id)
             : !ordRow.warehouse_id;
+        let intercompanyBranding = null;
+        if ((!req.company || req.company.is_hq) && ordRow.order_code && /^IC-/i.test(ordRow.order_code)) {
+            intercompanyBranding = await intercompanyOrder.resolveIntercompanyBrandingForOrder(ordRow).catch(() => null);
+        }
         res.json({ 
             success: true, 
             data: { 
                 ...ordRow, 
+                intercompany_delivery_mode: intercompanyOrder.normalizeDeliveryMode(ordRow.intercompany_delivery_mode),
+                intercompany_branding: intercompanyBranding,
                 items: normalizedItems, 
                 is_split_warehouse: uniqueWhIds.length > 1,
                 has_unassigned_warehouse: hasUnassignedWh,
@@ -904,6 +920,7 @@ router.get('/:id/docs/:docId', async (req, res) => {
 
 // POST: TẠO ĐƠN HÀNG MỚI (Từ POS / Kinh Doanh — Sinh mã đơn theo Chi nhánh & Hỗ trợ Bán chéo kho)
 router.post('/', async (req, res) => {
+    await intercompanyOrder.ensureDeliveryModeColumn(pool);
     const client = await pool.connect();
     try {
         await client.query('BEGIN');
@@ -918,8 +935,9 @@ router.post('/', async (req, res) => {
             employee_id, emp_id, employee_code,
             shipping_fee, station_fee, packaging_fee, handling_fee, other_fee, other_fee_note,
             discount_amount, points_discount, cost_fund_source, sync_accounting, fee_payer,
-            warehouse_id, warehouse_name
+            warehouse_id, warehouse_name, intercompany_delivery_mode
         } = req.body;
+        const finalDeliveryMode = intercompanyOrder.normalizeDeliveryMode(intercompany_delivery_mode);
 
         // Kiểm tra tệp khách hàng CRM theo chi nhánh nếu là Sale chi nhánh
         if ((scope.isBranchSale || scope.isBranchSaleAdmin) && customer_id) {
@@ -1174,14 +1192,14 @@ router.post('/', async (req, res) => {
                 shipping_fee, station_fee, packaging_fee, handling_fee, other_fee, other_fee_note,
                 discount_amount, points_discount, cost_of_goods, gross_profit, net_profit,
                 cost_fund_source, sync_accounting, fee_payer, quote_sign_token,
-                warehouse_id, warehouse_name, created_by_user_id, created_at
+                warehouse_id, warehouse_name, created_by_user_id, intercompany_delivery_mode, created_at
             ) VALUES (
                 $1, $2, $3, $4, $5, $6, 
                 $7, $8, 'PENDING', $9,
                 $10, $11, $12, $13, $14, $15,
                 $16, $17, $18, $19, $20,
                 $21, $22, $23, $24,
-                $25, $26, $27, NOW()
+                $25, $26, $27, $28, NOW()
             ) RETURNING id
         `, [
             order_code, customer_id || null, customer_name || 'Khách Lẻ', subtotal, finalTotal, finalPaid,
@@ -1189,7 +1207,7 @@ router.post('/', async (req, res) => {
             shipFee, stnFee, packFee, handFee, othFee, othNote,
             discAmount, ptsDiscount, cogs, grossProfit, netProfit,
             fundSource, shouldSync, finalFeePayer, genSignToken,
-            branchWh.id, branchWh.name, creatorUserId
+            branchWh.id, branchWh.name, creatorUserId, finalDeliveryMode
         ]);
         const orderId = orderRes.rows[0].id;
 
@@ -1454,6 +1472,7 @@ router.post('/', async (req, res) => {
 
 // PUT: CẬP NHẬT CHI TIẾT ĐƠN HÀNG (Đồng bộ tồn kho chuẩn xác theo từng Kho chi nhánh)
 router.put('/:id', async (req, res) => {
+    await intercompanyOrder.ensureDeliveryModeColumn(pool);
     const client = await pool.connect();
     try {
         await client.query('BEGIN');
@@ -1472,7 +1491,7 @@ router.put('/:id', async (req, res) => {
             customer_id, customer_name, customer_phone, customer_address,
             shipping_fee, station_fee, packaging_fee, handling_fee, other_fee, other_fee_note,
             discount_amount, points_discount, cost_fund_source, sync_accounting,
-            fee_payer
+            fee_payer, intercompany_delivery_mode
         } = req.body;
         
         const oldOrderRes = await client.query('SELECT * FROM orders WHERE id=$1', [req.params.id]);
@@ -1522,6 +1541,9 @@ router.put('/:id', async (req, res) => {
         const finalRecipientPhone = recipient_phone !== undefined ? recipient_phone.trim() : (oldOrder.recipient_phone || '');
         const finalLicensePlate = license_plate !== undefined ? license_plate : (oldOrder.license_plate || '');
         const finalShippingNote = shipping_note !== undefined ? shipping_note.trim() : (oldOrder.shipping_note || '');
+        const finalDeliveryMode = intercompany_delivery_mode !== undefined
+            ? intercompanyOrder.normalizeDeliveryMode(intercompany_delivery_mode)
+            : intercompanyOrder.normalizeDeliveryMode(oldOrder.intercompany_delivery_mode);
         const finalPaidAmount = paid_amount !== undefined ? parseSafeNum(paid_amount) : parseSafeNum(oldOrder.paid_amount);
         const finalStatus = status || oldStatus || 'PENDING';
         const finalPaymentMethod = payment_method || oldOrder.payment_method || 'TIỀN MẶT';
@@ -1919,7 +1941,8 @@ router.put('/:id', async (req, res) => {
                 warehouse_name = COALESCE($35::varchar, warehouse_name),
                 warehouse_dispatch_confirmed = CASE WHEN $36::boolean THEN TRUE ELSE COALESCE(warehouse_dispatch_confirmed, FALSE) END,
                 warehouse_dispatched_by = CASE WHEN $36::boolean THEN $37::varchar ELSE warehouse_dispatched_by END,
-                warehouse_dispatched_at = CASE WHEN $36::boolean THEN NOW() ELSE warehouse_dispatched_at END
+                warehouse_dispatched_at = CASE WHEN $36::boolean THEN NOW() ELSE warehouse_dispatched_at END,
+                intercompany_delivery_mode = $39
             WHERE id=$38
         `, [
             finalCustomerId, finalCustomerName, finalCustomerPhone, finalCustomerAddress,
@@ -1936,7 +1959,8 @@ router.put('/:id', async (req, res) => {
             finalOrderWhName,
             markDispatchConfirmed,
             dispatchActorName,
-            parseInt(req.params.id, 10)
+            parseInt(req.params.id, 10),
+            finalDeliveryMode
         ]);
         
         // ĐỒNG BỘ SANG SỔ QUỸ KẾ TOÁN (cash_transactions) VÀ SỔ NỢ (debt_transactions)

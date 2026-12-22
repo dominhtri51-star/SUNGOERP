@@ -234,6 +234,9 @@
                 <button type="button" onclick="window.modOrders.printDeliveryNote()" title="In phiếu xuất kho kiêm biên bản giao hàng" class="flex-1 sm:flex-initial bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 text-white px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-xl text-[11px] font-bold shadow-2xs transition flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap">
                     <i class="fas fa-truck-loading text-xs"></i> <span>Xuất Kho</span>
                 </button>
+                <button type="button" id="btn-dt-print-internal-hq" onclick="window.modOrders.printDeliveryNote({ internalHqMode: true })" title="In phiếu xuất kho nội bộ pháp nhân Hội sở → Chi nhánh" class="hidden flex-1 sm:flex-initial bg-purple-700 hover:bg-purple-800 active:bg-purple-900 text-white px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-xl text-[11px] font-bold shadow-2xs transition flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap">
+                    <i class="fas fa-building text-xs"></i> <span>Xuất Nội Bộ</span>
+                </button>
                 <button type="button" onclick="window.modOrders.printShippingLabel()" title="In tem dán thùng gửi chành xe" class="flex-1 sm:flex-initial bg-amber-500 hover:bg-amber-600 active:bg-amber-700 text-slate-950 px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-xl text-[11px] font-black shadow-2xs transition flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap">
                     <i class="fas fa-box text-xs"></i> <span>Phiếu Gửi</span>
                 </button>
@@ -254,6 +257,9 @@
 
         <!-- THÂN NỘI DUNG CHI TIẾT (CUỘN DỌC MƯỢT MÀ, KÈM BOTTOM BAR TRÊN MOBILE) -->
         <div class="w-full p-2.5 sm:p-5 relative pb-44 sm:pb-24">
+            <!-- BANNER ĐƠN NỘI BỘ CHI NHÁNH (CHỈ HIỆN TRÊN HỘI SỞ KHI XEM ĐƠN IC-...) -->
+            <div id="dt-ic-hq-banner" class="hidden max-w-7xl mx-auto mb-3 sm:mb-4 rounded-2xl border-2 border-indigo-300 bg-gradient-to-r from-indigo-50 via-blue-50 to-amber-50 p-3 sm:p-3.5 shadow-2xs"></div>
+
             <!-- BANNER KHÓA ĐƠN HÀNG ĐÃ HOÀN THÀNH -->
             <div id="dt-completed-lock-banner" class="hidden max-w-7xl mx-auto mb-3 sm:mb-4 bg-emerald-50 border-2 border-emerald-400/80 rounded-2xl p-3 sm:p-3.5 flex items-start gap-2.5 shadow-2xs">
                 <div class="w-8 h-8 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0 shadow-2xs mt-0.5">
@@ -507,6 +513,26 @@
                             </div>
 
                             <div class="space-y-2.5 text-xs">
+                                <!-- CHẾ ĐỘ HỘI SỞ GIAO HÀNG (CHỈ HIỆN KHI ĐĂNG NHẬP CHI NHÁNH / CÔNG TY CON) -->
+                                <div id="dt-ic-delivery-mode-wrap" class="hidden rounded-xl border border-indigo-200 bg-indigo-50/70 p-2.5 space-y-1.5">
+                                    <label class="block text-[10px] font-black text-indigo-900 uppercase flex items-center gap-1">
+                                        <i class="fas fa-truck-fast text-indigo-600"></i> Hình thức Kho Hội sở giao hàng
+                                    </label>
+                                    <div class="grid grid-cols-2 gap-1.5">
+                                        <button type="button" id="dt-ic-mode-direct" onclick="window.modOrders.setIntercompanyDeliveryMode('DIRECT_CUSTOMER')"
+                                            class="px-2.5 py-2 rounded-lg border-2 text-left transition cursor-pointer border-emerald-500 bg-emerald-50 text-emerald-900">
+                                            <div class="text-[11px] font-black">🚚 Giao thẳng khách</div>
+                                            <div class="text-[9px] font-semibold text-slate-600 mt-0.5 leading-tight">Phiếu gửi/xuất in tên CN (che Hội sở)</div>
+                                        </button>
+                                        <button type="button" id="dt-ic-mode-branch" onclick="window.modOrders.setIntercompanyDeliveryMode('BRANCH_WAREHOUSE')"
+                                            class="px-2.5 py-2 rounded-lg border-2 text-left transition cursor-pointer border-slate-200 bg-white text-slate-700 hover:border-slate-300">
+                                            <div class="text-[11px] font-black">🏢 Giao về kho CN</div>
+                                            <div class="text-[9px] font-semibold text-slate-500 mt-0.5 leading-tight">Hội sở xuất giao về kho chi nhánh</div>
+                                        </button>
+                                    </div>
+                                    <input type="hidden" id="dt-ic-delivery-mode" value="DIRECT_CUSTOMER">
+                                </div>
+
                                 <div>
                                     <label class="block text-[10px] font-bold text-slate-500 uppercase mb-1">Đơn vị VC / Tên Chành Xe</label>
                                     <input type="text" id="dt-delivery" placeholder="VD: Chành xe Quốc Trung..." class="w-full border border-slate-300 rounded-lg p-2 text-xs font-bold text-slate-800 outline-none focus:border-emerald-500 shadow-2xs">
@@ -2914,6 +2940,62 @@ window.modOrders = {
                 }
                 document.getElementById('dt-notes').value = o.notes || '';
 
+                // Đồng bộ hiển thị Chế độ giao hàng chi nhánh (nếu đang ở CN) và Banner Bill-To / Ship-To (nếu đang ở HQ xem đơn IC-...)
+                const isSubWs = (() => {
+                    const comp = (window.SungoWorkspace && window.SungoWorkspace.activeCompany) || window.__sungoCompany || null;
+                    if (comp && typeof comp.is_hq === 'boolean') return !comp.is_hq;
+                    const code = (localStorage.getItem('sungo_active_company') || 'HQ').toUpperCase().trim();
+                    return Boolean(code && code !== 'HQ');
+                })();
+                const icModeWrap = document.getElementById('dt-ic-delivery-mode-wrap');
+                if (icModeWrap) {
+                    icModeWrap.classList.toggle('hidden', !isSubWs);
+                    window.modOrders.setIntercompanyDeliveryMode(o.intercompany_delivery_mode || 'DIRECT_CUSTOMER');
+                }
+                const icBanner = document.getElementById('dt-ic-hq-banner');
+                const btnInternalHq = document.getElementById('btn-dt-print-internal-hq');
+                const icb = o.intercompany_branding;
+                if (icBanner) {
+                    if (!isSubWs && icb && icb.is_intercompany) {
+                        const isDirect = icb.delivery_mode !== 'BRANCH_WAREHOUSE';
+                        const escTxt = (s) => String(s || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+                        icBanner.classList.remove('hidden');
+                        icBanner.innerHTML = `
+                            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2 mb-2 border-b border-indigo-200/80">
+                                <div class="flex items-center gap-2 flex-wrap">
+                                    <span class="px-2 py-0.5 rounded-lg bg-indigo-700 text-white text-[10px] font-black uppercase">🏢 ĐƠN NỘI BỘ ${escTxt(icb.sub_company_code)}</span>
+                                    <span class="text-xs font-black text-slate-900">${escTxt(icb.sub_company_name)}</span>
+                                    <span class="text-[11px] font-mono font-bold text-indigo-700 bg-white px-2 py-0.5 rounded-md border border-indigo-200">Đơn CN: ${escTxt(icb.sub_order_code)}</span>
+                                </div>
+                                <span class="px-2.5 py-1 rounded-lg bg-rose-600 text-white text-[10px] font-black uppercase shadow-2xs self-start sm:self-auto">
+                                    💳 THU TIỀN CÔNG NỢ ${escTxt(icb.sub_company_code)} — KHÔNG THU COD KHÁCH
+                                </span>
+                            </div>
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                                <div class="bg-white/90 rounded-xl p-2 border border-indigo-200/70">
+                                    <div class="text-[10px] font-black uppercase text-slate-500">Bên thanh toán / Ghi nợ (Bill-To):</div>
+                                    <div class="font-black text-slate-900">${escTxt(o.customer_name || icb.sub_company_name)}</div>
+                                    <div class="text-[11px] text-slate-600">Hóa đơn &amp; công nợ 131 tính 100% vào chi nhánh ${escTxt(icb.sub_company_code)}.</div>
+                                </div>
+                                <div class="bg-white/90 rounded-xl p-2 border ${isDirect ? 'border-emerald-300' : 'border-indigo-300'}">
+                                    <div class="text-[10px] font-black uppercase ${isDirect ? 'text-emerald-700' : 'text-indigo-700'}">
+                                        ${isDirect ? '🚚 Giao thẳng khách (Phiếu Gửi/Xuất in tên ' + escTxt(icb.sender_name) + ', che Hội sở)' : '🏢 Giao về kho chi nhánh (Phiếu in Hội sở → ' + escTxt(icb.sub_company_code) + ')'}
+                                    </div>
+                                    <div class="font-black text-slate-900">📦 ${escTxt(o.recipient_name || 'Chưa có người nhận')}${o.recipient_phone ? ' • ' + escTxt(o.recipient_phone) : ''}</div>
+                                    <div class="text-[11px] text-slate-600 break-words">📍 ${escTxt(o.license_plate || 'Chưa có địa chỉ giao hàng')}</div>
+                                </div>
+                            </div>
+                        `;
+                    } else {
+                        icBanner.classList.add('hidden');
+                        icBanner.innerHTML = '';
+                    }
+                }
+                if (btnInternalHq) {
+                    const showInternalBtn = Boolean(!isSubWs && icb && icb.is_intercompany && icb.delivery_mode !== 'BRANCH_WAREHOUSE');
+                    btnInternalHq.classList.toggle('hidden', !showInternalBtn);
+                }
+
                 // Nạp và đồng bộ danh sách địa chỉ giao hàng CRM của khách hàng
                 if (window.modOrders.loadCustomerShippingProfiles) {
                     window.modOrders.loadCustomerShippingProfiles(
@@ -3350,6 +3432,7 @@ window.modOrders = {
                     recipient_phone: document.getElementById('dt-recipient-phone')?.value.trim() || '',
                     license_plate: document.getElementById('dt-plate').value,
                     shipping_note: document.getElementById('dt-shipping-note')?.value.trim() || '',
+                    intercompany_delivery_mode: document.getElementById('dt-ic-delivery-mode')?.value || o.intercompany_delivery_mode || 'DIRECT_CUSTOMER',
                     notes: document.getElementById('dt-notes').value,
                     paid_amount: parseMoney(document.getElementById('dt-paid-money').value),
                     payment_method: document.getElementById('dt-payment-method').value,
@@ -4870,6 +4953,7 @@ window.modOrders = {
             recipient_phone: document.getElementById('dt-recipient-phone')?.value.trim() || '',
             license_plate: document.getElementById('dt-plate').value,
             shipping_note: document.getElementById('dt-shipping-note')?.value.trim() || '',
+            intercompany_delivery_mode: document.getElementById('dt-ic-delivery-mode')?.value || (window.modOrders.currentData?.intercompany_delivery_mode || 'DIRECT_CUSTOMER'),
             notes: document.getElementById('dt-notes').value,
             paid_amount: parseMoney(document.getElementById('dt-paid-money').value),
             payment_method: document.getElementById('dt-payment-method').value,
@@ -5646,6 +5730,12 @@ window.modOrders = {
                         <div><strong>SĐT:</strong> ${o.customer_phone || o.phone || '---'}</div>
                     </div>
                     <div style="margin-top:3px;"><strong>Địa chỉ:</strong> ${o.customer_address || o.address || '---'}</div>
+                    ${(o.intercompany_branding && o.intercompany_branding.is_intercompany) ? `
+                    <div style="margin-top:5px; padding-top:5px; border-top:1px dashed #cbd5e1; font-size:11.5px; color:#334155;">
+                        <strong>Đơn chi nhánh:</strong> ${o.intercompany_branding.sub_order_code} &nbsp;|&nbsp;
+                        <strong>${o.intercompany_branding.delivery_mode === 'BRANCH_WAREHOUSE' ? 'Giao về kho CN' : 'Giao thẳng khách'}:</strong>
+                        ${o.recipient_name || '---'}${o.recipient_phone ? ' (' + o.recipient_phone + ')' : ''}${o.license_plate ? ' — ' + o.license_plate : ''}
+                    </div>` : ''}
                 </div>
 
                 <table>
@@ -5881,25 +5971,35 @@ window.modOrders = {
             sys = setRes.data || {};
         } catch(e) {}
 
+        const icb = o.intercompany_branding || null;
+        const isIcDirect = Boolean(icb && icb.is_intercompany && icb.delivery_mode !== 'BRANCH_WAREHOUSE');
+        const cleanPublicNote = (raw) => {
+            if (!raw) return '';
+            const lines = String(raw).split('\n').filter(l => !/^\s*(Đơn nội bộ tự động từ chi nhánh|⚠️\s*ĐƠN BỔ SUNG TỰ ĐỘNG|⚠️\s*\[ĐỒNG BỘ|🔄\s*\[ĐỒNG BỘ|❌\s*\[ĐỒNG BỘ)/i.test(l));
+            return lines.join('\n').trim();
+        };
+
         const deliveryName = document.getElementById('dt-delivery')?.value.trim() || o.delivery_company || '........................................';
         const carrierAddress = document.getElementById('dt-carrier-address')?.value.trim() || o.carrier_address || '';
         const deliveryPhone = document.getElementById('dt-driver')?.value.trim() || o.driver_name || '....................';
-        const shippingNote = document.getElementById('dt-shipping-note')?.value.trim() || o.carrier_notes || o.notes || '';
+        const rawShipNote = document.getElementById('dt-shipping-note')?.value.trim() || o.shipping_note || o.carrier_notes || '';
+        const shippingNote = rawShipNote || (isIcDirect ? cleanPublicNote(o.notes) : (o.notes || ''));
         
         const finalRecipient = document.getElementById('dt-recipient-name')?.value.trim() || o.recipient_name || o.customer_name || 'Khách Lẻ';
         const finalPhone = document.getElementById('dt-recipient-phone')?.value.trim() || o.recipient_phone || o.customer_phone || o.phone || '';
-        const finalAddress = document.getElementById('dt-address')?.value.trim() || o.license_plate || o.customer_address || o.address || '';
+        const finalAddress = document.getElementById('dt-plate')?.value.trim() || o.license_plate || o.customer_address || o.address || '';
 
-        const title = sys.shipping_title || 'PHIẾU GỬI HÀNG CHÀNH XE';
-        const warning = shippingNote || sys.shipping_warning_text || '⚠️ HÀNG ĐIỆN TỬ - DỄ VỠ XIN NHẸ TAY • KHÔNG ĐÈ NẶNG';
-        const storeName = sys.shipping_sender_name || sys.store_name || 'CÔNG TY ĐIỆN MẶT TRỜI SUNGO';
-        const storePhone = sys.shipping_sender_phone || sys.store_phone || '0937.039.889';
-        const storeAddress = sys.shipping_sender_address || sys.store_address || '';
-        const carrierNote = sys.shipping_carrier_note ? '<div style="background:#fffbeb;border:1px solid #fde68a;border-radius:6px;padding:6px 10px;font-size:12px;color:#92400e;margin-bottom:12px;"><b>Lưu ý:</b> ' + sys.shipping_carrier_note + '</div>' : '';
-        const footerText = sys.shipping_footer_text || 'Ký nhận của chành xe: ........................';
+        const title = (isIcDirect && icb.shipping_title) ? icb.shipping_title : (sys.shipping_title || 'PHIẾU GỬI HÀNG CHÀNH XE');
+        const warning = shippingNote || (isIcDirect && icb.shipping_warning_text) || sys.shipping_warning_text || '⚠️ HÀNG ĐIỆN TỬ - DỄ VỠ XIN NHẸ TAY • KHÔNG ĐÈ NẶNG';
+        const storeName = isIcDirect ? (icb.sender_name || icb.sub_company_name) : (sys.shipping_sender_name || sys.store_name || 'CÔNG TY ĐIỆN MẶT TRỜI SUNGO');
+        const storePhone = isIcDirect ? (icb.sender_phone || icb.sub_phone || '---') : (sys.shipping_sender_phone || sys.store_phone || '0937.039.889');
+        const storeAddress = isIcDirect ? (icb.sender_address || icb.sub_address || '') : (sys.shipping_sender_address || sys.store_address || '');
+        const displayOrderCode = isIcDirect ? (icb.sub_order_code || o.order_code) : o.order_code;
+        const carrierNote = (!isIcDirect && sys.shipping_carrier_note) ? '<div style="background:#fffbeb;border:1px solid #fde68a;border-radius:6px;padding:6px 10px;font-size:12px;color:#92400e;margin-bottom:12px;"><b>Lưu ý:</b> ' + sys.shipping_carrier_note + '</div>' : '';
+        const footerText = (isIcDirect && icb.shipping_footer_text) ? icb.shipping_footer_text : (sys.shipping_footer_text || 'Ký nhận của chành xe: ........................');
 
         const finalCustomer = ((finalRecipient && finalRecipient !== 'Khách Lẻ') ? finalRecipient : (o.customer_name || 'Khách Hàng')).trim();
-        const printDocTitle = `${o.order_code} - ${finalCustomer}`;
+        const printDocTitle = `${displayOrderCode} - ${finalCustomer}`;
 
         const actionBarHTML = '<div id="erp-action-bar" style="background: #0f172a; width: 100%; padding: 12px 16px; padding-top: max(12px, env(safe-area-inset-top, 12px)); text-align: center; border-bottom: 4px solid #f59e0b; position: sticky; top: 0; z-index: 999999; font-family: -apple-system, BlinkMacSystemFont, \'Segoe UI\', Roboto, sans-serif; display: flex; align-items: center; justify-content: center; gap: 10px; flex-wrap: wrap;">' +
             '<button onclick="try{window.close();}catch(e){} if(history.length>1){history.back();} setTimeout(function(){location.href=\'/dashboard.html\';},200);" style="background: #ef4444; color: #ffffff; border: none; padding: 10px 18px; font-size: 13px; font-weight: 800; border-radius: 8px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; box-shadow: 0 2px 6px rgba(239,68,68,0.4); text-transform: uppercase;"><span style="font-size: 15px; line-height: 1;">✕</span> THOÁT / QUAY LẠI</button>' +
@@ -5953,17 +6053,46 @@ window.modOrders = {
             carrierNote +
 
             '<div style="margin-top: 15px; border-top: 1px dashed #ccc; padding-top: 8px; font-size: 11px; text-align: center;">' +
-            'Mã đơn: ' + o.order_code + ' - ' + footerText +
+            'Mã đơn: ' + displayOrderCode + ' - ' + footerText +
             '</div>' +
             '</div>' +
             '</body></html>';
 
-        window.modOrders.executePrint(printHTML, printDocTitle, o.order_code, finalCustomer);
+        window.modOrders.executePrint(printHTML, printDocTitle, displayOrderCode, finalCustomer);
     },
 
-    printDeliveryNote: async () => {
+    setIntercompanyDeliveryMode: (mode) => {
+        const norm = (String(mode || '').toUpperCase() === 'BRANCH_WAREHOUSE') ? 'BRANCH_WAREHOUSE' : 'DIRECT_CUSTOMER';
+        const inp = document.getElementById('dt-ic-delivery-mode');
+        if (inp) inp.value = norm;
+        const btnDirect = document.getElementById('dt-ic-mode-direct');
+        const btnBranch = document.getElementById('dt-ic-mode-branch');
+        if (btnDirect) {
+            btnDirect.className = 'px-2.5 py-2 rounded-lg border-2 text-left transition cursor-pointer ' +
+                (norm === 'DIRECT_CUSTOMER'
+                    ? 'border-emerald-500 bg-emerald-50 text-emerald-900 shadow-2xs'
+                    : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300');
+        }
+        if (btnBranch) {
+            btnBranch.className = 'px-2.5 py-2 rounded-lg border-2 text-left transition cursor-pointer ' +
+                (norm === 'BRANCH_WAREHOUSE'
+                    ? 'border-indigo-500 bg-indigo-50 text-indigo-900 shadow-2xs'
+                    : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300');
+        }
+    },
+
+    printDeliveryNote: async (opts = {}) => {
         const o = window.modOrders.currentData;
         if (!o) return;
+        const internalHqMode = Boolean(opts && opts.internalHqMode);
+        const icb = o.intercompany_branding || null;
+        const isIc = Boolean(icb && icb.is_intercompany);
+        const isDirectWhiteLabel = Boolean(isIc && icb.delivery_mode !== 'BRANCH_WAREHOUSE' && !internalHqMode);
+        const cleanPublicNote = (raw) => {
+            if (!raw) return '';
+            const lines = String(raw).split('\n').filter(l => !/^\s*(Đơn nội bộ tự động từ chi nhánh|⚠️\s*ĐƠN BỔ SUNG TỰ ĐỘNG|⚠️\s*\[ĐỒNG BỘ|🔄\s*\[ĐỒNG BỘ|❌\s*\[ĐỒNG BỘ)/i.test(l));
+            return lines.join('\n').trim();
+        };
         
         let sys = {};
         try {
@@ -5972,8 +6101,17 @@ window.modOrders = {
             sys = setRes.data || {};
         } catch(e) {}
 
-        const finalCustomer = (document.getElementById('wms-recipient-name')?.value || o.recipient_name || o.customer_name || 'Khách Hàng').trim();
-        const printDocTitle = `${o.order_code} - ${finalCustomer}`;
+        const shipRecipientName = (document.getElementById('dt-recipient-name')?.value.trim() || o.recipient_name || o.customer_name || 'Khách Hàng').trim();
+        const shipRecipientPhone = (document.getElementById('dt-recipient-phone')?.value.trim() || o.recipient_phone || o.customer_phone || o.phone || '').trim();
+        const shipAddress = (document.getElementById('dt-plate')?.value.trim() || o.license_plate || o.customer_address || o.address || '').trim();
+        const deliveryCompany = (document.getElementById('dt-delivery')?.value.trim() || o.delivery_company || 'Tự vận chuyển').trim();
+        const driverName = (document.getElementById('dt-driver')?.value.trim() || o.driver_name || '___').trim();
+        const vehiclePlate = (document.getElementById('dt-vehicle-plate')?.value.trim() || o.vehicle_plate || '___').trim();
+        const shipNoteText = (document.getElementById('dt-shipping-note')?.value.trim() || o.shipping_note || '').trim();
+
+        const displayOrderCode = isDirectWhiteLabel ? (icb.sub_order_code || o.order_code) : o.order_code;
+        const finalCustomer = internalHqMode ? (o.customer_name || icb?.sub_company_name || 'Chi Nhánh') : shipRecipientName;
+        const printDocTitle = `${internalHqMode ? 'XUAT-NOI-BO ' : ''}${displayOrderCode} - ${finalCustomer}`;
 
         const carrierAddress = document.getElementById('dt-carrier-address')?.value.trim() || o.carrier_address || '';
         const showSerial = sys.delivery_show_serial !== false;
@@ -6004,14 +6142,20 @@ window.modOrders = {
         const d = new Date();
         const dateString = 'Ngày ' + d.getDate() + ' tháng ' + (d.getMonth()+1) + ' năm ' + d.getFullYear();
         
-        const title = sys.delivery_title || 'PHIẾU XUẤT KHO KIÊM BIÊN BẢN GIAO HÀNG';
-        const storeName = sys.delivery_store_name || sys.store_name || 'CÔNG TY TNHH ĐIỆN MẶT TRỜI SUNGO';
-        const storePhone = sys.delivery_store_phone || sys.store_phone || '';
-        const storeAddress = sys.delivery_store_address || sys.store_address || '';
-        const notes = sys.delivery_notes || '';
+        const title = internalHqMode
+            ? 'PHIẾU XUẤT KHO NỘI BỘ (HỘI SỞ → CHI NHÁNH)'
+            : (isDirectWhiteLabel ? (icb.delivery_title || 'PHIẾU XUẤT KHO KIÊM BIÊN BẢN GIAO HÀNG') : (sys.delivery_title || 'PHIẾU XUẤT KHO KIÊM BIÊN BẢN GIAO HÀNG'));
+        const storeName = isDirectWhiteLabel ? (icb.delivery_store_name || icb.sub_company_name) : (sys.delivery_store_name || sys.store_name || 'CÔNG TY TNHH ĐIỆN MẶT TRỜI SUNGO');
+        const storePhone = isDirectWhiteLabel ? (icb.delivery_store_phone || icb.sub_phone || '') : (sys.delivery_store_phone || sys.store_phone || '');
+        const storeAddress = isDirectWhiteLabel ? (icb.delivery_store_address || icb.sub_address || '') : (sys.delivery_store_address || sys.store_address || '');
+        const notes = isDirectWhiteLabel ? (icb.delivery_notes || '') : (sys.delivery_notes || '');
 
-        const signDeliverer = sys.delivery_sign_deliverer || 'BÊN GIAO / NGƯỜI GIAO HÀNG';
-        const signReceiver = sys.delivery_sign_receiver || 'BÊN NHẬN / NGƯỜI NHẬN HÀNG';
+        const signDeliverer = isDirectWhiteLabel
+            ? (icb.delivery_sign_deliverer || 'THỦ KHO XUẤT / NGƯỜI GIAO HÀNG')
+            : (sys.delivery_sign_deliverer || 'BÊN GIAO / NGƯỜI GIAO HÀNG');
+        const signReceiver = isDirectWhiteLabel
+            ? (icb.delivery_sign_receiver || 'BÊN NHẬN / NGƯỜI NHẬN HÀNG')
+            : (sys.delivery_sign_receiver || 'BÊN NHẬN / NGƯỜI NHẬN HÀNG');
 
         let currentUser = {};
         try { currentUser = JSON.parse(localStorage.getItem('sungo_user') || '{}'); } catch(e) {}
@@ -6019,7 +6163,31 @@ window.modOrders = {
         const activeWhName = o.warehouse_signed_name || (currentUser && (currentUser.name || currentUser.fullname)) || 'Thủ Kho Xuất';
         const activeWhDate = o.warehouse_signed_at ? (window.formatVietnamDateTime ? window.formatVietnamDateTime(o.warehouse_signed_at) : o.warehouse_signed_at) : '';
 
-        let logoHtml = sys.store_logo ? '<img src="' + sys.store_logo + '" style="max-height:50px; display:inline-block;"/>' : '';
+        const effectiveLogo = isDirectWhiteLabel ? (icb.sender_logo || '') : (sys.store_logo || '');
+        const effectiveStamp = isDirectWhiteLabel ? (icb.company_stamp_url || '') : ((sys.company_stamp_url && String(sys.show_stamp_on_print || 'true') !== 'false') ? sys.company_stamp_url : '');
+        const effectiveDelivererSig = isDirectWhiteLabel ? activeWhSig : (activeWhSig || sys.director_signature_url);
+        const effectiveDelivererName = isDirectWhiteLabel ? activeWhName : (activeWhName || sys.director_name);
+        let logoHtml = effectiveLogo ? '<img src="' + effectiveLogo + '" style="max-height:50px; display:inline-block;"/>' : '';
+        const visibleNoteText = isDirectWhiteLabel ? (shipNoteText || cleanPublicNote(o.notes) || 'Không có') : (o.notes || 'Không có');
+        const orderHeaderCodeLine = internalHqMode
+            ? ('Mã Đơn HQ: <strong>' + o.order_code + '</strong> • Đơn CN: <strong>' + (icb?.sub_order_code || '---') + '</strong> | ' + dateString)
+            : ('Mã Đơn: <strong>' + displayOrderCode + '</strong> | ' + dateString);
+        const infoBoxHtml = internalHqMode
+            ? (
+                '<strong>Đơn vị mua / Ghi nợ (Bill-To):</strong> ' + (o.customer_name || 'Chi nhánh') + ' &nbsp;|&nbsp; <strong>SĐT:</strong> ' + (o.customer_phone || o.phone || '---') + '<br>' +
+                '<strong>Địa chỉ chi nhánh:</strong> ' + (o.customer_address || o.address || '---') + '<br>' +
+                '<strong style="color:#1e40af;">Giao chỉ định tới (Ship-To):</strong> <strong>' + shipRecipientName + '</strong>' + (shipRecipientPhone ? ' • SĐT: <strong>' + shipRecipientPhone + '</strong>' : '') + '<br>' +
+                '<strong>Địa chỉ giao hàng:</strong> ' + (shipAddress || '---') + '<br>' +
+                '<strong>Vận chuyển:</strong> ' + deliveryCompany + (carrierAddress ? ' (Đ/C Chành: ' + carrierAddress + ')' : '') + ' - TX: ' + driverName + ' - BS: ' + vehiclePlate + '<br>' +
+                '<strong>Ghi chú đơn:</strong> ' + (o.notes || 'Không có')
+            )
+            : (
+                '<strong>Người nhận:</strong> ' + shipRecipientName + '<br>' +
+                '<strong>Số điện thoại:</strong> ' + (shipRecipientPhone || '---') + '<br>' +
+                '<strong>Địa chỉ giao hàng:</strong> ' + (shipAddress || '---') + '<br>' +
+                '<strong>Vận chuyển:</strong> ' + deliveryCompany + (carrierAddress ? ' (Đ/C Chành: ' + carrierAddress + ')' : '') + ' - TX: ' + driverName + ' - BS: ' + vehiclePlate + '<br>' +
+                '<strong>Ghi chú:</strong> ' + visibleNoteText
+            );
 
         const printHTML = '<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=850, initial-scale=0.45, minimum-scale=0.2, maximum-scale=3.0, user-scalable=yes"><title>' + printDocTitle + '</title>' +
             '<style>' +
@@ -6052,14 +6220,8 @@ window.modOrders = {
             '<div style="text-align:center; margin-bottom:8px;">' + logoHtml + '</div>' +
             '<div class="header"><h1>' + title + '</h1>' +
             '<p style="font-size: 12px; margin: 3px 0 0 0; color: #334155;">Đơn vị: <strong>' + storeName + '</strong>' + (storePhone ? ' • Hotline: <strong>' + storePhone + '</strong>' : '') + (storeAddress ? '<br>Địa chỉ: ' + storeAddress : '') + '</p>' +
-            '<p style="font-size: 13px; margin: 5px 0 0 0;">Mã Đơn: <strong>' + o.order_code + '</strong> | ' + dateString + '</p></div>' +
-            '<div class="info-box">' +
-            '<strong>Khách hàng:</strong> ' + (o.customer_name || 'Khách Lẻ') + '<br>' +
-            '<strong>Số điện thoại:</strong> ' + (o.customer_phone || o.phone || '') + '<br>' +
-            '<strong>Địa chỉ:</strong> ' + (o.customer_address || o.address || '') + '<br>' +
-            '<strong>Vận chuyển:</strong> ' + (o.delivery_company || 'Tự vận chuyển') + (carrierAddress ? ' (Đ/C Chành: ' + carrierAddress + ')' : '') + ' - TX: ' + (o.driver_name || '___') + ' - BS: ' + (o.license_plate || '___') + '<br>' +
-            '<strong>Ghi chú đơn:</strong> ' + (o.notes || 'Không có') +
-            '</div>' +
+            '<p style="font-size: 13px; margin: 5px 0 0 0;">' + orderHeaderCodeLine + '</p></div>' +
+            '<div class="info-box">' + infoBoxHtml + '</div>' +
             
             '<table><thead><tr>' +
             '<th width="6%">STT</th>' +
@@ -6076,18 +6238,18 @@ window.modOrders = {
             '<div class="footer">' +
             '<div style="flex:1; max-width:45%; text-align:center; position:relative;">' +
                 '<strong>' + signDeliverer + '</strong><br>' +
-                '<small style="' + ((activeWhSig || sys.director_signature_url) ? 'color:#2563eb; font-weight:bold;' : 'color:#64748b;') + '">' +
-                    ((activeWhSig || sys.director_signature_url) ? '(Đã ký xác nhận xuất kho)' : '(Ký và ghi rõ họ tên)') +
+                '<small style="' + (effectiveDelivererSig ? 'color:#2563eb; font-weight:bold;' : 'color:#64748b;') + '">' +
+                    (effectiveDelivererSig ? '(Đã ký xác nhận xuất kho)' : '(Ký và ghi rõ họ tên)') +
                 '</small><br>' +
                 '<div style="position:relative; display:inline-block; min-height:68px; min-width:160px; margin:4px auto;">' +
-                ((sys.company_stamp_url && String(sys.show_stamp_on_print || 'true') !== 'false')
-                    ? '<img src="' + sys.company_stamp_url + '" style="position:absolute; left:50%; top:50%; transform:translate(-68%,-52%) rotate(-6deg); max-height:88px; max-width:88px; object-fit:contain; opacity:0.86; mix-blend-mode:multiply; pointer-events:none; z-index:2;">'
+                (effectiveStamp
+                    ? '<img src="' + effectiveStamp + '" style="position:absolute; left:50%; top:50%; transform:translate(-68%,-52%) rotate(-6deg); max-height:88px; max-width:88px; object-fit:contain; opacity:0.86; mix-blend-mode:multiply; pointer-events:none; z-index:2;">'
                     : '') +
-                ((activeWhSig || sys.director_signature_url)
-                    ? '<img src="' + (activeWhSig || sys.director_signature_url) + '" style="position:relative; z-index:1; max-height:65px; max-width:170px; object-fit:contain; margin:6px auto; display:block;">'
+                (effectiveDelivererSig
+                    ? '<img src="' + effectiveDelivererSig + '" style="position:relative; z-index:1; max-height:65px; max-width:170px; object-fit:contain; margin:6px auto; display:block;">'
                     : '<div style="height:56px;"></div>') +
                 '</div>' +
-                ((activeWhName || sys.director_name) ? '<br><strong style="font-size:12.5px; text-transform:uppercase;">' + (activeWhName || sys.director_name) + '</strong>' + (activeWhDate ? '<br><small style="color:#64748b; font-size:10px;">' + activeWhDate + '</small>' : '') : '') +
+                (effectiveDelivererName ? '<br><strong style="font-size:12.5px; text-transform:uppercase;">' + effectiveDelivererName + '</strong>' + (activeWhDate ? '<br><small style="color:#64748b; font-size:10px;">' + activeWhDate + '</small>' : '') : '') +
             '</div>' +
             '<div style="flex:1; max-width:45%; text-align:center;">' +
                 '<strong>' + signReceiver + '</strong><br>' +
@@ -6103,7 +6265,7 @@ window.modOrders = {
             '</div>' +
             '</body></html>';
 
-        window.modOrders.executePrint(printHTML, printDocTitle, o.order_code, finalCustomer);
+        window.modOrders.executePrint(printHTML, printDocTitle, displayOrderCode, finalCustomer);
     },
 
     // ====================================================================

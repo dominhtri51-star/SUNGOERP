@@ -684,6 +684,7 @@ router.post('/customers', async (req, res) => {
 // 7. POST /api/branch-pos/orders — Lên đơn Chi nhánh chuẩn ERP (Khóa cứng mức 1..4)
 // =========================================================================
 router.post('/orders', async (req, res) => {
+    await intercompanyOrder.ensureDeliveryModeColumn(pool);
     const client = await pool.connect();
     try {
         await client.query('BEGIN');
@@ -711,6 +712,7 @@ router.post('/orders', async (req, res) => {
             recipient_name = '',
             recipient_phone = '',
             shipping_note = '',
+            intercompany_delivery_mode = 'DIRECT_CUSTOMER',
             shipping_fee = 0,
             paid_amount = 0,
             payment_method = 'TIEN_MAT',
@@ -897,6 +899,7 @@ router.post('/orders', async (req, res) => {
         const finalRecipientName = String(recipient_name || '').trim();
         const finalRecipientPhone = String(recipient_phone || '').trim();
         const finalShippingNote = String(shipping_note || '').trim();
+        const finalDeliveryMode = intercompanyOrder.normalizeDeliveryMode(intercompany_delivery_mode);
 
         // 5. Ghi bảng orders
         const ordIns = await client.query(`
@@ -907,7 +910,7 @@ router.post('/orders', async (req, res) => {
                 cost_fund_source, sync_accounting, quote_sign_token,
                 warehouse_id, warehouse_name, created_by_user_id,
                 delivery_company, carrier_address, driver_name, vehicle_plate, license_plate,
-                recipient_name, recipient_phone, shipping_note, created_at
+                recipient_name, recipient_phone, shipping_note, intercompany_delivery_mode, created_at
             ) VALUES (
                 $1, $2, $3, $4, $5,
                 $6, $7, $8, $9, $10, 'PENDING',
@@ -915,7 +918,7 @@ router.post('/orders', async (req, res) => {
                 $16, 'false', $17,
                 $18, $19, $20,
                 $21, $22, $23, $24, $25,
-                $26, $27, $28, NOW()
+                $26, $27, $28, $29, NOW()
             ) RETURNING id, created_at
         `, [
             orderCode, resolvedCustomerId, finalCustName, finalCustPhone, finalCustAddress,
@@ -924,7 +927,7 @@ router.post('/orders', async (req, res) => {
             fundSource, genSignToken,
             branchWh.id, branchWh.name, scope.userId,
             finalDeliveryCompany, finalCarrierAddress, finalDriverName, finalVehiclePlate, finalLicensePlate,
-            finalRecipientName, finalRecipientPhone, finalShippingNote
+            finalRecipientName, finalRecipientPhone, finalShippingNote, finalDeliveryMode
         ]);
         const orderId = ordIns.rows[0].id;
         const createdAt = ordIns.rows[0].created_at;
@@ -1117,6 +1120,7 @@ function buildPublicOrderDto(o, items, whInfo) {
         recipient_name: o.recipient_name || '',
         recipient_phone: o.recipient_phone || '',
         shipping_note: o.shipping_note || '',
+        intercompany_delivery_mode: intercompanyOrder.normalizeDeliveryMode(o.intercompany_delivery_mode),
         price_tier: tier,
         price_tier_name: TIER_NAME_MAP[tier] || TIER_NAME_MAP[1],
         subtotal_amount: parseSafeNum(o.subtotal_amount),
@@ -1239,6 +1243,7 @@ router.get('/orders/:id', async (req, res) => {
 // 7c. PUT /api/branch-pos/orders/:id — Sửa Đơn Hàng Chi Nhánh (Bảo vệ giá sàn Mức 4 + Đồng bộ kho & công nợ)
 // =========================================================================
 router.put('/orders/:id', async (req, res) => {
+    await intercompanyOrder.ensureDeliveryModeColumn(pool);
     const client = await pool.connect();
     try {
         await client.query('BEGIN');
@@ -1293,6 +1298,7 @@ router.put('/orders/:id', async (req, res) => {
             recipient_name,
             recipient_phone,
             shipping_note,
+            intercompany_delivery_mode,
             shipping_fee = 0,
             paid_amount = 0,
             payment_method = 'TIEN_MAT',
@@ -1500,6 +1506,9 @@ router.put('/orders/:id', async (req, res) => {
         const finalRecipientName = recipient_name !== undefined ? String(recipient_name || '').trim() : (oldOrder.recipient_name || '');
         const finalRecipientPhone = recipient_phone !== undefined ? String(recipient_phone || '').trim() : (oldOrder.recipient_phone || '');
         const finalShippingNote = shipping_note !== undefined ? String(shipping_note || '').trim() : (oldOrder.shipping_note || '');
+        const finalDeliveryMode = intercompany_delivery_mode !== undefined
+            ? intercompanyOrder.normalizeDeliveryMode(intercompany_delivery_mode)
+            : intercompanyOrder.normalizeDeliveryMode(oldOrder.intercompany_delivery_mode);
 
         // Tính chênh lệch tồn kho chính xác theo từng cặp (product_id, warehouse_id)
         const stockDeltaMap = new Map();
@@ -1567,7 +1576,8 @@ router.put('/orders/:id', async (req, res) => {
                 license_plate = $21,
                 recipient_name = $22,
                 recipient_phone = $23,
-                shipping_note = $24
+                shipping_note = $24,
+                intercompany_delivery_mode = $26
             WHERE id = $25
             RETURNING *
         `, [
@@ -1577,7 +1587,7 @@ router.put('/orders/:id', async (req, res) => {
             branchWh.id, branchWh.name,
             finalDeliveryCompany, finalCarrierAddress, finalDriverName, finalVehiclePlate, finalLicensePlate,
             finalRecipientName, finalRecipientPhone, finalShippingNote,
-            orderId
+            orderId, finalDeliveryMode
         ]);
         const updatedRow = updRes.rows[0];
 
