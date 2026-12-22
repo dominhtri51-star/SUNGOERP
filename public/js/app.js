@@ -467,7 +467,8 @@ const ALL_SYSTEM_GROUPS = [
         group: 'Truyền Thông & Workplace Nội Bộ', 
         roles: ['*'], 
         items: [ 
-            { id: 'workplace', icon: 'fa-comments', title: 'Workplace & Trao Đổi', desc: 'Kênh phòng ban, nhóm phối hợp & chat 1-1' } 
+            { id: 'workplace', icon: 'fa-comments', title: 'Workplace & Trao Đổi', desc: 'Kênh phòng ban, nhóm phối hợp & chat 1-1' },
+            { id: 'media-library', icon: 'fa-photo-film text-rose-400', title: 'Kho Media & Video', desc: 'Lưu trữ clip quảng cáo, video sản phẩm & ảnh công trình (tối đa 10GB/file)' }
         ] 
     },
     { 
@@ -1065,7 +1066,7 @@ function getModulePermission(moduleId, user = null) {
         }
     }
 
-    if (moduleId === 'workplace' || moduleId === 'ai-assistant' || moduleId === 'my-hub') return 'EDIT'; // Trang cá nhân mặc định cho nhân viên nội bộ (nếu không bị khóa :NONE)
+    if (moduleId === 'workplace' || moduleId === 'ai-assistant' || moduleId === 'my-hub' || moduleId === 'media-library') return 'EDIT'; // Mặc định cho nhân viên nội bộ (nếu không bị khóa :NONE hoặc :VIEW)
 
     // 2. Kiểm tra quyền theo Vai trò (Role permissions)
     const permsMap = window.__rolePermissions || {};

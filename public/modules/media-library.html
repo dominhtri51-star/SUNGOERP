@@ -1,0 +1,1232 @@
+<div id="media-library-root" class="max-w-[1600px] mx-auto px-3 sm:px-6 py-4 sm:py-6 space-y-5 pb-24">
+    <!-- HEADER & STATS -->
+    <div class="bg-gradient-to-br from-slate-900 via-indigo-950 to-slate-900 rounded-3xl p-5 sm:p-6 text-white shadow-xl border border-white/10">
+        <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+            <div class="flex items-start gap-3.5">
+                <div class="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-gradient-to-br from-pink-500 via-rose-500 to-orange-500 flex items-center justify-center text-2xl shadow-lg shadow-rose-500/30 shrink-0">
+                    <i class="fas fa-photo-film"></i>
+                </div>
+                <div>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <h1 class="text-xl sm:text-2xl font-black tracking-tight">Kho Media & Video SUNGO</h1>
+                        <span class="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">
+                            <i class="fas fa-cloud-arrow-up mr-1"></i>Tối đa 10 GB / file
+                        </span>
+                    </div>
+                    <p class="text-xs sm:text-sm text-slate-300 mt-1">
+                        Lưu trữ tập trung Clip quảng cáo, Video sản phẩm, Ảnh công trình & File thiết kế trên Google Cloud CDN — tải lên siêu tốc, xem & chia sẻ tức thì.
+                    </p>
+                </div>
+            </div>
+            <div class="flex flex-wrap items-center gap-2.5">
+                <button type="button" onclick="window.modMediaLibrary.openFolderModal()" class="px-3.5 py-2.5 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-xs sm:text-sm font-bold text-white transition flex items-center gap-2 cursor-pointer">
+                    <i class="fas fa-folder-plus text-amber-300"></i> Tạo thư mục
+                </button>
+                <button type="button" onclick="window.modMediaLibrary.openUploadModal()" class="px-4 py-2.5 rounded-xl bg-gradient-to-r from-rose-500 via-pink-500 to-orange-500 hover:brightness-110 text-xs sm:text-sm font-extrabold text-white shadow-lg shadow-rose-500/30 transition flex items-center gap-2 cursor-pointer">
+                    <i class="fas fa-cloud-upload-alt"></i> Tải Media Lên (Tới 10GB)
+                </button>
+            </div>
+        </div>
+
+        <!-- KPI STRIP -->
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-5">
+            <div class="bg-white/5 border border-white/10 rounded-2xl px-4 py-3">
+                <div class="text-[11px] text-slate-400 font-semibold">Tổng file Media</div>
+                <div id="ml-stat-files" class="text-xl font-black text-white mt-0.5">0</div>
+            </div>
+            <div class="bg-white/5 border border-white/10 rounded-2xl px-4 py-3">
+                <div class="text-[11px] text-slate-400 font-semibold">Dung lượng đã dùng</div>
+                <div id="ml-stat-bytes" class="text-xl font-black text-sky-300 mt-0.5">0 MB</div>
+            </div>
+            <div class="bg-white/5 border border-white/10 rounded-2xl px-4 py-3">
+                <div class="text-[11px] text-slate-400 font-semibold">Clip Quảng Cáo</div>
+                <div id="ml-stat-ads" class="text-xl font-black text-rose-300 mt-0.5">0</div>
+            </div>
+            <div class="bg-white/5 border border-white/10 rounded-2xl px-4 py-3">
+                <div class="text-[11px] text-slate-400 font-semibold">Video Sản Phẩm</div>
+                <div id="ml-stat-prod" class="text-xl font-black text-amber-300 mt-0.5">0</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ACTIVE BACKGROUND UPLOAD PROGRESS STRIP (IF USER MINIMIZES UPLOAD MODAL) -->
+    <div id="ml-mini-upload-bar" class="hidden bg-indigo-950 text-white rounded-2xl px-4 py-3 shadow-lg border border-indigo-400/30 flex items-center justify-between gap-3">
+        <div class="flex items-center gap-3 min-w-0">
+            <div class="w-9 h-9 rounded-xl bg-rose-500/20 text-rose-300 flex items-center justify-center shrink-0">
+                <i class="fas fa-spinner fa-spin"></i>
+            </div>
+            <div class="min-w-0">
+                <div id="ml-mini-upload-title" class="text-xs sm:text-sm font-bold truncate">Đang tải lên...</div>
+                <div id="ml-mini-upload-sub" class="text-[11px] text-indigo-200">0%</div>
+            </div>
+        </div>
+        <button type="button" onclick="window.modMediaLibrary.openUploadModal()" class="px-3 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 text-xs font-bold shrink-0 cursor-pointer">Xem tiến độ</button>
+    </div>
+
+    <!-- CATEGORY TABS -->
+    <div class="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar" id="ml-category-tabs">
+        <button type="button" data-cat="ALL" onclick="window.modMediaLibrary.setCategory('ALL')" class="ml-cat-btn px-4 py-2 rounded-xl text-xs sm:text-sm font-extrabold whitespace-nowrap transition cursor-pointer bg-slate-900 text-white shadow">
+            <i class="fas fa-layer-group mr-1.5"></i>Tất cả
+        </button>
+        <button type="button" data-cat="CLIP_QUANG_CAO" onclick="window.modMediaLibrary.setCategory('CLIP_QUANG_CAO')" class="ml-cat-btn px-4 py-2 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap transition cursor-pointer bg-white text-slate-700 border border-slate-200 hover:bg-slate-50">
+            🎬 Clip Quảng Cáo
+        </button>
+        <button type="button" data-cat="VIDEO_SAN_PHAM" onclick="window.modMediaLibrary.setCategory('VIDEO_SAN_PHAM')" class="ml-cat-btn px-4 py-2 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap transition cursor-pointer bg-white text-slate-700 border border-slate-200 hover:bg-slate-50">
+            ☀️ Video Sản Phẩm
+        </button>
+        <button type="button" data-cat="HINH_ANH_SP" onclick="window.modMediaLibrary.setCategory('HINH_ANH_SP')" class="ml-cat-btn px-4 py-2 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap transition cursor-pointer bg-white text-slate-700 border border-slate-200 hover:bg-slate-50">
+            📸 Hình Ảnh SP
+        </button>
+        <button type="button" data-cat="CONG_TRINH" onclick="window.modMediaLibrary.setCategory('CONG_TRINH')" class="ml-cat-btn px-4 py-2 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap transition cursor-pointer bg-white text-slate-700 border border-slate-200 hover:bg-slate-50">
+            🏗️ Công Trình
+        </button>
+        <button type="button" data-cat="TAI_LIEU_MKT" onclick="window.modMediaLibrary.setCategory('TAI_LIEU_MKT')" class="ml-cat-btn px-4 py-2 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap transition cursor-pointer bg-white text-slate-700 border border-slate-200 hover:bg-slate-50">
+            🎨 Thiết Kế / MKT
+        </button>
+        <button type="button" data-cat="KHAC" onclick="window.modMediaLibrary.setCategory('KHAC')" class="ml-cat-btn px-4 py-2 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap transition cursor-pointer bg-white text-slate-700 border border-slate-200 hover:bg-slate-50">
+            📁 Khác
+        </button>
+    </div>
+
+    <!-- FOLDERS STRIP -->
+    <div id="ml-folders-strip" class="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar"></div>
+
+    <!-- SEARCH & FILTER TOOLBAR -->
+    <div class="bg-white rounded-2xl p-3 sm:p-4 border border-slate-200/80 shadow-sm flex flex-col md:flex-row items-stretch md:items-center gap-3">
+        <div class="relative flex-1">
+            <i class="fas fa-search absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm"></i>
+            <input id="ml-search-input" type="text" placeholder="Tìm theo tên clip, tag (tiktok, deye, hybrid...), mã SP hoặc người tải..." oninput="window.modMediaLibrary.onSearchInput(this.value)" class="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+            <select id="ml-filter-type" onchange="window.modMediaLibrary.setMediaType(this.value)" class="px-3 py-2.5 rounded-xl border border-slate-200 text-xs sm:text-sm font-semibold text-slate-700 bg-slate-50 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                <option value="ALL">Tất cả định dạng</option>
+                <option value="VIDEO">🎬 Video (MP4, MOV, MKV...)</option>
+                <option value="IMAGE">🖼️ Hình ảnh (JPG, PNG, WEBP)</option>
+                <option value="AUDIO">🎵 Âm thanh (MP3, WAV)</option>
+                <option value="DESIGN">🎨 File thiết kế / PDF / ZIP</option>
+                <option value="OTHER">📄 Khác</option>
+            </select>
+            <select id="ml-sort-select" onchange="window.modMediaLibrary.setSort(this.value)" class="px-3 py-2.5 rounded-xl border border-slate-200 text-xs sm:text-sm font-semibold text-slate-700 bg-slate-50 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                <option value="newest">Mới tải lên nhất</option>
+                <option value="largest">Dung lượng lớn nhất</option>
+                <option value="most_downloaded">Tải nhiều nhất</option>
+                <option value="name">Tên A → Z</option>
+            </select>
+            <button type="button" onclick="window.modMediaLibrary.loadList()" class="px-3.5 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs sm:text-sm font-bold transition cursor-pointer" title="Làm mới">
+                <i class="fas fa-rotate-right"></i>
+            </button>
+        </div>
+    </div>
+
+    <!-- MEDIA GRID -->
+    <div id="ml-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4"></div>
+
+    <!-- EMPTY / LOADING STATE -->
+    <div id="ml-empty" class="hidden bg-white rounded-3xl border border-dashed border-slate-300 p-10 text-center">
+        <div class="w-16 h-16 rounded-2xl bg-rose-50 text-rose-500 flex items-center justify-center text-3xl mx-auto mb-3">
+            <i class="fas fa-film"></i>
+        </div>
+        <h3 class="text-base font-extrabold text-slate-800">Chưa có file media nào trong mục này</h3>
+        <p class="text-xs sm:text-sm text-slate-500 mt-1">Bấm nút "Tải Media Lên (Tới 10GB)" để tải clip quảng cáo, video sản phẩm hoặc kéo thả trực tiếp.</p>
+        <button type="button" onclick="window.modMediaLibrary.openUploadModal()" class="mt-4 px-5 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-bold shadow cursor-pointer">
+            <i class="fas fa-cloud-upload-alt mr-1.5"></i> Tải file đầu tiên
+        </button>
+    </div>
+
+    <!-- PAGINATION -->
+    <div id="ml-pagination" class="hidden flex items-center justify-center gap-2 pt-2"></div>
+</div>
+
+<!-- MODAL 1: 10GB RESUMABLE UPLOADER -->
+<div id="ml-upload-modal" class="hidden fixed inset-0 z-[80] bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
+    <div class="bg-white rounded-3xl w-full max-w-2xl shadow-2xl border border-slate-200 overflow-hidden my-auto">
+        <div class="bg-gradient-to-r from-slate-900 to-indigo-950 px-5 py-4 flex items-center justify-between text-white">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-rose-500/20 text-rose-300 flex items-center justify-center text-lg">
+                    <i class="fas fa-cloud-arrow-up"></i>
+                </div>
+                <div>
+                    <h3 class="text-base font-black">Tải Media Lên Kho (Tối đa 10 GB / file)</h3>
+                    <p class="text-[11px] text-slate-300">Tải trực tiếp lên Google Cloud theo từng gói 16 MB • Tự nối lại nếu rớt mạng</p>
+                </div>
+            </div>
+            <button type="button" onclick="window.modMediaLibrary.closeUploadModal()" class="w-9 h-9 rounded-xl bg-white/10 hover:bg-white/20 text-white flex items-center justify-center cursor-pointer">
+                <i class="fas fa-times"></i>
+            </button>
+        </div>
+
+        <div class="p-5 space-y-4 max-h-[80vh] overflow-y-auto">
+            <!-- DROPZONE -->
+            <label id="ml-dropzone" class="block border-2 border-dashed border-indigo-300 hover:border-rose-400 bg-indigo-50/40 hover:bg-rose-50/40 rounded-2xl p-6 text-center cursor-pointer transition">
+                <input id="ml-file-input" type="file" multiple class="hidden" onchange="window.modMediaLibrary.onFilesSelected(this.files)">
+                <div class="w-14 h-14 rounded-2xl bg-white shadow-sm border border-indigo-100 text-rose-500 flex items-center justify-center text-2xl mx-auto mb-2.5">
+                    <i class="fas fa-video"></i>
+                </div>
+                <div class="text-sm font-extrabold text-slate-800">Chọn file hoặc kéo thả Video / Ảnh / Thiết kế vào đây</div>
+                <div class="text-xs text-slate-500 mt-1">Hỗ trợ MP4, MOV, MKV, AVI, JPG, PNG, PDF, PSD, ZIP... • Giới hạn <b>10 GB mỗi file</b></div>
+            </label>
+
+            <!-- METADATA FIELDS -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                    <label class="block text-xs font-bold text-slate-600 mb-1">Phân loại Media</label>
+                    <select id="ml-up-category" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                        <option value="CLIP_QUANG_CAO">🎬 Clip Quảng Cáo</option>
+                        <option value="VIDEO_SAN_PHAM">☀️ Video Sản Phẩm</option>
+                        <option value="HINH_ANH_SP">📸 Hình Ảnh SP & Banner</option>
+                        <option value="CONG_TRINH">🏗️ Video & Ảnh Công Trình</option>
+                        <option value="TAI_LIEU_MKT">🎨 Thiết Kế & Tài Liệu MKT</option>
+                        <option value="KHAC">📁 Khác</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-slate-600 mb-1">Thư mục lưu trữ</label>
+                    <select id="ml-up-folder" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                        <option value="">-- Tự động / Không chọn --</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-slate-600 mb-1">Mã sản phẩm / Dòng máy (tùy chọn)</label>
+                    <input id="ml-up-sku" type="text" placeholder="VD: DEYE-10KW, LONGI-585W..." class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-slate-600 mb-1">Từ khóa / Tags (cách nhau dấu phẩy)</label>
+                    <input id="ml-up-tags" type="text" placeholder="VD: tiktok, facebook ads, hybrid, review" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                </div>
+            </div>
+            <div>
+                <label class="block text-xs font-bold text-slate-600 mb-1">Ghi chú / Kịch bản / Mô tả ngắn</label>
+                <textarea id="ml-up-desc" rows="2" placeholder="Ghi chú nội dung clip, kênh chạy quảng cáo hoặc lưu ý sử dụng..." class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"></textarea>
+            </div>
+
+            <!-- UPLOAD QUEUE LIST -->
+            <div id="ml-upload-queue" class="space-y-2.5"></div>
+        </div>
+
+        <div class="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-between gap-2">
+            <span class="text-[11px] text-slate-500"><i class="fas fa-shield-halved text-emerald-500 mr-1"></i>Upload thẳng lên Google Cloud Singapore</span>
+            <div class="flex items-center gap-2">
+                <button type="button" onclick="window.modMediaLibrary.closeUploadModal()" class="px-4 py-2 rounded-xl border border-slate-300 text-xs sm:text-sm font-bold text-slate-700 hover:bg-slate-100 cursor-pointer">Đóng / Ẩn xuống</button>
+                <button id="ml-btn-start-upload" type="button" onclick="window.modMediaLibrary.startUploadQueue()" class="px-5 py-2 rounded-xl bg-gradient-to-r from-rose-600 to-orange-500 hover:brightness-110 text-white text-xs sm:text-sm font-extrabold shadow cursor-pointer">
+                    <i class="fas fa-play mr-1.5"></i>Bắt đầu tải lên
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- MODAL 2: CREATE FOLDER -->
+<div id="ml-folder-modal" class="hidden fixed inset-0 z-[80] bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl w-full max-w-md shadow-2xl border border-slate-200 overflow-hidden">
+        <div class="px-5 py-4 bg-slate-900 text-white flex items-center justify-between">
+            <h3 class="text-base font-black"><i class="fas fa-folder-plus text-amber-400 mr-2"></i>Tạo Thư Mục Media Mới</h3>
+            <button type="button" onclick="document.getElementById('ml-folder-modal').classList.add('hidden')" class="text-slate-300 hover:text-white cursor-pointer"><i class="fas fa-times"></i></button>
+        </div>
+        <div class="p-5 space-y-3">
+            <div>
+                <label class="block text-xs font-bold text-slate-600 mb-1">Tên thư mục</label>
+                <input id="ml-new-folder-name" type="text" placeholder="VD: Chiến dịch Tết 2027, Video Inverter Deye..." class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+            </div>
+            <div>
+                <label class="block text-xs font-bold text-slate-600 mb-1">Thuộc phân loại</label>
+                <select id="ml-new-folder-cat" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold">
+                    <option value="CLIP_QUANG_CAO">🎬 Clip Quảng Cáo</option>
+                    <option value="VIDEO_SAN_PHAM">☀️ Video Sản Phẩm</option>
+                    <option value="HINH_ANH_SP">📸 Hình Ảnh SP</option>
+                    <option value="CONG_TRINH">🏗️ Công Trình</option>
+                    <option value="TAI_LIEU_MKT">🎨 Thiết Kế / MKT</option>
+                    <option value="KHAC">📁 Khác</option>
+                </select>
+            </div>
+            <div class="flex justify-end gap-2 pt-2">
+                <button type="button" onclick="document.getElementById('ml-folder-modal').classList.add('hidden')" class="px-4 py-2 rounded-xl border border-slate-300 text-sm font-bold text-slate-700 cursor-pointer">Hủy</button>
+                <button type="button" onclick="window.modMediaLibrary.createFolder()" class="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold cursor-pointer">Lưu thư mục</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- MODAL 3: STREAMING VIDEO / IMAGE PREVIEW LIGHTBOX -->
+<div id="ml-preview-modal" class="hidden fixed inset-0 z-[90] bg-slate-950/92 backdrop-blur-md flex items-center justify-center p-3 sm:p-6">
+    <div class="w-full max-w-5xl bg-slate-900 rounded-3xl border border-white/15 shadow-2xl overflow-hidden flex flex-col max-h-[92vh]">
+        <div class="px-5 py-3.5 bg-slate-950/80 border-b border-white/10 flex items-center justify-between gap-3 text-white">
+            <div class="min-w-0">
+                <h3 id="ml-pv-title" class="text-sm sm:text-base font-black truncate">Media</h3>
+                <div id="ml-pv-meta" class="text-[11px] text-slate-400 truncate mt-0.5"></div>
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+                <button type="button" onclick="window.modMediaLibrary.copyCurrentPreviewLink()" class="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold text-white cursor-pointer">
+                    <i class="fas fa-link mr-1"></i>Copy Link
+                </button>
+                <button type="button" onclick="window.modMediaLibrary.downloadCurrentPreview()" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-bold text-white cursor-pointer">
+                    <i class="fas fa-download mr-1"></i>Tải gốc
+                </button>
+                <button type="button" onclick="window.modMediaLibrary.closePreview()" class="w-9 h-9 rounded-xl bg-white/10 hover:bg-rose-600 text-white flex items-center justify-center cursor-pointer">
+                    <i class="fas fa-times"></i>
+                </button>
+            </div>
+        </div>
+        <div id="ml-pv-stage" class="flex-1 bg-black flex items-center justify-center min-h-[260px] max-h-[68vh] overflow-hidden p-2"></div>
+        <div id="ml-pv-footer" class="px-5 py-3 bg-slate-950/70 border-t border-white/10 text-xs text-slate-300 flex flex-wrap items-center justify-between gap-2"></div>
+    </div>
+</div>
+
+<!-- MODAL 4: EDIT FILE METADATA -->
+<div id="ml-edit-modal" class="hidden fixed inset-0 z-[85] bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl w-full max-w-lg shadow-2xl border border-slate-200 overflow-hidden">
+        <div class="px-5 py-4 bg-slate-900 text-white flex items-center justify-between">
+            <h3 class="text-base font-black"><i class="fas fa-pen-to-square text-sky-400 mr-2"></i>Chỉnh Sửa Thông Tin Media</h3>
+            <button type="button" onclick="document.getElementById('ml-edit-modal').classList.add('hidden')" class="text-slate-300 hover:text-white cursor-pointer"><i class="fas fa-times"></i></button>
+        </div>
+        <div class="p-5 space-y-3">
+            <input type="hidden" id="ml-edit-id">
+            <div>
+                <label class="block text-xs font-bold text-slate-600 mb-1">Tiêu đề hiển thị</label>
+                <input id="ml-edit-title" type="text" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm">
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+                <div>
+                    <label class="block text-xs font-bold text-slate-600 mb-1">Phân loại</label>
+                    <select id="ml-edit-cat" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold">
+                        <option value="CLIP_QUANG_CAO">🎬 Clip Quảng Cáo</option>
+                        <option value="VIDEO_SAN_PHAM">☀️ Video Sản Phẩm</option>
+                        <option value="HINH_ANH_SP">📸 Hình Ảnh SP</option>
+                        <option value="CONG_TRINH">🏗️ Công Trình</option>
+                        <option value="TAI_LIEU_MKT">🎨 Thiết Kế / MKT</option>
+                        <option value="KHAC">📁 Khác</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-slate-600 mb-1">Thư mục</label>
+                    <select id="ml-edit-folder" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold">
+                        <option value="">-- Không chọn --</option>
+                    </select>
+                </div>
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+                <div>
+                    <label class="block text-xs font-bold text-slate-600 mb-1">Mã sản phẩm / SKU</label>
+                    <input id="ml-edit-sku" type="text" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm">
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-slate-600 mb-1">Tags tìm kiếm</label>
+                    <input id="ml-edit-tags" type="text" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm">
+                </div>
+            </div>
+            <div>
+                <label class="block text-xs font-bold text-slate-600 mb-1">Mô tả</label>
+                <textarea id="ml-edit-desc" rows="3" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm"></textarea>
+            </div>
+            <div class="flex justify-end gap-2 pt-2">
+                <button type="button" onclick="document.getElementById('ml-edit-modal').classList.add('hidden')" class="px-4 py-2 rounded-xl border border-slate-300 text-sm font-bold text-slate-700 cursor-pointer">Hủy</button>
+                <button type="button" onclick="window.modMediaLibrary.saveEdit()" class="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold cursor-pointer">Lưu thay đổi</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+(function() {
+    const MAX_FILE_BYTES = 10 * 1024 * 1024 * 1024; // 10 GB
+    const CAT_META = {
+        CLIP_QUANG_CAO: { label: 'Clip Quảng Cáo', icon: '🎬', badge: 'bg-rose-100 text-rose-700' },
+        VIDEO_SAN_PHAM: { label: 'Video Sản Phẩm', icon: '☀️', badge: 'bg-amber-100 text-amber-800' },
+        HINH_ANH_SP: { label: 'Hình Ảnh SP', icon: '📸', badge: 'bg-sky-100 text-sky-700' },
+        CONG_TRINH: { label: 'Công Trình', icon: '🏗️', badge: 'bg-emerald-100 text-emerald-700' },
+        TAI_LIEU_MKT: { label: 'Thiết Kế / MKT', icon: '🎨', badge: 'bg-purple-100 text-purple-700' },
+        KHAC: { label: 'Khác', icon: '📁', badge: 'bg-slate-100 text-slate-700' }
+    };
+
+    const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+    function formatBytes(bytes) {
+        const b = Number(bytes || 0);
+        if (b <= 0) return '0 B';
+        const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+        const i = Math.min(Math.floor(Math.log(b) / Math.log(1024)), units.length - 1);
+        return (b / Math.pow(1024, i)).toFixed(i >= 2 ? 2 : 0) + ' ' + units[i];
+    }
+
+    function formatDuration(sec) {
+        const s = Math.max(parseInt(sec, 10) || 0, 0);
+        if (!s) return '';
+        const h = Math.floor(s / 3600);
+        const m = Math.floor((s % 3600) / 60);
+        const r = s % 60;
+        if (h > 0) return `${h}:${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`;
+        return `${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`;
+    }
+
+    function formatEta(seconds) {
+        if (!Number.isFinite(seconds) || seconds <= 0 || seconds > 86400) return '--';
+        if (seconds < 60) return `${Math.ceil(seconds)}s`;
+        const m = Math.floor(seconds / 60);
+        const s = Math.floor(seconds % 60);
+        return `${m}p ${s}s`;
+    }
+
+    function extractVideoMetaAndThumb(file) {
+        return new Promise((resolve) => {
+            if (!file || !String(file.type || '').startsWith('video/')) {
+                return resolve({ thumbBlob: null, duration: null, width: null, height: null });
+            }
+            const url = URL.createObjectURL(file);
+            const video = document.createElement('video');
+            video.preload = 'metadata';
+            video.muted = true;
+            video.playsInline = true;
+            let settled = false;
+            const done = (res) => {
+                if (settled) return;
+                settled = true;
+                try { URL.revokeObjectURL(url); } catch (_) {}
+                resolve(res);
+            };
+            const timeout = setTimeout(() => done({ thumbBlob: null, duration: null, width: null, height: null }), 7000);
+
+            video.onloadedmetadata = () => {
+                const dur = Number.isFinite(video.duration) ? Math.round(video.duration) : null;
+                const w = video.videoWidth || null;
+                const h = video.videoHeight || null;
+                const seekTo = dur && dur > 2 ? Math.min(1.5, dur / 4) : 0.1;
+                video.onseeked = () => {
+                    clearTimeout(timeout);
+                    try {
+                        const canvas = document.createElement('canvas');
+                        const targetW = Math.min(w || 640, 640);
+                        const targetH = w && h ? Math.round(targetW * (h / w)) : 360;
+                        canvas.width = targetW;
+                        canvas.height = targetH;
+                        canvas.getContext('2d').drawImage(video, 0, 0, targetW, targetH);
+                        canvas.toBlob((blob) => done({ thumbBlob: blob, duration: dur, width: w, height: h }), 'image/jpeg', 0.78);
+                    } catch (_) {
+                        done({ thumbBlob: null, duration: dur, width: w, height: h });
+                    }
+                };
+                try { video.currentTime = seekTo; } catch (_) { clearTimeout(timeout); done({ thumbBlob: null, duration: dur, width: w, height: h }); }
+            };
+            video.onerror = () => { clearTimeout(timeout); done({ thumbBlob: null, duration: null, width: null, height: null }); };
+            video.src = url;
+        });
+    }
+
+    function putChunkXhr(uploadUrl, chunkBlob, startByte, endByte, totalBytes, contentType, onProgress) {
+        return new Promise((resolve, reject) => {
+            const xhr = new XMLHttpRequest();
+            xhr.open('PUT', uploadUrl, true);
+            xhr.setRequestHeader('Content-Type', contentType || 'application/octet-stream');
+            xhr.setRequestHeader('Content-Range', `bytes ${startByte}-${endByte}/${totalBytes}`);
+            xhr.upload.onprogress = (ev) => {
+                if (ev.lengthComputable && typeof onProgress === 'function') {
+                    onProgress(startByte + ev.loaded);
+                }
+            };
+            xhr.onload = () => {
+                if (xhr.status === 200 || xhr.status === 201 || xhr.status === 308) {
+                    resolve({ status: xhr.status, range: xhr.getResponseHeader('Range') || '' });
+                } else {
+                    reject(new Error(`GCS HTTP ${xhr.status}`));
+                }
+            };
+            xhr.onerror = () => reject(new Error('Lỗi kết nối mạng khi gửi gói dữ liệu'));
+            xhr.onabort = () => reject(new Error('ABORTED'));
+            xhr.send(chunkBlob);
+            if (window.modMediaLibrary) window.modMediaLibrary._activeXhr = xhr;
+        });
+    }
+
+    function queryResumableOffset(uploadUrl, totalBytes) {
+        return new Promise((resolve) => {
+            const xhr = new XMLHttpRequest();
+            xhr.open('PUT', uploadUrl, true);
+            xhr.setRequestHeader('Content-Range', `bytes */${totalBytes}`);
+            xhr.onload = () => {
+                if (xhr.status === 200 || xhr.status === 201) return resolve(totalBytes);
+                if (xhr.status === 308) {
+                    const range = xhr.getResponseHeader('Range') || '';
+                    const m = range.match(/bytes=0-(\d+)/);
+                    return resolve(m ? Number(m[1]) + 1 : 0);
+                }
+                resolve(null);
+            };
+            xhr.onerror = () => resolve(null);
+            xhr.send();
+        });
+    }
+
+    window.modMediaLibrary = {
+        category: 'ALL',
+        folderId: null,
+        mediaType: 'ALL',
+        sort: 'newest',
+        search: '',
+        page: 1,
+        items: [],
+        folders: [],
+        uploadQueue: [],
+        isUploading: false,
+        _activeXhr: null,
+        _searchTimer: null,
+        _previewItem: null,
+
+        init: function() {
+            this.bindDropzone();
+            this.loadList();
+        },
+
+        getCurrentUser: function() {
+            try { return JSON.parse(localStorage.getItem('sungo_user') || 'null'); } catch (_) { return null; }
+        },
+
+        canManageItem: function(item) {
+            const u = this.getCurrentUser();
+            if (!u) return false;
+            const role = String(u.role || '').toUpperCase();
+            if (['ADMIN', 'SUPER_ADMIN', 'GIAM_DOC', 'DIRECTOR', 'TONG_GIAM_DOC'].includes(role)) return true;
+            return Number(item.uploaded_by) === Number(u.id);
+        },
+
+        bindDropzone: function() {
+            const dz = document.getElementById('ml-dropzone');
+            if (!dz || dz.dataset.bound) return;
+            dz.dataset.bound = '1';
+            ['dragenter', 'dragover'].forEach(ev => dz.addEventListener(ev, (e) => {
+                e.preventDefault();
+                dz.classList.add('border-rose-500', 'bg-rose-50/70');
+            }));
+            ['dragleave', 'drop'].forEach(ev => dz.addEventListener(ev, (e) => {
+                e.preventDefault();
+                dz.classList.remove('border-rose-500', 'bg-rose-50/70');
+            }));
+            dz.addEventListener('drop', (e) => {
+                if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) {
+                    this.onFilesSelected(e.dataTransfer.files);
+                }
+            });
+        },
+
+        setCategory: function(cat) {
+            this.category = cat;
+            this.folderId = null;
+            this.page = 1;
+            document.querySelectorAll('.ml-cat-btn').forEach(btn => {
+                const active = btn.dataset.cat === cat;
+                btn.className = active
+                    ? 'ml-cat-btn px-4 py-2 rounded-xl text-xs sm:text-sm font-extrabold whitespace-nowrap transition cursor-pointer bg-slate-900 text-white shadow'
+                    : 'ml-cat-btn px-4 py-2 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap transition cursor-pointer bg-white text-slate-700 border border-slate-200 hover:bg-slate-50';
+            });
+            this.loadList();
+        },
+
+        setFolder: function(fid) {
+            this.folderId = (this.folderId === fid) ? null : fid;
+            this.page = 1;
+            this.loadList();
+        },
+
+        setMediaType: function(t) {
+            this.mediaType = t;
+            this.page = 1;
+            this.loadList();
+        },
+
+        setSort: function(s) {
+            this.sort = s;
+            this.page = 1;
+            this.loadList();
+        },
+
+        onSearchInput: function(val) {
+            clearTimeout(this._searchTimer);
+            this._searchTimer = setTimeout(() => {
+                this.search = String(val || '').trim();
+                this.page = 1;
+                this.loadList();
+            }, 300);
+        },
+
+        loadList: async function() {
+            const grid = document.getElementById('ml-grid');
+            if (grid && this.items.length === 0) {
+                grid.innerHTML = `<div class="col-span-full py-12 text-center text-slate-400 text-sm"><i class="fas fa-spinner fa-spin mr-2"></i>Đang tải kho media...</div>`;
+            }
+            try {
+                const params = new URLSearchParams({
+                    category: this.category,
+                    media_type: this.mediaType,
+                    sort: this.sort,
+                    page: String(this.page),
+                    limit: '36'
+                });
+                if (this.folderId) params.set('folder_id', String(this.folderId));
+                if (this.search) params.set('q', this.search);
+
+                const res = await fetch('/api/media-library/list?' + params.toString());
+                const json = await res.json();
+                if (!json.success) throw new Error(json.error || 'Lỗi tải dữ liệu');
+
+                this.items = json.items || [];
+                this.folders = json.folders || [];
+
+                const st = json.stats || {};
+                const elFiles = document.getElementById('ml-stat-files');
+                const elBytes = document.getElementById('ml-stat-bytes');
+                const elAds = document.getElementById('ml-stat-ads');
+                const elProd = document.getElementById('ml-stat-prod');
+                if (elFiles) elFiles.textContent = (st.total_files || 0).toLocaleString('vi-VN');
+                if (elBytes) elBytes.textContent = formatBytes(st.total_bytes || 0);
+                if (elAds) elAds.textContent = (st.ads_count || 0).toLocaleString('vi-VN');
+                if (elProd) elProd.textContent = (st.product_video_count || 0).toLocaleString('vi-VN');
+
+                this.renderFolders();
+                this.syncFolderSelects();
+                this.renderGrid();
+                this.renderPagination(json.total || 0, json.limit || 36);
+            } catch (err) {
+                if (grid) {
+                    grid.innerHTML = `<div class="col-span-full p-6 bg-rose-50 border border-rose-200 rounded-2xl text-rose-700 text-sm font-semibold">${esc(err.message)}</div>`;
+                }
+            }
+        },
+
+        renderFolders: function() {
+            const strip = document.getElementById('ml-folders-strip');
+            if (!strip) return;
+            const visible = this.category === 'ALL'
+                ? this.folders
+                : this.folders.filter(f => f.category === this.category);
+            if (!visible.length) {
+                strip.innerHTML = '';
+                return;
+            }
+            strip.innerHTML = visible.map(f => {
+                const active = Number(this.folderId) === Number(f.id);
+                return `
+                    <button type="button" onclick="window.modMediaLibrary.setFolder(${f.id})"
+                        class="px-3.5 py-2 rounded-xl border text-xs font-bold whitespace-nowrap transition flex items-center gap-2 cursor-pointer ${active ? 'bg-indigo-600 text-white border-indigo-600 shadow' : 'bg-white text-slate-700 border-slate-200 hover:border-indigo-300'}">
+                        <i class="fas fa-folder ${active ? 'text-amber-300' : 'text-amber-500'}"></i>
+                        <span>${esc(f.name)}</span>
+                        <span class="px-1.5 py-0.5 rounded-md text-[10px] ${active ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-500'}">${f.file_count || 0}</span>
+                    </button>
+                `;
+            }).join('');
+        },
+
+        syncFolderSelects: function() {
+            const opts = '<option value="">-- Không chọn thư mục --</option>' +
+                this.folders.map(f => `<option value="${f.id}">${esc(f.name)}</option>`).join('');
+            const upSel = document.getElementById('ml-up-folder');
+            const edSel = document.getElementById('ml-edit-folder');
+            if (upSel) {
+                const prev = upSel.value;
+                upSel.innerHTML = opts;
+                if (prev) upSel.value = prev;
+            }
+            if (edSel) {
+                const prev = edSel.value;
+                edSel.innerHTML = opts;
+                if (prev) edSel.value = prev;
+            }
+        },
+
+        renderGrid: function() {
+            const grid = document.getElementById('ml-grid');
+            const empty = document.getElementById('ml-empty');
+            if (!grid) return;
+
+            if (!this.items.length) {
+                grid.innerHTML = '';
+                if (empty) empty.classList.remove('hidden');
+                return;
+            }
+            if (empty) empty.classList.add('hidden');
+
+            grid.innerHTML = this.items.map(item => {
+                const cm = CAT_META[item.category] || CAT_META.KHAC;
+                const dur = formatDuration(item.duration_seconds);
+                const sizeText = formatBytes(item.file_size);
+                const canManage = this.canManageItem(item);
+                const dateStr = item.created_at ? new Date(item.created_at).toLocaleDateString('vi-VN') : '';
+
+                let thumbHtml = '';
+                if (item.media_type === 'IMAGE') {
+                    thumbHtml = `<img src="${esc(item.public_url)}" loading="lazy" class="w-full h-full object-cover group-hover:scale-105 transition duration-300">`;
+                } else if (item.thumbnail_url) {
+                    thumbHtml = `<img src="${esc(item.thumbnail_url)}" loading="lazy" class="w-full h-full object-cover group-hover:scale-105 transition duration-300">`;
+                } else {
+                    const iconMap = {
+                        VIDEO: 'fa-film text-rose-400',
+                        AUDIO: 'fa-music text-emerald-400',
+                        DESIGN: 'fa-bezier-curve text-purple-400',
+                        OTHER: 'fa-file text-slate-400'
+                    };
+                    thumbHtml = `
+                        <div class="w-full h-full bg-gradient-to-br from-slate-800 to-slate-950 flex flex-col items-center justify-center gap-2">
+                            <i class="fas ${iconMap[item.media_type] || iconMap.OTHER} text-4xl"></i>
+                            <span class="text-[11px] font-bold text-slate-400 uppercase">${esc(item.media_type)}</span>
+                        </div>
+                    `;
+                }
+
+                const playOverlay = item.media_type === 'VIDEO'
+                    ? `<div class="absolute inset-0 flex items-center justify-center bg-black/25 group-hover:bg-black/40 transition">
+                           <div class="w-12 h-12 rounded-full bg-white/90 text-rose-600 flex items-center justify-center text-lg shadow-xl group-hover:scale-110 transition">
+                               <i class="fas fa-play ml-0.5"></i>
+                           </div>
+                       </div>`
+                    : '';
+
+                const tagsHtml = item.tags
+                    ? String(item.tags).split(',').map(t => t.trim()).filter(Boolean).slice(0, 3)
+                        .map(t => `<span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px] font-semibold">#${esc(t)}</span>`).join('')
+                    : '';
+
+                return `
+                    <div class="group bg-white rounded-2xl border border-slate-200/90 shadow-sm hover:shadow-lg hover:border-indigo-300 transition overflow-hidden flex flex-col">
+                        <div onclick="window.modMediaLibrary.openPreview(${item.id})" class="relative aspect-video bg-slate-900 overflow-hidden cursor-pointer">
+                            ${thumbHtml}
+                            ${playOverlay}
+                            <div class="absolute top-2 left-2 flex items-center gap-1.5">
+                                <span class="px-2 py-0.5 rounded-lg text-[10px] font-extrabold backdrop-blur-md bg-slate-950/75 text-white">${sizeText}</span>
+                                ${item.width && item.height ? `<span class="px-1.5 py-0.5 rounded-lg text-[10px] font-bold backdrop-blur-md bg-slate-950/65 text-slate-200">${item.width}×${item.height}</span>` : ''}
+                            </div>
+                            ${dur ? `<span class="absolute bottom-2 right-2 px-2 py-0.5 rounded-md text-[11px] font-extrabold bg-black/80 text-white">${dur}</span>` : ''}
+                        </div>
+
+                        <div class="p-3.5 flex-1 flex flex-col">
+                            <div class="flex items-center justify-between gap-2 mb-1.5">
+                                <span class="px-2 py-0.5 rounded-md text-[10px] font-extrabold ${cm.badge}">${cm.icon} ${cm.label}</span>
+                                <span class="text-[10px] text-slate-400 font-semibold"><i class="fas fa-download mr-0.5"></i>${item.download_count || 0}</span>
+                            </div>
+                            <h4 onclick="window.modMediaLibrary.openPreview(${item.id})" class="text-sm font-extrabold text-slate-800 line-clamp-2 cursor-pointer hover:text-indigo-600 transition" title="${esc(item.title)}">${esc(item.title)}</h4>
+                            ${item.product_sku ? `<div class="text-[11px] font-bold text-indigo-600 mt-1"><i class="fas fa-barcode mr-1"></i>${esc(item.product_sku)}</div>` : ''}
+                            ${tagsHtml ? `<div class="flex flex-wrap gap-1 mt-2">${tagsHtml}</div>` : ''}
+
+                            <div class="mt-auto pt-3 border-t border-slate-100 flex items-center justify-between gap-2 text-[11px] text-slate-400">
+                                <span class="truncate"><i class="fas fa-user mr-1"></i>${esc(item.uploaded_by_name || 'NV')} • ${dateStr}</span>
+                                <div class="flex items-center gap-1 shrink-0">
+                                    <button type="button" onclick="window.modMediaLibrary.copyLink(${item.id})" title="Copy link chia sẻ" class="w-7 h-7 rounded-lg bg-slate-100 hover:bg-indigo-100 hover:text-indigo-700 text-slate-600 flex items-center justify-center cursor-pointer">
+                                        <i class="fas fa-link text-xs"></i>
+                                    </button>
+                                    <button type="button" onclick="window.modMediaLibrary.downloadFile(${item.id})" title="Tải file gốc" class="w-7 h-7 rounded-lg bg-emerald-50 hover:bg-emerald-600 hover:text-white text-emerald-700 flex items-center justify-center cursor-pointer">
+                                        <i class="fas fa-download text-xs"></i>
+                                    </button>
+                                    ${canManage ? `
+                                        <button type="button" onclick="window.modMediaLibrary.openEdit(${item.id})" title="Sửa thông tin" class="w-7 h-7 rounded-lg bg-slate-100 hover:bg-sky-100 hover:text-sky-700 text-slate-600 flex items-center justify-center cursor-pointer">
+                                            <i class="fas fa-pen text-[11px]"></i>
+                                        </button>
+                                        <button type="button" onclick="window.modMediaLibrary.deleteFile(${item.id})" title="Xóa file" class="w-7 h-7 rounded-lg bg-rose-50 hover:bg-rose-600 hover:text-white text-rose-600 flex items-center justify-center cursor-pointer">
+                                            <i class="fas fa-trash text-[11px]"></i>
+                                        </button>
+                                    ` : ''}
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        },
+
+        renderPagination: function(total, limit) {
+            const pag = document.getElementById('ml-pagination');
+            if (!pag) return;
+            const totalPages = Math.ceil(total / limit);
+            if (totalPages <= 1) {
+                pag.classList.add('hidden');
+                return;
+            }
+            pag.classList.remove('hidden');
+            pag.innerHTML = `
+                <button type="button" ${this.page <= 1 ? 'disabled' : ''} onclick="window.modMediaLibrary.goPage(${this.page - 1})" class="px-3.5 py-2 rounded-xl border border-slate-200 bg-white text-xs font-bold disabled:opacity-40 cursor-pointer">← Trước</button>
+                <span class="text-xs font-bold text-slate-600 px-2">Trang ${this.page} / ${totalPages} (${total} file)</span>
+                <button type="button" ${this.page >= totalPages ? 'disabled' : ''} onclick="window.modMediaLibrary.goPage(${this.page + 1})" class="px-3.5 py-2 rounded-xl border border-slate-200 bg-white text-xs font-bold disabled:opacity-40 cursor-pointer">Sau →</button>
+            `;
+        },
+
+        goPage: function(p) {
+            this.page = Math.max(1, p);
+            this.loadList();
+        },
+
+        // ==================== UPLOAD MODAL & 10GB RESUMABLE ENGINE ====================
+        openUploadModal: function() {
+            const modal = document.getElementById('ml-upload-modal');
+            if (modal) modal.classList.remove('hidden');
+            const catSel = document.getElementById('ml-up-category');
+            if (catSel && this.category !== 'ALL') catSel.value = this.category;
+            const fldSel = document.getElementById('ml-up-folder');
+            if (fldSel && this.folderId) fldSel.value = String(this.folderId);
+            this.renderUploadQueue();
+        },
+
+        closeUploadModal: function() {
+            const modal = document.getElementById('ml-upload-modal');
+            if (modal) modal.classList.add('hidden');
+            this.updateMiniBar();
+        },
+
+        onFilesSelected: function(fileList) {
+            if (!fileList || !fileList.length) return;
+            const rejected = [];
+            Array.from(fileList).forEach(file => {
+                if (file.size > MAX_FILE_BYTES) {
+                    rejected.push(`${file.name} (${formatBytes(file.size)}) vượt quá giới hạn 10 GB`);
+                    return;
+                }
+                if (file.size <= 0) {
+                    rejected.push(`${file.name} bị rỗng (0 B)`);
+                    return;
+                }
+                this.uploadQueue.push({
+                    uid: 'u_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
+                    file,
+                    title: file.name.replace(/\.[^/.]+$/, ''),
+                    status: 'PENDING', // PENDING | UPLOADING | PAUSED | DONE | ERROR
+                    progress: 0,
+                    uploadedBytes: 0,
+                    speedBps: 0,
+                    etaSec: 0,
+                    error: '',
+                    uploadUrl: null,
+                    gcsPath: null,
+                    thumbUploadUrl: null,
+                    thumbGcsPath: null,
+                    chunkSize: 16 * 1024 * 1024
+                });
+            });
+            const inp = document.getElementById('ml-file-input');
+            if (inp) inp.value = '';
+            if (rejected.length) {
+                alert('⚠️ Một số file không hợp lệ:\n• ' + rejected.join('\n• '));
+            }
+            this.renderUploadQueue();
+        },
+
+        removeQueueItem: function(uid) {
+            const idx = this.uploadQueue.findIndex(x => x.uid === uid);
+            if (idx === -1) return;
+            const item = this.uploadQueue[idx];
+            if (item.status === 'UPLOADING') {
+                item.status = 'CANCELLED';
+                if (this._activeXhr) {
+                    try { this._activeXhr.abort(); } catch (_) {}
+                }
+            }
+            this.uploadQueue.splice(idx, 1);
+            this.renderUploadQueue();
+            this.updateMiniBar();
+        },
+
+        togglePauseQueueItem: function(uid) {
+            const item = this.uploadQueue.find(x => x.uid === uid);
+            if (!item) return;
+            if (item.status === 'UPLOADING') {
+                item.status = 'PAUSED';
+                if (this._activeXhr) {
+                    try { this._activeXhr.abort(); } catch (_) {}
+                }
+            } else if (item.status === 'PAUSED' || item.status === 'ERROR') {
+                item.status = 'PENDING';
+                item.error = '';
+                this.startUploadQueue();
+            }
+            this.renderUploadQueue();
+        },
+
+        renderUploadQueue: function() {
+            const box = document.getElementById('ml-upload-queue');
+            if (!box) return;
+            if (!this.uploadQueue.length) {
+                box.innerHTML = '';
+                return;
+            }
+            box.innerHTML = this.uploadQueue.map(q => {
+                const statusBadge = {
+                    PENDING: '<span class="px-2 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px] font-bold">Chờ tải</span>',
+                    UPLOADING: '<span class="px-2 py-0.5 rounded bg-indigo-100 text-indigo-700 text-[10px] font-bold"><i class="fas fa-spinner fa-spin mr-1"></i>Đang tải</span>',
+                    PAUSED: '<span class="px-2 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-bold">Tạm dừng</span>',
+                    DONE: '<span class="px-2 py-0.5 rounded bg-emerald-100 text-emerald-700 text-[10px] font-bold"><i class="fas fa-check mr-1"></i>Hoàn tất</span>',
+                    ERROR: '<span class="px-2 py-0.5 rounded bg-rose-100 text-rose-700 text-[10px] font-bold">Lỗi</span>'
+                }[q.status] || '';
+
+                const speedInfo = q.status === 'UPLOADING' && q.speedBps > 0
+                    ? ` • ${formatBytes(q.speedBps)}/s • Còn ${formatEta(q.etaSec)}`
+                    : '';
+
+                return `
+                    <div class="p-3 rounded-2xl border border-slate-200 bg-slate-50/70 space-y-2">
+                        <div class="flex items-start justify-between gap-2">
+                            <div class="min-w-0 flex-1">
+                                <input type="text" value="${esc(q.title)}" ${q.status === 'DONE' || q.status === 'UPLOADING' ? 'disabled' : ''}
+                                    onchange="window.modMediaLibrary.updateQueueTitle('${q.uid}', this.value)"
+                                    class="w-full bg-white px-2.5 py-1 rounded-lg border border-slate-200 text-xs font-bold text-slate-800">
+                                <div class="text-[11px] text-slate-500 mt-1">
+                                    ${esc(q.file.name)} • <b>${formatBytes(q.uploadedBytes)} / ${formatBytes(q.file.size)}</b> (${q.progress.toFixed(1)}%)${speedInfo}
+                                </div>
+                                ${q.error ? `<div class="text-[11px] text-rose-600 font-semibold mt-0.5">${esc(q.error)}</div>` : ''}
+                            </div>
+                            <div class="flex items-center gap-1.5 shrink-0">
+                                ${statusBadge}
+                                ${(q.status === 'UPLOADING' || q.status === 'PAUSED' || q.status === 'ERROR') ? `
+                                    <button type="button" onclick="window.modMediaLibrary.togglePauseQueueItem('${q.uid}')" class="w-7 h-7 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 text-xs flex items-center justify-center cursor-pointer" title="${q.status === 'UPLOADING' ? 'Tạm dừng' : 'Tiếp tục'}">
+                                        <i class="fas ${q.status === 'UPLOADING' ? 'fa-pause' : 'fa-play'}"></i>
+                                    </button>
+                                ` : ''}
+                                <button type="button" onclick="window.modMediaLibrary.removeQueueItem('${q.uid}')" class="w-7 h-7 rounded-lg bg-white border border-slate-200 hover:bg-rose-50 hover:text-rose-600 text-slate-500 text-xs flex items-center justify-center cursor-pointer" title="Xóa khỏi hàng đợi">
+                                    <i class="fas fa-times"></i>
+                                </button>
+                            </div>
+                        </div>
+                        <div class="w-full h-2 rounded-full bg-slate-200 overflow-hidden">
+                            <div class="h-full rounded-full transition-all duration-150 ${q.status === 'DONE' ? 'bg-emerald-500' : (q.status === 'ERROR' ? 'bg-rose-500' : 'bg-gradient-to-r from-indigo-500 via-rose-500 to-orange-500')}" style="width:${Math.min(100, q.progress)}%"></div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        },
+
+        updateQueueTitle: function(uid, val) {
+            const q = this.uploadQueue.find(x => x.uid === uid);
+            if (q) q.title = String(val || '').trim() || q.file.name;
+        },
+
+        updateMiniBar: function() {
+            const bar = document.getElementById('ml-mini-upload-bar');
+            const modal = document.getElementById('ml-upload-modal');
+            const active = this.uploadQueue.find(q => q.status === 'UPLOADING');
+            if (!bar) return;
+            if (active && modal && modal.classList.contains('hidden')) {
+                bar.classList.remove('hidden');
+                const tEl = document.getElementById('ml-mini-upload-title');
+                const sEl = document.getElementById('ml-mini-upload-sub');
+                if (tEl) tEl.textContent = `Đang tải: ${active.title}`;
+                if (sEl) sEl.textContent = `${formatBytes(active.uploadedBytes)} / ${formatBytes(active.file.size)} (${active.progress.toFixed(1)}%) • ${formatBytes(active.speedBps)}/s`;
+            } else {
+                bar.classList.add('hidden');
+            }
+        },
+
+        startUploadQueue: async function() {
+            if (this.isUploading) return;
+            const pending = this.uploadQueue.filter(q => q.status === 'PENDING' || q.status === 'ERROR');
+            if (!pending.length) {
+                alert('Vui lòng chọn ít nhất 1 file media trước khi bấm tải lên!');
+                return;
+            }
+            this.isUploading = true;
+            const startBtn = document.getElementById('ml-btn-start-upload');
+            if (startBtn) startBtn.disabled = true;
+
+            try {
+                while (true) {
+                    const next = this.uploadQueue.find(q => q.status === 'PENDING');
+                    if (!next) break;
+                    await this.uploadSingleResumable(next);
+                }
+            } finally {
+                this.isUploading = false;
+                this._activeXhr = null;
+                if (startBtn) startBtn.disabled = false;
+                this.renderUploadQueue();
+                this.updateMiniBar();
+                this.loadList();
+            }
+        },
+
+        uploadSingleResumable: async function(q) {
+            q.status = 'UPLOADING';
+            q.error = '';
+            this.renderUploadQueue();
+
+            const category = (document.getElementById('ml-up-category') || {}).value || 'CLIP_QUANG_CAO';
+            const folderId = (document.getElementById('ml-up-folder') || {}).value || '';
+            const productSku = (document.getElementById('ml-up-sku') || {}).value || '';
+            const tags = (document.getElementById('ml-up-tags') || {}).value || '';
+            const description = (document.getElementById('ml-up-desc') || {}).value || '';
+
+            try {
+                // 1. Trích xuất ảnh thumbnail & thời lượng ngay trên trình duyệt nếu là video
+                if (!q._metaExtracted) {
+                    q._videoMeta = await extractVideoMetaAndThumb(q.file);
+                    q._metaExtracted = true;
+                }
+                const vm = q._videoMeta || {};
+
+                // 2. Khởi tạo phiên Resumable Upload trên Google Cloud Storage (chỉ khởi tạo 1 lần nếu resume)
+                if (!q.uploadUrl) {
+                    const initRes = await fetch('/api/media-library/uploads/init', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            file_name: q.file.name,
+                            file_size: q.file.size,
+                            mime_type: q.file.type || 'application/octet-stream',
+                            has_thumbnail: Boolean(vm.thumbBlob)
+                        })
+                    });
+                    const initJson = await initRes.json();
+                    if (!initJson.success) throw new Error(initJson.error || 'Không khởi tạo được phiên tải lên');
+                    q.uploadUrl = initJson.upload_url;
+                    q.gcsPath = initJson.gcs_path;
+                    q.thumbUploadUrl = initJson.thumb_upload_url;
+                    q.thumbGcsPath = initJson.thumb_gcs_path;
+                    q.chunkSize = initJson.chunk_size || (16 * 1024 * 1024);
+                }
+
+                // 3. Tải thumbnail nhỏ lên trước (nếu có)
+                if (vm.thumbBlob && q.thumbUploadUrl && !q._thumbDone) {
+                    try {
+                        await putChunkXhr(q.thumbUploadUrl, vm.thumbBlob, 0, vm.thumbBlob.size - 1, vm.thumbBlob.size, 'image/jpeg');
+                        q._thumbDone = true;
+                    } catch (_) {}
+                }
+
+                // 4. Kiểm tra offset thực tế trên GCS nếu đang Resume
+                let offset = q.uploadedBytes || 0;
+                if (offset > 0) {
+                    const confirmed = await queryResumableOffset(q.uploadUrl, q.file.size);
+                    if (confirmed !== null) offset = confirmed;
+                }
+
+                const total = q.file.size;
+                const mime = q.file.type || 'application/octet-stream';
+                let speedStartMs = Date.now();
+                let speedBaseBytes = offset;
+
+                while (offset < total) {
+                    if (q.status !== 'UPLOADING') return; // PAUSED or CANCELLED
+
+                    const end = Math.min(offset + q.chunkSize, total) - 1;
+                    const chunk = q.file.slice(offset, end + 1);
+
+                    let attempt = 0;
+                    let chunkOk = false;
+                    while (attempt < 5 && !chunkOk) {
+                        attempt++;
+                        try {
+                            await putChunkXhr(q.uploadUrl, chunk, offset, end, total, mime, (sentTotal) => {
+                                q.uploadedBytes = Math.min(sentTotal, total);
+                                q.progress = (q.uploadedBytes / total) * 100;
+                                const elapsedSec = Math.max((Date.now() - speedStartMs) / 1000, 0.25);
+                                const deltaBytes = Math.max(q.uploadedBytes - speedBaseBytes, 0);
+                                q.speedBps = deltaBytes / elapsedSec;
+                                q.etaSec = q.speedBps > 0 ? (total - q.uploadedBytes) / q.speedBps : 0;
+                                this.renderUploadQueue();
+                                this.updateMiniBar();
+                            });
+                            chunkOk = true;
+                        } catch (chunkErr) {
+                            if (q.status !== 'UPLOADING' || chunkErr.message === 'ABORTED') return;
+                            if (attempt >= 5) throw chunkErr;
+                            await new Promise(r => setTimeout(r, 1200 * attempt));
+                            const confirmed = await queryResumableOffset(q.uploadUrl, total);
+                            if (confirmed !== null && confirmed > offset) {
+                                offset = confirmed;
+                                chunkOk = true;
+                            }
+                        }
+                    }
+
+                    if (offset <= end) offset = end + 1;
+                    q.uploadedBytes = offset;
+                    q.progress = (offset / total) * 100;
+                    this.renderUploadQueue();
+                    this.updateMiniBar();
+                }
+
+                // 5. Hoàn tất & ghi nhận vào CSDL ERP
+                const compRes = await fetch('/api/media-library/uploads/complete', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        gcs_path: q.gcsPath,
+                        thumb_gcs_path: q._thumbDone ? q.thumbGcsPath : '',
+                        original_name: q.file.name,
+                        title: q.title,
+                        category,
+                        folder_id: folderId ? Number(folderId) : null,
+                        mime_type: mime,
+                        file_size: total,
+                        duration_seconds: vm.duration,
+                        width: vm.width,
+                        height: vm.height,
+                        product_sku: productSku,
+                        tags,
+                        description
+                    })
+                });
+                const compJson = await compRes.json();
+                if (!compJson.success) throw new Error(compJson.error || 'Lỗi lưu thông tin file');
+
+                q.status = 'DONE';
+                q.progress = 100;
+                q.uploadedBytes = total;
+            } catch (err) {
+                if (q.status === 'UPLOADING') {
+                    q.status = 'ERROR';
+                    q.error = err.message || 'Lỗi tải lên';
+                }
+            }
+            this.renderUploadQueue();
+            this.updateMiniBar();
+        },
+
+        // ==================== FOLDERS & ITEM ACTIONS ====================
+        openFolderModal: function() {
+            const m = document.getElementById('ml-folder-modal');
+            const inp = document.getElementById('ml-new-folder-name');
+            if (inp) inp.value = '';
+            const cat = document.getElementById('ml-new-folder-cat');
+            if (cat && this.category !== 'ALL') cat.value = this.category;
+            if (m) m.classList.remove('hidden');
+            if (inp) setTimeout(() => inp.focus(), 100);
+        },
+
+        createFolder: async function() {
+            const name = ((document.getElementById('ml-new-folder-name') || {}).value || '').trim();
+            const category = (document.getElementById('ml-new-folder-cat') || {}).value || 'CLIP_QUANG_CAO';
+            if (!name) return alert('Vui lòng nhập tên thư mục!');
+            const res = await fetch('/api/media-library/folders', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ name, category })
+            });
+            const json = await res.json();
+            if (!json.success) return alert(json.error || 'Không tạo được thư mục');
+            document.getElementById('ml-folder-modal').classList.add('hidden');
+            this.loadList();
+        },
+
+        openPreview: function(id) {
+            const item = this.items.find(x => Number(x.id) === Number(id));
+            if (!item) return;
+            this._previewItem = item;
+            const modal = document.getElementById('ml-preview-modal');
+            const titleEl = document.getElementById('ml-pv-title');
+            const metaEl = document.getElementById('ml-pv-meta');
+            const stage = document.getElementById('ml-pv-stage');
+            const footer = document.getElementById('ml-pv-footer');
+
+            const cm = CAT_META[item.category] || CAT_META.KHAC;
+            if (titleEl) titleEl.textContent = item.title;
+            if (metaEl) metaEl.textContent = `${cm.label} • ${formatBytes(item.file_size)} • ${item.original_name}`;
+
+            if (stage) {
+                if (item.media_type === 'VIDEO') {
+                    stage.innerHTML = `<video id="ml-pv-video" controls autoplay playsinline preload="metadata" poster="${esc(item.thumbnail_url || '')}" src="${esc(item.public_url)}" class="max-w-full max-h-[65vh] rounded-xl outline-none"></video>`;
+                } else if (item.media_type === 'IMAGE') {
+                    stage.innerHTML = `<img src="${esc(item.public_url)}" class="max-w-full max-h-[65vh] object-contain rounded-xl">`;
+                } else if (item.media_type === 'AUDIO') {
+                    stage.innerHTML = `<div class="p-8 text-center space-y-4"><i class="fas fa-music text-5xl text-emerald-400"></i><audio controls autoplay src="${esc(item.public_url)}" class="w-80 max-w-full"></audio></div>`;
+                } else {
+                    stage.innerHTML = `<div class="p-8 text-center text-white space-y-3"><i class="fas fa-file-arrow-down text-5xl text-sky-400"></i><div class="text-sm font-bold">${esc(item.original_name)}</div><div class="text-xs text-slate-400">Định dạng này không xem trực tiếp, bấm "Tải gốc" ở góc phải để tải về.</div></div>`;
+                }
+            }
+
+            if (footer) {
+                footer.innerHTML = `
+                    <span><i class="fas fa-user mr-1"></i>Người tải: <b>${esc(item.uploaded_by_name || 'NV')}</b>${item.product_sku ? ` • Mã SP: <b>${esc(item.product_sku)}</b>` : ''}</span>
+                    <span>${item.description ? esc(item.description) : (item.tags ? 'Tags: ' + esc(item.tags) : '')}</span>
+                `;
+            }
+            if (modal) modal.classList.remove('hidden');
+        },
+
+        closePreview: function() {
+            const vid = document.getElementById('ml-pv-video');
+            if (vid) { try { vid.pause(); vid.src = ''; } catch (_) {} }
+            const stage = document.getElementById('ml-pv-stage');
+            if (stage) stage.innerHTML = '';
+            const modal = document.getElementById('ml-preview-modal');
+            if (modal) modal.classList.add('hidden');
+            this._previewItem = null;
+        },
+
+        copyCurrentPreviewLink: function() {
+            if (this._previewItem) this.copyLink(this._previewItem.id);
+        },
+
+        downloadCurrentPreview: function() {
+            if (this._previewItem) this.downloadFile(this._previewItem.id);
+        },
+
+        copyLink: function(id) {
+            const item = this.items.find(x => Number(x.id) === Number(id));
+            if (!item || !item.public_url) return;
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(item.public_url).then(() => {
+                    if (window.showToast) window.showToast('Đã sao chép link Media!');
+                    else alert('Đã sao chép link Media:\n' + item.public_url);
+                }).catch(() => prompt('Link Media:', item.public_url));
+            } else {
+                prompt('Link Media:', item.public_url);
+            }
+        },
+
+        downloadFile: async function(id) {
+            try {
+                const res = await fetch(`/api/media-library/files/${id}/download-url`);
+                const json = await res.json();
+                if (!json.success || !json.download_url) throw new Error(json.error || 'Không lấy được link tải');
+                const a = document.createElement('a');
+                a.href = json.download_url;
+                a.download = json.original_name || 'media_file';
+                a.target = '_blank';
+                a.rel = 'noopener';
+                document.body.appendChild(a);
+                a.click();
+                a.remove();
+            } catch (err) {
+                alert('Lỗi tải file: ' + err.message);
+            }
+        },
+
+        openEdit: function(id) {
+            const item = this.items.find(x => Number(x.id) === Number(id));
+            if (!item) return;
+            this.syncFolderSelects();
+            document.getElementById('ml-edit-id').value = item.id;
+            document.getElementById('ml-edit-title').value = item.title || '';
+            document.getElementById('ml-edit-cat').value = item.category || 'CLIP_QUANG_CAO';
+            document.getElementById('ml-edit-folder').value = item.folder_id ? String(item.folder_id) : '';
+            document.getElementById('ml-edit-sku').value = item.product_sku || '';
+            document.getElementById('ml-edit-tags').value = item.tags || '';
+            document.getElementById('ml-edit-desc').value = item.description || '';
+            document.getElementById('ml-edit-modal').classList.remove('hidden');
+        },
+
+        saveEdit: async function() {
+            const id = document.getElementById('ml-edit-id').value;
+            const payload = {
+                title: document.getElementById('ml-edit-title').value,
+                category: document.getElementById('ml-edit-cat').value,
+                folder_id: document.getElementById('ml-edit-folder').value || null,
+                product_sku: document.getElementById('ml-edit-sku').value,
+                tags: document.getElementById('ml-edit-tags').value,
+                description: document.getElementById('ml-edit-desc').value
+            };
+            const res = await fetch(`/api/media-library/files/${id}`, {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+            const json = await res.json();
+            if (!json.success) return alert(json.error || 'Không lưu được thay đổi');
+            document.getElementById('ml-edit-modal').classList.add('hidden');
+            this.loadList();
+        },
+
+        deleteFile: async function(id) {
+            const item = this.items.find(x => Number(x.id) === Number(id));
+            if (!item) return;
+            if (!confirm(`Xóa vĩnh viễn file "${item.title}" (${formatBytes(item.file_size)}) khỏi Kho Media & Google Cloud?`)) return;
+            const res = await fetch(`/api/media-library/files/${id}`, { method: 'DELETE' });
+            const json = await res.json();
+            if (!json.success) return alert(json.error || 'Không xóa được file');
+            this.loadList();
+        }
+    };
+
+    window.modMediaLibrary.init();
+})();
+</script>

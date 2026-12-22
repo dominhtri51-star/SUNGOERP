@@ -17,7 +17,7 @@
 
     // Tên ngắn hiển thị dưới icon (giống tên app trên Launchpad)
     const SHORT = {
-        'ai-assistant': 'Trợ Lý AI', 'workplace': 'Workplace', 'my-hub': 'Cá Nhân', 'holding-hub': 'Công Ty Con',
+        'ai-assistant': 'Trợ Lý AI', 'workplace': 'Workplace', 'media-library': 'Kho Media', 'my-hub': 'Cá Nhân', 'holding-hub': 'Công Ty Con',
         'admin-dash': 'Doanh Thu', 'business-health': 'Sức Khoẻ DN', 'admin-products': 'Sản Phẩm',
         'cost-price': 'Giá Vốn', 'admin-approve': 'Duyệt Báo Giá', 'settings': 'Cài Đặt', 'admin-users': 'Tài Khoản', 'security-center': 'Bảo Mật', 'trash-bin': 'Thùng Rác',
         'zalo-crm': 'Zalo CRM', 'fb-fanpage': 'FB Fanpage', 'branch-pos': 'Đơn Chi Nhánh', 'price-list': 'Bảng Giá PDF', 'sale-crm': 'Khách Hàng', 'portal-accounts': 'Duyệt Portal', 'portal-settings': 'Cổng Khách', 'vattusolar-admin': 'VattuSolar',
@@ -45,7 +45,7 @@
         rose: ['#fda4af', '#e11d48'], sky: ['#bae6fd', '#0284c7'], white: ['#ffffff', '#e2e8f0']
     };
     const COLOR = {
-        'ai-assistant': 'purple', 'workplace': 'green', 'my-hub': 'teal', 'holding-hub': 'amber',
+        'ai-assistant': 'purple', 'workplace': 'green', 'media-library': 'rose', 'my-hub': 'teal', 'holding-hub': 'amber',
         'admin-dash': 'orange', 'business-health': 'rose', 'admin-products': 'amber', 'cost-price': 'red',
         'admin-approve': 'teal', 'settings': 'slate', 'admin-users': 'dark', 'security-center': 'red', 'trash-bin': 'rose',
         'zalo-crm': 'blue', 'fb-fanpage': 'indigo', 'branch-pos': 'green', 'price-list': 'amber', 'sale-crm': 'brown', 'portal-accounts': 'lime', 'portal-settings': 'cyan', 'vattusolar-admin': 'green', 'sale-orders': 'blue',

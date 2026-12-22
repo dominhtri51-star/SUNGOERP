@@ -1,0 +1,622 @@
+const express = require('express');
+const crypto = require('crypto');
+const path = require('path');
+const router = express.Router();
+const pool = require('../config/database');
+const gdriveService = require('../services/googleDrive.service');
+
+// Giới hạn tối đa 10 GB mỗi file (10 * 1024^3 bytes)
+const MAX_MEDIA_FILE_BYTES = 10 * 1024 * 1024 * 1024;
+const DEFAULT_CHUNK_BYTES = 16 * 1024 * 1024; // 16 MB (bội số của 256 KB theo chuẩn GCS Resumable Upload)
+
+const VALID_CATEGORIES = new Set([
+    'CLIP_QUANG_CAO',
+    'VIDEO_SAN_PHAM',
+    'HINH_ANH_SP',
+    'CONG_TRINH',
+    'TAI_LIEU_MKT',
+    'KHAC'
+]);
+
+const DEFAULT_FOLDERS = [
+    { name: 'Clip Quảng Cáo (FB / TikTok / YouTube)', category: 'CLIP_QUANG_CAO' },
+    { name: 'Video Sản Phẩm (Pin / Inverter / Lưu Trữ)', category: 'VIDEO_SAN_PHAM' },
+    { name: 'Hình Ảnh Sản Phẩm & Banner', category: 'HINH_ANH_SP' },
+    { name: 'Video & Ảnh Công Trình Thực Tế', category: 'CONG_TRINH' },
+    { name: 'File Thiết Kế & Tài Liệu Marketing', category: 'TAI_LIEU_MKT' }
+];
+
+let schemaReadyPromise = null;
+function ensureMediaLibrarySchema() {
+    if (!schemaReadyPromise) {
+        schemaReadyPromise = (async () => {
+            await pool.query(`
+                CREATE TABLE IF NOT EXISTS media_library_folders (
+                    id SERIAL PRIMARY KEY,
+                    name VARCHAR(160) NOT NULL,
+                    category VARCHAR(50) NOT NULL DEFAULT 'CLIP_QUANG_CAO',
+                    parent_id INTEGER REFERENCES media_library_folders(id) ON DELETE CASCADE,
+                    company_code VARCHAR(32) DEFAULT 'ALL',
+                    created_by INTEGER,
+                    created_by_name VARCHAR(150) DEFAULT '',
+                    created_at TIMESTAMPTZ DEFAULT NOW()
+                );
+
+                CREATE TABLE IF NOT EXISTS media_library_files (
+                    id SERIAL PRIMARY KEY,
+                    title VARCHAR(255) NOT NULL,
+                    original_name VARCHAR(255) NOT NULL,
+                    category VARCHAR(50) NOT NULL DEFAULT 'CLIP_QUANG_CAO',
+                    folder_id INTEGER REFERENCES media_library_folders(id) ON DELETE SET NULL,
+                    media_type VARCHAR(30) NOT NULL DEFAULT 'VIDEO',
+                    mime_type VARCHAR(150) DEFAULT 'application/octet-stream',
+                    file_size BIGINT NOT NULL DEFAULT 0,
+                    duration_seconds INTEGER DEFAULT NULL,
+                    width INTEGER DEFAULT NULL,
+                    height INTEGER DEFAULT NULL,
+                    tags TEXT DEFAULT '',
+                    description TEXT DEFAULT '',
+                    product_sku VARCHAR(120) DEFAULT '',
+                    storage_provider VARCHAR(30) DEFAULT 'GCS',
+                    gcs_path TEXT NOT NULL,
+                    public_url TEXT NOT NULL,
+                    thumbnail_gcs_path TEXT DEFAULT '',
+                    thumbnail_url TEXT DEFAULT '',
+                    company_code VARCHAR(32) DEFAULT 'ALL',
+                    uploaded_by INTEGER,
+                    uploaded_by_name VARCHAR(150) DEFAULT '',
+                    download_count INTEGER DEFAULT 0,
+                    status VARCHAR(20) DEFAULT 'ACTIVE',
+                    created_at TIMESTAMPTZ DEFAULT NOW(),
+                    updated_at TIMESTAMPTZ DEFAULT NOW()
+                );
+
+                CREATE INDEX IF NOT EXISTS idx_media_lib_files_cat_status ON media_library_files (status, category, created_at DESC);
+                CREATE INDEX IF NOT EXISTS idx_media_lib_files_folder ON media_library_files (folder_id);
+                CREATE INDEX IF NOT EXISTS idx_media_lib_files_type ON media_library_files (media_type);
+            `);
+
+            const cnt = await pool.query(`SELECT COUNT(*)::int AS c FROM media_library_folders`);
+            if ((cnt.rows[0]?.c || 0) === 0) {
+                for (const f of DEFAULT_FOLDERS) {
+                    await pool.query(
+                        `INSERT INTO media_library_folders (name, category, company_code, created_by_name) VALUES ($1, $2, 'ALL', 'Hệ thống')`,
+                        [f.name, f.category]
+                    );
+                }
+            }
+        })().catch((err) => {
+            schemaReadyPromise = null;
+            console.error('[MediaLibrary] ensureMediaLibrarySchema error:', err.message);
+            throw err;
+        });
+    }
+    return schemaReadyPromise;
+}
+
+ensureMediaLibrarySchema().catch(() => {});
+
+function detectMediaType(mimeType = '', fileName = '') {
+    const m = String(mimeType || '').toLowerCase();
+    const ext = path.extname(String(fileName || '')).toLowerCase();
+    if (m.startsWith('video/') || ['.mp4', '.mov', '.m4v', '.webm', '.mkv', '.avi', '.wmv', '.flv', '.ts', '.3gp'].includes(ext)) {
+        return 'VIDEO';
+    }
+    if (m.startsWith('image/') || ['.jpg', '.jpeg', '.png', '.webp', '.gif', '.heic', '.heif', '.svg', '.bmp'].includes(ext)) {
+        return 'IMAGE';
+    }
+    if (m.startsWith('audio/') || ['.mp3', '.wav', '.m4a', '.aac', '.ogg', '.flac'].includes(ext)) {
+        return 'AUDIO';
+    }
+    if (['.psd', '.ai', '.fig', '.sketch', '.prproj', '.aep', '.pdf', '.cdr', '.eps', '.zip', '.rar', '.7z'].includes(ext)) {
+        return 'DESIGN';
+    }
+    return 'OTHER';
+}
+
+function sanitizeFileName(rawName = 'media_file') {
+    const base = path.basename(String(rawName || 'media_file')).trim();
+    const ext = path.extname(base).toLowerCase().replace(/[^a-z0-9.]/g, '').slice(0, 12);
+    const stem = base.slice(0, base.length - path.extname(base).length)
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/đ/gi, 'd')
+        .replace(/[^a-zA-Z0-9_-]+/g, '_')
+        .replace(/^_+|_+$/g, '')
+        .slice(0, 80) || 'media';
+    return `${stem}${ext}`;
+}
+
+function isPrivilegedUser(user) {
+    const role = String(user?.role || '').toUpperCase();
+    return ['ADMIN', 'SUPER_ADMIN', 'GIAM_DOC', 'DIRECTOR', 'TONG_GIAM_DOC'].includes(role);
+}
+
+function resolveAllowedOrigin(req) {
+    const rawOrigin = String(req.headers.origin || '').trim();
+    const allowed = new Set([
+        'https://app.sungo.vn',
+        'https://gialai.sungo.vn',
+        'https://bmt.sungo.vn',
+        'https://shop.sungo.vn',
+        'http://localhost:3000',
+        'capacitor://localhost'
+    ]);
+    if (allowed.has(rawOrigin)) return rawOrigin;
+    return 'https://app.sungo.vn';
+}
+
+/**
+ * 1. GET /api/media-library/list
+ * Danh sách file media + thư mục + thống kê dung lượng
+ */
+router.get('/list', async (req, res) => {
+    try {
+        await ensureMediaLibrarySchema();
+
+        const category = String(req.query.category || '').trim().toUpperCase();
+        const folderId = parseInt(req.query.folder_id, 10);
+        const mediaType = String(req.query.media_type || '').trim().toUpperCase();
+        const q = String(req.query.q || '').trim();
+        const sort = String(req.query.sort || 'newest').trim().toLowerCase();
+        const page = Math.max(parseInt(req.query.page, 10) || 1, 1);
+        const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 36, 1), 100);
+        const offset = (page - 1) * limit;
+
+        const where = [`f.status = 'ACTIVE'`];
+        const params = [];
+
+        if (category && category !== 'ALL' && VALID_CATEGORIES.has(category)) {
+            params.push(category);
+            where.push(`f.category = $${params.length}`);
+        }
+        if (Number.isFinite(folderId) && folderId > 0) {
+            params.push(folderId);
+            where.push(`f.folder_id = $${params.length}`);
+        }
+        if (mediaType && mediaType !== 'ALL' && ['VIDEO', 'IMAGE', 'AUDIO', 'DESIGN', 'OTHER'].includes(mediaType)) {
+            params.push(mediaType);
+            where.push(`f.media_type = $${params.length}`);
+        }
+        if (q) {
+            params.push(`%${q}%`);
+            const idx = params.length;
+            where.push(`(
+                f.title ILIKE $${idx}
+                OR f.original_name ILIKE $${idx}
+                OR COALESCE(f.tags, '') ILIKE $${idx}
+                OR COALESCE(f.product_sku, '') ILIKE $${idx}
+                OR COALESCE(f.description, '') ILIKE $${idx}
+                OR COALESCE(f.uploaded_by_name, '') ILIKE $${idx}
+            )`);
+        }
+
+        let orderBy = 'f.created_at DESC, f.id DESC';
+        if (sort === 'largest') orderBy = 'f.file_size DESC, f.created_at DESC';
+        else if (sort === 'most_downloaded') orderBy = 'f.download_count DESC, f.created_at DESC';
+        else if (sort === 'name') orderBy = 'f.title ASC, f.created_at DESC';
+
+        const whereSql = where.join(' AND ');
+
+        const [countRes, itemsRes, statsRes, foldersRes] = await Promise.all([
+            pool.query(`SELECT COUNT(*)::int AS total FROM media_library_files f WHERE ${whereSql}`, params),
+            pool.query(`
+                SELECT f.*, fld.name AS folder_name
+                FROM media_library_files f
+                LEFT JOIN media_library_folders fld ON fld.id = f.folder_id
+                WHERE ${whereSql}
+                ORDER BY ${orderBy}
+                LIMIT $${params.length + 1} OFFSET $${params.length + 2}
+            `, [...params, limit, offset]),
+            pool.query(`
+                SELECT
+                    COUNT(*)::int AS total_files,
+                    COALESCE(SUM(file_size), 0)::bigint AS total_bytes,
+                    COUNT(*) FILTER (WHERE media_type = 'VIDEO')::int AS video_count,
+                    COUNT(*) FILTER (WHERE media_type = 'IMAGE')::int AS image_count,
+                    COUNT(*) FILTER (WHERE category = 'CLIP_QUANG_CAO')::int AS ads_count,
+                    COUNT(*) FILTER (WHERE category = 'VIDEO_SAN_PHAM')::int AS product_video_count
+                FROM media_library_files
+                WHERE status = 'ACTIVE'
+            `),
+            pool.query(`
+                SELECT fld.*,
+                       COUNT(f.id) FILTER (WHERE f.status = 'ACTIVE')::int AS file_count,
+                       COALESCE(SUM(f.file_size) FILTER (WHERE f.status = 'ACTIVE'), 0)::bigint AS folder_bytes
+                FROM media_library_folders fld
+                LEFT JOIN media_library_files f ON f.folder_id = fld.id
+                GROUP BY fld.id
+                ORDER BY fld.id ASC
+            `)
+        ]);
+
+        const st = statsRes.rows[0] || {};
+        res.json({
+            success: true,
+            items: itemsRes.rows.map((r) => ({
+                ...r,
+                file_size: Number(r.file_size || 0)
+            })),
+            total: countRes.rows[0]?.total || 0,
+            page,
+            limit,
+            folders: foldersRes.rows.map((f) => ({
+                ...f,
+                folder_bytes: Number(f.folder_bytes || 0)
+            })),
+            stats: {
+                total_files: Number(st.total_files || 0),
+                total_bytes: Number(st.total_bytes || 0),
+                video_count: Number(st.video_count || 0),
+                image_count: Number(st.image_count || 0),
+                ads_count: Number(st.ads_count || 0),
+                product_video_count: Number(st.product_video_count || 0),
+                max_file_bytes: MAX_MEDIA_FILE_BYTES,
+                storage_provider: gdriveService.gcsBucket ? 'Google Cloud Storage (ASIA-SOUTHEAST1)' : 'Chưa cấu hình GCS'
+            }
+        });
+    } catch (err) {
+        console.error('[MediaLibrary] GET /list error:', err.message);
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+
+/**
+ * 2. POST /api/media-library/folders
+ * Tạo thư mục mới
+ */
+router.post('/folders', async (req, res) => {
+    try {
+        await ensureMediaLibrarySchema();
+        const name = String(req.body?.name || '').trim().slice(0, 160);
+        const rawCat = String(req.body?.category || 'CLIP_QUANG_CAO').trim().toUpperCase();
+        const category = VALID_CATEGORIES.has(rawCat) ? rawCat : 'KHAC';
+        if (!name) {
+            return res.status(400).json({ success: false, error: 'Vui lòng nhập tên thư mục!' });
+        }
+
+        const user = req.user || {};
+        const ins = await pool.query(`
+            INSERT INTO media_library_folders (name, category, company_code, created_by, created_by_name)
+            VALUES ($1, $2, 'ALL', $3, $4)
+            RETURNING *
+        `, [name, category, user.id || null, user.full_name || user.username || 'Nhân viên']);
+
+        res.json({ success: true, folder: ins.rows[0] });
+    } catch (err) {
+        console.error('[MediaLibrary] POST /folders error:', err.message);
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+
+/**
+ * 3. DELETE /api/media-library/folders/:id
+ * Xóa thư mục (chỉ Admin/Giám đốc hoặc người tạo; các file bên trong vẫn giữ nguyên, chuyển về chưa phân thư mục)
+ */
+router.delete('/folders/:id', async (req, res) => {
+    try {
+        await ensureMediaLibrarySchema();
+        const id = parseInt(req.params.id, 10);
+        if (!Number.isFinite(id) || id <= 0) {
+            return res.status(400).json({ success: false, error: 'ID thư mục không hợp lệ' });
+        }
+        const existing = await pool.query(`SELECT * FROM media_library_folders WHERE id = $1`, [id]);
+        if (!existing.rows.length) {
+            return res.status(404).json({ success: false, error: 'Không tìm thấy thư mục' });
+        }
+        const folder = existing.rows[0];
+        if (!isPrivilegedUser(req.user) && Number(folder.created_by) !== Number(req.user?.id)) {
+            return res.status(403).json({ success: false, error: 'Bạn không có quyền xóa thư mục này' });
+        }
+        await pool.query(`DELETE FROM media_library_folders WHERE id = $1`, [id]);
+        res.json({ success: true });
+    } catch (err) {
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+
+/**
+ * 4. POST /api/media-library/uploads/init
+ * Khởi tạo phiên Resumable Upload trực tiếp từ trình duyệt lên Google Cloud Storage (tối đa 10 GB / file, 0 MB đi qua ổ cứng VPS)
+ */
+router.post('/uploads/init', async (req, res) => {
+    try {
+        await ensureMediaLibrarySchema();
+        if (!gdriveService.gcsBucket) {
+            return res.status(503).json({ success: false, error: 'Chưa cấu hình Google Cloud Storage trên máy chủ.' });
+        }
+
+        const originalName = String(req.body?.file_name || '').trim();
+        const fileSize = Number(req.body?.file_size || 0);
+        const mimeType = String(req.body?.mime_type || 'application/octet-stream').trim().slice(0, 150) || 'application/octet-stream';
+        const hasThumb = Boolean(req.body?.has_thumbnail);
+
+        if (!originalName) {
+            return res.status(400).json({ success: false, error: 'Thiếu tên file tải lên.' });
+        }
+        if (!Number.isFinite(fileSize) || fileSize <= 0) {
+            return res.status(400).json({ success: false, error: 'Dung lượng file không hợp lệ.' });
+        }
+        if (fileSize > MAX_MEDIA_FILE_BYTES) {
+            return res.status(413).json({
+                success: false,
+                error: `File vượt quá giới hạn tối đa 10 GB (file của bạn: ${(fileSize / (1024 ** 3)).toFixed(2)} GB).`
+            });
+        }
+
+        const now = new Date();
+        const ym = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+        const rand = crypto.randomBytes(5).toString('hex');
+        const safeName = sanitizeFileName(originalName);
+        const gcsPath = `media-library/${ym}/${Date.now()}_${rand}_${safeName}`;
+        const origin = resolveAllowedOrigin(req);
+
+        const gcsFile = gdriveService.gcsBucket.file(gcsPath);
+        const [uploadUrl] = await gcsFile.createResumableUpload({
+            origin,
+            metadata: {
+                contentType: mimeType,
+                cacheControl: 'public, max-age=31536000'
+            }
+        });
+
+        let thumbUploadUrl = null;
+        let thumbGcsPath = null;
+        if (hasThumb) {
+            thumbGcsPath = `media-library/${ym}/thumbs/${Date.now()}_${rand}_thumb.jpg`;
+            const thumbFile = gdriveService.gcsBucket.file(thumbGcsPath);
+            const [tUri] = await thumbFile.createResumableUpload({
+                origin,
+                metadata: {
+                    contentType: 'image/jpeg',
+                    cacheControl: 'public, max-age=31536000'
+                }
+            });
+            thumbUploadUrl = tUri;
+        }
+
+        res.json({
+            success: true,
+            upload_url: uploadUrl,
+            gcs_path: gcsPath,
+            thumb_upload_url: thumbUploadUrl,
+            thumb_gcs_path: thumbGcsPath,
+            chunk_size: DEFAULT_CHUNK_BYTES,
+            max_file_bytes: MAX_MEDIA_FILE_BYTES
+        });
+    } catch (err) {
+        console.error('[MediaLibrary] POST /uploads/init error:', err.message);
+        res.status(500).json({ success: false, error: 'Không thể khởi tạo phiên tải lên GCS: ' + err.message });
+    }
+});
+
+/**
+ * 5. POST /api/media-library/uploads/complete
+ * Xác thực file đã tải xong trên GCS, bật quyền đọc CDN và lưu metadata vào PostgreSQL
+ */
+router.post('/uploads/complete', async (req, res) => {
+    try {
+        await ensureMediaLibrarySchema();
+        if (!gdriveService.gcsBucket) {
+            return res.status(503).json({ success: false, error: 'Chưa cấu hình Google Cloud Storage.' });
+        }
+
+        const gcsPath = String(req.body?.gcs_path || '').trim();
+        const thumbGcsPath = String(req.body?.thumb_gcs_path || '').trim();
+        if (!gcsPath || !gcsPath.startsWith('media-library/')) {
+            return res.status(400).json({ success: false, error: 'Đường dẫn GCS không hợp lệ.' });
+        }
+
+        const gcsFile = gdriveService.gcsBucket.file(gcsPath);
+        const [exists] = await gcsFile.exists();
+        if (!exists) {
+            return res.status(400).json({ success: false, error: 'File chưa hoàn tất tải lên máy chủ đám mây.' });
+        }
+
+        const [meta] = await gcsFile.getMetadata();
+        const realSize = Number(meta.size || req.body?.file_size || 0);
+        if (realSize > MAX_MEDIA_FILE_BYTES) {
+            await gcsFile.delete({ ignoreNotFound: true }).catch(() => {});
+            return res.status(413).json({ success: false, error: 'File vượt quá giới hạn 10 GB và đã được tự động gỡ bỏ.' });
+        }
+
+        await gcsFile.makePublic().catch((e) => {
+            console.warn('[MediaLibrary] makePublic warning:', e.message);
+        });
+        const publicUrl = `https://storage.googleapis.com/${gdriveService.gcsBucketName}/${gcsPath.split('/').map(encodeURIComponent).join('/')}`;
+
+        let thumbUrl = '';
+        if (thumbGcsPath && thumbGcsPath.startsWith('media-library/')) {
+            const tFile = gdriveService.gcsBucket.file(thumbGcsPath);
+            const [tExists] = await tFile.exists().catch(() => [false]);
+            if (tExists) {
+                await tFile.makePublic().catch(() => {});
+                thumbUrl = `https://storage.googleapis.com/${gdriveService.gcsBucketName}/${thumbGcsPath.split('/').map(encodeURIComponent).join('/')}`;
+            }
+        }
+
+        const originalName = String(req.body?.original_name || path.basename(gcsPath)).trim().slice(0, 255);
+        const title = String(req.body?.title || originalName.replace(/\.[^/.]+$/, '')).trim().slice(0, 255) || originalName;
+        const rawCat = String(req.body?.category || 'CLIP_QUANG_CAO').trim().toUpperCase();
+        const category = VALID_CATEGORIES.has(rawCat) ? rawCat : 'KHAC';
+        const folderId = parseInt(req.body?.folder_id, 10);
+        const mimeType = String(meta.contentType || req.body?.mime_type || 'application/octet-stream').slice(0, 150);
+        const mediaType = detectMediaType(mimeType, originalName);
+        const durationSec = Number.isFinite(Number(req.body?.duration_seconds)) && Number(req.body?.duration_seconds) > 0
+            ? Math.round(Number(req.body.duration_seconds))
+            : null;
+        const width = Number.isFinite(Number(req.body?.width)) && Number(req.body?.width) > 0 ? Math.round(Number(req.body.width)) : null;
+        const height = Number.isFinite(Number(req.body?.height)) && Number(req.body?.height) > 0 ? Math.round(Number(req.body.height)) : null;
+        const tags = String(req.body?.tags || '').trim().slice(0, 500);
+        const description = String(req.body?.description || '').trim().slice(0, 2000);
+        const productSku = String(req.body?.product_sku || '').trim().slice(0, 120);
+        const user = req.user || {};
+
+        const ins = await pool.query(`
+            INSERT INTO media_library_files (
+                title, original_name, category, folder_id, media_type, mime_type,
+                file_size, duration_seconds, width, height, tags, description, product_sku,
+                storage_provider, gcs_path, public_url, thumbnail_gcs_path, thumbnail_url,
+                company_code, uploaded_by, uploaded_by_name
+            )
+            VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,'GCS',$14,$15,$16,$17,'ALL',$18,$19)
+            RETURNING *
+        `, [
+            title,
+            originalName,
+            category,
+            Number.isFinite(folderId) && folderId > 0 ? folderId : null,
+            mediaType,
+            mimeType,
+            realSize,
+            durationSec,
+            width,
+            height,
+            tags,
+            description,
+            productSku,
+            gcsPath,
+            publicUrl,
+            thumbGcsPath || '',
+            thumbUrl,
+            user.id || null,
+            user.full_name || user.username || 'Nhân viên'
+        ]);
+
+        const saved = ins.rows[0];
+        res.json({
+            success: true,
+            item: { ...saved, file_size: Number(saved.file_size || 0) }
+        });
+    } catch (err) {
+        console.error('[MediaLibrary] POST /uploads/complete error:', err.message);
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+
+/**
+ * 6. GET /api/media-library/files/:id/download-url
+ * Tạo Signed URL tải file gốc (giữ đúng tên file) & tăng bộ đếm lượt tải
+ */
+router.get('/files/:id/download-url', async (req, res) => {
+    try {
+        await ensureMediaLibrarySchema();
+        const id = parseInt(req.params.id, 10);
+        if (!Number.isFinite(id) || id <= 0) {
+            return res.status(400).json({ success: false, error: 'ID file không hợp lệ' });
+        }
+        const r = await pool.query(`SELECT * FROM media_library_files WHERE id = $1 AND status = 'ACTIVE'`, [id]);
+        if (!r.rows.length) {
+            return res.status(404).json({ success: false, error: 'Không tìm thấy file media' });
+        }
+        const item = r.rows[0];
+        await pool.query(`UPDATE media_library_files SET download_count = COALESCE(download_count, 0) + 1 WHERE id = $1`, [id]);
+
+        let downloadUrl = item.public_url;
+        if (gdriveService.gcsBucket && item.gcs_path) {
+            try {
+                const safeDownloadName = String(item.original_name || 'media_file').replace(/["\\/\r\n]/g, '_');
+                const [signed] = await gdriveService.gcsBucket.file(item.gcs_path).getSignedUrl({
+                    version: 'v4',
+                    action: 'read',
+                    expires: Date.now() + 6 * 60 * 60 * 1000, // 6 tiếng cho file 10 GB
+                    responseDisposition: `attachment; filename="${safeDownloadName}"`
+                });
+                downloadUrl = signed;
+            } catch (e) {
+                console.warn('[MediaLibrary] getSignedUrl fallback to public_url:', e.message);
+            }
+        }
+
+        res.json({
+            success: true,
+            download_url: downloadUrl,
+            stream_url: item.public_url,
+            original_name: item.original_name
+        });
+    } catch (err) {
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+
+/**
+ * 7. PATCH /api/media-library/files/:id
+ * Cập nhật tiêu đề, phân loại, thư mục, tag, mã sản phẩm, mô tả
+ */
+router.patch('/files/:id', async (req, res) => {
+    try {
+        await ensureMediaLibrarySchema();
+        const id = parseInt(req.params.id, 10);
+        if (!Number.isFinite(id) || id <= 0) {
+            return res.status(400).json({ success: false, error: 'ID file không hợp lệ' });
+        }
+        const existing = await pool.query(`SELECT * FROM media_library_files WHERE id = $1 AND status = 'ACTIVE'`, [id]);
+        if (!existing.rows.length) {
+            return res.status(404).json({ success: false, error: 'Không tìm thấy file media' });
+        }
+        const item = existing.rows[0];
+        if (!isPrivilegedUser(req.user) && Number(item.uploaded_by) !== Number(req.user?.id)) {
+            return res.status(403).json({ success: false, error: 'Chỉ người tải lên hoặc Quản trị/Giám đốc mới được sửa thông tin file này.' });
+        }
+
+        const title = req.body?.title !== undefined ? String(req.body.title).trim().slice(0, 255) : item.title;
+        const rawCat = req.body?.category !== undefined ? String(req.body.category).trim().toUpperCase() : item.category;
+        const category = VALID_CATEGORIES.has(rawCat) ? rawCat : item.category;
+        const folderId = req.body?.folder_id !== undefined
+            ? (parseInt(req.body.folder_id, 10) > 0 ? parseInt(req.body.folder_id, 10) : null)
+            : item.folder_id;
+        const tags = req.body?.tags !== undefined ? String(req.body.tags).trim().slice(0, 500) : item.tags;
+        const description = req.body?.description !== undefined ? String(req.body.description).trim().slice(0, 2000) : item.description;
+        const productSku = req.body?.product_sku !== undefined ? String(req.body.product_sku).trim().slice(0, 120) : item.product_sku;
+
+        const upd = await pool.query(`
+            UPDATE media_library_files
+            SET title = $1, category = $2, folder_id = $3, tags = $4, description = $5, product_sku = $6, updated_at = NOW()
+            WHERE id = $7
+            RETURNING *
+        `, [title || item.title, category, folderId, tags, description, productSku, id]);
+
+        const updated = upd.rows[0];
+        res.json({ success: true, item: { ...updated, file_size: Number(updated.file_size || 0) } });
+    } catch (err) {
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+
+/**
+ * 8. DELETE /api/media-library/files/:id
+ * Xóa file media trên GCS (giải phóng dung lượng ngay) và trong CSDL
+ */
+router.delete('/files/:id', async (req, res) => {
+    try {
+        await ensureMediaLibrarySchema();
+        const id = parseInt(req.params.id, 10);
+        if (!Number.isFinite(id) || id <= 0) {
+            return res.status(400).json({ success: false, error: 'ID file không hợp lệ' });
+        }
+        const existing = await pool.query(`SELECT * FROM media_library_files WHERE id = $1 AND status = 'ACTIVE'`, [id]);
+        if (!existing.rows.length) {
+            return res.status(404).json({ success: false, error: 'Không tìm thấy file media' });
+        }
+        const item = existing.rows[0];
+        if (!isPrivilegedUser(req.user) && Number(item.uploaded_by) !== Number(req.user?.id)) {
+            return res.status(403).json({ success: false, error: 'Chỉ người tải lên hoặc Quản trị/Giám đốc mới có quyền xóa file này.' });
+        }
+
+        if (gdriveService.gcsBucket) {
+            if (item.gcs_path) {
+                await gdriveService.gcsBucket.file(item.gcs_path).delete({ ignoreNotFound: true }).catch(() => {});
+            }
+            if (item.thumbnail_gcs_path) {
+                await gdriveService.gcsBucket.file(item.thumbnail_gcs_path).delete({ ignoreNotFound: true }).catch(() => {});
+            }
+        }
+
+        await pool.query(`DELETE FROM media_library_files WHERE id = $1`, [id]);
+        res.json({ success: true });
+    } catch (err) {
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+
+module.exports = router;
