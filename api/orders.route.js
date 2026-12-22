@@ -2111,6 +2111,11 @@ router.put('/:id', async (req, res) => {
                     actorUser: req.user,
                     syncExisting: true
                 });
+            } else {
+                await intercompanyOrder.syncHqOrderStatusBackToSubsidiary({
+                    hqOrderId: parseInt(req.params.id, 10),
+                    actorUser: req.user
+                });
             }
         } catch (icErr) {
             console.error('[IntercompanyOrder] PUT /orders/:id sync error:', icErr.message);
@@ -2542,6 +2547,11 @@ router.put('/:id/status', async (req, res) => {
                     orderId: orderId,
                     actorUser: req.user,
                     syncExisting: true
+                });
+            } else if ((!req.company || req.company.is_hq) && ['PACKED', 'SHIPPED', 'COMPLETED'].includes(upSt)) {
+                await intercompanyOrder.syncHqOrderStatusBackToSubsidiary({
+                    hqOrderId: orderId,
+                    actorUser: req.user
                 });
             }
         } catch (icErr) {
@@ -3687,6 +3697,16 @@ router.put('/:id/wms-out', async (req, res) => {
 
         await client.query('COMMIT');
         try {
+            if (!req.company || req.company.is_hq) {
+                await intercompanyOrder.syncHqOrderStatusBackToSubsidiary({
+                    hqOrderId: parseInt(id, 10),
+                    actorUser: req.user
+                });
+            }
+        } catch (icErr) {
+            console.error('[IntercompanyOrder] PUT /orders/:id/wms-out reverse sync error:', icErr.message);
+        }
+        try {
             if (ordData.customer_id && (effectiveWmsStatus !== ordData.status || delivery_company)) {
                 const { notifyOrderStatusChanged } = require('../services/portalPush.service');
                 notifyOrderStatusChanged(ordData.customer_id, id, ordData.order_code, effectiveWmsStatus || 'SHIPPED', {
@@ -3757,6 +3777,13 @@ router.post('/:id/proofs', async (req, res) => {
         proofs.push(newProofItem);
 
         await pool.query("UPDATE orders SET delivery_proofs = $1 WHERE id = $2", [JSON.stringify(proofs), id]);
+
+        if (!req.company || req.company.is_hq) {
+            intercompanyOrder.syncHqOrderStatusBackToSubsidiary({
+                hqOrderId: parseInt(id, 10),
+                actorUser: req.user
+            }).catch((icErr) => console.error('[IntercompanyOrder] POST /orders/:id/proofs reverse sync error:', icErr.message));
+        }
 
         return res.json({
             success: true,
