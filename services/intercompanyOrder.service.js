@@ -1092,10 +1092,11 @@ async function syncHqOrderStatusBackToSubsidiary({ hqOrderId, actorUser }) {
             }
         } catch (_) {}
 
+        const shouldStampDispatch = (nextSubStatus === 'SHIPPED' || nextSubStatus === 'COMPLETED');
         await subClient.query(
             `UPDATE orders
              SET status = $1,
-                 dispatched_at = CASE WHEN $1 IN ('SHIPPED', 'COMPLETED') THEN COALESCE(dispatched_at, $2::timestamp, NOW()::timestamp) ELSE dispatched_at END,
+                 dispatched_at = CASE WHEN $11::boolean THEN COALESCE(dispatched_at, $2::timestamp, NOW()::timestamp) ELSE dispatched_at END,
                  delivery_company = $3,
                  carrier_address = $4,
                  driver_name = $5,
@@ -1114,7 +1115,8 @@ async function syncHqOrderStatusBackToSubsidiary({ hqOrderId, actorUser }) {
                 nextPlate,
                 nextShipNote,
                 typeof nextProofs === 'string' ? nextProofs : (nextProofs ? JSON.stringify(nextProofs) : null),
-                subOrd.id
+                subOrd.id,
+                shouldStampDispatch
             ]
         );
 
