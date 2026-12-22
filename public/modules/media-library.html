@@ -1358,7 +1358,24 @@
 
             if (stage) {
                 if (item.media_type === 'VIDEO') {
-                    stage.innerHTML = `<video id="ml-pv-video" controls autoplay playsinline preload="metadata" poster="${esc(item.thumbnail_url || '')}" src="${esc(item.public_url)}" class="max-w-full max-h-[65vh] rounded-xl outline-none"></video>`;
+                    stage.innerHTML = `
+                        <div class="relative w-full h-full flex items-center justify-center">
+                            <video id="ml-pv-video" controls autoplay playsinline webkit-playsinline preload="auto" poster="${esc(item.thumbnail_url || '')}" src="${esc(item.public_url)}" class="max-w-full max-h-[65vh] rounded-xl outline-none bg-black"></video>
+                            <div id="ml-pv-buffering" class="hidden pointer-events-none absolute inset-0 flex items-center justify-center">
+                                <div class="px-3.5 py-2 rounded-full bg-black/70 text-white text-xs font-bold flex items-center gap-2 backdrop-blur-sm">
+                                    <i class="fas fa-spinner fa-spin text-rose-400"></i> Đang tải bộ đệm...
+                                </div>
+                            </div>
+                        </div>
+                    `;
+                    const vid = document.getElementById('ml-pv-video');
+                    const buf = document.getElementById('ml-pv-buffering');
+                    if (vid && buf) {
+                        vid.addEventListener('waiting', () => buf.classList.remove('hidden'));
+                        vid.addEventListener('playing', () => buf.classList.add('hidden'));
+                        vid.addEventListener('canplay', () => buf.classList.add('hidden'));
+                        vid.addEventListener('ended', () => buf.classList.add('hidden'));
+                    }
                 } else if (item.media_type === 'IMAGE') {
                     stage.innerHTML = `<img src="${esc(item.public_url)}" class="max-w-full max-h-[65vh] object-contain rounded-xl">`;
                 } else if (item.media_type === 'AUDIO') {

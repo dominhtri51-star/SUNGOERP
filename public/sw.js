@@ -1,5 +1,5 @@
 // SUNGO ERP - Service Worker for PWA
-const CACHE_NAME = 'sungo-erp-v77-media-windows-explorer-20261222';
+const CACHE_NAME = 'sungo-erp-v78-sw-bypass-video-range-20261222';
 let isUserLoggedOut = false;
 
 self.addEventListener('message', (event) => {
@@ -67,8 +67,16 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
 
-  // Không cache API hoặc các request không phải GET
-  if (event.request.method !== 'GET' || url.pathname.startsWith('/api/')) {
+  // TUYỆT ĐỐI KHÔNG chặn request khác domain (Google Cloud Storage CDN, ảnh/video ngoài),
+  // request có header Range (206 streaming video/audio) hoặc media stream để tránh lag/đứng video trên iOS Safari & Chrome!
+  if (
+    event.request.method !== 'GET' ||
+    url.origin !== self.location.origin ||
+    url.pathname.startsWith('/api/') ||
+    (event.request.headers && event.request.headers.get('range')) ||
+    event.request.destination === 'video' ||
+    event.request.destination === 'audio'
+  ) {
     return;
   }
 
