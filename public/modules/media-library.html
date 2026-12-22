@@ -71,39 +71,24 @@
         <button type="button" onclick="window.modMediaLibrary.openUploadModal()" class="px-3 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 text-xs font-bold shrink-0 cursor-pointer">Xem tiến độ</button>
     </div>
 
-    <!-- CATEGORY TABS -->
-    <div class="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar" id="ml-category-tabs">
-        <button type="button" data-cat="ALL" onclick="window.modMediaLibrary.setCategory('ALL')" class="ml-cat-btn px-4 py-2 rounded-xl text-xs sm:text-sm font-extrabold whitespace-nowrap transition cursor-pointer bg-slate-900 text-white shadow">
-            <i class="fas fa-layer-group mr-1.5"></i>Tất cả
-        </button>
-        <button type="button" data-cat="CLIP_QUANG_CAO" onclick="window.modMediaLibrary.setCategory('CLIP_QUANG_CAO')" class="ml-cat-btn px-4 py-2 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap transition cursor-pointer bg-white text-slate-700 border border-slate-200 hover:bg-slate-50">
-            🎬 Clip Quảng Cáo
-        </button>
-        <button type="button" data-cat="VIDEO_SAN_PHAM" onclick="window.modMediaLibrary.setCategory('VIDEO_SAN_PHAM')" class="ml-cat-btn px-4 py-2 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap transition cursor-pointer bg-white text-slate-700 border border-slate-200 hover:bg-slate-50">
-            ☀️ Video Sản Phẩm
-        </button>
-        <button type="button" data-cat="HINH_ANH_SP" onclick="window.modMediaLibrary.setCategory('HINH_ANH_SP')" class="ml-cat-btn px-4 py-2 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap transition cursor-pointer bg-white text-slate-700 border border-slate-200 hover:bg-slate-50">
-            📸 Hình Ảnh SP
-        </button>
-        <button type="button" data-cat="CONG_TRINH" onclick="window.modMediaLibrary.setCategory('CONG_TRINH')" class="ml-cat-btn px-4 py-2 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap transition cursor-pointer bg-white text-slate-700 border border-slate-200 hover:bg-slate-50">
-            🏗️ Công Trình
-        </button>
-        <button type="button" data-cat="TAI_LIEU_MKT" onclick="window.modMediaLibrary.setCategory('TAI_LIEU_MKT')" class="ml-cat-btn px-4 py-2 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap transition cursor-pointer bg-white text-slate-700 border border-slate-200 hover:bg-slate-50">
-            🎨 Thiết Kế / MKT
-        </button>
-        <button type="button" data-cat="KHAC" onclick="window.modMediaLibrary.setCategory('KHAC')" class="ml-cat-btn px-4 py-2 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap transition cursor-pointer bg-white text-slate-700 border border-slate-200 hover:bg-slate-50">
-            📁 Khác
-        </button>
+    <!-- WINDOWS EXPLORER BREADCRUMB & VIEW MODE BAR -->
+    <div class="bg-white rounded-2xl px-3.5 py-2.5 sm:px-4 sm:py-3 border border-slate-200/90 shadow-sm flex flex-wrap items-center justify-between gap-2.5">
+        <div class="flex items-center gap-2 min-w-0 flex-1 overflow-x-auto no-scrollbar" id="ml-breadcrumb-bar"></div>
+        <div class="flex items-center gap-1.5 bg-slate-100 p-1 rounded-xl shrink-0">
+            <button type="button" id="ml-mode-explorer" onclick="window.modMediaLibrary.setViewMode('explorer')" class="px-3 py-1.5 rounded-lg text-xs font-extrabold transition cursor-pointer bg-white text-slate-900 shadow-sm">
+                <i class="fas fa-folder-tree text-amber-500 mr-1"></i>Thư mục
+            </button>
+            <button type="button" id="ml-mode-all" onclick="window.modMediaLibrary.setViewMode('all')" class="px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer text-slate-600 hover:text-slate-900">
+                <i class="fas fa-grid-2 mr-1"></i>Tất cả file
+            </button>
+        </div>
     </div>
-
-    <!-- FOLDERS STRIP -->
-    <div id="ml-folders-strip" class="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar"></div>
 
     <!-- SEARCH & FILTER TOOLBAR -->
     <div class="bg-white rounded-2xl p-3 sm:p-4 border border-slate-200/80 shadow-sm flex flex-col md:flex-row items-stretch md:items-center gap-3">
         <div class="relative flex-1">
             <i class="fas fa-search absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm"></i>
-            <input id="ml-search-input" type="text" placeholder="Tìm theo tên clip, tag (tiktok, deye, hybrid...), mã SP hoặc người tải..." oninput="window.modMediaLibrary.onSearchInput(this.value)" class="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+            <input id="ml-search-input" type="text" placeholder="Tìm nhanh trong toàn bộ kho (tên clip, tag, mã SP, người tải)..." oninput="window.modMediaLibrary.onSearchInput(this.value)" class="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
         </div>
         <div class="flex flex-wrap items-center gap-2">
             <select id="ml-filter-type" onchange="window.modMediaLibrary.setMediaType(this.value)" class="px-3 py-2.5 rounded-xl border border-slate-200 text-xs sm:text-sm font-semibold text-slate-700 bg-slate-50 focus:outline-none focus:ring-2 focus:ring-indigo-500">
@@ -126,19 +111,43 @@
         </div>
     </div>
 
+    <!-- WINDOWS-STYLE FOLDER EXPLORER GRID -->
+    <div id="ml-folders-section" class="space-y-2.5">
+        <div class="flex items-center justify-between px-1">
+            <h2 id="ml-folders-heading" class="text-xs sm:text-sm font-extrabold text-slate-600 uppercase tracking-wider flex items-center gap-2">
+                <i class="fas fa-folder-open text-amber-500"></i> Thư mục Media
+            </h2>
+            <span id="ml-folders-count" class="text-xs font-semibold text-slate-400"></span>
+        </div>
+        <div id="ml-folders-grid" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 sm:gap-4"></div>
+    </div>
+
+    <!-- FILES SECTION HEADER -->
+    <div id="ml-files-header" class="hidden flex items-center justify-between px-1 pt-1">
+        <h2 id="ml-files-heading" class="text-xs sm:text-sm font-extrabold text-slate-600 uppercase tracking-wider flex items-center gap-2">
+            <i class="fas fa-film text-rose-500"></i> Danh sách tập tin
+        </h2>
+        <span id="ml-files-count" class="text-xs font-semibold text-slate-400"></span>
+    </div>
+
     <!-- MEDIA GRID -->
     <div id="ml-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4"></div>
 
     <!-- EMPTY / LOADING STATE -->
-    <div id="ml-empty" class="hidden bg-white rounded-3xl border border-dashed border-slate-300 p-10 text-center">
-        <div class="w-16 h-16 rounded-2xl bg-rose-50 text-rose-500 flex items-center justify-center text-3xl mx-auto mb-3">
-            <i class="fas fa-film"></i>
+    <div id="ml-empty" class="hidden bg-white rounded-3xl border border-dashed border-slate-300 p-8 sm:p-10 text-center">
+        <div class="w-16 h-16 rounded-2xl bg-amber-50 text-amber-500 flex items-center justify-center text-3xl mx-auto mb-3">
+            <i class="fas fa-folder-open"></i>
         </div>
-        <h3 class="text-base font-extrabold text-slate-800">Chưa có file media nào trong mục này</h3>
-        <p class="text-xs sm:text-sm text-slate-500 mt-1">Bấm nút "Tải Media Lên (Tới 10GB)" để tải clip quảng cáo, video sản phẩm hoặc kéo thả trực tiếp.</p>
-        <button type="button" onclick="window.modMediaLibrary.openUploadModal()" class="mt-4 px-5 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-bold shadow cursor-pointer">
-            <i class="fas fa-cloud-upload-alt mr-1.5"></i> Tải file đầu tiên
-        </button>
+        <h3 id="ml-empty-title" class="text-base font-extrabold text-slate-800">Thư mục này chưa có file nào</h3>
+        <p class="text-xs sm:text-sm text-slate-500 mt-1">Bấm nút bên dưới để tải clip quảng cáo, video sản phẩm hoặc tạo thêm thư mục con.</p>
+        <div class="flex flex-wrap items-center justify-center gap-2.5 mt-4">
+            <button type="button" onclick="window.modMediaLibrary.openFolderModal()" class="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs sm:text-sm font-bold cursor-pointer">
+                <i class="fas fa-folder-plus text-amber-500 mr-1.5"></i> Tạo thư mục con
+            </button>
+            <button type="button" onclick="window.modMediaLibrary.openUploadModal()" class="px-5 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs sm:text-sm font-bold shadow cursor-pointer">
+                <i class="fas fa-cloud-upload-alt mr-1.5"></i> Tải file vào đây
+            </button>
+        </div>
     </div>
 
     <!-- PAGINATION -->
@@ -231,11 +240,12 @@
             <button type="button" onclick="document.getElementById('ml-folder-modal').classList.add('hidden')" class="text-slate-300 hover:text-white cursor-pointer"><i class="fas fa-times"></i></button>
         </div>
         <div class="p-5 space-y-3">
+            <div id="ml-new-folder-parent-info" class="hidden px-3 py-2 rounded-xl bg-amber-50 border border-amber-200 text-xs font-bold text-amber-800"></div>
             <div>
                 <label class="block text-xs font-bold text-slate-600 mb-1">Tên thư mục</label>
                 <input id="ml-new-folder-name" type="text" placeholder="VD: Chiến dịch Tết 2027, Video Inverter Deye..." class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
             </div>
-            <div>
+            <div id="ml-new-folder-cat-wrap">
                 <label class="block text-xs font-bold text-slate-600 mb-1">Thuộc phân loại</label>
                 <select id="ml-new-folder-cat" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold">
                     <option value="CLIP_QUANG_CAO">🎬 Clip Quảng Cáo</option>
@@ -463,8 +473,9 @@
     }
 
     window.modMediaLibrary = {
+        viewMode: 'explorer', // 'explorer' (giống Windows File Explorer) | 'all' (tất cả file)
         category: 'ALL',
-        folderId: null,
+        folderId: null, // null = Thư mục gốc (This PC / Kho Media)
         mediaType: 'ALL',
         sort: 'newest',
         search: '',
@@ -507,7 +518,7 @@
             if (!u) return false;
             const role = String(u.role || '').toUpperCase();
             if (['ADMIN', 'SUPER_ADMIN', 'GIAM_DOC', 'DIRECTOR', 'TONG_GIAM_DOC'].includes(role)) return true;
-            return Number(item.uploaded_by) === Number(u.id);
+            return Number(item.uploaded_by || item.created_by) === Number(u.id);
         },
 
         bindDropzone: function() {
@@ -529,23 +540,56 @@
             });
         },
 
-        setCategory: function(cat) {
-            this.category = cat;
-            this.folderId = null;
+        setViewMode: function(mode) {
+            this.viewMode = mode === 'all' ? 'all' : 'explorer';
             this.page = 1;
-            document.querySelectorAll('.ml-cat-btn').forEach(btn => {
-                const active = btn.dataset.cat === cat;
-                btn.className = active
-                    ? 'ml-cat-btn px-4 py-2 rounded-xl text-xs sm:text-sm font-extrabold whitespace-nowrap transition cursor-pointer bg-slate-900 text-white shadow'
-                    : 'ml-cat-btn px-4 py-2 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap transition cursor-pointer bg-white text-slate-700 border border-slate-200 hover:bg-slate-50';
-            });
+            const bExp = document.getElementById('ml-mode-explorer');
+            const bAll = document.getElementById('ml-mode-all');
+            if (bExp && bAll) {
+                bExp.className = this.viewMode === 'explorer'
+                    ? 'px-3 py-1.5 rounded-lg text-xs font-extrabold transition cursor-pointer bg-white text-slate-900 shadow-sm'
+                    : 'px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer text-slate-600 hover:text-slate-900';
+                bAll.className = this.viewMode === 'all'
+                    ? 'px-3 py-1.5 rounded-lg text-xs font-extrabold transition cursor-pointer bg-white text-slate-900 shadow-sm'
+                    : 'px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer text-slate-600 hover:text-slate-900';
+            }
             this.loadList();
         },
 
-        setFolder: function(fid) {
-            this.folderId = (this.folderId === fid) ? null : fid;
+        openFolder: function(fid) {
+            this.viewMode = 'explorer';
+            this.folderId = fid ? Number(fid) : null;
+            this.search = '';
+            const inp = document.getElementById('ml-search-input');
+            if (inp) inp.value = '';
             this.page = 1;
+            const bExp = document.getElementById('ml-mode-explorer');
+            const bAll = document.getElementById('ml-mode-all');
+            if (bExp && bAll) {
+                bExp.className = 'px-3 py-1.5 rounded-lg text-xs font-extrabold transition cursor-pointer bg-white text-slate-900 shadow-sm';
+                bAll.className = 'px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer text-slate-600 hover:text-slate-900';
+            }
             this.loadList();
+        },
+
+        goParentFolder: function() {
+            if (!this.folderId) return;
+            const cur = this.folders.find(f => Number(f.id) === Number(this.folderId));
+            this.openFolder(cur && cur.parent_id ? cur.parent_id : null);
+        },
+
+        getBreadcrumbChain: function() {
+            const chain = [];
+            let curId = this.folderId;
+            const guard = new Set();
+            while (curId && !guard.has(curId)) {
+                guard.add(curId);
+                const f = this.folders.find(x => Number(x.id) === Number(curId));
+                if (!f) break;
+                chain.unshift(f);
+                curId = f.parent_id;
+            }
+            return chain;
         },
 
         setMediaType: function(t) {
@@ -570,19 +614,19 @@
         },
 
         loadList: async function() {
-            const grid = document.getElementById('ml-grid');
-            if (grid && this.items.length === 0) {
-                grid.innerHTML = `<div class="col-span-full py-12 text-center text-slate-400 text-sm"><i class="fas fa-spinner fa-spin mr-2"></i>Đang tải kho media...</div>`;
-            }
+            const isSearching = Boolean(this.search) || this.mediaType !== 'ALL';
+            const isExplorerMode = this.viewMode === 'explorer' && !isSearching;
             try {
                 const params = new URLSearchParams({
-                    category: this.category,
+                    category: 'ALL',
                     media_type: this.mediaType,
                     sort: this.sort,
                     page: String(this.page),
                     limit: '36'
                 });
-                if (this.folderId) params.set('folder_id', String(this.folderId));
+                if (isExplorerMode) {
+                    params.set('folder_id', this.folderId ? String(this.folderId) : 'root');
+                }
                 if (this.search) params.set('q', this.search);
 
                 const res = await fetch('/api/media-library/list?' + params.toString());
@@ -602,49 +646,167 @@
                 if (elAds) elAds.textContent = (st.ads_count || 0).toLocaleString('vi-VN');
                 if (elProd) elProd.textContent = (st.product_video_count || 0).toLocaleString('vi-VN');
 
-                this.renderFolders();
+                this.renderBreadcrumb(isExplorerMode);
+                this.renderWindowsFolders(isExplorerMode);
                 this.syncFolderSelects();
-                this.renderGrid();
+                this.renderGrid(isExplorerMode);
                 this.renderPagination(json.total || 0, json.limit || 36);
             } catch (err) {
+                const grid = document.getElementById('ml-grid');
                 if (grid) {
                     grid.innerHTML = `<div class="col-span-full p-6 bg-rose-50 border border-rose-200 rounded-2xl text-rose-700 text-sm font-semibold">${esc(err.message)}</div>`;
                 }
             }
         },
 
-        renderFolders: function() {
-            const strip = document.getElementById('ml-folders-strip');
-            if (!strip) return;
-            const visible = this.category === 'ALL'
-                ? this.folders
-                : this.folders.filter(f => f.category === this.category);
-            if (!visible.length) {
-                strip.innerHTML = '';
+        renderBreadcrumb: function(isExplorerMode) {
+            const bar = document.getElementById('ml-breadcrumb-bar');
+            if (!bar) return;
+            if (!isExplorerMode) {
+                const label = this.search
+                    ? `Kết quả tìm kiếm "${esc(this.search)}"`
+                    : (this.mediaType !== 'ALL' ? `Lọc định dạng: ${esc(this.mediaType)}` : 'Tất cả tập tin Media');
+                bar.innerHTML = `
+                    <button type="button" onclick="window.modMediaLibrary.openFolder(null)" class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-700 whitespace-nowrap cursor-pointer">
+                        <i class="fas fa-arrow-left mr-1"></i>Về thư mục
+                    </button>
+                    <span class="text-xs sm:text-sm font-extrabold text-slate-800 whitespace-nowrap"><i class="fas fa-search text-indigo-500 mr-1.5"></i>${label}</span>
+                `;
                 return;
             }
-            strip.innerHTML = visible.map(f => {
-                const active = Number(this.folderId) === Number(f.id);
-                return `
-                    <button type="button" onclick="window.modMediaLibrary.setFolder(${f.id})"
-                        class="px-3.5 py-2 rounded-xl border text-xs font-bold whitespace-nowrap transition flex items-center gap-2 cursor-pointer ${active ? 'bg-indigo-600 text-white border-indigo-600 shadow' : 'bg-white text-slate-700 border-slate-200 hover:border-indigo-300'}">
-                        <i class="fas fa-folder ${active ? 'text-amber-300' : 'text-amber-500'}"></i>
-                        <span>${esc(f.name)}</span>
-                        <span class="px-1.5 py-0.5 rounded-md text-[10px] ${active ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-500'}">${f.file_count || 0}</span>
+
+            const chain = this.getBreadcrumbChain();
+            let html = '';
+            if (chain.length > 0) {
+                html += `
+                    <button type="button" onclick="window.modMediaLibrary.goParentFolder()" class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-extrabold text-slate-700 whitespace-nowrap shrink-0 cursor-pointer">
+                        <i class="fas fa-arrow-left mr-1"></i>Quay lại
                     </button>
                 `;
+            }
+            html += `
+                <button type="button" onclick="window.modMediaLibrary.openFolder(null)" class="px-2.5 py-1.5 rounded-lg text-xs sm:text-sm font-extrabold whitespace-nowrap cursor-pointer flex items-center gap-1.5 ${chain.length === 0 ? 'bg-amber-50 text-amber-900 border border-amber-200' : 'text-slate-600 hover:bg-slate-100'}">
+                    <i class="fas fa-desktop text-sky-600"></i> Kho Media
+                </button>
+            `;
+            chain.forEach((fld, idx) => {
+                const isLast = idx === chain.length - 1;
+                html += `
+                    <i class="fas fa-chevron-right text-[10px] text-slate-400 shrink-0"></i>
+                    <button type="button" onclick="window.modMediaLibrary.openFolder(${fld.id})" class="px-2.5 py-1.5 rounded-lg text-xs sm:text-sm whitespace-nowrap cursor-pointer ${isLast ? 'bg-amber-50 text-amber-900 border border-amber-200 font-extrabold' : 'text-slate-600 hover:bg-slate-100 font-bold'}">
+                        <i class="fas fa-folder text-amber-500 mr-1"></i>${esc(fld.name)}
+                    </button>
+                `;
+            });
+            bar.innerHTML = html;
+        },
+
+        renderWindowsFolders: function(isExplorerMode) {
+            const section = document.getElementById('ml-folders-section');
+            const grid = document.getElementById('ml-folders-grid');
+            const heading = document.getElementById('ml-folders-heading');
+            const countEl = document.getElementById('ml-folders-count');
+            if (!section || !grid) return;
+
+            if (!isExplorerMode) {
+                section.classList.add('hidden');
+                return;
+            }
+
+            const childFolders = this.folders.filter(f => {
+                if (!this.folderId) return !f.parent_id;
+                return Number(f.parent_id) === Number(this.folderId);
+            });
+
+            // Ở thư mục gốc luôn hiển thị lưới thư mục Windows; ở thư mục con chỉ hiện nếu có thư mục con
+            if (this.folderId && childFolders.length === 0) {
+                section.classList.add('hidden');
+                return;
+            }
+            section.classList.remove('hidden');
+            if (heading) {
+                heading.innerHTML = this.folderId
+                    ? '<i class="fas fa-folder-tree text-amber-500"></i> Thư mục con'
+                    : '<i class="fas fa-folder-open text-amber-500"></i> Thư mục Kho Media (Chọn để mở)';
+            }
+            if (countEl) countEl.textContent = `${childFolders.length} thư mục`;
+
+            const folderCards = childFolders.map(f => {
+                const cm = CAT_META[f.category] || CAT_META.KHAC;
+                const canManage = this.canManageItem(f) && f.created_by_name !== 'Hệ thống';
+                const subText = f.subfolder_count > 0 ? `${f.subfolder_count} thư mục con • ` : '';
+                return `
+                    <div onclick="window.modMediaLibrary.openFolder(${f.id})"
+                        class="group relative bg-white hover:bg-amber-50/40 rounded-2xl border border-slate-200/90 hover:border-amber-400 p-4 shadow-sm hover:shadow-md transition cursor-pointer flex flex-col items-center text-center select-none">
+                        ${canManage ? `
+                            <div class="absolute top-2 right-2 flex items-center gap-1 opacity-80 sm:opacity-0 group-hover:opacity-100 transition" onclick="event.stopPropagation()">
+                                <button type="button" onclick="window.modMediaLibrary.renameFolder(${f.id})" title="Đổi tên" class="w-6 h-6 rounded-lg bg-slate-100 hover:bg-sky-100 text-slate-600 hover:text-sky-700 text-[10px] flex items-center justify-center cursor-pointer">
+                                    <i class="fas fa-pen"></i>
+                                </button>
+                                <button type="button" onclick="window.modMediaLibrary.deleteFolder(${f.id})" title="Xóa thư mục" class="w-6 h-6 rounded-lg bg-slate-100 hover:bg-rose-100 text-slate-600 hover:text-rose-600 text-[10px] flex items-center justify-center cursor-pointer">
+                                    <i class="fas fa-trash"></i>
+                                </button>
+                            </div>
+                        ` : ''}
+                        <!-- Classic Windows 11 3D Golden Folder SVG -->
+                        <div class="relative w-20 h-16 sm:w-24 sm:h-20 mb-2.5 group-hover:-translate-y-0.5 transition duration-200">
+                            <svg viewBox="0 0 96 78" class="w-full h-full drop-shadow-md" fill="none" xmlns="http://www.w3.org/2000/svg">
+                                <path d="M6 14C6 9.58172 9.58172 6 14 6H34.5C37.2 6 39.7 7.35 41.2 9.6L44.8 15H82C86.4183 15 90 18.5817 90 23V64C90 68.4183 86.4183 72 82 72H14C9.58172 72 6 68.4183 6 64V14Z" fill="#EAB308"/>
+                                <path d="M6 26C6 21.5817 9.58172 18 14 18H82C86.4183 18 90 21.5817 90 26V65C90 69.4183 86.4183 73 82 73H14C9.58172 73 6 69.4183 6 65V26Z" fill="url(#winFldGrad_${f.id})"/>
+                                <rect x="12" y="21" width="72" height="3" rx="1.5" fill="rgba(255,255,255,0.45)"/>
+                                <defs>
+                                    <linearGradient id="winFldGrad_${f.id}" x1="48" y1="18" x2="48" y2="73" gradientUnits="userSpaceOnUse">
+                                        <stop stop-color="#FDE047"/>
+                                        <stop offset="1" stop-color="#F59E0B"/>
+                                    </linearGradient>
+                                </defs>
+                            </svg>
+                            <span class="absolute bottom-1.5 right-1 w-7 h-7 rounded-xl bg-white/95 shadow border border-amber-200 flex items-center justify-center text-sm">${cm.icon}</span>
+                        </div>
+                        <div class="text-xs sm:text-sm font-extrabold text-slate-800 line-clamp-2 leading-snug group-hover:text-indigo-700">${esc(f.name)}</div>
+                        <div class="text-[11px] font-semibold text-slate-500 mt-1">
+                            ${subText}<b>${f.file_count || 0}</b> file • ${formatBytes(f.folder_bytes || 0)}
+                        </div>
+                    </div>
+                `;
             }).join('');
+
+            const addTile = `
+                <div onclick="window.modMediaLibrary.openFolderModal()"
+                    class="group bg-slate-50/70 hover:bg-indigo-50/60 rounded-2xl border-2 border-dashed border-slate-300 hover:border-indigo-400 p-4 transition cursor-pointer flex flex-col items-center justify-center text-center min-h-[146px] select-none">
+                    <div class="w-12 h-12 rounded-2xl bg-white border border-slate-200 group-hover:border-indigo-300 text-slate-400 group-hover:text-indigo-600 flex items-center justify-center text-xl shadow-sm mb-2 transition">
+                        <i class="fas fa-folder-plus"></i>
+                    </div>
+                    <div class="text-xs sm:text-sm font-extrabold text-slate-600 group-hover:text-indigo-700">${this.folderId ? 'Thêm thư mục con' : 'Tạo thư mục mới'}</div>
+                    <div class="text-[10px] text-slate-400 mt-0.5">Phân loại theo chiến dịch / SP</div>
+                </div>
+            `;
+
+            grid.innerHTML = folderCards + addTile;
         },
 
         syncFolderSelects: function() {
-            const opts = '<option value="">-- Không chọn thư mục --</option>' +
-                this.folders.map(f => `<option value="${f.id}">${esc(f.name)}</option>`).join('');
+            const byId = new Map(this.folders.map(f => [f.id, f]));
+            const getFullPath = (f) => {
+                const parts = [f.name];
+                let p = f.parent_id;
+                const g = new Set([f.id]);
+                while (p && byId.has(p) && !g.has(p)) {
+                    g.add(p);
+                    parts.unshift(byId.get(p).name);
+                    p = byId.get(p).parent_id;
+                }
+                return parts.join(' / ');
+            };
+            const opts = '<option value="">-- Tự động theo phân loại --</option>' +
+                this.folders.map(f => `<option value="${f.id}">📁 ${esc(getFullPath(f))}</option>`).join('');
             const upSel = document.getElementById('ml-up-folder');
             const edSel = document.getElementById('ml-edit-folder');
             if (upSel) {
                 const prev = upSel.value;
                 upSel.innerHTML = opts;
-                if (prev) upSel.value = prev;
+                if (this.folderId) upSel.value = String(this.folderId);
+                else if (prev) upSel.value = prev;
             }
             if (edSel) {
                 const prev = edSel.value;
@@ -653,17 +815,38 @@
             }
         },
 
-        renderGrid: function() {
+        renderGrid: function(isExplorerMode) {
             const grid = document.getElementById('ml-grid');
             const empty = document.getElementById('ml-empty');
+            const filesHeader = document.getElementById('ml-files-header');
+            const filesCount = document.getElementById('ml-files-count');
+            const emptyTitle = document.getElementById('ml-empty-title');
             if (!grid) return;
+
+            // Ở màn hình gốc Explorer (page đầu tiên): chỉ hiển thị thư mục Windows cho siêu gọn, trừ khi có file lẻ ở gốc
+            if (isExplorerMode && !this.folderId && this.items.length === 0) {
+                grid.innerHTML = '';
+                if (filesHeader) filesHeader.classList.add('hidden');
+                if (empty) empty.classList.add('hidden');
+                return;
+            }
 
             if (!this.items.length) {
                 grid.innerHTML = '';
-                if (empty) empty.classList.remove('hidden');
+                if (filesHeader) filesHeader.classList.add('hidden');
+                if (empty) {
+                    empty.classList.remove('hidden');
+                    if (emptyTitle) {
+                        emptyTitle.textContent = this.search
+                            ? `Không tìm thấy file nào khớp "${this.search}"`
+                            : 'Thư mục này chưa có file nào';
+                    }
+                }
                 return;
             }
             if (empty) empty.classList.add('hidden');
+            if (filesHeader) filesHeader.classList.remove('hidden');
+            if (filesCount) filesCount.textContent = `${this.items.length} file`;
 
             grid.innerHTML = this.items.map(item => {
                 const cm = CAT_META[item.category] || CAT_META.KHAC;
@@ -776,10 +959,11 @@
         openUploadModal: function() {
             const modal = document.getElementById('ml-upload-modal');
             if (modal) modal.classList.remove('hidden');
+            const curFolder = this.folderId ? this.folders.find(f => Number(f.id) === Number(this.folderId)) : null;
             const catSel = document.getElementById('ml-up-category');
-            if (catSel && this.category !== 'ALL') catSel.value = this.category;
+            if (catSel && curFolder && curFolder.category) catSel.value = curFolder.category;
             const fldSel = document.getElementById('ml-up-folder');
-            if (fldSel && this.folderId) fldSel.value = String(this.folderId);
+            if (fldSel) fldSel.value = this.folderId ? String(this.folderId) : '';
             this.renderUploadQueue();
         },
 
@@ -1099,9 +1283,20 @@
         openFolderModal: function() {
             const m = document.getElementById('ml-folder-modal');
             const inp = document.getElementById('ml-new-folder-name');
+            const parentInfo = document.getElementById('ml-new-folder-parent-info');
+            const catWrap = document.getElementById('ml-new-folder-cat-wrap');
             if (inp) inp.value = '';
-            const cat = document.getElementById('ml-new-folder-cat');
-            if (cat && this.category !== 'ALL') cat.value = this.category;
+            const curFolder = this.folderId ? this.folders.find(f => Number(f.id) === Number(this.folderId)) : null;
+            if (parentInfo && catWrap) {
+                if (curFolder) {
+                    parentInfo.classList.remove('hidden');
+                    parentInfo.innerHTML = `<i class="fas fa-folder-tree mr-1.5"></i>Tạo thư mục con bên trong: <u>${esc(curFolder.name)}</u>`;
+                    catWrap.classList.add('hidden');
+                } else {
+                    parentInfo.classList.add('hidden');
+                    catWrap.classList.remove('hidden');
+                }
+            }
             if (m) m.classList.remove('hidden');
             if (inp) setTimeout(() => inp.focus(), 100);
         },
@@ -1113,11 +1308,37 @@
             const res = await fetch('/api/media-library/folders', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ name, category })
+                body: JSON.stringify({ name, category, parent_id: this.folderId || null })
             });
             const json = await res.json();
             if (!json.success) return alert(json.error || 'Không tạo được thư mục');
             document.getElementById('ml-folder-modal').classList.add('hidden');
+            this.loadList();
+        },
+
+        renameFolder: async function(id) {
+            const f = this.folders.find(x => Number(x.id) === Number(id));
+            if (!f) return;
+            const nextName = prompt('Nhập tên mới cho thư mục:', f.name);
+            if (!nextName || !nextName.trim() || nextName.trim() === f.name) return;
+            const res = await fetch(`/api/media-library/folders/${id}`, {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ name: nextName.trim() })
+            });
+            const json = await res.json();
+            if (!json.success) return alert(json.error || 'Không đổi tên được thư mục');
+            this.loadList();
+        },
+
+        deleteFolder: async function(id) {
+            const f = this.folders.find(x => Number(x.id) === Number(id));
+            if (!f) return;
+            if (!confirm(`Xóa thư mục "${f.name}"? (Các file bên trong sẽ không bị mất)`)) return;
+            const res = await fetch(`/api/media-library/folders/${id}`, { method: 'DELETE' });
+            const json = await res.json();
+            if (!json.success) return alert(json.error || 'Không xóa được thư mục');
+            if (Number(this.folderId) === Number(id)) this.folderId = f.parent_id || null;
             this.loadList();
         },
 

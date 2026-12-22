@@ -85,6 +85,17 @@ function ensureMediaLibrarySchema() {
                     );
                 }
             }
+
+            // Tự động gán các file đã tải trước đó (chưa có folder_id) vào đúng thư mục gốc theo phân loại
+            await pool.query(`
+                UPDATE media_library_files f
+                SET folder_id = (
+                    SELECT fld.id FROM media_library_folders fld
+                    WHERE fld.parent_id IS NULL AND fld.category = f.category
+                    ORDER BY fld.id ASC LIMIT 1
+                )
+                WHERE f.folder_id IS NULL AND f.status = 'ACTIVE'
+            `).catch(() => {});
         })().catch((err) => {
             schemaReadyPromise = null;
             console.error('[MediaLibrary] ensureMediaLibrarySchema error:', err.message);
@@ -155,7 +166,8 @@ router.get('/list', async (req, res) => {
         await ensureMediaLibrarySchema();
 
         const category = String(req.query.category || '').trim().toUpperCase();
-        const folderId = parseInt(req.query.folder_id, 10);
+        const rawFolderId = String(req.query.folder_id || '').trim().toLowerCase();
+        const folderId = parseInt(rawFolderId, 10);
         const mediaType = String(req.query.media_type || '').trim().toUpperCase();
         const q = String(req.query.q || '').trim();
         const sort = String(req.query.sort || 'newest').trim().toLowerCase();
@@ -170,7 +182,9 @@ router.get('/list', async (req, res) => {
             params.push(category);
             where.push(`f.category = $${params.length}`);
         }
-        if (Number.isFinite(folderId) && folderId > 0) {
+        if (rawFolderId === 'root') {
+            where.push(`f.folder_id IS NULL`);
+        } else if (Number.isFinite(folderId) && folderId > 0) {
             params.push(folderId);
             where.push(`f.folder_id = $${params.length}`);
         }
@@ -230,6 +244,42 @@ router.get('/list', async (req, res) => {
             `)
         ]);
 
+        // Tính đệ quy tổng số file + dung lượng + số thư mục con cho cây thư mục kiểu Windows Explorer
+        const rawFolders = foldersRes.rows.map((f) => ({
+            ...f,
+            direct_file_count: Number(f.file_count || 0),
+            direct_bytes: Number(f.folder_bytes || 0),
+            file_count: Number(f.file_count || 0),
+            folder_bytes: Number(f.folder_bytes || 0),
+            subfolder_count: 0
+        }));
+        const byId = new Map(rawFolders.map((f) => [f.id, f]));
+        const childrenMap = new Map();
+        for (const f of rawFolders) {
+            if (f.parent_id && byId.has(f.parent_id)) {
+                if (!childrenMap.has(f.parent_id)) childrenMap.set(f.parent_id, []);
+                childrenMap.get(f.parent_id).push(f);
+                byId.get(f.parent_id).subfolder_count += 1;
+            }
+        }
+        function aggregateFolder(folder, visited = new Set()) {
+            if (visited.has(folder.id)) return { files: 0, bytes: 0 };
+            visited.add(folder.id);
+            let files = folder.direct_file_count;
+            let bytes = folder.direct_bytes;
+            for (const ch of (childrenMap.get(folder.id) || [])) {
+                const sub = aggregateFolder(ch, visited);
+                files += sub.files;
+                bytes += sub.bytes;
+            }
+            folder.file_count = files;
+            folder.folder_bytes = bytes;
+            return { files, bytes };
+        }
+        for (const f of rawFolders) {
+            if (!f.parent_id) aggregateFolder(f);
+        }
+
         const st = statsRes.rows[0] || {};
         res.json({
             success: true,
@@ -240,10 +290,7 @@ router.get('/list', async (req, res) => {
             total: countRes.rows[0]?.total || 0,
             page,
             limit,
-            folders: foldersRes.rows.map((f) => ({
-                ...f,
-                folder_bytes: Number(f.folder_bytes || 0)
-            })),
+            folders: rawFolders,
             stats: {
                 total_files: Number(st.total_files || 0),
                 total_bytes: Number(st.total_bytes || 0),
@@ -270,21 +317,57 @@ router.post('/folders', async (req, res) => {
         await ensureMediaLibrarySchema();
         const name = String(req.body?.name || '').trim().slice(0, 160);
         const rawCat = String(req.body?.category || 'CLIP_QUANG_CAO').trim().toUpperCase();
-        const category = VALID_CATEGORIES.has(rawCat) ? rawCat : 'KHAC';
+        let category = VALID_CATEGORIES.has(rawCat) ? rawCat : 'KHAC';
+        const parentIdRaw = parseInt(req.body?.parent_id, 10);
+        const parentId = Number.isFinite(parentIdRaw) && parentIdRaw > 0 ? parentIdRaw : null;
+
         if (!name) {
             return res.status(400).json({ success: false, error: 'Vui lòng nhập tên thư mục!' });
+        }
+        if (parentId) {
+            const pRes = await pool.query(`SELECT category FROM media_library_folders WHERE id = $1`, [parentId]);
+            if (pRes.rows.length && VALID_CATEGORIES.has(pRes.rows[0].category)) {
+                category = pRes.rows[0].category;
+            }
         }
 
         const user = req.user || {};
         const ins = await pool.query(`
-            INSERT INTO media_library_folders (name, category, company_code, created_by, created_by_name)
-            VALUES ($1, $2, 'ALL', $3, $4)
+            INSERT INTO media_library_folders (name, category, parent_id, company_code, created_by, created_by_name)
+            VALUES ($1, $2, $3, 'ALL', $4, $5)
             RETURNING *
-        `, [name, category, user.id || null, user.full_name || user.username || 'Nhân viên']);
+        `, [name, category, parentId, user.id || null, user.full_name || user.username || 'Nhân viên']);
 
         res.json({ success: true, folder: ins.rows[0] });
     } catch (err) {
         console.error('[MediaLibrary] POST /folders error:', err.message);
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+
+/**
+ * 2.5 PATCH /api/media-library/folders/:id
+ * Đổi tên thư mục
+ */
+router.patch('/folders/:id', async (req, res) => {
+    try {
+        await ensureMediaLibrarySchema();
+        const id = parseInt(req.params.id, 10);
+        const name = String(req.body?.name || '').trim().slice(0, 160);
+        if (!Number.isFinite(id) || id <= 0 || !name) {
+            return res.status(400).json({ success: false, error: 'Thông tin thư mục không hợp lệ' });
+        }
+        const existing = await pool.query(`SELECT * FROM media_library_folders WHERE id = $1`, [id]);
+        if (!existing.rows.length) {
+            return res.status(404).json({ success: false, error: 'Không tìm thấy thư mục' });
+        }
+        const folder = existing.rows[0];
+        if (!isPrivilegedUser(req.user) && Number(folder.created_by) !== Number(req.user?.id)) {
+            return res.status(403).json({ success: false, error: 'Bạn không có quyền đổi tên thư mục này' });
+        }
+        const upd = await pool.query(`UPDATE media_library_folders SET name = $1 WHERE id = $2 RETURNING *`, [name, id]);
+        res.json({ success: true, folder: upd.rows[0] });
+    } catch (err) {
         res.status(500).json({ success: false, error: err.message });
     }
 });
@@ -438,8 +521,21 @@ router.post('/uploads/complete', async (req, res) => {
         const originalName = String(req.body?.original_name || path.basename(gcsPath)).trim().slice(0, 255);
         const title = String(req.body?.title || originalName.replace(/\.[^/.]+$/, '')).trim().slice(0, 255) || originalName;
         const rawCat = String(req.body?.category || 'CLIP_QUANG_CAO').trim().toUpperCase();
-        const category = VALID_CATEGORIES.has(rawCat) ? rawCat : 'KHAC';
-        const folderId = parseInt(req.body?.folder_id, 10);
+        let category = VALID_CATEGORIES.has(rawCat) ? rawCat : 'KHAC';
+        let folderId = parseInt(req.body?.folder_id, 10);
+        if (Number.isFinite(folderId) && folderId > 0) {
+            const fRes = await pool.query(`SELECT category FROM media_library_folders WHERE id = $1`, [folderId]);
+            if (fRes.rows.length && VALID_CATEGORIES.has(fRes.rows[0].category)) {
+                category = fRes.rows[0].category;
+            }
+        } else {
+            // Tự động lưu vào thư mục gốc tương ứng theo phân loại để hiển thị gọn trong Explorer
+            const defFld = await pool.query(
+                `SELECT id FROM media_library_folders WHERE parent_id IS NULL AND category = $1 ORDER BY id ASC LIMIT 1`,
+                [category]
+            );
+            folderId = defFld.rows[0]?.id || null;
+        }
         const mimeType = String(meta.contentType || req.body?.mime_type || 'application/octet-stream').slice(0, 150);
         const mediaType = detectMediaType(mimeType, originalName);
         const durationSec = Number.isFinite(Number(req.body?.duration_seconds)) && Number(req.body?.duration_seconds) > 0
