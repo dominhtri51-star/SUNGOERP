@@ -2112,9 +2112,11 @@ router.put('/:id', async (req, res) => {
                     syncExisting: true
                 });
             } else {
-                await intercompanyOrder.syncHqOrderStatusBackToSubsidiary({
+                const hqStatusChanged = Boolean(finalStatus && oldStatus && String(finalStatus).toUpperCase() !== String(oldStatus).toUpperCase());
+                intercompanyInfo = await intercompanyOrder.syncHqOrderStatusBackToSubsidiary({
                     hqOrderId: parseInt(req.params.id, 10),
-                    actorUser: req.user
+                    actorUser: req.user,
+                    statusChanged: hqStatusChanged
                 });
             }
         } catch (icErr) {
@@ -2548,10 +2550,11 @@ router.put('/:id/status', async (req, res) => {
                     actorUser: req.user,
                     syncExisting: true
                 });
-            } else if ((!req.company || req.company.is_hq) && ['PACKED', 'SHIPPED', 'COMPLETED'].includes(upSt)) {
-                await intercompanyOrder.syncHqOrderStatusBackToSubsidiary({
+            } else if (!req.company || req.company.is_hq) {
+                intercompanyInfo = await intercompanyOrder.syncHqOrderStatusBackToSubsidiary({
                     hqOrderId: orderId,
-                    actorUser: req.user
+                    actorUser: req.user,
+                    statusChanged: Boolean(upSt && upSt !== String(oldStatus || '').toUpperCase())
                 });
             }
         } catch (icErr) {
@@ -3214,6 +3217,13 @@ router.put('/:id/assign-warehouse', async (req, res) => {
                     actorUser: req.user,
                     syncExisting: true
                 });
+            } else {
+                const hqStatusChanged = Boolean(nextStatus && ordData.status && String(nextStatus).toUpperCase() !== String(ordData.status).toUpperCase());
+                intercompanyInfo = await intercompanyOrder.syncHqOrderStatusBackToSubsidiary({
+                    hqOrderId: orderId,
+                    actorUser: req.user,
+                    statusChanged: hqStatusChanged
+                });
             }
         } catch (icErr) {
             console.error('[IntercompanyOrder] PUT /orders/:id/assign-warehouse sync error:', icErr.message);
@@ -3696,11 +3706,14 @@ router.put('/:id/wms-out', async (req, res) => {
         }
 
         await client.query('COMMIT');
+        let reverseSyncInfo = null;
         try {
             if (!req.company || req.company.is_hq) {
-                await intercompanyOrder.syncHqOrderStatusBackToSubsidiary({
+                const wmsStatusChanged = Boolean(effectiveWmsStatus && ordData.status && String(effectiveWmsStatus).toUpperCase() !== String(ordData.status).toUpperCase());
+                reverseSyncInfo = await intercompanyOrder.syncHqOrderStatusBackToSubsidiary({
                     hqOrderId: parseInt(id, 10),
-                    actorUser: req.user
+                    actorUser: req.user,
+                    statusChanged: wmsStatusChanged
                 });
             }
         } catch (icErr) {
@@ -3715,7 +3728,11 @@ router.put('/:id/wms-out', async (req, res) => {
                 });
             }
         } catch (_) {}
-        res.json({ success: true, proofUrls: proofsJson ? JSON.parse(proofsJson) : [] });
+        res.json({
+            success: true,
+            proofUrls: proofsJson ? JSON.parse(proofsJson) : [],
+            intercompany: reverseSyncInfo && !reverseSyncInfo.skipped ? reverseSyncInfo : undefined
+        });
     } catch(e) { 
         await client.query('ROLLBACK'); 
         res.status(500).json({ success: false, error: e.message }); 

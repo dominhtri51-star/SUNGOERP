@@ -1003,20 +1003,40 @@ async function syncSubsidiaryOrderToHq({
     };
 }
 
+const HQ_MIRRORABLE_STATUSES = new Set([
+    'PENDING', 'NEW', 'PROCESSING', 'CONFIRMED', 'SHIPPING_CMD', 'PACKED', 'SHIPPED', 'CANCELLED', 'RETURNED'
+]);
+const STATUS_VN_LABELS = {
+    PENDING: 'Chờ xử lý',
+    NEW: 'Đơn mới',
+    PROCESSING: 'Đang xử lý',
+    CONFIRMED: 'Đã xác nhận',
+    SHIPPING_CMD: 'Lệnh xuất',
+    PACKED: 'Sẵn sàng',
+    SHIPPED: 'Đã giao',
+    COMPLETED: 'Hoàn tất',
+    CANCELLED: 'Đã hủy',
+    RETURNED: 'Trả hàng'
+};
+
 /**
  * ĐỒNG BỘ NGƯỢC 2 CHIỀU (Hội sở -> Chi nhánh):
- * Khi kho / sale Hội sở cập nhật trạng thái giao hàng (PACKED / SHIPPED / COMPLETED),
- * thông tin chành xe, tài xế, biển số, ảnh giao hàng hoặc serial trên đơn `IC-<subCode>-<orderCode>`:
- *  → Tự động cập nhật sang đơn `<orderCode>` và PO `PO-HQ-<orderCode>` bên chi nhánh!
+ * Khi Hội sở chuyển trạng thái đơn hàng nội bộ `IC-<subCode>-<orderCode>`
+ * (PENDING / PROCESSING / SHIPPING_CMD / PACKED / SHIPPED / CANCELLED / RETURNED)
+ * hoặc cập nhật thông tin chành xe, tài xế, biển số, ảnh giao hàng, Serial:
+ *  → Tự động đồng bộ trạng thái & thông tin giao vận sang đơn `<orderCode>` và PO `PO-HQ-<orderCode>` bên chi nhánh!
+ *  → TRỪ trạng thái HOÀN TẤT ĐƠN HÀNG (`COMPLETED`): không tự chuyển đơn chi nhánh sang `COMPLETED`
+ *    (và không hạ trạng thái nếu đơn chi nhánh đã tự chốt `COMPLETED`).
  */
-async function syncHqOrderStatusBackToSubsidiary({ hqOrderId, actorUser }) {
+async function syncHqOrderStatusBackToSubsidiary({ hqOrderId, actorUser, statusChanged = false }) {
     if (!hqOrderId) return { skipped: true, reason: 'NO_HQ_ORDER_ID' };
     const hqRes = await pool.hq.query(`SELECT * FROM orders WHERE id = $1 LIMIT 1`, [hqOrderId]);
     if (!hqRes.rows.length) return { skipped: true, reason: 'HQ_ORDER_NOT_FOUND' };
     const hqOrd = hqRes.rows[0];
     const hqCode = String(hqOrd.order_code || '').trim();
 
-    // Nhận diện mã đơn nội bộ: IC-<SUBCODE>-<SUB_ORDER_CODE> (bỏ hậu tố -BS1 nếu có)
+    // Nhận diện mã đơn nội bộ: IC-<SUBCODE>-<SUB_ORDER_CODE> (tách riêng đơn bổ sung -BS<n>)
+    const isSupplementary = /-BS\d+$/i.test(hqCode);
     const m = hqCode.match(/^IC-([A-Z0-9_]+)-(.+?)(?:-BS\d+)?$/i);
     if (!m) return { skipped: true, reason: 'NOT_INTERCOMPANY_ORDER' };
 
@@ -1044,18 +1064,23 @@ async function syncHqOrderStatusBackToSubsidiary({ hqOrderId, actorUser }) {
         }
         const subOrd = subOrdRes.rows[0];
         const subStatus = String(subOrd.status || '').toUpperCase().trim();
-        if (subStatus === 'CANCELLED' || subStatus === 'RETURNED') {
-            await subClient.query('ROLLBACK');
-            return { skipped: true, reason: 'SUB_ORDER_CANCELLED' };
-        }
 
-        // Chỉ tiến trạng thái giao vận lên phía trước (không tự đè nếu chi nhánh đã chốt COMPLETED)
+        // Tính trạng thái mới cho đơn chi nhánh:
+        // - TRỪ ĐOẠN HOÀN TẤT (COMPLETED): nếu HQ chuyển COMPLETED hoặc đơn chi nhánh đã COMPLETED -> KHÔNG đụng trạng thái chi nhánh!
+        // - Đơn bổ sung (-BS) không ghi đè trạng thái đơn gốc chi nhánh.
+        // - Mọi thay đổi trạng thái khác trên đơn HQ gốc (PENDING, PROCESSING, CONFIRMED, SHIPPING_CMD, PACKED, SHIPPED, CANCELLED, RETURNED)
+        //   đều được đồng bộ trực tiếp về đơn chi nhánh!
         let nextSubStatus = subStatus;
-        if (subStatus !== 'COMPLETED') {
-            if (hqStatus === 'PACKED' && ['PENDING', 'PROCESSING', 'SHIPPING_CMD'].includes(subStatus)) {
-                nextSubStatus = 'PACKED';
-            } else if ((hqStatus === 'SHIPPED' || hqStatus === 'COMPLETED') && ['PENDING', 'PROCESSING', 'SHIPPING_CMD', 'PACKED'].includes(subStatus)) {
-                nextSubStatus = 'SHIPPED';
+        if (!isSupplementary && subStatus !== 'COMPLETED' && hqStatus !== 'COMPLETED') {
+            if (statusChanged && HQ_MIRRORABLE_STATUSES.has(hqStatus)) {
+                nextSubStatus = hqStatus;
+            } else if (!statusChanged && subStatus !== 'CANCELLED' && subStatus !== 'RETURNED') {
+                // Nếu HQ chỉ cập nhật ảnh/thông tin phụ mà không đổi trạng thái: chỉ tiến lên PACKED/SHIPPED nếu chi nhánh đang đứng sau
+                if (hqStatus === 'PACKED' && ['PENDING', 'NEW', 'PROCESSING', 'CONFIRMED', 'SHIPPING_CMD'].includes(subStatus)) {
+                    nextSubStatus = 'PACKED';
+                } else if (hqStatus === 'SHIPPED' && ['PENDING', 'NEW', 'PROCESSING', 'CONFIRMED', 'SHIPPING_CMD', 'PACKED'].includes(subStatus)) {
+                    nextSubStatus = 'SHIPPED';
+                }
             }
         }
 
@@ -1120,6 +1145,14 @@ async function syncHqOrderStatusBackToSubsidiary({ hqOrderId, actorUser }) {
             ]
         );
 
+        // Nếu đơn chi nhánh chuyển sang CANCELLED / RETURNED -> dọn hoa hồng chưa chi (không đụng tồn kho HQ vì HQ đã hoàn rồi)
+        if (nextSubStatus !== subStatus && (nextSubStatus === 'CANCELLED' || nextSubStatus === 'RETURNED')) {
+            await subClient.query(
+                `DELETE FROM sales_commissions WHERE ref_type IN ('ORDER', 'ORDER_MANAGER') AND ref_id = $1 AND COALESCE(paid_status, '') != 'PAID'`,
+                [String(subOrd.id)]
+            ).catch(() => {});
+        }
+
         // Đồng bộ Serial từ kho Hội sở về dòng hàng chi nhánh (nếu chi nhánh chưa nhập serial)
         for (const hi of (hqItemsRes.rows || [])) {
             const sn = String(hi.serial_number || '').trim();
@@ -1139,14 +1172,28 @@ async function syncHqOrderStatusBackToSubsidiary({ hqOrderId, actorUser }) {
             }
         }
 
-        // Cập nhật trạng thái PO chi nhánh (không tự set Hoàn Tất Nhập Kho để tránh đụng FIFO)
-        const poCode = `PO-HQ-${subOrderCode}`;
-        if (hqStatus === 'SHIPPED' || hqStatus === 'COMPLETED') {
-            await subClient.query(
-                `UPDATE purchases SET status = 'Đang Giao Hàng', updated_at = NOW()
-                 WHERE po_code = $1 AND status = 'Chờ Giao Hàng'`,
-                [poCode]
-            ).catch(() => {});
+        // Đồng bộ trạng thái PO chi nhánh (KHÔNG bao giờ tự set 'Hoàn Tất Nhập Kho' để tránh đụng FIFO)
+        if (!isSupplementary) {
+            const poCode = `PO-HQ-${subOrderCode}`;
+            if (hqStatus === 'SHIPPED') {
+                await subClient.query(
+                    `UPDATE purchases SET status = 'Đang Giao Hàng', updated_at = NOW()
+                     WHERE po_code = $1 AND status IN ('Chờ Giao Hàng', 'Đã Hủy')`,
+                    [poCode]
+                ).catch(() => {});
+            } else if (hqStatus === 'CANCELLED') {
+                await subClient.query(
+                    `UPDATE purchases SET status = 'Đã Hủy', updated_at = NOW()
+                     WHERE po_code = $1 AND UPPER(TRIM(COALESCE(status, ''))) NOT IN ('HOÀN TẤT NHẬP KHO', 'ĐÃ NHẬP KHO', 'COMPLETED')`,
+                    [poCode]
+                ).catch(() => {});
+            } else if (statusChanged && ['PENDING', 'NEW', 'PROCESSING', 'CONFIRMED', 'SHIPPING_CMD', 'PACKED'].includes(hqStatus)) {
+                await subClient.query(
+                    `UPDATE purchases SET status = 'Chờ Giao Hàng', updated_at = NOW()
+                     WHERE po_code = $1 AND status IN ('Đang Giao Hàng', 'Đã Hủy')`,
+                    [poCode]
+                ).catch(() => {});
+            }
         }
 
         if (subOrd.customer_id && nextSubStatus !== subStatus) {
@@ -1154,12 +1201,18 @@ async function syncHqOrderStatusBackToSubsidiary({ hqOrderId, actorUser }) {
         }
 
         await subClient.query('COMMIT');
+        const oldLbl = STATUS_VN_LABELS[subStatus] || subStatus;
+        const newLbl = STATUS_VN_LABELS[nextSubStatus] || nextSubStatus;
         return {
             skipped: false,
             sub_company_code: subCode,
             sub_order_code: subOrderCode,
             old_status: subStatus,
-            new_status: nextSubStatus
+            new_status: nextSubStatus,
+            status_synced: nextSubStatus !== subStatus,
+            message: nextSubStatus !== subStatus
+                ? `Đã đồng bộ trạng thái về chi nhánh ${subCode} (${subOrderCode}: ${oldLbl} → ${newLbl})`
+                : ''
         };
     } catch (err) {
         await subClient.query('ROLLBACK').catch(() => {});
