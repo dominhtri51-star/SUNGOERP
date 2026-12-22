@@ -164,7 +164,7 @@
                 </div>
                 <div class="min-w-0">
                     <h3 class="text-sm sm:text-base font-black truncate">Tải Media Lên (Tối đa 10 GB / file)</h3>
-                    <p class="text-[11px] text-slate-300 truncate">Tăng tốc qua Server VN → Google Cloud • Tự nối lại khi rớt mạng</p>
+                    <p class="text-[11px] text-slate-300 truncate">Tải thẳng Google Cloud đa luồng • Tự nối lại khi rớt mạng</p>
                 </div>
             </div>
             <button type="button" onclick="window.modMediaLibrary.closeUploadModal()" class="w-9 h-9 rounded-xl bg-white/10 hover:bg-white/20 text-white flex items-center justify-center shrink-0 cursor-pointer">
@@ -216,10 +216,10 @@
                 <textarea id="ml-up-desc" rows="2" placeholder="Ghi chú nội dung clip, kênh chạy quảng cáo hoặc lưu ý sử dụng..." class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"></textarea>
             </div>
 
-            <div class="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-emerald-50 border border-emerald-200/80">
-                <label class="flex items-center gap-2 text-xs font-bold text-emerald-900 cursor-pointer select-none">
-                    <input id="ml-up-use-relay" type="checkbox" checked class="w-4 h-4 accent-emerald-600 rounded">
-                    <span><i class="fas fa-bolt text-amber-500 mr-1"></i>Tăng tốc qua Server Việt Nam (tránh nhà mạng bóp băng thông quốc tế)</span>
+            <div class="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200/80">
+                <label class="flex items-center gap-2 text-[11px] font-semibold text-slate-600 cursor-pointer select-none">
+                    <input id="ml-up-use-relay" type="checkbox" class="w-4 h-4 accent-indigo-600 rounded">
+                    <span>Chế độ dự phòng: Đi qua Server VN (chỉ bật nếu mạng bị chặn Google Cloud)</span>
                 </label>
             </div>
 
@@ -1141,13 +1141,13 @@
 
             if (!Array.isArray(q._speedSamples)) q._speedSamples = [];
             q._speedSamples.push({ t: now, b: q.uploadedBytes });
-            // Giữ cửa sổ trượt 4 giây gần nhất để hiển thị tốc độ thật mượt mà (không bị nhảy ảo đầu gói)
-            while (q._speedSamples.length > 2 && now - q._speedSamples[0].t > 4000) {
+            // Giữ cửa sổ trượt 10 giây gần nhất để hiển thị tốc độ trung bình thật (tránh nhảy ảo đầu gói rồi tụt)
+            while (q._speedSamples.length > 2 && now - q._speedSamples[0].t > 10000) {
                 q._speedSamples.shift();
             }
             const first = q._speedSamples[0];
             const dtSec = (now - first.t) / 1000;
-            if (dtSec >= 0.4) {
+            if (dtSec >= 0.8) {
                 const db = Math.max(q.uploadedBytes - first.b, 0);
                 q.speedBps = db / dtSec;
                 q.etaSec = q.speedBps > 0 ? (q.file.size - q.uploadedBytes) / q.speedBps : 0;
@@ -1287,7 +1287,7 @@
             const tags = (document.getElementById('ml-up-tags') || {}).value || '';
             const description = (document.getElementById('ml-up-desc') || {}).value || '';
             const relayEl = document.getElementById('ml-up-use-relay');
-            const useRelay = relayEl ? Boolean(relayEl.checked) : true;
+            const useRelay = relayEl ? Boolean(relayEl.checked) : false;
             q.useRelay = useRelay;
 
             try {
@@ -1352,37 +1352,43 @@
                             this.recordRollingSpeed(q, recalcTotal());
                             return;
                         }
-                        const subChunkSize = Math.min(q.chunkSize || (8 * 1024 * 1024), part.size);
+                        const subChunkSize = Math.min(useRelay ? (8 * 1024 * 1024) : (q.chunkSize || (16 * 1024 * 1024)), part.size);
+                        let consecutiveFails = 0;
                         while (partOffset < part.size) {
                             if (q.status !== 'UPLOADING') return;
                             const localEnd = Math.min(partOffset + subChunkSize, part.size) - 1;
                             const slice = q.file.slice(part.start + partOffset, part.start + localEnd + 1);
-                            let attempt = 0;
-                            let ok = false;
-                            while (attempt < 5 && !ok) {
-                                attempt++;
-                                try {
-                                    await putChunkXhr(part.upload_url, slice, partOffset, localEnd, part.size, 'application/octet-stream', (partSent) => {
-                                        part.uploaded = Math.min(partSent, part.size);
-                                        this.recordRollingSpeed(q, recalcTotal());
-                                    }, q._activeXhrs, useRelay);
-                                    ok = true;
-                                } catch (err) {
-                                    if (q.status !== 'UPLOADING' || err.message === 'ABORTED') return;
-                                    if (attempt >= 5) throw err;
-                                    await new Promise(r => setTimeout(r, 1200 * attempt));
-                                    const confirmed = await queryResumableOffset(part.upload_url, part.size, useRelay);
-                                    if (confirmed !== null && confirmed > partOffset) {
-                                        partOffset = confirmed;
-                                        part.uploaded = confirmed;
-                                        ok = true;
-                                    }
+                            try {
+                                const res = await putChunkXhr(part.upload_url, slice, partOffset, localEnd, part.size, 'application/octet-stream', (partSent) => {
+                                    part.uploaded = Math.max(partOffset, Math.min(partSent, part.size));
+                                    this.recordRollingSpeed(q, recalcTotal());
+                                }, q._activeXhrs, useRelay);
+                                consecutiveFails = 0;
+                                if (res.status === 200 || res.status === 201) {
+                                    partOffset = part.size;
+                                } else {
+                                    const m = String(res.range || '').match(/bytes=0-(\d+)/);
+                                    partOffset = m ? (Number(m[1]) + 1) : (localEnd + 1);
+                                }
+                                part.uploaded = Math.min(partOffset, part.size);
+                                this.recordRollingSpeed(q, recalcTotal());
+                            } catch (err) {
+                                if (q.status !== 'UPLOADING' || err.message === 'ABORTED') return;
+                                consecutiveFails++;
+                                if (consecutiveFails > 8) throw err;
+                                const waitMs = Math.min(15000, 1000 * Math.pow(2, consecutiveFails - 1)) + Math.floor(Math.random() * 600);
+                                await new Promise(r => setTimeout(r, waitMs));
+                                if (q.status !== 'UPLOADING') return;
+                                const confirmed = await queryResumableOffset(part.upload_url, part.size, useRelay);
+                                if (confirmed !== null) {
+                                    if (confirmed > partOffset) consecutiveFails = 0;
+                                    partOffset = confirmed;
+                                    part.uploaded = Math.min(confirmed, part.size);
+                                    this.recordRollingSpeed(q, recalcTotal());
                                 }
                             }
-                            if (partOffset <= localEnd) partOffset = localEnd + 1;
-                            part.uploaded = partOffset;
-                            this.recordRollingSpeed(q, recalcTotal());
                         }
+                        if (q.status !== 'UPLOADING') return;
                         part.uploaded = part.size;
                         part.done = true;
                         this.recordRollingSpeed(q, recalcTotal());
@@ -1390,7 +1396,8 @@
 
                     let nextIdx = 0;
                     const isMobile = /iPhone|iPad|Android/i.test(navigator.userAgent || '');
-                    const workerCount = Math.min(isMobile ? 2 : (q.concurrency || 3), q.parts.length);
+                    const defaultWorkers = useRelay ? (isMobile ? 2 : 3) : (isMobile ? 3 : (q.concurrency || 4));
+                    const workerCount = Math.min(defaultWorkers, q.parts.length);
                     const workers = Array.from({ length: workerCount }, async () => {
                         while (q.status === 'UPLOADING') {
                             const i = nextIdx++;
@@ -1400,6 +1407,7 @@
                     });
                     await Promise.all(workers);
                     if (q.status !== 'UPLOADING') return;
+                    if (!q.parts.every(p => p.done)) throw new Error('Một số phần chưa tải xong hoàn toàn, bấm Tiếp tục để nối lại.');
                 } else {
                     // File nhỏ <= 24 MB: 1 luồng resumable trực tiếp
                     let offset = q.uploadedBytes || 0;
@@ -1407,33 +1415,40 @@
                         const confirmed = await queryResumableOffset(q.uploadUrl, total, useRelay);
                         if (confirmed !== null) offset = confirmed;
                     }
+                    const singleChunk = useRelay ? (8 * 1024 * 1024) : (q.chunkSize || (16 * 1024 * 1024));
+                    let consecutiveFails = 0;
                     while (offset < total) {
                         if (q.status !== 'UPLOADING') return;
-                        const end = Math.min(offset + q.chunkSize, total) - 1;
+                        const end = Math.min(offset + singleChunk, total) - 1;
                         const chunk = q.file.slice(offset, end + 1);
-                        let attempt = 0;
-                        let chunkOk = false;
-                        while (attempt < 5 && !chunkOk) {
-                            attempt++;
-                            try {
-                                await putChunkXhr(q.uploadUrl, chunk, offset, end, total, mime, (sentTotal) => {
-                                    this.recordRollingSpeed(q, sentTotal);
-                                }, q._activeXhrs, useRelay);
-                                chunkOk = true;
-                            } catch (chunkErr) {
-                                if (q.status !== 'UPLOADING' || chunkErr.message === 'ABORTED') return;
-                                if (attempt >= 5) throw chunkErr;
-                                await new Promise(r => setTimeout(r, 1200 * attempt));
-                                const confirmed = await queryResumableOffset(q.uploadUrl, total, useRelay);
-                                if (confirmed !== null && confirmed > offset) {
-                                    offset = confirmed;
-                                    chunkOk = true;
-                                }
+                        try {
+                            const res = await putChunkXhr(q.uploadUrl, chunk, offset, end, total, mime, (sentTotal) => {
+                                this.recordRollingSpeed(q, Math.max(offset, Math.min(sentTotal, total)));
+                            }, q._activeXhrs, useRelay);
+                            consecutiveFails = 0;
+                            if (res.status === 200 || res.status === 201) {
+                                offset = total;
+                            } else {
+                                const m = String(res.range || '').match(/bytes=0-(\d+)/);
+                                offset = m ? (Number(m[1]) + 1) : (end + 1);
+                            }
+                            this.recordRollingSpeed(q, Math.min(offset, total));
+                        } catch (chunkErr) {
+                            if (q.status !== 'UPLOADING' || chunkErr.message === 'ABORTED') return;
+                            consecutiveFails++;
+                            if (consecutiveFails > 8) throw chunkErr;
+                            const waitMs = Math.min(15000, 1000 * Math.pow(2, consecutiveFails - 1)) + Math.floor(Math.random() * 600);
+                            await new Promise(r => setTimeout(r, waitMs));
+                            if (q.status !== 'UPLOADING') return;
+                            const confirmed = await queryResumableOffset(q.uploadUrl, total, useRelay);
+                            if (confirmed !== null) {
+                                if (confirmed > offset) consecutiveFails = 0;
+                                offset = confirmed;
+                                this.recordRollingSpeed(q, Math.min(offset, total));
                             }
                         }
-                        if (offset <= end) offset = end + 1;
-                        this.recordRollingSpeed(q, offset);
                     }
+                    if (q.status !== 'UPLOADING') return;
                 }
 
                 // 5. Hoàn tất & ghép mảnh trên GCS (nếu đa luồng) + ghi nhận vào CSDL ERP

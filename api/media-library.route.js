@@ -8,7 +8,7 @@ const gdriveService = require('../services/googleDrive.service');
 
 // Giới hạn tối đa 10 GB mỗi file (10 * 1024^3 bytes)
 const MAX_MEDIA_FILE_BYTES = 10 * 1024 * 1024 * 1024;
-const DEFAULT_CHUNK_BYTES = 8 * 1024 * 1024; // 8 MB (bội số 256 KB — tối ưu mượt trên cả iPhone Wi-Fi/4G và không lặp lại nhiều khi nối mạng)
+const DEFAULT_CHUNK_BYTES = 16 * 1024 * 1024; // 16 MB (chuẩn tối ưu GCS HTTP/3 — giảm tối đa độ trễ giữa các gói)
 const PARALLEL_THRESHOLD_BYTES = 24 * 1024 * 1024; // File > 24 MB tự tách đa luồng song song
 const MAX_GCS_COMPOSE_PARTS = 32; // Giới hạn ghép gốc của Google Cloud Storage combine()
 
@@ -487,7 +487,7 @@ router.post('/uploads/init', async (req, res) => {
             return res.json({
                 success: true,
                 mode: 'parallel',
-                concurrency: 3,
+                concurrency: 4,
                 parts,
                 gcs_path: gcsPath,
                 thumb_upload_url: thumbUploadUrl,
