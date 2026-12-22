@@ -1,20 +1,151 @@
 /**
  * SUNGO ERP – Dịch vụ Đồng Bộ Đơn Hàng Nội Bộ (Intercompany Auto-PO & HQ Order)
  *
- * Khi Công ty con / Chi nhánh (GIALAI, BMT, 5S, ...) chốt đơn sang trạng thái Lệnh Xuất (`SHIPPING_CMD`):
- *  1. Tự động tạo 1 Đơn Mua Hàng (PO) trong bảng `purchases` của chi nhánh với Nhà cung cấp là Hội sở (`NCC-HQ-SUNGO`).
- *  2. Tự động tạo 1 Đơn Bán Hàng trong bảng `orders` + `order_items` của Hội sở (`pool.hq`) với trạng thái `PROCESSING` (Đang xử lý),
- *     Khách hàng là Công ty con đó, để nhân viên Hội sở tiếp nhận xử lý tiếp theo.
- *  3. Gửi thông báo thời gian thực cho bộ phận Sale Admin / Kho / Kế toán / Admin Hội sở.
- *  4. Đảm bảo Idempotent 100% theo `po_code = PO-HQ-<order_code>` và `order_code = IC-<subCode>-<order_code>` (không bao giờ tạo trùng).
+ * Luồng đồng bộ đầy đủ vòng đời giữa Công ty con / Chi nhánh (GIALAI, BMT, 5S, ...) và Hội sở (HQ):
+ *  1. Khi đơn chi nhánh sang Lệnh Xuất (`SHIPPING_CMD`) hoặc BOQ chốt (`allowAnyStatus`):
+ *     - Tự tạo PO mua hàng từ Hội sở (`PO-HQ-<order_code>`) trong bảng `purchases` của chi nhánh.
+ *     - Tự tạo Đơn Bán Hàng nội bộ (`IC-<subCode>-<order_code>`) trạng thái `PROCESSING` tại DB Hội sở (`pool.hq`).
+ *  2. Khi chi nhánh CHỈNH SỬA ĐƠN HÀNG (thêm/bớt sản phẩm, đổi số lượng, đổi thông tin giao hàng):
+ *     - Tự động cập nhật lại PO mua hàng của chi nhánh (items, tổng tiền, ghi chú thay đổi).
+ *     - Nếu Đơn Hội sở CHƯA GIAO (`PENDING`/`PROCESSING`/`SHIPPING_CMD`/`PACKED`):
+ *       → Tự động đồng bộ lại toàn bộ `order_items`, tổng tiền, giá vốn, tồn kho delta & công nợ trên Hội sở.
+ *       → Nếu kho Hội sở đã soạn xong (`PACKED`) mà có thêm hàng / tăng số lượng: tự động đẩy lại về `SHIPPING_CMD` (Lệnh Xuất) kèm cảnh báo để kho soạn bổ sung, tránh giao thiếu hàng!
+ *     - Nếu Đơn Hội sở ĐÃ GIAO (`SHIPPED`/`COMPLETED`):
+ *       → Tính chính xác phần hàng THÊM MỚI / TĂNG SỐ LƯỢNG (so với tổng các đơn HQ đã tạo trước đó) và TỰ ĐỘNG tạo Đơn Bổ Sung `IC-<subCode>-<order_code>-BS<n>` (trạng thái `PROCESSING`) + PO bổ sung (nếu PO gốc đã nhập kho) để kho Hội sở xuất bù kịp thời!
+ *       → Nếu có hàng GIẢM/XÓA sau khi đã giao: gửi cảnh báo khẩn cho Hội sở đối soát trả hàng.
+ *  3. Khi chi nhánh HỦY ĐƠN (`CANCELLED`/`RETURNED`):
+ *     - Hủy PO chưa nhập kho & Hủy Đơn Hội sở chưa giao (hoàn tồn kho, cập nhật công nợ & báo chuông cho kho ngừng soạn).
  */
 
 const pool = require('../config/database');
 const notificationService = require('./notification.service');
+const fifoInventory = require('./fifoInventory.service');
+const customerDebt = require('./customerDebt.service');
 
 const HQ_SUPPLIER_CODE = 'NCC-HQ-SUNGO';
 const HQ_SUPPLIER_NAME = 'CÔNG TY TNHH ĐIỆN MẶT TRỜI SUNGO (Hội sở)';
 const HQ_SUPPLIER_TAX = '0315614349';
+
+const HQ_OPEN_STATUSES = new Set(['PENDING', 'NEW', 'PROCESSING', 'CONFIRMED', 'SHIPPING_CMD', 'PACKED']);
+const HQ_SHIPPED_STATUSES = new Set(['SHIPPED', 'DELIVERED', 'COMPLETED']);
+const PO_RECEIVED_STATUSES = new Set(['HOÀN TẤT NHẬP KHO', 'ĐÃ NHẬP KHO', 'COMPLETED']);
+
+function formatVnStamp(dateObj = new Date()) {
+    const vn = new Date(dateObj.getTime() + 7 * 3600 * 1000);
+    const dd = String(vn.getUTCDate()).padStart(2, '0');
+    const mm = String(vn.getUTCMonth() + 1).padStart(2, '0');
+    const hh = String(vn.getUTCHours()).padStart(2, '0');
+    const mi = String(vn.getUTCMinutes()).padStart(2, '0');
+    return `${hh}:${mi} ${dd}/${mm}`;
+}
+
+function itemMatchKey(it) {
+    const pid = parseInt(it && it.product_id, 10);
+    if (Number.isFinite(pid) && pid > 0) return `PID:${pid}`;
+    const sku = String((it && it.sku) || '').trim().toUpperCase();
+    if (sku) return `SKU:${sku}`;
+    const nm = String((it && (it.product_name || it.name)) || '').trim().toLowerCase();
+    return `NAME:${nm}`;
+}
+
+function aggregateItemsByKey(list) {
+    const map = new Map();
+    for (const raw of (Array.isArray(list) ? list : [])) {
+        const qty = parseFloat(raw.quantity ?? raw.qty) || 0;
+        if (qty <= 0) continue;
+        const key = itemMatchKey(raw);
+        if (map.has(key)) {
+            const cur = map.get(key);
+            cur.quantity = Number((cur.quantity + qty).toFixed(4));
+            cur.qty = cur.quantity;
+            cur.total = Math.round(cur.quantity * (cur.price || 0));
+        } else {
+            const price = Math.round(parseFloat(raw.price ?? raw.unit_price ?? 0) || 0);
+            const costPrice = Math.round(parseFloat(raw.cost_price ?? 0) || 0);
+            map.set(key, {
+                key,
+                product_id: raw.product_id ? parseInt(raw.product_id, 10) : null,
+                sku: String(raw.sku || '').trim(),
+                product_name: String(raw.product_name || raw.name || 'Vật tư').trim(),
+                name: String(raw.product_name || raw.name || 'Vật tư').trim(),
+                quantity: Number(qty.toFixed(4)),
+                qty: Number(qty.toFixed(4)),
+                price,
+                unit_price: price,
+                total: Math.round(qty * price),
+                cost_price: costPrice,
+                warehouse_id: raw.warehouse_id || null,
+                warehouse_name: raw.warehouse_name || null,
+                serial_number: raw.serial_number || ''
+            });
+        }
+    }
+    return map;
+}
+
+function computeItemsDiff(oldList, newList) {
+    const oldMap = aggregateItemsByKey(oldList);
+    const newMap = aggregateItemsByKey(newList);
+    const added = [];
+    const removed = [];
+    let priceChanged = false;
+
+    for (const [k, nItem] of newMap.entries()) {
+        const oItem = oldMap.get(k);
+        if (!oItem) {
+            added.push({ ...nItem, delta_qty: nItem.quantity });
+        } else {
+            const diff = Number((nItem.quantity - oItem.quantity).toFixed(4));
+            if (diff > 1e-6) {
+                added.push({
+                    ...nItem,
+                    quantity: diff,
+                    qty: diff,
+                    delta_qty: diff,
+                    total: Math.round(diff * (nItem.price || 0))
+                });
+            } else if (diff < -1e-6) {
+                removed.push({
+                    ...oItem,
+                    quantity: Math.abs(diff),
+                    qty: Math.abs(diff),
+                    delta_qty: Math.abs(diff)
+                });
+            }
+            if (Math.abs((nItem.price || 0) - (oItem.price || 0)) >= 1) {
+                priceChanged = true;
+            }
+        }
+    }
+
+    for (const [k, oItem] of oldMap.entries()) {
+        if (!newMap.has(k)) {
+            removed.push({ ...oItem, delta_qty: oItem.quantity });
+        }
+    }
+
+    const parts = [];
+    for (const a of added) parts.push(`+${a.delta_qty} ${a.product_name}`);
+    for (const r of removed) parts.push(`-${r.delta_qty} ${r.product_name}`);
+
+    return {
+        added,
+        removed,
+        changed: added.length > 0 || removed.length > 0 || priceChanged,
+        hasAdditions: added.length > 0,
+        hasRemovals: removed.length > 0,
+        summaryText: parts.length > 0 ? parts.join(', ') : (priceChanged ? 'Cập nhật đơn giá / thành tiền' : '')
+    };
+}
+
+function appendSyncLogToNote(existingNote, line) {
+    const base = String(existingNote || '').trim();
+    const cleanLine = String(line || '').trim();
+    if (!cleanLine) return base;
+    if (base.includes(cleanLine)) return base;
+    const combined = base ? `${base}\n${cleanLine}` : cleanLine;
+    return combined.length > 3500 ? combined.slice(-3500) : combined;
+}
 
 async function ensureHqSupplierInSubDb(subPool) {
     const existing = await subPool.query(
@@ -60,7 +191,6 @@ async function ensureSubCustomerInHqDb(subCompany) {
     );
     if (existing.rows.length > 0) return existing.rows[0];
 
-    // Kiểm tra cột tồn tại trong bảng customers HQ để INSERT an toàn
     const colsRes = await pool.hq.query(
         `SELECT column_name FROM information_schema.columns WHERE table_name = 'customers'`
     );
@@ -93,37 +223,7 @@ async function ensureSubCustomerInHqDb(subCompany) {
     return ins.rows[0];
 }
 
-async function syncSubsidiaryOrderToHq({ subPool, subCompany, orderId, actorUser, allowAnyStatus = false, sourceLabel = '' }) {
-    if (!subCompany || subCompany.is_hq || !subCompany.code || String(subCompany.code).toUpperCase() === 'HQ') {
-        return { skipped: true, reason: 'NOT_SUBSIDIARY' };
-    }
-    if (!subPool || typeof subPool.query !== 'function' || !orderId) {
-        return { skipped: true, reason: 'INVALID_ARGS' };
-    }
-
-    const subCode = String(subCompany.code).toUpperCase().trim();
-    const subName = String(subCompany.name || subCompany.short_name || subCode).trim();
-
-    // 1. Đọc đơn hàng & chi tiết vật tư từ DB chi nhánh
-    const ordRes = await subPool.query(`SELECT * FROM orders WHERE id = $1 LIMIT 1`, [orderId]);
-    if (!ordRes.rows.length) return { skipped: true, reason: 'ORDER_NOT_FOUND' };
-    const order = ordRes.rows[0];
-
-    if (!allowAnyStatus && String(order.status || '').toUpperCase() !== 'SHIPPING_CMD') {
-        return { skipped: true, reason: 'STATUS_NOT_SHIPPING_CMD' };
-    }
-
-    const itemsRes = await subPool.query(`SELECT * FROM order_items WHERE order_id = $1 ORDER BY id ASC`, [orderId]);
-    // Chỉ đặt mua vật tư thiết bị thực tế từ Hội sở (bỏ qua dòng nhân công thi công LABOR-EPC)
-    const rawItems = (itemsRes.rows || []).filter(i => String(i.sku || '').toUpperCase() !== 'LABOR-EPC');
-    if (rawItems.length === 0) {
-        return { skipped: true, reason: 'NO_ITEMS' };
-    }
-
-    const poCode = `PO-HQ-${order.order_code}`;
-    const hqOrderCode = `IC-${subCode}-${order.order_code}`;
-
-    // 2. Tra giá vốn & giá chuyển giao nội bộ từ bảng products trên HQ
+async function resolveHqTransferItems(rawItems, subCompany) {
     const pids = [...new Set(rawItems.map(i => parseInt(i.product_id, 10)).filter(Boolean))];
     const skus = [...new Set(rawItems.map(i => String(i.sku || '').trim().toUpperCase()).filter(Boolean))];
     const prodById = new Map();
@@ -154,7 +254,7 @@ async function syncSubsidiaryOrderToHq({ subPool, subCompany, orderId, actorUser
     let totalIntercompany = 0;
     let totalHqCogs = 0;
     const preparedItems = rawItems.map(it => {
-        const qty = parseFloat(it.quantity) || 0;
+        const qty = parseFloat(it.quantity ?? it.qty) || 0;
         const pId = it.product_id ? parseInt(it.product_id, 10) : null;
         const skuUp = String(it.sku || '').trim().toUpperCase();
         const prod = (pId && prodById.get(pId)) || (skuUp && prodBySku.get(skuUp)) || null;
@@ -187,18 +287,406 @@ async function syncSubsidiaryOrderToHq({ subPool, subCompany, orderId, actorUser
         };
     });
 
-    totalIntercompany = Math.round(totalIntercompany);
-    totalHqCogs = Math.round(totalHqCogs);
+    return {
+        preparedItems,
+        totalIntercompany: Math.round(totalIntercompany),
+        totalHqCogs: Math.round(totalHqCogs)
+    };
+}
 
-    let createdPo = null;
-    let createdHqOrder = null;
+async function createHqOrderWithItems({
+    hqOrderCode,
+    subCompany,
+    subName,
+    subCode,
+    items,
+    notes,
+    warehouseId = null,
+    warehouseName = null,
+    status = 'PROCESSING'
+}) {
+    const subCust = await ensureSubCustomerInHqDb(subCompany);
+    const totalIntercompany = Math.round(items.reduce((s, it) => s + Math.round((parseFloat(it.quantity) || 0) * (parseFloat(it.price) || 0)), 0));
+    const totalHqCogs = Math.round(items.reduce((s, it) => s + Math.round((parseFloat(it.quantity) || 0) * (parseFloat(it.cost_price) || 0)), 0));
+    const hqGrossProfit = Math.round(totalIntercompany - totalHqCogs);
 
-    // 3. Tạo PO mua hàng từ Hội sở trong DB chi nhánh (Idempotent theo po_code)
-    const existPo = await subPool.query(`SELECT id, po_code FROM purchases WHERE po_code = $1 LIMIT 1`, [poCode]);
-    if (existPo.rows.length === 0) {
+    const hqClient = await pool.hq.connect();
+    try {
+        await hqClient.query('BEGIN');
+        const ordIns = await hqClient.query(
+            `INSERT INTO orders (
+                order_code, customer_id, customer_name, customer_phone,
+                subtotal_amount, total_amount, cost_of_goods, gross_profit, net_profit,
+                status, warehouse_id, warehouse_name, created_at, notes
+             ) VALUES (
+                $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, NOW(), $13
+             ) RETURNING id, order_code, status, customer_id`,
+            [
+                hqOrderCode,
+                subCust.id,
+                `${subName} (${subCode})`,
+                subCompany.phone || subCust.phone || '',
+                totalIntercompany,
+                totalIntercompany,
+                totalHqCogs,
+                hqGrossProfit,
+                hqGrossProfit,
+                status,
+                warehouseId || null,
+                warehouseName || null,
+                notes
+            ]
+        );
+        const newHqOrder = ordIns.rows[0];
+        for (const it of items) {
+            const lineTotal = Math.round((parseFloat(it.quantity) || 0) * (parseFloat(it.price) || 0));
+            await hqClient.query(
+                `INSERT INTO order_items (order_id, product_id, sku, product_name, quantity, price, total, cost_price, warehouse_id, warehouse_name)
+                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+                [
+                    newHqOrder.id,
+                    it.product_id || null,
+                    it.sku || '',
+                    it.product_name || it.name || 'Vật tư',
+                    parseFloat(it.quantity) || 0,
+                    parseFloat(it.price) || 0,
+                    lineTotal,
+                    parseFloat(it.cost_price) || 0,
+                    warehouseId || null,
+                    warehouseName || null
+                ]
+            );
+            if (it.product_id && (parseFloat(it.quantity) || 0) > 0 && warehouseId) {
+                await fifoInventory.adjustProductStock(hqClient, it.product_id, -(parseFloat(it.quantity) || 0), warehouseId).catch(() => {});
+            }
+        }
+        if (subCust.id) {
+            await customerDebt.syncCustomerBalance(hqClient, subCust.id).catch(() => {});
+        }
+        await hqClient.query('COMMIT');
+        return { ...newHqOrder, total_amount: totalIntercompany };
+    } catch (err) {
+        await hqClient.query('ROLLBACK').catch(() => {});
+        throw err;
+    } finally {
+        hqClient.release();
+    }
+}
+
+async function updateOpenHqOrderInPlace({ hqOrder, newItems, syncLogLine, revertPackedIfAdded = true }) {
+    const hqClient = await pool.hq.connect();
+    try {
+        await hqClient.query('BEGIN');
+        const lockedOrdRes = await hqClient.query(`SELECT * FROM orders WHERE id = $1 FOR UPDATE`, [hqOrder.id]);
+        const curOrd = lockedOrdRes.rows[0];
+        if (!curOrd) {
+            await hqClient.query('ROLLBACK');
+            return { updated: false, reason: 'HQ_ORDER_MISSING' };
+        }
+        const curStatus = String(curOrd.status || 'PROCESSING').toUpperCase();
+        if (!HQ_OPEN_STATUSES.has(curStatus)) {
+            await hqClient.query('ROLLBACK');
+            return { updated: false, reason: 'HQ_ORDER_NOT_OPEN', status: curStatus };
+        }
+
+        const oldItemsRes = await hqClient.query(`SELECT * FROM order_items WHERE order_id = $1 ORDER BY id ASC`, [curOrd.id]);
+        const oldItems = oldItemsRes.rows || [];
+        const diff = computeItemsDiff(oldItems, newItems);
+
+        if (!diff.changed) {
+            await hqClient.query('ROLLBACK');
+            return { updated: false, reason: 'NO_CHANGES', diff };
+        }
+
+        // Map bảo toàn warehouse_id / warehouse_name / serial_number cho các dòng hàng cũ
+        const oldMetaByKey = new Map();
+        for (const oi of oldItems) {
+            const k = itemMatchKey(oi);
+            if (!oldMetaByKey.has(k)) {
+                oldMetaByKey.set(k, {
+                    warehouse_id: oi.warehouse_id || curOrd.warehouse_id || null,
+                    warehouse_name: oi.warehouse_name || curOrd.warehouse_name || null,
+                    serial_number: oi.serial_number || ''
+                });
+            }
+        }
+        const fallbackWhId = curOrd.warehouse_id || (oldItems[0] && oldItems[0].warehouse_id) || null;
+        const fallbackWhName = curOrd.warehouse_name || (oldItems[0] && oldItems[0].warehouse_name) || null;
+
+        // Điều chỉnh tồn kho HQ theo đúng delta nếu đơn đã gắn kho
+        if (fallbackWhId) {
+            const oldAgg = aggregateItemsByKey(oldItems);
+            const newAgg = aggregateItemsByKey(newItems);
+            const allKeys = new Set([...oldAgg.keys(), ...newAgg.keys()]);
+            for (const k of allKeys) {
+                const o = oldAgg.get(k);
+                const n = newAgg.get(k);
+                const pid = (n && n.product_id) || (o && o.product_id);
+                if (!pid) continue;
+                const oldQ = o ? o.quantity : 0;
+                const newQ = n ? n.quantity : 0;
+                const delta = Number((oldQ - newQ).toFixed(4));
+                const whId = (o && o.warehouse_id) || fallbackWhId;
+                if (Math.abs(delta) > 1e-6 && whId) {
+                    await fifoInventory.adjustProductStock(hqClient, pid, delta, whId).catch(() => {});
+                }
+            }
+        }
+
+        // Ghi lại order_items mới cho đơn HQ
+        await hqClient.query(`DELETE FROM order_items WHERE order_id = $1`, [curOrd.id]);
+
+        let newSubtotal = 0;
+        let newCogs = 0;
+        for (const it of newItems) {
+            const qty = parseFloat(it.quantity) || 0;
+            const price = Math.round(parseFloat(it.price) || 0);
+            const costPrice = Math.round(parseFloat(it.cost_price) || 0);
+            const lineTotal = Math.round(qty * price);
+            newSubtotal += lineTotal;
+            newCogs += Math.round(qty * costPrice);
+
+            const prev = oldMetaByKey.get(itemMatchKey(it));
+            const whId = (prev && prev.warehouse_id) || fallbackWhId || null;
+            const whName = (prev && prev.warehouse_name) || fallbackWhName || null;
+            const serial = (prev && prev.serial_number) || '';
+
+            await hqClient.query(
+                `INSERT INTO order_items (order_id, product_id, sku, product_name, quantity, price, total, cost_price, warehouse_id, warehouse_name, serial_number)
+                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+                [curOrd.id, it.product_id || null, it.sku || '', it.product_name || it.name || 'Vật tư', qty, price, lineTotal, costPrice, whId, whName, serial]
+            );
+        }
+
+        const shipFee = Math.round(parseFloat(curOrd.shipping_fee) || 0);
+        const newTotal = Math.round(newSubtotal + shipFee);
+        const newGrossProfit = Math.round(newTotal - newCogs);
+
+        // Nếu kho đã bấm "Soạn xong" (PACKED) nhưng chi nhánh lại thêm hàng / tăng SL -> tự chuyển lại SHIPPING_CMD để kho soạn bù!
+        let nextStatus = curStatus;
+        let revertedFromPacked = false;
+        if (revertPackedIfAdded && curStatus === 'PACKED' && diff.hasAdditions) {
+            nextStatus = 'SHIPPING_CMD';
+            revertedFromPacked = true;
+        }
+
+        const nextNotes = appendSyncLogToNote(curOrd.notes, syncLogLine);
+        await hqClient.query(
+            `UPDATE orders
+             SET subtotal_amount = $1,
+                 total_amount = $2,
+                 cost_of_goods = $3,
+                 gross_profit = $4,
+                 net_profit = $5,
+                 status = $6,
+                 notes = $7
+             WHERE id = $8`,
+            [newSubtotal, newTotal, newCogs, newGrossProfit, newGrossProfit, nextStatus, nextNotes, curOrd.id]
+        );
+
+        if (curOrd.customer_id) {
+            await customerDebt.syncCustomerBalance(hqClient, curOrd.customer_id).catch(() => {});
+        }
+        await hqClient.query('COMMIT');
+        return {
+            updated: true,
+            hq_order_id: curOrd.id,
+            hq_order_code: curOrd.order_code,
+            status: nextStatus,
+            reverted_from_packed: revertedFromPacked,
+            total_amount: newTotal,
+            diff
+        };
+    } catch (err) {
+        await hqClient.query('ROLLBACK').catch(() => {});
+        throw err;
+    } finally {
+        hqClient.release();
+    }
+}
+
+async function cancelOpenHqOrder(hqOrder, cancelNote) {
+    const hqClient = await pool.hq.connect();
+    try {
+        await hqClient.query('BEGIN');
+        const locked = await hqClient.query(`SELECT * FROM orders WHERE id = $1 FOR UPDATE`, [hqOrder.id]);
+        const curOrd = locked.rows[0];
+        if (!curOrd) {
+            await hqClient.query('ROLLBACK');
+            return { cancelled: false, reason: 'MISSING' };
+        }
+        const curStatus = String(curOrd.status || '').toUpperCase();
+        if (curStatus === 'CANCELLED' || curStatus === 'RETURNED') {
+            await hqClient.query('ROLLBACK');
+            return { cancelled: false, alreadyCancelled: true };
+        }
+        if (HQ_SHIPPED_STATUSES.has(curStatus)) {
+            await hqClient.query('ROLLBACK');
+            return { cancelled: false, alreadyShipped: true, status: curStatus };
+        }
+
+        // Hoàn tồn kho HQ nếu đơn đã có gán kho
+        const oiRes = await hqClient.query(`SELECT product_id, quantity, warehouse_id FROM order_items WHERE order_id = $1`, [curOrd.id]);
+        for (const oi of oiRes.rows) {
+            const whId = oi.warehouse_id || curOrd.warehouse_id;
+            if (oi.product_id && (parseFloat(oi.quantity) || 0) > 0 && whId) {
+                await fifoInventory.adjustProductStock(hqClient, oi.product_id, +(parseFloat(oi.quantity) || 0), whId).catch(() => {});
+            }
+        }
+
+        const nextNotes = appendSyncLogToNote(curOrd.notes, cancelNote);
+        await hqClient.query(`UPDATE orders SET status = 'CANCELLED', notes = $1 WHERE id = $2`, [nextNotes, curOrd.id]);
+        if (curOrd.customer_id) {
+            await customerDebt.syncCustomerBalance(hqClient, curOrd.customer_id).catch(() => {});
+        }
+        await hqClient.query('COMMIT');
+        return { cancelled: true, hq_order_code: curOrd.order_code };
+    } catch (err) {
+        await hqClient.query('ROLLBACK').catch(() => {});
+        throw err;
+    } finally {
+        hqClient.release();
+    }
+}
+
+async function syncSubsidiaryOrderToHq({
+    subPool,
+    subCompany,
+    orderId,
+    actorUser,
+    allowAnyStatus = false,
+    syncExisting = false,
+    sourceLabel = ''
+}) {
+    if (!subCompany || subCompany.is_hq || !subCompany.code || String(subCompany.code).toUpperCase() === 'HQ') {
+        return { skipped: true, reason: 'NOT_SUBSIDIARY' };
+    }
+    if (!subPool || typeof subPool.query !== 'function' || !orderId) {
+        return { skipped: true, reason: 'INVALID_ARGS' };
+    }
+
+    const subCode = String(subCompany.code).toUpperCase().trim();
+    const subName = String(subCompany.name || subCompany.short_name || subCode).trim();
+    const actorName = actorUser ? (actorUser.full_name || actorUser.name || actorUser.username || subName) : subName;
+
+    // 1. Đọc đơn hàng từ DB chi nhánh
+    const ordRes = await subPool.query(`SELECT * FROM orders WHERE id = $1 LIMIT 1`, [orderId]);
+    if (!ordRes.rows.length) return { skipped: true, reason: 'ORDER_NOT_FOUND' };
+    const order = ordRes.rows[0];
+    const orderStatus = String(order.status || '').toUpperCase().trim();
+
+    const poCode = `PO-HQ-${order.order_code}`;
+    const hqOrderCode = `IC-${subCode}-${order.order_code}`;
+
+    // Kiểm tra xem đã có PO hoặc Đơn nội bộ HQ liên kết với đơn chi nhánh này chưa
+    const [existPosRes, existHqOrdersRes] = await Promise.all([
+        subPool.query(
+            `SELECT * FROM purchases WHERE po_code = $1 OR po_code LIKE $2 ORDER BY id ASC`,
+            [poCode, `${poCode}-BS%`]
+        ),
+        pool.hq.query(
+            `SELECT * FROM orders WHERE order_code = $1 OR order_code LIKE $2 ORDER BY id ASC`,
+            [hqOrderCode, `${hqOrderCode}-BS%`]
+        )
+    ]);
+
+    const existingPos = existPosRes.rows || [];
+    const existingHqOrders = existHqOrdersRes.rows || [];
+    const hasExistingLinks = existingPos.length > 0 || existingHqOrders.length > 0;
+
+    // -------------------------------------------------------------------------
+    // NHÁNH A: ĐƠN CHI NHÁNH BỊ HỦY / TRẢ HÀNG -> ĐỒNG BỘ HỦY PO & ĐƠN HỘI SỞ
+    // -------------------------------------------------------------------------
+    if (orderStatus === 'CANCELLED' || orderStatus === 'RETURNED') {
+        if (!hasExistingLinks) {
+            return { skipped: true, reason: 'CANCELLED_WITHOUT_LINK' };
+        }
+        const stamp = formatVnStamp();
+        const cancelNote = `❌ [ĐỒNG BỘ HỦY ĐƠN CN ${stamp}] Chi nhánh ${subName} đã chuyển đơn ${order.order_code} sang ${orderStatus} (bởi ${actorName}).`;
+        const cancelledPos = [];
+        const cancelledHq = [];
+        const alreadyShippedHq = [];
+
+        for (const po of existingPos) {
+            const stUp = String(po.status || '').toUpperCase().trim();
+            if (!PO_RECEIVED_STATUSES.has(stUp) && stUp !== 'ĐÃ HỦY' && stUp !== 'CANCELLED') {
+                await subPool.query(
+                    `UPDATE purchases SET status = 'Đã Hủy', note = $1, updated_at = NOW() WHERE id = $2`,
+                    [appendSyncLogToNote(po.note, cancelNote), po.id]
+                );
+                cancelledPos.push(po.po_code);
+            }
+        }
+
+        for (const hqOrd of existingHqOrders) {
+            const resCancel = await cancelOpenHqOrder(hqOrd, cancelNote);
+            if (resCancel.cancelled) cancelledHq.push(hqOrd.order_code);
+            else if (resCancel.alreadyShipped) alreadyShippedHq.push(hqOrd.order_code);
+        }
+
+        if (cancelledHq.length > 0 || alreadyShippedHq.length > 0) {
+            try {
+                await notificationService.createNotification({
+                    type: 'ORDER',
+                    title: alreadyShippedHq.length > 0
+                        ? `🚨 Chi nhánh ${subName} HỦY đơn ĐÃ GIAO: ${alreadyShippedHq.join(', ')}`
+                        : `❌ Chi nhánh ${subName} đã HỦY đơn nội bộ: ${cancelledHq.join(', ')}`,
+                    body: alreadyShippedHq.length > 0
+                        ? `Đơn CN ${order.order_code} đã hủy nhưng Hội sở đã xuất giao ${alreadyShippedHq.join(', ')} — cần liên hệ xử lý thu hồi/trả hàng!`
+                        : `Kho Hội sở ngừng soạn hàng cho ${cancelledHq.join(', ')} (PO chi nhánh đã tự hủy).`,
+                    link: '#sale-orders',
+                    sender_id: actorUser ? actorUser.id : null,
+                    sender_name: actorName,
+                    target_roles: ['ADMIN', 'SUPER_ADMIN', 'GIAM_DOC', 'SALE_ADMIN', 'NHAN_VIEN_KHO', 'KE_TOAN'],
+                    data: { sub_company_code: subCode, sub_order_code: order.order_code, cancelled_hq: cancelledHq, already_shipped_hq: alreadyShippedHq }
+                });
+            } catch (_) {}
+        }
+
+        return {
+            skipped: false,
+            action: 'CANCELLED_SYNC',
+            po_code: poCode,
+            hq_order_code: hqOrderCode,
+            cancelled_pos: cancelledPos,
+            cancelled_hq_orders: cancelledHq,
+            already_shipped_hq_orders: alreadyShippedHq,
+            message: alreadyShippedHq.length > 0
+                ? `⚠️ Đã hủy đơn CN nhưng đơn Hội sở ${alreadyShippedHq.join(', ')} đã xuất giao — đã báo khẩn Hội sở xử lý trả hàng!`
+                : (cancelledHq.length > 0 ? `✅ Đã tự động hủy PO & Đơn Hội sở ${cancelledHq.join(', ')}!` : '')
+        };
+    }
+
+    // Nếu chưa có liên kết nào và trạng thái chưa phải Lệnh Xuất -> chưa tạo mới
+    if (!hasExistingLinks && !allowAnyStatus && orderStatus !== 'SHIPPING_CMD') {
+        return { skipped: true, reason: 'STATUS_NOT_SHIPPING_CMD' };
+    }
+    // Nếu có gọi từ PUT sửa đơn nhưng chưa có liên kết và chưa đến bước Lệnh Xuất -> bỏ qua
+    if (!hasExistingLinks && syncExisting && !allowAnyStatus && orderStatus !== 'SHIPPING_CMD') {
+        return { skipped: true, reason: 'STATUS_NOT_SHIPPING_CMD' };
+    }
+
+    // 2. Đọc danh sách vật tư mới nhất của đơn chi nhánh (bỏ dòng nhân công LABOR-EPC)
+    const itemsRes = await subPool.query(`SELECT * FROM order_items WHERE order_id = $1 ORDER BY id ASC`, [orderId]);
+    const rawItems = (itemsRes.rows || []).filter(i => String(i.sku || '').toUpperCase() !== 'LABOR-EPC');
+    if (rawItems.length === 0) {
+        return { skipped: true, reason: 'NO_ITEMS' };
+    }
+
+    const { preparedItems, totalIntercompany, totalHqCogs } = await resolveHqTransferItems(rawItems, subCompany);
+    const stamp = formatVnStamp();
+
+    // -------------------------------------------------------------------------
+    // NHÁNH B: TẠO MỚI LẦN ĐẦU (Chưa có PO gốc &/hoặc chưa có Đơn HQ gốc)
+    // -------------------------------------------------------------------------
+    const basePo = existingPos.find(p => p.po_code === poCode) || null;
+    const baseHq = existingHqOrders.find(o => o.order_code === hqOrderCode) || null;
+
+    if (!basePo && !baseHq) {
         const hqSup = await ensureHqSupplierInSubDb(subPool);
         const originText = sourceLabel || `Lệnh Xuất đơn hàng ${order.order_code}`;
         const poNote = `Tự động sinh từ ${originText} (Đơn: ${order.order_code} • KH: ${order.customer_name || '---'} • Đơn nội bộ HQ: ${hqOrderCode})`;
+
         const poIns = await subPool.query(
             `INSERT INTO purchases (
                 po_code, supplier_id, supplier_name, note, status, items, docs,
@@ -210,57 +698,21 @@ async function syncSubsidiaryOrderToHq({ subPool, subCompany, orderId, actorUser
              ) RETURNING id, po_code`,
             [poCode, hqSup.id, hqSup.name || HQ_SUPPLIER_NAME, poNote, JSON.stringify(preparedItems), totalIntercompany]
         );
-        createdPo = poIns.rows[0];
-    }
+        const createdPo = poIns.rows[0];
 
-    // 4. Tạo Đơn Hàng nội bộ trạng thái PROCESSING (Đang xử lý) tại DB Hội sở (Idempotent theo order_code)
-    const existHq = await pool.hq.query(`SELECT id, order_code FROM orders WHERE order_code = $1 LIMIT 1`, [hqOrderCode]);
-    if (existHq.rows.length === 0) {
-        const subCust = await ensureSubCustomerInHqDb(subCompany);
-        const hqClient = await pool.hq.connect();
-        try {
-            await hqClient.query('BEGIN');
-            const hqGrossProfit = Math.round(totalIntercompany - totalHqCogs);
-            const hqNotes = `Đơn nội bộ tự động từ chi nhánh ${subName} (${subCode}) | Đơn CN: ${order.order_code} | PO CN: ${poCode} | KH cuối: ${order.customer_name || '---'}${order.customer_phone ? ' (' + order.customer_phone + ')' : ''}`;
-            const ordIns = await hqClient.query(
-                `INSERT INTO orders (
-                    order_code, customer_id, customer_name, customer_phone,
-                    subtotal_amount, total_amount, cost_of_goods, gross_profit, net_profit,
-                    status, created_at, notes
-                 ) VALUES (
-                    $1, $2, $3, $4, $5, $6, $7, $8, $9, 'PROCESSING', NOW(), $10
-                 ) RETURNING id, order_code`,
-                [
-                    hqOrderCode,
-                    subCust.id,
-                    `${subName} (${subCode})`,
-                    subCompany.phone || subCust.phone || '',
-                    totalIntercompany,
-                    totalIntercompany,
-                    totalHqCogs,
-                    hqGrossProfit,
-                    hqGrossProfit,
-                    hqNotes
-                ]
-            );
-            const newHqOrderId = ordIns.rows[0].id;
-            for (const it of preparedItems) {
-                await hqClient.query(
-                    `INSERT INTO order_items (order_id, product_id, sku, product_name, quantity, price, total, cost_price)
-                     VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
-                    [newHqOrderId, it.product_id, it.sku, it.product_name, it.quantity, it.price, it.total, it.cost_price]
-                );
-            }
-            await hqClient.query('COMMIT');
-            createdHqOrder = ordIns.rows[0];
-        } catch (hqErr) {
-            await hqClient.query('ROLLBACK').catch(() => {});
-            throw hqErr;
-        } finally {
-            hqClient.release();
-        }
+        const hqNotes = `Đơn nội bộ tự động từ chi nhánh ${subName} (${subCode}) | Đơn CN: ${order.order_code} | PO CN: ${poCode} | KH cuối: ${order.customer_name || '---'}${order.customer_phone ? ' (' + order.customer_phone + ')' : ''}`;
+        const createdHqOrder = await createHqOrderWithItems({
+            hqOrderCode,
+            subCompany,
+            subName,
+            subCode,
+            items: preparedItems,
+            notes: hqNotes,
+            warehouseId: order.warehouse_id || null,
+            warehouseName: order.warehouse_name || null,
+            status: 'PROCESSING'
+        });
 
-        // 5. Gửi chuông thông báo cho nhân sự Hội sở biết có đơn chi nhánh mới cần xử lý
         try {
             const fmtAmt = new Intl.NumberFormat('vi-VN').format(totalIntercompany);
             await notificationService.createNotification({
@@ -269,7 +721,7 @@ async function syncSubsidiaryOrderToHq({ subPool, subCompany, orderId, actorUser
                 body: `Lệnh xuất ${order.order_code} • PO: ${poCode} • ${preparedItems.length} mặt hàng • ${fmtAmt} đ (Đang xử lý)`,
                 link: '#sale-orders',
                 sender_id: actorUser ? actorUser.id : null,
-                sender_name: actorUser ? (actorUser.full_name || actorUser.username) : subName,
+                sender_name: actorName,
                 target_roles: ['ADMIN', 'SUPER_ADMIN', 'GIAM_DOC', 'SALE_ADMIN', 'NHAN_VIEN_KHO', 'KE_TOAN'],
                 data: {
                     hq_order_id: createdHqOrder.id,
@@ -282,19 +734,276 @@ async function syncSubsidiaryOrderToHq({ subPool, subCompany, orderId, actorUser
         } catch (nErr) {
             console.warn('[IntercompanyOrder] Notification warning:', nErr.message);
         }
+
+        return {
+            skipped: false,
+            action: 'CREATED',
+            po_code: createdPo.po_code,
+            hq_order_code: createdHqOrder.order_code,
+            created_po: true,
+            created_hq_order: true,
+            message: `Đã tự động tạo PO ${createdPo.po_code} & Đơn Hội sở ${createdHqOrder.order_code} (Đang xử lý)`
+        };
     }
+
+    // -------------------------------------------------------------------------
+    // NHÁNH C: ĐÃ CÓ PO / ĐƠN HỘI SỞ -> ĐỒNG BỘ MỌI THAY ĐỔI KHI CHI NHÁNH SỬA ĐƠN!
+    // -------------------------------------------------------------------------
+    let updatedPo = false;
+    let createdSuppPo = null;
+    let updatedHqOrder = false;
+    let createdSuppHqOrder = null;
+    let revertedFromPacked = false;
+    let warningMsg = '';
+
+    // 1. Lấy tất cả items hiện có trên toàn bộ đơn HQ chưa hủy (đơn gốc + các đơn bổ sung -BS trước đó)
+    const activeHqOrders = existingHqOrders.filter(o => !['CANCELLED', 'RETURNED'].includes(String(o.status || '').toUpperCase()));
+    const hqItemsByOrderId = new Map();
+    const allCoveredHqItems = [];
+    for (const ho of activeHqOrders) {
+        const oiRes = await pool.hq.query(`SELECT * FROM order_items WHERE order_id = $1 ORDER BY id ASC`, [ho.id]);
+        hqItemsByOrderId.set(ho.id, oiRes.rows || []);
+        allCoveredHqItems.push(...(oiRes.rows || []));
+    }
+
+    const overallDiff = computeItemsDiff(allCoveredHqItems, preparedItems);
+
+    // 2. Đồng bộ PO mua hàng bên chi nhánh (luôn khớp 100% với đơn hàng chi nhánh!)
+    if (basePo) {
+        const poStUp = String(basePo.status || '').toUpperCase().trim();
+        const oldPoItems = Array.isArray(basePo.items) ? basePo.items : [];
+        const poDiff = computeItemsDiff(oldPoItems, preparedItems);
+
+        if (!PO_RECEIVED_STATUSES.has(poStUp)) {
+            if (poDiff.changed || poStUp === 'ĐÃ HỦY') {
+                const shipFee = Math.round(parseFloat(basePo.shipping_fee) || 0);
+                const otherFee = Math.round(parseFloat(basePo.other_fee) || 0);
+                const newTotal = totalIntercompany + shipFee + otherFee;
+                const poSyncLine = `🔄 [ĐỒNG BỘ SỬA ĐƠN ${stamp}] ${poDiff.summaryText || 'Cập nhật mặt hàng'} (bởi ${actorName})`;
+                await subPool.query(
+                    `UPDATE purchases
+                     SET items = $1::jsonb,
+                         items_amount = $2,
+                         total_amount = $3,
+                         total_cost = $3,
+                         status = CASE WHEN status = 'Đã Hủy' THEN 'Chờ Giao Hàng' ELSE status END,
+                         note = $4,
+                         updated_at = NOW()
+                     WHERE id = $5`,
+                    [JSON.stringify(preparedItems), totalIntercompany, newTotal, appendSyncLogToNote(basePo.note, poSyncLine), basePo.id]
+                );
+                updatedPo = true;
+            }
+        } else if (overallDiff.hasAdditions) {
+            // PO gốc đã nhập kho rồi -> tạo PO bổ sung cho phần hàng thêm mới
+            const nextBsNum = existingPos.filter(p => p.po_code.startsWith(`${poCode}-BS`)).length + 1;
+            const suppPoCode = `${poCode}-BS${nextBsNum}`;
+            const hqSup = await ensureHqSupplierInSubDb(subPool);
+            const suppTotal = Math.round(overallDiff.added.reduce((s, it) => s + Math.round((it.quantity || 0) * (it.price || 0)), 0));
+            const suppNote = `🔄 PO bổ sung tự động (${stamp}) do CN sửa đơn ${order.order_code} sau khi PO gốc đã nhập kho: ${overallDiff.added.map(a => `+${a.delta_qty} ${a.product_name}`).join(', ')}`;
+            const insSupp = await subPool.query(
+                `INSERT INTO purchases (
+                    po_code, supplier_id, supplier_name, note, status, items, docs,
+                    total_amount, items_amount, shipping_fee, other_fee, fee_notes, total_cost,
+                    created_at, updated_at
+                 ) VALUES (
+                    $1, $2, $3, $4, 'Chờ Giao Hàng', $5::jsonb, '{}'::jsonb,
+                    $6, $6, 0, 0, '', $6, NOW(), NOW()
+                 ) RETURNING id, po_code`,
+                [suppPoCode, hqSup.id, hqSup.name || HQ_SUPPLIER_NAME, suppNote, JSON.stringify(overallDiff.added), suppTotal]
+            );
+            createdSuppPo = insSupp.rows[0];
+        }
+    } else {
+        // Thiếu PO gốc (trường hợp dữ liệu cũ chỉ có đơn HQ) -> bù PO gốc
+        const hqSup = await ensureHqSupplierInSubDb(subPool);
+        const poNote = `Tự động đồng bộ PO từ đơn chi nhánh ${order.order_code} (Đơn HQ: ${hqOrderCode})`;
+        await subPool.query(
+            `INSERT INTO purchases (
+                po_code, supplier_id, supplier_name, note, status, items, docs,
+                total_amount, items_amount, shipping_fee, other_fee, fee_notes, total_cost,
+                created_at, updated_at
+             ) VALUES (
+                $1, $2, $3, $4, 'Chờ Giao Hàng', $5::jsonb, '{}'::jsonb,
+                $6, $6, 0, 0, '', $6, NOW(), NOW()
+             )`,
+            [poCode, hqSup.id, hqSup.name || HQ_SUPPLIER_NAME, poNote, JSON.stringify(preparedItems), totalIntercompany]
+        );
+        updatedPo = true;
+    }
+
+    // 3. Đồng bộ Đơn Hàng trên Hội Sở!
+    if (!baseHq) {
+        // Chưa có đơn HQ gốc -> tạo mới luôn
+        const hqNotes = `Đơn nội bộ tự động từ chi nhánh ${subName} (${subCode}) | Đơn CN: ${order.order_code} | PO CN: ${poCode} | KH cuối: ${order.customer_name || '---'}${order.customer_phone ? ' (' + order.customer_phone + ')' : ''}`;
+        const created = await createHqOrderWithItems({
+            hqOrderCode,
+            subCompany,
+            subName,
+            subCode,
+            items: preparedItems,
+            notes: hqNotes,
+            warehouseId: order.warehouse_id || null,
+            warehouseName: order.warehouse_name || null,
+            status: 'PROCESSING'
+        });
+        updatedHqOrder = true;
+        return {
+            skipped: false,
+            action: 'CREATED_MISSING_HQ',
+            po_code: poCode,
+            hq_order_code: created.order_code,
+            updated_po: updatedPo,
+            created_hq_order: true,
+            message: `Đã đồng bộ PO ${poCode} & tạo Đơn Hội sở ${created.order_code}`
+        };
+    }
+
+    const baseHqStatus = String(baseHq.status || 'PROCESSING').toUpperCase();
+    const isBaseHqOpen = HQ_OPEN_STATUSES.has(baseHqStatus);
+
+    if (isBaseHqOpen && activeHqOrders.length === 1) {
+        // TRƯỜNG HỢP 1: Đơn Hội sở CHƯA GIAO -> cập nhật trực tiếp toàn bộ mặt hàng + tồn kho + công nợ!
+        if (overallDiff.changed) {
+            const syncLine = `⚠️ [ĐỒNG BỘ SỬA ĐƠN CN ${stamp}] ${overallDiff.summaryText} (bởi ${actorName})`;
+            const updRes = await updateOpenHqOrderInPlace({
+                hqOrder: baseHq,
+                newItems: preparedItems,
+                syncLogLine: syncLine,
+                revertPackedIfAdded: true
+            });
+            if (updRes.updated) {
+                updatedHqOrder = true;
+                revertedFromPacked = Boolean(updRes.reverted_from_packed);
+                try {
+                    const fmtAmt = new Intl.NumberFormat('vi-VN').format(updRes.total_amount || totalIntercompany);
+                    await notificationService.createNotification({
+                        type: 'ORDER',
+                        title: `⚠️ Chi nhánh ${subName} vừa SỬA đơn ${baseHq.order_code}`,
+                        body: `Thay đổi: ${overallDiff.summaryText} • Tổng mới: ${fmtAmt} đ${revertedFromPacked ? ' • Đã tự chuyển lại Lệnh Xuất để kho soạn bổ sung!' : ''}`,
+                        link: '#sale-orders',
+                        sender_id: actorUser ? actorUser.id : null,
+                        sender_name: actorName,
+                        target_roles: ['ADMIN', 'SUPER_ADMIN', 'GIAM_DOC', 'SALE_ADMIN', 'NHAN_VIEN_KHO', 'KE_TOAN'],
+                        data: {
+                            hq_order_id: baseHq.id,
+                            hq_order_code: baseHq.order_code,
+                            sub_company_code: subCode,
+                            sub_order_code: order.order_code,
+                            diff_summary: overallDiff.summaryText,
+                            reverted_from_packed: revertedFromPacked
+                        }
+                    });
+                } catch (_) {}
+            }
+        }
+    } else if (overallDiff.changed) {
+        // TRƯỜNG HỢP 2: Đơn HQ gốc ĐÃ GIAO (SHIPPED / COMPLETED) -> giữ nguyên chứng từ đã giao & xử lý phần chênh lệch!
+        const openSuppOrder = activeHqOrders.find(o => o.id !== baseHq.id && HQ_OPEN_STATUSES.has(String(o.status || '').toUpperCase()));
+
+        if (overallDiff.hasAdditions) {
+            if (openSuppOrder) {
+                // Cộng dồn phần thêm mới vào đơn bổ sung đang mở (tránh đẻ nhiều đơn BS nhỏ lẻ)
+                const curSuppItems = hqItemsByOrderId.get(openSuppOrder.id) || [];
+                const mergedMap = aggregateItemsByKey([...curSuppItems, ...overallDiff.added]);
+                const mergedItems = Array.from(mergedMap.values());
+                const addText = overallDiff.added.map(a => `+${a.delta_qty} ${a.product_name}`).join(', ');
+                const updSupp = await updateOpenHqOrderInPlace({
+                    hqOrder: openSuppOrder,
+                    newItems: mergedItems,
+                    syncLogLine: `⚠️ [CẬP NHẬT BỔ SUNG ${stamp}] ${addText} (bởi ${actorName})`,
+                    revertPackedIfAdded: true
+                });
+                if (updSupp.updated) {
+                    updatedHqOrder = true;
+                    revertedFromPacked = Boolean(updSupp.reverted_from_packed);
+                }
+            } else {
+                // Tạo mới Đơn Bổ Sung `IC-<subCode>-<order_code>-BS<n>` chứa ĐÚNG các mặt hàng chi nhánh vừa thêm!
+                const nextBsNum = existingHqOrders.filter(o => o.order_code.startsWith(`${hqOrderCode}-BS`)).length + 1;
+                const suppHqCode = `${hqOrderCode}-BS${nextBsNum}`;
+                const addText = overallDiff.added.map(a => `+${a.delta_qty} ${a.product_name}`).join(', ');
+                const suppNotes = `⚠️ ĐƠN BỔ SUNG TỰ ĐỘNG (${stamp}) — Chi nhánh ${subName} (${subCode}) thêm hàng sau khi HQ đã giao đơn gốc ${hqOrderCode} | Đơn CN: ${order.order_code} | PO CN: ${createdSuppPo ? createdSuppPo.po_code : poCode} | KH cuối: ${order.customer_name || '---'}${order.customer_phone ? ' (' + order.customer_phone + ')' : ''} | Bổ sung: ${addText}`;
+
+                createdSuppHqOrder = await createHqOrderWithItems({
+                    hqOrderCode: suppHqCode,
+                    subCompany,
+                    subName,
+                    subCode,
+                    items: overallDiff.added,
+                    notes: suppNotes,
+                    warehouseId: baseHq.warehouse_id || order.warehouse_id || null,
+                    warehouseName: baseHq.warehouse_name || order.warehouse_name || null,
+                    status: 'PROCESSING'
+                });
+
+                try {
+                    const fmtAmt = new Intl.NumberFormat('vi-VN').format(createdSuppHqOrder.total_amount || 0);
+                    await notificationService.createNotification({
+                        type: 'ORDER',
+                        title: `🚨 ĐƠN BỔ SUNG THIẾU HÀNG từ ${subName}: ${suppHqCode}`,
+                        body: `Đơn gốc ${hqOrderCode} đã giao trước đó. Chi nhánh vừa thêm: ${addText} (${fmtAmt} đ) → Đã tự tạo đơn bổ sung ${suppHqCode} để kho xuất bù!`,
+                        link: '#sale-orders',
+                        sender_id: actorUser ? actorUser.id : null,
+                        sender_name: actorName,
+                        target_roles: ['ADMIN', 'SUPER_ADMIN', 'GIAM_DOC', 'SALE_ADMIN', 'NHAN_VIEN_KHO', 'KE_TOAN'],
+                        data: {
+                            hq_order_id: createdSuppHqOrder.id,
+                            hq_order_code: suppHqCode,
+                            base_hq_order_code: hqOrderCode,
+                            sub_company_code: subCode,
+                            sub_order_code: order.order_code,
+                            added_summary: addText
+                        }
+                    });
+                } catch (_) {}
+            }
+        }
+
+        if (overallDiff.hasRemovals) {
+            const remText = overallDiff.removed.map(r => `-${r.delta_qty} ${r.product_name}`).join(', ');
+            warningMsg = `Lưu ý: Đơn gốc ${hqOrderCode} đã giao trước đó — phần giảm hàng (${remText}) cần liên hệ kho Hội sở để xử lý trả hàng!`;
+            try {
+                await notificationService.createNotification({
+                    type: 'ORDER',
+                    title: `⚠️ Chi nhánh ${subName} GIẢM HÀNG sau khi HQ đã giao ${hqOrderCode}`,
+                    body: `Đơn CN ${order.order_code} giảm: ${remText} (bởi ${actorName}) — cần kho/kế toán Hội sở đối soát trả hàng.`,
+                    link: '#sale-orders',
+                    sender_id: actorUser ? actorUser.id : null,
+                    sender_name: actorName,
+                    target_roles: ['ADMIN', 'SUPER_ADMIN', 'GIAM_DOC', 'SALE_ADMIN', 'NHAN_VIEN_KHO', 'KE_TOAN'],
+                    data: { base_hq_order_code: hqOrderCode, sub_company_code: subCode, sub_order_code: order.order_code, removed_summary: remText }
+                });
+            } catch (_) {}
+        }
+    }
+
+    const msgParts = [];
+    if (updatedPo) msgParts.push(`đã đồng bộ lại PO ${poCode}`);
+    if (createdSuppPo) msgParts.push(`đã tạo PO bổ sung ${createdSuppPo.po_code}`);
+    if (updatedHqOrder) msgParts.push(`đã đồng bộ lại Đơn Hội sở ${baseHq.order_code}${revertedFromPacked ? ' (chuyển lại Lệnh Xuất để kho soạn bù)' : ''}`);
+    if (createdSuppHqOrder) msgParts.push(`đơn gốc ${hqOrderCode} đã giao nên đã tự tạo Đơn Bổ Sung ${createdSuppHqOrder.order_code} cho phần hàng mới thêm`);
+    if (warningMsg) msgParts.push(warningMsg);
 
     return {
         skipped: false,
-        po_code: createdPo ? createdPo.po_code : poCode,
-        hq_order_code: createdHqOrder ? createdHqOrder.order_code : hqOrderCode,
-        created_po: Boolean(createdPo),
-        created_hq_order: Boolean(createdHqOrder)
+        action: createdSuppHqOrder ? 'CREATED_SUPPLEMENTARY' : (updatedHqOrder || updatedPo ? 'UPDATED' : 'UNCHANGED'),
+        po_code: createdSuppPo ? createdSuppPo.po_code : poCode,
+        hq_order_code: createdSuppHqOrder ? createdSuppHqOrder.order_code : hqOrderCode,
+        updated_po: updatedPo,
+        created_supplementary_po: Boolean(createdSuppPo),
+        updated_hq_order: updatedHqOrder,
+        created_supplementary_hq_order: Boolean(createdSuppHqOrder),
+        reverted_from_packed: revertedFromPacked,
+        diff_summary: overallDiff.summaryText,
+        warning: warningMsg || undefined,
+        message: msgParts.length > 0 ? (`🔄 Đồng bộ Hội sở: ${msgParts.join(' • ')}`) : ''
     };
 }
 
 module.exports = {
     syncSubsidiaryOrderToHq,
+    computeItemsDiff,
     HQ_SUPPLIER_CODE,
     HQ_SUPPLIER_NAME
 };

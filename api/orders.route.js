@@ -2108,7 +2108,8 @@ router.put('/:id', async (req, res) => {
                     subPool: pool,
                     subCompany: req.company,
                     orderId: parseInt(req.params.id, 10),
-                    actorUser: req.user
+                    actorUser: req.user,
+                    syncExisting: true
                 });
             }
         } catch (icErr) {
@@ -2120,6 +2121,7 @@ router.put('/:id', async (req, res) => {
         } catch (_) {}
         res.json({ 
             success: true,
+            message: (intercompanyInfo && !intercompanyInfo.skipped && intercompanyInfo.message) ? intercompanyInfo.message : undefined,
             intercompany: intercompanyInfo && !intercompanyInfo.skipped ? intercompanyInfo : undefined,
             data: { 
                 subtotal_amount: newSubtotal, 
@@ -2532,12 +2534,14 @@ router.put('/:id/status', async (req, res) => {
         await client.query('COMMIT');
         let intercompanyInfo = null;
         try {
-            if (req.company && !req.company.is_hq && String(status || '').toUpperCase() === 'SHIPPING_CMD') {
+            const upSt = String(status || '').toUpperCase();
+            if (req.company && !req.company.is_hq && ['SHIPPING_CMD', 'CANCELLED', 'RETURNED', 'PACKED', 'SHIPPED'].includes(upSt)) {
                 intercompanyInfo = await intercompanyOrder.syncSubsidiaryOrderToHq({
                     subPool: pool,
                     subCompany: req.company,
                     orderId: orderId,
-                    actorUser: req.user
+                    actorUser: req.user,
+                    syncExisting: true
                 });
             }
         } catch (icErr) {
@@ -2551,9 +2555,11 @@ router.put('/:id/status', async (req, res) => {
             const { syncErpOrderWithZaloById } = require('../services/zaloCheckout.service');
             syncErpOrderWithZaloById(orderId).catch(() => {});
         } catch (_) {}
-        const icMsg = (intercompanyInfo && !intercompanyInfo.skipped && (intercompanyInfo.created_po || intercompanyInfo.created_hq_order))
-            ? ` • Đã tự động tạo PO ${intercompanyInfo.po_code} & Đơn Hội sở ${intercompanyInfo.hq_order_code} (Đang xử lý)`
-            : '';
+        const icMsg = (intercompanyInfo && !intercompanyInfo.skipped && intercompanyInfo.message)
+            ? ` • ${intercompanyInfo.message}`
+            : ((intercompanyInfo && !intercompanyInfo.skipped && (intercompanyInfo.created_po || intercompanyInfo.created_hq_order))
+                ? ` • Đã tự động tạo PO ${intercompanyInfo.po_code} & Đơn Hội sở ${intercompanyInfo.hq_order_code} (Đang xử lý)`
+                : '');
         res.json({
             success: true,
             intercompany: intercompanyInfo && !intercompanyInfo.skipped ? intercompanyInfo : undefined,
@@ -3190,20 +3196,23 @@ router.put('/:id/assign-warehouse', async (req, res) => {
         await client.query('COMMIT');
         let intercompanyInfo = null;
         try {
-            if (req.company && !req.company.is_hq && String(nextStatus || '').toUpperCase() === 'SHIPPING_CMD') {
+            if (req.company && !req.company.is_hq) {
                 intercompanyInfo = await intercompanyOrder.syncSubsidiaryOrderToHq({
                     subPool: pool,
                     subCompany: req.company,
                     orderId: orderId,
-                    actorUser: req.user
+                    actorUser: req.user,
+                    syncExisting: true
                 });
             }
         } catch (icErr) {
             console.error('[IntercompanyOrder] PUT /orders/:id/assign-warehouse sync error:', icErr.message);
         }
-        const icMsg = (intercompanyInfo && !intercompanyInfo.skipped && (intercompanyInfo.created_po || intercompanyInfo.created_hq_order))
-            ? ` • Đã tự động tạo PO ${intercompanyInfo.po_code} & Đơn Hội sở ${intercompanyInfo.hq_order_code} (Đang xử lý)`
-            : '';
+        const icMsg = (intercompanyInfo && !intercompanyInfo.skipped && intercompanyInfo.message)
+            ? ` • ${intercompanyInfo.message}`
+            : ((intercompanyInfo && !intercompanyInfo.skipped && (intercompanyInfo.created_po || intercompanyInfo.created_hq_order))
+                ? ` • Đã tự động tạo PO ${intercompanyInfo.po_code} & Đơn Hội sở ${intercompanyInfo.hq_order_code} (Đang xử lý)`
+                : '');
         res.json({
             success: true,
             intercompany: intercompanyInfo && !intercompanyInfo.skipped ? intercompanyInfo : undefined,

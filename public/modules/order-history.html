@@ -127,7 +127,7 @@
             </button>
 
             <!-- Nút Đồng bộ Lợi nhuận toàn bộ đơn (Chỉ Admin) -->
-            <button type="button" id="btn-recalc-profits-quick" onclick="window.modOrders.recalculateAllProfits()" class="hidden px-3.5 py-2.5 bg-emerald-50 hover:bg-emerald-100 active:scale-95 border border-emerald-200 text-emerald-800 font-bold rounded-xl text-xs whitespace-nowrap transition cursor-pointer flex items-center justify-center gap-2 shadow-2xs" title="Tính toán và đồng bộ lại Giá vốn & Lợi nhuận cho toàn bộ đơn hàng theo giá vốn mới nhất">
+            <button type="button" id="btn-recalc-profits-quick" onclick="window.modOrders.recalculateAllProfits()" class="hidden px-3.5 py-2.5 bg-emerald-50 hover:bg-emerald-100 active:scale-95 border border-emerald-200 text-emerald-800 font-bold rounded-xl text-xs whitespace-nowrap transition cursor-pointer flex items-center justify-center gap-2 shadow-2xs" title="Đồng bộ lại chi phí & lợi nhuận (giữ nguyên giá vốn lịch sử tại thời điểm lên đơn; chỉ bổ sung dòng thiếu giá vốn = 0đ)">
                 <i class="fas fa-sync-alt text-emerald-600"></i>
                 <span>Đồng Bộ Lợi Nhuận</span>
             </button>
@@ -253,7 +253,7 @@
         </div>
 
         <!-- THÂN NỘI DUNG CHI TIẾT (CUỘN DỌC MƯỢT MÀ, KÈM BOTTOM BAR TRÊN MOBILE) -->
-        <div class="w-full p-2.5 sm:p-5 relative pb-36 sm:pb-12">
+        <div class="w-full p-2.5 sm:p-5 relative pb-44 sm:pb-24">
             <!-- BANNER KHÓA ĐƠN HÀNG ĐÃ HOÀN THÀNH -->
             <div id="dt-completed-lock-banner" class="hidden max-w-7xl mx-auto mb-3 sm:mb-4 bg-emerald-50 border-2 border-emerald-400/80 rounded-2xl p-3 sm:p-3.5 flex items-start gap-2.5 shadow-2xs">
                 <div class="w-8 h-8 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0 shadow-2xs mt-0.5">
@@ -264,7 +264,7 @@
                         <span>Đơn Hàng Đã Hoàn Thành — Đã Khóa Chỉnh Sửa</span>
                         <span class="px-2 py-0.5 rounded-full bg-emerald-200/80 text-emerald-900 text-[9px] font-black">Chống Trùng Lặp Công Nợ</span>
                     </div>
-                    <p class="text-[11px] text-emerald-800 mt-0.5">
+                    <p id="dt-completed-lock-desc" class="text-[11px] text-emerald-800 mt-0.5">
                         Đơn hàng đã hoàn tất không thể thêm/sửa sản phẩm, chi phí hay sửa tiền thu tại đơn. Nếu khách thanh toán công nợ, Kế toán vui lòng nhập tại <strong>Cổng Kế Toán → Sổ Nợ</strong> (hệ thống sẽ tự động khấu trừ FIFO từ đơn cũ đến đơn mới).
                     </p>
                 </div>
@@ -288,6 +288,23 @@
                                 <button type="button" onclick="window.modOrders.openPosEditor()" id="btn-open-pos-editor" title="Mở giao diện POS để chọn thiết bị trực quan bằng hình ảnh" class="bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 active:scale-95 text-slate-950 px-2.5 sm:px-3 py-1.5 rounded-xl font-black text-xs shadow-2xs transition flex items-center gap-1.5 cursor-pointer">
                                     <i class="fas fa-cash-register text-xs"></i> <span>Mở POS Sửa Giỏ Hàng</span>
                                 </button>
+                            </div>
+                        </div>
+
+                        <!-- THANH ĐIỀU PHỐI & CHỈ ĐỊNH KHO XUẤT HÀNG CHO ĐƠN (HỘI SỞ / SALE / QUẢN TRỊ) -->
+                        <div id="dt-warehouse-dispatch-bar" class="mb-3 rounded-xl border border-indigo-200 bg-gradient-to-r from-indigo-50/90 via-blue-50/70 to-slate-50 p-2.5 sm:p-3 space-y-2 shadow-2xs">
+                            <div class="flex flex-wrap items-center justify-between gap-2">
+                                <div id="dt-wh-dispatch-status-box" class="flex items-center gap-1.5 flex-wrap text-xs"></div>
+                                <button type="button" id="btn-dt-confirm-wh-dispatch" onclick="window.modOrders.confirmWarehouseDispatchNow()" class="bg-indigo-600 hover:bg-indigo-700 active:scale-95 text-white px-3 py-1.5 rounded-lg font-black text-[11px] shadow-2xs transition flex items-center gap-1.5 cursor-pointer">
+                                    <i class="fas fa-check-circle text-emerald-300"></i>
+                                    <span id="lbl-dt-confirm-wh-dispatch">Xác Nhận Gán Kho Xuất Ngay</span>
+                                </button>
+                            </div>
+                            <div id="dt-wh-quick-buttons-wrap" class="flex flex-wrap items-center gap-1.5 pt-1.5 border-t border-indigo-200/60">
+                                <span class="text-[10px] font-black text-indigo-900 uppercase flex items-center gap-1 mr-1">
+                                    <i class="fas fa-warehouse text-indigo-600"></i> Gán nhanh toàn bộ đơn lấy hàng từ:
+                                </span>
+                                <div id="dt-wh-quick-buttons" class="flex flex-wrap items-center gap-1.5"></div>
                             </div>
                         </div>
 
@@ -745,6 +762,33 @@
                             <span class="text-[11px] text-red-400 font-black uppercase">Còn Nợ Thực Tế:</span>
                             <span id="dt-debt-money" class="font-black text-lg sm:text-xl text-red-500 tracking-tight">0 đ</span>
                         </div>
+
+                        <!-- KHUNG ĐIỀU CHỈNH THU TẠI ĐƠN DÀNH RIÊNG CHO KẾ TOÁN & ADMIN TRÊN ĐƠN ĐÃ HOÀN THÀNH -->
+                        <div id="dt-completed-payment-adjust-box" class="hidden pt-2.5 mt-1 border-t border-emerald-500/30 space-y-2">
+                            <div class="flex items-center justify-between gap-2">
+                                <span class="text-[10px] font-black uppercase tracking-wide text-emerald-300 flex items-center gap-1.5">
+                                    <i class="fas fa-user-shield text-emerald-400"></i> Quyền Kế Toán / Admin
+                                </span>
+                                <span class="text-[9px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 font-bold">
+                                    Chỉ sửa Thu tại đơn
+                                </span>
+                            </div>
+                            <div id="dt-adjust-debt-link-hint" class="text-[10px] leading-relaxed rounded-lg px-2.5 py-2 bg-slate-800/90 border border-slate-700 text-slate-300"></div>
+                            <label id="dt-adjust-sync-debt-wrap" class="flex items-start gap-2 cursor-pointer select-none bg-slate-950/70 border border-slate-700/80 rounded-lg px-2.5 py-1.5">
+                                <input type="checkbox" id="dt-adjust-sync-debt-chk" class="mt-0.5 accent-emerald-500 w-3.5 h-3.5 shrink-0 cursor-pointer">
+                                <span id="dt-adjust-sync-debt-label" class="text-[11px] text-slate-200 font-semibold leading-snug">
+                                    Đồng bộ vào Sổ Nợ Kế Toán (phiếu <span class="font-mono text-emerald-300">TT-</span>)
+                                </span>
+                            </label>
+                            <input type="text" id="dt-adjust-payment-reason" maxlength="250" autocomplete="off"
+                                   placeholder="Lý do điều chỉnh (tùy chọn, VD: Đối chiếu sao kê / sửa nhầm tiền cọc...)"
+                                   class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-[11px] text-slate-100 placeholder:text-slate-500 outline-none focus:border-emerald-400 transition">
+                            <button type="button" id="dt-btn-save-completed-payment" onclick="window.modOrders.saveCompletedPaymentAdjustment()"
+                                    class="w-full py-2 px-3 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 active:scale-[0.99] text-slate-950 font-black text-xs uppercase tracking-wide shadow-lg shadow-emerald-950/50 transition flex items-center justify-center gap-1.5 cursor-pointer">
+                                <i class="fas fa-check-circle"></i>
+                                <span>Lưu Điều Chỉnh Thu Tại Đơn</span>
+                            </button>
+                        </div>
                     </div>
 
                     <!-- BLOCK 6: PHÂN TÍCH LỢI NHUẬN ĐƠN HÀNG (REALTIME P&L - CHỈ ADMIN XEM ĐƯỢC) -->
@@ -794,7 +838,7 @@
                     <!-- BLOCK 7: TRẠNG THÁI ĐƠN HÀNG & THAO TÁC XỬ LÝ NHANH -->
                     <div class="bg-white rounded-2xl shadow-2xs border border-slate-200 p-3 sm:p-4">
                         <label class="block text-[10px] font-bold text-slate-500 uppercase mb-1.5">Trạng Thái Hiện Tại</label>
-                        <select id="dt-status-select" class="w-full border border-blue-200 bg-blue-50 text-blue-800 rounded-xl p-2 text-xs font-black outline-none mb-3" disabled>
+                        <select id="dt-status-select" onchange="window.modOrders.onFloatStatusChange(this.value)" class="w-full border border-blue-200 bg-blue-50 text-blue-800 rounded-xl p-2 text-xs font-black outline-none mb-3 cursor-pointer">
                             <option value="PENDING">⏳ CHỜ XÁC NHẬN</option>
                             <option value="PROCESSING">⚙️ ĐANG XỬ LÝ</option>
                             <option value="SHIPPING_CMD">🚛 LỆNH XUẤT</option>
@@ -817,33 +861,54 @@
             </div>
         </div>
 
-        <!-- FLOATING STICKY ACTION BAR (THANH LƯU ĐƠN HÀNG NỔI LUÔN BÁM ĐÁY MÀN HÌNH - CỰC KỲ TIỆN DỤNG TRÊN MOBILE) -->
-        <div id="dt-floating-save-bar" class="fixed bottom-2 sm:bottom-4 left-2 right-2 sm:left-1/2 sm:-translate-x-1/2 z-40 bg-slate-950/95 text-white px-3 sm:px-5 py-2.5 sm:py-3 rounded-2xl border border-slate-700/80 backdrop-blur-xl flex items-center justify-between gap-2.5 sm:gap-4 shadow-[0_12px_40px_rgba(0,0,0,0.65)] max-w-4xl" style="z-index: 40; padding-bottom: max(10px, env(safe-area-inset-bottom, 10px));">
-            <!-- Thông tin tóm tắt Đơn Hàng & Tiền -->
-            <div class="flex items-center gap-2.5 sm:gap-4 min-w-0 flex-1">
-                <div class="hidden xs:flex items-center gap-1.5 text-xs font-bold text-slate-300 shrink-0">
-                    <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-                    <span id="dt-floating-order-code" class="font-mono text-amber-400 font-bold text-[11px] sm:text-xs">---</span>
-                </div>
-                <div class="flex items-center gap-2 sm:gap-4 text-xs min-w-0">
+        <!-- FLOATING STICKY ACTION BAR (THANH ĐỔI TRẠNG THÁI & LƯU ĐƠN NỔI LUÔN BÁM ĐÁY MÀN HÌNH) -->
+        <div id="dt-floating-save-bar" class="fixed bottom-2 sm:bottom-4 left-2 right-2 sm:left-1/2 sm:-translate-x-1/2 z-40 bg-slate-950/95 text-white px-3 sm:px-4 py-2 sm:py-2.5 rounded-2xl border border-slate-700/80 backdrop-blur-xl flex flex-col lg:flex-row lg:items-center justify-between gap-2 lg:gap-3 shadow-[0_12px_40px_rgba(0,0,0,0.65)] max-w-6xl w-[calc(100%-1rem)] sm:w-[calc(100%-2rem)]" style="z-index: 40; padding-bottom: max(10px, env(safe-area-inset-bottom, 10px));">
+            <!-- Hàng 1 (trái trên Desktop): Tóm tắt Tiền + Dropdown đổi trạng thái nhanh -->
+            <div class="flex items-center justify-between lg:justify-start gap-2 sm:gap-3 min-w-0">
+                <div class="flex items-center gap-2 sm:gap-3 text-xs min-w-0 shrink-0">
+                    <div class="hidden xl:flex items-center gap-1.5 text-xs font-bold text-slate-300 shrink-0">
+                        <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+                        <span id="dt-floating-order-code" class="font-mono text-amber-400 font-bold text-[11px]">---</span>
+                    </div>
                     <div class="truncate">
-                        <span class="text-[9px] sm:text-[10px] text-slate-400 block font-bold uppercase leading-none">Phải thu:</span>
+                        <span class="text-[9px] text-slate-400 block font-bold uppercase leading-none">Phải thu:</span>
                         <strong id="m-float-total" class="text-amber-400 font-black text-xs sm:text-sm">0 đ</strong>
                     </div>
                     <div class="truncate border-l border-slate-700/80 pl-2 sm:pl-3">
-                        <span class="text-[9px] sm:text-[10px] text-slate-400 block font-bold uppercase leading-none">Còn nợ:</span>
+                        <span class="text-[9px] text-slate-400 block font-bold uppercase leading-none">Còn nợ:</span>
                         <strong id="m-float-debt" class="text-red-400 font-black text-xs sm:text-sm">0 đ</strong>
                     </div>
                 </div>
+
+                <!-- Chọn Trạng Thái Nhanh Ngay Trên Thanh Dưới -->
+                <div class="flex items-center gap-1.5 lg:border-l lg:border-slate-700/80 lg:pl-3 min-w-0">
+                    <select id="dt-float-status-select" onchange="window.modOrders.onFloatStatusChange(this.value)" title="Đổi nhanh trạng thái đơn hàng"
+                        class="bg-slate-800/95 hover:bg-slate-800 text-sky-200 border border-slate-600 focus:border-amber-400 rounded-xl px-2.5 py-2 text-[11px] sm:text-xs font-black outline-none cursor-pointer max-w-[165px] sm:max-w-[190px] truncate transition">
+                        <option value="PENDING">⏳ CHỜ XÁC NHẬN</option>
+                        <option value="PROCESSING">⚙️ ĐANG XỬ LÝ</option>
+                        <option value="SHIPPING_CMD">🚛 LỆNH XUẤT</option>
+                        <option value="PACKED">📦 SẴN SÀNG GIAO</option>
+                        <option value="SHIPPED">🚚 ĐÃ GIAO</option>
+                        <option value="COMPLETED">✅ HOÀN THÀNH</option>
+                        <option value="RETURNED">🔄 TRẢ HÀNG</option>
+                        <option value="CANCELLED">❌ HỦY ĐƠN</option>
+                    </select>
+                </div>
             </div>
 
-            <!-- Nút Hành Động: Lưu Đơn Hàng Nổi Bật -->
-            <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
-                <button type="button" onclick="window.modOrders.showList()" class="hidden md:flex items-center gap-1 text-slate-300 hover:text-white bg-slate-800/80 active:bg-slate-700 px-3 py-2 rounded-xl text-xs font-bold transition cursor-pointer border border-slate-700">
+            <!-- Hàng 2 (phải trên Desktop): Nút Chuyển Bước Kế Tiếp + Quay Lại + Lưu Đơn Hàng -->
+            <div class="flex items-center justify-end gap-1.5 sm:gap-2 shrink-0">
+                <!-- Nút Chuyển Bước Nhanh 1 Chạm (VD: 👉 XÁC NHẬN, 🚛 PHÁT LỆNH XUẤT KHO, 🏆 HOÀN THÀNH) -->
+                <div id="dt-float-next-action" class="flex-1 lg:flex-initial min-w-0"></div>
+
+                <button type="button" onclick="window.modOrders.showList()" class="hidden md:flex items-center gap-1 text-slate-300 hover:text-white bg-slate-800/80 active:bg-slate-700 px-3 py-2.5 rounded-xl text-xs font-bold transition cursor-pointer border border-slate-700 shrink-0 whitespace-nowrap">
                     <i class="fas fa-times text-xs"></i> <span>Quay Lại</span>
                 </button>
-                <button type="button" id="btn-save-order-float" onclick="window.modOrders.saveDetail()" class="btn-save-order-trigger bg-gradient-to-r from-emerald-500 via-teal-500 to-blue-600 hover:from-emerald-600 hover:to-blue-700 active:scale-95 text-white font-black text-xs sm:text-sm px-4 sm:px-6 py-2.5 sm:py-3 rounded-xl shadow-xl flex items-center justify-center gap-1.5 sm:gap-2 cursor-pointer transition ring-2 ring-emerald-400/50 hover:ring-emerald-400 shrink-0">
-                    <i class="fas fa-save text-sm sm:text-base text-emerald-200"></i> <span>LƯU ĐƠN HÀNG</span>
+                <button type="button" id="btn-save-order-float" onclick="window.modOrders.saveDetail()" class="btn-save-order-trigger bg-gradient-to-r from-emerald-500 via-teal-500 to-blue-600 hover:from-emerald-600 hover:to-blue-700 active:scale-95 text-white font-black text-[11px] sm:text-xs px-3.5 sm:px-5 py-2.5 rounded-xl shadow-xl flex items-center justify-center gap-1.5 cursor-pointer transition ring-2 ring-emerald-400/50 hover:ring-emerald-400 shrink-0 whitespace-nowrap">
+                    <i class="fas fa-save text-xs sm:text-sm text-emerald-200"></i> <span>LƯU ĐƠN</span>
+                </button>
+                <button type="button" id="btn-save-payment-float" onclick="window.modOrders.saveCompletedPaymentAdjustment()" class="hidden bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 active:scale-95 text-slate-950 font-black text-[11px] sm:text-xs px-3.5 sm:px-5 py-2.5 rounded-xl shadow-xl items-center justify-center gap-1.5 cursor-pointer transition ring-2 ring-emerald-400/50 shrink-0 whitespace-nowrap">
+                    <i class="fas fa-check-circle text-sm"></i> <span>LƯU THU TIỀN</span>
                 </button>
             </div>
         </div>
@@ -1431,6 +1496,32 @@ window.modOrders = {
             return false;
         }
     },
+
+    // Quyền điều chỉnh Thu tại đơn (Cọc/TT) cho đơn ĐÃ HOÀN THÀNH: CHỈ Kế Toán & Admin/Giám Đốc
+    canAdjustCompletedPayment: () => {
+        try {
+            if (window.modOrders.currentData && typeof window.modOrders.currentData.can_adjust_completed_payment === 'boolean') {
+                return window.modOrders.currentData.can_adjust_completed_payment;
+            }
+            const uStr = localStorage.getItem('sungo_user') || localStorage.getItem('currentUser') || sessionStorage.getItem('sungo_user') || sessionStorage.getItem('currentUser');
+            const u = uStr ? JSON.parse(uStr) : (window.currentUser || { role: 'GUEST' });
+            const roleUpper = (u && u.role) ? String(u.role).toUpperCase().trim() : '';
+            return [
+                'ADMIN', 'SUPER_ADMIN', 'GIAM_DOC', 'GIÁM ĐỐC', 'TONG_GIAM_DOC', 'DIRECTOR',
+                'KE_TOAN', 'KẾ TOÁN', 'KE_TOAN_TRUONG', 'KẾ TOÁN TRƯỞNG', 'ACCOUNTANT', 'QUẢN TRỊ VIÊN'
+            ].includes(roleUpper);
+        } catch (e) {
+            return false;
+        }
+    },
+
+    normalizePaymentMethod: (rawMethod) => {
+        const s = String(rawMethod || '').toUpperCase().trim();
+        if (!s || s === 'TIEN_MAT' || s === 'TIỀN MẶT' || s === 'CASH') return 'TIỀN MẶT';
+        if (s === 'CHUYEN_KHOAN' || s === 'CHUYỂN KHOẢN' || s === 'BANK' || s === 'QR') return 'CHUYỂN KHOẢN';
+        if (s === 'CONG_NO' || s === 'CÔNG NỢ' || s === 'DEBT') return 'CÔNG NỢ';
+        return 'TIỀN MẶT';
+    },
     
     selectedOrderIds: new Set(),
     currentRenderedOrders: [],
@@ -1512,7 +1603,7 @@ window.modOrders = {
     },
 
     recalculateAllProfits: async () => {
-        if (!confirm("Hệ thống sẽ quét toàn bộ đơn hàng và tự động cập nhật lại Giá vốn & Lợi nhuận chuẩn xác dựa trên Giá vốn mới nhất trong Danh mục sản phẩm.\n\nBạn có muốn thực hiện ngay bây giờ?")) {
+        if (!confirm("Hệ thống sẽ đồng bộ lại chi phí & lợi nhuận cho các đơn hàng:\n• GIỮ NGUYÊN giá vốn lịch sử đã chốt tại thời điểm lên đơn.\n• CHỈ bổ sung giá vốn lần đầu cho các dòng đơn cũ bị thiếu (= 0đ).\n\nBạn có muốn thực hiện ngay bây giờ?")) {
             return;
         }
         const btn = document.getElementById('btn-recalc-profits-quick');
@@ -1620,13 +1711,26 @@ window.modOrders = {
         window.modOrders.currentSelectedStatus = 'ALL';
         window.modOrders.pageSize = 10;
         window.modOrders.displayedCount = 10;
-        window.modOrders.currentDatePreset = 'TODAY';
-        
-        // Mặc định: Nạp đơn hàng HÔM NAY (siêu tốc, tối ưu chi phí & chống lag theo quy tắc vàng)
+
+        // Đọc mã đơn hàng được truyền sang (từ Lên Đơn Chi Nhánh hoặc link #order-history?search=...)
+        let prefillSearch = '';
+        try {
+            if (window.location.hash && window.location.hash.includes('?')) {
+                const hp = new URLSearchParams(window.location.hash.split('?')[1]);
+                prefillSearch = (hp.get('search') || hp.get('q') || hp.get('order_code') || '').trim();
+            }
+            const stored = (sessionStorage.getItem('sungo_orders_prefill_search') || '').trim();
+            if (stored) {
+                if (!prefillSearch) prefillSearch = stored;
+                sessionStorage.removeItem('sungo_orders_prefill_search');
+            }
+        } catch (e) {}
+
         const df = document.getElementById('filter-date-from');
         const dt = document.getElementById('filter-date-to');
         const s = document.getElementById('filter-search');
         const clearDateBtn = document.getElementById('btn-clear-date');
+        const clearSearchBtn = document.getElementById('btn-clear-search');
 
         const now = new Date();
         const y = now.getFullYear();
@@ -1634,16 +1738,36 @@ window.modOrders = {
         const d = String(now.getDate()).padStart(2, '0');
         const todayStr = `${y}-${m}-${d}`;
 
-        if (df) df.value = todayStr;
-        if (dt) dt.value = todayStr;
-        if (s) s.value = '';
-        if (clearDateBtn) clearDateBtn.classList.remove('hidden');
+        if (prefillSearch) {
+            // Có mã đơn điền sẵn -> bỏ giới hạn ngày (ALL) để tìm trúng ngay đơn bất kể ngày nào
+            window.modOrders.currentDatePreset = 'ALL';
+            if (df) df.value = '';
+            if (dt) dt.value = '';
+            if (clearDateBtn) clearDateBtn.classList.add('hidden');
+            if (s) {
+                s.value = prefillSearch;
+                s.classList.add('ring-2', 'ring-amber-400', 'bg-amber-50/40');
+                setTimeout(() => s.classList.remove('ring-2', 'ring-amber-400', 'bg-amber-50/40'), 2200);
+            }
+            if (clearSearchBtn) {
+                clearSearchBtn.classList.remove('opacity-0', 'pointer-events-none');
+                clearSearchBtn.classList.add('opacity-100', 'pointer-events-auto');
+            }
+        } else {
+            // Mặc định: Nạp đơn hàng HÔM NAY (siêu tốc, tối ưu chi phí & chống lag theo quy tắc vàng)
+            window.modOrders.currentDatePreset = 'TODAY';
+            if (df) df.value = todayStr;
+            if (dt) dt.value = todayStr;
+            if (s) s.value = '';
+            if (clearDateBtn) clearDateBtn.classList.remove('hidden');
+        }
 
-        // Style nút preset TODAY active mặc định
+        // Style nút preset active (ALL nếu tìm mã đơn, TODAY mặc định)
+        const activePreset = window.modOrders.currentDatePreset;
         ['ALL', 'YESTERDAY', 'TODAY', '7DAYS', 'MONTH'].forEach(p => {
             const btn = document.getElementById('preset-date-' + p);
             if (btn) {
-                if (p === 'TODAY') {
+                if (p === activePreset) {
                     btn.className = "px-2 py-1 rounded-lg bg-white text-slate-900 shadow-2xs transition font-black";
                 } else {
                     btn.className = "px-2 py-1 rounded-lg text-slate-600 hover:text-slate-900 transition";
@@ -1670,13 +1794,22 @@ window.modOrders = {
             }
         });
         
+        window.modOrders.loadWarehouses();
         window.modOrders.loadData();
     },
 
     clearSearch: () => {
         const s = document.getElementById('filter-search');
         if (s) s.value = '';
-        window.modOrders.applyFilters();
+        if (window.location.hash && window.location.hash.includes('search=')) {
+            try { history.replaceState(null, '', '#order-history'); } catch (e) {}
+        }
+        if (window.modOrders._loadedWithSearch) {
+            window.modOrders._loadedWithSearch = false;
+            window.modOrders.loadData();
+        } else {
+            window.modOrders.applyFilters();
+        }
     },
 
     loadData: async () => {
@@ -1689,9 +1822,12 @@ window.modOrders = {
         if (mobileContainer) mobileContainer.innerHTML = '<div class="p-8 text-center text-slate-400"><i class="fas fa-spinner fa-spin text-2xl text-amber-500"></i></div>';
 
         try {
-            // Tối ưu hóa: Truyền khoảng ngày vào API để chỉ tải dữ liệu cần thiết, chống nghẽn mạng
+            // Tối ưu hóa: Truyền khoảng ngày & từ khóa tìm kiếm (nếu có) vào API để tải đúng dữ liệu cần thiết ngay lập tức
             const df = document.getElementById('filter-date-from')?.value || '';
             const dt = document.getElementById('filter-date-to')?.value || '';
+            const searchVal = (document.getElementById('filter-search')?.value || '').trim();
+            window.modOrders._loadedWithSearch = !!searchVal;
+
             let url = '/api/orders?t=' + Date.now();
             if (df && dt) {
                 url += '&date_from=' + encodeURIComponent(df) + '&date_to=' + encodeURIComponent(dt);
@@ -1699,6 +1835,9 @@ window.modOrders = {
                 url += '&date_from=' + encodeURIComponent(df);
             } else if (dt) {
                 url += '&date_to=' + encodeURIComponent(dt);
+            }
+            if (searchVal) {
+                url += '&search=' + encodeURIComponent(searchVal);
             }
 
             const res = await fetch(url);
@@ -1788,6 +1927,7 @@ window.modOrders = {
         }
 
         // Tải lại dữ liệu ngay theo khoảng ngày mới
+        window.modOrders.loadWarehouses();
         window.modOrders.loadData();
     },
 
@@ -1841,6 +1981,7 @@ window.modOrders = {
             }
         });
 
+        window.modOrders.loadWarehouses();
         window.modOrders.loadData();
     },
 
@@ -1898,6 +2039,7 @@ window.modOrders = {
         }
 
         // Tải lại dữ liệu theo khoảng ngày người dùng tự chọn
+        window.modOrders.loadWarehouses();
         window.modOrders.loadData();
     },
 
@@ -1990,34 +2132,58 @@ window.modOrders = {
             filtered = filtered.filter(o => (o.status || 'PENDING') === activeSt);
         }
 
-        // 2. Lọc theo từ khóa tìm kiếm
+        // 2. Lọc & xếp hạng thông minh theo từ khóa tìm kiếm
         if (term) {
-            filtered = filtered.filter(o => {
-                if (window.smartSearchMatch) {
-                    const itemTexts = (o.items || []).map(i => `${i.product_name || ''} ${i.sku || ''} ${i.note || ''}`);
-                    return window.smartSearchMatch([
+            if (window.smartSearchScore) {
+                const scored = [];
+                for (const o of filtered) {
+                    const itemTexts = (o.items || []).map(i => `${i.product_name || ''} ${i.sku || ''} ${i.serial_number || ''} ${i.note || ''}`);
+                    const sc = window.smartSearchScore([
                         o.order_code,
                         o.customer_name,
                         o.customer_phone,
                         o.phone,
+                        o.recipient_name,
+                        o.recipient_phone,
+                        o.delivery_company,
                         o.salesperson_name,
                         o.salesperson_code,
+                        o.customer_address,
                         o.notes,
                         ...itemTexts
                     ], term);
+                    if (sc > 0) scored.push({ o, sc });
                 }
-                const code = String(o.order_code || '').toLowerCase();
-                const name = String(o.customer_name || '').toLowerCase();
-                const phone = String(o.customer_phone || o.phone || '').toLowerCase();
-                const sp = String(o.salesperson_name || o.salesperson_code || '').toLowerCase();
-                const notes = String(o.notes || '').toLowerCase();
-                const itemsMatch = (o.items || []).some(i => 
-                    String(i.product_name || '').toLowerCase().includes(term) || 
-                    String(i.sku || '').toLowerCase().includes(term) ||
-                    String(i.note || '').toLowerCase().includes(term)
-                );
-                return code.includes(term) || name.includes(term) || phone.includes(term) || sp.includes(term) || notes.includes(term) || itemsMatch;
-            });
+                scored.sort((a, b) => b.sc - a.sc || (b.o.id - a.o.id));
+                filtered = scored.map(x => x.o);
+            } else {
+                filtered = filtered.filter(o => {
+                    if (window.smartSearchMatch) {
+                        const itemTexts = (o.items || []).map(i => `${i.product_name || ''} ${i.sku || ''} ${i.serial_number || ''} ${i.note || ''}`);
+                        return window.smartSearchMatch([
+                            o.order_code,
+                            o.customer_name,
+                            o.customer_phone,
+                            o.phone,
+                            o.salesperson_name,
+                            o.salesperson_code,
+                            o.notes,
+                            ...itemTexts
+                        ], term);
+                    }
+                    const code = String(o.order_code || '').toLowerCase();
+                    const name = String(o.customer_name || '').toLowerCase();
+                    const phone = String(o.customer_phone || o.phone || '').toLowerCase();
+                    const sp = String(o.salesperson_name || o.salesperson_code || '').toLowerCase();
+                    const notes = String(o.notes || '').toLowerCase();
+                    const itemsMatch = (o.items || []).some(i => 
+                        String(i.product_name || '').toLowerCase().includes(term) || 
+                        String(i.sku || '').toLowerCase().includes(term) ||
+                        String(i.note || '').toLowerCase().includes(term)
+                    );
+                    return code.includes(term) || name.includes(term) || phone.includes(term) || sp.includes(term) || notes.includes(term) || itemsMatch;
+                });
+            }
         }
 
         // 3. Lọc theo khoảng ngày (YYYY-MM-DD) - Nếu người dùng đang tìm kiếm từ khóa cụ thể thì không bị giới hạn bởi ngày
@@ -2090,6 +2256,9 @@ window.modOrders = {
     clearFilters: () => {
         const s = document.getElementById('filter-search');
         if (s) s.value = '';
+        if (window.location.hash && window.location.hash.includes('?')) {
+            try { history.replaceState(null, '', '#order-history'); } catch (e) {}
+        }
         window.modOrders.init();
     },
 
@@ -2139,11 +2308,48 @@ window.modOrders = {
                     window.modOrders.openDetail(id);
                 }
             } else {
-                alert("❌ Lỗi đổi trạng thái: " + updateData.error);
+                const msg = updateData.error || 'Không thể đổi trạng thái';
+                alert(msg.startsWith('⛔') ? msg : ("❌ Lỗi đổi trạng thái: " + msg));
             }
         } catch(e) {
             alert("❌ Lỗi kết nối máy chủ!");
         }
+    },
+
+    onFloatStatusChange: async (newStatus) => {
+        const o = window.modOrders.currentData;
+        const mainSel = document.getElementById('dt-status-select');
+        const floatSel = document.getElementById('dt-float-status-select');
+        if (!o) return;
+        const prevStatus = o.status || 'PENDING';
+        const resetSelects = () => {
+            if (mainSel) mainSel.value = prevStatus;
+            if (floatSel) floatSel.value = prevStatus;
+        };
+        if (!newStatus || newStatus === prevStatus) return;
+
+        if (prevStatus === 'COMPLETED' && newStatus !== 'RETURNED') {
+            resetSelects();
+            alert('🔒 Đơn hàng đã HOÀN THÀNH nên bị khóa đổi trạng thái! Nếu khách trả hàng, hãy chọn Trả Hàng / Nhập Kho QC.');
+            return;
+        }
+        if (newStatus === 'CANCELLED') {
+            resetSelects();
+            window.modOrders.openCancelModal();
+            return;
+        }
+        if (newStatus === 'RETURNED') {
+            resetSelects();
+            window.modOrders.openReturnModal();
+            return;
+        }
+
+        // Gọi luồng đổi trạng thái có hộp thoại xác nhận chuẩn ERP
+        await window.modOrders.requestStatusChange(o.id, newStatus);
+        // Nếu người dùng bấm Hủy ở hộp thoại xác nhận hoặc máy chủ từ chối -> đồng bộ lại đúng trạng thái thực
+        const latestStatus = window.modOrders.currentData?.status || prevStatus;
+        if (mainSel) mainSel.value = latestStatus;
+        if (floatSel) floatSel.value = latestStatus;
     },
 
     renderTable: (list, totalCount, currentCount) => {
@@ -2330,6 +2536,13 @@ window.modOrders = {
                 </span>
             ` : '';
 
+            const whSummaryText = o.assigned_warehouses_summary || o.warehouse_name || 'Kho Tổng Biên Hoà';
+            const whDispatchBadge = o.is_split_warehouse
+                ? `<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-purple-50 text-purple-800 border border-purple-200 text-[9px] font-black shadow-2xs" title="Đơn ghép đa kho: ${whSummaryText}"><i class="fas fa-code-branch text-purple-600"></i> <span>${whSummaryText}</span></span>`
+                : (o.warehouse_dispatch_confirmed
+                    ? `<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-emerald-50 text-emerald-800 border border-emerald-300 text-[9px] font-black shadow-2xs" title="Đã xác nhận gán kho xuất: ${whSummaryText}${o.warehouse_dispatched_by ? ' • Bởi ' + o.warehouse_dispatched_by : ''}"><i class="fas fa-check-circle text-emerald-600"></i> <span>${whSummaryText}</span></span>`
+                    : `<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-indigo-50 text-indigo-700 border border-indigo-200 text-[9px] font-bold shadow-2xs" title="Kho lấy hàng: ${whSummaryText}"><i class="fas fa-warehouse text-indigo-500"></i> <span>${whSummaryText}</span></span>`);
+
             // Checkbox cho Desktop & Mobile
             const chkDesktop = isAdminUser ? `
                 <td class="p-4 py-3 text-center align-middle td-bulk-col" onclick="event.stopPropagation()">
@@ -2349,7 +2562,7 @@ window.modOrders = {
                         <i class="fas fa-copy text-[11px] text-slate-400 group-hover/code:text-amber-600 opacity-60 group-hover/code:opacity-100 transition"></i>
                     </span>
                     <br><span class="text-[9px] text-slate-400 font-normal">${dateStr}</span>
-                    ${proofBadge ? `<div class="mt-1">${proofBadge}</div>` : ''}
+                    <div class="mt-1 flex flex-wrap gap-1">${whDispatchBadge}${proofBadge}</div>
                 </td>
                 <td class="p-4 py-3">
                     <p class="font-bold text-slate-800 text-[13px]">${o.customer_name || 'Khách Lẻ'} ${isVip}</p>
@@ -2371,6 +2584,7 @@ window.modOrders = {
                             <span>${o.order_code}</span>
                             <i class="fas fa-copy text-[10px] text-amber-700/60"></i>
                         </span>
+                        ${whDispatchBadge}
                         <span class="text-[10px] text-slate-400 font-medium">${dateStr}</span>
                         ${proofBadge}
                     </div>
@@ -2431,10 +2645,22 @@ window.modOrders = {
     },
 
     applyCompletedLockUI: (isLocked) => {
+        const allowPayAdjust = Boolean(isLocked && window.modOrders.canAdjustCompletedPayment());
+        const o = window.modOrders.currentData || {};
+        const fmt = (num) => new Intl.NumberFormat('vi-VN').format(Math.round(num || 0));
+
         const banner = document.getElementById('dt-completed-lock-banner');
+        const bannerDesc = document.getElementById('dt-completed-lock-desc');
         if (banner) {
             if (isLocked) banner.classList.remove('hidden');
             else banner.classList.add('hidden');
+        }
+        if (bannerDesc && isLocked) {
+            if (allowPayAdjust) {
+                bannerDesc.innerHTML = 'Sản phẩm, giá bán, chi phí &amp; kho đã được khóa an toàn để bảo vệ tồn kho &amp; giá vốn. Riêng <strong>Kế Toán &amp; Admin</strong> được phép điều chỉnh <strong>Thu tại đơn (Cọc/TT)</strong> &amp; <strong>Hình thức TT</strong> ngay trong thẻ <em>Tài Chính &amp; Công Nợ</em> bên dưới.';
+            } else {
+                bannerDesc.innerHTML = 'Đơn hàng đã hoàn tất không thể thêm/sửa sản phẩm, chi phí hay sửa tiền thu tại đơn. Nếu cần điều chỉnh tiền thu tại đơn, vui lòng báo <strong>Kế Toán hoặc Admin</strong>, hoặc nhập thu công nợ tại <strong>Cổng Kế Toán → Sổ Nợ</strong>.';
+            }
         }
 
         const saveBtns = document.querySelectorAll('.btn-save-order-trigger');
@@ -2467,11 +2693,12 @@ window.modOrders = {
 
         const quickPaidBtns = document.getElementById('dt-paid-quick-btns');
         if (quickPaidBtns) {
-            if (isLocked) quickPaidBtns.classList.add('hidden');
+            if (isLocked && !allowPayAdjust) quickPaidBtns.classList.add('hidden');
             else quickPaidBtns.classList.remove('hidden');
         }
 
-        const editableIds = [
+        // Luôn khóa chặt thông tin khách, sản phẩm, giá, phí, giao vận, ghi chú trên đơn COMPLETED
+        const alwaysLockedIds = [
             'dt-customer-name-input',
             'dt-discount-amount', 'dt-points-discount',
             'dt-fee-payer-customer', 'dt-shipping-fee', 'dt-station-fee',
@@ -2479,10 +2706,9 @@ window.modOrders = {
             'dt-cost-fund-source', 'dt-sync-accounting',
             'dt-saved-shipping-select', 'dt-delivery', 'dt-carrier-address',
             'dt-driver', 'dt-vehicle-plate', 'dt-recipient-name', 'dt-recipient-phone',
-            'dt-plate', 'dt-shipping-note', 'dt-notes',
-            'dt-payment-method', 'dt-paid-money'
+            'dt-plate', 'dt-shipping-note', 'dt-notes'
         ];
-        editableIds.forEach(id => {
+        alwaysLockedIds.forEach(id => {
             const el = document.getElementById(id);
             if (el) {
                 el.disabled = Boolean(isLocked);
@@ -2490,6 +2716,108 @@ window.modOrders = {
                 else el.classList.remove('opacity-75', 'cursor-not-allowed');
             }
         });
+
+        // Riêng Hình Thức TT & Thu Tại Đơn (Cọc/TT): mở cho Kế Toán & Admin trên đơn COMPLETED
+        const paymentIds = ['dt-payment-method', 'dt-paid-money'];
+        const lockPaymentInputs = Boolean(isLocked && !allowPayAdjust);
+        paymentIds.forEach(id => {
+            const el = document.getElementById(id);
+            if (el) {
+                el.disabled = lockPaymentInputs;
+                if (lockPaymentInputs) {
+                    el.classList.add('opacity-75', 'cursor-not-allowed');
+                    el.classList.remove('border-emerald-500/80', 'ring-1', 'ring-emerald-500/40');
+                } else {
+                    el.classList.remove('opacity-75', 'cursor-not-allowed');
+                    if (allowPayAdjust) {
+                        el.classList.add('border-emerald-500/80', 'ring-1', 'ring-emerald-500/40');
+                    } else {
+                        el.classList.remove('border-emerald-500/80', 'ring-1', 'ring-emerald-500/40');
+                    }
+                }
+            }
+        });
+
+        // Khung nút lưu điều chỉnh Thu tại đơn cho Kế Toán & Admin
+        const floatPayBtn = document.getElementById('btn-save-payment-float');
+        if (floatPayBtn) {
+            if (allowPayAdjust) {
+                floatPayBtn.classList.remove('hidden');
+                floatPayBtn.classList.add('flex');
+            } else {
+                floatPayBtn.classList.add('hidden');
+                floatPayBtn.classList.remove('flex');
+            }
+        }
+        const adjustBox = document.getElementById('dt-completed-payment-adjust-box');
+        if (adjustBox) {
+            if (allowPayAdjust) {
+                adjustBox.classList.remove('hidden');
+                const linkedTxs = Array.isArray(o.linked_debt_txs) ? o.linked_debt_txs : [];
+                const ttTx = linkedTxs.find(t => String(t.code || '').toUpperCase() === ('TT-' + String(o.order_code || '')).toUpperCase());
+                const ptTxs = linkedTxs.filter(t => String(t.code || '').toUpperCase().startsWith('PT-'));
+                const fifoOffset = parseFloat(o.fifo_offset_amount) || 0;
+
+                const hintEl = document.getElementById('dt-adjust-debt-link-hint');
+                const chkEl = document.getElementById('dt-adjust-sync-debt-chk');
+                const lblEl = document.getElementById('dt-adjust-sync-debt-label');
+                const reasonEl = document.getElementById('dt-adjust-payment-reason');
+                if (reasonEl) reasonEl.value = '';
+
+                if (ttTx) {
+                    if (hintEl) {
+                        hintEl.className = 'text-[10px] leading-relaxed rounded-lg px-2.5 py-2 bg-emerald-950/70 border border-emerald-500/40 text-emerald-200';
+                        hintEl.innerHTML = `<i class="fas fa-link text-emerald-400 mr-1"></i>Đơn đang liên kết phiếu Sổ Nợ <strong>${ttTx.code}</strong> (${fmt(ttTx.amount)} đ). Khi lưu, hệ thống sẽ tự động cập nhật (hoặc xóa nếu về 0 đ) phiếu này &amp; chốt lại Công nợ khách hàng.`;
+                    }
+                    if (chkEl) {
+                        chkEl.checked = true;
+                        chkEl.disabled = true;
+                    }
+                    if (lblEl) {
+                        lblEl.innerHTML = `Tự động đồng bộ phiếu Sổ Nợ <span class="font-mono text-emerald-300">${ttTx.code}</span> (bắt buộc để khớp sổ)`;
+                    }
+                } else if (ptTxs.length > 0) {
+                    const ptDesc = ptTxs.map(p => `<strong>${p.code}</strong> (${fmt(p.amount)} đ)`).join(', ');
+                    if (hintEl) {
+                        hintEl.className = 'text-[10px] leading-relaxed rounded-lg px-2.5 py-2 bg-amber-950/70 border border-amber-500/50 text-amber-200';
+                        hintEl.innerHTML = `<i class="fas fa-exclamation-triangle text-amber-400 mr-1"></i>Đơn đang gắn phiếu thu nợ ${ptDesc} bên Sổ Nợ/Sổ Quỹ. <strong>Mặc định chỉ sửa số tiền hiển thị trên đơn</strong> (không tạo thêm phiếu TT- để tránh tính trùng công nợ).`;
+                    }
+                    if (chkEl) {
+                        chkEl.checked = false;
+                        chkEl.disabled = false;
+                    }
+                    if (lblEl) {
+                        lblEl.innerHTML = `Tạo thêm phiếu <span class="font-mono text-amber-300">TT-${o.order_code || ''}</span> vào Sổ Nợ (chỉ tích nếu là khoản thu MỚI ngoài phiếu PT-)`;
+                    }
+                } else if (fifoOffset > 0) {
+                    if (hintEl) {
+                        hintEl.className = 'text-[10px] leading-relaxed rounded-lg px-2.5 py-2 bg-indigo-950/80 border border-indigo-500/40 text-indigo-200';
+                        hintEl.innerHTML = `<i class="fas fa-bolt text-amber-400 mr-1"></i>Đơn đang được cấn trừ <strong>+${fmt(fifoOffset)} đ</strong> từ Sổ Nợ (FIFO). Nếu khoản tiền này ĐÃ nhập bên Sổ Nợ, hãy để trống ô đồng bộ bên dưới để không tính trùng 2 lần.`;
+                    }
+                    if (chkEl) {
+                        chkEl.checked = false;
+                        chkEl.disabled = false;
+                    }
+                    if (lblEl) {
+                        lblEl.innerHTML = `Đồng bộ tạo phiếu <span class="font-mono text-emerald-300">TT-${o.order_code || ''}</span> vào Sổ Nợ (chỉ tích nếu là tiền thu MỚI chưa nhập Sổ Nợ)`;
+                    }
+                } else {
+                    if (hintEl) {
+                        hintEl.className = 'text-[10px] leading-relaxed rounded-lg px-2.5 py-2 bg-slate-800/90 border border-slate-700 text-slate-300';
+                        hintEl.innerHTML = `<i class="fas fa-sync-alt text-emerald-400 mr-1"></i>Chưa có phiếu thu gắn trực tiếp cho đơn này. Tích ô bên dưới để tự động tạo phiếu <strong>TT-${o.order_code || ''}</strong> bên Sổ Nợ &amp; cập nhật Công nợ khách hàng.`;
+                    }
+                    if (chkEl) {
+                        chkEl.checked = true;
+                        chkEl.disabled = false;
+                    }
+                    if (lblEl) {
+                        lblEl.innerHTML = `Đồng bộ vào Sổ Nợ Kế Toán (phiếu <span class="font-mono text-emerald-300">TT-${o.order_code || ''}</span>)`;
+                    }
+                }
+            } else {
+                adjustBox.classList.add('hidden');
+            }
+        }
     },
 
     openDetail: async (id) => {
@@ -2508,7 +2836,18 @@ window.modOrders = {
                 
                 const os = o.status || 'PENDING';
                 const isLocked = (os === 'COMPLETED');
-                document.getElementById('dt-status-select').value = os;
+                const mainStatusSel = document.getElementById('dt-status-select');
+                if (mainStatusSel) {
+                    mainStatusSel.value = os;
+                    mainStatusSel.disabled = isLocked;
+                }
+                const floatStatusSel = document.getElementById('dt-float-status-select');
+                if (floatStatusSel) {
+                    floatStatusSel.value = os;
+                    floatStatusSel.disabled = isLocked;
+                    floatStatusSel.classList.toggle('opacity-60', isLocked);
+                    floatStatusSel.classList.toggle('cursor-not-allowed', isLocked);
+                }
 
                 // Cập nhật badge trên header
                 const headerBadge = document.getElementById('dt-header-status-badge');
@@ -2631,8 +2970,8 @@ window.modOrders = {
 
                 // Giữ nguyên số tiền thu trực tiếp tại đơn trong ô input (tránh nhân đôi công nợ)
                 document.getElementById('dt-paid-money').value = fmt(parseFloat(o.direct_paid_amount ?? o.paid_amount) || 0);
-                if (document.getElementById('dt-payment-method') && o.payment_method) {
-                    document.getElementById('dt-payment-method').value = o.payment_method;
+                if (document.getElementById('dt-payment-method')) {
+                    document.getElementById('dt-payment-method').value = window.modOrders.normalizePaymentMethod(o.payment_method);
                 }
                 
                 // RENDER QUICK ACTION TRONG DETAIL
@@ -2659,13 +2998,31 @@ window.modOrders = {
                 }
                 actionZone.innerHTML = actionHtml + '<div class="pt-2 border-t border-slate-100 mt-2"><button type="button" onclick="window.modOrders.openDeleteModal()" class="w-full h-9 flex items-center justify-center bg-slate-800 hover:bg-black text-white font-bold rounded-lg transition text-[11px] uppercase shadow-2xs cursor-pointer"><i class="fas fa-trash-alt mr-1 text-red-400"></i> XÓA ĐƠN NÀY</button></div>';
 
+                // RENDER NÚT ĐỔI TRẠNG THÁI 1 CHẠM NGAY TRÊN THANH NỔI DƯỚI CÙNG
+                const floatNextZone = document.getElementById('dt-float-next-action');
+                if (floatNextZone) {
+                    if (isLocked) {
+                        floatNextZone.innerHTML = `<span class="w-full lg:w-auto px-3 py-2.5 rounded-xl bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 text-[11px] font-black flex items-center justify-center gap-1.5 whitespace-nowrap"><i class="fas fa-lock"></i> ĐÃ HOÀN THÀNH</span>`;
+                    } else if (flow) {
+                        floatNextZone.innerHTML = `<button type="button" onclick="window.modOrders.requestStatusChange(${o.id}, '${flow.next}')" class="w-full lg:w-auto px-3 sm:px-4 py-2.5 ${flow.color} active:scale-95 text-white font-black text-[11px] sm:text-xs rounded-xl shadow-md transition uppercase cursor-pointer flex items-center justify-center gap-1 whitespace-nowrap truncate">${flow.btnLabel}</button>`;
+                    } else {
+                        floatNextZone.innerHTML = '';
+                    }
+                }
+
                 // Áp dụng khóa giao diện nếu đơn đã Hoàn thành
                 window.modOrders.applyCompletedLockUI(isLocked);
+
+                if (!window.modOrders._warehousesLoaded) {
+                    await window.modOrders.loadWarehouses();
+                }
+                window.modOrders.warehouseDirty = false;
 
                 // Nạp và render danh sách thiết bị
                 window.modOrders.currentItems = (o.items || []).map((i, idx) => ({
                     ...i,
-                    id: i.id || ('item_' + (idx + 1))
+                    id: i.id || ('item_' + (idx + 1)),
+                    _origWarehouseId: i.warehouse_id || null
                 }));
                 window.modOrders.renderCurrentItems();
                 window.modOrders.renderDocs(o.docs || []);
@@ -2696,6 +3053,376 @@ window.modOrders = {
         } catch(e) {
             console.error("Open detail error:", e);
             alert("❌ Lỗi khi tải chi tiết đơn hàng!");
+        }
+    },
+
+    warehouses: [
+        { id: 'W_1787251173853', code: 'KBH', name: 'Kho Tổng Biên Hoà' },
+        { id: 'W_1787299591212', code: 'KBD', name: 'Kho Bình Dương' },
+        { id: 'W_1793366963070', code: 'KGL', name: 'Kho Gia Lai' }
+    ],
+    _warehousesLoaded: false,
+    warehouseDirty: false,
+
+    loadWarehouses: async () => {
+        if (window.modOrders._warehousesLoaded) return;
+        try {
+            const res = await fetch('/api/settings?t=' + Date.now());
+            const json = await res.json();
+            if (json && json.success && json.data && json.data.warehouses) {
+                const raw = json.data.warehouses;
+                const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
+                if (Array.isArray(parsed) && parsed.length > 0) {
+                    window.modOrders.warehouses = parsed;
+                    window.modOrders._warehousesLoaded = true;
+                }
+            }
+        } catch (e) {}
+    },
+
+    getWarehouseName: (whId, fallbackName) => {
+        const list = window.modOrders.warehouses || [];
+        const found = list.find(w => String(w.id) === String(whId || ''));
+        if (found && found.name) return found.name;
+        if (fallbackName) return fallbackName;
+        if (whId === 'W_1787251173853') return 'Kho Biên Hoà';
+        if (whId === 'W_1787299591212') return 'Kho Bình Dương';
+        if (whId === 'W_1793366963070') return 'Kho Gia Lai';
+        return 'Kho Tổng Biên Hoà';
+    },
+
+    getItemWarehouseStock: (item, whId) => {
+        if (!item) return 0;
+        let rawStocks = item.stocks;
+        let fallbackStockQty = parseFloat(item.stock_qty) || 0;
+        if (!rawStocks && item.product_id) {
+            const foundProd = (window.modOrders.allProductsList || []).find(p => Number(p.id) === Number(item.product_id));
+            if (foundProd) {
+                rawStocks = foundProd.stocks;
+                fallbackStockQty = parseFloat(foundProd.stock_qty) || fallbackStockQty;
+            }
+        }
+        let stocksObj = {};
+        if (rawStocks && typeof rawStocks === 'object') {
+            stocksObj = rawStocks;
+        } else if (typeof rawStocks === 'string' && rawStocks.trim()) {
+            try { stocksObj = JSON.parse(rawStocks); } catch (e) { stocksObj = {}; }
+        }
+        if (Object.keys(stocksObj).length > 0) {
+            return parseFloat(stocksObj[whId]) || 0;
+        }
+        return String(whId) === 'W_1787251173853' ? fallbackStockQty : 0;
+    },
+
+    syncDomInputsToCurrentItems: () => {
+        const parseMoney = window.modOrders.parseMoney;
+        (window.modOrders.currentItems || []).forEach(i => {
+            const qEl = document.getElementById('qty-input-' + i.id) || document.getElementById('m-qty-input-' + i.id);
+            const pEl = document.getElementById('price-input-' + i.id) || document.getElementById('m-price-input-' + i.id);
+            const sEl = document.getElementById('serial-input-' + i.id) || document.getElementById('m-serial-input-' + i.id);
+            const nEl = document.getElementById('note-input-' + i.id) || document.getElementById('m-note-input-' + i.id);
+            if (qEl) i.quantity = Math.max(1, parseFloat(qEl.value) || 1);
+            if (pEl) i.price = parseMoney(pEl.value);
+            if (sEl) i.serial_number = sEl.value;
+            if (nEl) i.note = nEl.value;
+        });
+    },
+
+    renderWarehouseDispatchBar: () => {
+        const bar = document.getElementById('dt-warehouse-dispatch-bar');
+        const statusBox = document.getElementById('dt-wh-dispatch-status-box');
+        const quickBtns = document.getElementById('dt-wh-quick-buttons');
+        const quickWrap = document.getElementById('dt-wh-quick-buttons-wrap');
+        const confirmBtn = document.getElementById('btn-dt-confirm-wh-dispatch');
+        const confirmLbl = document.getElementById('lbl-dt-confirm-wh-dispatch');
+        if (!bar || !statusBox) return;
+
+        const o = window.modOrders.currentData || {};
+        const items = window.modOrders.currentItems || [];
+        const whs = window.modOrders.warehouses || [];
+        const isLocked = (o.status === 'COMPLETED' || o.status === 'CANCELLED' || o.status === 'RETURNED');
+
+        const activeWhIds = [...new Set(items.map(i => i.warehouse_id).filter(Boolean))];
+        const activeWhNames = activeWhIds.map(id => window.modOrders.getWarehouseName(id));
+        const summaryWhText = activeWhNames.length > 0
+            ? activeWhNames.join(' + ')
+            : (o.warehouse_name || window.modOrders.getWarehouseName(o.warehouse_id || 'W_1787251173853'));
+
+        if (window.modOrders.warehouseDirty) {
+            bar.className = 'mb-3 rounded-xl border-2 border-amber-400 bg-gradient-to-r from-amber-50 via-orange-50/70 to-amber-50/50 p-2.5 sm:p-3 space-y-2 shadow-sm';
+            statusBox.innerHTML = `
+                <span class="px-2 py-0.5 rounded-md bg-amber-500 text-slate-950 font-black text-[10px] uppercase flex items-center gap-1 shadow-2xs">
+                    <i class="fas fa-bolt"></i> Đang đổi kho xuất
+                </span>
+                <span class="text-xs font-black text-amber-950">Kho đã chọn: <strong class="text-indigo-700 underline">${summaryWhText}</strong></span>
+                <span class="text-[10px] text-amber-800 font-bold">(Bấm nút bên phải để chốt chuyển đơn về kho ngay)</span>
+            `;
+        } else if (o.warehouse_dispatch_confirmed) {
+            const dispTime = o.warehouse_dispatched_at
+                ? (window.formatVietnamDateTime ? window.formatVietnamDateTime(o.warehouse_dispatched_at) : new Date(o.warehouse_dispatched_at).toLocaleString('vi-VN'))
+                : '';
+            bar.className = 'mb-3 rounded-xl border border-emerald-300 bg-gradient-to-r from-emerald-50/90 via-teal-50/60 to-white p-2.5 sm:p-3 space-y-2 shadow-2xs';
+            statusBox.innerHTML = `
+                <span class="px-2 py-0.5 rounded-md bg-emerald-600 text-white font-black text-[10px] uppercase flex items-center gap-1 shadow-2xs">
+                    <i class="fas fa-check-circle"></i> Đã xác nhận gán kho
+                </span>
+                <span class="text-xs font-black text-emerald-950">${summaryWhText}</span>
+                ${o.warehouse_dispatched_by ? `<span class="text-[10px] text-emerald-700 font-bold">• Bởi ${o.warehouse_dispatched_by}${dispTime ? ' (' + dispTime + ')' : ''}</span>` : ''}
+            `;
+        } else {
+            bar.className = 'mb-3 rounded-xl border border-indigo-200 bg-gradient-to-r from-indigo-50/90 via-blue-50/70 to-slate-50 p-2.5 sm:p-3 space-y-2 shadow-2xs';
+            statusBox.innerHTML = `
+                <span class="px-2 py-0.5 rounded-md bg-indigo-100 text-indigo-800 border border-indigo-300 font-black text-[10px] uppercase flex items-center gap-1">
+                    <i class="fas fa-warehouse"></i> Kho lấy hàng
+                </span>
+                <span class="text-xs font-black text-slate-900">${summaryWhText}</span>
+                ${o.has_unassigned_warehouse ? `<span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 border border-amber-300 text-[9px] font-black">⚠️ Chưa chốt gán kho chi nhánh</span>` : ''}
+            `;
+        }
+
+        if (quickWrap && quickBtns) {
+            if (isLocked) {
+                quickWrap.classList.add('hidden');
+            } else {
+                quickWrap.classList.remove('hidden');
+                quickBtns.innerHTML = whs.map(w => {
+                    const isAllThisWh = activeWhIds.length === 1 && String(activeWhIds[0]) === String(w.id);
+                    const cls = isAllThisWh
+                        ? 'px-2.5 py-1 rounded-lg bg-indigo-600 text-white border border-indigo-700 font-black text-[11px] shadow-2xs flex items-center gap-1 cursor-pointer'
+                        : 'px-2.5 py-1 rounded-lg bg-white hover:bg-indigo-50 text-slate-800 border border-indigo-200 font-bold text-[11px] shadow-2xs transition flex items-center gap-1 cursor-pointer active:scale-95';
+                    return `<button type="button" onclick="window.modOrders.setAllOrderItemsWarehouse('${w.id}')" class="${cls}" title="Chuyển toàn bộ sản phẩm của đơn sang lấy tại ${w.name}">
+                        <i class="fas ${isAllThisWh ? 'fa-check-circle text-emerald-300' : 'fa-warehouse text-indigo-500'} text-[10px]"></i>
+                        <span>${w.name}</span>
+                    </button>`;
+                }).join('');
+            }
+        }
+
+        if (confirmBtn && confirmLbl) {
+            if (isLocked || items.length === 0) {
+                confirmBtn.classList.add('hidden');
+            } else {
+                confirmBtn.classList.remove('hidden');
+                if (window.modOrders.warehouseDirty || !o.warehouse_dispatch_confirmed) {
+                    confirmBtn.className = 'bg-gradient-to-r from-emerald-600 to-indigo-600 hover:from-emerald-700 hover:to-indigo-700 active:scale-95 text-white px-3 py-1.5 rounded-lg font-black text-[11px] shadow-md transition flex items-center gap-1.5 cursor-pointer ring-2 ring-emerald-400/50';
+                    confirmLbl.innerText = `Xác Nhận Gán Cho: ${summaryWhText}`;
+                } else {
+                    confirmBtn.className = 'bg-white hover:bg-emerald-50 text-emerald-800 border border-emerald-300 active:scale-95 px-2.5 py-1 rounded-lg font-black text-[10px] shadow-2xs transition flex items-center gap-1 cursor-pointer';
+                    confirmLbl.innerText = 'Đã Gán Kho (Bấm Để Cập Nhật Lại)';
+                }
+            }
+        }
+    },
+
+    setItemWarehouse: (itemId, newWhId) => {
+        if (window.modOrders.currentData && window.modOrders.currentData.status === 'COMPLETED') {
+            return alert('🔒 Đơn hàng đã HOÀN THÀNH nên đã khóa chỉnh sửa!');
+        }
+        window.modOrders.syncDomInputsToCurrentItems();
+        const item = (window.modOrders.currentItems || []).find(x => String(x.id) === String(itemId));
+        if (!item || !newWhId) return;
+        item.warehouse_id = newWhId;
+        item.warehouse_name = window.modOrders.getWarehouseName(newWhId);
+        window.modOrders.warehouseDirty = true;
+        window.modOrders.renderCurrentItems();
+    },
+
+    setAllOrderItemsWarehouse: (whId) => {
+        if (window.modOrders.currentData && window.modOrders.currentData.status === 'COMPLETED') {
+            return alert('🔒 Đơn hàng đã HOÀN THÀNH nên đã khóa chỉnh sửa!');
+        }
+        if (!whId) return;
+        window.modOrders.syncDomInputsToCurrentItems();
+        const whName = window.modOrders.getWarehouseName(whId);
+        (window.modOrders.currentItems || []).forEach(it => {
+            it.warehouse_id = whId;
+            it.warehouse_name = whName;
+        });
+        window.modOrders.warehouseDirty = true;
+        window.modOrders.renderCurrentItems();
+    },
+
+    splitItemWarehouse: (itemId) => {
+        if (window.modOrders.currentData && window.modOrders.currentData.status === 'COMPLETED') {
+            return alert('🔒 Đơn hàng đã HOÀN THÀNH nên đã khóa chỉnh sửa!');
+        }
+        window.modOrders.syncDomInputsToCurrentItems();
+        const item = (window.modOrders.currentItems || []).find(x => String(x.id) === String(itemId));
+        if (!item) return;
+        const whs = window.modOrders.warehouses || [];
+        if (whs.length < 2) return alert('Hệ thống cần tối thiểu 2 kho để tách kho xuất!');
+        const totalQty = parseFloat(item.quantity) || 1;
+        if (totalQty <= 1) return alert('Số lượng sản phẩm cần lớn hơn 1 để tách lấy hàng từ 2 kho!');
+
+        const curWhId = item.warehouse_id || 'W_1787251173853';
+        const curWhName = window.modOrders.getWarehouseName(curWhId, item.warehouse_name);
+        const curStock = window.modOrders.getItemWarehouseStock(item, curWhId);
+        const otherWhs = whs.filter(w => String(w.id) !== String(curWhId));
+        otherWhs.sort((a, b) => window.modOrders.getItemWarehouseStock(item, b.id) - window.modOrders.getItemWarehouseStock(item, a.id));
+        const targetWh = otherWhs[0];
+        const suggestedKeep = (curStock > 0 && curStock < totalQty) ? curStock : Math.floor(totalQty / 2);
+        const suggestedMove = Math.max(1, totalQty - suggestedKeep);
+
+        const rawQty = prompt(
+            `🔀 TÁCH KHO LẤY HÀNG CHO: ${item.product_name} (Tổng SL: ${totalQty})\n` +
+            `• Kho hiện tại [${curWhName}] đang tồn: ${curStock}\n` +
+            `• Nhập số lượng muốn tách sang [${targetWh.name}] (từ 1 đến ${totalQty - 1}):`,
+            String(suggestedMove)
+        );
+        if (rawQty === null) return;
+        const moveQty = parseInt(String(rawQty).replace(/[^0-9]/g, ''), 10);
+        if (isNaN(moveQty) || moveQty < 1 || moveQty >= totalQty) {
+            return alert(`Số lượng tách phải từ 1 đến ${totalQty - 1}!`);
+        }
+
+        item.quantity = totalQty - moveQty;
+        window.modOrders.currentItems.push({
+            ...item,
+            id: 'new_split_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+            quantity: moveQty,
+            serial_number: '',
+            warehouse_id: targetWh.id,
+            warehouse_name: targetWh.name
+        });
+        window.modOrders.warehouseDirty = true;
+        window.modOrders.renderCurrentItems();
+    },
+
+    confirmWarehouseDispatchNow: async () => {
+        const id = window.modOrders.currentDetailId;
+        const o = window.modOrders.currentData;
+        if (!id || !o) return;
+        if (o.status === 'COMPLETED') {
+            return alert('🔒 Đơn hàng đã HOÀN THÀNH nên đã khóa điều phối kho!');
+        }
+        window.modOrders.syncDomInputsToCurrentItems();
+        const items = window.modOrders.currentItems || [];
+        if (items.length === 0) {
+            return alert('⚠️ Đơn hàng chưa có sản phẩm nào để điều phối kho!');
+        }
+
+        // Kiểm tra xem có thêm/xóa/tách dòng mới hoặc sửa số lượng chưa lưu không
+        const origItems = o.items || [];
+        const hasStructuralChanges = items.length !== origItems.length || items.some(it => {
+            if (String(it.id).startsWith('new_') || String(it.id).startsWith('item_')) return true;
+            const orig = origItems.find(x => String(x.id) === String(it.id));
+            if (!orig) return true;
+            return (parseFloat(orig.quantity) || 0) !== (parseFloat(it.quantity) || 0)
+                || (parseFloat(orig.price) || 0) !== (parseFloat(it.price) || 0);
+        });
+
+        const activeWhNames = [...new Set(items.map(i => window.modOrders.getWarehouseName(i.warehouse_id, i.warehouse_name)).filter(Boolean))];
+        const summaryWh = activeWhNames.join(' + ') || 'Kho chỉ định';
+
+        let promoteToCmd = false;
+        if (['PENDING', 'PROCESSING'].includes(o.status)) {
+            promoteToCmd = confirm(
+                `📡 XÁC NHẬN GÁN ĐƠN ${o.order_code} CHO [${summaryWh}]:\n\n` +
+                `Đơn hiện đang ở trạng thái [${o.status === 'PENDING' ? 'CHỜ XÁC NHẬN' : 'ĐANG XỬ LÝ'}].\n` +
+                `• Nhấn OK: Xác nhận gán kho VÀ PHÁT LỆNH XUẤT KHO luôn để Thủ kho [${summaryWh}] nhận đơn ngay.\n` +
+                `• Nhấn Cancel (Hủy): Chỉ lưu gán kho [${summaryWh}], giữ nguyên trạng thái đơn hiện tại.`
+            );
+        }
+
+        const btn = document.getElementById('btn-dt-confirm-wh-dispatch');
+        const origHtml = btn ? btn.innerHTML : '';
+        if (btn) {
+            btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Đang điều phối...';
+            btn.classList.add('opacity-60', 'pointer-events-none');
+        }
+
+        try {
+            if (hasStructuralChanges) {
+                // Nếu Sale vừa thêm/xóa/tách dòng sản phẩm vừa đổi kho -> Lưu đồng bộ qua PUT /api/orders/:id
+                const statusVal = promoteToCmd ? 'SHIPPING_CMD' : (document.getElementById('dt-status-select')?.value || o.status);
+                const parseMoney = window.modOrders.parseMoney;
+                const custIdVal = document.getElementById('dt-customer-id-input')?.value;
+                const fullPayload = {
+                    customer_id: custIdVal ? parseInt(custIdVal, 10) : null,
+                    customer_name: document.getElementById('dt-customer-name-input').value.trim(),
+                    customer_phone: document.getElementById('dt-customer-phone-input').value.trim(),
+                    customer_address: document.getElementById('dt-customer-address-input').value.trim(),
+                    delivery_company: document.getElementById('dt-delivery').value,
+                    carrier_address: document.getElementById('dt-carrier-address')?.value.trim() || '',
+                    driver_name: document.getElementById('dt-driver').value,
+                    vehicle_plate: document.getElementById('dt-vehicle-plate')?.value.trim() || '',
+                    recipient_name: document.getElementById('dt-recipient-name')?.value.trim() || '',
+                    recipient_phone: document.getElementById('dt-recipient-phone')?.value.trim() || '',
+                    license_plate: document.getElementById('dt-plate').value,
+                    shipping_note: document.getElementById('dt-shipping-note')?.value.trim() || '',
+                    notes: document.getElementById('dt-notes').value,
+                    paid_amount: parseMoney(document.getElementById('dt-paid-money').value),
+                    payment_method: document.getElementById('dt-payment-method').value,
+                    status: statusVal,
+                    warehouse_dispatch_confirmed: true,
+                    items: items.map(i => ({
+                        id: String(i.id).startsWith('new_') ? undefined : i.id,
+                        product_id: i.product_id,
+                        product_name: i.product_name,
+                        sku: i.sku,
+                        import_price: i.import_price || 0,
+                        quantity: parseFloat(i.quantity) || 1,
+                        price: parseFloat(i.price) || 0,
+                        serial_number: (i.serial_number || '').trim(),
+                        note: (i.note || '').trim(),
+                        warranty_type: i.warranty_type || 'STANDARD',
+                        warranty_months: (i.warranty_type === 'NO_WARRANTY') ? 0 : (i.warranty_months || 24),
+                        warehouse_id: i.warehouse_id || 'W_1787251173853',
+                        warehouse_name: window.modOrders.getWarehouseName(i.warehouse_id, i.warehouse_name)
+                    })),
+                    shipping_fee: parseMoney(document.getElementById('dt-shipping-fee')?.value),
+                    station_fee: parseMoney(document.getElementById('dt-station-fee')?.value),
+                    packaging_fee: parseMoney(document.getElementById('dt-packaging-fee')?.value),
+                    handling_fee: parseMoney(document.getElementById('dt-handling-fee')?.value),
+                    other_fee: parseMoney(document.getElementById('dt-other-fee')?.value),
+                    other_fee_note: document.getElementById('dt-other-fee-note')?.value.trim() || '',
+                    discount_amount: parseMoney(document.getElementById('dt-discount-amount')?.value),
+                    points_discount: parseMoney(document.getElementById('dt-points-discount')?.value),
+                    cost_fund_source: document.getElementById('dt-cost-fund-source')?.value || 'TIEN_MAT_QUY',
+                    sync_accounting: document.getElementById('dt-sync-accounting') ? document.getElementById('dt-sync-accounting').checked : true,
+                    fee_payer: document.getElementById('dt-fee-payer-customer')?.checked ? 'CUSTOMER' : 'SHOP'
+                };
+                const res = await fetch('/api/orders/' + id, {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(fullPayload)
+                });
+                const json = await res.json();
+                if (!json.success) {
+                    return alert('❌ Lỗi lưu điều phối kho: ' + (json.error || 'Không xác định'));
+                }
+            } else {
+                const res = await fetch('/api/orders/' + id + '/assign-warehouse', {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        promote_to_shipping_cmd: promoteToCmd,
+                        items: items.map(i => ({
+                            order_item_id: i.id,
+                            product_id: i.product_id,
+                            warehouse_id: i.warehouse_id || 'W_1787251173853',
+                            warehouse_name: window.modOrders.getWarehouseName(i.warehouse_id, i.warehouse_name),
+                            serial_number: (i.serial_number || '').trim()
+                        }))
+                    })
+                });
+                const json = await res.json();
+                if (!json.success) {
+                    return alert('❌ Lỗi điều phối kho: ' + (json.error || 'Không xác định'));
+                }
+            }
+
+            window.modOrders.warehouseDirty = false;
+            alert(`✅ ĐÃ XÁC NHẬN GÁN ĐƠN ${o.order_code} CHO [${summaryWh}]!${promoteToCmd ? '\n🚛 Đã phát Lệnh Xuất Kho về thẳng máy Thủ kho chi nhánh!' : ''}`);
+            await window.modOrders.openDetail(id);
+            window.modOrders.loadData();
+        } catch (err) {
+            alert('❌ Lỗi kết nối máy chủ khi điều phối kho!');
+        } finally {
+            if (btn) {
+                btn.innerHTML = origHtml;
+                btn.classList.remove('opacity-60', 'pointer-events-none');
+            }
         }
     },
 
@@ -2737,13 +3464,24 @@ window.modOrders = {
         }
 
         const prods = window.modOrders.allProductsList || [];
-        const filtered = prods.filter(p => 
-            window.smartSearchMatch ? window.smartSearchMatch([p.product_name, p.sku], term) :
-            (
-                (p.product_name && p.product_name.toLowerCase().includes(term)) ||
-                (p.sku && p.sku.toLowerCase().includes(term))
-            )
-        ).slice(0, 10);
+        let filtered = [];
+        if (window.smartSearchProductScore) {
+            const scored = [];
+            for (const p of prods) {
+                const sc = window.smartSearchProductScore(p, term);
+                if (sc > 0) scored.push({ p, sc });
+            }
+            scored.sort((a, b) => b.sc - a.sc || (b.p.id - a.p.id));
+            filtered = scored.slice(0, 25).map(x => x.p);
+        } else {
+            filtered = prods.filter(p => 
+                window.smartSearchMatch ? window.smartSearchMatch([p.product_name, p.sku, p.category], term) :
+                (
+                    (p.product_name && p.product_name.toLowerCase().includes(term)) ||
+                    (p.sku && p.sku.toLowerCase().includes(term))
+                )
+            ).slice(0, 25);
+        }
 
         if (filtered.length === 0) {
             resultsDiv.innerHTML = '<div class="p-3 text-center text-xs text-slate-400 font-bold">Không tìm thấy thiết bị phù hợp</div>';
@@ -2831,8 +3569,21 @@ window.modOrders = {
         let matched = [];
 
         if (!term) {
-            // Hiển thị top 10 khách hàng gần nhất
-            matched = custs.slice(0, 10);
+            // Hiển thị top 20 khách hàng ưu tiên VIP & gần nhất
+            matched = [...custs].sort((a, b) => {
+                const ta = parseInt(a.tier || a.vip_level || a.customer_tier || 1) || 1;
+                const tb = parseInt(b.tier || b.vip_level || b.customer_tier || 1) || 1;
+                if (tb !== ta) return tb - ta;
+                return (b.id || 0) - (a.id || 0);
+            }).slice(0, 20);
+        } else if (window.smartSearchCustomerScore) {
+            const scored = [];
+            for (const c of custs) {
+                const sc = window.smartSearchCustomerScore(c, term);
+                if (sc > 0) scored.push({ c, sc });
+            }
+            scored.sort((a, b) => b.sc - a.sc || ((b.c.id || 0) - (a.c.id || 0)));
+            matched = scored.slice(0, 30).map(x => x.c);
         } else {
             matched = custs.filter(c => {
                 if (window.smartSearchMatch) {
@@ -2846,7 +3597,7 @@ window.modOrders = {
                 const comp = (c.vat_company || '').toLowerCase();
                 const addr = (c.address || '').toLowerCase();
                 return name.includes(term) || phone.includes(term) || code.includes(term) || nick.includes(term) || tax.includes(term) || comp.includes(term) || addr.includes(term);
-            }).slice(0, 15);
+            }).slice(0, 30);
         }
 
         window.modOrders.renderCustomerSearchResults(matched, resultsDiv, term);
@@ -3333,10 +4084,16 @@ window.modOrders = {
         if (window.modOrders.currentData && window.modOrders.currentData.status === 'COMPLETED') {
             return alert('🔒 Đơn hàng đã HOÀN THÀNH nên đã khóa chỉnh sửa!');
         }
+        window.modOrders.syncDomInputsToCurrentItems();
         const p = (window.modOrders.allProductsList || []).find(x => x.id === productId);
         if (!p) return;
 
-        const existing = window.modOrders.currentItems.find(x => x.product_id === productId);
+        const defaultOrderWhId = (window.modOrders.currentItems && window.modOrders.currentItems[0]?.warehouse_id)
+            || window.modOrders.currentData?.warehouse_id
+            || 'W_1787251173853';
+        const defaultOrderWhName = window.modOrders.getWarehouseName(defaultOrderWhId);
+
+        const existing = window.modOrders.currentItems.find(x => x.product_id === productId && String(x.warehouse_id || defaultOrderWhId) === String(defaultOrderWhId));
         if (existing) {
             existing.quantity = (parseFloat(existing.quantity) || 0) + 1;
         } else {
@@ -3352,6 +4109,10 @@ window.modOrders = {
                 vat_rate: p.vat_rate !== undefined && p.vat_rate !== null ? parseFloat(p.vat_rate) : 8,
                 accounting_code: p.accounting_code || '',
                 accounting_name: p.accounting_name || '',
+                stocks: p.stocks || null,
+                stock_qty: p.stock_qty || 0,
+                warehouse_id: defaultOrderWhId,
+                warehouse_name: defaultOrderWhName,
                 serial_number: '',
                 note: '',
                 warranty_type: 'STANDARD',
@@ -3368,6 +4129,7 @@ window.modOrders = {
         if (window.modOrders.currentData && window.modOrders.currentData.status === 'COMPLETED') {
             return alert('🔒 Đơn hàng đã HOÀN THÀNH nên đã khóa chỉnh sửa!');
         }
+        window.modOrders.syncDomInputsToCurrentItems();
         const item = (window.modOrders.currentItems || []).find(x => String(x.id) === String(itemId));
         if (item) {
             item.warranty_type = warType;
@@ -3382,6 +4144,7 @@ window.modOrders = {
             return alert('🔒 Đơn hàng đã HOÀN THÀNH nên đã khóa chỉnh sửa!');
         }
         if (!confirm("Xác nhận xóa thiết bị này khỏi đơn hàng?")) return;
+        window.modOrders.syncDomInputsToCurrentItems();
         window.modOrders.currentItems = window.modOrders.currentItems.filter(x => String(x.id) !== String(itemId));
         window.modOrders.renderCurrentItems();
     },
@@ -3390,9 +4153,12 @@ window.modOrders = {
     renderCurrentItems: () => {
         const fmt = (num) => new Intl.NumberFormat('vi-VN').format(num || 0);
         const items = window.modOrders.currentItems || [];
+        const whs = window.modOrders.warehouses || [];
         const isLocked = Boolean(window.modOrders.currentData && window.modOrders.currentData.status === 'COMPLETED');
         const disAttr = isLocked ? 'disabled' : '';
         const disCls = isLocked ? 'opacity-75 cursor-not-allowed' : '';
+
+        window.modOrders.renderWarehouseDispatchBar();
 
         const dtItemsDesktop = document.getElementById('dt-items-desktop');
         const dtItemsMobile = document.getElementById('dt-items-mobile');
@@ -3405,6 +4171,50 @@ window.modOrders = {
             return;
         }
 
+        const buildItemWarehouseControls = (i, isMobile = false) => {
+            const curWhId = i.warehouse_id || window.modOrders.currentData?.warehouse_id || 'W_1787251173853';
+            const curWhName = window.modOrders.getWarehouseName(curWhId, i.warehouse_name);
+            i.warehouse_id = curWhId;
+            i.warehouse_name = curWhName;
+            const qtyNum = parseFloat(i.quantity) || 1;
+            const hasStockData = Boolean(i.stocks || (window.modOrders.allProductsList || []).some(p => Number(p.id) === Number(i.product_id)));
+            const curWhStock = window.modOrders.getItemWarehouseStock(i, curWhId);
+            const isShort = hasStockData && curWhStock < qtyNum;
+
+            const whOpts = whs.map(w => {
+                const st = window.modOrders.getItemWarehouseStock(i, w.id);
+                const stLabel = hasStockData ? ` (Tồn: ${st})` : '';
+                return `<option value="${w.id}" ${String(w.id) === String(curWhId) ? 'selected' : ''}>🏢 ${w.name}${stLabel}</option>`;
+            }).join('');
+
+            const selectCls = isShort
+                ? 'bg-amber-100 text-amber-950 border-amber-400 font-black'
+                : 'bg-indigo-50 text-indigo-800 border-indigo-300 font-black hover:border-indigo-500';
+
+            const splitBtn = (!isLocked && whs.length > 1 && qtyNum > 1)
+                ? `<button type="button" onclick="window.modOrders.splitItemWarehouse('${i.id}')" title="Tách sản phẩm này lấy từ 2 kho chi nhánh khác nhau" class="text-[${isMobile ? '9px' : '10px'}] font-black py-0.5 px-1.5 rounded border bg-white hover:bg-purple-50 text-purple-700 border-purple-300 cursor-pointer transition inline-flex items-center gap-0.5"><i class="fas fa-code-branch text-[8px]"></i> Tách kho</button>`
+                : '';
+
+            let shortHint = '';
+            if (!isLocked && isShort) {
+                const altBtns = whs
+                    .filter(w => String(w.id) !== String(curWhId) && window.modOrders.getItemWarehouseStock(i, w.id) > 0)
+                    .map(w => {
+                        const st = window.modOrders.getItemWarehouseStock(i, w.id);
+                        return `<button type="button" onclick="window.modOrders.setItemWarehouse('${i.id}', '${w.id}')" class="px-1.5 py-0.5 rounded bg-indigo-600 hover:bg-indigo-700 text-white font-black text-[9px] cursor-pointer transition">👉 Chuyển ${w.name} (${st})</button>`;
+                    }).join(' ');
+                shortHint = `<div class="mt-1 px-2 py-1 rounded-md bg-amber-50 border border-amber-200 text-[10px] text-amber-900 flex flex-wrap items-center gap-1">
+                    <span class="font-bold"><i class="fas fa-exclamation-triangle text-amber-600 mr-0.5"></i>${curWhName} tồn <b>${curWhStock}</b> (cần ${qtyNum}).</span>
+                    ${altBtns}
+                </div>`;
+            }
+
+            return {
+                selectHtml: `<select ${disAttr} onchange="window.modOrders.setItemWarehouse('${i.id}', this.value)" title="Đổi kho lấy hàng cho thiết bị này" class="text-[${isMobile ? '9px' : '10px'}] py-0.5 px-1.5 rounded border ${selectCls} outline-none ${isLocked ? 'cursor-not-allowed opacity-75' : 'cursor-pointer'}">${whOpts}</select>${splitBtn}`,
+                shortHint
+            };
+        };
+
         // Desktop Table Rows
         if (dtItemsDesktop) {
             dtItemsDesktop.innerHTML = items.map(i => {
@@ -3413,18 +4223,21 @@ window.modOrders = {
                 const itemTot = qtyNum * priceNum;
                 const safeNote = (i.note || '').replace(/"/g, '&quot;');
                 const isNoWar = (i.warranty_type === 'NO_WARRANTY');
+                const whCtrl = buildItemWarehouseControls(i, false);
                 return `
                 <tr class="border-b border-slate-100 hover:bg-slate-50/60 transition" id="row-item-${i.id}">
                     <td class="p-2.5 font-bold text-slate-800 leading-tight">
                         <div class="text-xs text-slate-900">${i.product_name || 'Sản phẩm #' + (i.product_id || '')}</div>
-                        <div class="flex items-center flex-wrap gap-1.5 mt-0.5">
+                        <div class="flex items-center flex-wrap gap-1.5 mt-1">
                             <span class="text-[9px] text-slate-400 font-mono">SKU: ${i.sku || 'N/A'}</span>
+                            ${whCtrl.selectHtml}
                             <select ${disAttr} onchange="window.modOrders.setWarrantyType('${i.id}', this.value)" class="text-[10px] font-bold py-0.5 px-1.5 rounded border ${isNoWar ? 'bg-red-50 text-red-700 border-red-300 font-black' : 'bg-emerald-50 text-emerald-700 border-emerald-300'} outline-none ${isLocked ? 'cursor-not-allowed opacity-75' : 'cursor-pointer'}">
                                 <option value="STANDARD" ${!isNoWar ? 'selected' : ''}>🛡️ BH Hãng (Tiêu chuẩn)</option>
                                 <option value="NO_WARRANTY" ${isNoWar ? 'selected' : ''}>🚫 Giá sỉ (Đại lý tự BH)</option>
                             </select>
                             ${isNoWar ? '<span class="px-1.5 py-0.2 rounded text-[9px] font-black bg-red-600 text-white uppercase tracking-wider">Không Bảo Hành</span>' : ''}
                         </div>
+                        ${whCtrl.shortHint}
                         <div class="mt-1.5 flex items-center gap-1.5">
                             <span class="text-amber-500 text-[10px] shrink-0" title="Thêm ghi chú cho sản phẩm này">
                                 <i class="fas fa-edit"></i>
@@ -3466,18 +4279,21 @@ window.modOrders = {
                 const qtyNum = parseFloat(i.quantity) || 1;
                 const itemTot = qtyNum * priceNum;
                 const safeNote = (i.note || '').replace(/"/g, '&quot;');
+                const whCtrl = buildItemWarehouseControls(i, true);
                 return `
                 <div class="bg-slate-50 border border-slate-200 rounded-xl p-2.5 space-y-2 relative" id="m-card-item-${i.id}">
                     <div class="flex justify-between items-start gap-1">
                         <div class="min-w-0 pr-6">
                             <p class="font-bold text-slate-900 text-xs leading-snug">${i.product_name || 'Sản phẩm'}</p>
-                            <div class="flex items-center gap-1.5 mt-0.5">
+                            <div class="flex items-center flex-wrap gap-1.5 mt-1">
                                 <span class="text-[9px] text-slate-400 font-mono">SKU: ${i.sku || 'N/A'}</span>
+                                ${whCtrl.selectHtml}
                                 <select ${disAttr} onchange="window.modOrders.setWarrantyType('${i.id}', this.value)" class="text-[9px] font-bold py-0.5 px-1 rounded border ${i.warranty_type === 'NO_WARRANTY' ? 'bg-red-50 text-red-700 border-red-300 font-black' : 'bg-emerald-50 text-emerald-700 border-emerald-300'} outline-none ${disCls}">
                                     <option value="STANDARD" ${i.warranty_type !== 'NO_WARRANTY' ? 'selected' : ''}>🛡️ BH Hãng</option>
                                     <option value="NO_WARRANTY" ${i.warranty_type === 'NO_WARRANTY' ? 'selected' : ''}>🚫 Không BH</option>
                                 </select>
                             </div>
+                            ${whCtrl.shortHint}
                         </div>
                         ${isLocked 
                             ? '<span class="text-slate-400 text-xs p-1"><i class="fas fa-lock"></i></span>' 
@@ -3549,7 +4365,9 @@ window.modOrders = {
                 serial_number: sEl ? sEl.value : (i.serial_number || ''),
                 note: nEl ? nEl.value.trim() : (i.note || ''),
                 warranty_type: i.warranty_type || 'STANDARD',
-                warranty_months: (i.warranty_type === 'NO_WARRANTY') ? 0 : (i.warranty_months || 24)
+                warranty_months: (i.warranty_type === 'NO_WARRANTY') ? 0 : (i.warranty_months || 24),
+                warehouse_id: i.warehouse_id || null,
+                warehouse_name: i.warehouse_name || null
             };
         });
 
@@ -3823,7 +4641,7 @@ window.modOrders = {
     },
 
     handlePaidInput: (el) => {
-        if (window.modOrders.currentData && window.modOrders.currentData.status === 'COMPLETED') return;
+        if (window.modOrders.currentData && window.modOrders.currentData.status === 'COMPLETED' && !window.modOrders.canAdjustCompletedPayment()) return;
         const val = el.value;
         const curPos = el.selectionStart || 0;
         const digitsBefore = val.slice(0, curPos).replace(/\D/g, '').length;
@@ -3855,7 +4673,7 @@ window.modOrders = {
     },
 
     handlePaidBlur: (el) => {
-        if (window.modOrders.currentData && window.modOrders.currentData.status === 'COMPLETED') return;
+        if (window.modOrders.currentData && window.modOrders.currentData.status === 'COMPLETED' && !window.modOrders.canAdjustCompletedPayment()) return;
         if (!el.value || el.value.trim() === '') {
             el.value = '0';
         } else {
@@ -3866,7 +4684,7 @@ window.modOrders = {
     },
 
     setPaidFull: () => {
-        if (window.modOrders.currentData && window.modOrders.currentData.status === 'COMPLETED') return;
+        if (window.modOrders.currentData && window.modOrders.currentData.status === 'COMPLETED' && !window.modOrders.canAdjustCompletedPayment()) return;
         const total = parseFloat(document.getElementById('dt-total-money')?.getAttribute('data-val')) || 0;
         const fifoOffset = parseFloat(window.modOrders.currentData?.fifo_offset_amount) || 0;
         const neededDirect = Math.max(0, total - fifoOffset);
@@ -3878,7 +4696,7 @@ window.modOrders = {
     },
 
     setPaidHalf: () => {
-        if (window.modOrders.currentData && window.modOrders.currentData.status === 'COMPLETED') return;
+        if (window.modOrders.currentData && window.modOrders.currentData.status === 'COMPLETED' && !window.modOrders.canAdjustCompletedPayment()) return;
         const total = parseFloat(document.getElementById('dt-total-money')?.getAttribute('data-val')) || 0;
         const el = document.getElementById('dt-paid-money');
         if (el) {
@@ -3888,11 +4706,113 @@ window.modOrders = {
     },
 
     setPaidZero: () => {
-        if (window.modOrders.currentData && window.modOrders.currentData.status === 'COMPLETED') return;
+        if (window.modOrders.currentData && window.modOrders.currentData.status === 'COMPLETED' && !window.modOrders.canAdjustCompletedPayment()) return;
         const el = document.getElementById('dt-paid-money');
         if (el) {
             el.value = '0';
             window.modOrders.calcDebt();
+        }
+    },
+
+    saveCompletedPaymentAdjustment: async () => {
+        const id = window.modOrders.currentDetailId;
+        const o = window.modOrders.currentData;
+        if (!id || !o) return;
+        if (!window.modOrders.canAdjustCompletedPayment()) {
+            return alert('⛔ Chỉ Kế Toán và Quản Trị Viên (Admin/Giám Đốc) mới có quyền điều chỉnh Thu tại đơn cho đơn hàng đã hoàn thành!');
+        }
+
+        const fmt = (num) => new Intl.NumberFormat('vi-VN').format(Math.round(num || 0));
+        const newPaid = Math.round(window.modOrders.parseMoney(document.getElementById('dt-paid-money')?.value));
+        const newMethod = window.modOrders.normalizePaymentMethod(document.getElementById('dt-payment-method')?.value);
+        const oldPaid = Math.round(parseFloat(o.paid_amount) || 0);
+        const oldMethod = window.modOrders.normalizePaymentMethod(o.payment_method);
+        const totalAmount = Math.round(parseFloat(o.total_amount) || 0);
+        const syncDebtBook = Boolean(document.getElementById('dt-adjust-sync-debt-chk')?.checked);
+        const reason = String(document.getElementById('dt-adjust-payment-reason')?.value || '').trim();
+
+        if (isNaN(newPaid) || newPaid < 0) {
+            return alert('⚠️ Số tiền Thu tại đơn không hợp lệ!');
+        }
+
+        if (newPaid === oldPaid && newMethod === oldMethod) {
+            return alert('ℹ️ Số tiền Thu tại đơn và Hình thức thanh toán chưa có thay đổi nào.');
+        }
+
+        const diff = newPaid - oldPaid;
+        const diffSign = diff > 0 ? '+' : '';
+        const linkedTxs = Array.isArray(o.linked_debt_txs) ? o.linked_debt_txs : [];
+        const ttTx = linkedTxs.find(t => String(t.code || '').toUpperCase() === ('TT-' + String(o.order_code || '')).toUpperCase());
+
+        let syncSummary = '';
+        if (ttTx) {
+            syncSummary = newPaid > 0
+                ? `Cập nhật phiếu Sổ Nợ ${ttTx.code} → ${fmt(newPaid)} đ`
+                : `Xóa phiếu Sổ Nợ ${ttTx.code} (về 0 đ)`;
+        } else if (syncDebtBook && newPaid > 0) {
+            syncSummary = `Tạo mới phiếu Sổ Nợ TT-${o.order_code} (${fmt(newPaid)} đ)`;
+        } else {
+            syncSummary = 'Chỉ cập nhật số tiền trên đơn (không tạo phiếu TT- mới trên Sổ Nợ)';
+        }
+
+        let confirmMsg =
+            `💰 XÁC NHẬN ĐIỀU CHỈNH THU TẠI ĐƠN (KẾ TOÁN / ADMIN)\n\n` +
+            `• Đơn hàng: ${o.order_code} (${o.customer_name || 'Khách lẻ'})\n` +
+            `• Tổng phải thu: ${fmt(totalAmount)} đ\n` +
+            `• Thu tại đơn: ${fmt(oldPaid)} đ  ➜  ${fmt(newPaid)} đ (${diffSign}${fmt(diff)} đ)\n` +
+            `• Hình thức TT: ${newMethod}\n` +
+            `• Sổ Nợ: ${syncSummary}` +
+            (reason ? `\n• Lý do: ${reason}` : '');
+
+        if (newPaid > totalAmount && totalAmount > 0) {
+            confirmMsg += `\n\n⚠️ CẢNH BÁO: Số tiền Thu tại đơn (${fmt(newPaid)} đ) ĐANG LỚN HƠN Tổng phải thu của đơn (${fmt(totalAmount)} đ)! Vui lòng kiểm tra kỹ trước khi xác nhận.`;
+        }
+
+        if (!confirm(confirmMsg)) return;
+
+        const btn = document.getElementById('dt-btn-save-completed-payment');
+        const origHtml = btn ? btn.innerHTML : '';
+        if (btn) {
+            btn.disabled = true;
+            btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> <span>Đang lưu &amp; đồng bộ công nợ...</span>';
+            btn.classList.add('opacity-60', 'pointer-events-none');
+        }
+
+        try {
+            const res = await fetch('/api/orders/' + id + '/adjust-payment', {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    paid_amount: newPaid,
+                    payment_method: newMethod,
+                    sync_debt_book: syncDebtBook,
+                    reason
+                })
+            });
+            const json = await res.json();
+            if (!json.success) {
+                return alert(json.error || '❌ Không thể điều chỉnh Thu tại đơn!');
+            }
+
+            let okMsg = '✅ ' + (json.message || 'Đã điều chỉnh Thu tại đơn thành công!');
+            if (json.data && json.data.customer_balance) {
+                const cb = json.data.customer_balance;
+                okMsg += `\n\n📊 Công nợ hiện tại của khách sau đồng bộ: ${fmt(cb.currentDebt)} đ` +
+                    (cb.payableDebt > 0 ? ` (Khách trả dư / ứng trước: ${fmt(cb.payableDebt)} đ)` : '');
+            }
+            alert(okMsg);
+
+            await window.modOrders.openDetail(id);
+            window.modOrders.loadData();
+        } catch (e) {
+            console.error('saveCompletedPaymentAdjustment error:', e);
+            alert('❌ Lỗi kết nối máy chủ khi điều chỉnh Thu tại đơn!');
+        } finally {
+            if (btn) {
+                btn.disabled = false;
+                btn.innerHTML = origHtml;
+                btn.classList.remove('opacity-60', 'pointer-events-none');
+            }
         }
     },
 
@@ -3929,12 +4849,15 @@ window.modOrders = {
                 serial_number: sEl ? sEl.value.trim() : (i.serial_number || ''),
                 note: nEl ? nEl.value.trim() : (i.note || ''),
                 warranty_type: i.warranty_type || 'STANDARD',
-                warranty_months: (i.warranty_type === 'NO_WARRANTY') ? 0 : (i.warranty_months || 24)
+                warranty_months: (i.warranty_type === 'NO_WARRANTY') ? 0 : (i.warranty_months || 24),
+                warehouse_id: i.warehouse_id || 'W_1787251173853',
+                warehouse_name: window.modOrders.getWarehouseName(i.warehouse_id, i.warehouse_name)
             };
         });
 
         const custIdVal = document.getElementById('dt-customer-id-input')?.value;
         const payload = {
+            warehouse_dispatch_confirmed: Boolean(window.modOrders.warehouseDirty),
             customer_id: custIdVal ? parseInt(custIdVal, 10) : null,
             customer_name: document.getElementById('dt-customer-name-input').value.trim(),
             customer_phone: document.getElementById('dt-customer-phone-input').value.trim(),
@@ -3976,11 +4899,12 @@ window.modOrders = {
             });
             const data = await res.json();
             if (data.success) {
-                alert("✅ LƯU THÀNH CÔNG DỮ LIỆU ĐƠN HÀNG!");
+                alert("✅ LƯU THÀNH CÔNG DỮ LIỆU ĐƠN HÀNG!" + (data.message ? ("\n\n" + data.message) : ""));
                 window.modOrders.showList();
                 window.modOrders.loadData();
             } else {
-                alert("❌ Lỗi: " + data.error);
+                const msg = data.error || 'Không thể lưu đơn hàng';
+                alert(msg.startsWith('⛔') ? msg : ("❌ Lỗi: " + msg));
             }
         } catch (e) {
             alert("❌ Lỗi kết nối máy chủ!");
@@ -4771,15 +5695,22 @@ window.modOrders = {
                             : '<br><br><br><br>'
                         }
                     </div>
-                    <div>
+                    <div style="position:relative;">
                         ${rightSign}<br>
-                        <small style="${activeSalesSig ? 'color:#2563eb; font-weight:bold;' : ''}">
-                            ${activeSalesSig ? '(Đại diện SUNGO)' : '(Ký và ghi rõ họ tên)'}
+                        <small style="${(activeSalesSig || sys.director_signature_url) ? 'color:#2563eb; font-weight:bold;' : ''}">
+                            ${(activeSalesSig || sys.director_signature_url) ? '(Đại diện pháp nhân)' : '(Ký, ghi rõ họ tên & đóng dấu)'}
                         </small><br>
-                        ${activeSalesSig 
-                            ? `<img src="${activeSalesSig}" style="max-height:60px; max-width:160px; object-fit:contain; margin:4px auto; display:block;"><strong style="font-size:12px; text-transform:uppercase;">${activeSalesName}</strong>${activeSalesDate ? `<br><small style="color:#64748b; font-size:10px;">${activeSalesDate}</small>` : ''}` 
-                            : '<br><br><br><br>'
-                        }
+                        <div style="position:relative; display:inline-block; min-height:68px; min-width:160px; margin:4px auto;">
+                            ${(sys.company_stamp_url && String(sys.show_stamp_on_print || 'true') !== 'false')
+                                ? `<img src="${sys.company_stamp_url}" style="position:absolute; left:50%; top:50%; transform:translate(-68%,-52%) rotate(-6deg); max-height:92px; max-width:92px; object-fit:contain; opacity:0.86; mix-blend-mode:multiply; pointer-events:none; z-index:2;">`
+                                : ''}
+                            ${(activeSalesSig || sys.director_signature_url)
+                                ? `<img src="${activeSalesSig || sys.director_signature_url}" style="position:relative; z-index:1; max-height:60px; max-width:160px; object-fit:contain; margin:4px auto; display:block;">`
+                                : '<div style="height:56px;"></div>'}
+                        </div>
+                        ${(activeSalesName || sys.director_name)
+                            ? `<br><strong style="font-size:12px; text-transform:uppercase;">${activeSalesName || sys.director_name}</strong>${activeSalesDate ? `<br><small style="color:#64748b; font-size:10px;">${activeSalesDate}</small>` : ''}`
+                            : ''}
                     </div>
                 </div>
             </div>
@@ -5143,15 +6074,20 @@ window.modOrders = {
             (notes ? '<div style="font-size:11px;color:#475569;margin-bottom:20px;font-style:italic;border-top:1px dashed #cbd5e1;padding-top:6px;">* ' + notes.replace(/\n/g, '<br>* ') + '</div>' : '') +
 
             '<div class="footer">' +
-            '<div style="flex:1; max-width:45%; text-align:center;">' +
+            '<div style="flex:1; max-width:45%; text-align:center; position:relative;">' +
                 '<strong>' + signDeliverer + '</strong><br>' +
-                '<small style="' + (activeWhSig ? 'color:#2563eb; font-weight:bold;' : 'color:#64748b;') + '">' +
-                    (activeWhSig ? '(Đã ký xác nhận xuất kho)' : '(Ký và ghi rõ họ tên)') +
+                '<small style="' + ((activeWhSig || sys.director_signature_url) ? 'color:#2563eb; font-weight:bold;' : 'color:#64748b;') + '">' +
+                    ((activeWhSig || sys.director_signature_url) ? '(Đã ký xác nhận xuất kho)' : '(Ký và ghi rõ họ tên)') +
                 '</small><br>' +
-                (activeWhSig 
-                    ? '<img src="' + activeWhSig + '" style="max-height:65px; max-width:170px; object-fit:contain; margin:6px auto; display:block;"><strong style="font-size:12.5px; text-transform:uppercase;">' + activeWhName + '</strong>' + (activeWhDate ? '<br><small style="color:#64748b; font-size:10px;">' + activeWhDate + '</small>' : '')
-                    : '<br><br><br><br>'
-                ) +
+                '<div style="position:relative; display:inline-block; min-height:68px; min-width:160px; margin:4px auto;">' +
+                ((sys.company_stamp_url && String(sys.show_stamp_on_print || 'true') !== 'false')
+                    ? '<img src="' + sys.company_stamp_url + '" style="position:absolute; left:50%; top:50%; transform:translate(-68%,-52%) rotate(-6deg); max-height:88px; max-width:88px; object-fit:contain; opacity:0.86; mix-blend-mode:multiply; pointer-events:none; z-index:2;">'
+                    : '') +
+                ((activeWhSig || sys.director_signature_url)
+                    ? '<img src="' + (activeWhSig || sys.director_signature_url) + '" style="position:relative; z-index:1; max-height:65px; max-width:170px; object-fit:contain; margin:6px auto; display:block;">'
+                    : '<div style="height:56px;"></div>') +
+                '</div>' +
+                ((activeWhName || sys.director_name) ? '<br><strong style="font-size:12.5px; text-transform:uppercase;">' + (activeWhName || sys.director_name) + '</strong>' + (activeWhDate ? '<br><small style="color:#64748b; font-size:10px;">' + activeWhDate + '</small>' : '') : '') +
             '</div>' +
             '<div style="flex:1; max-width:45%; text-align:center;">' +
                 '<strong>' + signReceiver + '</strong><br>' +
