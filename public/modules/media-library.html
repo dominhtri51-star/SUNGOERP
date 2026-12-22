@@ -164,7 +164,7 @@
                 </div>
                 <div class="min-w-0">
                     <h3 class="text-sm sm:text-base font-black truncate">Tải Media Lên (Tối đa 10 GB / file)</h3>
-                    <p class="text-[11px] text-slate-300 truncate">Tải thẳng Google Cloud 16 MB/gói • Tự nối lại khi rớt mạng</p>
+                    <p class="text-[11px] text-slate-300 truncate">Tải thẳng Google Cloud 4 luồng song song • Tự nối lại khi rớt mạng</p>
                 </div>
             </div>
             <button type="button" onclick="window.modMediaLibrary.closeUploadModal()" class="w-9 h-9 rounded-xl bg-white/10 hover:bg-white/20 text-white flex items-center justify-center shrink-0 cursor-pointer">
@@ -428,9 +428,11 @@
         });
     }
 
-    function putChunkXhr(uploadUrl, chunkBlob, startByte, endByte, totalBytes, contentType, onProgress) {
+    function putChunkXhr(uploadUrl, chunkBlob, startByte, endByte, totalBytes, contentType, onProgress, xhrSet) {
         return new Promise((resolve, reject) => {
             const xhr = new XMLHttpRequest();
+            if (xhrSet) xhrSet.add(xhr);
+            const cleanup = () => { if (xhrSet) xhrSet.delete(xhr); };
             xhr.open('PUT', uploadUrl, true);
             xhr.setRequestHeader('Content-Type', contentType || 'application/octet-stream');
             xhr.setRequestHeader('Content-Range', `bytes ${startByte}-${endByte}/${totalBytes}`);
@@ -440,16 +442,16 @@
                 }
             };
             xhr.onload = () => {
+                cleanup();
                 if (xhr.status === 200 || xhr.status === 201 || xhr.status === 308) {
                     resolve({ status: xhr.status, range: xhr.getResponseHeader('Range') || '' });
                 } else {
                     reject(new Error(`GCS HTTP ${xhr.status}`));
                 }
             };
-            xhr.onerror = () => reject(new Error('Lỗi kết nối mạng khi gửi gói dữ liệu'));
-            xhr.onabort = () => reject(new Error('ABORTED'));
+            xhr.onerror = () => { cleanup(); reject(new Error('Lỗi kết nối mạng khi gửi gói dữ liệu')); };
+            xhr.onabort = () => { cleanup(); reject(new Error('ABORTED')); };
             xhr.send(chunkBlob);
-            if (window.modMediaLibrary) window.modMediaLibrary._activeXhr = xhr;
         });
     }
 
@@ -997,9 +999,15 @@
                     error: '',
                     uploadUrl: null,
                     gcsPath: null,
+                    uploadMode: 'single',
+                    concurrency: 4,
+                    parts: null,
                     thumbUploadUrl: null,
                     thumbGcsPath: null,
-                    chunkSize: 16 * 1024 * 1024
+                    chunkSize: 32 * 1024 * 1024,
+                    _activeXhrs: new Set(),
+                    _speedSamples: [],
+                    _lastUiPaintMs: 0
                 });
             });
             const inp = document.getElementById('ml-file-input');
@@ -1010,15 +1018,28 @@
             this.renderUploadQueue();
         },
 
+        abortQueueItemXhrs: function(item) {
+            if (!item || !item._activeXhrs) return;
+            Array.from(item._activeXhrs).forEach(xhr => {
+                try { xhr.abort(); } catch (_) {}
+            });
+            item._activeXhrs.clear();
+        },
+
         removeQueueItem: function(uid) {
             const idx = this.uploadQueue.findIndex(x => x.uid === uid);
             if (idx === -1) return;
             const item = this.uploadQueue[idx];
             if (item.status === 'UPLOADING') {
                 item.status = 'CANCELLED';
-                if (this._activeXhr) {
-                    try { this._activeXhr.abort(); } catch (_) {}
-                }
+                this.abortQueueItemXhrs(item);
+            }
+            if (item.parts && item.parts.length && item.status !== 'DONE') {
+                fetch('/api/media-library/uploads/abort', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ part_paths: item.parts.map(p => p.gcs_path) })
+                }).catch(() => {});
             }
             this.uploadQueue.splice(idx, 1);
             this.renderUploadQueue();
@@ -1030,15 +1051,55 @@
             if (!item) return;
             if (item.status === 'UPLOADING') {
                 item.status = 'PAUSED';
-                if (this._activeXhr) {
-                    try { this._activeXhr.abort(); } catch (_) {}
-                }
+                this.abortQueueItemXhrs(item);
             } else if (item.status === 'PAUSED' || item.status === 'ERROR') {
                 item.status = 'PENDING';
                 item.error = '';
                 this.startUploadQueue();
             }
             this.renderUploadQueue();
+        },
+
+        recordRollingSpeed: function(q, currentTotalBytes) {
+            const now = Date.now();
+            q.uploadedBytes = Math.min(currentTotalBytes, q.file.size);
+            q.progress = q.file.size > 0 ? (q.uploadedBytes / q.file.size) * 100 : 0;
+
+            if (!Array.isArray(q._speedSamples)) q._speedSamples = [];
+            q._speedSamples.push({ t: now, b: q.uploadedBytes });
+            // Giữ cửa sổ trượt 4 giây gần nhất để hiển thị tốc độ thật mượt mà (không bị nhảy ảo đầu gói)
+            while (q._speedSamples.length > 2 && now - q._speedSamples[0].t > 4000) {
+                q._speedSamples.shift();
+            }
+            const first = q._speedSamples[0];
+            const dtSec = (now - first.t) / 1000;
+            if (dtSec >= 0.4) {
+                const db = Math.max(q.uploadedBytes - first.b, 0);
+                q.speedBps = db / dtSec;
+                q.etaSec = q.speedBps > 0 ? (q.file.size - q.uploadedBytes) / q.speedBps : 0;
+            }
+
+            // Throttle cập nhật UI tối đa 4 lần/giây — cập nhật trực tiếp DOM không vẽ lại toàn bộ innerHTML!
+            if (now - (q._lastUiPaintMs || 0) >= 250 || q.uploadedBytes >= q.file.size) {
+                q._lastUiPaintMs = now;
+                this.patchQueueProgressDOM(q);
+                this.updateMiniBar();
+            }
+        },
+
+        patchQueueProgressDOM: function(q) {
+            const statEl = document.getElementById(`ml-q-stat-${q.uid}`);
+            const barEl = document.getElementById(`ml-q-bar-${q.uid}`);
+            if (statEl) {
+                const modeTag = q.uploadMode === 'parallel' ? ' • 4 luồng' : '';
+                const speedInfo = q.status === 'UPLOADING' && q.speedBps > 0
+                    ? ` • ${formatBytes(q.speedBps)}/s • Còn ${formatEta(q.etaSec)}`
+                    : '';
+                statEl.innerHTML = `${esc(q.file.name)} • <b>${formatBytes(q.uploadedBytes)} / ${formatBytes(q.file.size)}</b> (${q.progress.toFixed(1)}%)${modeTag}${speedInfo}`;
+            }
+            if (barEl) {
+                barEl.style.width = `${Math.min(100, q.progress)}%`;
+            }
         },
 
         renderUploadQueue: function() {
@@ -1068,8 +1129,8 @@
                                 <input type="text" value="${esc(q.title)}" ${q.status === 'DONE' || q.status === 'UPLOADING' ? 'disabled' : ''}
                                     onchange="window.modMediaLibrary.updateQueueTitle('${q.uid}', this.value)"
                                     class="w-full bg-white px-2.5 py-1 rounded-lg border border-slate-200 text-xs font-bold text-slate-800">
-                                <div class="text-[11px] text-slate-500 mt-1">
-                                    ${esc(q.file.name)} • <b>${formatBytes(q.uploadedBytes)} / ${formatBytes(q.file.size)}</b> (${q.progress.toFixed(1)}%)${speedInfo}
+                                <div id="ml-q-stat-${q.uid}" class="text-[11px] text-slate-500 mt-1">
+                                    ${esc(q.file.name)} • <b>${formatBytes(q.uploadedBytes)} / ${formatBytes(q.file.size)}</b> (${q.progress.toFixed(1)}%)${q.uploadMode === 'parallel' ? ' • 4 luồng' : ''}${speedInfo}
                                 </div>
                                 ${q.error ? `<div class="text-[11px] text-rose-600 font-semibold mt-0.5">${esc(q.error)}</div>` : ''}
                             </div>
@@ -1086,7 +1147,7 @@
                             </div>
                         </div>
                         <div class="w-full h-2 rounded-full bg-slate-200 overflow-hidden">
-                            <div class="h-full rounded-full transition-all duration-150 ${q.status === 'DONE' ? 'bg-emerald-500' : (q.status === 'ERROR' ? 'bg-rose-500' : 'bg-gradient-to-r from-indigo-500 via-rose-500 to-orange-500')}" style="width:${Math.min(100, q.progress)}%"></div>
+                            <div id="ml-q-bar-${q.uid}" class="h-full rounded-full transition-all duration-150 ${q.status === 'DONE' ? 'bg-emerald-500' : (q.status === 'ERROR' ? 'bg-rose-500' : 'bg-gradient-to-r from-indigo-500 via-rose-500 to-orange-500')}" style="width:${Math.min(100, q.progress)}%"></div>
                         </div>
                     </div>
                 `;
@@ -1160,8 +1221,8 @@
                 }
                 const vm = q._videoMeta || {};
 
-                // 2. Khởi tạo phiên Resumable Upload trên Google Cloud Storage (chỉ khởi tạo 1 lần nếu resume)
-                if (!q.uploadUrl) {
+                // 2. Khởi tạo phiên Upload trên Google Cloud Storage (tự bật 4 luồng song song nếu file > 32 MB)
+                if (!q.gcsPath) {
                     const initRes = await fetch('/api/media-library/uploads/init', {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
@@ -1174,80 +1235,141 @@
                     });
                     const initJson = await initRes.json();
                     if (!initJson.success) throw new Error(initJson.error || 'Không khởi tạo được phiên tải lên');
-                    q.uploadUrl = initJson.upload_url;
+                    q.uploadMode = initJson.mode || 'single';
+                    q.concurrency = initJson.concurrency || 4;
+                    q.parts = Array.isArray(initJson.parts)
+                        ? initJson.parts.map(p => ({ ...p, uploaded: 0, done: false }))
+                        : null;
+                    q.uploadUrl = initJson.upload_url || null;
                     q.gcsPath = initJson.gcs_path;
                     q.thumbUploadUrl = initJson.thumb_upload_url;
                     q.thumbGcsPath = initJson.thumb_gcs_path;
-                    q.chunkSize = initJson.chunk_size || (16 * 1024 * 1024);
+                    q.chunkSize = initJson.chunk_size || (32 * 1024 * 1024);
+                    this.renderUploadQueue();
                 }
 
                 // 3. Tải thumbnail nhỏ lên trước (nếu có)
                 if (vm.thumbBlob && q.thumbUploadUrl && !q._thumbDone) {
                     try {
-                        await putChunkXhr(q.thumbUploadUrl, vm.thumbBlob, 0, vm.thumbBlob.size - 1, vm.thumbBlob.size, 'image/jpeg');
+                        await putChunkXhr(q.thumbUploadUrl, vm.thumbBlob, 0, vm.thumbBlob.size - 1, vm.thumbBlob.size, 'image/jpeg', null, q._activeXhrs);
                         q._thumbDone = true;
                     } catch (_) {}
                 }
 
-                // 4. Kiểm tra offset thực tế trên GCS nếu đang Resume
-                let offset = q.uploadedBytes || 0;
-                if (offset > 0) {
-                    const confirmed = await queryResumableOffset(q.uploadUrl, q.file.size);
-                    if (confirmed !== null) offset = confirmed;
-                }
-
                 const total = q.file.size;
                 const mime = q.file.type || 'application/octet-stream';
-                let speedStartMs = Date.now();
-                let speedBaseBytes = offset;
+                q._speedSamples = [{ t: Date.now(), b: q.uploadedBytes || 0 }];
 
-                while (offset < total) {
-                    if (q.status !== 'UPLOADING') return; // PAUSED or CANCELLED
+                if (q.uploadMode === 'parallel' && Array.isArray(q.parts) && q.parts.length > 0) {
+                    // 4 LUỒNG SONG SONG (Parallel Composite Upload -> tận dụng tối đa băng thông cáp quang!)
+                    const recalcTotal = () => q.parts.reduce((acc, p) => acc + (p.done ? p.size : (p.uploaded || 0)), 0);
+                    const uploadOnePart = async (part) => {
+                        if (part.done) return;
+                        let partOffset = part.uploaded || 0;
+                        if (partOffset > 0) {
+                            const confirmed = await queryResumableOffset(part.upload_url, part.size);
+                            if (confirmed !== null) partOffset = confirmed;
+                        }
+                        if (partOffset >= part.size) {
+                            part.uploaded = part.size;
+                            part.done = true;
+                            this.recordRollingSpeed(q, recalcTotal());
+                            return;
+                        }
+                        const subChunkSize = Math.min(q.chunkSize || (32 * 1024 * 1024), part.size);
+                        while (partOffset < part.size) {
+                            if (q.status !== 'UPLOADING') return;
+                            const localEnd = Math.min(partOffset + subChunkSize, part.size) - 1;
+                            const slice = q.file.slice(part.start + partOffset, part.start + localEnd + 1);
+                            let attempt = 0;
+                            let ok = false;
+                            while (attempt < 5 && !ok) {
+                                attempt++;
+                                try {
+                                    await putChunkXhr(part.upload_url, slice, partOffset, localEnd, part.size, 'application/octet-stream', (partSent) => {
+                                        part.uploaded = Math.min(partSent, part.size);
+                                        this.recordRollingSpeed(q, recalcTotal());
+                                    }, q._activeXhrs);
+                                    ok = true;
+                                } catch (err) {
+                                    if (q.status !== 'UPLOADING' || err.message === 'ABORTED') return;
+                                    if (attempt >= 5) throw err;
+                                    await new Promise(r => setTimeout(r, 1200 * attempt));
+                                    const confirmed = await queryResumableOffset(part.upload_url, part.size);
+                                    if (confirmed !== null && confirmed > partOffset) {
+                                        partOffset = confirmed;
+                                        part.uploaded = confirmed;
+                                        ok = true;
+                                    }
+                                }
+                            }
+                            if (partOffset <= localEnd) partOffset = localEnd + 1;
+                            part.uploaded = partOffset;
+                            this.recordRollingSpeed(q, recalcTotal());
+                        }
+                        part.uploaded = part.size;
+                        part.done = true;
+                        this.recordRollingSpeed(q, recalcTotal());
+                    };
 
-                    const end = Math.min(offset + q.chunkSize, total) - 1;
-                    const chunk = q.file.slice(offset, end + 1);
-
-                    let attempt = 0;
-                    let chunkOk = false;
-                    while (attempt < 5 && !chunkOk) {
-                        attempt++;
-                        try {
-                            await putChunkXhr(q.uploadUrl, chunk, offset, end, total, mime, (sentTotal) => {
-                                q.uploadedBytes = Math.min(sentTotal, total);
-                                q.progress = (q.uploadedBytes / total) * 100;
-                                const elapsedSec = Math.max((Date.now() - speedStartMs) / 1000, 0.25);
-                                const deltaBytes = Math.max(q.uploadedBytes - speedBaseBytes, 0);
-                                q.speedBps = deltaBytes / elapsedSec;
-                                q.etaSec = q.speedBps > 0 ? (total - q.uploadedBytes) / q.speedBps : 0;
-                                this.renderUploadQueue();
-                                this.updateMiniBar();
-                            });
-                            chunkOk = true;
-                        } catch (chunkErr) {
-                            if (q.status !== 'UPLOADING' || chunkErr.message === 'ABORTED') return;
-                            if (attempt >= 5) throw chunkErr;
-                            await new Promise(r => setTimeout(r, 1200 * attempt));
-                            const confirmed = await queryResumableOffset(q.uploadUrl, total);
-                            if (confirmed !== null && confirmed > offset) {
-                                offset = confirmed;
+                    let nextIdx = 0;
+                    const workerCount = Math.min(q.concurrency || 4, q.parts.length);
+                    const workers = Array.from({ length: workerCount }, async () => {
+                        while (q.status === 'UPLOADING') {
+                            const i = nextIdx++;
+                            if (i >= q.parts.length) break;
+                            await uploadOnePart(q.parts[i]);
+                        }
+                    });
+                    await Promise.all(workers);
+                    if (q.status !== 'UPLOADING') return;
+                } else {
+                    // File nhỏ <= 32 MB: 1 luồng resumable trực tiếp
+                    let offset = q.uploadedBytes || 0;
+                    if (offset > 0) {
+                        const confirmed = await queryResumableOffset(q.uploadUrl, total);
+                        if (confirmed !== null) offset = confirmed;
+                    }
+                    while (offset < total) {
+                        if (q.status !== 'UPLOADING') return;
+                        const end = Math.min(offset + q.chunkSize, total) - 1;
+                        const chunk = q.file.slice(offset, end + 1);
+                        let attempt = 0;
+                        let chunkOk = false;
+                        while (attempt < 5 && !chunkOk) {
+                            attempt++;
+                            try {
+                                await putChunkXhr(q.uploadUrl, chunk, offset, end, total, mime, (sentTotal) => {
+                                    this.recordRollingSpeed(q, sentTotal);
+                                }, q._activeXhrs);
                                 chunkOk = true;
+                            } catch (chunkErr) {
+                                if (q.status !== 'UPLOADING' || chunkErr.message === 'ABORTED') return;
+                                if (attempt >= 5) throw chunkErr;
+                                await new Promise(r => setTimeout(r, 1200 * attempt));
+                                const confirmed = await queryResumableOffset(q.uploadUrl, total);
+                                if (confirmed !== null && confirmed > offset) {
+                                    offset = confirmed;
+                                    chunkOk = true;
+                                }
                             }
                         }
+                        if (offset <= end) offset = end + 1;
+                        this.recordRollingSpeed(q, offset);
                     }
-
-                    if (offset <= end) offset = end + 1;
-                    q.uploadedBytes = offset;
-                    q.progress = (offset / total) * 100;
-                    this.renderUploadQueue();
-                    this.updateMiniBar();
                 }
 
-                // 5. Hoàn tất & ghi nhận vào CSDL ERP
+                // 5. Hoàn tất & ghép mảnh trên GCS (nếu đa luồng) + ghi nhận vào CSDL ERP
+                const statEl = document.getElementById(`ml-q-stat-${q.uid}`);
+                if (statEl && q.uploadMode === 'parallel') {
+                    statEl.innerHTML = `${esc(q.file.name)} • <b>Đang ghép file trên Google Cloud...</b>`;
+                }
                 const compRes = await fetch('/api/media-library/uploads/complete', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
                         gcs_path: q.gcsPath,
+                        part_paths: q.parts ? q.parts.map(p => p.gcs_path) : [],
                         thumb_gcs_path: q._thumbDone ? q.thumbGcsPath : '',
                         original_name: q.file.name,
                         title: q.title,

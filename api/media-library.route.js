@@ -7,7 +7,9 @@ const gdriveService = require('../services/googleDrive.service');
 
 // Giới hạn tối đa 10 GB mỗi file (10 * 1024^3 bytes)
 const MAX_MEDIA_FILE_BYTES = 10 * 1024 * 1024 * 1024;
-const DEFAULT_CHUNK_BYTES = 16 * 1024 * 1024; // 16 MB (bội số của 256 KB theo chuẩn GCS Resumable Upload)
+const DEFAULT_CHUNK_BYTES = 32 * 1024 * 1024; // 32 MB cho kết nối băng thông cao (bội số 256 KB theo chuẩn GCS)
+const PARALLEL_THRESHOLD_BYTES = 32 * 1024 * 1024; // File > 32 MB tự tách đa luồng song song (4 luồng cùng lúc)
+const MAX_GCS_COMPOSE_PARTS = 32; // Giới hạn ghép gốc của Google Cloud Storage combine()
 
 const VALID_CATEGORIES = new Set([
     'CLIP_QUANG_CAO',
@@ -430,23 +432,15 @@ router.post('/uploads/init', async (req, res) => {
         const now = new Date();
         const ym = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
         const rand = crypto.randomBytes(5).toString('hex');
+        const uploadSessionId = `${Date.now()}_${rand}`;
         const safeName = sanitizeFileName(originalName);
-        const gcsPath = `media-library/${ym}/${Date.now()}_${rand}_${safeName}`;
+        const gcsPath = `media-library/${ym}/${uploadSessionId}_${safeName}`;
         const origin = resolveAllowedOrigin(req);
-
-        const gcsFile = gdriveService.gcsBucket.file(gcsPath);
-        const [uploadUrl] = await gcsFile.createResumableUpload({
-            origin,
-            metadata: {
-                contentType: mimeType,
-                cacheControl: 'public, max-age=31536000'
-            }
-        });
 
         let thumbUploadUrl = null;
         let thumbGcsPath = null;
         if (hasThumb) {
-            thumbGcsPath = `media-library/${ym}/thumbs/${Date.now()}_${rand}_thumb.jpg`;
+            thumbGcsPath = `media-library/${ym}/thumbs/${uploadSessionId}_thumb.jpg`;
             const thumbFile = gdriveService.gcsBucket.file(thumbGcsPath);
             const [tUri] = await thumbFile.createResumableUpload({
                 origin,
@@ -458,8 +452,62 @@ router.post('/uploads/init', async (req, res) => {
             thumbUploadUrl = tUri;
         }
 
+        // File > 32 MB: bật Parallel Composite Upload (tối đa 32 phần, tải song song 4 luồng lên GCS -> nhanh gấp 3–4 lần)
+        if (fileSize > PARALLEL_THRESHOLD_BYTES) {
+            const minPartSize = 16 * 1024 * 1024;
+            const rawPartSize = Math.max(minPartSize, Math.ceil(fileSize / MAX_GCS_COMPOSE_PARTS));
+            // Làm tròn lên bội số 1 MB (bội số của 256 KB)
+            const partSize = Math.ceil(rawPartSize / (1024 * 1024)) * (1024 * 1024);
+            const partSpecs = [];
+            let cursor = 0;
+            let idx = 0;
+            while (cursor < fileSize) {
+                const end = Math.min(cursor + partSize, fileSize) - 1;
+                partSpecs.push({
+                    index: idx,
+                    start: cursor,
+                    end,
+                    size: end - cursor + 1,
+                    gcs_path: `media-library/.parts/${uploadSessionId}/part_${String(idx).padStart(2, '0')}`
+                });
+                cursor = end + 1;
+                idx++;
+            }
+
+            const parts = await Promise.all(partSpecs.map(async (p) => {
+                const pf = gdriveService.gcsBucket.file(p.gcs_path);
+                const [u] = await pf.createResumableUpload({
+                    origin,
+                    metadata: { contentType: 'application/octet-stream' }
+                });
+                return { ...p, upload_url: u };
+            }));
+
+            return res.json({
+                success: true,
+                mode: 'parallel',
+                concurrency: 4,
+                parts,
+                gcs_path: gcsPath,
+                thumb_upload_url: thumbUploadUrl,
+                thumb_gcs_path: thumbGcsPath,
+                chunk_size: DEFAULT_CHUNK_BYTES,
+                max_file_bytes: MAX_MEDIA_FILE_BYTES
+            });
+        }
+
+        const gcsFile = gdriveService.gcsBucket.file(gcsPath);
+        const [uploadUrl] = await gcsFile.createResumableUpload({
+            origin,
+            metadata: {
+                contentType: mimeType,
+                cacheControl: 'public, max-age=31536000'
+            }
+        });
+
         res.json({
             success: true,
+            mode: 'single',
             upload_url: uploadUrl,
             gcs_path: gcsPath,
             thumb_upload_url: thumbUploadUrl,
@@ -486,11 +534,30 @@ router.post('/uploads/complete', async (req, res) => {
 
         const gcsPath = String(req.body?.gcs_path || '').trim();
         const thumbGcsPath = String(req.body?.thumb_gcs_path || '').trim();
+        const partPaths = Array.isArray(req.body?.part_paths)
+            ? req.body.part_paths.map(p => String(p || '').trim()).filter(Boolean)
+            : [];
         if (!gcsPath || !gcsPath.startsWith('media-library/')) {
             return res.status(400).json({ success: false, error: 'Đường dẫn GCS không hợp lệ.' });
         }
 
         const gcsFile = gdriveService.gcsBucket.file(gcsPath);
+        const requestedMime = String(req.body?.mime_type || 'application/octet-stream').trim().slice(0, 150) || 'application/octet-stream';
+
+        // Nếu tải lên đa luồng song song -> ghép các mảnh trực tiếp trong Google Cloud (<1s, 0 MB đi qua VPS) rồi xóa mảnh tạm
+        if (partPaths.length > 0) {
+            if (partPaths.length > MAX_GCS_COMPOSE_PARTS || partPaths.some(p => !p.startsWith('media-library/.parts/'))) {
+                return res.status(400).json({ success: false, error: 'Danh sách mảnh ghép GCS không hợp lệ.' });
+            }
+            const partFiles = partPaths.map(p => gdriveService.gcsBucket.file(p));
+            await gdriveService.gcsBucket.combine(partFiles, gcsFile);
+            await gcsFile.setMetadata({
+                contentType: requestedMime,
+                cacheControl: 'public, max-age=31536000'
+            }).catch(() => {});
+            await Promise.all(partFiles.map(pf => pf.delete({ ignoreNotFound: true }).catch(() => {})));
+        }
+
         const [exists] = await gcsFile.exists();
         if (!exists) {
             return res.status(400).json({ success: false, error: 'File chưa hoàn tất tải lên máy chủ đám mây.' });
@@ -587,6 +654,24 @@ router.post('/uploads/complete', async (req, res) => {
     } catch (err) {
         console.error('[MediaLibrary] POST /uploads/complete error:', err.message);
         res.status(500).json({ success: false, error: err.message });
+    }
+});
+
+/**
+ * 5.5 POST /api/media-library/uploads/abort
+ * Dọn các mảnh tạm nếu người dùng hủy ngang phiên tải lên song song
+ */
+router.post('/uploads/abort', async (req, res) => {
+    try {
+        const partPaths = Array.isArray(req.body?.part_paths)
+            ? req.body.part_paths.map(p => String(p || '').trim()).filter(p => p.startsWith('media-library/.parts/'))
+            : [];
+        if (gdriveService.gcsBucket && partPaths.length > 0) {
+            await Promise.all(partPaths.map(p => gdriveService.gcsBucket.file(p).delete({ ignoreNotFound: true }).catch(() => {})));
+        }
+        res.json({ success: true });
+    } catch (err) {
+        res.json({ success: false });
     }
 });
 
