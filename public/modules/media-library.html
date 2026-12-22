@@ -1640,20 +1640,22 @@
         },
 
         downloadFile: async function(id) {
+            if (this._downloadingId === id) return;
+            this._downloadingId = id;
             try {
+                if (window.showToast) window.showToast('Đang tạo link tải file gốc...');
                 const res = await fetch(`/api/media-library/files/${id}/download-url`);
                 const json = await res.json();
                 if (!json.success || !json.download_url) throw new Error(json.error || 'Không lấy được link tải');
-                const a = document.createElement('a');
-                a.href = json.download_url;
-                a.download = json.original_name || 'media_file';
-                a.target = '_blank';
-                a.rel = 'noopener';
-                document.body.appendChild(a);
-                a.click();
-                a.remove();
+
+                // Dùng window.location.assign (KHÔNG dùng <a target="_blank"> sau await vì iOS WKWebView/Safari chặn popup!)
+                // - Trên App iOS (Capacitor): storage.googleapis.com ngoài allowNavigation -> tự chuyển sang Safari mở hộp thoại Tải về gốc (Tệp / Lưu video)
+                // - Trên Desktop / Android / Safari web: URL đã có Content-Disposition: attachment -> tự tải thẳng về máy không rời khỏi trang ERP
+                window.location.assign(json.download_url);
             } catch (err) {
                 alert('Lỗi tải file: ' + err.message);
+            } finally {
+                setTimeout(() => { if (this._downloadingId === id) this._downloadingId = null; }, 1500);
             }
         },
 

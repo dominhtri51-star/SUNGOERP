@@ -802,12 +802,14 @@ router.get('/files/:id/download-url', async (req, res) => {
         let downloadUrl = item.public_url;
         if (gdriveService.gcsBucket && item.gcs_path) {
             try {
-                const safeDownloadName = String(item.original_name || 'media_file').replace(/["\\/\r\n]/g, '_');
+                const rawName = String(item.original_name || 'media_file').replace(/["\\/\r\n]/g, '_');
+                const asciiName = rawName.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\x20-\x7E]/g, '_') || 'media_file';
+                const encodedName = encodeURIComponent(rawName);
                 const [signed] = await gdriveService.gcsBucket.file(item.gcs_path).getSignedUrl({
                     version: 'v4',
                     action: 'read',
                     expires: Date.now() + 6 * 60 * 60 * 1000, // 6 tiếng cho file 10 GB
-                    responseDisposition: `attachment; filename="${safeDownloadName}"`
+                    responseDisposition: `attachment; filename="${asciiName}"; filename*=UTF-8''${encodedName}`
                 });
                 downloadUrl = signed;
             } catch (e) {
