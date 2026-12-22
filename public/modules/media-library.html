@@ -1,3 +1,11 @@
+<style>
+    body:has(#ml-upload-modal:not(.hidden)) #mobile-bottom-nav,
+    body:has(#ml-folder-modal:not(.hidden)) #mobile-bottom-nav,
+    body:has(#ml-preview-modal:not(.hidden)) #mobile-bottom-nav,
+    body:has(#ml-edit-modal:not(.hidden)) #mobile-bottom-nav {
+        display: none !important;
+    }
+</style>
 <div id="media-library-root" class="max-w-[1600px] mx-auto px-3 sm:px-6 py-4 sm:py-6 space-y-5 pb-24">
     <!-- HEADER & STATS -->
     <div class="bg-gradient-to-br from-slate-900 via-indigo-950 to-slate-900 rounded-3xl p-5 sm:p-6 text-white shadow-xl border border-white/10">
@@ -138,32 +146,32 @@
 </div>
 
 <!-- MODAL 1: 10GB RESUMABLE UPLOADER -->
-<div id="ml-upload-modal" class="hidden fixed inset-0 z-[80] bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
-    <div class="bg-white rounded-3xl w-full max-w-2xl shadow-2xl border border-slate-200 overflow-hidden my-auto">
-        <div class="bg-gradient-to-r from-slate-900 to-indigo-950 px-5 py-4 flex items-center justify-between text-white">
-            <div class="flex items-center gap-3">
-                <div class="w-10 h-10 rounded-xl bg-rose-500/20 text-rose-300 flex items-center justify-center text-lg">
+<div id="ml-upload-modal" class="hidden fixed inset-0 z-[10050] bg-slate-950/80 backdrop-blur-sm flex items-center justify-center px-3 sm:px-4" style="padding-top:calc(env(safe-area-inset-top, 0px) + 12px);padding-bottom:calc(env(safe-area-inset-bottom, 0px) + 14px);">
+    <div class="bg-white rounded-3xl w-full max-w-2xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col" style="max-height:calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 26px);">
+        <div class="bg-gradient-to-r from-slate-900 to-indigo-950 px-4 sm:px-5 py-3.5 sm:py-4 flex items-center justify-between text-white shrink-0">
+            <div class="flex items-center gap-3 min-w-0">
+                <div class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-rose-500/20 text-rose-300 flex items-center justify-center text-base sm:text-lg shrink-0">
                     <i class="fas fa-cloud-arrow-up"></i>
                 </div>
-                <div>
-                    <h3 class="text-base font-black">Tải Media Lên Kho (Tối đa 10 GB / file)</h3>
-                    <p class="text-[11px] text-slate-300">Tải trực tiếp lên Google Cloud theo từng gói 16 MB • Tự nối lại nếu rớt mạng</p>
+                <div class="min-w-0">
+                    <h3 class="text-sm sm:text-base font-black truncate">Tải Media Lên (Tối đa 10 GB / file)</h3>
+                    <p class="text-[11px] text-slate-300 truncate">Tải thẳng Google Cloud 16 MB/gói • Tự nối lại khi rớt mạng</p>
                 </div>
             </div>
-            <button type="button" onclick="window.modMediaLibrary.closeUploadModal()" class="w-9 h-9 rounded-xl bg-white/10 hover:bg-white/20 text-white flex items-center justify-center cursor-pointer">
+            <button type="button" onclick="window.modMediaLibrary.closeUploadModal()" class="w-9 h-9 rounded-xl bg-white/10 hover:bg-white/20 text-white flex items-center justify-center shrink-0 cursor-pointer">
                 <i class="fas fa-times"></i>
             </button>
         </div>
 
-        <div class="p-5 space-y-4 max-h-[80vh] overflow-y-auto">
+        <div class="p-4 sm:p-5 space-y-3.5 flex-1 min-h-0 overflow-y-auto overscroll-contain">
             <!-- DROPZONE -->
-            <label id="ml-dropzone" class="block border-2 border-dashed border-indigo-300 hover:border-rose-400 bg-indigo-50/40 hover:bg-rose-50/40 rounded-2xl p-6 text-center cursor-pointer transition">
+            <label id="ml-dropzone" class="block border-2 border-dashed border-indigo-300 hover:border-rose-400 bg-indigo-50/40 hover:bg-rose-50/40 rounded-2xl p-4 sm:p-6 text-center cursor-pointer transition">
                 <input id="ml-file-input" type="file" multiple class="hidden" onchange="window.modMediaLibrary.onFilesSelected(this.files)">
-                <div class="w-14 h-14 rounded-2xl bg-white shadow-sm border border-indigo-100 text-rose-500 flex items-center justify-center text-2xl mx-auto mb-2.5">
+                <div class="w-11 h-11 sm:w-14 sm:h-14 rounded-2xl bg-white shadow-sm border border-indigo-100 text-rose-500 flex items-center justify-center text-xl sm:text-2xl mx-auto mb-2">
                     <i class="fas fa-video"></i>
                 </div>
-                <div class="text-sm font-extrabold text-slate-800">Chọn file hoặc kéo thả Video / Ảnh / Thiết kế vào đây</div>
-                <div class="text-xs text-slate-500 mt-1">Hỗ trợ MP4, MOV, MKV, AVI, JPG, PNG, PDF, PSD, ZIP... • Giới hạn <b>10 GB mỗi file</b></div>
+                <div class="text-xs sm:text-sm font-extrabold text-slate-800">Chọn file hoặc kéo thả Video / Ảnh / Thiết kế vào đây</div>
+                <div class="text-[11px] sm:text-xs text-slate-500 mt-1">Hỗ trợ MP4, MOV, MKV, AVI, JPG, PNG, PDF, PSD, ZIP... • Giới hạn <b>10 GB mỗi file</b></div>
             </label>
 
             <!-- METADATA FIELDS -->
@@ -203,11 +211,11 @@
             <div id="ml-upload-queue" class="space-y-2.5"></div>
         </div>
 
-        <div class="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-between gap-2">
-            <span class="text-[11px] text-slate-500"><i class="fas fa-shield-halved text-emerald-500 mr-1"></i>Upload thẳng lên Google Cloud Singapore</span>
-            <div class="flex items-center gap-2">
-                <button type="button" onclick="window.modMediaLibrary.closeUploadModal()" class="px-4 py-2 rounded-xl border border-slate-300 text-xs sm:text-sm font-bold text-slate-700 hover:bg-slate-100 cursor-pointer">Đóng / Ẩn xuống</button>
-                <button id="ml-btn-start-upload" type="button" onclick="window.modMediaLibrary.startUploadQueue()" class="px-5 py-2 rounded-xl bg-gradient-to-r from-rose-600 to-orange-500 hover:brightness-110 text-white text-xs sm:text-sm font-extrabold shadow cursor-pointer">
+        <div class="px-4 sm:px-5 py-3 bg-slate-50 border-t border-slate-200 flex items-center justify-between gap-2 shrink-0">
+            <span class="hidden sm:inline text-[11px] text-slate-500"><i class="fas fa-shield-halved text-emerald-500 mr-1"></i>Upload thẳng lên Google Cloud Singapore</span>
+            <div class="flex items-center gap-2 w-full sm:w-auto">
+                <button type="button" onclick="window.modMediaLibrary.closeUploadModal()" class="flex-1 sm:flex-none px-4 py-2.5 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm font-bold text-slate-700 hover:bg-slate-100 whitespace-nowrap cursor-pointer">Đóng / Ẩn</button>
+                <button id="ml-btn-start-upload" type="button" onclick="window.modMediaLibrary.startUploadQueue()" class="flex-[1.5] sm:flex-none px-5 py-2.5 rounded-xl bg-gradient-to-r from-rose-600 to-orange-500 hover:brightness-110 text-white text-xs sm:text-sm font-extrabold shadow whitespace-nowrap cursor-pointer">
                     <i class="fas fa-play mr-1.5"></i>Bắt đầu tải lên
                 </button>
             </div>
@@ -216,7 +224,7 @@
 </div>
 
 <!-- MODAL 2: CREATE FOLDER -->
-<div id="ml-folder-modal" class="hidden fixed inset-0 z-[80] bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4">
+<div id="ml-folder-modal" class="hidden fixed inset-0 z-[10050] bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4" style="padding-top:calc(env(safe-area-inset-top, 0px) + 12px);padding-bottom:calc(env(safe-area-inset-bottom, 0px) + 14px);">
     <div class="bg-white rounded-3xl w-full max-w-md shadow-2xl border border-slate-200 overflow-hidden">
         <div class="px-5 py-4 bg-slate-900 text-white flex items-center justify-between">
             <h3 class="text-base font-black"><i class="fas fa-folder-plus text-amber-400 mr-2"></i>Tạo Thư Mục Media Mới</h3>
@@ -247,8 +255,8 @@
 </div>
 
 <!-- MODAL 3: STREAMING VIDEO / IMAGE PREVIEW LIGHTBOX -->
-<div id="ml-preview-modal" class="hidden fixed inset-0 z-[90] bg-slate-950/92 backdrop-blur-md flex items-center justify-center p-3 sm:p-6">
-    <div class="w-full max-w-5xl bg-slate-900 rounded-3xl border border-white/15 shadow-2xl overflow-hidden flex flex-col max-h-[92vh]">
+<div id="ml-preview-modal" class="hidden fixed inset-0 z-[10060] bg-slate-950/92 backdrop-blur-md flex items-center justify-center px-3 sm:px-6" style="padding-top:calc(env(safe-area-inset-top, 0px) + 12px);padding-bottom:calc(env(safe-area-inset-bottom, 0px) + 14px);">
+    <div class="w-full max-w-5xl bg-slate-900 rounded-3xl border border-white/15 shadow-2xl overflow-hidden flex flex-col" style="max-height:calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 26px);">
         <div class="px-5 py-3.5 bg-slate-950/80 border-b border-white/10 flex items-center justify-between gap-3 text-white">
             <div class="min-w-0">
                 <h3 id="ml-pv-title" class="text-sm sm:text-base font-black truncate">Media</h3>
@@ -272,8 +280,8 @@
 </div>
 
 <!-- MODAL 4: EDIT FILE METADATA -->
-<div id="ml-edit-modal" class="hidden fixed inset-0 z-[85] bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4">
-    <div class="bg-white rounded-3xl w-full max-w-lg shadow-2xl border border-slate-200 overflow-hidden">
+<div id="ml-edit-modal" class="hidden fixed inset-0 z-[10055] bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4" style="padding-top:calc(env(safe-area-inset-top, 0px) + 12px);padding-bottom:calc(env(safe-area-inset-bottom, 0px) + 14px);">
+    <div class="bg-white rounded-3xl w-full max-w-lg shadow-2xl border border-slate-200 overflow-hidden flex flex-col" style="max-height:calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 26px);">
         <div class="px-5 py-4 bg-slate-900 text-white flex items-center justify-between">
             <h3 class="text-base font-black"><i class="fas fa-pen-to-square text-sky-400 mr-2"></i>Chỉnh Sửa Thông Tin Media</h3>
             <button type="button" onclick="document.getElementById('ml-edit-modal').classList.add('hidden')" class="text-slate-300 hover:text-white cursor-pointer"><i class="fas fa-times"></i></button>
@@ -470,8 +478,24 @@
         _previewItem: null,
 
         init: function() {
+            this.portalModalsToBody();
             this.bindDropzone();
             this.loadList();
+        },
+
+        portalModalsToBody: function() {
+            ['ml-upload-modal', 'ml-folder-modal', 'ml-preview-modal', 'ml-edit-modal'].forEach(id => {
+                const all = Array.from(document.querySelectorAll('#' + id));
+                if (all.length > 1) {
+                    all.forEach(node => {
+                        if (node.parentElement === document.body) node.remove();
+                    });
+                }
+                const el = document.getElementById(id);
+                if (el && el.parentElement !== document.body) {
+                    document.body.appendChild(el);
+                }
+            });
         },
 
         getCurrentUser: function() {

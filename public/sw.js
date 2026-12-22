@@ -1,5 +1,5 @@
 // SUNGO ERP - Service Worker for PWA
-const CACHE_NAME = 'sungo-erp-v75-media-library-10gb-20261222';
+const CACHE_NAME = 'sungo-erp-v76-media-modal-safearea-20261222';
 let isUserLoggedOut = false;
 
 self.addEventListener('message', (event) => {
