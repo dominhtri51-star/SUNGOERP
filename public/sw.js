@@ -1,5 +1,5 @@
 // SUNGO ERP - Service Worker for PWA
-const CACHE_NAME = 'sungo-erp-v79-media-parallel-4x-upload-20261222';
+const CACHE_NAME = 'sungo-erp-v80-media-slow-flow-watchdog-20261222';
 let isUserLoggedOut = false;
 
 self.addEventListener('message', (event) => {

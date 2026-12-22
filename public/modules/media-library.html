@@ -432,13 +432,45 @@
         return new Promise((resolve, reject) => {
             const xhr = new XMLHttpRequest();
             if (xhrSet) xhrSet.add(xhr);
-            const cleanup = () => { if (xhrSet) xhrSet.delete(xhr); };
+            let lastProgressAt = Date.now();
+            let lastLoaded = 0;
+            const startedAt = Date.now();
+            let watchdogTimer = null;
+            let slowAborted = false;
+
+            const cleanup = () => {
+                if (watchdogTimer) { clearInterval(watchdogTimer); watchdogTimer = null; }
+                if (xhrSet) xhrSet.delete(xhr);
+            };
+
+            // Watchdog phát hiện luồng TCP quốc tế bị nhà mạng bóp băng thông (<250 KB/s) hoặc treo >12s -> tự ngắt mở lại luồng mới nhanh hơn!
+            if (chunkBlob && chunkBlob.size >= 4 * 1024 * 1024) {
+                watchdogTimer = setInterval(() => {
+                    const now = Date.now();
+                    const idleSec = (now - lastProgressAt) / 1000;
+                    const totalSec = (now - startedAt) / 1000;
+                    const avgBps = totalSec > 0 ? lastLoaded / totalSec : 0;
+                    const pct = chunkBlob.size > 0 ? lastLoaded / chunkBlob.size : 1;
+                    if (idleSec >= 12 || (totalSec >= 10 && pct < 0.8 && avgBps < 250 * 1024)) {
+                        slowAborted = true;
+                        cleanup();
+                        try { xhr.abort(); } catch (_) {}
+                    }
+                }, 2500);
+            }
+
             xhr.open('PUT', uploadUrl, true);
             xhr.setRequestHeader('Content-Type', contentType || 'application/octet-stream');
             xhr.setRequestHeader('Content-Range', `bytes ${startByte}-${endByte}/${totalBytes}`);
             xhr.upload.onprogress = (ev) => {
-                if (ev.lengthComputable && typeof onProgress === 'function') {
-                    onProgress(startByte + ev.loaded);
+                if (ev.lengthComputable) {
+                    if (ev.loaded > lastLoaded) {
+                        lastLoaded = ev.loaded;
+                        lastProgressAt = Date.now();
+                    }
+                    if (typeof onProgress === 'function') {
+                        onProgress(startByte + ev.loaded);
+                    }
                 }
             };
             xhr.onload = () => {
@@ -450,7 +482,10 @@
                 }
             };
             xhr.onerror = () => { cleanup(); reject(new Error('Lỗi kết nối mạng khi gửi gói dữ liệu')); };
-            xhr.onabort = () => { cleanup(); reject(new Error('ABORTED')); };
+            xhr.onabort = () => {
+                cleanup();
+                reject(new Error(slowAborted ? 'SLOW_FLOW_RETRY' : 'ABORTED'));
+            };
             xhr.send(chunkBlob);
         });
     }
