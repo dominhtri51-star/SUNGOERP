@@ -650,11 +650,24 @@ router.get('/public/claim/:code', async (req, res) => {
     }
 });
 
+// Đảm bảo các cột bổ sung cho phiếu tạo nhanh bởi nhân viên
+let quickClaimColsReady = null;
+function ensureQuickClaimCols() {
+    if (!quickClaimColsReady) {
+        quickClaimColsReady = (async () => {
+            await pool.query(`ALTER TABLE warranty_issues ADD COLUMN IF NOT EXISTS custom_product_name TEXT DEFAULT ''`).catch(() => {});
+            await pool.query(`ALTER TABLE warranty_issues ADD COLUMN IF NOT EXISTS created_by_name VARCHAR(150) DEFAULT ''`).catch(() => {});
+        })().catch(() => { quickClaimColsReady = null; });
+    }
+    return quickClaimColsReady;
+}
+
 // ==========================================
 // 6. ADMIN API: TẤT CẢ PHIẾU YÊU CẦU BẢO HÀNH (CLAIMS / TICKETS)
 // ==========================================
 router.get('/claims/all', async (req, res) => {
     try {
+        await ensureQuickClaimCols();
         const { status, priority, search } = req.query;
         let conditions = [];
         let params = [];
@@ -672,10 +685,11 @@ router.get('/claims/all', async (req, res) => {
         if (search) {
             params.push(`%${search.trim().toLowerCase()}%`);
             conditions.push(`(
-                LOWER(i.request_code) LIKE $${params.length} OR 
-                LOWER(i.serial_number) LIKE $${params.length} OR 
+                LOWER(COALESCE(i.request_code, '')) LIKE $${params.length} OR 
+                LOWER(COALESCE(i.serial_number, '')) LIKE $${params.length} OR 
                 LOWER(COALESCE(i.customer_name, '')) LIKE $${params.length} OR 
-                LOWER(COALESCE(i.customer_phone, '')) LIKE $${params.length}
+                LOWER(COALESCE(i.customer_phone, '')) LIKE $${params.length} OR
+                LOWER(COALESCE(i.custom_product_name, '')) LIKE $${params.length}
             )`);
         }
 
@@ -683,7 +697,7 @@ router.get('/claims/all', async (req, res) => {
 
         const result = await pool.query(`
             SELECT i.*, 
-                   COALESCE(p.product_name, 'Thiết Bị Năng Lượng') AS product_name,
+                   COALESCE(NULLIF(i.custom_product_name, ''), NULLIF(w.custom_product_name, ''), p.product_name, 'Thiết Bị Năng Lượng') AS product_name,
                    p.sku, p.image_url,
                    w.activated_at, w.warranty_months
             FROM warranty_issues i
@@ -694,6 +708,111 @@ router.get('/claims/all', async (req, res) => {
         `, params);
 
         res.json({ success: true, count: result.rows.length, data: result.rows });
+    } catch (err) {
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+
+// ==========================================
+// 6.5 STAFF API: TẠO PHIẾU BẢO HÀNH NHANH (NHÂN VIÊN LÊN THAY KHÁCH)
+// ==========================================
+router.post('/claims/quick', async (req, res) => {
+    try {
+        await ensureQuickClaimCols();
+        const {
+            serial_number,
+            product_name,
+            customer_name,
+            customer_phone,
+            customer_address,
+            detail,
+            error_code,
+            issue_type,
+            priority,
+            service_type,
+            status,
+            technician_notes,
+            images
+        } = req.body || {};
+
+        const cleanName = String(customer_name || '').trim();
+        const cleanPhone = String(customer_phone || '').trim();
+        const cleanDetail = String(detail || '').trim();
+        const cleanProduct = String(product_name || '').trim();
+        let cleanSerial = String(serial_number || '').trim().toUpperCase();
+
+        if (!cleanName) return res.status(400).json({ success: false, error: 'Vui lòng nhập tên khách hàng!' });
+        if (!cleanPhone) return res.status(400).json({ success: false, error: 'Vui lòng nhập số điện thoại khách hàng!' });
+        if (!cleanDetail) return res.status(400).json({ success: false, error: 'Vui lòng nhập mô tả lỗi / sự cố!' });
+        if (!cleanSerial) {
+            cleanSerial = `NO-SN-${Date.now().toString().slice(-6)}`;
+        }
+
+        const staffName = (req.user && (req.user.full_name || req.user.username)) || 'Nhân viên';
+        const randomNum = Math.floor(100000 + Math.random() * 900000);
+        const currentYear = new Date().getFullYear();
+        const requestCode = `BH-${currentYear}-${randomNum}`;
+        const imageJson = Array.isArray(images) ? JSON.stringify(images.filter(Boolean)) : JSON.stringify([]);
+        const allowedStatuses = new Set(['Đang tiếp nhận', 'Chờ linh kiện', 'Đang sửa chữa', 'Đã hoàn thành']);
+        const finalStatus = allowedStatuses.has(status) ? status : 'Đang tiếp nhận';
+        const finalTechNote = String(technician_notes || '').trim() || `Nhân viên ${staffName} tạo phiếu bảo hành thay khách`;
+
+        const result = await pool.query(`
+            INSERT INTO warranty_issues (
+                serial_number, request_code, customer_name, customer_phone, customer_address,
+                custom_product_name, created_by_name,
+                detail, error_code, issue_type, priority, service_type, images,
+                status, technician_notes, created_at, updated_at
+            ) VALUES (
+                $1, $2, $3, $4, $5,
+                $6, $7,
+                $8, $9, $10, $11, $12, $13::jsonb,
+                $14, $15,
+                CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
+            ) RETURNING *
+        `, [
+            cleanSerial,
+            requestCode,
+            cleanName,
+            cleanPhone,
+            String(customer_address || '').trim(),
+            cleanProduct,
+            staffName,
+            cleanDetail,
+            String(error_code || '').trim(),
+            String(issue_type || 'Sự cố thiết bị').trim(),
+            priority === 'KHAN_CAP' ? 'KHAN_CAP' : 'BINH_THUONG',
+            service_type || 'GUI_TRUNG_TAM',
+            imageJson,
+            finalStatus,
+            finalTechNote
+        ]);
+
+        res.json({
+            success: true,
+            request_code: requestCode,
+            issue: result.rows[0],
+            message: `✅ Đã tạo phiếu bảo hành ${requestCode} thay khách hàng thành công!`
+        });
+    } catch (err) {
+        console.error('[Warranty] POST /claims/quick error:', err.message);
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+
+// ==========================================
+// 6.6 ADMIN API: XÓA PHIẾU YÊU CẦU BẢO HÀNH (CHỈ ADMIN / GIÁM ĐỐC)
+// ==========================================
+router.delete('/claims/:id', async (req, res) => {
+    try {
+        const role = String(req.user?.role || '').toUpperCase();
+        if (!['ADMIN', 'SUPER_ADMIN', 'GIAM_DOC', 'DIRECTOR', 'TONG_GIAM_DOC'].includes(role)) {
+            return res.status(403).json({ success: false, error: 'Chỉ Quản trị viên / Giám đốc mới có quyền xóa phiếu bảo hành.' });
+        }
+        const id = parseInt(req.params.id, 10);
+        if (!Number.isFinite(id) || id <= 0) return res.status(400).json({ success: false, error: 'ID phiếu không hợp lệ' });
+        await pool.query(`DELETE FROM warranty_issues WHERE id = $1`, [id]);
+        res.json({ success: true });
     } catch (err) {
         res.status(500).json({ success: false, error: err.message });
     }

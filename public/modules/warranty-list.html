@@ -1,249 +1,411 @@
-<div class="space-y-6">
-    <!-- TOP TOOLBAR: CỔNG BẢO HÀNH ĐIỆN TỬ & CÔNG CỤ IN TEM -->
-    <div class="bg-gradient-to-r from-slate-900 via-slate-800 to-slate-900 text-white rounded-2xl p-4 sm:p-6 shadow-xl border border-slate-700 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
-        <div>
-            <div class="flex items-center gap-2">
-                <span class="px-2.5 py-0.5 rounded-full text-xs font-black bg-amber-500 text-slate-950 uppercase">Phân Hệ Kỹ Thuật</span>
-                <h2 class="text-lg sm:text-xl font-black text-white">Quản Lý Mã Serial & Cổng Bảo Hành Điện Tử</h2>
-            </div>
-            <p class="text-xs text-slate-300 mt-1">Đường link công khai cho khách hàng: <code class="bg-slate-950/80 px-2 py-0.5 rounded text-amber-300 font-mono text-[11px]" id="public-portal-url">/warranty.html</code></p>
-        </div>
-
-        <div class="flex flex-wrap items-center gap-2">
-            <button onclick="window.modWarranty.copyPortalLink()" class="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs transition flex items-center gap-1.5 shadow">
-                <i class="fas fa-link"></i>
-                <span id="btn-copy-text">Sao Chép Link Khách Hàng</span>
-            </button>
-            <button onclick="window.modWarranty.openStickerModal()" class="px-3.5 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 font-black text-xs transition flex items-center gap-1.5 shadow-lg">
-                <i class="fas fa-qrcode text-base"></i>
-                <span>Tạo Tem QR Dán Thân Máy</span>
-            </button>
-            <a href="/warranty.html" target="_blank" class="px-3.5 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-bold text-xs transition flex items-center gap-1.5 shadow">
-                <i class="fas fa-arrow-up-right-from-square"></i>
-                <span>Mở Cổng Trực Tuyến</span>
-            </a>
-        </div>
-    </div>
-
-    <!-- MAIN MODULE TABS BAR -->
-    <div class="flex border-b border-slate-200 bg-white rounded-t-xl px-4 pt-3 gap-3 shadow-xs">
-        <button onclick="window.modWarranty.switchMainTab('devices')" id="tab-btn-dev" class="py-2.5 px-4 font-bold text-sm border-b-2 border-cyan-600 text-cyan-700 flex items-center gap-2">
-            <i class="fas fa-barcode"></i>
-            <span>Danh Sách Thiết Bị & Kích Hoạt</span>
-            <span id="badge-total-dev" class="px-2 py-0.5 rounded-full text-[10px] font-black bg-cyan-100 text-cyan-800">...</span>
-        </button>
-        <button onclick="window.modWarranty.switchMainTab('claims')" id="tab-btn-claims" class="py-2.5 px-4 font-bold text-sm border-b-2 border-transparent text-slate-500 hover:text-slate-800 flex items-center gap-2 transition">
-            <i class="fas fa-inbox text-amber-500"></i>
-            <span>Phiếu Yêu Cầu Bảo Hành Từ Khách Hàng</span>
-            <span id="badge-total-claims" class="px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-100 text-amber-800">0</span>
-        </button>
-    </div>
-
-    <!-- ============================================================= -->
-    <!-- TAB 1: DANH SÁCH THIẾT BỊ & KÍCH HOẠT (DEVICES)                 -->
-    <!-- ============================================================= -->
-    <div id="subtab-devices" class="space-y-6">
-        <!-- 1. Tra Cứu & Cập nhật trạng thái bảo hành -->
-        <div class="bg-white rounded-xl shadow-xs border border-slate-200 p-5">
-            <h3 class="font-bold text-slate-900 text-sm mb-3 flex items-center gap-2">
-                <i class="fas fa-search text-cyan-600"></i> Tra Cứu Nhanh Theo Mã Serial
-            </h3>
-            <div class="flex flex-col sm:flex-row gap-3">
-                <div class="flex items-center gap-2 w-full sm:w-1/2">
-                    <input type="text" id="search-sn" placeholder="Nhập mã Serial (VD: SN-DEYE-01, SN-ZEN-889234)..." class="w-full border border-slate-300 p-2.5 text-sm font-mono outline-none rounded-xl focus:border-cyan-500 uppercase">
-                    <button type="button" onclick="window.modWarranty.scanSerial('search-sn', true)" title="Quét Camera QR / Serial" class="shrink-0 bg-slate-800 hover:bg-cyan-700 text-amber-400 hover:text-white font-bold py-2.5 px-3.5 rounded-xl text-sm transition cursor-pointer"><i class="fas fa-qrcode"></i></button>
+<style>
+    body:has(#modal-quick-claim:not(.hidden)) #mobile-bottom-nav,
+    body:has(#modal-sticker-generator:not(.hidden)) #mobile-bottom-nav {
+        display: none !important;
+    }
+</style>
+<div class="space-y-4 sm:space-y-5 pb-24 sm:pb-8" style="padding-top:max(0.25rem, env(safe-area-inset-top, 0px));">
+    <!-- TOP HEADER: GỌN GÀNG, KHÔNG ĐỤNG TAI THỎ IPHONE, CÓ NÚT TẠO PHIẾU BẢO HÀNH NHANH -->
+    <div class="bg-gradient-to-br from-slate-900 via-slate-800 to-indigo-950 text-white rounded-2xl p-4 sm:p-5 shadow-lg border border-slate-700/80 space-y-3.5">
+        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            <div class="min-w-0 space-y-1">
+                <div class="flex items-center gap-2 flex-wrap">
+                    <span class="px-2 py-0.5 rounded-md text-[10px] font-black bg-amber-400 text-slate-950 uppercase tracking-wide shrink-0">Kỹ Thuật & BH</span>
+                    <h2 class="text-base sm:text-xl font-black text-white leading-tight">Bảo Hành Điện Tử & Serial</h2>
                 </div>
-                <button onclick="window.modWarranty.check()" class="bg-slate-900 hover:bg-slate-800 text-white font-bold py-2.5 px-6 rounded-xl text-sm transition">Kiểm Tra</button>
+                <div class="flex items-center gap-1.5 text-[11px] text-slate-300 min-w-0">
+                    <span class="shrink-0 hidden sm:inline">Cổng khách hàng:</span>
+                    <code class="bg-slate-950/75 px-2 py-0.5 rounded-md text-amber-300 font-mono text-[10px] sm:text-[11px] truncate max-w-full" id="public-portal-url">/warranty.html</code>
+                </div>
             </div>
-            <div id="search-result" class="mt-4 hidden"></div>
 
-            <!-- Form ghi nhận lỗi mới -->
-            <div id="add-issue-form" class="mt-4 hidden p-4 border border-dashed border-slate-300 rounded-xl bg-slate-50">
-                <h4 class="font-bold text-xs text-slate-800 uppercase mb-2">Ghi Nhận Lỗi Bảo Hành Mới</h4>
-                <div class="grid grid-cols-1 md:grid-cols-4 gap-3">
-                    <input type="text" id="issue-detail" placeholder="Chi tiết lỗi (VD: Lỗi module công suất P50A...)" class="border p-2.5 text-sm outline-none rounded-xl w-full focus:border-cyan-500 md:col-span-2">
-                    <select id="issue-status" class="border p-2.5 text-sm outline-none rounded-xl w-full focus:border-cyan-500">
-                        <option value="Đang tiếp nhận">Đang tiếp nhận</option>
-                        <option value="Chờ linh kiện">Chờ linh kiện</option>
-                        <option value="Đang sửa chữa">Đang sửa chữa</option>
-                        <option value="Đã hoàn thành">Đã hoàn thành</option>
+            <!-- ACTION TOOLBAR -->
+            <div class="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2">
+                <button type="button" onclick="window.modWarranty.openQuickClaimModal()" class="col-span-2 sm:col-span-1 px-4 py-2.5 rounded-xl bg-gradient-to-r from-rose-600 via-orange-500 to-amber-500 hover:brightness-110 active:scale-[0.98] text-white font-black text-xs transition flex items-center justify-center gap-1.5 shadow-lg shadow-orange-600/25 cursor-pointer">
+                    <i class="fas fa-plus-circle text-sm"></i>
+                    <span>Tạo Phiếu BH Nhanh</span>
+                </button>
+                <button type="button" onclick="window.modWarranty.openStickerModal()" class="px-3 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs transition flex items-center justify-center gap-1.5 shadow cursor-pointer">
+                    <i class="fas fa-qrcode"></i>
+                    <span>Tem QR</span>
+                </button>
+                <button type="button" onclick="window.modWarranty.copyPortalLink()" class="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-white font-bold text-xs transition flex items-center justify-center gap-1.5 cursor-pointer">
+                    <i class="fas fa-link text-amber-300"></i>
+                    <span id="btn-copy-text">Copy Link</span>
+                </button>
+                <a href="/warranty.html" target="_blank" class="col-span-2 sm:col-span-1 px-3 py-2 rounded-xl bg-cyan-600/90 hover:bg-cyan-500 text-white font-bold text-xs transition flex items-center justify-center gap-1.5 shadow cursor-pointer">
+                    <i class="fas fa-arrow-up-right-from-square"></i>
+                    <span>Mở Cổng KH</span>
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <!-- SEGMENTED TABS BAR (1 DÒNG GỌN GÀNG TRÊN CẢ IPHONE) -->
+    <div class="bg-white rounded-2xl p-1.5 shadow-xs border border-slate-200 grid grid-cols-2 gap-1.5">
+        <button type="button" onclick="window.modWarranty.switchMainTab('claims')" id="tab-btn-claims" class="py-2.5 px-2.5 sm:px-4 rounded-xl font-extrabold text-xs sm:text-sm bg-gradient-to-r from-amber-500 to-orange-500 text-white shadow-sm flex items-center justify-center gap-1.5 transition cursor-pointer">
+            <i class="fas fa-ticket-alt"></i>
+            <span class="truncate">Phiếu BH</span>
+            <span id="badge-total-claims" class="px-1.5 py-0.5 rounded-full text-[10px] font-black bg-white/25 text-white">0</span>
+        </button>
+        <button type="button" onclick="window.modWarranty.switchMainTab('devices')" id="tab-btn-dev" class="py-2.5 px-2.5 sm:px-4 rounded-xl font-bold text-xs sm:text-sm text-slate-600 hover:bg-slate-100 flex items-center justify-center gap-1.5 transition cursor-pointer">
+            <i class="fas fa-barcode text-cyan-600"></i>
+            <span class="truncate">Thiết bị & Serial</span>
+            <span id="badge-total-dev" class="px-1.5 py-0.5 rounded-full text-[10px] font-black bg-cyan-100 text-cyan-800">...</span>
+        </button>
+    </div>
+
+    <!-- ============================================================= -->
+    <!-- TAB 1: PHIẾU YÊU CẦU BẢO HÀNH / BÁO SỰ CỐ (CLAIMS - MẶC ĐỊNH)  -->
+    <!-- ============================================================= -->
+    <div id="subtab-claims" class="space-y-4">
+        <div class="bg-white rounded-2xl shadow-xs border border-slate-200 p-3.5 sm:p-5 space-y-3.5">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                <div class="min-w-0">
+                    <h3 class="font-black text-slate-900 text-sm sm:text-base flex items-center gap-2">
+                        <i class="fas fa-inbox text-amber-500"></i>
+                        <span>Danh Sách Phiếu Yêu Cầu Bảo Hành</span>
+                    </h3>
+                    <p class="text-[11px] sm:text-xs text-slate-500 mt-0.5">Phiếu khách gửi trực tuyến & phiếu nhân viên lên thay khách.</p>
+                </div>
+                <div class="flex items-center gap-2 shrink-0">
+                    <button type="button" onclick="window.modWarranty.openQuickClaimModal()" class="flex-1 sm:flex-initial px-3 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-black transition flex items-center justify-center gap-1.5 shadow-sm cursor-pointer">
+                        <i class="fas fa-plus"></i> <span>Lên Phiếu Thay Khách</span>
+                    </button>
+                    <button type="button" onclick="window.modWarranty.loadClaims()" class="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition flex items-center gap-1.5 cursor-pointer" title="Làm mới">
+                        <i class="fas fa-sync-alt"></i> <span class="hidden sm:inline">Làm mới</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Filters for claims -->
+            <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 bg-slate-50 p-2.5 rounded-xl border border-slate-200/90 text-xs">
+                <div class="sm:col-span-7 relative">
+                    <i class="fas fa-search absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
+                    <input type="text" id="filter-claim-search" oninput="window.modWarranty.debouncedLoadClaims()" placeholder="Tìm mã ticket, mã serial, tên khách, SĐT..." class="w-full pl-8 pr-3 py-2 rounded-lg border border-slate-300 bg-white text-xs font-medium outline-none focus:border-amber-500">
+                </div>
+                <div class="sm:col-span-5 flex items-center gap-2">
+                    <select id="filter-claim-status" onchange="window.modWarranty.loadClaims()" class="w-full border border-slate-300 px-2.5 py-2 rounded-lg outline-none bg-white font-bold text-slate-700 text-xs">
+                        <option value="all">Tất cả trạng thái</option>
+                        <option value="Đang tiếp nhận">🟡 Đang tiếp nhận</option>
+                        <option value="Chờ linh kiện">🟠 Chờ linh kiện</option>
+                        <option value="Đang sửa chữa">🔵 Đang sửa chữa</option>
+                        <option value="Đã hoàn thành">🟢 Đã hoàn thành</option>
                     </select>
-                    <button onclick="window.modWarranty.addIssue()" class="bg-amber-600 hover:bg-amber-700 text-white font-bold py-2.5 rounded-xl text-sm transition">Cập Nhật Trạng Thái</button>
                 </div>
             </div>
-        </div>
 
-        <!-- 2. Kích Hoạt Bảo Hành Nhanh -->
-        <div class="bg-white rounded-xl shadow-xs border border-slate-200 p-5">
-            <h3 class="font-bold text-slate-900 text-sm mb-3 flex items-center gap-2">
-                <i class="fas fa-qrcode text-cyan-600"></i> Kích Hoạt Bảo Hành Thiết Bị Mới
-            </h3>
-            <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-3">
-                <div>
-                    <label class="block text-[11px] font-bold text-slate-600 uppercase mb-1">Mã Serial</label>
-                    <div class="flex items-center gap-1.5">
-                        <input type="text" id="w-sn" placeholder="SN-ZEN-889234" class="w-full border border-slate-300 p-2.5 text-sm font-mono uppercase outline-none rounded-xl focus:border-cyan-500">
-                        <button type="button" onclick="window.modWarranty.scanSerial('w-sn', false)" title="Quét Serial thiết bị" class="shrink-0 bg-slate-800 hover:bg-cyan-700 text-amber-400 hover:text-white font-bold py-2.5 px-3 rounded-xl text-sm transition cursor-pointer"><i class="fas fa-qrcode"></i></button>
+            <!-- Mobile Cards View for Claims -->
+            <div id="claims-mobile-list" class="md:hidden space-y-3">
+                <div class="p-6 text-center text-slate-400 text-xs">Đang tải phiếu yêu cầu...</div>
+            </div>
+
+            <!-- Desktop Table View for Claims -->
+            <div class="hidden md:block overflow-x-auto rounded-xl border border-slate-200">
+                <table class="w-full text-left text-xs">
+                    <thead class="bg-slate-100 text-[11px] uppercase text-slate-600 font-extrabold">
+                        <tr>
+                            <th class="p-3">Mã Ticket / Ngày</th>
+                            <th class="p-3">Serial & Thiết Bị</th>
+                            <th class="p-3">Khách Hàng</th>
+                            <th class="p-3">Sự Cố & Ảnh</th>
+                            <th class="p-3 text-center">Trạng Thái</th>
+                            <th class="p-3">Phản Hồi Kỹ Thuật</th>
+                            <th class="p-3 text-right">Thao Tác</th>
+                        </tr>
+                    </thead>
+                    <tbody id="tbl-claims" class="divide-y divide-slate-100">
+                        <tr><td colspan="7" class="p-6 text-center text-slate-400">Đang tải phiếu yêu cầu...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- ============================================================= -->
+    <!-- TAB 2: DANH SÁCH THIẾT BỊ & KÍCH HOẠT (DEVICES)                -->
+    <!-- ============================================================= -->
+    <div id="subtab-devices" class="hidden space-y-4">
+        <!-- Công cụ nhanh: Tra cứu & Kích hoạt (thu gọn đẹp trên mobile) -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-3.5">
+            <!-- 1. Tra cứu nhanh theo Serial -->
+            <div class="bg-white rounded-2xl shadow-xs border border-slate-200 p-4 space-y-3">
+                <h3 class="font-black text-slate-900 text-xs sm:text-sm flex items-center gap-2">
+                    <i class="fas fa-search text-cyan-600"></i> Tra Cứu Nhanh Theo Mã Serial
+                </h3>
+                <div class="flex items-center gap-2">
+                    <input type="text" id="search-sn" placeholder="Nhập hoặc quét mã Serial..." class="flex-1 min-w-0 border border-slate-300 px-3 py-2 text-xs sm:text-sm font-mono outline-none rounded-xl focus:border-cyan-500 uppercase">
+                    <button type="button" onclick="window.modWarranty.scanSerial('search-sn', true)" title="Quét Camera QR / Serial" class="shrink-0 bg-slate-800 hover:bg-cyan-700 text-amber-400 hover:text-white font-bold py-2 px-3 rounded-xl text-sm transition cursor-pointer"><i class="fas fa-qrcode"></i></button>
+                    <button type="button" onclick="window.modWarranty.check()" class="shrink-0 bg-slate-900 hover:bg-slate-800 text-white font-bold py-2 px-3.5 rounded-xl text-xs transition cursor-pointer">Tra cứu</button>
+                </div>
+                <div id="search-result" class="hidden"></div>
+
+                <!-- Form ghi nhận lỗi mới -->
+                <div id="add-issue-form" class="hidden p-3 border border-dashed border-slate-300 rounded-xl bg-slate-50 space-y-2">
+                    <h4 class="font-bold text-[11px] text-slate-800 uppercase">Ghi Nhận Lỗi Nhanh</h4>
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                        <input type="text" id="issue-detail" placeholder="Chi tiết lỗi..." class="border border-slate-300 p-2 text-xs outline-none rounded-lg w-full bg-white sm:col-span-2">
+                        <select id="issue-status" class="border border-slate-300 p-2 text-xs outline-none rounded-lg w-full bg-white">
+                            <option value="Đang tiếp nhận">Đang tiếp nhận</option>
+                            <option value="Chờ linh kiện">Chờ linh kiện</option>
+                            <option value="Đang sửa chữa">Đang sửa chữa</option>
+                            <option value="Đã hoàn thành">Đã hoàn thành</option>
+                        </select>
+                    </div>
+                    <button type="button" onclick="window.modWarranty.addIssue()" class="w-full sm:w-auto px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white font-bold rounded-lg text-xs transition cursor-pointer">Cập Nhật Trạng Thái</button>
+                </div>
+            </div>
+
+            <!-- 2. Kích Hoạt Bảo Hành Thiết Bị Mới (Có nút thu gọn trên mobile) -->
+            <div class="bg-white rounded-2xl shadow-xs border border-slate-200 p-4 space-y-3">
+                <div class="flex items-center justify-between gap-2 cursor-pointer" onclick="window.modWarranty.toggleActivateBox()">
+                    <h3 class="font-black text-slate-900 text-xs sm:text-sm flex items-center gap-2">
+                        <i class="fas fa-shield-check text-emerald-600"></i> Kích Hoạt Bảo Hành Thiết Bị Mới
+                    </h3>
+                    <span id="w-act-chevron" class="text-slate-400 text-xs font-bold"><i class="fas fa-chevron-down"></i></span>
+                </div>
+                <div id="w-activate-body" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+                    <div>
+                        <label class="block text-[10px] font-bold text-slate-500 uppercase mb-0.5">Mã Serial</label>
+                        <div class="flex items-center gap-1.5">
+                            <input type="text" id="w-sn" placeholder="SN-ZEN-889234" class="w-full border border-slate-300 p-2 text-xs font-mono uppercase outline-none rounded-xl focus:border-cyan-500">
+                            <button type="button" onclick="window.modWarranty.scanSerial('w-sn', false)" title="Quét Serial" class="shrink-0 bg-slate-800 hover:bg-cyan-700 text-amber-400 hover:text-white font-bold p-2 px-2.5 rounded-xl text-xs transition cursor-pointer"><i class="fas fa-qrcode"></i></button>
+                        </div>
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-bold text-slate-500 uppercase mb-0.5">Thiết Bị / Model</label>
+                        <select id="w-sku" class="w-full border border-slate-300 p-2 text-xs outline-none rounded-xl focus:border-cyan-500 bg-white"><option value="">Đang tải...</option></select>
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-bold text-slate-500 uppercase mb-0.5">Tên Khách Hàng</label>
+                        <input type="text" id="w-cust" placeholder="Khách Hàng / Công Ty" class="w-full border border-slate-300 p-2 text-xs outline-none rounded-xl focus:border-cyan-500">
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-bold text-slate-500 uppercase mb-0.5">Số Điện Thoại</label>
+                        <input type="tel" id="w-phone" placeholder="0987654321" class="w-full border border-slate-300 p-2 text-xs font-mono outline-none rounded-xl focus:border-cyan-500">
+                    </div>
+                    <div class="sm:col-span-2">
+                        <button type="button" onclick="window.modWarranty.register()" class="w-full bg-cyan-600 hover:bg-cyan-700 text-white font-black py-2 rounded-xl text-xs transition cursor-pointer">
+                            <i class="fas fa-check-circle mr-1"></i> Kích Hoạt Bảo Hành
+                        </button>
                     </div>
                 </div>
-                <div>
-                    <label class="block text-[11px] font-bold text-slate-600 uppercase mb-1">Thiết Bị / Model</label>
-                    <select id="w-sku" class="w-full border border-slate-300 p-2.5 text-sm outline-none rounded-xl focus:border-cyan-500"><option value="">Đang tải...</option></select>
-                </div>
-                <div>
-                    <label class="block text-[11px] font-bold text-slate-600 uppercase mb-1">Tên Khách Hàng</label>
-                    <input type="text" id="w-cust" placeholder="Khách Hàng / Công Ty" class="w-full border border-slate-300 p-2.5 text-sm outline-none rounded-xl focus:border-cyan-500">
-                </div>
-                <div>
-                    <label class="block text-[11px] font-bold text-slate-600 uppercase mb-1">Số Điện Thoại</label>
-                    <input type="tel" id="w-phone" placeholder="0987654321" class="w-full border border-slate-300 p-2.5 text-sm font-mono outline-none rounded-xl focus:border-cyan-500">
-                </div>
-                <div class="flex items-end">
-                    <button onclick="window.modWarranty.register()" class="w-full bg-cyan-600 hover:bg-cyan-700 text-white font-bold py-2.5 rounded-xl text-sm transition">Kích Hoạt</button>
-                </div>
             </div>
         </div>
 
-        <!-- 3. Lịch Sử Hệ Sinh Thái -->
-        <div class="bg-white rounded-xl shadow-xs border border-slate-200 p-5">
-            <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 mb-4">
-                <h3 class="font-bold text-slate-900 text-base flex items-center">
-                    📋 Danh Sách Thiết Bị & Lịch Sử Bảo Hành
-                    <span id="count-result" class="ml-3 px-2.5 py-0.5 bg-rose-100 text-rose-700 text-xs rounded-full font-bold">Đang tải...</span>
+        <!-- 3. Danh Sách Thiết Bị & Lịch Sử Bảo Hành -->
+        <div class="bg-white rounded-2xl shadow-xs border border-slate-200 p-3.5 sm:p-5 space-y-3.5">
+            <div class="flex items-center justify-between gap-2 flex-wrap">
+                <h3 class="font-black text-slate-900 text-sm sm:text-base flex items-center gap-2">
+                    <span>📋 Danh Sách Thiết Bị Đã Kích Hoạt</span>
+                    <span id="count-result" class="px-2.5 py-0.5 bg-cyan-100 text-cyan-800 text-[11px] rounded-full font-black">Đang tải...</span>
                 </h3>
             </div>
-            
+
             <!-- BỘ LỌC THÔNG MINH -->
-            <div class="flex flex-col md:flex-row gap-3 mb-4 bg-slate-50 p-3.5 rounded-xl border border-slate-200">
-                <div class="w-full md:w-1/3 relative">
-                    <label class="block text-[11px] font-bold text-slate-600 uppercase mb-1">🔍 Tìm Khách Hàng / SĐT / Serial</label>
-                    <input type="text" id="search-customer" autocomplete="off" onkeyup="window.modWarranty.handleSearchInput()" placeholder="Tìm tên, SĐT hoặc mã Serial..." class="w-full border border-slate-300 p-2 text-sm outline-none rounded-lg focus:border-cyan-500 bg-white">
-                    <div id="crm-suggest-box" class="absolute z-30 w-full bg-white border border-slate-200 shadow-xl rounded mt-1 hidden max-h-48 overflow-y-auto"></div>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-2.5 bg-slate-50 p-3 rounded-xl border border-slate-200">
+                <div class="relative">
+                    <label class="block text-[10px] font-bold text-slate-500 uppercase mb-1">🔍 Tìm Khách / SĐT / Serial</label>
+                    <input type="text" id="search-customer" autocomplete="off" onkeyup="window.modWarranty.handleSearchInput()" placeholder="Tìm tên, SĐT hoặc mã Serial..." class="w-full border border-slate-300 p-2 text-xs outline-none rounded-lg focus:border-cyan-500 bg-white">
+                    <div id="crm-suggest-box" class="absolute z-30 w-full bg-white border border-slate-200 shadow-xl rounded-lg mt-1 hidden max-h-48 overflow-y-auto"></div>
                 </div>
 
-                <div class="w-full md:w-1/3">
-                    <label class="block text-[11px] font-bold text-slate-600 uppercase mb-1">📦 Lọc Theo Sản Phẩm</label>
-                    <select id="filter-product" onchange="window.modWarranty.handleProductFilter()" class="w-full border border-slate-300 p-2 text-sm outline-none rounded-lg focus:border-cyan-500 bg-white">
+                <div>
+                    <label class="block text-[10px] font-bold text-slate-500 uppercase mb-1">📦 Lọc Theo Sản Phẩm</label>
+                    <select id="filter-product" onchange="window.modWarranty.handleProductFilter()" class="w-full border border-slate-300 p-2 text-xs outline-none rounded-lg focus:border-cyan-500 bg-white">
                         <option value="all">Tất cả sản phẩm</option>
                     </select>
                 </div>
-                
-                <div class="w-full md:w-1/3">
-                    <label class="block text-[11px] font-bold text-slate-600 uppercase mb-1">🏷️ Tình Trạng Lỗi</label>
+
+                <div>
+                    <label class="block text-[10px] font-bold text-slate-500 uppercase mb-1">🏷️ Tình Trạng Lỗi</label>
                     <div class="flex flex-wrap gap-1.5" id="filter-labels">
-                        <button onclick="window.modWarranty.setStatus('all')" id="lbl-all" class="px-2.5 py-1 text-xs font-bold rounded-lg transition border bg-cyan-600 text-white border-cyan-600">Toàn bộ</button>
-                        <button onclick="window.modWarranty.setStatus('all_pending')" id="lbl-all_pending" class="px-2.5 py-1 text-xs font-bold rounded-lg transition border bg-white text-slate-600 border-slate-300 hover:bg-slate-100">Đang xử lý</button>
-                        <button onclick="window.modWarranty.setStatus('Đã hoàn thành')" id="lbl-Đã hoàn thành" class="px-2.5 py-1 text-xs font-bold rounded-lg transition border bg-white text-slate-600 border-slate-300 hover:bg-slate-100">Đã xong</button>
+                        <button type="button" onclick="window.modWarranty.setStatus('all')" id="lbl-all" class="px-2.5 py-1.5 text-xs font-bold rounded-lg transition border bg-cyan-600 text-white border-cyan-600 cursor-pointer">Toàn bộ</button>
+                        <button type="button" onclick="window.modWarranty.setStatus('all_pending')" id="lbl-all_pending" class="px-2.5 py-1.5 text-xs font-bold rounded-lg transition border bg-white text-slate-600 border-slate-300 hover:bg-slate-100 cursor-pointer">Đang xử lý</button>
+                        <button type="button" onclick="window.modWarranty.setStatus('Đã hoàn thành')" id="lbl-Đã hoàn thành" class="px-2.5 py-1.5 text-xs font-bold rounded-lg transition border bg-white text-slate-600 border-slate-300 hover:bg-slate-100 cursor-pointer">Đã xong</button>
                     </div>
                 </div>
             </div>
 
-            <div class="overflow-x-auto">
-                <table class="w-full text-left text-sm whitespace-nowrap">
-                    <thead class="bg-slate-100 text-xs uppercase text-slate-600 font-bold">
+            <!-- Mobile Cards for Devices -->
+            <div id="warranty-mobile-list" class="md:hidden space-y-2.5"></div>
+
+            <!-- Desktop Table for Devices -->
+            <div class="hidden md:block overflow-x-auto rounded-xl border border-slate-200">
+                <table class="w-full text-left text-xs">
+                    <thead class="bg-slate-100 text-[11px] uppercase text-slate-600 font-extrabold">
                         <tr>
                             <th class="p-3">Mã Serial</th>
                             <th class="p-3">Thiết Bị</th>
                             <th class="p-3">Khách Hàng / SĐT</th>
-                            <th class="p-3 text-center">Ngày Kích Hoạt</th>
+                            <th class="p-3 text-center">Kích Hoạt</th>
                             <th class="p-3 text-center">Hết Hạn</th>
-                            <th class="p-3 text-center">Số Lần BH</th>
-                            <th class="p-3">Chi Tiết Lỗi & Tình Trạng</th>
-                            <th class="p-3 text-right">In Tem & Thao Tác</th>
+                            <th class="p-3 text-center">Lần BH</th>
+                            <th class="p-3">Lịch Sử Lỗi</th>
+                            <th class="p-3 text-right">Thao Tác</th>
                         </tr>
                     </thead>
                     <tbody id="tbl-warranty" class="divide-y divide-slate-100"></tbody>
                 </table>
             </div>
 
-            <!-- NÚT XEM THÊM -->
-            <div id="load-more-container" class="mt-4 text-center hidden">
-                <button onclick="window.modWarranty.loadMore()" class="bg-slate-200 hover:bg-slate-300 text-slate-700 font-bold py-2 px-6 rounded-full text-xs transition">
+            <div id="load-more-container" class="pt-1 text-center hidden">
+                <button type="button" onclick="window.modWarranty.loadMore()" class="bg-slate-200 hover:bg-slate-300 text-slate-700 font-bold py-2 px-6 rounded-full text-xs transition cursor-pointer">
                     Xem thêm 50 mã nữa ⬇️
                 </button>
-            </div>
-        </div>
-    </div>
-
-    <!-- ============================================================= -->
-    <!-- TAB 2: HỘP THƯ PHIẾU YÊU CẦU BẢO HÀNH TỪ KHÁCH HÀNG (CLAIMS)    -->
-    <!-- ============================================================= -->
-    <div id="subtab-claims" class="hidden space-y-6">
-        <div class="bg-white rounded-xl shadow-xs border border-slate-200 p-5">
-            <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 mb-4">
-                <div>
-                    <h3 class="font-bold text-slate-900 text-base flex items-center gap-2">
-                        <i class="fas fa-inbox text-amber-500"></i> Phiếu Yêu Cầu Bảo Hành / Báo Sự Cố Trực Tuyến
-                    </h3>
-                    <p class="text-xs text-slate-500 mt-0.5">Tiếp nhận và phản hồi phiếu sự cố khách hàng gửi qua Cổng Bảo Hành Điện Tử.</p>
-                </div>
-                <button onclick="window.modWarranty.loadClaims()" class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition flex items-center gap-1">
-                    <i class="fas fa-sync-alt"></i> Làm Mới Danh Sách
-                </button>
-            </div>
-
-            <!-- Filters for claims -->
-            <div class="flex flex-wrap gap-3 mb-4 bg-slate-50 p-3 rounded-xl border border-slate-200 text-xs">
-                <div class="flex items-center gap-2">
-                    <span class="font-bold text-slate-600">Lọc Trạng Thái:</span>
-                    <select id="filter-claim-status" onchange="window.modWarranty.loadClaims()" class="border border-slate-300 p-1.5 rounded-lg outline-none bg-white font-medium">
-                        <option value="all">Tất cả trạng thái</option>
-                        <option value="Đang tiếp nhận">Đang tiếp nhận</option>
-                        <option value="Chờ linh kiện">Chờ linh kiện</option>
-                        <option value="Đang sửa chữa">Đang sửa chữa</option>
-                        <option value="Đã hoàn thành">Đã hoàn thành</option>
-                    </select>
-                </div>
-            </div>
-
-            <!-- Table of Claims -->
-            <div class="overflow-x-auto">
-                <table class="w-full text-left text-sm whitespace-nowrap">
-                    <thead class="bg-slate-100 text-xs uppercase text-slate-600 font-bold">
-                        <tr>
-                            <th class="p-3">Mã Ticket</th>
-                            <th class="p-3">Mã Serial</th>
-                            <th class="p-3">Thiết Bị</th>
-                            <th class="p-3">Người Gửi / SĐT</th>
-                            <th class="p-3">Hiện Tượng Lỗi</th>
-                            <th class="p-3 text-center">Hình Thức</th>
-                            <th class="p-3 text-center">Trạng Thái</th>
-                            <th class="p-3">Phản Hồi Kỹ Thuật</th>
-                            <th class="p-3 text-right">Xử Lý</th>
-                        </tr>
-                    </thead>
-                    <tbody id="tbl-claims" class="divide-y divide-slate-100">
-                        <tr><td colspan="9" class="p-6 text-center text-slate-400">Đang tải phiếu yêu cầu...</td></tr>
-                    </tbody>
-                </table>
             </div>
         </div>
     </div>
 </div>
 
 <!-- ============================================================= -->
-<!-- MODAL: TẠO TEM QR IN DÁN MÁY CHUYÊN NGHIỆP                      -->
+<!-- MODAL: TẠO PHIẾU BẢO HÀNH NHANH (NHÂN VIÊN LÊN THAY KHÁCH)    -->
 <!-- ============================================================= -->
-<div id="modal-sticker-generator" class="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs hidden flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
-    <div class="bg-white rounded-3xl w-full max-w-xl p-5 sm:p-7 shadow-2xl space-y-5 my-auto border border-slate-200">
+<div id="modal-quick-claim" class="hidden fixed inset-0 z-[10050] bg-slate-950/75 backdrop-blur-sm flex items-end sm:items-center justify-center sm:p-4" style="padding-top:calc(env(safe-area-inset-top, 0px) + 12px);padding-bottom:calc(env(safe-area-inset-bottom, 0px) + 74px);">
+    <div class="bg-white rounded-3xl w-full max-w-2xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col" style="max-height:calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 90px);">
         <!-- Header -->
+        <div class="bg-gradient-to-r from-slate-900 via-rose-950 to-orange-950 px-4 sm:px-5 py-3.5 text-white flex items-center justify-between gap-2 shrink-0">
+            <div class="flex items-center gap-2.5 min-w-0">
+                <div class="w-9 h-9 rounded-xl bg-rose-500/25 text-amber-300 flex items-center justify-center text-base shrink-0">
+                    <i class="fas fa-screwdriver-wrench"></i>
+                </div>
+                <div class="min-w-0">
+                    <h3 class="text-sm sm:text-base font-black truncate">Tạo Phiếu Bảo Hành Nhanh</h3>
+                    <p class="text-[11px] text-slate-300 truncate">Nhân viên lên phiếu thay khách hàng • Tự động tra cứu Serial</p>
+                </div>
+            </div>
+            <button type="button" onclick="window.modWarranty.closeQuickClaimModal()" class="w-8 h-8 rounded-xl bg-white/10 hover:bg-white/20 text-white flex items-center justify-center shrink-0 cursor-pointer">
+                <i class="fas fa-times"></i>
+            </button>
+        </div>
+
+        <!-- Body -->
+        <div class="p-4 sm:p-5 space-y-3.5 flex-1 min-h-0 overflow-y-auto overscroll-contain text-xs">
+            <!-- Step 1: Serial & Auto Lookup -->
+            <div class="p-3 rounded-2xl bg-slate-50 border border-slate-200 space-y-2">
+                <label class="block text-[11px] font-black text-slate-700 uppercase">1. Mã Serial thiết bị (Quét hoặc nhập để tự điền)</label>
+                <div class="flex items-center gap-1.5">
+                    <input type="text" id="qc-serial" oninput="window.modWarranty.onQuickClaimSerialInput()" placeholder="VD: SN-DEYE-01 (để trống nếu máy mất tem)..." class="flex-1 min-w-0 border border-slate-300 px-3 py-2 rounded-xl font-mono font-bold text-xs sm:text-sm uppercase bg-white outline-none focus:border-rose-500">
+                    <button type="button" onclick="window.modWarranty.scanSerialForQuickClaim()" title="Quét QR/Barcode" class="shrink-0 px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-amber-400 font-bold text-sm cursor-pointer"><i class="fas fa-qrcode"></i></button>
+                    <button type="button" onclick="window.modWarranty.lookupSerialForQuickClaim()" class="shrink-0 px-3 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-700 text-white font-bold text-xs cursor-pointer">Tra cứu</button>
+                </div>
+                <div id="qc-lookup-badge" class="hidden text-[11px] font-semibold px-3 py-2 rounded-xl"></div>
+            </div>
+
+            <!-- Step 2: Khách hàng & Thiết bị -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                    <label class="block text-[11px] font-bold text-slate-600 mb-1">Tên khách hàng <span class="text-rose-500">*</span></label>
+                    <input type="text" id="qc-cust-name" placeholder="Anh/Chị / Tên đại lý..." class="w-full border border-slate-300 px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold outline-none focus:border-rose-500">
+                </div>
+                <div>
+                    <label class="block text-[11px] font-bold text-slate-600 mb-1">Số điện thoại <span class="text-rose-500">*</span></label>
+                    <input type="tel" id="qc-cust-phone" placeholder="09xxxxxxxx" class="w-full border border-slate-300 px-3 py-2 rounded-xl text-xs sm:text-sm font-mono font-bold outline-none focus:border-rose-500">
+                </div>
+                <div>
+                    <label class="block text-[11px] font-bold text-slate-600 mb-1">Thiết bị / Model</label>
+                    <input type="text" id="qc-product-name" list="qc-product-datalist" placeholder="VD: Biến tần Deye 6kW, Pin lưu trữ..." class="w-full border border-slate-300 px-3 py-2 rounded-xl text-xs sm:text-sm outline-none focus:border-rose-500">
+                    <datalist id="qc-product-datalist"></datalist>
+                </div>
+                <div>
+                    <label class="block text-[11px] font-bold text-slate-600 mb-1">Địa chỉ công trình (tùy chọn)</label>
+                    <input type="text" id="qc-address" placeholder="Tỉnh / Huyện / Địa chỉ lắp đặt..." class="w-full border border-slate-300 px-3 py-2 rounded-xl text-xs sm:text-sm outline-none focus:border-rose-500">
+                </div>
+            </div>
+
+            <!-- Step 3: Mô tả sự cố + Quick chips -->
+            <div class="space-y-2">
+                <label class="block text-[11px] font-bold text-slate-600">Mô tả lỗi / Hiện tượng sự cố <span class="text-rose-500">*</span></label>
+                <div class="flex flex-wrap gap-1.5">
+                    <button type="button" onclick="window.modWarranty.appendQuickSymptom('Máy mất nguồn, không lên màn hình')" class="px-2.5 py-1 rounded-full bg-slate-100 hover:bg-rose-100 hover:text-rose-700 text-slate-700 text-[11px] font-bold cursor-pointer transition">+ Mất nguồn</button>
+                    <button type="button" onclick="window.modWarranty.appendQuickSymptom('Báo lỗi trên màn hình biến tần')" class="px-2.5 py-1 rounded-full bg-slate-100 hover:bg-rose-100 hover:text-rose-700 text-slate-700 text-[11px] font-bold cursor-pointer transition">+ Báo lỗi màn hình</button>
+                    <button type="button" onclick="window.modWarranty.appendQuickSymptom('Không kết nối được WiFi / App theo dõi')" class="px-2.5 py-1 rounded-full bg-slate-100 hover:bg-rose-100 hover:text-rose-700 text-slate-700 text-[11px] font-bold cursor-pointer transition">+ Lỗi WiFi/App</button>
+                    <button type="button" onclick="window.modWarranty.appendQuickSymptom('Sạc/xả yếu, sụt áp pin lưu trữ')" class="px-2.5 py-1 rounded-full bg-slate-100 hover:bg-rose-100 hover:text-rose-700 text-slate-700 text-[11px] font-bold cursor-pointer transition">+ Sạc/xả yếu</button>
+                    <button type="button" onclick="window.modWarranty.appendQuickSymptom('Quạt kêu to / Quá nhiệt ngắt máy')" class="px-2.5 py-1 rounded-full bg-slate-100 hover:bg-rose-100 hover:text-rose-700 text-slate-700 text-[11px] font-bold cursor-pointer transition">+ Quạt / Quá nhiệt</button>
+                </div>
+                <textarea id="qc-detail" rows="3" placeholder="Mô tả chi tiết tình trạng thiết bị, thời điểm phát sinh lỗi..." class="w-full border border-slate-300 px-3 py-2 rounded-xl text-xs sm:text-sm outline-none focus:border-rose-500"></textarea>
+            </div>
+
+            <!-- Options row -->
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                <div>
+                    <label class="block text-[10px] font-bold text-slate-500 uppercase mb-1">Mã lỗi (nếu có)</label>
+                    <input type="text" id="qc-error-code" placeholder="VD: F56, E03..." class="w-full border border-slate-300 px-2.5 py-2 rounded-xl font-mono text-xs outline-none focus:border-rose-500">
+                </div>
+                <div>
+                    <label class="block text-[10px] font-bold text-slate-500 uppercase mb-1">Mức ưu tiên</label>
+                    <select id="qc-priority" class="w-full border border-slate-300 px-2.5 py-2 rounded-xl text-xs font-bold bg-white outline-none">
+                        <option value="BINH_THUONG">Bình thường</option>
+                        <option value="KHAN_CAP">🔥 Khẩn cấp (Gấp)</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-[10px] font-bold text-slate-500 uppercase mb-1">Hình thức xử lý</label>
+                    <select id="qc-service-type" class="w-full border border-slate-300 px-2.5 py-2 rounded-xl text-xs font-semibold bg-white outline-none">
+                        <option value="GUI_TRUNG_TAM">Gửi về trung tâm</option>
+                        <option value="HO_TRO_TU_XA">Hỗ trợ từ xa</option>
+                        <option value="KY_THUAT_DEN_NHA">Kỹ thuật đến nhà</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-[10px] font-bold text-slate-500 uppercase mb-1">Trạng thái ban đầu</label>
+                    <select id="qc-status" class="w-full border border-slate-300 px-2.5 py-2 rounded-xl text-xs font-semibold bg-white outline-none">
+                        <option value="Đang tiếp nhận">Đang tiếp nhận</option>
+                        <option value="Đang sửa chữa">Đang sửa chữa</option>
+                        <option value="Chờ linh kiện">Chờ linh kiện</option>
+                    </select>
+                </div>
+            </div>
+
+            <!-- Step 4: Upload ảnh hiện trường / Tem máy -->
+            <div class="p-3 rounded-2xl bg-slate-50 border border-dashed border-slate-300 space-y-2">
+                <div class="flex items-center justify-between gap-2">
+                    <span class="text-[11px] font-bold text-slate-700"><i class="fas fa-camera text-rose-500 mr-1"></i>Ảnh hiện trường / Tem máy (tùy chọn)</span>
+                    <label class="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-bold cursor-pointer inline-flex items-center gap-1">
+                        <i class="fas fa-upload"></i> <span id="qc-upload-lbl">Chọn / Chụp ảnh</span>
+                        <input type="file" accept="image/*" multiple class="hidden" onchange="window.modWarranty.uploadQuickClaimImages(this)">
+                    </label>
+                </div>
+                <div id="qc-images-preview" class="flex flex-wrap gap-2"></div>
+            </div>
+
+            <div>
+                <label class="block text-[11px] font-bold text-slate-600 mb-1">Ghi chú kỹ thuật ban đầu (tùy chọn)</label>
+                <input type="text" id="qc-tech-note" placeholder="VD: Khách gửi chành xe Phương Trang, báo giá thay mạch nếu ngoài BH..." class="w-full border border-slate-300 px-3 py-2 rounded-xl text-xs outline-none focus:border-rose-500">
+            </div>
+        </div>
+
+        <!-- Sticky Footer -->
+        <div class="px-4 sm:px-5 py-3 bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-2 shrink-0">
+            <button type="button" onclick="window.modWarranty.closeQuickClaimModal()" class="px-4 py-2.5 rounded-xl border border-slate-300 bg-white text-slate-700 font-bold text-xs cursor-pointer">Hủy</button>
+            <button type="button" id="btn-submit-quick-claim" onclick="window.modWarranty.submitQuickClaim()" class="flex-1 sm:flex-initial px-5 py-2.5 rounded-xl bg-gradient-to-r from-rose-600 to-orange-500 hover:brightness-110 text-white font-black text-xs shadow-md flex items-center justify-center gap-1.5 cursor-pointer">
+                <i class="fas fa-check-circle"></i> <span>Tạo Phiếu Bảo Hành</span>
+            </button>
+        </div>
+    </div>
+</div>
+
+<!-- ============================================================= -->
+<!-- MODAL: TẠO TEM QR IN DÁN MÁY CHUYÊN NGHIỆP                    -->
+<!-- ============================================================= -->
+<div id="modal-sticker-generator" class="fixed inset-0 z-[10050] bg-black/75 backdrop-blur-xs hidden flex items-center justify-center p-3 sm:p-4 overflow-y-auto" style="padding-top:calc(env(safe-area-inset-top, 0px) + 12px);padding-bottom:calc(env(safe-area-inset-bottom, 0px) + 74px);">
+    <div class="bg-white rounded-3xl w-full max-w-xl p-5 sm:p-6 shadow-2xl space-y-4 my-auto border border-slate-200 overflow-y-auto" style="max-height:calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 90px);">
         <div class="flex items-center justify-between pb-3 border-b border-slate-100">
             <div class="flex items-center gap-2.5">
                 <div class="w-10 h-10 rounded-xl bg-amber-500 text-slate-950 flex items-center justify-center font-black text-lg shadow-md shadow-amber-500/20">
                     <i class="fas fa-qrcode"></i>
                 </div>
                 <div>
-                    <h4 class="font-black text-base sm:text-lg text-slate-900">Tạo Tem QR Bảo Hành Dán Máy</h4>
-                    <p class="text-xs text-slate-500">Tự động sinh mã QR liên kết tra cứu và kích hoạt bảo hành</p>
+                    <h4 class="font-black text-base text-slate-900">Tạo Tem QR Bảo Hành Dán Máy</h4>
+                    <p class="text-[11px] text-slate-500">Tự động sinh mã QR tra cứu & kích hoạt bảo hành</p>
                 </div>
             </div>
-            <button onclick="window.modWarranty.closeStickerModal()" class="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center transition">
+            <button type="button" onclick="window.modWarranty.closeStickerModal()" class="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center transition cursor-pointer">
                 <i class="fas fa-times"></i>
             </button>
         </div>
 
-        <!-- Form Controls Grid -->
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5 text-xs">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
             <div>
                 <label class="block font-bold text-slate-700 uppercase mb-1">Mã Serial Dán Máy <span class="text-red-500">*</span></label>
                 <input type="text" id="sticker-sn-input" oninput="window.modWarranty.generateStickerPreview()" placeholder="Ví dụ: SN-DEYE-01" class="w-full border border-slate-300 p-2.5 rounded-xl font-mono font-bold text-sm uppercase outline-none focus:border-amber-500 bg-slate-50 focus:bg-white transition">
@@ -261,40 +423,32 @@
             <div>
                 <label class="block font-bold text-slate-700 uppercase mb-1">Mẫu Thiết Kế Tem</label>
                 <select id="sticker-template-select" onchange="window.modWarranty.generateStickerPreview()" class="w-full border border-slate-300 p-2.5 rounded-xl outline-none bg-slate-50 text-slate-700 font-semibold">
-                    <option value="standard">Mẫu 1: Tem Nhãn Tiêu Chuẩn (80 x 50mm)</option>
-                    <option value="compact">Mẫu 2: Tem Nhỏ Tiết Kiệm (60 x 35mm)</option>
-                    <option value="security">Mẫu 3: Tem Bảo Hành Chống Giả (50 x 25mm)</option>
+                    <option value="standard">Mẫu 1: Tem Tiêu Chuẩn (80 x 50mm)</option>
+                    <option value="compact">Mẫu 2: Tem Nhỏ (60 x 35mm)</option>
+                    <option value="security">Mẫu 3: Tem Chống Giả (50 x 25mm)</option>
                 </select>
             </div>
         </div>
 
-        <!-- LIVE PREVIEW CONTAINER -->
         <div>
-            <div class="flex items-center justify-between mb-2">
+            <div class="flex items-center justify-between mb-1.5">
                 <span class="text-xs font-bold text-slate-600 uppercase flex items-center gap-1.5">
-                    <i class="fas fa-eye text-amber-500"></i> Bản Xem Trước Tem In Thực Tế:
+                    <i class="fas fa-eye text-amber-500"></i> Bản Xem Trước Tem In:
                 </span>
-                <span class="text-[11px] text-slate-400 font-mono">Tỉ lệ 1:1 In Nhiệt / Laser</span>
+                <span class="text-[11px] text-slate-400 font-mono">Tỉ lệ 1:1</span>
             </div>
-
-            <!-- The Sticker Card Wrapper -->
-            <div class="p-4 bg-slate-100 rounded-2xl border border-slate-200 flex items-center justify-center min-h-[160px]">
-                <div id="sticker-render-area" class="w-full max-w-[360px] bg-white rounded-xl shadow-lg border-2 border-slate-800 p-3.5 text-slate-900 transition-all">
-                    <!-- Dynamic Sticker Template will render here -->
-                </div>
+            <div class="p-4 bg-slate-100 rounded-2xl border border-slate-200 flex items-center justify-center min-h-[150px]">
+                <div id="sticker-render-area" class="w-full max-w-[360px] bg-white rounded-xl shadow-lg border-2 border-slate-800 p-3.5 text-slate-900 transition-all"></div>
             </div>
         </div>
 
-        <!-- Actions -->
-        <div class="flex items-center justify-between pt-2 border-t border-slate-100">
-            <button onclick="window.modWarranty.generateStickerPreview()" class="px-3.5 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl text-xs transition flex items-center gap-1.5">
-                <i class="fas fa-rotate"></i> Làm Mới Tem
+        <div class="flex items-center justify-between pt-2 border-t border-slate-100 gap-2">
+            <button type="button" onclick="window.modWarranty.generateStickerPreview()" class="px-3 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl text-xs transition flex items-center gap-1.5 cursor-pointer">
+                <i class="fas fa-rotate"></i> Làm Mới
             </button>
             <div class="flex gap-2">
-                <button onclick="window.modWarranty.closeStickerModal()" class="px-4 py-2.5 bg-slate-200 hover:bg-slate-300 text-slate-700 font-bold rounded-xl text-xs transition">
-                    Đóng
-                </button>
-                <button onclick="window.modWarranty.printSticker()" class="px-5 py-2.5 bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 font-black rounded-xl text-xs transition flex items-center gap-1.5 shadow-lg shadow-amber-500/20">
+                <button type="button" onclick="window.modWarranty.closeStickerModal()" class="px-4 py-2.5 bg-slate-200 hover:bg-slate-300 text-slate-700 font-bold rounded-xl text-xs transition cursor-pointer">Đóng</button>
+                <button type="button" onclick="window.modWarranty.printSticker()" class="px-5 py-2.5 bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 font-black rounded-xl text-xs transition flex items-center gap-1.5 shadow-lg cursor-pointer">
                     <i class="fas fa-print text-sm"></i> In Tem Ngay
                 </button>
             </div>
@@ -305,16 +459,40 @@
 <script>
     window.modWarranty = {
         currentSearchSN: null,
-        allWarranties: [], 
+        allWarranties: [],
         allClaims: [],
-        currentStatusFilter: 'all', 
+        currentStatusFilter: 'all',
         crmCustomers: [],
-        displayLimit: 50, 
-        currentActiveTab: 'devices',
+        displayLimit: 50,
+        currentActiveTab: 'claims',
+        quickClaimImages: [],
+        _claimSearchTimer: null,
 
-        scanSerial: async (inputId, autoCheck) => {
+        esc: (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])),
+
+        portalModalsToBody: () => {
+            ['modal-quick-claim', 'modal-sticker-generator'].forEach(id => {
+                const all = Array.from(document.querySelectorAll('#' + id));
+                if (all.length > 1) {
+                    all.forEach(node => { if (node.parentElement === document.body) node.remove(); });
+                }
+                const el = document.getElementById(id);
+                if (el && el.parentElement !== document.body) document.body.appendChild(el);
+            });
+        },
+
+        toggleActivateBox: () => {
+            const body = document.getElementById('w-activate-body');
+            const chev = document.getElementById('w-act-chevron');
+            if (!body) return;
+            const hidden = body.classList.toggle('hidden');
+            if (chev) chev.innerHTML = hidden ? '<i class="fas fa-chevron-right"></i>' : '<i class="fas fa-chevron-down"></i>';
+        },
+
+        scanSerial: async (inputId, autoCheck, callback) => {
             const inp = document.getElementById(inputId);
-            if (window.SungoIOS && window.SungoIOS.isNative && typeof window.SungoIOS.scanBarcode === 'function') {
+            const hasScanner = window.SungoIOS && (window.SungoIOS.isNative || window.SungoIOS.isNativeApp) && typeof window.SungoIOS.scanBarcode === 'function';
+            if (hasScanner) {
                 try {
                     const res = await window.SungoIOS.scanBarcode();
                     if (res && res.code) {
@@ -329,6 +507,7 @@
                         clean = clean.toUpperCase();
                         if (inp) inp.value = clean;
                         if (autoCheck) window.modWarranty.check();
+                        if (typeof callback === 'function') callback(clean);
                     }
                 } catch (err) {
                     const msg = String((err && err.message) || '');
@@ -337,48 +516,59 @@
                 return;
             }
             if (inp) inp.focus();
-            alert('💡 Mở ứng dụng SUNGO ERP trên iPhone/iPad để quét trực tiếp mã vạch Serial bằng Camera gốc, hoặc dùng súng quét mã vạch trên máy tính!');
+            alert('💡 Mở app SUNGO ERP trên điện thoại để quét trực tiếp mã QR/Serial bằng Camera, hoặc dùng máy quét trên máy tính!');
         },
 
         load: async () => {
+            window.modWarranty.portalModalsToBody();
             const portalUrl = `${window.location.origin}/warranty.html`;
             const portalCode = document.getElementById('public-portal-url');
             if (portalCode) portalCode.innerText = portalUrl;
 
-            // 1. Tải danh mục sản phẩm
-            try {
-                const pRes = await fetch('/api/products'); 
-                const pData = await pRes.json();
-                if(pData.success) {
-                    const productOptions = pData.data.map(p => `<option value="${p.sku}">[${p.category || 'Solar'}] ${p.product_name}</option>`).join('');
-                    document.getElementById('w-sku').innerHTML = productOptions;
-                    document.getElementById('filter-product').innerHTML = '<option value="all">Tất cả sản phẩm</option>' + productOptions;
+            // Trên mobile mặc định thu gọn form kích hoạt để gọn màn hình
+            if (window.innerWidth < 768) {
+                const body = document.getElementById('w-activate-body');
+                const chev = document.getElementById('w-act-chevron');
+                if (body && !body.classList.contains('hidden')) {
+                    body.classList.add('hidden');
+                    if (chev) chev.innerHTML = '<i class="fas fa-chevron-right"></i>';
                 }
-            } catch(e) {}
-            
-            // 2. Tải danh sách bảo hành
+            }
+
             try {
-                const wRes = await fetch('/api/warranties'); 
+                const pRes = await fetch('/api/products');
+                const pData = await pRes.json();
+                if (pData.success) {
+                    const productOptions = pData.data.map(p => `<option value="${window.modWarranty.esc(p.sku)}">[${window.modWarranty.esc(p.category || 'Solar')}] ${window.modWarranty.esc(p.product_name)}</option>`).join('');
+                    const wSku = document.getElementById('w-sku');
+                    const fProd = document.getElementById('filter-product');
+                    const qcDl = document.getElementById('qc-product-datalist');
+                    if (wSku) wSku.innerHTML = productOptions;
+                    if (fProd) fProd.innerHTML = '<option value="all">Tất cả sản phẩm</option>' + productOptions;
+                    if (qcDl) qcDl.innerHTML = pData.data.map(p => `<option value="${window.modWarranty.esc(p.product_name)}"></option>`).join('');
+                }
+            } catch (e) {}
+
+            try {
+                const wRes = await fetch('/api/warranties');
                 const wData = await wRes.json();
-                if(wData.success) {
-                    window.modWarranty.allWarranties = wData.data; 
-                    document.getElementById('badge-total-dev').innerText = wData.data.length;
-                    
-                    const uniqueCust = [...new Set(wData.data.map(w => w.customer_name).filter(Boolean))];
+                if (wData.success) {
+                    window.modWarranty.allWarranties = wData.data || [];
+                    const devBadge = document.getElementById('badge-total-dev');
+                    if (devBadge) devBadge.innerText = window.modWarranty.allWarranties.length;
+
+                    const uniqueCust = [...new Set(window.modWarranty.allWarranties.map(w => w.customer_name).filter(Boolean))];
                     window.modWarranty.crmCustomers = uniqueCust;
 
-                    // Populate sticker selector
                     const selectStk = document.getElementById('sticker-device-select');
                     if (selectStk) {
                         selectStk.innerHTML = '<option value="">-- Chọn nhanh từ danh sách bảo hành --</option>' +
-                            wData.data.map(w => `<option value="${w.serial_number}">${w.serial_number} - ${w.product_name || w.sku}</option>`).join('');
+                            window.modWarranty.allWarranties.slice(0, 300).map(w => `<option value="${window.modWarranty.esc(w.serial_number)}">${window.modWarranty.esc(w.serial_number)} - ${window.modWarranty.esc(w.product_name || w.sku)}</option>`).join('');
                     }
-
                     window.modWarranty.renderTable();
                 }
-            } catch(e) {}
+            } catch (e) {}
 
-            // 3. Tải danh sách claims
             window.modWarranty.loadClaims();
 
             document.addEventListener('click', (e) => {
@@ -395,80 +585,426 @@
             const tabClaims = document.getElementById('subtab-claims');
             const btnDev = document.getElementById('tab-btn-dev');
             const btnClaims = document.getElementById('tab-btn-claims');
+            const bDev = document.getElementById('badge-total-dev');
+            const bClaims = document.getElementById('badge-total-claims');
 
             if (tabKey === 'devices') {
                 tabDev.classList.remove('hidden');
                 tabClaims.classList.add('hidden');
-                btnDev.className = "py-2.5 px-4 font-bold text-sm border-b-2 border-cyan-600 text-cyan-700 flex items-center gap-2";
-                btnClaims.className = "py-2.5 px-4 font-bold text-sm border-b-2 border-transparent text-slate-500 hover:text-slate-800 flex items-center gap-2 transition";
+                btnDev.className = 'py-2.5 px-2.5 sm:px-4 rounded-xl font-extrabold text-xs sm:text-sm bg-gradient-to-r from-cyan-600 to-sky-600 text-white shadow-sm flex items-center justify-center gap-1.5 transition cursor-pointer';
+                btnClaims.className = 'py-2.5 px-2.5 sm:px-4 rounded-xl font-bold text-xs sm:text-sm text-slate-600 hover:bg-slate-100 flex items-center justify-center gap-1.5 transition cursor-pointer';
+                if (bDev) bDev.className = 'px-1.5 py-0.5 rounded-full text-[10px] font-black bg-white/25 text-white';
+                if (bClaims) bClaims.className = 'px-1.5 py-0.5 rounded-full text-[10px] font-black bg-amber-100 text-amber-800';
             } else {
                 tabDev.classList.add('hidden');
                 tabClaims.classList.remove('hidden');
-                btnClaims.className = "py-2.5 px-4 font-bold text-sm border-b-2 border-amber-600 text-amber-700 flex items-center gap-2";
-                btnDev.className = "py-2.5 px-4 font-bold text-sm border-b-2 border-transparent text-slate-500 hover:text-slate-800 flex items-center gap-2 transition";
+                btnClaims.className = 'py-2.5 px-2.5 sm:px-4 rounded-xl font-extrabold text-xs sm:text-sm bg-gradient-to-r from-amber-500 to-orange-500 text-white shadow-sm flex items-center justify-center gap-1.5 transition cursor-pointer';
+                btnDev.className = 'py-2.5 px-2.5 sm:px-4 rounded-xl font-bold text-xs sm:text-sm text-slate-600 hover:bg-slate-100 flex items-center justify-center gap-1.5 transition cursor-pointer';
+                if (bClaims) bClaims.className = 'px-1.5 py-0.5 rounded-full text-[10px] font-black bg-white/25 text-white';
+                if (bDev) bDev.className = 'px-1.5 py-0.5 rounded-full text-[10px] font-black bg-cyan-100 text-cyan-800';
                 window.modWarranty.loadClaims();
             }
         },
 
+        debouncedLoadClaims: () => {
+            clearTimeout(window.modWarranty._claimSearchTimer);
+            window.modWarranty._claimSearchTimer = setTimeout(() => window.modWarranty.loadClaims(), 250);
+        },
+
         loadClaims: async () => {
             const status = document.getElementById('filter-claim-status')?.value || 'all';
+            const search = (document.getElementById('filter-claim-search')?.value || '').trim();
             try {
-                const res = await fetch(`/api/warranties/claims/all?status=${status}`);
+                const params = new URLSearchParams({ status });
+                if (search) params.set('search', search);
+                const res = await fetch(`/api/warranties/claims/all?${params.toString()}`);
                 const data = await res.json();
                 if (data.success) {
-                    window.modWarranty.allClaims = data.data;
-                    document.getElementById('badge-total-claims').innerText = data.data.length;
+                    window.modWarranty.allClaims = data.data || [];
+                    const badge = document.getElementById('badge-total-claims');
+                    if (badge) badge.innerText = window.modWarranty.allClaims.length;
                     window.modWarranty.renderClaimsTable();
                 }
-            } catch(e) {}
+            } catch (e) {}
+        },
+
+        copyClaimLink: (codeOrId) => {
+            const url = `${window.location.origin}/warranty.html?claim=${encodeURIComponent(codeOrId)}`;
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(url).then(() => {
+                    if (window.showToast) window.showToast(`📋 Đã copy link theo dõi phiếu ${codeOrId} gửi khách!`);
+                    else alert(`Đã copy link theo dõi:\n${url}`);
+                }).catch(() => prompt('Link theo dõi phiếu bảo hành:', url));
+            } else {
+                prompt('Link theo dõi phiếu bảo hành:', url);
+            }
         },
 
         renderClaimsTable: () => {
             const tbody = document.getElementById('tbl-claims');
+            const mList = document.getElementById('claims-mobile-list');
             const list = window.modWarranty.allClaims || [];
+            const esc = window.modWarranty.esc;
 
             if (list.length === 0) {
-                tbody.innerHTML = '<tr><td colspan="9" class="p-8 text-center text-slate-400 font-medium">Chưa có phiếu yêu cầu bảo hành nào từ khách hàng.</td></tr>';
+                if (tbody) tbody.innerHTML = '<tr><td colspan="7" class="p-8 text-center text-slate-400 font-medium">Chưa có phiếu yêu cầu bảo hành nào.</td></tr>';
+                if (mList) mList.innerHTML = '<div class="p-8 text-center text-slate-400 text-xs bg-slate-50 rounded-2xl border border-dashed border-slate-200">Chưa có phiếu yêu cầu bảo hành nào.<br><button type="button" onclick="window.modWarranty.openQuickClaimModal()" class="mt-2.5 px-3.5 py-2 rounded-xl bg-rose-600 text-white font-bold text-xs">+ Tạo phiếu bảo hành đầu tiên</button></div>';
                 return;
             }
 
-            tbody.innerHTML = list.map(c => {
-                const reqDate = new Date(c.created_at).toLocaleDateString('vi-VN');
-                const priorityBadge = c.priority === 'KHAN_CAP'
-                    ? '<span class="px-2 py-0.5 rounded text-[10px] font-black bg-rose-100 text-rose-700">GẤP</span>'
-                    : '<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-100 text-slate-600">Thường</span>';
+            const statusBadge = (st) => {
+                if (st === 'Đã hoàn thành') return 'bg-emerald-100 text-emerald-800 border-emerald-200';
+                if (st === 'Đang sửa chữa') return 'bg-sky-100 text-sky-800 border-sky-200';
+                if (st === 'Chờ linh kiện') return 'bg-orange-100 text-orange-800 border-orange-200';
+                return 'bg-amber-100 text-amber-800 border-amber-200';
+            };
+            const svcLabel = (s) => s === 'KY_THUAT_DEN_NHA' ? '🚗 Đến nhà' : (s === 'HO_TRO_TU_XA' ? '📞 Từ xa' : '🏢 Trung tâm');
 
-                return `
-                    <tr class="hover:bg-slate-50 transition">
-                        <td class="p-3 font-mono font-bold text-amber-600">${c.request_code || '#BH-' + c.id}</td>
-                        <td class="p-3 font-mono font-bold text-slate-900">${c.serial_number}</td>
-                        <td class="p-3 font-semibold text-slate-800">${c.product_name || 'Thiết bị Solar'}</td>
-                        <td class="p-3">
-                            <span class="font-bold text-slate-800">${c.customer_name}</span>
-                            <span class="block text-xs font-mono text-slate-500">${c.customer_phone || ''}</span>
-                        </td>
-                        <td class="p-3 text-xs text-slate-700 whitespace-normal min-w-[200px]">${c.detail}</td>
-                        <td class="p-3 text-center text-xs">${priorityBadge}</td>
-                        <td class="p-3 text-center">
-                            <select onchange="window.modWarranty.updateClaimStatus(${c.id}, this.value)" class="text-xs font-bold border border-slate-300 rounded p-1 outline-none bg-white">
-                                <option value="Đang tiếp nhận" ${c.status === 'Đang tiếp nhận' ? 'selected' : ''}>Đang tiếp nhận</option>
-                                <option value="Chờ linh kiện" ${c.status === 'Chờ linh kiện' ? 'selected' : ''}>Chờ linh kiện</option>
-                                <option value="Đang sửa chữa" ${c.status === 'Đang sửa chữa' ? 'selected' : ''}>Đang sửa chữa</option>
-                                <option value="Đã hoàn thành" ${c.status === 'Đã hoàn thành' ? 'selected' : ''}>Đã hoàn thành</option>
-                            </select>
-                        </td>
-                        <td class="p-3 text-xs">
-                            <input type="text" id="tech-note-${c.id}" value="${c.technician_notes || ''}" placeholder="Nhập ghi chú phản hồi..." class="border border-slate-300 p-1.5 rounded text-xs w-48 outline-none">
-                            <button onclick="window.modWarranty.saveClaimTechNote(${c.id})" class="ml-1 px-2 py-1 bg-cyan-600 hover:bg-cyan-700 text-white rounded font-bold text-[11px]">Lưu</button>
-                        </td>
-                        <td class="p-3 text-right">
-                            <a href="/warranty.html?claim=${encodeURIComponent(c.request_code || c.id)}" target="_blank" class="text-cyan-600 hover:text-cyan-800 text-xs font-bold">
-                                Xem Live <i class="fas fa-arrow-up-right-from-square text-[10px]"></i>
-                            </a>
-                        </td>
-                    </tr>
-                `;
-            }).join('');
+            const parseImgs = (raw) => {
+                if (Array.isArray(raw)) return raw.filter(Boolean);
+                try { const p = JSON.parse(raw || '[]'); return Array.isArray(p) ? p.filter(Boolean) : []; } catch (_) { return []; }
+            };
+
+            if (tbody) {
+                tbody.innerHTML = list.map(c => {
+                    const reqDate = c.created_at ? new Date(c.created_at).toLocaleDateString('vi-VN') : '';
+                    const code = c.request_code || ('#BH-' + c.id);
+                    const imgs = parseImgs(c.images);
+                    const priorityBadge = c.priority === 'KHAN_CAP'
+                        ? '<span class="px-1.5 py-0.5 rounded text-[10px] font-black bg-rose-100 text-rose-700">🔥 GẤP</span>'
+                        : '';
+                    const creatorTag = c.created_by_name
+                        ? `<span class="inline-block mt-0.5 px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 text-[10px] font-bold">NV: ${esc(c.created_by_name)}</span>`
+                        : `<span class="inline-block mt-0.5 px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px] font-semibold">Khách gửi</span>`;
+
+                    return `
+                        <tr class="hover:bg-slate-50/90 transition align-top">
+                            <td class="p-3 whitespace-nowrap">
+                                <div class="font-mono font-black text-amber-600">${esc(code)} ${priorityBadge}</div>
+                                <div class="text-[10px] text-slate-400 mt-0.5">${reqDate} • ${svcLabel(c.service_type)}</div>
+                                ${creatorTag}
+                            </td>
+                            <td class="p-3">
+                                <div class="font-mono font-bold text-slate-900">${esc(c.serial_number)}</div>
+                                <div class="text-xs font-semibold text-slate-700 mt-0.5">${esc(c.product_name || 'Thiết bị Solar')}</div>
+                            </td>
+                            <td class="p-3 whitespace-nowrap">
+                                <div class="font-bold text-slate-800">${esc(c.customer_name)}</div>
+                                <a href="tel:${esc(c.customer_phone || '')}" class="text-xs font-mono text-cyan-700 hover:underline">${esc(c.customer_phone || '')}</a>
+                            </td>
+                            <td class="p-3 min-w-[220px] max-w-[300px]">
+                                ${c.error_code ? `<span class="inline-block px-1.5 py-0.5 mb-1 rounded bg-rose-50 text-rose-700 font-mono font-bold text-[10px]">Mã lỗi: ${esc(c.error_code)}</span> ` : ''}
+                                <div class="text-xs text-slate-700 leading-relaxed">${esc(c.detail)}</div>
+                                ${imgs.length ? `<div class="flex gap-1.5 mt-1.5 flex-wrap">${imgs.slice(0, 4).map(u => `<a href="${esc(u)}" target="_blank" class="w-10 h-10 rounded-lg overflow-hidden border border-slate-200 block"><img src="${esc(u)}" class="w-full h-full object-cover"></a>`).join('')}</div>` : ''}
+                            </td>
+                            <td class="p-3 text-center whitespace-nowrap">
+                                <select onchange="window.modWarranty.updateClaimStatus(${c.id}, this.value)" class="text-xs font-extrabold border rounded-lg px-2 py-1.5 outline-none cursor-pointer ${statusBadge(c.status)}">
+                                    <option value="Đang tiếp nhận" ${c.status === 'Đang tiếp nhận' ? 'selected' : ''}>Đang tiếp nhận</option>
+                                    <option value="Chờ linh kiện" ${c.status === 'Chờ linh kiện' ? 'selected' : ''}>Chờ linh kiện</option>
+                                    <option value="Đang sửa chữa" ${c.status === 'Đang sửa chữa' ? 'selected' : ''}>Đang sửa chữa</option>
+                                    <option value="Đã hoàn thành" ${c.status === 'Đã hoàn thành' ? 'selected' : ''}>Đã hoàn thành</option>
+                                </select>
+                            </td>
+                            <td class="p-3">
+                                <div class="flex items-center gap-1">
+                                    <input type="text" id="tech-note-${c.id}" value="${esc(c.technician_notes || '')}" placeholder="Nhập phản hồi kỹ thuật..." class="border border-slate-300 px-2 py-1.5 rounded-lg text-xs w-44 outline-none focus:border-cyan-500">
+                                    <button type="button" onclick="window.modWarranty.saveClaimTechNote(${c.id})" class="px-2.5 py-1.5 bg-cyan-600 hover:bg-cyan-700 text-white rounded-lg font-bold text-[11px] cursor-pointer">Lưu</button>
+                                </div>
+                            </td>
+                            <td class="p-3 text-right whitespace-nowrap">
+                                <div class="flex items-center justify-end gap-1.5">
+                                    <button type="button" onclick="window.modWarranty.copyClaimLink('${esc(code)}')" class="px-2 py-1.5 rounded-lg bg-slate-100 hover:bg-amber-100 text-slate-700 hover:text-amber-800 text-[11px] font-bold cursor-pointer" title="Copy link theo dõi gửi khách"><i class="fas fa-link"></i></button>
+                                    <a href="/warranty.html?claim=${encodeURIComponent(code)}" target="_blank" class="px-2.5 py-1.5 rounded-lg bg-cyan-50 hover:bg-cyan-100 text-cyan-700 text-[11px] font-bold">Xem <i class="fas fa-external-link-alt text-[9px] ml-0.5"></i></a>
+                                </div>
+                            </td>
+                        </tr>
+                    `;
+                }).join('');
+            }
+
+            if (mList) {
+                mList.innerHTML = list.map(c => {
+                    const reqDate = c.created_at ? new Date(c.created_at).toLocaleDateString('vi-VN') : '';
+                    const code = c.request_code || ('#BH-' + c.id);
+                    const imgs = parseImgs(c.images);
+                    const priorityBadge = c.priority === 'KHAN_CAP'
+                        ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-black bg-rose-100 text-rose-700">🔥 GẤP</span>'
+                        : '';
+                    const creatorTag = c.created_by_name
+                        ? `<span class="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 text-[10px] font-bold">NV: ${esc(c.created_by_name)}</span>`
+                        : `<span class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[10px] font-semibold">Khách gửi</span>`;
+
+                    return `
+                        <div class="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-2xs space-y-2.5">
+                            <div class="flex items-start justify-between gap-2">
+                                <div class="min-w-0">
+                                    <div class="flex items-center gap-1.5 flex-wrap">
+                                        <span class="font-mono font-black text-sm text-amber-600">${esc(code)}</span>
+                                        ${priorityBadge}
+                                        ${creatorTag}
+                                    </div>
+                                    <div class="text-[11px] text-slate-400 mt-0.5">${reqDate} • ${svcLabel(c.service_type)}</div>
+                                </div>
+                                <select onchange="window.modWarranty.updateClaimStatus(${c.id}, this.value)" class="text-[11px] font-extrabold border rounded-lg px-2 py-1 outline-none shrink-0 ${statusBadge(c.status)}">
+                                    <option value="Đang tiếp nhận" ${c.status === 'Đang tiếp nhận' ? 'selected' : ''}>Đang tiếp nhận</option>
+                                    <option value="Chờ linh kiện" ${c.status === 'Chờ linh kiện' ? 'selected' : ''}>Chờ linh kiện</option>
+                                    <option value="Đang sửa chữa" ${c.status === 'Đang sửa chữa' ? 'selected' : ''}>Đang sửa chữa</option>
+                                    <option value="Đã hoàn thành" ${c.status === 'Đã hoàn thành' ? 'selected' : ''}>Đã hoàn thành</option>
+                                </select>
+                            </div>
+
+                            <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200/80 space-y-1 text-xs">
+                                <div class="flex items-center justify-between gap-2">
+                                    <span class="font-mono font-black text-slate-900 truncate">${esc(c.serial_number)}</span>
+                                    <span class="text-[11px] font-bold text-cyan-700 truncate max-w-[55%]">${esc(c.product_name || 'Thiết bị Solar')}</span>
+                                </div>
+                                <div class="flex items-center justify-between gap-2 text-[11px] text-slate-600">
+                                    <span class="font-bold text-slate-800 truncate"><i class="fas fa-user text-slate-400 mr-1"></i>${esc(c.customer_name)}</span>
+                                    ${c.customer_phone ? `<a href="tel:${esc(c.customer_phone)}" class="font-mono font-bold text-emerald-700 shrink-0"><i class="fas fa-phone mr-1"></i>${esc(c.customer_phone)}</a>` : ''}
+                                </div>
+                            </div>
+
+                            <div class="text-xs text-slate-800 leading-relaxed">
+                                ${c.error_code ? `<span class="inline-block px-1.5 py-0.5 mr-1 rounded bg-rose-50 text-rose-700 font-mono font-bold text-[10px]">Mã lỗi: ${esc(c.error_code)}</span>` : ''}
+                                ${esc(c.detail)}
+                            </div>
+
+                            ${imgs.length ? `<div class="flex gap-2 overflow-x-auto pb-1">${imgs.map(u => `<a href="${esc(u)}" target="_blank" class="w-16 h-16 rounded-xl overflow-hidden border border-slate-200 shrink-0"><img src="${esc(u)}" class="w-full h-full object-cover"></a>`).join('')}</div>` : ''}
+
+                            <div class="flex items-center gap-1.5 pt-1 border-t border-slate-100">
+                                <input type="text" id="m-tech-note-${c.id}" value="${esc(c.technician_notes || '')}" placeholder="Ghi chú phản hồi kỹ thuật..." class="flex-1 min-w-0 border border-slate-300 px-2.5 py-1.5 rounded-lg text-xs outline-none focus:border-cyan-500">
+                                <button type="button" onclick="window.modWarranty.saveClaimTechNote(${c.id}, true)" class="px-3 py-1.5 rounded-lg bg-cyan-600 hover:bg-cyan-700 text-white font-bold text-xs shrink-0 cursor-pointer">Lưu</button>
+                            </div>
+
+                            <div class="flex items-center justify-end gap-2 pt-0.5">
+                                <button type="button" onclick="window.modWarranty.copyClaimLink('${esc(code)}')" class="px-3 py-1.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 font-bold text-[11px] flex items-center gap-1 cursor-pointer">
+                                    <i class="fas fa-link"></i> Copy link gửi khách
+                                </button>
+                                <a href="/warranty.html?claim=${encodeURIComponent(code)}" target="_blank" class="px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700 font-bold text-[11px] flex items-center gap-1">
+                                    Xem Live <i class="fas fa-arrow-up-right-from-square text-[9px]"></i>
+                                </a>
+                            </div>
+                        </div>
+                    `;
+                }).join('');
+            }
+        },
+
+        // ==========================================
+        // TẠO PHIẾU BẢO HÀNH NHANH (NHÂN VIÊN LÊN THAY KHÁCH)
+        // ==========================================
+        openQuickClaimModal: (prefill = null) => {
+            window.modWarranty.portalModalsToBody();
+            window.modWarranty.quickClaimImages = [];
+            const setVal = (id, v) => { const el = document.getElementById(id); if (el) el.value = v || ''; };
+            setVal('qc-serial', prefill && prefill.serial_number ? prefill.serial_number : '');
+            setVal('qc-cust-name', prefill && prefill.customer_name ? prefill.customer_name : '');
+            setVal('qc-cust-phone', prefill && prefill.customer_phone ? prefill.customer_phone : '');
+            setVal('qc-product-name', prefill && prefill.product_name ? prefill.product_name : '');
+            setVal('qc-address', prefill && prefill.customer_address ? prefill.customer_address : '');
+            setVal('qc-detail', '');
+            setVal('qc-error-code', '');
+            setVal('qc-tech-note', '');
+            setVal('qc-priority', 'BINH_THUONG');
+            setVal('qc-service-type', 'GUI_TRUNG_TAM');
+            setVal('qc-status', 'Đang tiếp nhận');
+
+            const badge = document.getElementById('qc-lookup-badge');
+            if (badge) { badge.classList.add('hidden'); badge.innerHTML = ''; }
+            const prev = document.getElementById('qc-images-preview');
+            if (prev) prev.innerHTML = '';
+
+            const modal = document.getElementById('modal-quick-claim');
+            if (modal) modal.classList.remove('hidden');
+
+            if (prefill && prefill.serial_number) {
+                window.modWarranty.lookupSerialForQuickClaim();
+            } else {
+                setTimeout(() => document.getElementById('qc-serial')?.focus(), 100);
+            }
+        },
+
+        closeQuickClaimModal: () => {
+            const modal = document.getElementById('modal-quick-claim');
+            if (modal) modal.classList.add('hidden');
+        },
+
+        scanSerialForQuickClaim: () => {
+            window.modWarranty.scanSerial('qc-serial', false, () => {
+                window.modWarranty.lookupSerialForQuickClaim();
+            });
+        },
+
+        onQuickClaimSerialInput: () => {
+            const sn = (document.getElementById('qc-serial')?.value || '').trim().toUpperCase();
+            if (sn.length < 4) return;
+            const localHit = (window.modWarranty.allWarranties || []).find(w => String(w.serial_number || '').trim().toUpperCase() === sn);
+            if (localHit) {
+                window.modWarranty.applyQuickClaimDeviceMatch(localHit);
+            }
+        },
+
+        applyQuickClaimDeviceMatch: (w) => {
+            const setIfEmpty = (id, val) => {
+                const el = document.getElementById(id);
+                if (el && val && !el.value.trim()) el.value = val;
+            };
+            setIfEmpty('qc-product-name', w.product_name || w.sku || '');
+            setIfEmpty('qc-cust-name', w.resolved_customer_name || w.customer_name || '');
+            setIfEmpty('qc-cust-phone', w.resolved_customer_phone || w.customer_phone || '');
+
+            const badge = document.getElementById('qc-lookup-badge');
+            if (badge) {
+                const exp = w.expiry_date ? new Date(w.expiry_date).toLocaleDateString('vi-VN') : '';
+                badge.className = 'text-[11px] font-bold px-3 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800';
+                badge.innerHTML = `✅ Đã tự điền từ kho Serial: <b>${window.modWarranty.esc(w.product_name || w.sku || '')}</b> • KH: <b>${window.modWarranty.esc(w.resolved_customer_name || w.customer_name || '')}</b>${exp ? ` • Hạn BH: ${exp}` : ''}`;
+                badge.classList.remove('hidden');
+            }
+        },
+
+        lookupSerialForQuickClaim: async () => {
+            const sn = (document.getElementById('qc-serial')?.value || '').trim().toUpperCase();
+            const badge = document.getElementById('qc-lookup-badge');
+            if (!sn) {
+                if (badge) {
+                    badge.className = 'text-[11px] font-semibold px-3 py-2 rounded-xl bg-amber-50 border border-amber-200 text-amber-800';
+                    badge.textContent = 'ℹ️ Nhập mã Serial để tra cứu tự động, hoặc điền trực tiếp thông tin khách hàng bên dưới.';
+                    badge.classList.remove('hidden');
+                }
+                return;
+            }
+            if (badge) {
+                badge.className = 'text-[11px] font-semibold px-3 py-2 rounded-xl bg-slate-100 text-slate-600';
+                badge.innerHTML = '<i class="fas fa-spinner fa-spin mr-1"></i>Đang tra cứu mã Serial...';
+                badge.classList.remove('hidden');
+            }
+            try {
+                const res = await fetch(`/api/warranties/public/check/${encodeURIComponent(sn)}`);
+                const data = await res.json();
+                if (data.success && data.found) {
+                    const w = data.data || data.product || {};
+                    const forceSet = (id, val) => { const el = document.getElementById(id); if (el && val) el.value = val; };
+                    forceSet('qc-product-name', w.product_name || w.sku || '');
+                    forceSet('qc-cust-name', w.customer_name || '');
+                    forceSet('qc-cust-phone', w.customer_phone || '');
+
+                    if (data.is_no_warranty && badge) {
+                        badge.className = 'text-[11px] font-bold px-3 py-2 rounded-xl bg-rose-50 border border-rose-300 text-rose-800';
+                        badge.innerHTML = `⚠️ <b>Cảnh báo:</b> Máy bán giá sỉ không BH miễn phí (ĐL: ${window.modWarranty.esc(w.customer_name || '---')}) — Vẫn có thể lên phiếu dịch vụ sửa chữa có phí.`;
+                    } else if (badge) {
+                        const exp = w.expiry_date ? new Date(w.expiry_date).toLocaleDateString('vi-VN') : '';
+                        badge.className = 'text-[11px] font-bold px-3 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800';
+                        badge.innerHTML = `✅ Tìm thấy: <b>${window.modWarranty.esc(w.product_name || w.sku || '')}</b> • KH: <b>${window.modWarranty.esc(w.customer_name || '---')}</b>${exp ? ` • Hạn BH: ${exp}` : ''}`;
+                    }
+                } else if (badge) {
+                    badge.className = 'text-[11px] font-semibold px-3 py-2 rounded-xl bg-amber-50 border border-amber-200 text-amber-800';
+                    badge.innerHTML = 'ℹ️ Chưa thấy Serial này trong hệ thống — bạn vẫn có thể điền tên thiết bị & khách hàng để tạo phiếu ngay.';
+                }
+            } catch (e) {
+                if (badge) {
+                    badge.className = 'text-[11px] font-semibold px-3 py-2 rounded-xl bg-rose-50 text-rose-700';
+                    badge.textContent = 'Không thể tra cứu tự động, vui lòng điền thủ công bên dưới.';
+                }
+            }
+        },
+
+        appendQuickSymptom: (text) => {
+            const ta = document.getElementById('qc-detail');
+            if (!ta) return;
+            const cur = ta.value.trim();
+            if (cur.includes(text)) return;
+            ta.value = cur ? `${cur}; ${text}` : text;
+            ta.focus();
+        },
+
+        uploadQuickClaimImages: async (input) => {
+            if (!input.files || !input.files.length) return;
+            const lbl = document.getElementById('qc-upload-lbl');
+            if (lbl) lbl.textContent = 'Đang tải ảnh...';
+            try {
+                const fd = new FormData();
+                Array.from(input.files).forEach(f => fd.append('files', f));
+                fd.append('subfolder', 'warranty_claims');
+                const res = await fetch('/api/upload/multiple', { method: 'POST', body: fd });
+                const data = await res.json();
+                if (data.success && Array.isArray(data.files)) {
+                    data.files.forEach(f => { if (f.url) window.modWarranty.quickClaimImages.push(f.url); });
+                    window.modWarranty.renderQuickClaimImages();
+                } else {
+                    alert('Lỗi tải ảnh: ' + (data.error || 'Thử lại'));
+                }
+            } catch (e) {
+                alert('Lỗi kết nối khi tải ảnh!');
+            } finally {
+                if (lbl) lbl.textContent = 'Chọn / Chụp ảnh';
+                input.value = '';
+            }
+        },
+
+        removeQuickClaimImage: (idx) => {
+            window.modWarranty.quickClaimImages.splice(idx, 1);
+            window.modWarranty.renderQuickClaimImages();
+        },
+
+        renderQuickClaimImages: () => {
+            const box = document.getElementById('qc-images-preview');
+            if (!box) return;
+            box.innerHTML = window.modWarranty.quickClaimImages.map((u, idx) => `
+                <div class="relative w-16 h-16 rounded-xl overflow-hidden border border-slate-200">
+                    <img src="${window.modWarranty.esc(u)}" class="w-full h-full object-cover">
+                    <button type="button" onclick="window.modWarranty.removeQuickClaimImage(${idx})" class="absolute top-0.5 right-0.5 w-5 h-5 rounded-full bg-rose-600 text-white text-[10px] flex items-center justify-center cursor-pointer">×</button>
+                </div>
+            `).join('');
+        },
+
+        submitQuickClaim: async () => {
+            const payload = {
+                serial_number: (document.getElementById('qc-serial')?.value || '').trim().toUpperCase(),
+                product_name: (document.getElementById('qc-product-name')?.value || '').trim(),
+                customer_name: (document.getElementById('qc-cust-name')?.value || '').trim(),
+                customer_phone: (document.getElementById('qc-cust-phone')?.value || '').trim(),
+                customer_address: (document.getElementById('qc-address')?.value || '').trim(),
+                detail: (document.getElementById('qc-detail')?.value || '').trim(),
+                error_code: (document.getElementById('qc-error-code')?.value || '').trim(),
+                priority: document.getElementById('qc-priority')?.value || 'BINH_THUONG',
+                service_type: document.getElementById('qc-service-type')?.value || 'GUI_TRUNG_TAM',
+                status: document.getElementById('qc-status')?.value || 'Đang tiếp nhận',
+                technician_notes: (document.getElementById('qc-tech-note')?.value || '').trim(),
+                images: window.modWarranty.quickClaimImages || []
+            };
+
+            if (!payload.customer_name) return alert('⚠️ Vui lòng nhập Tên khách hàng!');
+            if (!payload.customer_phone) return alert('⚠️ Vui lòng nhập Số điện thoại khách hàng!');
+            if (!payload.detail) return alert('⚠️ Vui lòng nhập Mô tả sự cố / lỗi!');
+
+            const btn = document.getElementById('btn-submit-quick-claim');
+            const orig = btn ? btn.innerHTML : '';
+            if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Đang tạo...'; }
+
+            try {
+                const res = await fetch('/api/warranties/claims/quick', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                const data = await res.json();
+                if (!data.success) throw new Error(data.error || 'Không tạo được phiếu bảo hành');
+
+                window.modWarranty.closeQuickClaimModal();
+                window.modWarranty.switchMainTab('claims');
+                await window.modWarranty.loadClaims();
+
+                const code = data.request_code || '';
+                if (window.showToast) {
+                    window.showToast(`✅ Đã tạo phiếu bảo hành ${code} thành công!`);
+                } else {
+                    alert(`✅ Đã tạo phiếu bảo hành ${code} thay khách hàng thành công!`);
+                }
+            } catch (err) {
+                alert('❌ Lỗi: ' + (err.message || err));
+            } finally {
+                if (btn) { btn.disabled = false; btn.innerHTML = orig; }
+            }
         },
 
         updateClaimStatus: async (id, status) => {
@@ -480,15 +1016,17 @@
                 });
                 const data = await res.json();
                 if (data.success) {
-                    alert('✅ Đã cập nhật trạng thái phiếu bảo hành thành công!');
+                    if (window.showToast) window.showToast('✅ Đã cập nhật trạng thái phiếu!');
+                    else alert('✅ Đã cập nhật trạng thái phiếu bảo hành thành công!');
+                    window.modWarranty.loadClaims();
                 }
-            } catch(e) {
+            } catch (e) {
                 alert('❌ Lỗi cập nhật!');
             }
         },
 
-        saveClaimTechNote: async (id) => {
-            const note = document.getElementById(`tech-note-${id}`)?.value || '';
+        saveClaimTechNote: async (id, isMobile = false) => {
+            const note = (document.getElementById(isMobile ? `m-tech-note-${id}` : `tech-note-${id}`)?.value || '').trim();
             try {
                 const res = await fetch(`/api/warranties/claims/${id}`, {
                     method: 'PUT',
@@ -497,35 +1035,36 @@
                 });
                 const data = await res.json();
                 if (data.success) {
-                    alert('✅ Đã lưu phản hồi kỹ thuật viên thành công!');
+                    if (window.showToast) window.showToast('✅ Đã lưu phản hồi kỹ thuật!');
+                    else alert('✅ Đã lưu phản hồi kỹ thuật viên thành công!');
                 }
-            } catch(e) {
+            } catch (e) {
                 alert('❌ Lỗi lưu phản hồi!');
             }
         },
 
         copyPortalLink: () => {
             const portalUrl = `${window.location.origin}/warranty.html`;
-            navigator.clipboard.writeText(portalUrl).then(() => {
-                const btn = document.getElementById('btn-copy-text');
-                btn.innerText = 'Đã Sao Chép!';
-                setTimeout(() => { btn.innerText = 'Sao Chép Link Khách Hàng'; }, 2000);
-            });
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(portalUrl).then(() => {
+                    const btn = document.getElementById('btn-copy-text');
+                    if (btn) { btn.innerText = 'Đã chép!'; setTimeout(() => { btn.innerText = 'Copy Link'; }, 2000); }
+                    if (window.showToast) window.showToast('📋 Đã sao chép link cổng bảo hành khách hàng!');
+                }).catch(() => prompt('Link cổng bảo hành:', portalUrl));
+            } else {
+                prompt('Link cổng bảo hành:', portalUrl);
+            }
         },
 
         // ==========================================
         // CÔNG CỤ TẠO TEM QR IN DÁN THÂN MÁY
         // ==========================================
         openStickerModal: (serial, productName) => {
+            window.modWarranty.portalModalsToBody();
             document.getElementById('modal-sticker-generator').classList.remove('hidden');
-            if (serial) {
-                document.getElementById('sticker-sn-input').value = serial;
-            }
-            if (productName) {
-                document.getElementById('sticker-product-input').value = productName;
-            }
+            if (serial) document.getElementById('sticker-sn-input').value = serial;
+            if (productName) document.getElementById('sticker-product-input').value = productName;
             if (!document.getElementById('sticker-sn-input').value.trim()) {
-                // Fallback default sample if empty
                 const first = window.modWarranty.allWarranties[0];
                 if (first) {
                     document.getElementById('sticker-sn-input').value = first.serial_number;
@@ -546,9 +1085,7 @@
             if (!serial) return;
             document.getElementById('sticker-sn-input').value = serial;
             const found = window.modWarranty.allWarranties.find(w => w.serial_number === serial);
-            if (found) {
-                document.getElementById('sticker-product-input').value = found.product_name || found.sku;
-            }
+            if (found) document.getElementById('sticker-product-input').value = found.product_name || found.sku;
             window.modWarranty.generateStickerPreview();
         },
 
@@ -557,134 +1094,87 @@
             const name = (document.getElementById('sticker-product-input').value || '').trim() || 'Thiết Bị Năng Lượng Mặt Trời SUNGO';
             const tpl = document.getElementById('sticker-template-select')?.value || 'standard';
             const renderArea = document.getElementById('sticker-render-area');
-
             const verifyUrl = `${window.location.origin}/warranty.html?sn=${encodeURIComponent(sn)}`;
             const qrImgSrc = `https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=${encodeURIComponent(verifyUrl)}&margin=0`;
 
             if (tpl === 'compact') {
-                // Mẫu nhỏ 60x35mm
                 renderArea.innerHTML = `
                     <div class="flex items-center gap-3 p-2 bg-white font-sans text-slate-900 border border-slate-400 rounded-lg">
                         <img src="${qrImgSrc}" alt="QR" class="w-16 h-16 shrink-0 border border-slate-300 rounded p-0.5" />
                         <div class="leading-tight space-y-0.5 text-[11px] overflow-hidden">
                             <div class="font-black text-amber-600 text-xs tracking-wide">SUNGO SOLAR</div>
-                            <div class="font-bold text-slate-900 truncate max-w-[190px]">${name}</div>
-                            <div class="font-mono font-black text-slate-950 text-xs bg-slate-100 px-1 py-0.5 rounded border border-slate-300 inline-block">${sn}</div>
+                            <div class="font-bold text-slate-900 truncate max-w-[190px]">${window.modWarranty.esc(name)}</div>
+                            <div class="font-mono font-black text-slate-950 text-xs bg-slate-100 px-1 py-0.5 rounded border border-slate-300 inline-block">${window.modWarranty.esc(sn)}</div>
                             <div class="text-[9px] text-slate-500">Quét QR kích hoạt BH</div>
                             <div class="text-[9px] font-bold text-slate-700">Hotline: 0855.959.656</div>
                         </div>
-                    </div>
-                `;
+                    </div>`;
             } else if (tpl === 'security') {
-                // Mẫu tem bảo hành chống giả 50x25mm
                 renderArea.innerHTML = `
                     <div class="p-2.5 bg-gradient-to-r from-amber-50 to-white text-slate-900 border-2 border-dashed border-amber-600 rounded-xl flex items-center justify-between gap-2">
                         <div class="space-y-0.5 text-left">
                             <div class="text-[9px] font-black uppercase text-amber-700 tracking-tighter">TEM BẢO HÀNH CHÍNH HÃNG</div>
                             <div class="font-black text-slate-900 text-xs tracking-wider">SUNGO SOLAR</div>
-                            <div class="font-mono font-black text-xs text-red-600">${sn}</div>
+                            <div class="font-mono font-black text-xs text-red-600">${window.modWarranty.esc(sn)}</div>
                             <div class="text-[8px] text-slate-500 font-semibold">Chính hãng • Bảo hành 5-10 năm</div>
                         </div>
                         <img src="${qrImgSrc}" alt="QR" class="w-14 h-14 shrink-0 border border-slate-300 rounded p-0.5 bg-white shadow-xs" />
-                    </div>
-                `;
+                    </div>`;
             } else {
-                // Mẫu tiêu chuẩn 80x50mm
                 renderArea.innerHTML = `
                     <div class="p-3 bg-white text-slate-900 font-sans border-2 border-slate-900 rounded-xl relative overflow-hidden">
-                        <!-- Top header -->
                         <div class="flex items-center justify-between pb-1.5 mb-2 border-b-2 border-slate-900">
                             <div class="flex items-center gap-1.5">
-                                <div class="w-5 h-5 rounded bg-amber-500 text-slate-950 flex items-center justify-center font-black text-[10px]">
-                                    <i class="fas fa-solar-panel"></i>
-                                </div>
+                                <div class="w-5 h-5 rounded bg-amber-500 text-slate-950 flex items-center justify-center font-black text-[10px]"><i class="fas fa-solar-panel"></i></div>
                                 <span class="font-black text-xs tracking-wider text-slate-950">SUNGO SOLAR</span>
                             </div>
                             <span class="text-[9px] font-black text-amber-700 uppercase tracking-widest bg-amber-100 px-1.5 py-0.5 rounded">CHÍNH HÃNG</span>
                         </div>
-
-                        <!-- Body with QR Code & Info -->
                         <div class="flex items-center gap-3">
                             <img src="${qrImgSrc}" alt="QR Code" class="w-20 h-20 shrink-0 border border-slate-400 rounded-lg p-1 bg-white shadow-xs" />
                             <div class="space-y-1 text-left overflow-hidden flex-1">
-                                <div class="text-[11px] font-bold text-slate-800 line-clamp-1 leading-tight">${name}</div>
+                                <div class="text-[11px] font-bold text-slate-800 line-clamp-1 leading-tight">${window.modWarranty.esc(name)}</div>
                                 <div>
                                     <span class="text-[9px] text-slate-500 uppercase block font-bold">Mã Serial:</span>
-                                    <span class="font-mono font-black text-xs text-slate-950 bg-slate-100 px-1.5 py-0.5 rounded border border-slate-300 inline-block tracking-wide">${sn}</span>
+                                    <span class="font-mono font-black text-xs text-slate-950 bg-slate-100 px-1.5 py-0.5 rounded border border-slate-300 inline-block tracking-wide">${window.modWarranty.esc(sn)}</span>
                                 </div>
-                                <div class="text-[9px] text-slate-600 leading-tight">
-                                    Quét QR để kích hoạt & tra cứu BH
-                                </div>
+                                <div class="text-[9px] text-slate-600 leading-tight">Quét QR để kích hoạt & tra cứu BH</div>
                             </div>
                         </div>
-
-                        <!-- Bottom Footer -->
                         <div class="mt-2 pt-1 border-t border-dashed border-slate-300 flex items-center justify-between text-[9px] text-slate-600 font-bold">
                             <span>Hotline: 0855.959.656</span>
                             <span>Website: sungo.vn</span>
                         </div>
-                    </div>
-                `;
+                    </div>`;
             }
         },
 
         printSticker: () => {
             const printContent = document.getElementById('sticker-render-area').innerHTML;
             const w = window.open('', '', 'width=450,height=350');
+            if (!w) return;
             w.document.write(`
-                <!DOCTYPE html>
-                <html>
-                <head>
-                    <meta charset="utf-8">
-                    <meta name="viewport" content="width=400, initial-scale=0.8, minimum-scale=0.2, maximum-scale=3.0, user-scalable=yes">
-                    <title>In Tem Bảo Hành SUNGO</title>
-                    <script src="https://cdn.tailwindcss.com"><\/script>
-                    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-                    <style>
-                        @page {
-                            size: auto;
-                            margin: 0;
-                        }
-                        body {
-                            font-family: Arial, sans-serif;
-                            margin: 0;
-                            padding: 8px;
-                            display: flex;
-                            align-items: center;
-                            justify-content: center;
-                            background: white;
-                            color: black;
-                            -webkit-print-color-adjust: exact;
-                            print-color-adjust: exact;
-                        }
-                        .sticker-box {
-                            width: 320px;
-                        }
-                        @media print {
-                            #erp-action-bar { display: none !important; }
-                        }
-                    </style>
-                </head>
-                <body>
-                    <div id="erp-action-bar" style="background:#0f172a;padding:8px 12px;padding-top:max(8px,env(safe-area-inset-top,8px));text-align:center;position:sticky;top:0;z-index:999999;width:100%;margin-bottom:10px;display:flex;align-items:center;justify-content:center;gap:8px;">
-                        <button onclick="try{window.close();}catch(e){} if(history.length>1){history.back();} setTimeout(function(){location.href='/dashboard.html#warranty-list';},200);" style="background:#ef4444;color:#fff;border:none;padding:6px 14px;font-size:12px;font-weight:800;border-radius:6px;cursor:pointer;display:inline-flex;align-items:center;gap:4px;text-transform:uppercase;">✕ ĐÓNG</button>
-                        <button onclick="window.print()" style="background:#2563eb;color:#fff;border:none;padding:6px 14px;font-size:12px;font-weight:800;border-radius:6px;cursor:pointer;display:inline-flex;align-items:center;gap:4px;text-transform:uppercase;"><i class="fas fa-print"></i> In</button>
-                    </div>
-                    <div class="sticker-box">${printContent}</div>
-                    <script>
-                        window.onload = function() {
-                            setTimeout(function() { window.print(); }, 400);
-                        };
-                    <\/script>
-                </body>
-                </html>
+                <!DOCTYPE html><html><head><meta charset="utf-8">
+                <meta name="viewport" content="width=400, initial-scale=0.8, minimum-scale=0.2, maximum-scale=3.0, user-scalable=yes">
+                <title>In Tem Bảo Hành SUNGO</title>
+                <script src="https://cdn.tailwindcss.com"><\/script>
+                <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+                <style>@page{size:auto;margin:0}body{font-family:Arial,sans-serif;margin:0;padding:8px;display:flex;align-items:center;justify-content:center;background:#fff;color:#000;-webkit-print-color-adjust:exact;print-color-adjust:exact}.sticker-box{width:320px}@media print{#erp-action-bar{display:none!important}}</style>
+                </head><body>
+                <div id="erp-action-bar" style="background:#0f172a;padding:8px 12px;padding-top:max(8px,env(safe-area-inset-top,8px));text-align:center;position:sticky;top:0;z-index:999999;width:100%;margin-bottom:10px;display:flex;align-items:center;justify-content:center;gap:8px;">
+                    <button onclick="try{window.close();}catch(e){} if(history.length>1){history.back();} setTimeout(function(){location.href='/dashboard.html#warranty-list';},200);" style="background:#ef4444;color:#fff;border:none;padding:6px 14px;font-size:12px;font-weight:800;border-radius:6px;cursor:pointer;">✕ ĐÓNG</button>
+                    <button onclick="window.print()" style="background:#2563eb;color:#fff;border:none;padding:6px 14px;font-size:12px;font-weight:800;border-radius:6px;cursor:pointer;">🖨️ In</button>
+                </div>
+                <div class="sticker-box">${printContent}</div>
+                <script>window.onload=function(){setTimeout(function(){window.print();},400);};<\/script>
+                </body></html>
             `);
             w.document.close();
         },
 
         loadMore: () => {
-            window.modWarranty.displayLimit += 50; 
-            window.modWarranty.renderTable();      
+            window.modWarranty.displayLimit += 50;
+            window.modWarranty.renderTable();
         },
 
         handleProductFilter: () => {
@@ -693,26 +1183,18 @@
         },
 
         handleSearchInput: () => {
-            const input = document.getElementById('search-customer').value.trim().toLowerCase();
+            const input = (document.getElementById('search-customer')?.value || '').trim().toLowerCase();
             const suggestBox = document.getElementById('crm-suggest-box');
-            
-            window.modWarranty.displayLimit = 50; 
-            window.modWarranty.renderTable(); 
-
-            if (!input) {
-                suggestBox.classList.add('hidden');
-                return;
-            }
-
+            window.modWarranty.displayLimit = 50;
+            window.modWarranty.renderTable();
+            if (!suggestBox) return;
+            if (!input) { suggestBox.classList.add('hidden'); return; }
             const matches = window.modWarranty.crmCustomers.filter(c =>
                 window.smartSearchMatch ? window.smartSearchMatch(c, input) : c.toLowerCase().includes(input)
-            );
-            
+            ).slice(0, 15);
             if (matches.length > 0) {
-                suggestBox.innerHTML = matches.map(c => 
-                    `<div onclick="window.modWarranty.selectCustomer('${c}')" class="p-2.5 text-sm hover:bg-cyan-50 cursor-pointer border-b border-slate-100 last:border-0 font-medium text-slate-700 transition">
-                        ${c}
-                    </div>`
+                suggestBox.innerHTML = matches.map(c =>
+                    `<div onclick="window.modWarranty.selectCustomer('${window.modWarranty.esc(c).replace(/'/g, "\\'")}')" class="p-2.5 text-xs hover:bg-cyan-50 cursor-pointer border-b border-slate-100 last:border-0 font-medium text-slate-700">${window.modWarranty.esc(c)}</div>`
                 ).join('');
                 suggestBox.classList.remove('hidden');
             } else {
@@ -722,191 +1204,200 @@
 
         selectCustomer: (customerName) => {
             document.getElementById('search-customer').value = customerName;
-            document.getElementById('crm-suggest-box').classList.add('hidden'); 
-            window.modWarranty.displayLimit = 50; 
-            window.modWarranty.renderTable(); 
+            document.getElementById('crm-suggest-box').classList.add('hidden');
+            window.modWarranty.displayLimit = 50;
+            window.modWarranty.renderTable();
         },
 
         setStatus: (status) => {
             window.modWarranty.currentStatusFilter = status;
-            window.modWarranty.displayLimit = 50; 
-            
-            const buttons = document.querySelectorAll('#filter-labels button');
-            buttons.forEach(btn => {
-                btn.className = "px-2.5 py-1 text-xs font-bold rounded-lg transition border bg-white text-slate-600 border-slate-300 hover:bg-slate-100";
+            window.modWarranty.displayLimit = 50;
+            document.querySelectorAll('#filter-labels button').forEach(btn => {
+                btn.className = 'px-2.5 py-1.5 text-xs font-bold rounded-lg transition border bg-white text-slate-600 border-slate-300 hover:bg-slate-100 cursor-pointer';
             });
-
             const activeBtn = document.getElementById('lbl-' + status);
-            if(activeBtn) {
-                activeBtn.className = "px-2.5 py-1 text-xs font-bold rounded-lg transition border bg-cyan-600 text-white border-cyan-600 shadow-xs";
+            if (activeBtn) {
+                activeBtn.className = 'px-2.5 py-1.5 text-xs font-bold rounded-lg transition border bg-cyan-600 text-white border-cyan-600 shadow-xs cursor-pointer';
             }
-
             window.modWarranty.renderTable();
+        },
+
+        openQuickClaimFromDevice: (serial) => {
+            const w = (window.modWarranty.allWarranties || []).find(x => x.serial_number === serial);
+            window.modWarranty.openQuickClaimModal(w ? {
+                serial_number: w.serial_number,
+                product_name: w.product_name || w.sku || '',
+                customer_name: w.resolved_customer_name || w.customer_name || '',
+                customer_phone: w.resolved_customer_phone || w.customer_phone || ''
+            } : { serial_number: serial });
         },
 
         renderTable: () => {
             const statusFilter = window.modWarranty.currentStatusFilter;
-            const keyword = document.getElementById('search-customer').value.trim().toLowerCase();
-            const productFilter = document.getElementById('filter-product').value;
+            const keyword = (document.getElementById('search-customer')?.value || '').trim().toLowerCase();
+            const productFilter = document.getElementById('filter-product')?.value || 'all';
+            const esc = window.modWarranty.esc;
 
-            let filteredWarranties = window.modWarranty.allWarranties.filter(w => {
+            let filtered = window.modWarranty.allWarranties.filter(w => {
                 const custInfo = (w.customer_name || '').toLowerCase();
                 const snInfo = (w.serial_number || '').toLowerCase();
                 const phoneInfo = (w.customer_phone || '').toLowerCase();
                 const matchKeyword = (keyword === '') || (window.smartSearchMatch
                     ? window.smartSearchMatch([w.customer_name, w.serial_number, w.customer_phone, w.product_name, w.sku], keyword)
                     : (custInfo.includes(keyword) || snInfo.includes(keyword) || phoneInfo.includes(keyword)));
-
                 const matchProduct = (productFilter === 'all') || (w.sku === productFilter);
-
                 let matchStatus = false;
-                if (statusFilter === 'all') {
-                    matchStatus = true;
-                } else if (statusFilter === 'all_pending') {
-                    matchStatus = (w.issues || []).some(i => i.status !== 'Đã hoàn thành');
-                } else {
-                    matchStatus = (w.issues || []).some(i => i.status === statusFilter);
-                }
-
+                if (statusFilter === 'all') matchStatus = true;
+                else if (statusFilter === 'all_pending') matchStatus = (w.issues || []).some(i => i.status !== 'Đã hoàn thành');
+                else matchStatus = (w.issues || []).some(i => i.status === statusFilter);
                 return matchKeyword && matchStatus && matchProduct;
             });
 
-            document.getElementById('count-result').innerText = `Tổng: ${filteredWarranties.length} máy`;
+            const countEl = document.getElementById('count-result');
+            if (countEl) countEl.innerText = `${filtered.length} máy`;
 
             const btnContainer = document.getElementById('load-more-container');
-            if (filteredWarranties.length > window.modWarranty.displayLimit) {
-                btnContainer.classList.remove('hidden');
-            } else {
-                btnContainer.classList.add('hidden');
+            if (btnContainer) btnContainer.classList.toggle('hidden', filtered.length <= window.modWarranty.displayLimit);
+
+            const items = filtered.slice(0, window.modWarranty.displayLimit);
+            const tbody = document.getElementById('tbl-warranty');
+            const mList = document.getElementById('warranty-mobile-list');
+
+            if (tbody) {
+                tbody.innerHTML = items.map(w => {
+                    let issues = w.issues || [];
+                    if (statusFilter === 'all_pending') issues = issues.filter(i => i.status !== 'Đã hoàn thành');
+                    else if (statusFilter !== 'all') issues = issues.filter(i => i.status === statusFilter);
+                    const issueHtml = issues.map(i => `<div class="mb-1 border-b border-slate-100 pb-1 last:border-0">- ${esc(i.detail)} <span class="text-[10px] bg-amber-100 text-amber-800 px-1.5 py-0.5 rounded ml-1 font-semibold">${esc(i.status)}</span></div>`).join('');
+                    const actDate = w.activated_at ? new Date(w.activated_at).toLocaleDateString('vi-VN') : '';
+                    const expDate = w.expiry_date ? new Date(w.expiry_date).toLocaleDateString('vi-VN') : '';
+                    const safeSN = esc(w.serial_number).replace(/'/g, "\\'");
+                    const safeProd = esc(w.product_name || w.sku || '').replace(/'/g, "\\'");
+
+                    return `
+                    <tr class="hover:bg-slate-50 transition">
+                        <td class="p-3 font-mono font-bold text-cyan-700">${esc(w.serial_number)}</td>
+                        <td class="p-3 font-semibold">${esc(w.product_name)} <br><span class="text-[10px] text-slate-400 bg-slate-100 px-1 rounded">${esc(w.sku || '')}</span></td>
+                        <td class="p-3">
+                            <span class="font-medium text-slate-800">${esc(w.customer_name || '')}</span>
+                            ${w.customer_phone ? `<span class="block text-xs font-mono text-slate-500">${esc(w.customer_phone)}</span>` : ''}
+                        </td>
+                        <td class="p-3 text-center text-slate-500">${actDate}</td>
+                        <td class="p-3 text-center font-bold ${w.is_valid ? 'text-emerald-600' : 'text-rose-600'}">${expDate}</td>
+                        <td class="p-3 text-center font-bold text-rose-600">${issues.length}</td>
+                        <td class="p-3 text-xs text-slate-700 min-w-[200px]">${issueHtml || '<span class="text-slate-400 italic">Bình thường</span>'}</td>
+                        <td class="p-3 text-right whitespace-nowrap">
+                            <div class="flex items-center justify-end gap-1">
+                                <button type="button" onclick="window.modWarranty.openQuickClaimFromDevice('${safeSN}')" class="px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-600 hover:text-white text-rose-700 font-bold text-[11px] border border-rose-200 cursor-pointer" title="Tạo phiếu bảo hành thay khách cho máy này">
+                                    <i class="fas fa-plus-circle"></i> Lên phiếu
+                                </button>
+                                <button type="button" onclick="window.modWarranty.openStickerModal('${safeSN}', '${safeProd}')" class="px-2 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 font-bold text-[11px] border border-amber-300 cursor-pointer" title="In tem QR">
+                                    <i class="fas fa-qrcode"></i>
+                                </button>
+                                <a href="/warranty.html?sn=${encodeURIComponent(w.serial_number)}" target="_blank" class="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-[11px]" title="Xem cổng KH">
+                                    <i class="fas fa-eye"></i>
+                                </a>
+                            </div>
+                        </td>
+                    </tr>`;
+                }).join('');
             }
 
-            const itemsToRender = filteredWarranties.slice(0, window.modWarranty.displayLimit);
-
-            document.getElementById('tbl-warranty').innerHTML = itemsToRender.map(w => {
-                let issuesToDisplay = w.issues || [];
-                if (statusFilter === 'all_pending') {
-                    issuesToDisplay = issuesToDisplay.filter(i => i.status !== 'Đã hoàn thành');
-                } else if (statusFilter !== 'all') {
-                    issuesToDisplay = issuesToDisplay.filter(i => i.status === statusFilter);
-                }
-
-                const issueHtml = issuesToDisplay.map(i => `<div class="mb-1 border-b border-slate-100 pb-1 last:border-0">- ${i.detail} <span class="text-[10px] bg-amber-100 text-amber-800 px-1.5 py-0.5 rounded ml-1 font-semibold">${i.status}</span></div>`).join('');
-
-                const actDate = new Date(w.activated_at).toLocaleDateString('vi-VN');
-                const expDate = new Date(w.expiry_date).toLocaleDateString('vi-VN');
-
-                const safeProdName = (w.product_name || w.sku || '').replace(/'/g, "\\'");
-
-                return `
-                <tr class="hover:bg-slate-50 transition">
-                    <td class="p-3 font-mono font-bold text-cyan-700">${w.serial_number}</td>
-                    <td class="p-3 font-semibold">${w.product_name} <br><span class="text-[10px] text-slate-400 bg-slate-100 px-1 rounded">${w.sku}</span></td>
-                    <td class="p-3">
-                        <span class="font-medium text-slate-800">${w.customer_name}</span>
-                        ${w.customer_phone ? `<span class="block text-xs font-mono text-slate-500">${w.customer_phone}</span>` : ''}
-                    </td>
-                    <td class="p-3 text-center text-slate-500">${actDate}</td>
-                    <td class="p-3 text-center font-bold ${w.is_valid ? 'text-emerald-600' : 'text-rose-600'}">${expDate}</td>
-                    <td class="p-3 text-center font-bold text-rose-600">${issuesToDisplay.length}</td>
-                    <td class="p-3 text-xs text-slate-700 whitespace-normal min-w-[220px]">${issueHtml || '<span class="text-slate-400 italic">Bình thường</span>'}</td>
-                    <td class="p-3 text-right">
-                        <div class="flex items-center justify-end gap-1.5">
-                            <button onclick="window.modWarranty.openStickerModal('${w.serial_number}', '${safeProdName}')" class="px-2.5 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 font-bold text-xs inline-flex items-center gap-1 border border-amber-300 shadow-2xs" title="Tạo tem QR dán lên máy này">
-                                <i class="fas fa-qrcode text-[11px] text-amber-600"></i> In Tem
+            if (mList) {
+                mList.innerHTML = items.map(w => {
+                    const expDate = w.expiry_date ? new Date(w.expiry_date).toLocaleDateString('vi-VN') : '';
+                    const safeSN = esc(w.serial_number).replace(/'/g, "\\'");
+                    const safeProd = esc(w.product_name || w.sku || '').replace(/'/g, "\\'");
+                    return `
+                    <div class="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-2xs space-y-2">
+                        <div class="flex items-start justify-between gap-2">
+                            <div class="min-w-0">
+                                <div class="font-mono font-black text-xs text-cyan-700 truncate">${esc(w.serial_number)}</div>
+                                <div class="text-xs font-bold text-slate-900 line-clamp-1 mt-0.5">${esc(w.product_name || w.sku || '')}</div>
+                            </div>
+                            <span class="px-2 py-0.5 rounded-full text-[10px] font-black shrink-0 ${w.is_valid ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-rose-50 text-rose-700 border border-rose-200'}">
+                                ${w.is_valid ? 'Còn BH' : 'Hết BH'} ${expDate}
+                            </span>
+                        </div>
+                        <div class="flex items-center justify-between text-[11px] text-slate-600">
+                            <span class="font-semibold truncate"><i class="fas fa-user text-slate-400 mr-1"></i>${esc(w.customer_name || '---')}</span>
+                            ${w.customer_phone ? `<a href="tel:${esc(w.customer_phone)}" class="font-mono font-bold text-emerald-700 shrink-0">${esc(w.customer_phone)}</a>` : ''}
+                        </div>
+                        <div class="flex items-center justify-end gap-1.5 pt-2 border-t border-slate-100">
+                            <button type="button" onclick="window.modWarranty.openQuickClaimFromDevice('${safeSN}')" class="px-3 py-1.5 rounded-lg bg-rose-600 text-white font-bold text-[11px] flex items-center gap-1 cursor-pointer">
+                                <i class="fas fa-plus-circle"></i> Lên phiếu BH
                             </button>
-                            <a href="/warranty.html?sn=${encodeURIComponent(w.serial_number)}" target="_blank" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs inline-flex items-center gap-1">
-                                <i class="fas fa-eye text-[10px]"></i> Xem
+                            <button type="button" onclick="window.modWarranty.openStickerModal('${safeSN}', '${safeProd}')" class="px-2.5 py-1.5 rounded-lg bg-amber-50 border border-amber-300 text-amber-800 font-bold text-[11px] cursor-pointer">
+                                <i class="fas fa-qrcode mr-1"></i>Tem
+                            </button>
+                            <a href="/warranty.html?sn=${encodeURIComponent(w.serial_number)}" target="_blank" class="px-2.5 py-1.5 rounded-lg bg-slate-100 text-slate-700 font-bold text-[11px]">
+                                <i class="fas fa-eye"></i>
                             </a>
                         </div>
-                    </td>
-                </tr>
-            `}).join('');
+                    </div>`;
+                }).join('');
+            }
         },
 
         register: async () => {
-            const payload = { 
-                serial_number: document.getElementById('w-sn').value.trim(), 
-                sku: document.getElementById('w-sku').value, 
+            const payload = {
+                serial_number: document.getElementById('w-sn').value.trim(),
+                sku: document.getElementById('w-sku').value,
                 customer_name: document.getElementById('w-cust').value.trim(),
                 customer_phone: document.getElementById('w-phone').value.trim()
             };
-            if (!payload.serial_number || !payload.customer_name) return alert("⚠️ Nhập đủ Mã Serial và Tên Khách hàng!");
-            
-            const res = await fetch('/api/warranties/public/activate', { 
-                method: 'POST', 
-                headers: { 'Content-Type': 'application/json' }, 
-                body: JSON.stringify(payload) 
+            if (!payload.serial_number || !payload.customer_name) return alert('⚠️ Nhập đủ Mã Serial và Tên Khách hàng!');
+            const res = await fetch('/api/warranties/public/activate', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
             });
             const data = await res.json();
-            if (data.success) { 
-                alert("✅ Kích hoạt thiết bị thành công!"); 
-                document.getElementById('w-sn').value = ''; 
-                document.getElementById('w-cust').value = ''; 
-                document.getElementById('w-phone').value = ''; 
-                window.modWarranty.load(); 
-            } else alert("❌ Lỗi: " + (data.error || 'Thất bại'));
+            if (data.success) {
+                if (window.showToast) window.showToast('✅ Kích hoạt thiết bị thành công!');
+                else alert('✅ Kích hoạt thiết bị thành công!');
+                document.getElementById('w-sn').value = '';
+                document.getElementById('w-cust').value = '';
+                document.getElementById('w-phone').value = '';
+                window.modWarranty.load();
+            } else alert('❌ Lỗi: ' + (data.error || 'Thất bại'));
         },
 
         check: async () => {
             const sn = document.getElementById('search-sn').value.trim();
-            if (!sn) return alert("Vui lòng nhập mã Serial!");
-            
+            if (!sn) return alert('Vui lòng nhập mã Serial!');
             window.modWarranty.currentSearchSN = sn;
             const res = await fetch(`/api/warranties/public/check/${encodeURIComponent(sn)}`);
             const data = await res.json();
             const resDiv = document.getElementById('search-result');
             const formDiv = document.getElementById('add-issue-form');
-            
             resDiv.classList.remove('hidden');
 
             if (data.success && data.found && data.is_no_warranty) {
                 const w = data.data || data.product || {};
-                const orderDateStr = w.order_date ? new Date(w.order_date).toLocaleDateString('vi-VN') : 'Đã ghi nhận';
                 formDiv.classList.remove('hidden');
                 resDiv.innerHTML = `
-                    <div class="p-4 border-2 border-red-500 rounded-xl bg-red-50 text-red-950 space-y-2">
-                        <div class="flex flex-wrap items-center gap-2">
-                            <span class="px-2.5 py-1 rounded bg-red-600 text-white font-black text-xs uppercase tracking-wider flex items-center gap-1.5">
-                                <i class="fas fa-ban"></i> SẢN PHẨM BÁN GIÁ SỈ KHÔNG BẢO HÀNH (ĐẠI LÝ TỰ BẢO HÀNH)
-                            </span>
-                            <span class="text-xs font-bold text-red-700 bg-red-100 border border-red-300 px-2 py-0.5 rounded">TỪ CHỐI BẢO HÀNH MIỄN PHÍ</span>
-                        </div>
-                        <p class="font-medium text-xs text-red-800">
-                            Thiết bị này được bán theo thỏa thuận giá sỉ cho đại lý tự chịu trách nhiệm kỹ thuật và bảo hành với khách lẻ. SUNGO <strong>chỉ tiếp nhận dịch vụ kỹ thuật sửa chữa hoặc cung cấp linh kiện có tính phí</strong>.
-                        </p>
-                        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2 text-xs border-t border-red-200">
-                            <div><b>Thiết bị:</b> ${w.product_name} (${w.sku || 'N/A'})</div>
-                            <div><b>Đại lý mua sỉ:</b> <span class="font-bold text-red-800">${w.customer_name || 'Khách Sỉ'}</span></div>
-                            <div><b>Đơn hàng xuất:</b> <span class="font-mono font-bold text-slate-900">${w.order_code || '---'}</span></div>
-                            <div><b>Ngày xuất bán:</b> ${orderDateStr}</div>
-                        </div>
-                    </div>
-                `;
+                    <div class="p-3.5 border-2 border-red-500 rounded-xl bg-red-50 text-red-950 space-y-2 text-xs">
+                        <div class="font-black text-red-700"><i class="fas fa-ban mr-1"></i> HÀNG BÁN GIÁ SỈ KHÔNG BẢO HÀNH MIỄN PHÍ</div>
+                        <div><b>Thiết bị:</b> ${window.modWarranty.esc(w.product_name || '')} • <b>Đại lý:</b> ${window.modWarranty.esc(w.customer_name || '---')}</div>
+                        <button type="button" onclick="window.modWarranty.openQuickClaimFromDevice('${window.modWarranty.esc(sn).replace(/'/g, "\\'")}')" class="px-3 py-1.5 rounded-lg bg-rose-600 text-white font-bold text-xs cursor-pointer">+ Lên phiếu dịch vụ sửa chữa</button>
+                    </div>`;
                 return;
             }
 
             if (data.success && data.found && data.is_activated) {
                 const w = data.data;
-                const actDate = new Date(w.activated_at).toLocaleDateString('vi-VN');
                 const expDate = new Date(w.expiry_date).toLocaleDateString('vi-VN');
-                const issues = w.issues || [];
-                
                 formDiv.classList.remove('hidden');
-                
                 resDiv.innerHTML = `
-                    <div class="p-4 border rounded-xl bg-slate-50 border-slate-200">
-                        <p class="font-bold text-base text-cyan-700">✅ TÌM THẤY THÔNG TIN THIẾT BỊ</p>
-                        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-3 text-xs text-slate-700">
-                            <div><b>Thiết bị:</b> ${w.product_name} (${w.sku})</div>
-                            <div><b>Khách hàng:</b> ${w.customer_name} (${w.customer_phone || '---'})</div>
-                            <div><b>Kích hoạt:</b> ${actDate}</div>
-                            <div><b>Hết hạn:</b> <span class="${w.is_valid ? 'text-emerald-600 font-bold' : 'text-rose-600 font-bold'}">${expDate}</span></div>
-                        </div>
-                    </div>
-                `;
+                    <div class="p-3.5 border rounded-xl bg-emerald-50/70 border-emerald-200 space-y-2 text-xs">
+                        <div class="font-black text-emerald-800">✅ ${window.modWarranty.esc(w.product_name)} (${window.modWarranty.esc(w.sku || '')})</div>
+                        <div class="text-slate-700">KH: <b>${window.modWarranty.esc(w.customer_name)}</b> (${window.modWarranty.esc(w.customer_phone || '---')}) • Hạn BH: <b class="${w.is_valid ? 'text-emerald-700' : 'text-rose-600'}">${expDate}</b></div>
+                        <button type="button" onclick="window.modWarranty.openQuickClaimFromDevice('${window.modWarranty.esc(sn).replace(/'/g, "\\'")}')" class="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs cursor-pointer">+ Tạo Phiếu Bảo Hành Nhanh</button>
+                    </div>`;
             } else {
                 formDiv.classList.add('hidden');
-                resDiv.innerHTML = `<div class="p-4 bg-amber-50 border border-amber-200 rounded-xl text-amber-800 text-xs font-medium">⚠️ Không tìm thấy hoặc chưa kích hoạt mã Serial này.</div>`;
+                resDiv.innerHTML = `<div class="p-3 bg-amber-50 border border-amber-200 rounded-xl text-amber-800 text-xs font-medium flex items-center justify-between gap-2"><span>⚠️ Chưa kích hoạt mã Serial này.</span><button type="button" onclick="window.modWarranty.openQuickClaimModal({serial_number:'${window.modWarranty.esc(sn).replace(/'/g, "\\'")}'})" class="px-2.5 py-1 rounded-lg bg-rose-600 text-white font-bold shrink-0 cursor-pointer">+ Lên phiếu ngay</button></div>`;
             }
         },
 
@@ -914,30 +1405,28 @@
             const sn = window.modWarranty.currentSearchSN;
             const detail = document.getElementById('issue-detail').value.trim();
             const status = document.getElementById('issue-status').value;
-            
-            if(!detail) return alert("Vui lòng nhập chi tiết lỗi phát sinh!");
-            
+            if (!detail) return alert('Vui lòng nhập chi tiết lỗi phát sinh!');
             try {
-                const res = await fetch(`/api/warranties/${encodeURIComponent(sn)}/issues`, { 
-                    method: 'POST', 
-                    headers: { 'Content-Type': 'application/json' }, 
-                    body: JSON.stringify({ detail, status }) 
+                const res = await fetch(`/api/warranties/${encodeURIComponent(sn)}/issues`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ detail, status })
                 });
-                
                 const data = await res.json();
-                if(data.success) {
-                    alert("✅ Đã ghi nhận lỗi thành công!");
+                if (data.success) {
+                    if (window.showToast) window.showToast('✅ Đã ghi nhận lỗi thành công!');
+                    else alert('✅ Đã ghi nhận lỗi thành công!');
                     document.getElementById('issue-detail').value = '';
-                    window.modWarranty.check(); 
-                    window.modWarranty.load();  
+                    window.modWarranty.check();
+                    window.modWarranty.load();
                 } else {
-                    alert("❌ Lỗi: " + data.error);
+                    alert('❌ Lỗi: ' + data.error);
                 }
             } catch (error) {
-                alert("❌ Lỗi kết nối tới máy chủ.");
+                alert('❌ Lỗi kết nối tới máy chủ.');
             }
         }
     };
-    
+
     window.modWarranty.load();
 </script>

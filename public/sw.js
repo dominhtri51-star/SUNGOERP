@@ -1,5 +1,5 @@
 // SUNGO ERP - Service Worker for PWA
-const CACHE_NAME = 'sungo-erp-v92-zalo-push-mute-fix-20261223';
+const CACHE_NAME = 'sungo-erp-v93-warranty-ui-quick-claim-20261223';
 let isUserLoggedOut = false;
 
 self.addEventListener('message', (event) => {
