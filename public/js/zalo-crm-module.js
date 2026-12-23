@@ -5589,6 +5589,7 @@
 
                 const mediaParams = new URLSearchParams();
                 mediaParams.append('media_type', 'VIDEO');
+                mediaParams.append('public_only', '1');
                 mediaParams.append('limit', '60');
                 if (search) mediaParams.append('q', search);
 

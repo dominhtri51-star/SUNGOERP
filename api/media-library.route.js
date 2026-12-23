@@ -79,6 +79,7 @@ function ensureMediaLibrarySchema() {
                 CREATE INDEX IF NOT EXISTS idx_media_lib_files_folder ON media_library_files (folder_id);
                 CREATE INDEX IF NOT EXISTS idx_media_lib_files_type ON media_library_files (media_type);
 
+                ALTER TABLE media_library_folders ADD COLUMN IF NOT EXISTS is_public BOOLEAN NOT NULL DEFAULT TRUE;
                 ALTER TABLE media_library_files ADD COLUMN IF NOT EXISTS hls_url TEXT DEFAULT '';
                 ALTER TABLE media_library_files ADD COLUMN IF NOT EXISTS hls_prefix TEXT DEFAULT '';
                 ALTER TABLE media_library_files ADD COLUMN IF NOT EXISTS transcode_status VARCHAR(30) DEFAULT 'NONE';
@@ -180,6 +181,7 @@ router.get('/list', async (req, res) => {
         const rawFolderId = String(req.query.folder_id || '').trim().toLowerCase();
         const folderId = parseInt(rawFolderId, 10);
         const mediaType = String(req.query.media_type || '').trim().toUpperCase();
+        const publicOnly = String(req.query.public_only || '').trim() === '1';
         const q = String(req.query.q || '').trim();
         const sort = String(req.query.sort || 'newest').trim().toLowerCase();
         const page = Math.max(parseInt(req.query.page, 10) || 1, 1);
@@ -213,6 +215,19 @@ router.get('/list', async (req, res) => {
                 OR COALESCE(f.product_sku, '') ILIKE $${idx}
                 OR COALESCE(f.description, '') ILIKE $${idx}
                 OR COALESCE(f.uploaded_by_name, '') ILIKE $${idx}
+            )`);
+        }
+
+        if (publicOnly) {
+            where.push(`(
+                f.folder_id IS NULL OR NOT EXISTS (
+                    WITH RECURSIVE anc AS (
+                        SELECT id, parent_id, is_public FROM media_library_folders WHERE id = f.folder_id
+                        UNION ALL
+                        SELECT p.id, p.parent_id, p.is_public FROM media_library_folders p JOIN anc a ON a.parent_id = p.id
+                    )
+                    SELECT 1 FROM anc WHERE COALESCE(is_public, TRUE) = FALSE
+                )
             )`);
         }
 
@@ -255,9 +270,12 @@ router.get('/list', async (req, res) => {
             `)
         ]);
 
-        // Tính đệ quy tổng số file + dung lượng + số thư mục con cho cây thư mục kiểu Windows Explorer
+        // Tính đệ quy tổng số file + dung lượng + số thư mục con + trạng thái Mở/Đóng kế thừa từ thư mục cha
         const rawFolders = foldersRes.rows.map((f) => ({
             ...f,
+            is_public: f.is_public !== false,
+            effective_is_public: f.is_public !== false,
+            inherited_closed: false,
             direct_file_count: Number(f.file_count || 0),
             direct_bytes: Number(f.folder_bytes || 0),
             file_count: Number(f.file_count || 0),
@@ -273,13 +291,15 @@ router.get('/list', async (req, res) => {
                 byId.get(f.parent_id).subfolder_count += 1;
             }
         }
-        function aggregateFolder(folder, visited = new Set()) {
+        function aggregateFolder(folder, parentPublic = true, visited = new Set()) {
             if (visited.has(folder.id)) return { files: 0, bytes: 0 };
             visited.add(folder.id);
+            folder.inherited_closed = !parentPublic;
+            folder.effective_is_public = Boolean(parentPublic && folder.is_public);
             let files = folder.direct_file_count;
             let bytes = folder.direct_bytes;
             for (const ch of (childrenMap.get(folder.id) || [])) {
-                const sub = aggregateFolder(ch, visited);
+                const sub = aggregateFolder(ch, folder.effective_is_public, visited);
                 files += sub.files;
                 bytes += sub.bytes;
             }
@@ -288,20 +308,24 @@ router.get('/list', async (req, res) => {
             return { files, bytes };
         }
         for (const f of rawFolders) {
-            if (!f.parent_id) aggregateFolder(f);
+            if (!f.parent_id) aggregateFolder(f, true);
         }
 
         const st = statsRes.rows[0] || {};
         res.json({
             success: true,
-            items: itemsRes.rows.map((r) => ({
-                ...r,
-                file_size: Number(r.file_size || 0)
-            })),
+            items: itemsRes.rows.map((r) => {
+                const fld = r.folder_id ? byId.get(Number(r.folder_id)) : null;
+                return {
+                    ...r,
+                    file_size: Number(r.file_size || 0),
+                    effective_is_public: fld ? fld.effective_is_public : true
+                };
+            }),
             total: countRes.rows[0]?.total || 0,
             page,
             limit,
-            folders: rawFolders,
+            folders: publicOnly ? rawFolders.filter(f => f.effective_is_public) : rawFolders,
             stats: {
                 total_files: Number(st.total_files || 0),
                 total_bytes: Number(st.total_bytes || 0),
@@ -331,23 +355,25 @@ router.post('/folders', async (req, res) => {
         let category = VALID_CATEGORIES.has(rawCat) ? rawCat : 'KHAC';
         const parentIdRaw = parseInt(req.body?.parent_id, 10);
         const parentId = Number.isFinite(parentIdRaw) && parentIdRaw > 0 ? parentIdRaw : null;
+        let isPublic = req.body?.is_public !== undefined ? Boolean(req.body.is_public) : true;
 
         if (!name) {
             return res.status(400).json({ success: false, error: 'Vui lòng nhập tên thư mục!' });
         }
         if (parentId) {
-            const pRes = await pool.query(`SELECT category FROM media_library_folders WHERE id = $1`, [parentId]);
-            if (pRes.rows.length && VALID_CATEGORIES.has(pRes.rows[0].category)) {
-                category = pRes.rows[0].category;
+            const pRes = await pool.query(`SELECT category, is_public FROM media_library_folders WHERE id = $1`, [parentId]);
+            if (pRes.rows.length) {
+                if (VALID_CATEGORIES.has(pRes.rows[0].category)) category = pRes.rows[0].category;
+                if (pRes.rows[0].is_public === false && req.body?.is_public === undefined) isPublic = false;
             }
         }
 
         const user = req.user || {};
         const ins = await pool.query(`
-            INSERT INTO media_library_folders (name, category, parent_id, company_code, created_by, created_by_name)
-            VALUES ($1, $2, $3, 'ALL', $4, $5)
+            INSERT INTO media_library_folders (name, category, parent_id, is_public, company_code, created_by, created_by_name)
+            VALUES ($1, $2, $3, $4, 'ALL', $5, $6)
             RETURNING *
-        `, [name, category, parentId, user.id || null, user.full_name || user.username || 'Nhân viên']);
+        `, [name, category, parentId, isPublic, user.id || null, user.full_name || user.username || 'Nhân viên']);
 
         res.json({ success: true, folder: ins.rows[0] });
     } catch (err) {
@@ -358,15 +384,14 @@ router.post('/folders', async (req, res) => {
 
 /**
  * 2.5 PATCH /api/media-library/folders/:id
- * Đổi tên thư mục
+ * Đổi tên hoặc chuyển chế độ Mở (công khai) / Đóng (nội bộ bắt buộc đăng nhập)
  */
 router.patch('/folders/:id', async (req, res) => {
     try {
         await ensureMediaLibrarySchema();
         const id = parseInt(req.params.id, 10);
-        const name = String(req.body?.name || '').trim().slice(0, 160);
-        if (!Number.isFinite(id) || id <= 0 || !name) {
-            return res.status(400).json({ success: false, error: 'Thông tin thư mục không hợp lệ' });
+        if (!Number.isFinite(id) || id <= 0) {
+            return res.status(400).json({ success: false, error: 'ID thư mục không hợp lệ' });
         }
         const existing = await pool.query(`SELECT * FROM media_library_folders WHERE id = $1`, [id]);
         if (!existing.rows.length) {
@@ -374,9 +399,17 @@ router.patch('/folders/:id', async (req, res) => {
         }
         const folder = existing.rows[0];
         if (!isPrivilegedUser(req.user) && Number(folder.created_by) !== Number(req.user?.id)) {
-            return res.status(403).json({ success: false, error: 'Bạn không có quyền đổi tên thư mục này' });
+            return res.status(403).json({ success: false, error: 'Chỉ Quản trị/Giám đốc hoặc người tạo mới được chỉnh sửa thư mục này' });
         }
-        const upd = await pool.query(`UPDATE media_library_folders SET name = $1 WHERE id = $2 RETURNING *`, [name, id]);
+        const nextName = req.body?.name !== undefined ? String(req.body.name || '').trim().slice(0, 160) : folder.name;
+        if (!nextName) {
+            return res.status(400).json({ success: false, error: 'Tên thư mục không được để trống' });
+        }
+        const nextPublic = req.body?.is_public !== undefined ? Boolean(req.body.is_public) : (folder.is_public !== false);
+        const upd = await pool.query(
+            `UPDATE media_library_folders SET name = $1, is_public = $2 WHERE id = $3 RETURNING *`,
+            [nextName, nextPublic, id]
+        );
         res.json({ success: true, folder: upd.rows[0] });
     } catch (err) {
         res.status(500).json({ success: false, error: err.message });
@@ -899,6 +932,40 @@ router.get('/files/:id/transcode-status', async (req, res) => {
             transcode_status: synced.transcode_status || 'NONE',
             hls_url: synced.hls_url || '',
             transcode_error: synced.transcode_error || ''
+        });
+    } catch (err) {
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+
+/**
+ * 6.7 GET /api/media-library/files/:id/watch-meta
+ * Dùng bởi trang /v/:id khi thư mục ĐÓNG (Nội bộ) để mở khóa xem sau khi đã đăng nhập SUNGO ERP
+ */
+router.get('/files/:id/watch-meta', async (req, res) => {
+    try {
+        await ensureMediaLibrarySchema();
+        const id = parseInt(req.params.id, 10);
+        if (!Number.isFinite(id) || id <= 0) {
+            return res.status(400).json({ success: false, error: 'ID file không hợp lệ' });
+        }
+        const r = await pool.query(
+            `SELECT id, title, original_name, media_type, file_size, duration_seconds, product_sku, description,
+                    public_url, thumbnail_url, hls_url, transcode_status
+             FROM media_library_files WHERE id = $1 AND status = 'ACTIVE'`,
+            [id]
+        );
+        if (!r.rows.length) {
+            return res.status(404).json({ success: false, error: 'Không tìm thấy file media' });
+        }
+        const item = r.rows[0];
+        res.json({
+            success: true,
+            item: {
+                ...item,
+                file_size: Number(item.file_size || 0),
+                has_hls: Boolean(item.hls_url && item.transcode_status === 'READY')
+            }
         });
     } catch (err) {
         res.status(500).json({ success: false, error: err.message });

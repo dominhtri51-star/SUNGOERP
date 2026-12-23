@@ -1,5 +1,5 @@
 // SUNGO ERP - Service Worker for PWA
-const CACHE_NAME = 'sungo-erp-v87-zalo-video-share-links-20261223';
+const CACHE_NAME = 'sungo-erp-v88-media-folder-privacy-20261223';
 let isUserLoggedOut = false;
 
 self.addEventListener('message', (event) => {

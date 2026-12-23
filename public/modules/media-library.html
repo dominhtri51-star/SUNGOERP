@@ -263,6 +263,25 @@
                     <option value="KHAC">📁 Khác</option>
                 </select>
             </div>
+            <div>
+                <label class="block text-xs font-bold text-slate-600 mb-1.5">Quyền xem link chia sẻ</label>
+                <div class="grid grid-cols-2 gap-2">
+                    <label class="flex items-start gap-2 p-2.5 rounded-xl border border-emerald-200 bg-emerald-50/60 cursor-pointer">
+                        <input type="radio" name="ml-new-folder-public" value="1" checked class="mt-0.5 accent-emerald-600">
+                        <div>
+                            <div class="text-xs font-extrabold text-emerald-900">🌐 Thư mục Mở</div>
+                            <div class="text-[10px] text-emerald-700 leading-snug">Gửi link cho khách xem trực tiếp không cần đăng nhập</div>
+                        </div>
+                    </label>
+                    <label class="flex items-start gap-2 p-2.5 rounded-xl border border-rose-200 bg-rose-50/60 cursor-pointer">
+                        <input type="radio" name="ml-new-folder-public" value="0" class="mt-0.5 accent-rose-600">
+                        <div>
+                            <div class="text-xs font-extrabold text-rose-900">🔒 Thư mục Đóng</div>
+                            <div class="text-[10px] text-rose-700 leading-snug">Nội bộ — phải đăng nhập SUNGO ERP mới xem được</div>
+                        </div>
+                    </label>
+                </div>
+            </div>
             <div class="flex justify-end gap-2 pt-2">
                 <button type="button" onclick="document.getElementById('ml-folder-modal').classList.add('hidden')" class="px-4 py-2 rounded-xl border border-slate-300 text-sm font-bold text-slate-700 cursor-pointer">Hủy</button>
                 <button type="button" onclick="window.modMediaLibrary.createFolder()" class="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold cursor-pointer">Lưu thư mục</button>
@@ -783,12 +802,24 @@
             `;
             chain.forEach((fld, idx) => {
                 const isLast = idx === chain.length - 1;
+                const isOpen = fld.effective_is_public !== false;
+                const lockTag = isOpen
+                    ? '<span class="ml-1 text-[10px] text-emerald-700 font-bold"><i class="fas fa-globe"></i></span>'
+                    : '<span class="ml-1 text-[10px] text-rose-600 font-bold"><i class="fas fa-lock"></i></span>';
                 html += `
                     <i class="fas fa-chevron-right text-[10px] text-slate-400 shrink-0"></i>
                     <button type="button" onclick="window.modMediaLibrary.openFolder(${fld.id})" class="px-2.5 py-1.5 rounded-lg text-xs sm:text-sm whitespace-nowrap cursor-pointer ${isLast ? 'bg-amber-50 text-amber-900 border border-amber-200 font-extrabold' : 'text-slate-600 hover:bg-slate-100 font-bold'}">
-                        <i class="fas fa-folder text-amber-500 mr-1"></i>${esc(fld.name)}
+                        <i class="fas fa-folder text-amber-500 mr-1"></i>${esc(fld.name)}${lockTag}
                     </button>
                 `;
+                if (isLast && this.canManageItem(fld)) {
+                    const selfOpen = fld.is_public !== false;
+                    html += `
+                        <button type="button" onclick="window.modMediaLibrary.toggleFolderPrivacy(${fld.id})" class="px-2.5 py-1.5 rounded-lg text-[11px] font-extrabold whitespace-nowrap cursor-pointer ${selfOpen ? 'bg-emerald-50 hover:bg-rose-50 text-emerald-700 hover:text-rose-700 border border-emerald-200' : 'bg-rose-50 hover:bg-emerald-50 text-rose-700 hover:text-emerald-700 border border-rose-200'}" title="Bấm để chuyển chế độ Mở / Đóng">
+                            <i class="fas ${selfOpen ? 'fa-globe' : 'fa-lock'} mr-1"></i>${selfOpen ? 'Đang Mở' : 'Đang Đóng (Nội bộ)'}
+                        </button>
+                    `;
+                }
             });
             bar.innerHTML = html;
         },
@@ -825,19 +856,31 @@
 
             const folderCards = childFolders.map(f => {
                 const cm = CAT_META[f.category] || CAT_META.KHAC;
-                const canManage = this.canManageItem(f) && f.created_by_name !== 'Hệ thống';
+                const canTogglePrivacy = this.canManageItem(f);
+                const canManage = canTogglePrivacy && f.created_by_name !== 'Hệ thống';
+                const isOpen = f.effective_is_public !== false;
+                const isSelfOpen = f.is_public !== false;
                 const subText = f.subfolder_count > 0 ? `${f.subfolder_count} thư mục con • ` : '';
+                const privacyBadge = isOpen
+                    ? `<span class="px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-[10px] font-extrabold inline-flex items-center gap-1" title="Thư mục Mở: Khách xem được qua link video"><i class="fas fa-globe text-[9px]"></i>Mở</span>`
+                    : `<span class="px-2 py-0.5 rounded-full bg-rose-50 border border-rose-200 text-rose-700 text-[10px] font-extrabold inline-flex items-center gap-1" title="${f.inherited_closed ? 'Đóng theo thư mục cha' : 'Thư mục Đóng: Phải đăng nhập ERP mới xem được'}"><i class="fas fa-lock text-[9px]"></i>Đóng</span>`;
                 return `
                     <div onclick="window.modMediaLibrary.openFolder(${f.id})"
-                        class="group relative bg-white hover:bg-amber-50/40 rounded-2xl border border-slate-200/90 hover:border-amber-400 p-4 shadow-sm hover:shadow-md transition cursor-pointer flex flex-col items-center text-center select-none">
-                        ${canManage ? `
-                            <div class="absolute top-2 right-2 flex items-center gap-1 opacity-80 sm:opacity-0 group-hover:opacity-100 transition" onclick="event.stopPropagation()">
-                                <button type="button" onclick="window.modMediaLibrary.renameFolder(${f.id})" title="Đổi tên" class="w-6 h-6 rounded-lg bg-slate-100 hover:bg-sky-100 text-slate-600 hover:text-sky-700 text-[10px] flex items-center justify-center cursor-pointer">
-                                    <i class="fas fa-pen"></i>
+                        class="group relative bg-white hover:bg-amber-50/40 rounded-2xl border ${isOpen ? 'border-slate-200/90 hover:border-amber-400' : 'border-rose-200/90 hover:border-rose-400 bg-rose-50/15'} p-4 shadow-sm hover:shadow-md transition cursor-pointer flex flex-col items-center text-center select-none">
+                        <div class="absolute top-2 left-2">${privacyBadge}</div>
+                        ${canTogglePrivacy ? `
+                            <div class="absolute top-2 right-2 flex items-center gap-1 opacity-90 sm:opacity-75 group-hover:opacity-100 transition" onclick="event.stopPropagation()">
+                                <button type="button" onclick="window.modMediaLibrary.toggleFolderPrivacy(${f.id})" title="${isSelfOpen ? 'Chuyển sang Thư mục Đóng (bắt buộc đăng nhập mới xem được)' : 'Chuyển sang Thư mục Mở (cho phép khách xem qua link)'}" class="w-6 h-6 rounded-lg ${isSelfOpen ? 'bg-slate-100 hover:bg-rose-100 text-slate-600 hover:text-rose-700' : 'bg-rose-100 hover:bg-emerald-100 text-rose-700 hover:text-emerald-700'} text-[10px] flex items-center justify-center cursor-pointer">
+                                    <i class="fas ${isSelfOpen ? 'fa-lock-open' : 'fa-lock'}"></i>
                                 </button>
-                                <button type="button" onclick="window.modMediaLibrary.deleteFolder(${f.id})" title="Xóa thư mục" class="w-6 h-6 rounded-lg bg-slate-100 hover:bg-rose-100 text-slate-600 hover:text-rose-600 text-[10px] flex items-center justify-center cursor-pointer">
-                                    <i class="fas fa-trash"></i>
-                                </button>
+                                ${canManage ? `
+                                    <button type="button" onclick="window.modMediaLibrary.renameFolder(${f.id})" title="Đổi tên" class="w-6 h-6 rounded-lg bg-slate-100 hover:bg-sky-100 text-slate-600 hover:text-sky-700 text-[10px] flex items-center justify-center cursor-pointer">
+                                        <i class="fas fa-pen"></i>
+                                    </button>
+                                    <button type="button" onclick="window.modMediaLibrary.deleteFolder(${f.id})" title="Xóa thư mục" class="w-6 h-6 rounded-lg bg-slate-100 hover:bg-rose-100 text-slate-600 hover:text-rose-600 text-[10px] flex items-center justify-center cursor-pointer">
+                                        <i class="fas fa-trash"></i>
+                                    </button>
+                                ` : ''}
                             </div>
                         ` : ''}
                         <!-- Classic Windows 11 3D Golden Folder SVG -->
@@ -987,6 +1030,7 @@
                             ${playOverlay}
                             <div class="absolute top-2 left-2 flex items-center gap-1.5">
                                 <span class="px-2 py-0.5 rounded-lg text-[10px] font-extrabold backdrop-blur-md bg-slate-950/75 text-white">${sizeText}</span>
+                                ${item.effective_is_public === false ? `<span class="px-1.5 py-0.5 rounded-lg text-[10px] font-extrabold backdrop-blur-md bg-rose-600/90 text-white" title="Thư mục Đóng: Phải đăng nhập SUNGO ERP mới xem được"><i class="fas fa-lock mr-0.5"></i>Nội bộ</span>` : ''}
                                 ${item.width && item.height ? `<span class="px-1.5 py-0.5 rounded-lg text-[10px] font-bold backdrop-blur-md bg-slate-950/65 text-slate-200">${item.width}×${item.height}</span>` : ''}
                             </div>
                             ${dur ? `<span class="absolute bottom-2 right-2 px-2 py-0.5 rounded-md text-[11px] font-extrabold bg-black/80 text-white">${dur}</span>` : ''}
@@ -1527,6 +1571,15 @@
                     catWrap.classList.remove('hidden');
                 }
             }
+            if (curFolder) {
+                const radClosed = document.querySelector('input[name="ml-new-folder-public"][value="0"]');
+                const radOpen = document.querySelector('input[name="ml-new-folder-public"][value="1"]');
+                if (curFolder.effective_is_public === false && radClosed) radClosed.checked = true;
+                else if (radOpen) radOpen.checked = true;
+            } else {
+                const radOpen = document.querySelector('input[name="ml-new-folder-public"][value="1"]');
+                if (radOpen) radOpen.checked = true;
+            }
             if (m) m.classList.remove('hidden');
             if (inp) setTimeout(() => inp.focus(), 100);
         },
@@ -1534,15 +1587,38 @@
         createFolder: async function() {
             const name = ((document.getElementById('ml-new-folder-name') || {}).value || '').trim();
             const category = (document.getElementById('ml-new-folder-cat') || {}).value || 'CLIP_QUANG_CAO';
+            const pubRad = document.querySelector('input[name="ml-new-folder-public"]:checked');
+            const isPublic = pubRad ? pubRad.value === '1' : true;
             if (!name) return alert('Vui lòng nhập tên thư mục!');
             const res = await fetch('/api/media-library/folders', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ name, category, parent_id: this.folderId || null })
+                body: JSON.stringify({ name, category, parent_id: this.folderId || null, is_public: isPublic })
             });
             const json = await res.json();
             if (!json.success) return alert(json.error || 'Không tạo được thư mục');
             document.getElementById('ml-folder-modal').classList.add('hidden');
+            this.loadList();
+        },
+
+        toggleFolderPrivacy: async function(id) {
+            const f = this.folders.find(x => Number(x.id) === Number(id));
+            if (!f) return;
+            const nextPublic = !(f.is_public !== false);
+            const msg = nextPublic
+                ? `Chuyển thư mục "${f.name}" sang chế độ MỞ (khách hàng xem được trực tiếp qua link video)?`
+                : `Chuyển thư mục "${f.name}" sang chế độ ĐÓNG (nội bộ — bắt buộc đăng nhập SUNGO ERP mới xem được)?`;
+            if (!confirm(msg)) return;
+            const res = await fetch(`/api/media-library/folders/${id}`, {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ is_public: nextPublic })
+            });
+            const json = await res.json();
+            if (!json.success) return alert(json.error || 'Không thể đổi chế độ thư mục');
+            if (window.showToast) {
+                window.showToast(nextPublic ? `🌐 Đã MỞ thư mục "${f.name}" (khách xem qua link được)` : `🔒 Đã ĐÓNG thư mục "${f.name}" (phải đăng nhập mới xem được)`);
+            }
             this.loadList();
         },
 
@@ -1816,10 +1892,14 @@
             const shareUrl = item.media_type === 'VIDEO'
                 ? `${window.location.origin}/v/${item.id}`
                 : item.public_url;
+            const isClosed = item.effective_is_public === false;
+            const msg = isClosed
+                ? '🔒 Đã copy link (Thư mục Đóng — chỉ nhân viên đăng nhập ERP mới xem được)!'
+                : (item.media_type === 'VIDEO' ? '🌐 Đã sao chép link xem video mượt cho khách!' : 'Đã sao chép link Media!');
             if (navigator.clipboard && navigator.clipboard.writeText) {
                 navigator.clipboard.writeText(shareUrl).then(() => {
-                    if (window.showToast) window.showToast(item.media_type === 'VIDEO' ? 'Đã sao chép link xem video mượt cho khách!' : 'Đã sao chép link Media!');
-                    else alert('Đã sao chép link:\n' + shareUrl);
+                    if (window.showToast) window.showToast(msg);
+                    else alert(msg + '\n' + shareUrl);
                 }).catch(() => prompt('Link xem Media:', shareUrl));
             } else {
                 prompt('Link xem Media:', shareUrl);
