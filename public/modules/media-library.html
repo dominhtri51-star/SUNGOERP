@@ -1813,13 +1813,16 @@
         copyLink: function(id) {
             const item = this.items.find(x => Number(x.id) === Number(id));
             if (!item || !item.public_url) return;
+            const shareUrl = item.media_type === 'VIDEO'
+                ? `${window.location.origin}/v/${item.id}`
+                : item.public_url;
             if (navigator.clipboard && navigator.clipboard.writeText) {
-                navigator.clipboard.writeText(item.public_url).then(() => {
-                    if (window.showToast) window.showToast('Đã sao chép link Media!');
-                    else alert('Đã sao chép link Media:\n' + item.public_url);
-                }).catch(() => prompt('Link Media:', item.public_url));
+                navigator.clipboard.writeText(shareUrl).then(() => {
+                    if (window.showToast) window.showToast(item.media_type === 'VIDEO' ? 'Đã sao chép link xem video mượt cho khách!' : 'Đã sao chép link Media!');
+                    else alert('Đã sao chép link:\n' + shareUrl);
+                }).catch(() => prompt('Link xem Media:', shareUrl));
             } else {
-                prompt('Link Media:', item.public_url);
+                prompt('Link xem Media:', shareUrl);
             }
         },
 

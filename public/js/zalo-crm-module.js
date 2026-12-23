@@ -5397,6 +5397,7 @@
             modal.classList.remove('hidden');
             this.state.currentTechCategory = 'all';
             this.state.currentTechDocGroup = 'ALL';
+            this.state.techMediaFolderFilter = 'ALL';
             this.state.crmStagedCatDocUrls = [];
             this.closeProductGalleryDrawer();
             this.toggleAddCategoryDocPanel(false);
@@ -5531,6 +5532,7 @@
             this.state.currentTechDocGroup = grp || 'ALL';
             this.updateDocGroupPillsUI();
             this.renderCategoryDocsSection();
+            this.renderMediaVideosSection();
             this.renderTechDocsList();
         },
 
@@ -5585,14 +5587,26 @@
                 if (search) catParams.append('search', search);
                 if (category && category !== 'all') catParams.append('category', category);
 
-                const [res, catDocs] = await Promise.all([
+                const mediaParams = new URLSearchParams();
+                mediaParams.append('media_type', 'VIDEO');
+                mediaParams.append('limit', '60');
+                if (search) mediaParams.append('q', search);
+
+                const [res, catDocs, mediaRes] = await Promise.all([
                     this.api(`/products/technical-docs?${params.toString()}`),
-                    !append ? this.api(`/products/category-docs?${catParams.toString()}`).catch(() => []) : Promise.resolve(this.state.techCategoryDocs || [])
+                    !append ? this.api(`/products/category-docs?${catParams.toString()}`).catch(() => []) : Promise.resolve(this.state.techCategoryDocs || []),
+                    !append ? fetch(`/api/media-library/list?${mediaParams.toString()}`).then(r => r.json()).catch(() => null) : Promise.resolve(null)
                 ]);
                 if (seq !== this._techSeq) return; // đã có yêu cầu mới hơn
 
                 if (!append) {
                     this.state.techCategoryDocs = Array.isArray(catDocs) ? catDocs : [];
+                    if (mediaRes && mediaRes.success) {
+                        this.state.techMediaVideos = Array.isArray(mediaRes.items) ? mediaRes.items : [];
+                        this.state.techMediaFolders = Array.isArray(mediaRes.folders) ? mediaRes.folders : [];
+                    } else if (!this.state.techMediaVideos) {
+                        this.state.techMediaVideos = [];
+                    }
                 }
 
                 const items = res.items || [];
@@ -5606,6 +5620,7 @@
                 this.state.techOffset = this.state.techDocs.length;
                 this.state.techHasMore = !!res.hasMore;
                 this.renderCategoryDocsSection();
+                this.renderMediaVideosSection();
                 this.renderTechDocsList();
             } catch (err) {
                 if (box) box.innerHTML = `<div class="p-8 text-center text-red-500 text-xs">Lỗi: ${this.esc(err.message)}</div>`;
@@ -5636,7 +5651,7 @@
             const sec = document.getElementById('zcrm-cat-docs-section');
             if (!sec) return;
             const grp = this.state.currentTechDocGroup || 'ALL';
-            if (grp === 'PRODUCTS_ONLY') {
+            if (grp === 'PRODUCTS_ONLY' || grp === 'MEDIA_VIDEOS') {
                 sec.classList.add('hidden');
                 sec.innerHTML = '';
                 return;
@@ -5715,12 +5730,179 @@
             `;
         },
 
+        renderMediaVideosSection() {
+            const sec = document.getElementById('zcrm-media-videos-section');
+            if (!sec) return;
+            const grp = this.state.currentTechDocGroup || 'ALL';
+            if (grp !== 'ALL' && grp !== 'MEDIA_VIDEOS') {
+                sec.classList.add('hidden');
+                sec.innerHTML = '';
+                return;
+            }
+            const allVideos = Array.isArray(this.state.techMediaVideos) ? this.state.techMediaVideos : [];
+            const activeFolder = this.state.techMediaFolderFilter || 'ALL';
+            const videos = (grp === 'MEDIA_VIDEOS' && activeFolder !== 'ALL')
+                ? allVideos.filter(v => String(v.folder_id || '') === String(activeFolder) || String(v.category || '') === String(activeFolder))
+                : allVideos;
+
+            if (!allVideos.length) {
+                if (grp === 'MEDIA_VIDEOS') {
+                    sec.classList.remove('hidden');
+                    sec.innerHTML = `
+                    <div class="p-6 rounded-2xl bg-rose-50/70 border border-dashed border-rose-300 text-center space-y-2">
+                        <p class="text-xs font-bold text-rose-900">Chưa có video nào khớp từ khóa trong Kho Media & Video.</p>
+                        <button type="button" onclick="window.ZaloCRM.closeTechnicalDocsModal(); if (typeof loadModule === 'function') loadModule('media-library');" class="px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs cursor-pointer">🎬 Mở Kho Media để tải video lên</button>
+                    </div>`;
+                } else {
+                    sec.classList.add('hidden');
+                    sec.innerHTML = '';
+                }
+                return;
+            }
+
+            const fmtDur = (secVal) => {
+                const s = Math.max(0, Math.round(Number(secVal || 0)));
+                if (!s) return '';
+                const m = Math.floor(s / 60), r = s % 60;
+                return `${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`;
+            };
+            const fmtSize = (b) => {
+                const n = Number(b || 0);
+                if (n <= 0) return '';
+                return n >= 1073741824 ? (n / 1073741824).toFixed(2) + ' GB' : (n / 1048576).toFixed(1) + ' MB';
+            };
+            const CAT_LBL = {
+                CLIP_QUANG_CAO: '🎬 Clip QC',
+                VIDEO_SAN_PHAM: '☀️ Video SP',
+                CONG_TRINH: '🏗️ Công trình',
+                TAI_LIEU_MKT: '🎨 MKT',
+                KHAC: '📁 Khác'
+            };
+
+            const isExpanded = grp === 'MEDIA_VIDEOS';
+            const shown = isExpanded ? videos : videos.slice(0, 4);
+            const folders = Array.isArray(this.state.techMediaFolders) ? this.state.techMediaFolders : [];
+            const folderChips = isExpanded && folders.length ? `
+                <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1">
+                    <button type="button" onclick="window.ZaloCRM.filterTechMediaFolder('ALL')" class="px-2.5 py-1 rounded-lg text-[11px] font-bold shrink-0 cursor-pointer ${activeFolder === 'ALL' ? 'bg-rose-600 text-white' : 'bg-white text-slate-600 border border-rose-200 hover:bg-rose-50'}">Tất cả (${allVideos.length})</button>
+                    ${folders.filter(f => Number(f.file_count || 0) > 0).map(f => `
+                        <button type="button" onclick="window.ZaloCRM.filterTechMediaFolder('${f.id}')" class="px-2.5 py-1 rounded-lg text-[11px] font-bold shrink-0 cursor-pointer ${String(activeFolder) === String(f.id) ? 'bg-rose-600 text-white' : 'bg-white text-slate-700 border border-rose-200 hover:bg-rose-50'}">📁 ${this.esc(f.name)}</button>
+                    `).join('')}
+                </div>` : '';
+
+            sec.classList.remove('hidden');
+            sec.innerHTML = `
+                <div class="rounded-2xl bg-gradient-to-br from-rose-50/90 via-pink-50/40 to-orange-50/70 border border-rose-200/90 p-3 space-y-2.5 shadow-2xs">
+                    <div class="flex items-center justify-between gap-2">
+                        <div class="flex items-center gap-1.5">
+                            <span class="text-sm">🎬</span>
+                            <h4 class="font-black text-xs text-rose-950 uppercase tracking-tight">Kho Video Gửi Nhanh Cho Khách (${videos.length})</h4>
+                            <span class="hidden sm:inline-block px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[10px] font-extrabold">Link xem mượt HD</span>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            ${!isExpanded && videos.length > 4 ? `<button type="button" onclick="window.ZaloCRM.filterTechDocGroup('MEDIA_VIDEOS')" class="text-[11px] font-extrabold text-rose-700 hover:text-rose-900 underline cursor-pointer">Xem tất cả ${videos.length} video →</button>` : ''}
+                            <button type="button" onclick="window.ZaloCRM.closeTechnicalDocsModal(); if (typeof loadModule === 'function') loadModule('media-library');" class="text-[11px] font-bold text-slate-600 hover:text-rose-700 underline cursor-pointer">+ Quản lý kho</button>
+                        </div>
+                    </div>
+                    ${folderChips}
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-2">
+                        ${shown.map(v => {
+                            const dur = fmtDur(v.duration_seconds);
+                            const sz = fmtSize(v.file_size);
+                            const isHls = Boolean(v.hls_url && v.transcode_status === 'READY');
+                            const watchUrl = `${window.location.origin}/v/${v.id}`;
+                            return `
+                            <div class="bg-white rounded-xl border border-rose-200/80 hover:border-rose-400 p-2 flex items-center gap-2.5 shadow-2xs transition">
+                                <a href="${this.esc(watchUrl)}" target="_blank" rel="noopener" class="relative w-20 h-14 rounded-lg bg-slate-900 overflow-hidden shrink-0 flex items-center justify-center group" title="Mở xem thử video">
+                                    ${v.thumbnail_url ? `<img src="${this.esc(v.thumbnail_url)}" loading="lazy" class="w-full h-full object-cover group-hover:scale-105 transition" alt="">` : '<i class="fas fa-film text-rose-300 text-lg"></i>'}
+                                    <span class="absolute inset-0 bg-black/25 flex items-center justify-center"><i class="fas fa-play-circle text-white/90 text-lg drop-shadow"></i></span>
+                                    ${dur ? `<span class="absolute bottom-0.5 right-0.5 px-1 py-0.2 rounded bg-black/75 text-white text-[9px] font-bold">${dur}</span>` : ''}
+                                </a>
+                                <div class="min-w-0 flex-1">
+                                    <div class="flex items-center gap-1 flex-wrap">
+                                        <span class="px-1.5 py-0.2 rounded text-[9px] font-black bg-rose-100 text-rose-800">${CAT_LBL[v.category] || '🎬 Video'}</span>
+                                        ${isHls ? '<span class="px-1.5 py-0.2 rounded text-[9px] font-extrabold bg-emerald-100 text-emerald-800">⚡ HD mượt</span>' : ''}
+                                        ${sz ? `<span class="text-[9px] font-semibold text-slate-400">${sz}</span>` : ''}
+                                    </div>
+                                    <p class="font-extrabold text-xs text-slate-900 truncate mt-0.5" title="${this.esc(v.title)}">${this.esc(v.title)}</p>
+                                    <p class="text-[10px] text-slate-500 truncate">${v.product_sku ? `SKU: ${this.esc(v.product_sku)} • ` : ''}${this.esc(v.folder_name || v.original_name || '')}</p>
+                                </div>
+                                <div class="flex flex-col gap-1 shrink-0">
+                                    <button type="button" onclick="window.ZaloCRM.sendMediaVideoLink(${Number(v.id)}, this)" class="px-2.5 py-1.5 rounded-xl bg-gradient-to-r from-rose-600 to-orange-500 hover:brightness-110 text-white font-black text-[11px] flex items-center justify-center gap-1 shadow-xs transition active:scale-95 cursor-pointer" title="Gửi ngay link xem video mượt cho khách qua Zalo">
+                                        <i class="fas fa-paper-plane"></i> Gửi link
+                                    </button>
+                                    <div class="flex items-center justify-end gap-1">
+                                        <button type="button" onclick="window.ZaloCRM.copyMediaVideoLink(${Number(v.id)})" class="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[10px] font-bold cursor-pointer" title="Copy link xem video">
+                                            <i class="fas fa-link"></i>
+                                        </button>
+                                        <a href="${this.esc(watchUrl)}" target="_blank" rel="noopener" class="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[10px] font-bold" title="Xem trước">
+                                            <i class="fas fa-eye"></i>
+                                        </a>
+                                    </div>
+                                </div>
+                            </div>`;
+                        }).join('')}
+                    </div>
+                </div>
+            `;
+        },
+
+        filterTechMediaFolder(folderKey) {
+            this.state.techMediaFolderFilter = folderKey || 'ALL';
+            this.renderMediaVideosSection();
+        },
+
+        copyMediaVideoLink(videoId) {
+            const url = `${window.location.origin}/v/${Number(videoId)}`;
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(url).then(() => {
+                    this.showToast('Đã sao chép link xem video cho khách!', 'success');
+                }).catch(() => prompt('Link xem video:', url));
+            } else {
+                prompt('Link xem video:', url);
+            }
+        },
+
+        async sendMediaVideoLink(videoId, btn) {
+            const conv = this.state.currentConv;
+            if (!conv) return window.ZaloCRM.toastAuto('Vui lòng chọn một hội thoại khách hàng trước khi gửi link video!');
+            const v = (this.state.techMediaVideos || []).find(x => Number(x.id) === Number(videoId));
+            if (!v) return;
+            const watchUrl = `${window.location.origin}/v/${Number(v.id)}`;
+            const lines = [
+                `🎬 Video: ${v.title || v.original_name || 'Video SUNGO'}`,
+                v.product_sku ? `📦 Mã SP: ${v.product_sku}` : '',
+                `👉 Bấm xem trực tiếp (mượt HD, không cần tải):`,
+                watchUrl
+            ].filter(Boolean);
+            const content = lines.join('\n');
+
+            const orig = btn ? btn.innerHTML : '';
+            if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Đang gửi...'; }
+            try {
+                const sent = await this.api('/messages/send', {
+                    method: 'POST',
+                    body: { conversationId: conv.id, content }
+                });
+                const sm = sent && (sent.message || sent);
+                if (sm && sm.id && sm.conversation_id === conv.id && !this.state.messages.some(m => m.id === sm.id)) {
+                    this.state.messages.push(sm);
+                    this.renderMessages(true);
+                }
+                this.showToast(`Đã gửi link video "${v.title}" cho khách qua Zalo!`, 'success');
+            } catch (err) {
+                window.ZaloCRM.toastAuto('Lỗi gửi link video: ' + err.message);
+            } finally {
+                if (btn) { btn.disabled = false; btn.innerHTML = orig; }
+            }
+        },
+
         renderTechDocsList() {
             const box = document.getElementById('zcrm-tech-docs-list');
             if (!box) return;
             const grp = this.state.currentTechDocGroup || 'ALL';
-            // Nếu nhân viên đang lọc riêng Bảng giá chung hoặc Kết nối Wifi chung thì chỉ hiện phần Tài liệu chung ở trên cho gọn
-            if (['PRICE_LIST', 'WIFI_APP', 'USER_MANUAL', 'CATALOG_BROCHURE', 'PROJECT_MEDIA'].includes(grp)) {
+            // Nếu nhân viên đang lọc riêng Bảng giá chung, Kết nối Wifi, hoặc Kho Video thì chỉ hiện phần tương ứng ở trên cho gọn
+            if (['MEDIA_VIDEOS', 'PRICE_LIST', 'WIFI_APP', 'USER_MANUAL', 'CATALOG_BROCHURE', 'PROJECT_MEDIA'].includes(grp)) {
                 box.innerHTML = `<div class="text-center py-2"><button type="button" onclick="window.ZaloCRM.filterTechDocGroup('ALL')" class="text-xs font-bold text-teal-700 hover:underline cursor-pointer">↓ Hiển thị thêm danh sách từng Sản phẩm bên dưới</button></div>`;
                 return;
             }

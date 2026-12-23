@@ -1,5 +1,5 @@
 // SUNGO ERP - Service Worker for PWA
-const CACHE_NAME = 'sungo-erp-v86-admin-edit-completed-price-audit-20261223';
+const CACHE_NAME = 'sungo-erp-v87-zalo-video-share-links-20261223';
 let isUserLoggedOut = false;
 
 self.addEventListener('message', (event) => {
@@ -73,6 +73,7 @@ self.addEventListener('fetch', (event) => {
     event.request.method !== 'GET' ||
     url.origin !== self.location.origin ||
     url.pathname.startsWith('/api/') ||
+    url.pathname.startsWith('/v/') ||
     (event.request.headers && event.request.headers.get('range')) ||
     event.request.destination === 'video' ||
     event.request.destination === 'audio'

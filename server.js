@@ -51,6 +51,11 @@ app.get(['/delete-account', '/delete-account.html', '/xoa-tai-khoan'], (req, res
     res.sendFile(path.join(__dirname, 'public', 'delete-account.html'));
 });
 
+// Trang xem & tải Video công khai gửi cho khách hàng (HLS mượt + OpenGraph Zalo)
+const mediaWatchPage = require('./services/mediaWatchPage');
+app.get('/v/:id', mediaWatchPage.renderWatchPage);
+app.get('/v/:id/download', mediaWatchPage.redirectDownload);
+
 // ==========================================
 // CORS CÓ KIỂM SOÁT CHO ZALO MINI APP & MOBILE APP TRÊN CỔNG CÔNG KHAI
 // ==========================================
