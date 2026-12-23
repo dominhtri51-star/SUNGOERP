@@ -121,9 +121,20 @@ window.modNotifications = {
         } catch (e) {}
     },
 
+    detectClientPlatform: function() {
+        if (window.SungoAndroidHost || (window.SungoIOS && window.SungoIOS.platform === 'android') || /Android/i.test(navigator.userAgent || '')) {
+            return 'android';
+        }
+        if ((window.SungoIOS && (window.SungoIOS.isNative || window.SungoIOS.supportsNativeVoIP)) || /iPhone|iPad|iPod/i.test(navigator.userAgent || '')) {
+            return 'ios';
+        }
+        return 'web';
+    },
+
     syncZaloPreferenceToServer: async function(enabled) {
         try {
             const fcmToken = this.getNativeFcmToken();
+            const platform = this.detectClientPlatform();
             let endpoint = '';
             try {
                 if ('serviceWorker' in navigator) {
@@ -138,6 +149,7 @@ window.modNotifications = {
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
                     enabled: Boolean(enabled),
+                    platform,
                     fcm_token: fcmToken || undefined,
                     endpoint: endpoint || undefined
                 })
@@ -252,6 +264,10 @@ window.modNotifications = {
         this.updateSoundToggleUI();
         this.syncZaloToggleUI();
         this.syncNativePushToken();
+        // Đồng bộ ngay cờ TẮT Zalo đã lưu trong máy lên server (fix các máy iOS/Android đã bấm tắt từ bản cũ nhưng DB chưa cập nhật)
+        if (!this.isZaloDeviceEnabled()) {
+            this.syncZaloPreferenceToServer(false);
+        }
 
         // Kết nối SSE 24/7 không ngắt
         this.connectSSE();

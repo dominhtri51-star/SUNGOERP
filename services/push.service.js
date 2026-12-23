@@ -63,6 +63,13 @@ function ensurePushSchemas() {
                 CREATE INDEX IF NOT EXISTS idx_user_voip_tokens_uid ON user_voip_tokens (user_id);
             `).catch(() => {});
             await pool.query(`ALTER TABLE user_voip_tokens ADD COLUMN IF NOT EXISTS bundle_id VARCHAR(120) DEFAULT 'vn.sungo.erp'`).catch(() => {});
+            await pool.query(`
+                CREATE TABLE IF NOT EXISTS user_zalo_push_prefs (
+                    user_id INTEGER PRIMARY KEY,
+                    zalo_push_enabled BOOLEAN DEFAULT TRUE,
+                    updated_at TIMESTAMPTZ DEFAULT NOW()
+                );
+            `).catch(() => {});
             await pool.query(`ALTER TABLE user_voip_tokens ADD COLUMN IF NOT EXISTS environment VARCHAR(20) DEFAULT 'production'`).catch(() => {});
         })().catch(err => {
             pushSchemasReady = null;
@@ -230,6 +237,14 @@ function sendSingleFcmMessage({ accessToken, projectId, deviceToken, dataMap, is
     });
 }
 
+async function getUserDefaultZaloPref(userId) {
+    try {
+        const r = await pool.query(`SELECT zalo_push_enabled FROM user_zalo_push_prefs WHERE user_id = $1 LIMIT 1`, [userId]);
+        if (r.rows.length) return r.rows[0].zalo_push_enabled !== false;
+    } catch (_) {}
+    return true;
+}
+
 async function saveFcmToken(userId, { token, platform = 'android', device_name = 'Android', zalo_push_enabled } = {}) {
     const uid = parseInt(userId, 10);
     const cleanToken = String(token || '').trim();
@@ -237,6 +252,7 @@ async function saveFcmToken(userId, { token, platform = 'android', device_name =
     await ensurePushSchemas();
 
     const hasExplicitZaloPref = typeof zalo_push_enabled === 'boolean';
+    const defaultPref = hasExplicitZaloPref ? zalo_push_enabled : await getUserDefaultZaloPref(uid);
     const res = hasExplicitZaloPref
         ? await pool.query(`
             INSERT INTO user_fcm_tokens (user_id, token, platform, device_name, zalo_push_enabled, updated_at)
@@ -250,15 +266,15 @@ async function saveFcmToken(userId, { token, platform = 'android', device_name =
             RETURNING *
         `, [uid, cleanToken, String(platform || 'android').slice(0, 20), String(device_name || 'Android').slice(0, 120), zalo_push_enabled])
         : await pool.query(`
-            INSERT INTO user_fcm_tokens (user_id, token, platform, device_name, updated_at)
-            VALUES ($1, $2, $3, $4, NOW())
+            INSERT INTO user_fcm_tokens (user_id, token, platform, device_name, zalo_push_enabled, updated_at)
+            VALUES ($1, $2, $3, $4, $5, NOW())
             ON CONFLICT (token)
             DO UPDATE SET user_id = EXCLUDED.user_id,
                           platform = EXCLUDED.platform,
                           device_name = EXCLUDED.device_name,
                           updated_at = NOW()
             RETURNING *
-        `, [uid, cleanToken, String(platform || 'android').slice(0, 20), String(device_name || 'Android').slice(0, 120)]);
+        `, [uid, cleanToken, String(platform || 'android').slice(0, 20), String(device_name || 'Android').slice(0, 120), defaultPref]);
 
     return res.rows[0];
 }
@@ -379,6 +395,9 @@ async function sendSilentApnsCancelToUsers(cleanIds, { call_id, reason = 'CALL_E
             WHERE a.user_id = ANY($1::int[])
         `;
         const params = [cleanIds];
+        if (callData && callData.source === 'zalo_crm') {
+            query += ` AND COALESCE((SELECT p.zalo_push_enabled FROM user_zalo_push_prefs p WHERE p.user_id = v.user_id), TRUE) = TRUE`;
+        }
         if (excludeUserId) {
             params.push(parseInt(excludeUserId, 10));
             query += ` AND a.user_id != $${params.length}`;
@@ -632,9 +651,10 @@ async function saveApnsToken(userId, { token, platform = 'ios', bundle_id = 'vn.
         return res.rows[0];
     }
 
+    const defaultPref = await getUserDefaultZaloPref(uid);
     const res = await pool.query(`
-        INSERT INTO user_apns_tokens (user_id, token, platform, bundle_id, environment, updated_at)
-        VALUES ($1, $2, $3, $4, $5, NOW())
+        INSERT INTO user_apns_tokens (user_id, token, platform, bundle_id, environment, zalo_push_enabled, updated_at)
+        VALUES ($1, $2, $3, $4, $5, $6, NOW())
         ON CONFLICT (token)
         DO UPDATE SET user_id = EXCLUDED.user_id,
                       platform = EXCLUDED.platform,
@@ -642,7 +662,7 @@ async function saveApnsToken(userId, { token, platform = 'ios', bundle_id = 'vn.
                       environment = EXCLUDED.environment,
                       updated_at = NOW()
         RETURNING *
-    `, [uid, cleanToken, String(platform || 'ios').slice(0, 20), bundleNorm, envNorm]);
+    `, [uid, cleanToken, String(platform || 'ios').slice(0, 20), bundleNorm, envNorm, defaultPref]);
     return res.rows[0];
 }
 
@@ -748,12 +768,21 @@ async function sendApnsPushToUsers(cleanIds, payload, excludeUserId = null) {
 // ============================================================================
 // 4. BẬT / TẮT THÔNG BÁO & CHUÔNG ZALO CRM TRÊN TỪNG THIẾT BỊ (CHỐNG TRÙNG ZALO GỐC)
 // ============================================================================
-async function setZaloPushPreference(userId, { enabled, fcm_token, apns_token, endpoint } = {}) {
+async function setZaloPushPreference(userId, { enabled, fcm_token, apns_token, endpoint, platform, all_devices } = {}) {
     const uid = parseInt(userId, 10);
     if (!uid || uid <= 0) return { updated: 0 };
     await ensurePushSchemas();
     const boolVal = Boolean(enabled);
+    const plat = String(platform || '').trim().toLowerCase();
     let updated = 0;
+
+    // Lưu mặc định ở cấp tài khoản để khi iOS/Android đổi token mới không bị tự bật lại!
+    await pool.query(
+        `INSERT INTO user_zalo_push_prefs (user_id, zalo_push_enabled, updated_at)
+         VALUES ($1, $2, NOW())
+         ON CONFLICT (user_id) DO UPDATE SET zalo_push_enabled = EXCLUDED.zalo_push_enabled, updated_at = NOW()`,
+        [uid, boolVal]
+    ).catch(() => {});
 
     if (fcm_token && String(fcm_token).trim()) {
         const r = await pool.query(
@@ -777,10 +806,35 @@ async function setZaloPushPreference(userId, { enabled, fcm_token, apns_token, e
         updated += r.rowCount || 0;
     }
 
+    // Trên iOS (APNs token nằm ở native Swift, JS không cầm token) hoặc khi chưa khớp token cụ thể:
+    // Cập nhật toàn bộ token của nền tảng tương ứng (hoặc tất cả thiết bị của user nếu all_devices / web)
+    if (plat === 'ios' && !apns_token) {
+        const r = await pool.query(
+            `UPDATE user_apns_tokens SET zalo_push_enabled = $1, updated_at = NOW() WHERE user_id = $2`,
+            [boolVal, uid]
+        );
+        updated += r.rowCount || 0;
+    } else if (plat === 'android' && !fcm_token) {
+        const r = await pool.query(
+            `UPDATE user_fcm_tokens SET zalo_push_enabled = $1, updated_at = NOW() WHERE user_id = $2`,
+            [boolVal, uid]
+        );
+        updated += r.rowCount || 0;
+    }
+
+    if (all_devices || (!fcm_token && !apns_token && !endpoint && plat !== 'ios' && plat !== 'android')) {
+        const [r1, r2, r3] = await Promise.all([
+            pool.query(`UPDATE user_apns_tokens SET zalo_push_enabled = $1, updated_at = NOW() WHERE user_id = $2`, [boolVal, uid]),
+            pool.query(`UPDATE user_fcm_tokens SET zalo_push_enabled = $1, updated_at = NOW() WHERE user_id = $2`, [boolVal, uid]),
+            pool.query(`UPDATE user_push_subscriptions SET zalo_push_enabled = $1, updated_at = NOW() WHERE user_id = $2`, [boolVal, uid])
+        ]);
+        updated += (r1.rowCount || 0) + (r2.rowCount || 0) + (r3.rowCount || 0);
+    }
+
     return { updated, zalo_push_enabled: boolVal };
 }
 
-async function getZaloPushPreference(userId, { fcm_token, apns_token, endpoint } = {}) {
+async function getZaloPushPreference(userId, { fcm_token, apns_token, endpoint, platform } = {}) {
     const uid = parseInt(userId, 10);
     if (!uid || uid <= 0) return { zalo_push_enabled: true };
     await ensurePushSchemas();
@@ -797,7 +851,13 @@ async function getZaloPushPreference(userId, { fcm_token, apns_token, endpoint }
         const r = await pool.query(`SELECT zalo_push_enabled FROM user_push_subscriptions WHERE user_id = $1 AND endpoint = $2 LIMIT 1`, [uid, String(endpoint).trim()]);
         if (r.rows.length) return { zalo_push_enabled: r.rows[0].zalo_push_enabled !== false };
     }
-    return { zalo_push_enabled: true };
+    const plat = String(platform || '').trim().toLowerCase();
+    if (plat === 'ios') {
+        const r = await pool.query(`SELECT zalo_push_enabled FROM user_apns_tokens WHERE user_id = $1 ORDER BY updated_at DESC LIMIT 1`, [uid]);
+        if (r.rows.length) return { zalo_push_enabled: r.rows[0].zalo_push_enabled !== false };
+    }
+    const defPref = await getUserDefaultZaloPref(uid);
+    return { zalo_push_enabled: defPref };
 }
 
 // ============================================================================
@@ -953,6 +1013,9 @@ async function sendVoipPushToUsers(targetUserIds, callData, excludeUserId = null
               AND (u.role IN ('ADMIN', 'SUPER_ADMIN', 'GIAM_DOC') OR COALESCE(u.custom_modules::text, '') NOT LIKE '%"workplace:NONE"%')
         `;
         const params = [cleanIds];
+        if (callData && callData.source === 'zalo_crm') {
+            query += ` AND COALESCE((SELECT p.zalo_push_enabled FROM user_zalo_push_prefs p WHERE p.user_id = v.user_id), TRUE) = TRUE`;
+        }
         if (excludeUserId) {
             params.push(parseInt(excludeUserId, 10));
             query += ` AND v.user_id != $${params.length}`;

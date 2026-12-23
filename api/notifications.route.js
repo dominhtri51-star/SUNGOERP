@@ -37,9 +37,13 @@ router.get('/', async (req, res) => {
         }
 
         const { limit = 50 } = req.query;
+        // Chi nhánh (không phải Admin Hội sở) chỉ nhận thông báo gửi trực tiếp cho user_id của mình, không nhận nhầm chuông role-broadcast của Hội sở
+        const activeCode = String((req.user && req.user.active_company_code) || (req.company && req.company.code) || 'HQ').toUpperCase().trim();
+        const isBranchNonHqAdmin = !Boolean(req.user && req.user.is_holding_admin) && activeCode !== 'HQ';
+        const effectiveNotifRole = isBranchNonHqAdmin ? '__BRANCH_DIRECT_ONLY__' : req.user.role;
         const [notifications, unreadCount] = await Promise.all([
-            notificationService.getNotificationsForUser(req.user.id, req.user.role, limit),
-            notificationService.getUnreadCount(req.user.id, req.user.role)
+            notificationService.getNotificationsForUser(req.user.id, effectiveNotifRole, limit),
+            notificationService.getUnreadCount(req.user.id, effectiveNotifRole)
         ]);
 
         res.json({
@@ -218,12 +222,14 @@ router.post('/zalo-preference', async (req, res) => {
         if (!req.user || !req.user.id) {
             return res.status(401).json({ success: false, error: 'Chưa đăng nhập!' });
         }
-        const { enabled, fcm_token, apns_token, endpoint } = req.body || {};
+        const { enabled, fcm_token, apns_token, endpoint, platform, all_devices } = req.body || {};
         const result = await pushService.setZaloPushPreference(req.user.id, {
             enabled: Boolean(enabled),
             fcm_token,
             apns_token,
-            endpoint
+            endpoint,
+            platform,
+            all_devices: Boolean(all_devices)
         });
         res.json({ success: true, ...result });
     } catch (err) {
@@ -240,11 +246,12 @@ router.get('/zalo-preference', async (req, res) => {
         if (!req.user || !req.user.id) {
             return res.status(401).json({ success: false, error: 'Chưa đăng nhập!' });
         }
-        const { fcm_token, apns_token, endpoint } = req.query || {};
+        const { fcm_token, apns_token, endpoint, platform } = req.query || {};
         const result = await pushService.getZaloPushPreference(req.user.id, {
             fcm_token,
             apns_token,
-            endpoint
+            endpoint,
+            platform
         });
         res.json({ success: true, ...result });
     } catch (err) {
