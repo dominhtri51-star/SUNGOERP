@@ -234,6 +234,10 @@
                     class="px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-amber-50 text-slate-600 text-xs font-bold transition cursor-pointer">
                     ⏱ Quá hạn &gt;3d
                 </button>
+                <button type="button" id="whub-filter-no-recv-img" onclick="window.whubToggleBoardFlag('noRecvImg')"
+                    class="px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-sky-50 text-slate-600 text-xs font-bold transition cursor-pointer">
+                    📷 Thiếu ảnh nhận
+                </button>
                 <button type="button" id="whub-filter-model-chip" onclick="window.whubClearModelFilter()"
                     class="hidden px-3 py-2 rounded-xl bg-sky-100 text-sky-800 border border-sky-300 text-xs font-black flex items-center gap-1.5 cursor-pointer">
                     <span id="whub-filter-model-label">Model</span>
@@ -504,7 +508,10 @@
                     </div>
                     <p id="whub-dt-cust-addr" class="text-[11px] text-slate-500"></p>
                 </div>
-                <div class="flex items-center gap-1.5 shrink-0">
+                <div class="flex items-center gap-1.5 flex-wrap shrink-0">
+                    <button type="button" onclick="window.whubPrintLabel()" class="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-[11px] cursor-pointer shadow-xs" title="In tem nhãn dán lên máy/thùng để không bị lộn hàng">
+                        <i class="fas fa-print mr-1"></i>In tem dán máy
+                    </button>
                     <button type="button" onclick="window.whubCopyLiveLink()" class="px-3 py-1.5 rounded-xl bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 font-bold text-[11px] cursor-pointer">
                         <i class="fas fa-link mr-1 text-amber-500"></i>Copy link KH
                     </button>
@@ -514,7 +521,88 @@
                 </div>
             </div>
 
-            <!-- Mô tả lỗi & Ảnh đính kèm -->
+            <!-- ========================================================== -->
+            <!-- KHỐI ĐỐI CHỨNG ẢNH CHỐNG LỘN HÀNG (TIẾP NHẬN & SAU BH)     -->
+            <!-- ========================================================== -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <!-- 1. ẢNH TIẾP NHẬN HÀNG BẢO HÀNH (ĐẦU VÀO) -->
+                <div class="bg-sky-50/75 border-2 border-sky-200 rounded-2xl p-3.5 space-y-2.5">
+                    <div class="flex items-center justify-between gap-2">
+                        <div>
+                            <h4 class="text-[11px] font-black uppercase text-sky-900 flex items-center gap-1.5">
+                                <i class="fas fa-box-open text-sky-600"></i>
+                                <span>1. Ảnh Tiếp Nhận Hàng BH</span>
+                            </h4>
+                            <p class="text-[10px] text-sky-700/90 mt-0.5">Chụp thùng, tem serial, vết xước &amp; phụ kiện lúc nhận vào</p>
+                        </div>
+                        <span id="whub-dt-recv-count" class="px-2 py-0.5 rounded-full bg-sky-200/80 text-sky-900 text-[10px] font-black shrink-0">0 ảnh</span>
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-1.5">
+                        <label class="py-2 px-2.5 rounded-xl bg-sky-600 hover:bg-sky-700 active:scale-[0.98] text-white font-black text-[11px] flex items-center justify-center gap-1.5 cursor-pointer shadow-xs transition">
+                            <i class="fas fa-camera"></i> Chụp camera
+                            <input type="file" accept="image/*" capture="environment" class="hidden" onchange="window.whubUploadDetailImages('receive', this)">
+                        </label>
+                        <label class="py-2 px-2.5 rounded-xl bg-white hover:bg-sky-100 border border-sky-300 text-sky-800 font-bold text-[11px] flex items-center justify-center gap-1.5 cursor-pointer transition">
+                            <i class="fas fa-images"></i> Chọn nhiều ảnh
+                            <input type="file" accept="image/*" multiple class="hidden" onchange="window.whubUploadDetailImages('receive', this)">
+                        </label>
+                    </div>
+                    <p id="whub-dt-recv-status" class="text-[10px] font-bold text-sky-700 hidden"></p>
+
+                    <div id="whub-dt-recv-grid" class="grid grid-cols-3 gap-2"></div>
+
+                    <div class="grid grid-cols-1 gap-2 pt-2 border-t border-sky-200/80">
+                        <div>
+                            <label class="block text-[10px] font-black uppercase text-sky-800 mb-1">📍 Vị trí kệ / Ô chứa hàng BH</label>
+                            <input type="text" id="whub-f-bin" placeholder="VD: Kệ BH-A2, Ô 04, Kho Thủ Đức..."
+                                class="w-full border border-sky-300 bg-white rounded-xl px-2.5 py-1.5 text-xs font-bold text-slate-900 focus:border-sky-600 outline-none">
+                        </div>
+                        <div>
+                            <label class="block text-[10px] font-black uppercase text-sky-800 mb-1">📦 Phụ kiện &amp; tình trạng nhận kèm</label>
+                            <input type="text" id="whub-f-accessories" placeholder="VD: Có WiFi dongle, không CT, trầy góc trái..."
+                                class="w-full border border-sky-300 bg-white rounded-xl px-2.5 py-1.5 text-xs font-semibold text-slate-900 focus:border-sky-600 outline-none">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 2. ẢNH SAU BẢO HÀNH & BÀN GIAO TRẢ KHÁCH (ĐẦU RA) -->
+                <div class="bg-emerald-50/75 border-2 border-emerald-200 rounded-2xl p-3.5 space-y-2.5">
+                    <div class="flex items-center justify-between gap-2">
+                        <div>
+                            <h4 class="text-[11px] font-black uppercase text-emerald-900 flex items-center gap-1.5">
+                                <i class="fas fa-circle-check text-emerald-600"></i>
+                                <span>2. Ảnh Sau Bảo Hành / Trả Hàng</span>
+                            </h4>
+                            <p class="text-[10px] text-emerald-700/90 mt-0.5">Chụp máy test chạy OK, tem serial máy trả &amp; đóng gói</p>
+                        </div>
+                        <span id="whub-dt-after-count" class="px-2 py-0.5 rounded-full bg-emerald-200/80 text-emerald-900 text-[10px] font-black shrink-0">0 ảnh</span>
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-1.5">
+                        <label class="py-2 px-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-[0.98] text-white font-black text-[11px] flex items-center justify-center gap-1.5 cursor-pointer shadow-xs transition">
+                            <i class="fas fa-camera"></i> Chụp camera
+                            <input type="file" accept="image/*" capture="environment" class="hidden" onchange="window.whubUploadDetailImages('after', this)">
+                        </label>
+                        <label class="py-2 px-2.5 rounded-xl bg-white hover:bg-emerald-100 border border-emerald-300 text-emerald-800 font-bold text-[11px] flex items-center justify-center gap-1.5 cursor-pointer transition">
+                            <i class="fas fa-images"></i> Chọn nhiều ảnh
+                            <input type="file" accept="image/*" multiple class="hidden" onchange="window.whubUploadDetailImages('after', this)">
+                        </label>
+                    </div>
+                    <p id="whub-dt-after-status" class="text-[10px] font-bold text-emerald-700 hidden"></p>
+
+                    <div id="whub-dt-after-grid" class="grid grid-cols-3 gap-2"></div>
+
+                    <div class="pt-2 border-t border-emerald-200/80">
+                        <label class="block text-[10px] font-black uppercase text-emerald-800 mb-1">🔄 Serial máy trả / đổi mới (nếu khác SN cũ)</label>
+                        <input type="text" id="whub-f-return-serial" placeholder="Để trống nếu trả lại đúng máy SN cũ..."
+                            class="w-full border border-emerald-300 bg-white rounded-xl px-2.5 py-1.5 font-mono text-xs font-bold uppercase text-slate-900 focus:border-emerald-600 outline-none">
+                        <p id="whub-dt-recv-meta" class="text-[10px] text-emerald-700 font-semibold mt-1.5"></p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Mô tả lỗi & Ảnh khách báo -->
             <div class="bg-rose-50/60 border border-rose-200 rounded-2xl p-3.5 space-y-2">
                 <div class="flex items-center justify-between">
                     <span class="text-[11px] font-black uppercase text-rose-800"><i class="fas fa-triangle-exclamation mr-1"></i>Tình trạng lỗi khách báo</span>
@@ -737,13 +825,45 @@
                 </div>
             </div>
 
-            <!-- Upload ảnh hiện trường -->
+            <!-- Chống lộn hàng: Vị trí kệ + Phụ kiện + Ảnh tiếp nhận hàng BH -->
+            <div class="bg-sky-50/80 border-2 border-sky-200 rounded-2xl p-3.5 space-y-2.5">
+                <p class="text-[11px] font-black uppercase text-sky-900 flex items-center gap-1.5">
+                    <i class="fas fa-box-open text-sky-600"></i>
+                    <span>Chụp Ảnh Tiếp Nhận Hàng BH &amp; Định Vị Kệ (Chống Lộn Hàng)</span>
+                </p>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <div>
+                        <label class="block text-[10px] font-black uppercase text-sky-800 mb-1">📍 Vị trí kệ / Ô lưu hàng</label>
+                        <input type="text" id="whub-c-bin" placeholder="VD: Kệ BH-A2, Ô 04..."
+                            class="w-full border border-sky-300 bg-white rounded-xl px-3 py-1.5 font-bold text-slate-900 focus:border-sky-600 outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-black uppercase text-sky-800 mb-1">📦 Phụ kiện nhận kèm</label>
+                        <input type="text" id="whub-c-accessories" placeholder="VD: Có WiFi, dây nguồn, không thùng..."
+                            class="w-full border border-sky-300 bg-white rounded-xl px-3 py-1.5 font-semibold text-slate-900 focus:border-sky-600 outline-none">
+                    </div>
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                    <label class="px-3 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-black text-[11px] cursor-pointer inline-flex items-center gap-1.5 shadow-xs">
+                        <i class="fas fa-camera"></i> Chụp ảnh tiếp nhận
+                        <input type="file" accept="image/*" capture="environment" class="hidden" onchange="window.whubUploadCreateImages('receive', this)">
+                    </label>
+                    <label class="px-3 py-2 rounded-xl bg-white hover:bg-sky-100 border border-sky-300 text-sky-800 font-bold text-[11px] cursor-pointer inline-flex items-center gap-1.5">
+                        <i class="fas fa-images"></i> Chọn ảnh từ máy
+                        <input type="file" accept="image/*" multiple class="hidden" onchange="window.whubUploadCreateImages('receive', this)">
+                    </label>
+                    <span id="whub-c-recv-status" class="text-[11px] text-sky-700 font-bold"></span>
+                </div>
+                <div id="whub-c-recv-previews" class="flex flex-wrap gap-2"></div>
+            </div>
+
+            <!-- Upload ảnh lỗi khách gửi (tùy chọn) -->
             <div>
-                <label class="block text-[11px] font-black uppercase text-slate-500 mb-1">Ảnh hiện trường / Tem máy / Màn hình lỗi</label>
+                <label class="block text-[11px] font-black uppercase text-slate-500 mb-1">Ảnh lỗi khách gửi qua Zalo (tùy chọn)</label>
                 <div class="flex items-center gap-2">
                     <label class="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-700 font-bold cursor-pointer inline-flex items-center gap-1.5">
-                        <i class="fas fa-camera text-orange-500"></i> Chọn / Chụp ảnh
-                        <input type="file" id="whub-c-files" accept="image/*" multiple class="hidden" onchange="window.whubUploadCreateImages(this)">
+                        <i class="fas fa-image text-orange-500"></i> Chọn ảnh lỗi khách gửi
+                        <input type="file" id="whub-c-files" accept="image/*" multiple class="hidden" onchange="window.whubUploadCreateImages('issue', this)">
                     </label>
                     <span id="whub-c-upload-status" class="text-[11px] text-slate-500 font-semibold"></span>
                 </div>
@@ -822,6 +942,7 @@
         mobileStage: 'ALL_OPEN',
         onlyUrgent: false,
         onlyOverdue: false,
+        onlyMissingRecvImg: false,
         filterModelKey: null,
         filterModelLabel: '',
         analytics: null,
@@ -830,9 +951,74 @@
         productByLabel: new Map(),
         technicians: [],
         currentDetailId: null,
+        detailReceiveImages: [],
+        detailAfterImages: [],
         createImages: [],
+        createReceiveImages: [],
         trendChart: null
     };
+
+    function parseImgList(v) {
+        if (Array.isArray(v)) return v.filter(Boolean);
+        if (typeof v === 'string' && v.trim()) {
+            try { const a = JSON.parse(v); return Array.isArray(a) ? a.filter(Boolean) : []; } catch (e) { return []; }
+        }
+        return [];
+    }
+
+    // Nén ảnh chụp điện thoại > 1.5MB xuống tối đa 1600px để tải siêu nhanh bằng 4G tại kho
+    async function compressImageIfNeeded(file) {
+        if (!file || !file.type || !file.type.startsWith('image/') || file.size < 1.5 * 1024 * 1024) return file;
+        if (/heic|heif/i.test(file.type) || /\.(heic|heif)$/i.test(file.name || '')) return file;
+        return new Promise((resolve) => {
+            const img = new Image();
+            const objUrl = URL.createObjectURL(file);
+            img.onload = () => {
+                try {
+                    const maxDim = 1600;
+                    let w = img.naturalWidth || img.width;
+                    let h = img.naturalHeight || img.height;
+                    if (w > maxDim || h > maxDim) {
+                        if (w >= h) { h = Math.round((h * maxDim) / w); w = maxDim; }
+                        else { w = Math.round((w * maxDim) / h); h = maxDim; }
+                    }
+                    const canvas = document.createElement('canvas');
+                    canvas.width = w;
+                    canvas.height = h;
+                    const ctx = canvas.getContext('2d');
+                    ctx.drawImage(img, 0, 0, w, h);
+                    canvas.toBlob((blob) => {
+                        URL.revokeObjectURL(objUrl);
+                        if (!blob || blob.size >= file.size) return resolve(file);
+                        const baseName = String(file.name || 'photo').replace(/\.[^.]+$/, '');
+                        resolve(new File([blob], baseName + '.jpg', { type: 'image/jpeg' }));
+                    }, 'image/jpeg', 0.82);
+                } catch (e) {
+                    URL.revokeObjectURL(objUrl);
+                    resolve(file);
+                }
+            };
+            img.onerror = () => { URL.revokeObjectURL(objUrl); resolve(file); };
+            img.src = objUrl;
+        });
+    }
+
+    async function uploadImagesToServer(files) {
+        const processed = await Promise.all(files.map(f => compressImageIfNeeded(f)));
+        const fd = new FormData();
+        processed.forEach(f => fd.append('files', f));
+        fd.append('subfolder', 'warranty-claims');
+        const res = await fetch('/api/upload/multiple', { method: 'POST', body: fd });
+        const json = await res.json();
+        if (!json.success) throw new Error(json.error || 'Tải ảnh thất bại');
+        const urls = [];
+        if (Array.isArray(json.files)) {
+            json.files.forEach(f => { if (f && (f.url || f.downloadUrl)) urls.push(f.url || f.downloadUrl); });
+        }
+        if (Array.isArray(json.urls)) json.urls.forEach(u => u && urls.push(u));
+        if (json.url) urls.push(json.url);
+        return [...new Set(urls)];
+    }
 
     function getCurrentUser() {
         try { return JSON.parse(localStorage.getItem('sungo_user') || 'null'); } catch (e) { return null; }
@@ -1061,6 +1247,10 @@
         return (state.claims || []).filter(c => {
             if (state.onlyUrgent && c.priority !== 'KHAN_CAP') return false;
             if (state.onlyOverdue && !c.is_overdue) return false;
+            if (state.onlyMissingRecvImg) {
+                const rImgs = parseImgList(c.receive_images);
+                if (rImgs.length > 0) return false;
+            }
             if (techVal === 'unassigned') {
                 if (c.assigned_to_id || (c.assigned_to_name && c.assigned_to_name.trim())) return false;
             } else if (techVal !== 'all') {
@@ -1072,8 +1262,8 @@
             }
             if (q) {
                 const hay = [
-                    c.request_code, c.serial_number, c.customer_name, c.customer_phone,
-                    c.product_name, c.sku, c.error_code, c.detail, c.assigned_to_name, c.brand
+                    c.request_code, c.serial_number, c.return_serial, c.storage_bin, c.received_accessories,
+                    c.customer_name, c.customer_phone, c.product_name, c.sku, c.error_code, c.detail, c.assigned_to_name, c.brand
                 ].join(' ').toLowerCase();
                 if (!hay.includes(q)) return false;
             }
@@ -1095,8 +1285,9 @@
             ? 'border-rose-300 ring-1 ring-rose-200'
             : (c.is_overdue ? 'border-amber-300' : 'border-slate-200');
 
-        let imgs = [];
-        try { imgs = Array.isArray(c.images) ? c.images : JSON.parse(c.images || '[]'); } catch (e) {}
+        const imgs = parseImgList(c.images);
+        const recvImgs = parseImgList(c.receive_images);
+        const afterImgs = parseImgList(c.after_images);
 
         return `
         <div ${isDesktop ? `draggable="true" ondragstart="window.whubDragStart(event, ${c.id})"` : ''}
@@ -1123,12 +1314,42 @@
                 ${c.customer_phone ? `<a href="tel:${esc(c.customer_phone)}" onclick="event.stopPropagation()" class="px-2 py-0.5 rounded-lg bg-emerald-50 text-emerald-700 font-black text-[10px] shrink-0"><i class="fas fa-phone mr-0.5"></i>Gọi</a>` : ''}
             </div>
 
+            ${(c.storage_bin || c.return_serial) ? `
+                <div class="flex items-center gap-1.5 flex-wrap text-[10px] font-black">
+                    ${c.storage_bin ? `<span class="px-2 py-0.5 rounded-md bg-sky-100 text-sky-900 border border-sky-200">📍 ${esc(c.storage_bin)}</span>` : ''}
+                    ${c.return_serial ? `<span class="px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-900 border border-emerald-200 font-mono">🔄 SN trả: ${esc(c.return_serial)}</span>` : ''}
+                </div>
+            ` : ''}
+
             <p class="text-[11px] text-slate-600 line-clamp-2 leading-relaxed">${esc(c.detail || '')}</p>
 
-            ${imgs.length > 0 ? `
+            <!-- Dải ảnh đối chứng: Tiếp nhận (Xanh dương) vs Sau BH (Xanh lá) -->
+            <div class="flex items-center justify-between gap-1.5 flex-wrap">
+                <button type="button" onclick="window.whubOpenDetailModal(${c.id})" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-black cursor-pointer transition ${recvImgs.length > 0 ? 'bg-sky-50 text-sky-800 border border-sky-200' : 'bg-amber-50 text-amber-800 border border-dashed border-amber-300'}">
+                    <i class="fas ${recvImgs.length > 0 ? 'fa-box-open text-sky-600' : 'fa-camera text-amber-600'}"></i>
+                    <span>${recvImgs.length > 0 ? `Nhận: ${recvImgs.length} ảnh` : 'Chưa ảnh nhận'}</span>
+                </button>
+                <button type="button" onclick="window.whubOpenDetailModal(${c.id})" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-black cursor-pointer transition ${afterImgs.length > 0 ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' : 'bg-slate-50 text-slate-500 border border-dashed border-slate-300'}">
+                    <i class="fas ${afterImgs.length > 0 ? 'fa-circle-check text-emerald-600' : 'fa-camera text-slate-400'}"></i>
+                    <span>${afterImgs.length > 0 ? `Sau BH: ${afterImgs.length} ảnh` : '+ Ảnh sau BH'}</span>
+                </button>
+            </div>
+
+            ${(recvImgs.length > 0 || afterImgs.length > 0 || imgs.length > 0) ? `
                 <div class="flex items-center gap-1.5 overflow-x-auto whub-no-scrollbar">
-                    ${imgs.slice(0, 3).map(url => `<img src="${esc(url)}" onclick="event.stopPropagation(); window.whubOpenLightbox('${esc(url)}')" class="w-10 h-10 rounded-lg object-cover border border-slate-200 cursor-zoom-in shrink-0">`).join('')}
-                    ${imgs.length > 3 ? `<span class="text-[10px] font-bold text-slate-400">+${imgs.length - 3}</span>` : ''}
+                    ${recvImgs.slice(0, 2).map(url => `
+                        <div class="relative shrink-0">
+                            <img src="${esc(url)}" onclick="event.stopPropagation(); window.whubOpenLightbox('${esc(url)}')" class="w-11 h-11 rounded-lg object-cover border-2 border-sky-400 cursor-zoom-in">
+                            <span class="absolute bottom-0 inset-x-0 bg-sky-600/85 text-white text-[8px] font-black text-center rounded-b-md leading-tight">NHẬN</span>
+                        </div>
+                    `).join('')}
+                    ${afterImgs.slice(0, 2).map(url => `
+                        <div class="relative shrink-0">
+                            <img src="${esc(url)}" onclick="event.stopPropagation(); window.whubOpenLightbox('${esc(url)}')" class="w-11 h-11 rounded-lg object-cover border-2 border-emerald-500 cursor-zoom-in">
+                            <span class="absolute bottom-0 inset-x-0 bg-emerald-600/90 text-white text-[8px] font-black text-center rounded-b-md leading-tight">SAU BH</span>
+                        </div>
+                    `).join('')}
+                    ${imgs.slice(0, 2).map(url => `<img src="${esc(url)}" onclick="event.stopPropagation(); window.whubOpenLightbox('${esc(url)}')" class="w-11 h-11 rounded-lg object-cover border border-rose-200 cursor-zoom-in shrink-0" title="Ảnh khách báo lỗi">`).join('')}
                 </div>
             ` : ''}
 
@@ -1584,12 +1805,18 @@
             if (b) b.className = state.onlyUrgent
                 ? 'px-3 py-2 rounded-xl border border-rose-500 bg-rose-600 text-white text-xs font-black transition cursor-pointer'
                 : 'px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-rose-50 text-slate-600 text-xs font-bold transition cursor-pointer';
-        } else {
+        } else if (flag === 'overdue') {
             state.onlyOverdue = !state.onlyOverdue;
             const b = document.getElementById('whub-filter-overdue');
             if (b) b.className = state.onlyOverdue
                 ? 'px-3 py-2 rounded-xl border border-amber-500 bg-amber-500 text-slate-950 text-xs font-black transition cursor-pointer'
                 : 'px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-amber-50 text-slate-600 text-xs font-bold transition cursor-pointer';
+        } else if (flag === 'noRecvImg') {
+            state.onlyMissingRecvImg = !state.onlyMissingRecvImg;
+            const b = document.getElementById('whub-filter-no-recv-img');
+            if (b) b.className = state.onlyMissingRecvImg
+                ? 'px-3 py-2 rounded-xl border border-sky-600 bg-sky-600 text-white text-xs font-black transition cursor-pointer'
+                : 'px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-sky-50 text-slate-600 text-xs font-bold transition cursor-pointer';
         }
         renderBoard();
     };
@@ -1691,11 +1918,27 @@
         document.getElementById('whub-dt-created-by').textContent = c.created_by_name ? `Tạo bởi: ${c.created_by_name}` : 'Khách gửi qua Cổng BH';
         document.getElementById('whub-dt-detail').textContent = c.detail || '(Không có mô tả)';
 
-        let imgs = [];
-        try { imgs = Array.isArray(c.images) ? c.images : JSON.parse(c.images || '[]'); } catch (e) {}
-        document.getElementById('whub-dt-images').innerHTML = imgs.map(u =>
-            `<img src="${esc(u)}" onclick="window.whubOpenLightbox('${esc(u)}')" class="w-16 h-16 rounded-xl object-cover border border-rose-200 cursor-zoom-in">`
-        ).join('');
+        const imgs = parseImgList(c.images);
+        state.detailReceiveImages = parseImgList(c.receive_images);
+        state.detailAfterImages = parseImgList(c.after_images);
+
+        document.getElementById('whub-dt-images').innerHTML = imgs.length > 0
+            ? imgs.map(u => `<img src="${esc(u)}" onclick="window.whubOpenLightbox('${esc(u)}')" class="w-16 h-16 rounded-xl object-cover border border-rose-200 cursor-zoom-in">`).join('')
+            : `<span class="text-[10px] text-slate-400 italic">Khách không đính kèm ảnh</span>`;
+
+        renderDetailPhotoGrids();
+        document.getElementById('whub-f-bin').value = c.storage_bin || '';
+        document.getElementById('whub-f-accessories').value = c.received_accessories || '';
+        document.getElementById('whub-f-return-serial').value = c.return_serial || '';
+        const recvMeta = document.getElementById('whub-dt-recv-meta');
+        if (recvMeta) {
+            const parts = [];
+            if (c.received_by_name) parts.push(`Người nhận ảnh: ${c.received_by_name}`);
+            if (c.returned_at) parts.push(`Trả máy: ${fmtDateTime(c.returned_at)}`);
+            recvMeta.textContent = parts.join(' · ');
+        }
+        document.getElementById('whub-dt-recv-status')?.classList.add('hidden');
+        document.getElementById('whub-dt-after-status')?.classList.add('hidden');
 
         document.getElementById('whub-f-status').value = c.status || 'Đang tiếp nhận';
         const techSel = document.getElementById('whub-f-tech');
@@ -1769,7 +2012,12 @@
                 repair_cost: Math.max(0, Number(document.getElementById('whub-f-cost').value) || 0),
                 priority: document.getElementById('whub-f-priority').value,
                 service_type: document.getElementById('whub-f-service').value,
-                technician_notes: document.getElementById('whub-f-notes').value
+                technician_notes: document.getElementById('whub-f-notes').value,
+                receive_images: state.detailReceiveImages,
+                after_images: state.detailAfterImages,
+                storage_bin: document.getElementById('whub-f-bin').value.trim(),
+                received_accessories: document.getElementById('whub-f-accessories').value.trim(),
+                return_serial: document.getElementById('whub-f-return-serial').value.trim().toUpperCase()
             };
 
             const res = await fetch(`/api/warranties/claims/${id}/workflow`, {
@@ -1806,6 +2054,171 @@
         }
     };
 
+    function renderDetailPhotoGrids() {
+        const recvGrid = document.getElementById('whub-dt-recv-grid');
+        const afterGrid = document.getElementById('whub-dt-after-grid');
+        const recvCnt = document.getElementById('whub-dt-recv-count');
+        const afterCnt = document.getElementById('whub-dt-after-count');
+
+        if (recvCnt) recvCnt.textContent = `${state.detailReceiveImages.length} ảnh`;
+        if (afterCnt) afterCnt.textContent = `${state.detailAfterImages.length} ảnh`;
+
+        if (recvGrid) {
+            recvGrid.innerHTML = state.detailReceiveImages.length > 0
+                ? state.detailReceiveImages.map((u, idx) => `
+                    <div class="relative group aspect-square">
+                        <img src="${esc(u)}" onclick="window.whubOpenLightbox('${esc(u)}')" class="w-full h-full rounded-xl object-cover border-2 border-sky-300 cursor-zoom-in">
+                        <span class="absolute bottom-1 left-1 px-1.5 py-0.5 rounded bg-sky-700/85 text-white text-[9px] font-black">#${idx + 1}</span>
+                        <button type="button" onclick="window.whubRemoveDetailImage('receive', ${idx})" class="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-rose-600 text-white text-[10px] font-black shadow cursor-pointer" title="Xóa ảnh">×</button>
+                    </div>
+                `).join('')
+                : `<div class="col-span-3 py-4 text-center text-[11px] text-sky-700/70 font-semibold border border-dashed border-sky-300 rounded-xl bg-white/60">Chưa có ảnh tiếp nhận</div>`;
+        }
+
+        if (afterGrid) {
+            afterGrid.innerHTML = state.detailAfterImages.length > 0
+                ? state.detailAfterImages.map((u, idx) => `
+                    <div class="relative group aspect-square">
+                        <img src="${esc(u)}" onclick="window.whubOpenLightbox('${esc(u)}')" class="w-full h-full rounded-xl object-cover border-2 border-emerald-400 cursor-zoom-in">
+                        <span class="absolute bottom-1 left-1 px-1.5 py-0.5 rounded bg-emerald-700/85 text-white text-[9px] font-black">#${idx + 1}</span>
+                        <button type="button" onclick="window.whubRemoveDetailImage('after', ${idx})" class="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-rose-600 text-white text-[10px] font-black shadow cursor-pointer" title="Xóa ảnh">×</button>
+                    </div>
+                `).join('')
+                : `<div class="col-span-3 py-4 text-center text-[11px] text-emerald-700/70 font-semibold border border-dashed border-emerald-300 rounded-xl bg-white/60">Chưa có ảnh sau bảo hành</div>`;
+        }
+    }
+
+    async function autoSaveDetailPhotos(kind) {
+        const id = state.currentDetailId;
+        if (!id) return;
+        const payload = kind === 'receive'
+            ? { receive_images: state.detailReceiveImages }
+            : { after_images: state.detailAfterImages };
+        const res = await fetch(`/api/warranties/claims/${id}/workflow`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+        });
+        const json = await res.json();
+        if (json.success) {
+            const c = state.claims.find(x => x.id === id);
+            if (c) {
+                if (kind === 'receive') c.receive_images = [...state.detailReceiveImages];
+                else c.after_images = [...state.detailAfterImages];
+            }
+            renderBoard();
+        }
+    }
+
+    window.whubUploadDetailImages = async function (kind, input) {
+        const files = Array.from(input.files || []);
+        if (!files.length) return;
+        const stEl = document.getElementById(kind === 'receive' ? 'whub-dt-recv-status' : 'whub-dt-after-status');
+        if (stEl) {
+            stEl.textContent = `⏳ Đang tải & lưu ${files.length} ảnh...`;
+            stEl.classList.remove('hidden');
+        }
+        try {
+            const urls = await uploadImagesToServer(files);
+            if (!urls.length) throw new Error('Không nhận được link ảnh từ máy chủ');
+            if (kind === 'receive') state.detailReceiveImages.push(...urls);
+            else state.detailAfterImages.push(...urls);
+            renderDetailPhotoGrids();
+            await autoSaveDetailPhotos(kind);
+            if (stEl) stEl.textContent = `✅ Đã lưu tự động ${urls.length} ảnh mới!`;
+        } catch (e) {
+            if (stEl) stEl.textContent = `❌ Lỗi tải ảnh: ${e.message}`;
+            alert('Lỗi tải ảnh: ' + e.message);
+        } finally {
+            input.value = '';
+        }
+    };
+
+    window.whubRemoveDetailImage = async function (kind, idx) {
+        if (!confirm('Xóa ảnh này khỏi phiếu bảo hành?')) return;
+        if (kind === 'receive') state.detailReceiveImages.splice(idx, 1);
+        else state.detailAfterImages.splice(idx, 1);
+        renderDetailPhotoGrids();
+        try { await autoSaveDetailPhotos(kind); } catch (e) {}
+    };
+
+    // In Tem Nhãn Dán Thùng / Thân Máy Bảo Hành (Chống lộn hàng 100%)
+    window.whubPrintLabel = function () {
+        const c = state.claims.find(x => x.id === state.currentDetailId);
+        if (!c) return;
+        const bin = document.getElementById('whub-f-bin')?.value.trim() || c.storage_bin || '';
+        const acc = document.getElementById('whub-f-accessories')?.value.trim() || c.received_accessories || '';
+        const retSn = document.getElementById('whub-f-return-serial')?.value.trim() || c.return_serial || '';
+        const liveUrl = `${window.location.origin}/warranty.html?code=${encodeURIComponent(c.request_code || c.id)}`;
+        const qrImgUrl = `https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=${encodeURIComponent(liveUrl)}`;
+        const html = `<!DOCTYPE html>
+<html lang="vi"><head><meta charset="UTF-8"><title>Tem Bảo Hành ${esc(c.request_code)}</title>
+<style>
+  @page { size: 100mm 75mm; margin: 3mm; }
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; margin: 0; padding: 6px; color: #0f172a; background: #fff; }
+  .card { border: 2.5px solid #0f172a; border-radius: 10px; padding: 10px 12px; max-width: 370px; margin: 0 auto; }
+  .top { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #0f172a; padding-bottom: 6px; margin-bottom: 8px; }
+  .brand { font-size: 11px; font-weight: 900; letter-spacing: 0.5px; text-transform: uppercase; }
+  .code { font-family: monospace; font-size: 20px; font-weight: 900; color: #b45309; line-height: 1.1; }
+  .grid { display: flex; gap: 10px; align-items: flex-start; }
+  .info { flex: 1; font-size: 11px; line-height: 1.45; }
+  .row { margin-bottom: 3px; }
+  .lbl { font-weight: 800; color: #475569; text-transform: uppercase; font-size: 9px; }
+  .val { font-weight: 800; color: #0f172a; font-size: 12px; }
+  .bin { display: inline-block; background: #0f172a; color: #fbbf24; font-weight: 900; padding: 2px 7px; border-radius: 5px; font-size: 11px; margin-top: 3px; }
+  .qr { width: 84px; text-align: center; flex-shrink: 0; }
+  .qr img { width: 82px; height: 82px; border: 1px solid #cbd5e1; border-radius: 6px; }
+  .qr span { display: block; font-size: 8px; font-weight: 700; color: #475569; margin-top: 2px; }
+  .foot { margin-top: 7px; padding-top: 5px; border-top: 1px dashed #94a3b8; font-size: 10px; }
+  .no-print { text-align: center; margin-top: 10px; }
+  @media print { .no-print { display: none; } }
+</style></head><body>
+<div class="card">
+  <div class="top">
+    <div>
+      <div class="brand">SUNGO SOLAR · TEM HÀNG BẢO HÀNH</div>
+      <div class="code">${esc(c.request_code || ('#' + c.id))}</div>
+    </div>
+    <div style="text-align:right;font-size:10px;font-weight:800;">
+      <div>${fmtDate(c.created_at)}</div>
+      ${bin ? `<div class="bin">📍 ${esc(bin)}</div>` : ''}
+    </div>
+  </div>
+  <div class="grid">
+    <div class="info">
+      <div class="row"><span class="lbl">Khách hàng:</span> <div class="val">${esc(c.customer_name || '-')} · ${esc(c.customer_phone || '')}</div></div>
+      <div class="row"><span class="lbl">Thiết bị:</span> <div class="val">${esc(c.product_name || '-')} ${(c.quantity || 1) > 1 ? `(×${c.quantity})` : ''}</div></div>
+      <div class="row"><span class="lbl">Serial nhận:</span> <span style="font-family:monospace;font-weight:900;">${esc(c.serial_number || '--')}</span></div>
+      ${retSn ? `<div class="row"><span class="lbl">Serial trả mới:</span> <span style="font-family:monospace;font-weight:900;color:#047857;">${esc(retSn)}</span></div>` : ''}
+    </div>
+    <div class="qr">
+      <img src="${qrImgUrl}" alt="QR">
+      <span>Quét tra cứu phiếu</span>
+    </div>
+  </div>
+  <div class="foot">
+    <div><b>Lỗi báo:</b> ${esc((c.detail || '').slice(0, 90))}${c.error_code ? ` [${esc(c.error_code)}]` : ''}</div>
+    ${acc ? `<div><b>Phụ kiện kèm:</b> ${esc(acc)}</div>` : ''}
+  </div>
+</div>
+<div class="no-print">
+  <button onclick="window.print()" style="background:#0f172a;color:#fbbf24;border:none;padding:8px 18px;border-radius:8px;font-weight:900;cursor:pointer;">🖨 In Tem Ngay</button>
+</div>
+</body></html>`;
+
+        if (typeof window.SungoPrintHtml === 'function') {
+            window.SungoPrintHtml(html, `Tem_BH_${c.request_code || c.id}`);
+        } else {
+            const w = window.open('', '_blank', 'width=460,height=520');
+            if (w) {
+                w.document.open();
+                w.document.write(html);
+                w.document.close();
+                setTimeout(() => { try { w.print(); } catch (e) {} }, 450);
+            }
+        }
+    };
+
     window.whubCopyLiveLink = function () {
         const c = state.claims.find(x => x.id === state.currentDetailId);
         if (!c) return;
@@ -1824,7 +2237,8 @@
     window.whubOpenCreateModal = async function () {
         await loadProductsOnce();
         state.createImages = [];
-        ['whub-c-serial', 'whub-c-product', 'whub-c-name', 'whub-c-phone', 'whub-c-address', 'whub-c-detail', 'whub-c-errcode'].forEach(id => {
+        state.createReceiveImages = [];
+        ['whub-c-serial', 'whub-c-product', 'whub-c-name', 'whub-c-phone', 'whub-c-address', 'whub-c-detail', 'whub-c-errcode', 'whub-c-bin', 'whub-c-accessories'].forEach(id => {
             const el = document.getElementById(id);
             if (el) el.value = '';
         });
@@ -1834,6 +2248,8 @@
         document.getElementById('whub-c-lookup-msg').classList.add('hidden');
         document.getElementById('whub-c-img-previews').innerHTML = '';
         document.getElementById('whub-c-upload-status').textContent = '';
+        document.getElementById('whub-c-recv-previews').innerHTML = '';
+        document.getElementById('whub-c-recv-status').textContent = '';
         document.getElementById('whub-modal-create').classList.remove('hidden');
     };
 
@@ -1882,39 +2298,44 @@
         }
     };
 
-    window.whubUploadCreateImages = async function (input) {
+    function renderCreateImgPreviews(kind) {
+        const arr = kind === 'receive' ? state.createReceiveImages : state.createImages;
+        const wrapId = kind === 'receive' ? 'whub-c-recv-previews' : 'whub-c-img-previews';
+        const borderCls = kind === 'receive' ? 'border-2 border-sky-400' : 'border border-slate-200';
+        const wrap = document.getElementById(wrapId);
+        if (!wrap) return;
+        wrap.innerHTML = arr.map((u, i) => `
+            <div class="relative">
+                <img src="${esc(u)}" onclick="window.whubOpenLightbox('${esc(u)}')" class="w-16 h-16 rounded-xl object-cover ${borderCls} cursor-zoom-in">
+                <button type="button" onclick="window.whubRemoveCreateImg('${kind}', ${i})" class="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-rose-600 text-white text-[10px] font-black cursor-pointer">×</button>
+            </div>
+        `).join('');
+    }
+
+    window.whubUploadCreateImages = async function (kind, input) {
         const files = Array.from(input.files || []);
         if (!files.length) return;
-        const st = document.getElementById('whub-c-upload-status');
-        st.textContent = `Đang tải ${files.length} ảnh...`;
+        const stId = kind === 'receive' ? 'whub-c-recv-status' : 'whub-c-upload-status';
+        const st = document.getElementById(stId);
+        if (st) st.textContent = `⏳ Đang tải ${files.length} ảnh...`;
         try {
-            const fd = new FormData();
-            files.forEach(f => fd.append('files', f));
-            const res = await fetch('/api/upload/multiple', { method: 'POST', body: fd });
-            const json = await res.json();
-            const urls = json.urls || (json.url ? [json.url] : []);
-            state.createImages.push(...urls);
-            st.textContent = `✅ Đã đính kèm ${state.createImages.length} ảnh`;
-            document.getElementById('whub-c-img-previews').innerHTML = state.createImages.map((u, idx) => `
-                <div class="relative">
-                    <img src="${esc(u)}" class="w-14 h-14 rounded-xl object-cover border border-slate-200">
-                    <button type="button" onclick="window.whubRemoveCreateImg(${idx})" class="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-rose-600 text-white text-[10px] font-black cursor-pointer">×</button>
-                </div>
-            `).join('');
+            const urls = await uploadImagesToServer(files);
+            if (!urls.length) throw new Error('Không nhận được link ảnh');
+            if (kind === 'receive') state.createReceiveImages.push(...urls);
+            else state.createImages.push(...urls);
+            const total = kind === 'receive' ? state.createReceiveImages.length : state.createImages.length;
+            if (st) st.textContent = `✅ Đã đính kèm ${total} ảnh`;
+            renderCreateImgPreviews(kind);
         } catch (e) {
-            st.textContent = 'Lỗi tải ảnh: ' + e.message;
+            if (st) st.textContent = '❌ Lỗi tải ảnh: ' + e.message;
         } finally {
             input.value = '';
         }
     };
-    window.whubRemoveCreateImg = function (idx) {
-        state.createImages.splice(idx, 1);
-        document.getElementById('whub-c-img-previews').innerHTML = state.createImages.map((u, i) => `
-            <div class="relative">
-                <img src="${esc(u)}" class="w-14 h-14 rounded-xl object-cover border border-slate-200">
-                <button type="button" onclick="window.whubRemoveCreateImg(${i})" class="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-rose-600 text-white text-[10px] font-black cursor-pointer">×</button>
-            </div>
-        `).join('');
+    window.whubRemoveCreateImg = function (kind, idx) {
+        if (kind === 'receive') state.createReceiveImages.splice(idx, 1);
+        else state.createImages.splice(idx, 1);
+        renderCreateImgPreviews(kind);
     };
 
     window.whubSubmitCreate = async function () {
@@ -1956,6 +2377,9 @@
                     priority: document.getElementById('whub-c-priority').value,
                     assigned_to_id: assignedId,
                     assigned_to_name: assignedName,
+                    storage_bin: document.getElementById('whub-c-bin').value.trim(),
+                    received_accessories: document.getElementById('whub-c-accessories').value.trim(),
+                    receive_images: state.createReceiveImages,
                     images: state.createImages
                 })
             });
@@ -2019,6 +2443,11 @@
             'Mã Lỗi': c.error_code || '',
             'Mô Tả Lỗi': c.detail || '',
             'KTV Phụ Trách': c.assigned_to_name || '',
+            'Vị Trí Kệ': c.storage_bin || '',
+            'Phụ Kiện Kèm': c.received_accessories || '',
+            'Serial Máy Trả': c.return_serial || '',
+            'Số Ảnh Tiếp Nhận': parseImgList(c.receive_images).length,
+            'Số Ảnh Sau BH': parseImgList(c.after_images).length,
             'Nguyên Nhân': ROOT_CAUSE_LABELS[c.root_cause] || c.root_cause || '',
             'Phương Án': RESOLUTION_LABELS[c.resolution_type] || c.resolution_type || '',
             'Chi Phí Sửa': c.repair_cost || 0,

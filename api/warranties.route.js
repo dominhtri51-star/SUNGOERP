@@ -669,7 +669,14 @@ function ensureQuickClaimCols() {
                 `ALTER TABLE warranty_issues ADD COLUMN IF NOT EXISTS repair_cost NUMERIC DEFAULT 0`,
                 `ALTER TABLE warranty_issues ADD COLUMN IF NOT EXISTS received_at TIMESTAMP`,
                 `ALTER TABLE warranty_issues ADD COLUMN IF NOT EXISTS completed_at TIMESTAMP`,
-                `ALTER TABLE warranty_issues ADD COLUMN IF NOT EXISTS activity_log JSONB DEFAULT '[]'::jsonb`
+                `ALTER TABLE warranty_issues ADD COLUMN IF NOT EXISTS activity_log JSONB DEFAULT '[]'::jsonb`,
+                `ALTER TABLE warranty_issues ADD COLUMN IF NOT EXISTS receive_images JSONB DEFAULT '[]'::jsonb`,
+                `ALTER TABLE warranty_issues ADD COLUMN IF NOT EXISTS after_images JSONB DEFAULT '[]'::jsonb`,
+                `ALTER TABLE warranty_issues ADD COLUMN IF NOT EXISTS storage_bin VARCHAR(100) DEFAULT ''`,
+                `ALTER TABLE warranty_issues ADD COLUMN IF NOT EXISTS received_accessories TEXT DEFAULT ''`,
+                `ALTER TABLE warranty_issues ADD COLUMN IF NOT EXISTS return_serial VARCHAR(120) DEFAULT ''`,
+                `ALTER TABLE warranty_issues ADD COLUMN IF NOT EXISTS received_by_name VARCHAR(150) DEFAULT ''`,
+                `ALTER TABLE warranty_issues ADD COLUMN IF NOT EXISTS returned_at TIMESTAMP`
             ];
             for (const sql of alters) {
                 await pool.query(sql).catch(() => {});
@@ -1268,7 +1275,9 @@ router.get('/claims/all', async (req, res) => {
                 LOWER(COALESCE(i.custom_product_name, '')) LIKE $${params.length} OR
                 LOWER(COALESCE(i.sku, '')) LIKE $${params.length} OR
                 LOWER(COALESCE(i.error_code, '')) LIKE $${params.length} OR
-                LOWER(COALESCE(i.assigned_to_name, '')) LIKE $${params.length}
+                LOWER(COALESCE(i.assigned_to_name, '')) LIKE $${params.length} OR
+                LOWER(COALESCE(i.storage_bin, '')) LIKE $${params.length} OR
+                LOWER(COALESCE(i.return_serial, '')) LIKE $${params.length}
             )`);
         }
 
@@ -1293,6 +1302,14 @@ router.get('/claims/all', async (req, res) => {
                      i.created_at DESC
         `, params);
 
+        const parseImgArr = (v) => {
+            if (Array.isArray(v)) return v.filter(Boolean);
+            if (typeof v === 'string' && v.trim()) {
+                try { const a = JSON.parse(v); return Array.isArray(a) ? a.filter(Boolean) : []; } catch (e) { return []; }
+            }
+            return [];
+        };
+
         const nowMs = Date.now();
         const rows = result.rows.map(r => {
             const createdMs = r.created_at ? new Date(r.created_at).getTime() : nowMs;
@@ -1302,8 +1319,14 @@ router.get('/claims/all', async (req, res) => {
             const daysOpen = Math.max(0, Math.floor((endMs - createdMs) / (1000 * 60 * 60 * 24)));
             const isOverdue = r.status !== 'Đã hoàn thành' && (nowMs - createdMs > 3 * 24 * 60 * 60 * 1000);
             const gKey = classifyDeviceGroup(r.product_name, r.category);
+            const imgs = parseImgArr(r.images);
+            const recvImgs = parseImgArr(r.receive_images);
+            const afterImgs = parseImgArr(r.after_images);
             return {
                 ...r,
+                images: imgs,
+                receive_images: recvImgs,
+                after_images: afterImgs,
                 product_id: r.resolved_product_id || r.product_id || null,
                 brand: extractBrand(r.resolved_brand, r.category, r.product_name),
                 device_group: gKey,
@@ -1348,7 +1371,12 @@ router.post('/claims/quick', async (req, res) => {
             resolution_type,
             repair_cost,
             technician_notes,
-            images
+            images,
+            receive_images,
+            after_images,
+            storage_bin,
+            received_accessories,
+            return_serial
         } = req.body || {};
 
         const cleanName = String(customer_name || '').trim();
@@ -1392,6 +1420,13 @@ router.post('/claims/quick', async (req, res) => {
         const currentYear = new Date().getFullYear();
         const requestCode = `BH-${currentYear}-${randomNum}`;
         const imageJson = Array.isArray(images) ? JSON.stringify(images.filter(Boolean)) : JSON.stringify([]);
+        const recvImgArr = Array.isArray(receive_images) ? receive_images.filter(Boolean) : [];
+        const afterImgArr = Array.isArray(after_images) ? after_images.filter(Boolean) : [];
+        const recvImgJson = JSON.stringify(recvImgArr);
+        const afterImgJson = JSON.stringify(afterImgArr);
+        const cleanBin = String(storage_bin || '').trim();
+        const cleanAcc = String(received_accessories || '').trim();
+        const cleanRetSn = String(return_serial || '').trim().toUpperCase();
         const allowedStatuses = new Set(['Đang tiếp nhận', 'Chờ linh kiện', 'Đang sửa chữa', 'Đã hoàn thành']);
         const finalStatus = allowedStatuses.has(status) ? status : 'Đang tiếp nhận';
         const finalTechNote = String(technician_notes || '').trim() || `Nhân viên ${staffName} tạo phiếu bảo hành thay khách`;
@@ -1399,14 +1434,20 @@ router.post('/claims/quick', async (req, res) => {
         const finalAssignedId = parseInt(assigned_to_id, 10) || null;
         const finalAssignedName = String(assigned_to_name || '').trim();
         const finalCost = Math.max(0, Number(repair_cost) || 0);
+        const initNotes = [];
+        if (finalAssignedName) initNotes.push(`Phân công: ${finalAssignedName}`);
+        if (cleanBin) initNotes.push(`Vị trí kệ: ${cleanBin}`);
+        if (recvImgArr.length) initNotes.push(`Ảnh tiếp nhận: ${recvImgArr.length} ảnh`);
+        if (afterImgArr.length) initNotes.push(`Ảnh sau BH: ${afterImgArr.length} ảnh`);
         const initialLog = JSON.stringify([{
             at: new Date().toISOString(),
             by: staffName,
             action: `Tạo phiếu (${finalStatus})`,
-            note: finalAssignedName ? `Phân công: ${finalAssignedName}` : finalTechNote
+            note: initNotes.length ? initNotes.join(' · ') : finalTechNote
         }]);
 
         const completedAtVal = finalStatus === 'Đã hoàn thành' ? new Date() : null;
+        const returnedAtVal = (afterImgArr.length > 0 || finalStatus === 'Đã hoàn thành') ? new Date() : null;
 
         const result = await pool.query(`
             INSERT INTO warranty_issues (
@@ -1414,15 +1455,17 @@ router.post('/claims/quick', async (req, res) => {
                 product_id, sku, brand, custom_product_name, quantity, created_by_name,
                 assigned_to_id, assigned_to_name, root_cause, resolution_type, repair_cost,
                 detail, error_code, issue_type, priority, service_type, images,
+                receive_images, after_images, storage_bin, received_accessories, return_serial, received_by_name,
                 status, technician_notes, activity_log,
-                received_at, completed_at, created_at, updated_at
+                received_at, completed_at, returned_at, created_at, updated_at
             ) VALUES (
                 $1, $2, $3, $4, $5,
                 $6, $7, $8, $9, $10, $11,
                 $12, $13, $14, $15, $16,
                 $17, $18, $19, $20, $21, $22::jsonb,
-                $23, $24, $25::jsonb,
-                CURRENT_TIMESTAMP, $26,
+                $23::jsonb, $24::jsonb, $25, $26, $27, $28,
+                $29, $30, $31::jsonb,
+                CURRENT_TIMESTAMP, $32, $33,
                 CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
             ) RETURNING *
         `, [
@@ -1448,10 +1491,17 @@ router.post('/claims/quick', async (req, res) => {
             priority === 'KHAN_CAP' ? 'KHAN_CAP' : 'BINH_THUONG',
             service_type || 'GUI_TRUNG_TAM',
             imageJson,
+            recvImgJson,
+            afterImgJson,
+            cleanBin,
+            cleanAcc,
+            cleanRetSn,
+            recvImgArr.length > 0 ? staffName : '',
             finalStatus,
             finalTechNote,
             initialLog,
-            completedAtVal
+            completedAtVal,
+            returnedAtVal
         ]);
 
         res.json({
@@ -1501,6 +1551,11 @@ router.put('/claims/:id/workflow', async (req, res) => {
             custom_product_name,
             quantity,
             images,
+            receive_images,
+            after_images,
+            storage_bin,
+            received_accessories,
+            return_serial,
             log_note
         } = req.body || {};
 
@@ -1532,9 +1587,29 @@ router.put('/claims/:id/workflow', async (req, res) => {
             }
         }
 
-        const nextImages = Array.isArray(images)
-            ? JSON.stringify(images.filter(Boolean))
-            : (typeof cur.images === 'string' ? cur.images : JSON.stringify(cur.images || []));
+        const toArr = (v) => {
+            if (Array.isArray(v)) return v.filter(Boolean);
+            if (typeof v === 'string' && v.trim()) {
+                try { const p = JSON.parse(v); return Array.isArray(p) ? p.filter(Boolean) : []; } catch (e) { return []; }
+            }
+            return [];
+        };
+
+        const curRecvArr = toArr(cur.receive_images);
+        const curAfterArr = toArr(cur.after_images);
+        const nextImagesArr = images !== undefined ? toArr(images) : toArr(cur.images);
+        const nextRecvArr = receive_images !== undefined ? toArr(receive_images) : curRecvArr;
+        const nextAfterArr = after_images !== undefined ? toArr(after_images) : curAfterArr;
+
+        const nextImages = JSON.stringify(nextImagesArr);
+        const nextRecvImages = JSON.stringify(nextRecvArr);
+        const nextAfterImages = JSON.stringify(nextAfterArr);
+        const nextStorageBin = storage_bin !== undefined ? String(storage_bin || '').trim() : (cur.storage_bin || '');
+        const nextAccessories = received_accessories !== undefined ? String(received_accessories || '').trim() : (cur.received_accessories || '');
+        const nextReturnSerial = return_serial !== undefined ? String(return_serial || '').trim().toUpperCase() : (cur.return_serial || '');
+        const nextReceivedBy = (receive_images !== undefined && nextRecvArr.length > 0 && !cur.received_by_name)
+            ? staffName
+            : (cur.received_by_name || '');
 
         // Ghi nhật ký thay đổi
         const changes = [];
@@ -1542,6 +1617,14 @@ router.put('/claims/:id/workflow', async (req, res) => {
         if (nextAssignedName !== (cur.assigned_to_name || '')) changes.push(`Phân công: ${nextAssignedName || 'Chưa phân công'}`);
         if (nextResType && nextResType !== (cur.resolution_type || '')) changes.push(`Phương án: ${nextResType}`);
         if (nextRootCause && nextRootCause !== (cur.root_cause || '')) changes.push(`Nguyên nhân: ${nextRootCause}`);
+        if (nextStorageBin !== (cur.storage_bin || '')) changes.push(`📍 Vị trí kệ: ${nextStorageBin || '(xóa)'}`);
+        if (nextReturnSerial !== (cur.return_serial || '')) changes.push(`🔄 Serial máy trả: ${nextReturnSerial || '(xóa)'}`);
+        if (receive_images !== undefined && JSON.stringify(nextRecvArr) !== JSON.stringify(curRecvArr)) {
+            changes.push(`📥 Cập nhật ảnh tiếp nhận (${nextRecvArr.length} ảnh)`);
+        }
+        if (after_images !== undefined && JSON.stringify(nextAfterArr) !== JSON.stringify(curAfterArr)) {
+            changes.push(`✅ Cập nhật ảnh sau bảo hành (${nextAfterArr.length} ảnh)`);
+        }
         if (log_note) changes.push(String(log_note).trim());
 
         let logArr = Array.isArray(cur.activity_log) ? cur.activity_log : [];
@@ -1561,6 +1644,9 @@ router.put('/claims/:id/workflow', async (req, res) => {
         const completedAtSql = nextStatus === 'Đã hoàn thành'
             ? `COALESCE(completed_at, CURRENT_TIMESTAMP)`
             : `NULL`;
+        const returnedAtSql = (nextAfterArr.length > 0 || nextStatus === 'Đã hoàn thành')
+            ? `COALESCE(returned_at, CURRENT_TIMESTAMP)`
+            : `returned_at`;
 
         const updateRes = await pool.query(`
             UPDATE warranty_issues
@@ -1581,18 +1667,27 @@ router.put('/claims/:id/workflow', async (req, res) => {
                 custom_product_name = $15,
                 quantity = $16,
                 images = $17::jsonb,
-                activity_log = $18::jsonb,
+                receive_images = $18::jsonb,
+                after_images = $19::jsonb,
+                storage_bin = $20,
+                received_accessories = $21,
+                return_serial = $22,
+                received_by_name = $23,
+                activity_log = $24::jsonb,
                 received_at = COALESCE(received_at, CURRENT_TIMESTAMP),
                 completed_at = ${completedAtSql},
+                returned_at = ${returnedAtSql},
                 updated_at = CURRENT_TIMESTAMP
-            WHERE id = $19
+            WHERE id = $25
             RETURNING *
         `, [
             nextStatus, nextPriority, nextService,
             nextAssignedId, nextAssignedName, nextResType, nextRootCause, nextCost,
             nextTechNotes, nextDetail, nextErrorCode,
             nextPid, nextSku, nextBrand, nextProdName, nextQty,
-            nextImages, JSON.stringify(logArr), id
+            nextImages, nextRecvImages, nextAfterImages,
+            nextStorageBin, nextAccessories, nextReturnSerial, nextReceivedBy,
+            JSON.stringify(logArr), id
         ]);
 
         res.json({ success: true, message: '✅ Đã cập nhật xử lý bảo hành!', data: updateRes.rows[0] });

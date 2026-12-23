@@ -674,32 +674,52 @@
                     const reqDate = c.created_at ? new Date(c.created_at).toLocaleDateString('vi-VN') : '';
                     const code = c.request_code || ('#BH-' + c.id);
                     const imgs = parseImgs(c.images);
+                    const recvImgs = parseImgs(c.receive_images);
+                    const afterImgs = parseImgs(c.after_images);
                     const priorityBadge = c.priority === 'KHAN_CAP'
                         ? '<span class="px-1.5 py-0.5 rounded text-[10px] font-black bg-rose-100 text-rose-700">🔥 GẤP</span>'
                         : '';
                     const creatorTag = c.created_by_name
                         ? `<span class="inline-block mt-0.5 px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 text-[10px] font-bold">NV: ${esc(c.created_by_name)}</span>`
                         : `<span class="inline-block mt-0.5 px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px] font-semibold">Khách gửi</span>`;
+                    const binTag = c.storage_bin ? `<span class="inline-block mt-0.5 ml-1 px-1.5 py-0.5 rounded bg-sky-100 text-sky-900 text-[10px] font-black">📍 ${esc(c.storage_bin)}</span>` : '';
 
                     return `
                         <tr class="hover:bg-slate-50/90 transition align-top">
                             <td class="p-3 whitespace-nowrap">
                                 <div class="font-mono font-black text-amber-600">${esc(code)} ${priorityBadge}</div>
                                 <div class="text-[10px] text-slate-400 mt-0.5">${reqDate} • ${svcLabel(c.service_type)}</div>
-                                ${creatorTag}
+                                ${creatorTag}${binTag}
                             </td>
                             <td class="p-3">
                                 <div class="font-mono font-bold text-slate-900">${esc(c.serial_number)}</div>
                                 <div class="text-xs font-semibold text-slate-700 mt-0.5">${esc(c.product_name || 'Thiết bị Solar')}</div>
+                                ${c.return_serial ? `<div class="text-[10px] font-mono font-bold text-emerald-700 mt-0.5">🔄 SN trả: ${esc(c.return_serial)}</div>` : ''}
                             </td>
                             <td class="p-3 whitespace-nowrap">
                                 <div class="font-bold text-slate-800">${esc(c.customer_name)}</div>
                                 <a href="tel:${esc(c.customer_phone || '')}" class="text-xs font-mono text-cyan-700 hover:underline">${esc(c.customer_phone || '')}</a>
                             </td>
-                            <td class="p-3 min-w-[220px] max-w-[300px]">
+                            <td class="p-3 min-w-[240px] max-w-[340px]">
                                 ${c.error_code ? `<span class="inline-block px-1.5 py-0.5 mb-1 rounded bg-rose-50 text-rose-700 font-mono font-bold text-[10px]">Mã lỗi: ${esc(c.error_code)}</span> ` : ''}
                                 <div class="text-xs text-slate-700 leading-relaxed">${esc(c.detail)}</div>
-                                ${imgs.length ? `<div class="flex gap-1.5 mt-1.5 flex-wrap">${imgs.slice(0, 4).map(u => `<a href="${esc(u)}" target="_blank" class="w-10 h-10 rounded-lg overflow-hidden border border-slate-200 block"><img src="${esc(u)}" class="w-full h-full object-cover"></a>`).join('')}</div>` : ''}
+                                <div class="flex flex-wrap items-center gap-1.5 mt-1.5">
+                                    <label class="px-2 py-0.5 rounded-lg bg-sky-50 hover:bg-sky-100 border border-sky-200 text-sky-800 text-[10px] font-black cursor-pointer inline-flex items-center gap-1">
+                                        <i class="fas fa-camera"></i> 📥 Ảnh nhận (${recvImgs.length})
+                                        <input type="file" accept="image/*" multiple class="hidden" onchange="window.modWarranty.uploadClaimStagePhotos(${c.id}, 'receive', this)">
+                                    </label>
+                                    <label class="px-2 py-0.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 text-[10px] font-black cursor-pointer inline-flex items-center gap-1">
+                                        <i class="fas fa-camera"></i> ✅ Ảnh sau BH (${afterImgs.length})
+                                        <input type="file" accept="image/*" multiple class="hidden" onchange="window.modWarranty.uploadClaimStagePhotos(${c.id}, 'after', this)">
+                                    </label>
+                                </div>
+                                ${(recvImgs.length || afterImgs.length || imgs.length) ? `
+                                    <div class="flex gap-1.5 mt-1.5 flex-wrap">
+                                        ${recvImgs.slice(0, 3).map(u => `<a href="${esc(u)}" target="_blank" class="relative w-10 h-10 rounded-lg overflow-hidden border-2 border-sky-400 block" title="Ảnh tiếp nhận hàng BH"><img src="${esc(u)}" class="w-full h-full object-cover"><span class="absolute bottom-0 inset-x-0 bg-sky-700/85 text-white text-[7px] font-black text-center">NHẬN</span></a>`).join('')}
+                                        ${afterImgs.slice(0, 3).map(u => `<a href="${esc(u)}" target="_blank" class="relative w-10 h-10 rounded-lg overflow-hidden border-2 border-emerald-500 block" title="Ảnh sau bảo hành"><img src="${esc(u)}" class="w-full h-full object-cover"><span class="absolute bottom-0 inset-x-0 bg-emerald-700/85 text-white text-[7px] font-black text-center">SAU BH</span></a>`).join('')}
+                                        ${imgs.slice(0, 3).map(u => `<a href="${esc(u)}" target="_blank" class="w-10 h-10 rounded-lg overflow-hidden border border-slate-200 block" title="Ảnh lỗi khách gửi"><img src="${esc(u)}" class="w-full h-full object-cover"></a>`).join('')}
+                                    </div>
+                                ` : ''}
                             </td>
                             <td class="p-3 text-center whitespace-nowrap">
                                 <select onchange="window.modWarranty.updateClaimStatus(${c.id}, this.value)" class="text-xs font-extrabold border rounded-lg px-2 py-1.5 outline-none cursor-pointer ${statusBadge(c.status)}">
@@ -731,12 +751,15 @@
                     const reqDate = c.created_at ? new Date(c.created_at).toLocaleDateString('vi-VN') : '';
                     const code = c.request_code || ('#BH-' + c.id);
                     const imgs = parseImgs(c.images);
+                    const recvImgs = parseImgs(c.receive_images);
+                    const afterImgs = parseImgs(c.after_images);
                     const priorityBadge = c.priority === 'KHAN_CAP'
                         ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-black bg-rose-100 text-rose-700">🔥 GẤP</span>'
                         : '';
                     const creatorTag = c.created_by_name
                         ? `<span class="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 text-[10px] font-bold">NV: ${esc(c.created_by_name)}</span>`
                         : `<span class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[10px] font-semibold">Khách gửi</span>`;
+                    const binBadge = c.storage_bin ? `<span class="px-2 py-0.5 rounded-full bg-sky-100 text-sky-900 text-[10px] font-black">📍 ${esc(c.storage_bin)}</span>` : '';
 
                     return `
                         <div class="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-2xs space-y-2.5">
@@ -746,6 +769,7 @@
                                         <span class="font-mono font-black text-sm text-amber-600">${esc(code)}</span>
                                         ${priorityBadge}
                                         ${creatorTag}
+                                        ${binBadge}
                                     </div>
                                     <div class="text-[11px] text-slate-400 mt-0.5">${reqDate} • ${svcLabel(c.service_type)}</div>
                                 </div>
@@ -766,6 +790,7 @@
                                     <span class="font-bold text-slate-800 truncate"><i class="fas fa-user text-slate-400 mr-1"></i>${esc(c.customer_name)}</span>
                                     ${c.customer_phone ? `<a href="tel:${esc(c.customer_phone)}" class="font-mono font-bold text-emerald-700 shrink-0"><i class="fas fa-phone mr-1"></i>${esc(c.customer_phone)}</a>` : ''}
                                 </div>
+                                ${c.return_serial ? `<div class="text-[10px] font-mono font-black text-emerald-700">🔄 Serial máy trả: ${esc(c.return_serial)}</div>` : ''}
                             </div>
 
                             <div class="text-xs text-slate-800 leading-relaxed">
@@ -773,7 +798,25 @@
                                 ${esc(c.detail)}
                             </div>
 
-                            ${imgs.length ? `<div class="flex gap-2 overflow-x-auto pb-1">${imgs.map(u => `<a href="${esc(u)}" target="_blank" class="w-16 h-16 rounded-xl overflow-hidden border border-slate-200 shrink-0"><img src="${esc(u)}" class="w-full h-full object-cover"></a>`).join('')}</div>` : ''}
+                            <!-- 2 nút chụp/tải ảnh Tiếp nhận & Sau bảo hành chống lộn hàng -->
+                            <div class="grid grid-cols-2 gap-1.5">
+                                <label class="py-1.5 px-2 rounded-xl bg-sky-50 hover:bg-sky-100 border border-sky-200 text-sky-800 font-black text-[11px] flex items-center justify-center gap-1 cursor-pointer">
+                                    <i class="fas fa-camera"></i> 📥 Ảnh nhận (${recvImgs.length})
+                                    <input type="file" accept="image/*" multiple class="hidden" onchange="window.modWarranty.uploadClaimStagePhotos(${c.id}, 'receive', this)">
+                                </label>
+                                <label class="py-1.5 px-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 font-black text-[11px] flex items-center justify-center gap-1 cursor-pointer">
+                                    <i class="fas fa-camera"></i> ✅ Sau BH (${afterImgs.length})
+                                    <input type="file" accept="image/*" multiple class="hidden" onchange="window.modWarranty.uploadClaimStagePhotos(${c.id}, 'after', this)">
+                                </label>
+                            </div>
+
+                            ${(recvImgs.length || afterImgs.length || imgs.length) ? `
+                                <div class="flex gap-2 overflow-x-auto pb-1">
+                                    ${recvImgs.map(u => `<a href="${esc(u)}" target="_blank" class="relative w-16 h-16 rounded-xl overflow-hidden border-2 border-sky-400 shrink-0"><img src="${esc(u)}" class="w-full h-full object-cover"><span class="absolute bottom-0 inset-x-0 bg-sky-700/85 text-white text-[8px] font-black text-center">NHẬN</span></a>`).join('')}
+                                    ${afterImgs.map(u => `<a href="${esc(u)}" target="_blank" class="relative w-16 h-16 rounded-xl overflow-hidden border-2 border-emerald-500 shrink-0"><img src="${esc(u)}" class="w-full h-full object-cover"><span class="absolute bottom-0 inset-x-0 bg-emerald-700/85 text-white text-[8px] font-black text-center">SAU BH</span></a>`).join('')}
+                                    ${imgs.map(u => `<a href="${esc(u)}" target="_blank" class="w-16 h-16 rounded-xl overflow-hidden border border-slate-200 shrink-0"><img src="${esc(u)}" class="w-full h-full object-cover"></a>`).join('')}
+                                </div>
+                            ` : ''}
 
                             <div class="flex items-center gap-1.5 pt-1 border-t border-slate-100">
                                 <input type="text" id="m-tech-note-${c.id}" value="${esc(c.technician_notes || '')}" placeholder="Ghi chú phản hồi kỹ thuật..." class="flex-1 min-w-0 border border-slate-300 px-2.5 py-1.5 rounded-lg text-xs outline-none focus:border-cyan-500">
@@ -919,6 +962,46 @@
             if (cur.includes(text)) return;
             ta.value = cur ? `${cur}; ${text}` : text;
             ta.focus();
+        },
+
+        uploadClaimStagePhotos: async (claimId, stage, input) => {
+            if (!input.files || !input.files.length) return;
+            const claim = (window.modWarranty.allClaims || []).find(x => x.id === claimId);
+            if (!claim) return;
+            try {
+                const fd = new FormData();
+                Array.from(input.files).forEach(f => fd.append('files', f));
+                fd.append('subfolder', 'warranty-claims');
+                const res = await fetch('/api/upload/multiple', { method: 'POST', body: fd });
+                const data = await res.json();
+                if (!data.success || !Array.isArray(data.files)) {
+                    alert('Lỗi tải ảnh: ' + (data.error || 'Thử lại'));
+                    return;
+                }
+                const newUrls = data.files.map(f => f && f.url).filter(Boolean);
+                if (!newUrls.length) return;
+                const curArr = Array.isArray(stage === 'receive' ? claim.receive_images : claim.after_images)
+                    ? (stage === 'receive' ? claim.receive_images : claim.after_images)
+                    : [];
+                const merged = [...curArr, ...newUrls];
+                const body = stage === 'receive' ? { receive_images: merged } : { after_images: merged };
+                const upRes = await fetch(`/api/warranties/claims/${claimId}/workflow`, {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(body)
+                });
+                const upJson = await upRes.json();
+                if (upJson.success) {
+                    if (window.showToast) window.showToast(`✅ Đã lưu ${newUrls.length} ${stage === 'receive' ? 'ảnh tiếp nhận hàng BH' : 'ảnh sau bảo hành'}!`);
+                    await window.modWarranty.loadClaims();
+                } else {
+                    alert(upJson.error || 'Lưu ảnh thất bại!');
+                }
+            } catch (e) {
+                alert('Lỗi kết nối khi tải ảnh: ' + e.message);
+            } finally {
+                input.value = '';
+            }
         },
 
         uploadQuickClaimImages: async (input) => {
