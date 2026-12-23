@@ -29,8 +29,12 @@ async function getAccessToken() {
     return typeof tok === 'string' ? tok : tok?.token;
 }
 
-function buildHlsJobConfig({ inputUri, outputUri, width, height, includeAudio = true }) {
-    const isPortrait = Number(height) > Number(width) && Number(width) > 0;
+function buildHlsJobConfig({ inputUri, outputUri, width, height, mimeType, originalName, includeAudio = true }) {
+    const isMov = String(mimeType || '').toLowerCase().includes('quicktime')
+        || /\.mov$/i.test(String(originalName || ''));
+    // iPhone .mov lưu cảm biến ngang 1920x1080 + metadata xoay 90° -> Transcoder tính theo cạnh trước khi xoay,
+    // nên truyền heightPixels: 720 sẽ cho ra đúng 720x1280 (thay vì 720x404). Còn .mp4 dọc thực thụ truyền widthPixels: 720.
+    const isPortrait = !isMov && Number(height) > Number(width) && Number(width) > 0;
     const hdDim = isPortrait ? { widthPixels: 720 } : { heightPixels: 720 };
     const sdDim = isPortrait ? { widthPixels: 480 } : { heightPixels: 480 };
 
@@ -131,6 +135,8 @@ async function startHlsTranscodeForFile(fileRow, options = {}) {
         outputUri,
         width: fileRow.width,
         height: fileRow.height,
+        mimeType: fileRow.mime_type,
+        originalName: fileRow.original_name,
         includeAudio
     });
 
