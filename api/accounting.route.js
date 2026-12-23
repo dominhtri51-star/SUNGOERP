@@ -1,8 +1,121 @@
 const express = require('express');
 const router = express.Router();
 const pool = require('../config/database');
+const multer = require('multer');
 const expenseClassifier = require('../services/expenseClassifier.service');
 const { erpSyncService } = require('../services/zalo-crm/erp-sync-service');
+const customerDebt = require('../services/customerDebt.service');
+const trashBin = require('../services/trashBin.service');
+const taxHistoryService = require('../services/taxHistory.service');
+const fs = require('fs');
+const path = require('path');
+const paymentsDbFile = path.join(__dirname, '../data/payments.json');
+
+const taxArchiveDir = path.join(__dirname, '../public/uploads/tax-archive');
+if (!fs.existsSync(taxArchiveDir)) fs.mkdirSync(taxArchiveDir, { recursive: true });
+const taxArchiveStorage = multer.diskStorage({
+    destination: (req, file, cb) => cb(null, taxArchiveDir),
+    filename: (req, file, cb) => {
+        const compCode = String(req.company?.code || 'HQ').replace(/[^a-zA-Z0-9_-]/g, '').toUpperCase() || 'HQ';
+        const ext = path.extname(file.originalname || '').toLowerCase().replace(/[^.a-z0-9]/g, '') || '.bin';
+        cb(null, `${compCode}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}${ext}`);
+    }
+});
+const uploadTaxArchive = multer({
+    storage: taxArchiveStorage,
+    limits: { fileSize: 25 * 1024 * 1024, files: 50 }
+});
+
+async function syncSupplierPaymentFromCashTx(tx) {
+    if (!tx || !tx.code || String(tx.type || 'CHI').toUpperCase() !== 'CHI') return;
+    try {
+        const targetName = String(tx.target_name || '').trim();
+        const amt = parseFloat(tx.amount) || 0;
+        const method = tx.payment_method || 'Chuyển Khoản (UNC)';
+        const note = tx.notes || '';
+        const cat = String(tx.category || '');
+        const costType = String(tx.cost_type || '').toUpperCase();
+        const isSupplierExpense = costType === 'COGS' || costType === 'SUPPLIER' || /nhà cung cấp|vật tư/i.test(cat);
+
+        // Tìm Nhà Cung Cấp khớp tên (nếu có)
+        let matchedSup = null;
+        if (targetName) {
+            const supRes = await pool.query(
+                "SELECT id, name FROM suppliers WHERE LOWER(TRIM(name)) = LOWER(TRIM($1)) LIMIT 1",
+                [targetName]
+            );
+            if (supRes.rows.length > 0) matchedSup = supRes.rows[0];
+        }
+
+        // Kiểm tra đã có bản ghi trong supplier_payments theo payment_code chưa
+        const existRes = await pool.query("SELECT * FROM supplier_payments WHERE payment_code = $1", [tx.code]);
+        let updatedSp = null;
+        if (existRes.rows.length > 0) {
+            const upRes = await pool.query(`
+                UPDATE supplier_payments
+                SET supplier_id = COALESCE($1, supplier_id),
+                    supplier_name = COALESCE(NULLIF($2, ''), supplier_name),
+                    amount = $3,
+                    payment_method = COALESCE(NULLIF($4, ''), payment_method),
+                    note = $5,
+                    updated_at = NOW()
+                WHERE payment_code = $6
+                RETURNING *
+            `, [matchedSup ? matchedSup.id : null, targetName, amt, method, note, tx.code]);
+            updatedSp = upRes.rows[0] || null;
+        } else if (isSupplierExpense && matchedSup) {
+            const insRes = await pool.query(`
+                INSERT INTO supplier_payments (
+                    payment_code, supplier_id, supplier_name, amount, payment_method,
+                    bank_account, bank_name, account_holder, note, status, created_at, updated_at
+                ) VALUES ($1, $2, $3, $4, $5, '', '', $3, $6, 'Đã Thanh Toán', COALESCE($7, NOW()), NOW())
+                RETURNING *
+            `, [tx.code, matchedSup.id, matchedSup.name, amt, method, note, tx.created_at || new Date()]);
+            updatedSp = insRes.rows[0] || null;
+        }
+
+        // Đồng bộ file dự phòng payments.json (chỉ chạy trên HQ, không ghi đè từ chi nhánh)
+        const _ctxSync = pool && typeof pool.getCompanyContext === 'function' ? pool.getCompanyContext() : null;
+        if ((!_ctxSync || !_ctxSync.code || String(_ctxSync.code).toUpperCase() === 'HQ') && updatedSp && fs.existsSync(paymentsDbFile)) {
+            try {
+                const list = JSON.parse(fs.readFileSync(paymentsDbFile, 'utf8') || '[]');
+                const idx = list.findIndex(x => x.payment_code === tx.code || Number(x.id) === Number(updatedSp.id));
+                if (idx !== -1) {
+                    list[idx] = { ...list[idx], ...updatedSp };
+                } else {
+                    list.unshift(updatedSp);
+                }
+                fs.writeFileSync(paymentsDbFile, JSON.stringify(list, null, 2), 'utf8');
+            } catch (e) {}
+        }
+    } catch (err) {
+        console.warn("Lỗi syncSupplierPaymentFromCashTx:", err.message);
+    }
+}
+
+async function detachSupplierPaymentByCode(code) {
+    if (!code) return null;
+    try {
+        const spRes = await pool.query("SELECT * FROM supplier_payments WHERE payment_code = $1", [code]);
+        const spRow = spRes.rows[0] || null;
+        if (spRow) {
+            await pool.query("DELETE FROM supplier_payments WHERE payment_code = $1", [code]);
+        }
+        const _ctxDel = pool && typeof pool.getCompanyContext === 'function' ? pool.getCompanyContext() : null;
+        if ((!_ctxDel || !_ctxDel.code || String(_ctxDel.code).toUpperCase() === 'HQ') && fs.existsSync(paymentsDbFile)) {
+            try {
+                const list = JSON.parse(fs.readFileSync(paymentsDbFile, 'utf8') || '[]');
+                const filtered = list.filter(x => x.payment_code !== code);
+                if (filtered.length !== list.length) {
+                    fs.writeFileSync(paymentsDbFile, JSON.stringify(filtered, null, 2), 'utf8');
+                }
+            } catch (e) {}
+        }
+        return spRow;
+    } catch (e) {
+        return null;
+    }
+}
 
 // cost_type cho phiếu mới suy từ danh mục chuẩn (người dùng chọn rõ "Giá vốn / NCC" thì giữ nguyên)
 function resolveCostType(costType, category, type) {
@@ -68,54 +181,9 @@ const initTable = async () => {
 };
 initTable();
 
-// Hàm đồng bộ công nợ khách hàng (100% khớp logic Sổ Nợ debt-book & CRM)
+// Hàm đồng bộ công nợ khách hàng (100% khớp logic Sổ Nợ debt-book & CRM - chỉ tính đơn ĐÃ GIAO / HOÀN THÀNH)
 async function syncCustomerBalance(clientOrPool, customerId) {
-    if (!customerId) return;
-    try {
-        await clientOrPool.query(`
-            UPDATE customers 
-            SET 
-                current_debt = GREATEST(0, agg.debt),
-                payable_debt = GREATEST(0, -agg.debt),
-                total_sales = agg.sales
-            FROM (
-                SELECT 
-                    ROUND(
-                        COALESCE((
-                            SELECT SUM(total_amount) 
-                            FROM orders 
-                            WHERE customer_id = $1 
-                              AND (status IN ('SHIPPING_CMD', 'PACKED', 'SHIPPED', 'COMPLETED') OR dispatched_at IS NOT NULL) 
-                              AND status NOT IN ('CANCELLED', 'RETURNED')
-                        ), 0)
-                        + COALESCE((SELECT SUM(amount) FROM debt_transactions WHERE customer_id = $1 AND transaction_type = 'PAY'), 0)
-                        - (
-                            COALESCE((SELECT SUM(amount) FROM debt_transactions WHERE customer_id = $1 AND transaction_type = 'RECEIVE'), 0)
-                            + GREATEST(0, 
-                                COALESCE((
-                                    SELECT SUM(paid_amount) 
-                                    FROM orders 
-                                    WHERE customer_id = $1 
-                                      AND (status IN ('SHIPPING_CMD', 'PACKED', 'SHIPPED', 'COMPLETED') OR dispatched_at IS NOT NULL) 
-                                      AND status NOT IN ('CANCELLED', 'RETURNED')
-                                ), 0) 
-                                - COALESCE((SELECT SUM(amount) FROM debt_transactions WHERE customer_id = $1 AND transaction_type = 'RECEIVE'), 0)
-                            )
-                        )
-                    ) as debt,
-                    COALESCE((
-                        SELECT SUM(total_amount) 
-                        FROM orders 
-                        WHERE customer_id = $1 
-                          AND (status IN ('SHIPPING_CMD', 'PACKED', 'SHIPPED', 'COMPLETED') OR dispatched_at IS NOT NULL) 
-                          AND status NOT IN ('CANCELLED', 'RETURNED')
-                    ), 0) as sales
-            ) agg
-            WHERE id = $1
-        `, [customerId]);
-    } catch(err) {
-        console.warn('Lỗi syncCustomerBalance trong accounting:', err.message);
-    }
+    return customerDebt.syncCustomerBalance(clientOrPool, customerId);
 }
 
 // 1. GET: Lấy thống kê Sổ Quỹ & Danh sách Giao Dịch Thu/Chi (Hỗ trợ lọc ngày & Siêu tốc chống nghẽn mạng)
@@ -300,6 +368,16 @@ router.get('/cash', async (req, res) => {
     }
 });
 
+async function resolveCompanyVoucherPrefix(db, kind, defaultPrefix) {
+    try {
+        const key = kind === 'THU' ? 'receipt_prefix' : 'payment_prefix';
+        const r = await (db || pool).query(`SELECT setting_value FROM system_settings WHERE setting_key = $1 LIMIT 1`, [key]);
+        const clean = String(r.rows[0]?.setting_value || '').toUpperCase().replace(/[^A-Z0-9-]/g, '').replace(/^-+|-+$/g, '').slice(0, 10);
+        if (clean) return clean + '-';
+    } catch (_) {}
+    return defaultPrefix;
+}
+
 // 2. POST: Ghi nhận Phiếu Thu / Phiếu Chi mới
 router.post('/cash', async (req, res) => {
     try {
@@ -309,7 +387,8 @@ router.post('/cash', async (req, res) => {
             notes, customer_id 
         } = req.body;
         
-        const code = (type === 'THU' ? 'PT-' : 'PC-') + Date.now().toString().slice(-6);
+        const prefix = await resolveCompanyVoucherPrefix(pool, type === 'THU' ? 'THU' : 'CHI', type === 'THU' ? 'PT-' : 'PC-');
+        const code = prefix + Date.now().toString().slice(-6);
         const method = payment_method || 'Tiền Mặt';
         const cat = category || (type === 'THU' ? 'Thu tiền hàng' : 'Vận hành chung');
         const taxStat = tax_status || (type === 'THU' ? 'KHONG_AP_DUNG' : 'KHONG_HOA_DON');
@@ -320,12 +399,15 @@ router.post('/cash', async (req, res) => {
         // Ghi kèm nhóm (cost_type) theo danh mục → báo cáo phân loại chắc chắn, không phải đoán
         const costType = resolveCostType(req.body.cost_type, cat, type);
 
-        await pool.query(
+        const insertCashRes = await pool.query(
             `INSERT INTO cash_transactions 
              (code, type, target_name, amount, payment_method, category, tax_status, source_fund, attachment_url, notes, customer_id, cost_type) 
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING *`,
             [code, type, target_name, amt, method, cat, taxStat, fund, attachment_url || '', notes || '', customer_id || null, costType]
         );
+        if (type === 'CHI') {
+            await syncSupplierPaymentFromCashTx(insertCashRes.rows[0]);
+        }
 
         // Nếu là chi có hóa đơn VAT / Bảng kê hợp lệ, tự động đồng bộ sang bảng expenses (báo cáo thuế)
         if (type === 'CHI' && (taxStat === 'CO_HOA_DON' || taxStat === 'BANG_KE_01')) {
@@ -402,6 +484,11 @@ router.put('/cash/:id', async (req, res) => {
             [txType, target_name, amt, method, cat, taxStat, fund, attachment_url || '', notes || '', costTypeVal, createdAt, id]
         );
 
+        // Đồng bộ sang supplier_payments nếu là phiếu chi trả Nhà Cung Cấp / UNC
+        if (txType === 'CHI') {
+            await syncSupplierPaymentFromCashTx(updateRes.rows[0]);
+        }
+
         // Nếu phiếu thu/chi liên quan tới customer_id, đồng bộ lại công nợ khách hàng
         if (oldTx.customer_id) {
             try {
@@ -432,7 +519,7 @@ router.put('/cash/:id', async (req, res) => {
     }
 });
 
-// Xóa một phiếu giao dịch khỏi Sổ Quỹ (cash_transactions)
+// Xóa một phiếu giao dịch khỏi Sổ Quỹ (cash_transactions) - Xóa 2 Lớp (Chuyển vào Thùng Rác)
 router.delete('/cash/:id', async (req, res) => {
     try {
         const { id } = req.params;
@@ -441,8 +528,39 @@ router.delete('/cash/:id', async (req, res) => {
             return res.json({ success: true, message: 'Giao dịch không tồn tại hoặc đã được xóa trước đó' });
         }
         const tx = txRes.rows[0];
+        const isReceipt = String(tx.type || '').toUpperCase() === 'THU';
 
-        // 1. Xóa giao dịch khỏi cash_transactions
+        let expRows = [];
+        let spRow = null;
+        if (tx.code) {
+            try {
+                const exRes = await pool.query("SELECT * FROM expenses WHERE description LIKE $1", [`%${tx.code}%`]);
+                expRows = exRes.rows || [];
+            } catch (e) {}
+            if (!isReceipt) {
+                spRow = await detachSupplierPaymentByCode(tx.code);
+            }
+        }
+
+        await trashBin.moveToTrash(pool, {
+            entity_type: isReceipt ? 'CASH_IN' : 'CASH_OUT',
+            entity_label: isReceipt ? 'Phiếu thu' : 'Phiếu chi',
+            original_id: tx.id,
+            item_code: tx.code || ((isReceipt ? 'PT-' : 'PC-') + tx.id),
+            item_title: `${isReceipt ? 'Phiếu thu' : 'Phiếu chi'} ${tx.code || ('#' + tx.id)} - ${tx.target_name || 'Đối tác'}`,
+            item_subtitle: `Hạng mục: ${tx.category || '---'} • PTTT: ${tx.payment_method || '---'} • Ghi chú: ${tx.notes || ''}`,
+            amount: parseFloat(tx.amount || 0),
+            source_module: 'accounting-cashbook',
+            req,
+            payload: {
+                cash_transaction: tx,
+                expenses: expRows,
+                supplier_payment: spRow,
+                customer_id: tx.customer_id || null
+            }
+        });
+
+        // 1. Xóa giao dịch khỏi cash_transactions (đã lưu trong Thùng Rác)
         await pool.query("DELETE FROM cash_transactions WHERE id = $1", [id]);
 
         // 2. Nếu phiếu thu/chi liên quan tới customer_id, đồng bộ lại công nợ
@@ -453,13 +571,16 @@ router.delete('/cash/:id', async (req, res) => {
         }
 
         // 3. Nếu là phiếu chi liên quan tới expenses (chi phí thuế), xóa bản ghi đồng bộ
-        try {
-            await pool.query("DELETE FROM expenses WHERE description LIKE $1", [`%${tx.code}%`]);
-        } catch(e) {}
+        if (tx.code) {
+            try {
+                await pool.query("DELETE FROM expenses WHERE description LIKE $1", [`%${tx.code}%`]);
+            } catch(e) {}
+        }
 
         res.json({ 
-            success: true, 
-            message: `Đã xóa phiếu giao dịch [${tx.code}] (${tx.type === 'THU' ? 'Phiếu Thu' : 'Phiếu Chi'}) khỏi Sổ Quỹ!` 
+            success: true,
+            trashed: true,
+            message: `🗑️ Đã chuyển ${isReceipt ? 'Phiếu Thu' : 'Phiếu Chi'} [${tx.code}] vào Thùng Rác (Lớp 1)! Khi nào rảnh Giám đốc sẽ duyệt xóa vĩnh viễn hoặc khôi phục lại.` 
         });
     } catch(e) {
         res.status(500).json({ success: false, error: e.message });
@@ -627,7 +748,8 @@ router.post('/expenses-book', async (req, res) => {
 
         const method = payment_method || 'Chuyển Khoản';
         const isUNC = method.includes('UNC') || method.includes('Chuyển Khoản');
-        const code = (isUNC ? 'UNC-' : 'PC-') + Date.now().toString().slice(-6);
+        const payPrefix = await resolveCompanyVoucherPrefix(pool, 'CHI', isUNC ? 'UNC-' : 'PC-');
+        const code = (isUNC && payPrefix === 'UNC-' ? 'UNC-' : payPrefix) + Date.now().toString().slice(-6);
         const cat = category || 'Vận hành chung';
         const taxStat = tax_status || 'KHONG_HOA_DON';
         const fund = source_fund || (method === 'Tiền Mặt' ? 'TIEN_MAT_QUY' : 'TK_CONG_TY');
@@ -645,6 +767,8 @@ router.post('/expenses-book', async (req, res) => {
              VALUES ($1, 'CHI', $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING *`,
             [code, target_name, amt, method, cat, taxStat, fund, attachment_url || '', notes || '', costType, createdAt]
         );
+
+        await syncSupplierPaymentFromCashTx(insertRes.rows[0]);
 
         // Nếu là chi có hóa đơn VAT / Bảng kê, tự động đồng bộ sang bảng expenses để báo cáo thuế
         if (taxStat === 'CO_HOA_DON' || taxStat === 'BANG_KE_01') {
@@ -705,6 +829,9 @@ router.put('/expenses-book/:id', async (req, res) => {
             [target_name, amt, method, cat, taxStat, fund, attachment_url || '', notes || '', costType, createdAt, id]
         );
 
+        // Đồng bộ ngay sang supplier_payments (Công nợ Phải Trả Nhà Cung Cấp TK 331)
+        await syncSupplierPaymentFromCashTx(updateRes.rows[0]);
+
         // Đồng bộ cập nhật bảng expenses nếu có liên kết
         try {
             await pool.query(`
@@ -736,10 +863,29 @@ router.delete('/expenses-book/:id', async (req, res) => {
             return res.json({ success: true, message: 'Phiếu chi không tồn tại hoặc đã được xóa trước đó' });
         }
         const tx = txRes.rows[0];
+        const spRow = tx.code ? await detachSupplierPaymentByCode(tx.code) : null;
+
+        await trashBin.moveToTrash(pool, {
+            entity_type: 'CASH_OUT',
+            entity_label: 'Phiếu chi',
+            original_id: tx.id,
+            item_code: tx.code || ('PC-' + tx.id),
+            item_title: `Phiếu chi ${tx.code || ('#' + tx.id)} - ${tx.target_name || 'Chi phí công ty'}`,
+            item_subtitle: `Hạng mục: ${tx.category || '---'} • Quỹ: ${tx.source_fund || '---'} • Ghi chú: ${tx.notes || ''}`,
+            amount: parseFloat(tx.amount || 0),
+            source_module: 'expense-book',
+            req,
+            payload: {
+                cash_transaction: tx,
+                supplier_payment: spRow
+            }
+        });
+
         await pool.query("DELETE FROM cash_transactions WHERE id = $1", [id]);
         res.json({ 
-            success: true, 
-            message: `Đã xóa phiếu chi [${tx.code}] khỏi Sổ Chi!` 
+            success: true,
+            trashed: true,
+            message: `🗑️ Đã chuyển phiếu chi [${tx.code}] vào Thùng Rác (Lớp 1)! Khi nào rảnh Giám đốc sẽ duyệt xóa vĩnh viễn hoặc khôi phục lại.` 
         });
     } catch(e) {
         res.status(500).json({ success: false, error: e.message });
@@ -774,8 +920,7 @@ router.get('/receivables-aging', async (req, res) => {
                         ) ORDER BY o.created_at ASC
                     ) as orders_detail
                 FROM orders o
-                WHERE (o.status IN ('SHIPPING_CMD', 'PACKED', 'SHIPPED', 'COMPLETED') OR o.dispatched_at IS NOT NULL)
-                  AND o.status NOT IN ('CANCELLED', 'RETURNED')
+                WHERE ${customerDebt.deliveredOrderWhereSql('o')}
                   AND o.customer_id IS NOT NULL
                 GROUP BY o.customer_id
             ),
@@ -788,6 +933,7 @@ router.get('/receivables-aging', async (req, res) => {
                     MAX(dt.created_at) as latest_tx_date
                 FROM debt_transactions dt
                 WHERE dt.customer_id IS NOT NULL
+                  AND ${customerDebt.activeDebtTxWhereSql('dt')}
                 GROUP BY dt.customer_id
             )
             SELECT 
@@ -932,8 +1078,7 @@ router.get('/debt-statement', async (req, res) => {
                    COALESCE(NULLIF(o.points_discount::text, '')::numeric, 0) as points_discount,
                    COALESCE(NULLIF(o.subtotal_amount::text, '')::numeric, 0) as subtotal_amount
             FROM orders o
-            WHERE (o.status IN ('SHIPPING_CMD', 'PACKED', 'SHIPPED', 'COMPLETED') OR o.dispatched_at IS NOT NULL)
-              AND o.status NOT IN ('CANCELLED', 'RETURNED')
+            WHERE ${customerDebt.deliveredOrderWhereSql('o')}
               AND (
                   ($1::int > 0 AND (o.customer_id = $1 OR o.customer_name IN (SELECT name FROM customers WHERE id = $1) OR o.customer_name IN (SELECT full_name FROM customers WHERE id = $1)))
                   OR ($2::text != '' AND (o.customer_name = $2 OR o.customer_name ILIKE $2))
@@ -958,22 +1103,57 @@ router.get('/debt-statement', async (req, res) => {
         let statementOrders = [];
 
         // CHẾ ĐỘ MẶC ĐỊNH (không chọn ngày): chỉ đơn chưa thanh toán đủ + giao dịch dư.
-        // Bù trừ FIFO ảo khi đọc (không sửa dữ liệu) để tiền khách chuyển chung được gạch vào đơn cũ nhất.
+        // Bù trừ FIFO ảo khi đọc (không sửa dữ liệu) để tiền khách chuyển chung được gạch vào khoản nợ / đơn cũ nhất.
         const unpaidMode = !from_date && !to_date;
         let fifo = null, hiddenPaidOrders = 0, leftoverCredit = 0;
         if (unpaidMode) {
             const rcv = await pool.query(`
                 SELECT COALESCE(SUM(dt.amount), 0) AS received
                 FROM debt_transactions dt
-                WHERE dt.transaction_type = 'RECEIVE' AND (
+                WHERE dt.transaction_type = 'RECEIVE'
+                  AND ${customerDebt.activeDebtTxWhereSql('dt')}
+                  AND (
                     ($1::int > 0 AND (dt.customer_id = $1 OR dt.customer_name IN (SELECT name FROM customers WHERE id = $1) OR dt.customer_name IN (SELECT full_name FROM customers WHERE id = $1)))
                     OR ($2::text != '' AND (dt.customer_name = $2 OR dt.customer_name ILIKE $2))
                 )`, [cId, cName]);
-            const sumOrderPaid = ordersRes.rows.reduce((a, o) => a + (parseFloat(o.paid_amount) || 0), 0);
-            const settled = Math.max(sumOrderPaid, parseFloat(rcv.rows[0].received) || 0);
-            fifo = erpSyncService.allocateFifo(ordersRes.rows, settled);
+            const payTxRes = await pool.query(`
+                SELECT dt.id, dt.amount, dt.created_at
+                FROM debt_transactions dt
+                WHERE dt.transaction_type = 'PAY'
+                  AND ${customerDebt.activeDebtTxWhereSql('dt')}
+                  AND (
+                    ($1::int > 0 AND (dt.customer_id = $1 OR dt.customer_name IN (SELECT name FROM customers WHERE id = $1) OR dt.customer_name IN (SELECT full_name FROM customers WHERE id = $1)))
+                    OR ($2::text != '' AND (dt.customer_name = $2 OR dt.customer_name ILIKE $2))
+                )
+                ORDER BY dt.created_at ASC`, [cId, cName]);
+            const sumOrderPaid = ordersRes.rows.reduce((a, o) => {
+                const tot = Math.round(parseFloat(o.total_amount) || 0);
+                const dir = Math.min(tot, Math.max(0, Math.round(parseFloat(o.paid_amount) || 0)));
+                return a + dir;
+            }, 0);
+            const settled = Math.max(sumOrderPaid, Math.round(parseFloat(rcv.rows[0].received) || 0));
+            const fifoItems = [
+                ...ordersRes.rows.map(o => ({
+                    id: o.id,
+                    item_key: 'ord_' + o.id,
+                    created_at: o.created_at,
+                    total_amount: o.total_amount,
+                    paid_amount: o.paid_amount
+                })),
+                ...payTxRes.rows.map(t => ({
+                    id: t.id,
+                    item_key: 'tx_' + t.id,
+                    created_at: t.created_at,
+                    total_amount: t.amount,
+                    paid_amount: 0
+                }))
+            ].sort((a, b) => new Date(a.created_at) - new Date(b.created_at) || String(a.item_key).localeCompare(String(b.item_key)));
+            fifo = erpSyncService.allocateFifo(fifoItems, settled);
             let allocated = 0;
-            fifo.forEach(v => { allocated += v.paid; });
+            for (const fi of fifoItems) {
+                const fv = fifo.get(fi.item_key);
+                if (fv) allocated += fv.paid;
+            }
             leftoverCredit = Math.max(0, Math.round(settled) - allocated);
         }
 
@@ -983,7 +1163,7 @@ router.get('/debt-statement', async (req, res) => {
             let paid = parseFloat(ord.paid_amount || 0);
             let rem = parseFloat(ord.remaining || 0);
             if (fifo) {
-                const f = fifo.get(ord.id);
+                const f = fifo.get('ord_' + ord.id) || fifo.get(ord.id);
                 if (!f || f.remaining <= 0) { hiddenPaidOrders++; continue; }
                 paid = f.paid; rem = f.remaining;
             }
@@ -1046,12 +1226,14 @@ router.get('/debt-statement', async (req, res) => {
             });
         }
 
-        // 4. LẤY CÁC GIAO DỊCH THU / NHẬN / ĐƯA TIỀN TỪ debt_transactions
+        // 4. LẤY CÁC GIAO DỊCH THU / NHẬN / ĐƯA TIỀN & NHẬT KÝ ĐIỀU CHỈNH GIÁ TỪ debt_transactions
         let txSql = `
             SELECT dt.id, dt.code, dt.transaction_type, dt.amount, dt.payment_method, dt.source_fund,
                    dt.order_id, dt.order_code, dt.notes, dt.created_by, dt.created_at
             FROM debt_transactions dt
-            WHERE (
+            WHERE dt.transaction_type IN ('RECEIVE', 'PAY', 'PRICE_ADJUST')
+              AND ${customerDebt.activeDebtTxWhereSql('dt')}
+              AND (
                 ($1::int > 0 AND (dt.customer_id = $1 OR dt.customer_name IN (SELECT name FROM customers WHERE id = $1) OR dt.customer_name IN (SELECT full_name FROM customers WHERE id = $1)))
                 OR ($2::text != '' AND (dt.customer_name = $2 OR dt.customer_name ILIKE $2))
             )
@@ -1097,22 +1279,32 @@ router.get('/debt-statement', async (req, res) => {
         const transactions = [];
         const txOrderIds = new Set();
 
+        const priceAdjustedOrderIds = new Set();
         for (const t of txRes.rows) {
-            if (t.order_id) txOrderIds.add(t.order_id);
+            if (t.order_id && t.transaction_type === 'RECEIVE') txOrderIds.add(t.order_id);
+            if (t.order_id && t.transaction_type === 'PRICE_ADJUST') priceAdjustedOrderIds.add(t.order_id);
+            const isPriceAdj = (t.transaction_type === 'PRICE_ADJUST');
             transactions.push({
                 id: t.id,
                 code: t.code,
-                transaction_type: t.transaction_type, // 'RECEIVE' or 'PAY'
+                transaction_type: t.transaction_type, // 'RECEIVE' | 'PAY' | 'PRICE_ADJUST'
                 amount: parseFloat(t.amount || 0),
-                payment_method: t.payment_method || (t.transaction_type === 'RECEIVE' ? 'Chuyển Khoản' : 'Tiền Mặt'),
+                payment_method: t.payment_method || (isPriceAdj ? 'ĐIỀU CHỈNH GIÁ' : (t.transaction_type === 'RECEIVE' ? 'Chuyển Khoản' : 'Tiền Mặt')),
                 source_fund: t.source_fund,
                 order_id: t.order_id,
                 order_code: t.order_code,
-                notes: t.notes || (t.transaction_type === 'RECEIVE' ? 'Khách thanh toán / chuyển khoản cọc' : 'Chi hoàn trả khách'),
+                notes: t.notes || (isPriceAdj ? 'Đã chỉnh giá đơn hoàn thành' : (t.transaction_type === 'RECEIVE' ? 'Khách thanh toán / chuyển khoản cọc' : 'Chi hoàn trả khách')),
                 created_by: t.created_by,
                 created_at: t.created_at,
-                date: t.created_at
+                date: t.created_at,
+                is_price_adjust: isPriceAdj
             });
+        }
+        // Gắn cờ price_adjusted cho các đơn hàng có điều chỉnh giá để sao kê hiển thị rõ
+        for (const so of statementOrders) {
+            if (priceAdjustedOrderIds.has(so.order_id)) {
+                so.price_adjusted = true;
+            }
         }
 
         for (const c of cashRes.rows) {
@@ -1135,10 +1327,28 @@ router.get('/debt-statement', async (req, res) => {
         }
 
         if (unpaidMode) {
-            // Chỉ giữ giao dịch "dư" (ghi nợ/đưa tiền, dư nợ đầu kỳ) từ sổ nợ; khoản thu đã được bù trừ vào đơn.
+            // Chỉ giữ giao dịch "dư" (ghi nợ/đưa tiền, dư nợ đầu kỳ) chưa được thanh toán hết theo FIFO & giữ nhật ký PRICE_ADJUST của các đơn đang hiển thị.
+            const visibleOrderIdSet = new Set(statementOrders.map(o => o.order_id));
             for (let i = transactions.length - 1; i >= 0; i--) {
                 const t = transactions[i];
-                if (t.transaction_type !== 'PAY' || String(t.id).startsWith('cash_')) transactions.splice(i, 1);
+                if (t.transaction_type === 'PRICE_ADJUST') {
+                    if (t.order_id && visibleOrderIdSet.size > 0 && !visibleOrderIdSet.has(t.order_id)) {
+                        transactions.splice(i, 1);
+                    }
+                    continue;
+                }
+                if (t.transaction_type !== 'PAY' || String(t.id).startsWith('cash_')) {
+                    transactions.splice(i, 1);
+                    continue;
+                }
+                const fTx = fifo ? fifo.get('tx_' + t.id) : null;
+                if (fTx) {
+                    if (fTx.remaining <= 0) {
+                        transactions.splice(i, 1);
+                    } else {
+                        t.amount = fTx.remaining;
+                    }
+                }
             }
             txOrderIds.clear();
             if (leftoverCredit > 0) {
@@ -1157,18 +1367,20 @@ router.get('/debt-statement', async (req, res) => {
         let totalPaid = 0;
         let totalReturned = 0;
 
+        let sumReceiveTx = 0;
         for (const t of transactions) {
             if (t.transaction_type === 'RECEIVE') {
-                totalPaid += t.amount;
+                sumReceiveTx += t.amount;
             } else if (t.transaction_type === 'PAY') {
                 totalGross += t.amount;
             }
         }
 
-        for (const ord of statementOrders) {
-            if (ord.paid_amount > 0 && !txOrderIds.has(ord.order_id)) {
-                totalPaid += parseFloat(ord.paid_amount || 0);
-            }
+        if (unpaidMode) {
+            totalPaid = sumReceiveTx + statementOrders.reduce((s, ord) => s + parseFloat(ord.paid_amount || 0), 0);
+        } else {
+            const sumOrdersDirectPaid = statementOrders.reduce((s, ord) => s + parseFloat(ord.paid_amount || 0), 0);
+            totalPaid = Math.max(sumReceiveTx, sumOrdersDirectPaid);
         }
 
         const remainingBalance = totalGross - totalPaid;
@@ -1190,21 +1402,23 @@ router.get('/debt-statement', async (req, res) => {
             });
         }
         for (const t of transactions) {
+            const isPriceAdj = (t.transaction_type === 'PRICE_ADJUST');
             const isRec = (t.transaction_type === 'RECEIVE');
             ledger.push({
                 entry_type: t.transaction_type,
                 id: t.id,
                 code: t.code,
                 date: t.date,
-                type_label: isRec ? 'Tôi đã nhận tiền' : 'Tôi đã đưa tiền',
+                type_label: isPriceAdj ? 'Đã chỉnh giá (Đơn hoàn thành)' : (isRec ? 'Tôi đã nhận tiền' : 'Tôi đã đưa tiền'),
                 notes: t.notes,
                 payment_method: t.payment_method,
                 source_fund: t.source_fund,
                 created_by: t.created_by,
                 items: [],
-                debit: isRec ? 0 : t.amount,
-                credit: isRec ? t.amount : 0,
-                amount: t.amount
+                debit: isPriceAdj ? 0 : (isRec ? 0 : t.amount),
+                credit: isPriceAdj ? 0 : (isRec ? t.amount : 0),
+                amount: t.amount,
+                is_price_adjust: isPriceAdj
             });
         }
         ledger.sort((a, b) => new Date(a.date) - new Date(b.date));
@@ -1274,7 +1488,8 @@ router.post('/collect-debt', async (req, res) => {
         const custName = customer_name || 'Khách Hàng';
         const method = payment_method || 'Chuyển Khoản';
         const fund = source_fund || (method === 'Tiền Mặt' ? 'TIEN_MAT_QUY' : 'TK_CONG_TY');
-        const code = 'PT-' + Date.now().toString().slice(-6);
+        const recPrefix = await resolveCompanyVoucherPrefix(client, 'THU', 'PT-');
+        const code = recPrefix + Date.now().toString().slice(-6);
 
         // 1. Ghi nhận Phiếu Thu vào cash_transactions
         await client.query(`
@@ -1300,12 +1515,11 @@ router.post('/collect-debt', async (req, res) => {
                 remainingToApply -= apply;
             }
         } else {
-            // Thu nợ tổng thể: Trừ theo thứ tự đơn cũ nhất trước (FIFO) - chỉ các đơn đã xuất / có lệnh xuất
+            // Thu nợ tổng thể: Trừ theo thứ tự đơn cũ nhất trước (FIFO) - chỉ các đơn đã giao / hoàn thành
             let orderQuery = `
                 SELECT id, order_code, total_amount, paid_amount 
                 FROM orders 
-                WHERE (status IN ('SHIPPING_CMD', 'PACKED', 'SHIPPED', 'COMPLETED') OR dispatched_at IS NOT NULL)
-                  AND status NOT IN ('CANCELLED', 'RETURNED')
+                WHERE status IN ('SHIPPED', 'COMPLETED')
                   AND (total_amount - COALESCE(paid_amount, 0)) > 0
             `;
             let params = [];
@@ -1369,288 +1583,504 @@ router.post('/collect-debt', async (req, res) => {
 });
 
 // ==========================================
-// API BÁO CÁO THUẾ GTGT (HỖ TRỢ KẾ TOÁN TRƯỞNG)
+// API BÁO CÁO THUẾ GTGT CHUẨN THÔNG TƯ 80/2021 (THÁNG / QUÝ / NĂM)
 // ==========================================
+const taxReportService = require('../services/taxReport.service');
+const taxModulesService = require('../services/taxModules.service');
+const taxInvoiceBomService = require('../services/taxInvoiceBom.service');
+const holdingAnalyticsService = require('../services/holdingAnalytics.service');
+
 router.get('/tax-summary', async (req, res) => {
     try {
-        const { period } = req.query; // Format: YYYY-MM hoặc YYYY
-        const currentPeriod = period || new Date().toISOString().slice(0, 7); // Mặc định tháng hiện tại: 2026-08
+        const result = await taxReportService.getTaxSummaryReport({
+            period_type: req.query.period_type || '',
+            period: req.query.period || ''
+        }, pool);
+        res.json(result);
+    } catch (err) {
+        console.error('[Accounting /tax-summary] Error:', err);
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
 
-        // 1. Lấy danh sách Hóa Đơn Bán Ra (Chỉ lấy các hóa đơn ĐÃ PHÁT HÀNH chính thức hoặc NHẬP TAY)
-        const outRes = await pool.query(`
-            SELECT * FROM invoices 
-            WHERE (status IN ('ISSUED', 'Đã Phát Hành') OR ref_type = 'MANUAL')
-              AND (issued_at::text LIKE $1 OR created_at::text LIKE $1)
-            ORDER BY issued_at DESC, id DESC
-        `, [`${currentPeriod}%`]);
+// LƯU CẤU HÌNH & ĐIỀU CHỈNH KỲ THUẾ: [22], [37], [38], [39a], [40b], [42], THUẾ SUẤT TNDN & KHÓA KỲ
+router.put('/tax-period-settings', async (req, res) => {
+    try {
+        await taxReportService.ensureTaxSchema(pool);
+        const b = req.body || {};
+        const periodKey = String(b.period_key || b.period || '').trim();
+        if (!periodKey) return res.status(400).json({ success: false, error: 'Thiếu mã kỳ thuế (VD: 2026-Q4 hoặc 2026-12)!' });
 
-        let vatOut0 = 0, vatOut8 = 0, vatOut10 = 0;
-        let revOut0 = 0, revOut8 = 0, revOut10 = 0;
-        let totalRevOut = 0, totalVatOut = 0;
+        const curRes = await pool.query(`SELECT * FROM tax_period_settings WHERE period_key = $1 LIMIT 1`, [periodKey]);
+        const cur = curRes.rows[0] || {};
 
-        const outList = outRes.rows.map(inv => {
-            const total = parseFloat(inv.total_amount || 0);
-            const vat = parseFloat(inv.vat_amount || 0);
-            const net = parseFloat(inv.amount_before_tax || (total - vat));
-            const rate = parseInt(inv.vat_rate || 8);
+        const numOrCur = (field, def = 0) => b[field] !== undefined ? Math.max(0, Math.round(parseFloat(b[field]) || 0)) : Math.max(0, Math.round(parseFloat(cur[field] ?? def) || 0));
+        const carryIn = numOrCur('carry_forward_in', 0);
+        const useManualCarry = b.use_manual_carry !== undefined ? Boolean(b.use_manual_carry) : Boolean(cur.use_manual_carry);
+        const adj37 = numOrCur('adj_decrease_37', 0);
+        const adj38 = numOrCur('adj_increase_38', 0);
+        const tr39a = numOrCur('transfer_in_39a', 0);
+        const off40b = numOrCur('project_offset_40b', 0);
+        const ref42 = numOrCur('refund_request_42', 0);
+        const adjNotes = b.adj_notes !== undefined ? String(b.adj_notes || '').trim() : String(cur.adj_notes || '');
+        const citRate = b.cit_rate !== undefined ? Math.min(Math.max(parseFloat(b.cit_rate) || 20, 0), 50) : (parseFloat(cur.cit_rate) || 20);
+        const citPriorLoss = numOrCur('cit_prior_loss_c3a', 0);
+        const citPrepaid = numOrCur('cit_prepaid_e', 0);
+        const isLocked = b.is_locked !== undefined ? Boolean(b.is_locked) : Boolean(cur.is_locked);
+        const notes = b.notes !== undefined ? String(b.notes || '').trim() : String(cur.notes || '');
+        const actor = String(req.user?.full_name || req.user?.username || 'Kế toán trưởng');
 
-            totalRevOut += net;
-            totalVatOut += vat;
-
-            if (rate === 0) { revOut0 += net; vatOut0 += vat; }
-            else if (rate === 10) { revOut10 += net; vatOut10 += vat; }
-            else { revOut8 += net; vatOut8 += vat; }
-
-            let items = [];
-            if (typeof inv.items_snapshot === 'string') {
-                try { items = JSON.parse(inv.items_snapshot); } catch(e) {}
-            } else if (Array.isArray(inv.items_snapshot)) {
-                items = inv.items_snapshot;
-            }
-
-            return {
-                id: inv.id,
-                ref_id: inv.ref_id,
-                ref_type: inv.ref_type,
-                invoice_no: inv.invoice_no,
-                invoice_symbol: inv.invoice_symbol || '1C26T-AA/26E',
-                issued_at: inv.issued_at || inv.created_at,
-                company_name: inv.company_name || 'Khách Lẻ',
-                tax_code: inv.tax_code || '',
-                amount_before_tax: net,
-                vat_rate: rate,
-                vat_amount: vat,
-                total_amount: total,
-                provider: inv.provider,
-                items: items
-            };
-        });
-
-        // 2. Lấy danh sách Hóa Đơn Mua Vào (Từ bảng expenses có has_invoice = true)
-        const inRes = await pool.query(`
-            SELECT * FROM expenses 
-            WHERE has_invoice = true 
-              AND expense_date::text LIKE $1
-            ORDER BY expense_date DESC, id DESC
-        `, [`${currentPeriod}%`]);
-
-        let totalRevIn = 0, totalVatIn = 0;
-        const inList = inRes.rows.map(exp => {
-            const total = parseFloat(exp.total_amount || 0);
-            const vat = parseFloat(exp.vat_amount || 0);
-            const net = parseFloat(exp.amount_before_tax || (total - vat));
-            const needUNC = total >= 20000000;
-
-            totalRevIn += net;
-            totalVatIn += vat;
-
-            return {
-                id: exp.id,
-                expense_date: exp.expense_date,
-                category: exp.category,
-                description: exp.description,
-                vendor_name: exp.vendor_name,
-                vendor_tax_code: exp.vendor_tax_code,
-                invoice_no: exp.invoice_no,
-                amount_before_tax: net,
-                vat_rate: exp.vat_rate || (vat > 0 ? 8 : 0),
-                vat_amount: vat,
-                total_amount: total,
-                need_unc: needUNC,
-                unc_status: needUNC ? 'Yêu cầu UNC ngân hàng (>20Tr)' : 'Hợp lệ thanh toán tiền mặt'
-            };
-        });
-
-        // 3. Tính toán nghĩa vụ thuế GTGT kỳ này
-        const vatDifference = totalVatOut - totalVatIn;
-        const vatPayable = Math.max(0, vatDifference); // Thuế GTGT phải nộp (Chỉ tiêu [40])
-        const vatCarriedForward = Math.max(0, -vatDifference); // Thuế GTGT còn được khấu trừ chuyển kỳ sau (Chỉ tiêu [43])
+        const { rows } = await pool.query(`
+            INSERT INTO tax_period_settings (
+                period_key, carry_forward_in, use_manual_carry,
+                adj_decrease_37, adj_increase_38, transfer_in_39a, project_offset_40b, refund_request_42, adj_notes,
+                cit_rate, cit_prior_loss_c3a, cit_prepaid_e, is_locked, notes, updated_by, updated_at
+            ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, NOW())
+            ON CONFLICT (period_key) DO UPDATE SET
+                carry_forward_in = EXCLUDED.carry_forward_in,
+                use_manual_carry = EXCLUDED.use_manual_carry,
+                adj_decrease_37 = EXCLUDED.adj_decrease_37,
+                adj_increase_38 = EXCLUDED.adj_increase_38,
+                transfer_in_39a = EXCLUDED.transfer_in_39a,
+                project_offset_40b = EXCLUDED.project_offset_40b,
+                refund_request_42 = EXCLUDED.refund_request_42,
+                adj_notes = EXCLUDED.adj_notes,
+                cit_rate = EXCLUDED.cit_rate,
+                cit_prior_loss_c3a = EXCLUDED.cit_prior_loss_c3a,
+                cit_prepaid_e = EXCLUDED.cit_prepaid_e,
+                is_locked = EXCLUDED.is_locked,
+                notes = EXCLUDED.notes,
+                updated_by = EXCLUDED.updated_by,
+                updated_at = NOW()
+            RETURNING *
+        `, [periodKey, carryIn, useManualCarry, adj37, adj38, tr39a, off40b, ref42, adjNotes, citRate, citPriorLoss, citPrepaid, isLocked, notes, actor]);
 
         res.json({
             success: true,
-            period: currentPeriod,
-            summary: {
-                total_rev_out: totalRevOut,
-                total_vat_out: totalVatOut,
-                rev_out_0: revOut0, vat_out_0: vatOut0,
-                rev_out_8: revOut8, vat_out_8: vatOut8,
-                rev_out_10: revOut10, vat_out_10: vatOut10,
-                total_rev_in: totalRevIn,
-                total_vat_in: totalVatIn,
-                vat_payable: vatPayable,
-                vat_carried_forward: vatCarriedForward
-            },
-            vat_out_list: outList,
-            vat_in_list: inList
+            data: rows[0],
+            message: `✅ Đã lưu điều chỉnh chỉ tiêu tờ khai kỳ ${periodKey}!`
         });
+    } catch (err) {
+        console.error('[Accounting PUT /tax-period-settings] Error:', err);
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+
+// BÀN ĐỐI SOÁT & GÁN NỐI ĐƠN HÀNG <-> HÓA ĐƠN VININVOICE
+router.get('/tax-reconciliation', async (req, res) => {
+    try {
+        const result = await taxReportService.getOrderInvoiceReconciliation({
+            period_type: req.query.period_type || '',
+            period: req.query.period || ''
+        }, pool);
+        res.json(result);
+    } catch (err) {
+        console.error('[Accounting /tax-reconciliation] Error:', err);
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+
+router.post('/tax-reconciliation/link', async (req, res) => {
+    try {
+        const result = await taxReportService.linkOrderToInvoice(req.body || {}, req.user, pool);
+        res.json(result);
+    } catch (err) {
+        res.status(400).json({ success: false, error: err.message });
+    }
+});
+
+router.delete('/tax-reconciliation/link', async (req, res) => {
+    try {
+        const result = await taxReportService.unlinkOrderFromInvoice(req.body || req.query || {}, pool);
+        res.json(result);
+    } catch (err) {
+        res.status(400).json({ success: false, error: err.message });
+    }
+});
+
+router.post('/tax-reconciliation/auto-match', async (req, res) => {
+    try {
+        const result = await taxReportService.autoMatchHighConfidence(req.body || {}, req.user, pool);
+        res.json(result);
     } catch (err) {
         res.status(500).json({ success: false, error: err.message });
     }
 });
 
+router.post('/tax-reconciliation/approve-batch', async (req, res) => {
+    try {
+        const result = await taxReportService.approveMatchBatch(req.body || {}, req.user, pool);
+        res.json(result);
+    } catch (err) {
+        res.status(400).json({ success: false, error: err.message });
+    }
+});
+
+router.post('/tax-reconciliation/order-exception', async (req, res) => {
+    try {
+        const result = await taxReportService.setOrderTaxException(req.body || {}, req.user, pool);
+        res.json(result);
+    } catch (err) {
+        res.status(400).json({ success: false, error: err.message });
+    }
+});
+
+router.post('/tax-reconciliation/standalone-invoice', async (req, res) => {
+    try {
+        const result = await taxReportService.markInvoiceStandalone(req.body || {}, req.user, pool);
+        res.json(result);
+    } catch (err) {
+        res.status(400).json({ success: false, error: err.message });
+    }
+});
+
+// QUY TẮC XUẤT HÓA ĐƠN DOANH NGHIỆP VN (BOM BÓC TÁCH TỦ ĐIỆN & HÀNG KHÔNG XUẤT HÓA ĐƠN: PHÍ SHIP / ĐỒ TỰ CHẾ)
+router.get('/tax-bom-rules', async (req, res) => {
+    try {
+        const rules = await taxInvoiceBomService.listRules(pool);
+        res.json({ success: true, data: rules });
+    } catch (err) {
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+
+router.post('/tax-bom-rules', async (req, res) => {
+    try {
+        const actor = req.user?.full_name || req.user?.username || 'KeToan';
+        const saved = await taxInvoiceBomService.saveRule(pool, req.body || {}, actor);
+        res.json({ success: true, data: saved, message: `✅ Đã lưu quy tắc "${saved.title}"!` });
+    } catch (err) {
+        res.status(400).json({ success: false, error: err.message });
+    }
+});
+
+router.delete('/tax-bom-rules/:id', async (req, res) => {
+    try {
+        await taxInvoiceBomService.deleteRule(pool, req.params.id);
+        res.json({ success: true, message: '🗑️ Đã xóa quy tắc xuất hóa đơn!' });
+    } catch (err) {
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+
+router.post('/tax-bom-rules/simulate', async (req, res) => {
+    try {
+        const b = req.body || {};
+        const rules = await taxInvoiceBomService.listRules(pool, { activeOnly: true });
+        const result = taxInvoiceBomService.transformItemsWithRules(
+            Array.isArray(b.items) ? b.items : [],
+            rules,
+            { shippingFee: Number(b.shipping_fee) || 0 }
+        );
+        res.json({ success: true, data: result });
+    } catch (err) {
+        res.status(400).json({ success: false, error: err.message });
+    }
+});
+
+// PHÂN LOẠI CHI PHÍ HỢP LỆ (CÓ HĐ VAT) vs KHÔNG HỢP LỆ & PHƯƠNG ÁN XỬ LÝ KẾ TOÁN
+router.get('/tax-expense-compliance', async (req, res) => {
+    try {
+        const result = await taxReportService.getExpenseComplianceReport({
+            period_type: req.query.period_type || '',
+            period: req.query.period || ''
+        }, pool);
+        res.json(result);
+    } catch (err) {
+        console.error('[Accounting /tax-expense-compliance] Error:', err);
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+
+router.post('/tax-expense-compliance/resolve', async (req, res) => {
+    try {
+        const result = await taxReportService.setExpenseTaxResolution(req.body || {}, req.user, pool);
+        res.json(result);
+    } catch (err) {
+        res.status(400).json({ success: false, error: err.message });
+    }
+});
+
+// CÁC MODULE CON MỚI: PRE-FLIGHT AUDIT, TNCN 05/KK, KHO THUẾ TK156, CÔNG NỢ 131/331, SỔ QUỸ 111/112
+router.get('/tax-preflight', async (req, res) => {
+    try {
+        const result = await taxModulesService.getTaxPreflightAudit({
+            period_type: req.query.period_type || '',
+            period: req.query.period || ''
+        }, pool);
+        res.json(result);
+    } catch (err) {
+        console.error('[Accounting /tax-preflight] Error:', err);
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+
+router.get('/tax-pit-payroll', async (req, res) => {
+    try {
+        const result = await taxModulesService.getTaxPitPayrollReport({
+            period_type: req.query.period_type || '',
+            period: req.query.period || ''
+        }, pool);
+        res.json(result);
+    } catch (err) {
+        console.error('[Accounting /tax-pit-payroll] Error:', err);
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+
+router.get('/tax-inventory-156', async (req, res) => {
+    try {
+        const result = await taxModulesService.getTaxInventoryCogsReport({
+            period_type: req.query.period_type || '',
+            period: req.query.period || ''
+        }, pool);
+        res.json(result);
+    } catch (err) {
+        console.error('[Accounting /tax-inventory-156] Error:', err);
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+
+router.get('/tax-debt-131-331', async (req, res) => {
+    try {
+        const result = await taxModulesService.getTaxDebtLedgerReport({
+            period_type: req.query.period_type || '',
+            period: req.query.period || ''
+        }, pool);
+        res.json(result);
+    } catch (err) {
+        console.error('[Accounting /tax-debt-131-331] Error:', err);
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+
+router.get('/tax-cash-111-112', async (req, res) => {
+    try {
+        const result = await taxModulesService.getTaxCashBankReport({
+            period_type: req.query.period_type || '',
+            period: req.query.period || ''
+        }, pool);
+        res.json(result);
+    } catch (err) {
+        console.error('[Accounting /tax-cash-111-112] Error:', err);
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+
+// XUẤT FILE XML TỜ KHAI 01/GTGT CHUẨN HTKK TỔNG CỤC THUẾ (NẠP THẲNG VÀO PHẦN MỀM HTKK!)
+router.get('/tax-export-xml', async (req, res) => {
+    try {
+        const q = { period_type: req.query.period_type || '', period: req.query.period || '' };
+        const taxData = await taxReportService.getTaxSummaryReport(q, pool);
+        const xmlBuf = taxModulesService.buildHtkk01GtgtXml(taxData);
+        const mst = String(taxData.company?.tax_code || req.company?.code || 'HQ').replace(/[^0-9A-Za-z_-]/g, '');
+        const fname = `01_GTGT_${mst}_${taxData.period || 'all'}.xml`;
+        res.setHeader('Content-Type', 'application/xml; charset=utf-8');
+        res.setHeader('Content-Disposition', `attachment; filename="${fname}"`);
+        res.send(xmlBuf);
+    } catch (err) {
+        console.error('[Accounting /tax-export-xml] Error:', err);
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+
+// XUẤT TRỌN BỘ HỒ SƠ THUẾ (.ZIP ĐỒNG NHẤT 100% VỚI TỜ KHAI HTKK + XML + 12 SHEET EXCEL + CSV SỔ SÁCH)
+router.get('/tax-export-zip', async (req, res) => {
+    try {
+        const compCode = String(req.company?.code || 'HQ').toUpperCase();
+        const result = await holdingAnalyticsService.buildTaxVaultZip({
+            companyCode: compCode,
+            period_type: req.query.period_type || 'quarter',
+            period: req.query.period || ''
+        });
+        res.setHeader('Content-Type', 'application/zip');
+        res.setHeader('Content-Disposition', `attachment; filename="${result.filename}"`);
+        res.setHeader('Content-Length', result.buffer.length);
+        res.send(result.buffer);
+    } catch (err) {
+        console.error('[Accounting /tax-export-zip] Error:', err);
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+
+// XUẤT FILE EXCEL CHUẨN KẾ TOÁN THUẾ & HTKK TRỌN BỘ 12 SHEET (.XLSX — ĐỦ 100% DÒNG KHÔNG CẮT 200!)
+router.get('/tax-export-xlsx', async (req, res) => {
+    try {
+        const q = { period_type: req.query.period_type || '', period: req.query.period || '' };
+        const [taxData, pnlData, recData, compData, pitData, invData, debtData, cashData] = await Promise.all([
+            taxReportService.getTaxSummaryReport(q, pool),
+            taxReportService.getDualBookFinancialStatement(q, pool),
+            taxReportService.getOrderInvoiceReconciliation({ ...q, export_all: true }, pool),
+            taxReportService.getExpenseComplianceReport(q, pool),
+            taxModulesService.getTaxPitPayrollReport(q, pool),
+            taxModulesService.getTaxInventoryCogsReport(q, pool),
+            taxModulesService.getTaxDebtLedgerReport(q, pool),
+            taxModulesService.getTaxCashBankReport(q, pool)
+        ]);
+        const preflightData = await taxModulesService.getTaxPreflightAudit(q, pool, {
+            taxData, pnlData, recData, compData, pitData, invData, debtData, cashData
+        });
+        const buf = taxModulesService.buildFullTaxExcelWorkbook({
+            taxData, pnlData, recData, compData, pitData, invData, debtData, cashData, preflightData
+        });
+        const compCode = String(req.company?.code || 'HQ').toUpperCase();
+        const fname = `BaoCaoThue_HTKK_${compCode}_${taxData.period || 'all'}.xlsx`;
+        res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+        res.setHeader('Content-Disposition', `attachment; filename="${fname}"`);
+        res.send(buf);
+    } catch (err) {
+        console.error('[Accounting /tax-export-xlsx] Error:', err);
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+
 // ==========================================
-// API BÁO CÁO TÀI CHÍNH QUẢN TRỊ & P&L THỰC TẾ
+// API BÁO CÁO TÀI CHÍNH 2 SỔ (SỔ THUẾ vs QUẢN TRỊ) & THUẾ TNDN
+// Đã loại trừ hoàn toàn tiền trả NCC & hoàn cọc khách khỏi chi phí vận hành!
 // ==========================================
 router.get('/financial-statement', async (req, res) => {
     try {
-        const { period } = req.query; // Format: YYYY-MM hoặc YYYY
-        const currentPeriod = period || new Date().toISOString().slice(0, 7);
+        const result = await taxReportService.getDualBookFinancialStatement({
+            period_type: req.query.period_type || '',
+            period: req.query.period || ''
+        }, pool);
+        res.json(result);
+    } catch (err) {
+        console.error('[Accounting /financial-statement] Error:', err);
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
 
-        // 1. Doanh thu thuần & Giá vốn hàng bán (COGS) từ Đơn hàng trong kỳ
-        const orderRes = await pool.query(`
-            SELECT o.id, o.order_code, o.total_amount, o.paid_amount, o.status, o.created_at,
-                   COALESCE(SUM(oi.quantity * COALESCE(p.import_price, 0)), 0) as total_cogs
-            FROM orders o
-            LEFT JOIN order_items oi ON o.id = oi.order_id
-            LEFT JOIN products p ON oi.product_id = p.id
-            WHERE (o.status IN ('SHIPPING_CMD', 'PACKED', 'SHIPPED', 'COMPLETED') OR o.dispatched_at IS NOT NULL)
-              AND o.status NOT IN ('CANCELLED', 'RETURNED')
-              AND o.created_at::text LIKE $1
-            GROUP BY o.id
-        `, [`${currentPeriod}%`]);
+// ==========================================
+// API KHO DỮ LIỆU KẾ TOÁN & THUẾ LỊCH SỬ (2019 -> NAY)
+// Hỗ trợ nạp hàng loạt XML HTKK/eTax (tự bóc chỉ tiêu), PDF, Excel, nhập tay & so sánh đa năm!
+// ==========================================
+router.get('/tax-history', async (req, res) => {
+    try {
+        const result = await taxHistoryService.getHistoricalOverview({
+            start_year: req.query.start_year || 2019
+        }, pool);
+        res.json(result);
+    } catch (err) {
+        console.error('[Accounting /tax-history] Error:', err);
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
 
-        let totalGrossRevenue = 0;
-        let totalCOGS = 0;
-        orderRes.rows.forEach(r => {
-            totalGrossRevenue += parseFloat(r.total_amount || 0);
-            totalCOGS += parseFloat(r.total_cogs || 0);
-        });
+router.post('/tax-history/upload', uploadTaxArchive.array('files', 50), async (req, res) => {
+    try {
+        const files = req.files || [];
+        if (!files.length) return res.status(400).json({ success: false, error: 'Chưa chọn tệp nào để tải lên!' });
+        const result = await taxHistoryService.ingestUploadedFiles(files, req.body || {}, req.user, pool);
+        res.json(result);
+    } catch (err) {
+        console.error('[Accounting /tax-history/upload] Error:', err);
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
 
-        // 2. Chi phí từ Sổ Quỹ (cash_transactions) và Bảng Expenses trong kỳ
-        const cashExpRes = await pool.query(`
-            SELECT 
-                category,
-                tax_status,
-                COALESCE(SUM(amount), 0) as total_amt
-            FROM cash_transactions
-            WHERE type = 'CHI' AND created_at::text LIKE $1
-            GROUP BY category, tax_status
-        `, [`${currentPeriod}%`]);
-
-        // Phân loại chi phí theo nhóm và theo hóa đơn
-        let expShipping = { invoiced: 0, non_invoiced: 0, total: 0 };
-        let expRent = { invoiced: 0, non_invoiced: 0, total: 0 };
-        let expLabor = { invoiced: 0, non_invoiced: 0, total: 0 };
-        let expOwnerLoan = { invoiced: 0, non_invoiced: 0, total: 0 };
-        let expGeneral = { invoiced: 0, non_invoiced: 0, total: 0 };
-
-        cashExpRes.rows.forEach(r => {
-            const amt = parseFloat(r.total_amt || 0);
-            const isTaxValid = ['CO_HOA_DON', 'BANG_KE_01', 'KHOAN_VIEC_08'].includes(r.tax_status);
-            const cat = (r.category || '').toLowerCase();
-
-            let targetGroup = expGeneral;
-            if (cat.includes('giao hàng') || cat.includes('vận chuyển') || cat.includes('ship')) {
-                targetGroup = expShipping;
-            } else if (cat.includes('thuê') || cat.includes('kho') || cat.includes('mặt bằng') || cat.includes('văn phòng')) {
-                targetGroup = expRent;
-            } else if (cat.includes('thời vụ') || cat.includes('nhân công') || cat.includes('bốc xếp')) {
-                targetGroup = expLabor;
-            } else if (cat.includes('vay') || cat.includes('chủ sở hữu') || cat.includes('tài chính')) {
-                targetGroup = expOwnerLoan;
+router.post('/tax-history/save', uploadTaxArchive.single('file'), async (req, res) => {
+    try {
+        const payload = { ...(req.body || {}) };
+        if (req.file) {
+            payload.file_url = `/uploads/tax-archive/${path.basename(req.file.path)}`;
+            payload.file_name = Buffer.from(req.file.originalname || req.file.filename, 'latin1').toString('utf8');
+            payload.file_size = req.file.size || 0;
+            const ext = path.extname(payload.file_name).toLowerCase();
+            if (!payload.source_format || payload.source_format === 'MANUAL') {
+                payload.source_format = ext === '.xml' ? 'XML_HTKK' : (ext === '.pdf' ? 'PDF' : (ext === '.xlsx' || ext === '.xls' ? 'EXCEL' : 'FILE'));
             }
+        }
+        const saved = await taxHistoryService.upsertFiling(payload, req.user, pool);
+        res.json({ success: true, record: saved, message: '✅ Đã lưu hồ sơ kế toán lịch sử thành công!' });
+    } catch (err) {
+        console.error('[Accounting /tax-history/save] Error:', err);
+        res.status(400).json({ success: false, error: err.message });
+    }
+});
 
-            if (isTaxValid) {
-                targetGroup.invoiced += amt;
-            } else {
-                targetGroup.non_invoiced += amt;
-            }
-            targetGroup.total += amt;
-        });
+router.put('/tax-history/:id', uploadTaxArchive.single('file'), async (req, res) => {
+    try {
+        const payload = { ...(req.body || {}), id: Number(req.params.id) };
+        if (req.file) {
+            payload.file_url = `/uploads/tax-archive/${path.basename(req.file.path)}`;
+            payload.file_name = Buffer.from(req.file.originalname || req.file.filename, 'latin1').toString('utf8');
+            payload.file_size = req.file.size || 0;
+        }
+        const saved = await taxHistoryService.upsertFiling(payload, req.user, pool);
+        if (!saved) return res.status(404).json({ success: false, error: 'Không tìm thấy hồ sơ cần sửa.' });
+        res.json({ success: true, record: saved, message: '✅ Đã cập nhật số liệu hồ sơ lịch sử!' });
+    } catch (err) {
+        res.status(400).json({ success: false, error: err.message });
+    }
+});
 
-        // 3. Chi phí tiền lương chính thức nhân sự từ bảng payrolls
-        let totalPayrollCost = 0;
-        try {
-            const payRes = await pool.query(`
-                SELECT COALESCE(SUM(total_gross_salary + total_commission + total_allowance + total_bonus + total_insurance_comp), 0) as payroll_total
-                FROM payrolls
-                WHERE period_key = $1 OR period_key LIKE $2
-            `, [currentPeriod, `${currentPeriod}%`]);
-            totalPayrollCost = parseFloat(payRes.rows[0]?.payroll_total || 0);
-        } catch (e) {}
+router.delete('/tax-history/:id', async (req, res) => {
+    try {
+        const deleted = await taxHistoryService.deleteFiling(Number(req.params.id), pool);
+        if (!deleted) return res.status(404).json({ success: false, error: 'Không tìm thấy hồ sơ cần xóa.' });
+        res.json({ success: true, message: '🗑️ Đã xóa hồ sơ lịch sử.' });
+    } catch (err) {
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
 
-        // 4. Chi phí lãi vay ngân hàng từ bảng loan_repayments
-        let totalInterestBank = 0;
-        try {
-            const loanRes = await pool.query(`
-                SELECT COALESCE(SUM(interest_paid), 0) as interest_total
-                FROM loan_repayments
-                WHERE repayment_date::text LIKE $1
-            `, [`${currentPeriod}%`]);
-            totalInterestBank = parseFloat(loanRes.rows[0]?.interest_total || 0);
-        } catch (e) {}
+router.get('/tax-history/template-xlsx', async (req, res) => {
+    try {
+        const buf = taxHistoryService.buildHistoryTemplateWorkbook();
+        res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+        res.setHeader('Content-Disposition', 'attachment; filename="Mau_Nhap_KeToan_LichSu_2019_Nay.xlsx"');
+        res.send(buf);
+    } catch (err) {
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
 
-        // 5. Tổng hợp các cột P&L 3 Cột (Có HĐ, Không HĐ, Tổng thực tế)
-        const totalExpInvoiced = expShipping.invoiced + expRent.invoiced + expLabor.invoiced + expOwnerLoan.invoiced + expGeneral.invoiced + totalPayrollCost + totalInterestBank;
-        const totalExpNonInvoiced = expShipping.non_invoiced + expRent.non_invoiced + expLabor.non_invoiced + expOwnerLoan.non_invoiced + expGeneral.non_invoiced;
-        const totalOperatingExpenses = totalExpInvoiced + totalExpNonInvoiced;
+router.post('/tax-history/import-xlsx', uploadTaxArchive.single('file'), async (req, res) => {
+    try {
+        if (!req.file) return res.status(400).json({ success: false, error: 'Chưa chọn file Excel mẫu!' });
+        const result = await taxHistoryService.importHistoryExcel(req.file.path, req.user, pool);
+        try { fs.unlinkSync(req.file.path); } catch (_) {}
+        res.json(result);
+    } catch (err) {
+        console.error('[Accounting /tax-history/import-xlsx] Error:', err);
+        res.status(400).json({ success: false, error: err.message });
+    }
+});
 
-        const grossProfit = totalGrossRevenue - totalCOGS;
-        const profitBeforeTaxReal = grossProfit - totalOperatingExpenses; // Lợi nhuận trước thuế thực tế
+router.get('/tax-history/export-xlsx', async (req, res) => {
+    try {
+        const overview = await taxHistoryService.getHistoricalOverview({ start_year: req.query.start_year || 2019 }, pool);
+        const buf = taxHistoryService.buildMultiYearExcelWorkbook(overview);
+        const compCode = String(req.company?.code || 'HQ').toUpperCase();
+        const fname = `BaoCao_KeToan_DaNam_${compCode}_${overview.founding_year}_${overview.current_year}.xlsx`;
+        res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+        res.setHeader('Content-Disposition', `attachment; filename="${fname}"`);
+        res.send(buf);
+    } catch (err) {
+        console.error('[Accounting /tax-history/export-xlsx] Error:', err);
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
 
-        // Tính thuế TNDN ước tính: Sổ thuế loại trừ toàn bộ chi phí không có hóa đơn (Chỉ tiêu B4)
-        const profitTaxBook = grossProfit - totalExpInvoiced; // Lợi nhuận theo sổ thuế (sẽ cao hơn do mất chi phí không HĐ)
-        const estimatedCitTax = Math.max(0, profitTaxBook * 0.20); // Thuế TNDN 20%
-        const netProfitPocket = profitBeforeTaxReal - estimatedCitTax; // Lợi nhuận ròng thực sự bỏ túi
-
-        // 6. Tổng hợp công nợ 131 & 331
-        let ar131 = 0;
-        try {
-            const arRes = await pool.query("SELECT COALESCE(SUM(total_amount - COALESCE(paid_amount,0)), 0) as ar FROM orders WHERE (status IN ('SHIPPING_CMD', 'PACKED', 'SHIPPED', 'COMPLETED') OR dispatched_at IS NOT NULL) AND status NOT IN ('CANCELLED', 'RETURNED')");
-            ar131 = parseFloat(arRes.rows[0]?.ar || 0);
-        } catch (e) {}
-
-        let ap331 = 0;
-        try {
-            const apRes = await pool.query("SELECT COALESCE(SUM(total_amount), 0) as ap FROM expenses WHERE has_invoice = true AND expense_date::text LIKE $1", [`${currentPeriod}%`]);
-            ap331 = parseFloat(apRes.rows[0]?.ap || 0);
-        } catch (e) {}
-
-        res.json({
-            success: true,
-            period: currentPeriod,
-            pnl_3cols: {
-                revenue: { invoiced: totalGrossRevenue, non_invoiced: 0, total: totalGrossRevenue },
-                cogs: { invoiced: totalCOGS, non_invoiced: 0, total: totalCOGS },
-                gross_profit: { invoiced: grossProfit, non_invoiced: 0, total: grossProfit },
-                expenses: {
-                    shipping: expShipping,
-                    rent: expRent,
-                    labor: expLabor,
-                    owner_loan: expOwnerLoan,
-                    payroll: { invoiced: totalPayrollCost, non_invoiced: 0, total: totalPayrollCost },
-                    bank_interest: { invoiced: totalInterestBank, non_invoiced: 0, total: totalInterestBank },
-                    general: expGeneral,
-                    total_invoiced: totalExpInvoiced,
-                    total_non_invoiced: totalExpNonInvoiced,
-                    total_operating: totalOperatingExpenses
-                },
-                profit_before_tax_real: profitBeforeTaxReal,
-                profit_tax_book: profitTaxBook,
-                non_deductible_b4: totalExpNonInvoiced,
-                estimated_cit_tax: estimatedCitTax,
-                net_profit_pocket: netProfitPocket,
-                net_margin_pocket: totalGrossRevenue > 0 ? ((netProfitPocket / totalGrossRevenue) * 100).toFixed(2) : '0.00'
-            },
-            pnl: {
-                gross_revenue: totalGrossRevenue,
-                deductions: 0,
-                net_revenue: totalGrossRevenue,
-                cogs: totalCOGS,
-                gross_profit: grossProfit,
-                gross_margin: totalGrossRevenue > 0 ? ((grossProfit / totalGrossRevenue) * 100).toFixed(2) : '0.00',
-                operating_expenses: totalOperatingExpenses,
-                payroll_expenses: totalPayrollCost,
-                interest_expenses: totalInterestBank,
-                total_expenses: totalOperatingExpenses,
-                net_profit: netProfitPocket,
-                net_margin: totalGrossRevenue > 0 ? ((netProfitPocket / totalGrossRevenue) * 100).toFixed(2) : '0.00'
-            },
-            balance_indicators: {
-                receivables_131: ar131,
-                payables_331: ap331
-            }
-        });
+router.post('/tax-history/apply-carry-22', async (req, res) => {
+    try {
+        const { target_period_key, amount, source_title } = req.body || {};
+        if (!target_period_key) return res.status(400).json({ success: false, error: 'Thiếu kỳ mục tiêu!' });
+        await taxReportService.ensureTaxSchema(pool);
+        const updatedBy = (req.user && (req.user.full_name || req.user.username)) || 'Kế toán';
+        const val = Math.max(0, Number(amount) || 0);
+        await pool.query(`
+            INSERT INTO tax_period_settings (period_key, carry_forward_in, use_manual_carry, adj_notes, updated_by, updated_at)
+            VALUES ($1, $2, TRUE, $3, $4, NOW())
+            ON CONFLICT (period_key) DO UPDATE SET
+                carry_forward_in = EXCLUDED.carry_forward_in,
+                use_manual_carry = TRUE,
+                adj_notes = COALESCE(NULLIF(tax_period_settings.adj_notes, ''), EXCLUDED.adj_notes),
+                updated_by = EXCLUDED.updated_by,
+                updated_at = NOW()
+        `, [String(target_period_key).trim(), val, `Kết chuyển [43] từ ${source_title || 'hồ sơ lịch sử'}`, updatedBy]);
+        res.json({ success: true, message: `✅ Đã kết chuyển ${val.toLocaleString('vi-VN')} đ vào chỉ tiêu [22] kỳ ${target_period_key}!` });
     } catch (err) {
         res.status(500).json({ success: false, error: err.message });
     }

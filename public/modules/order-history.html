@@ -260,19 +260,20 @@
             <!-- BANNER ĐƠN NỘI BỘ CHI NHÁNH (CHỈ HIỆN TRÊN HỘI SỞ KHI XEM ĐƠN IC-...) -->
             <div id="dt-ic-hq-banner" class="hidden max-w-7xl mx-auto mb-3 sm:mb-4 rounded-2xl border-2 border-indigo-300 bg-gradient-to-r from-indigo-50 via-blue-50 to-amber-50 p-3 sm:p-3.5 shadow-2xs"></div>
 
-            <!-- BANNER KHÓA ĐƠN HÀNG ĐÃ HOÀN THÀNH -->
+            <!-- BANNER KHÓA / QUYỀN ADMIN SỬA ĐƠN HÀNG ĐÃ HOÀN THÀNH -->
             <div id="dt-completed-lock-banner" class="hidden max-w-7xl mx-auto mb-3 sm:mb-4 bg-emerald-50 border-2 border-emerald-400/80 rounded-2xl p-3 sm:p-3.5 flex items-start gap-2.5 shadow-2xs">
-                <div class="w-8 h-8 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0 shadow-2xs mt-0.5">
-                    <i class="fas fa-lock text-xs"></i>
+                <div id="dt-completed-lock-icon-wrap" class="w-8 h-8 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0 shadow-2xs mt-0.5">
+                    <i id="dt-completed-lock-icon" class="fas fa-lock text-xs"></i>
                 </div>
                 <div class="text-xs text-emerald-950 leading-relaxed flex-1">
                     <div class="font-black text-emerald-900 uppercase text-[11px] sm:text-xs flex items-center gap-1.5 flex-wrap">
-                        <span>Đơn Hàng Đã Hoàn Thành — Đã Khóa Chỉnh Sửa</span>
-                        <span class="px-2 py-0.5 rounded-full bg-emerald-200/80 text-emerald-900 text-[9px] font-black">Chống Trùng Lặp Công Nợ</span>
+                        <span id="dt-completed-lock-title">Đơn Hàng Đã Hoàn Thành — Đã Khóa Chỉnh Sửa</span>
+                        <span id="dt-completed-lock-badge" class="px-2 py-0.5 rounded-full bg-emerald-200/80 text-emerald-900 text-[9px] font-black">Chống Trùng Lặp Công Nợ</span>
                     </div>
                     <p id="dt-completed-lock-desc" class="text-[11px] text-emerald-800 mt-0.5">
                         Đơn hàng đã hoàn tất không thể thêm/sửa sản phẩm, chi phí hay sửa tiền thu tại đơn. Nếu khách thanh toán công nợ, Kế toán vui lòng nhập tại <strong>Cổng Kế Toán → Sổ Nợ</strong> (hệ thống sẽ tự động khấu trừ FIFO từ đơn cũ đến đơn mới).
                     </p>
+                    <div id="dt-price-adjust-history-box" class="hidden mt-2 pt-2 border-t border-purple-200/80 space-y-1"></div>
                 </div>
             </div>
 
@@ -1541,6 +1542,23 @@ window.modOrders = {
         }
     },
 
+    // Quyền toàn phần chỉnh sửa ĐƠN ĐÃ HOÀN THÀNH (sản phẩm, giá bán, chi phí...): CHỈ ADMIN / GIÁM ĐỐC
+    canEditCompletedOrder: () => {
+        try {
+            if (window.modOrders.currentData && typeof window.modOrders.currentData.can_edit_completed_order === 'boolean') {
+                return window.modOrders.currentData.can_edit_completed_order;
+            }
+            const uStr = localStorage.getItem('sungo_user') || localStorage.getItem('currentUser') || sessionStorage.getItem('sungo_user') || sessionStorage.getItem('currentUser');
+            const u = uStr ? JSON.parse(uStr) : (window.currentUser || { role: 'GUEST' });
+            const roleUpper = (u && u.role) ? String(u.role).toUpperCase().trim() : '';
+            return [
+                'ADMIN', 'SUPER_ADMIN', 'GIAM_DOC', 'GIÁM ĐỐC', 'TONG_GIAM_DOC', 'DIRECTOR'
+            ].includes(roleUpper);
+        } catch (e) {
+            return false;
+        }
+    },
+
     normalizePaymentMethod: (rawMethod) => {
         const s = String(rawMethod || '').toUpperCase().trim();
         if (!s || s === 'TIEN_MAT' || s === 'TIỀN MẶT' || s === 'CASH') return 'TIỀN MẶT';
@@ -2354,9 +2372,9 @@ window.modOrders = {
         };
         if (!newStatus || newStatus === prevStatus) return;
 
-        if (prevStatus === 'COMPLETED' && newStatus !== 'RETURNED') {
+        if (prevStatus === 'COMPLETED' && newStatus !== 'RETURNED' && !window.modOrders.canEditCompletedOrder()) {
             resetSelects();
-            alert('🔒 Đơn hàng đã HOÀN THÀNH nên bị khóa đổi trạng thái! Nếu khách trả hàng, hãy chọn Trả Hàng / Nhập Kho QC.');
+            alert('🔒 Đơn hàng đã HOÀN THÀNH nên bị khóa đổi trạng thái! Chỉ Admin mới có quyền mở lại trạng thái.');
             return;
         }
         if (newStatus === 'CANCELLED') {
@@ -2671,21 +2689,80 @@ window.modOrders = {
     },
 
     applyCompletedLockUI: (isLocked) => {
-        const allowPayAdjust = Boolean(isLocked && window.modOrders.canAdjustCompletedPayment());
         const o = window.modOrders.currentData || {};
+        const isCompleted = String(o.status || '').toUpperCase() === 'COMPLETED';
+        const isAdminFullEdit = Boolean(isCompleted && window.modOrders.canEditCompletedOrder());
+        const allowPayAdjust = Boolean(isLocked && window.modOrders.canAdjustCompletedPayment());
         const fmt = (num) => new Intl.NumberFormat('vi-VN').format(Math.round(num || 0));
 
         const banner = document.getElementById('dt-completed-lock-banner');
+        const bannerIconWrap = document.getElementById('dt-completed-lock-icon-wrap');
+        const bannerIcon = document.getElementById('dt-completed-lock-icon');
+        const bannerTitle = document.getElementById('dt-completed-lock-title');
+        const bannerBadge = document.getElementById('dt-completed-lock-badge');
         const bannerDesc = document.getElementById('dt-completed-lock-desc');
+        const priceHistBox = document.getElementById('dt-price-adjust-history-box');
+
         if (banner) {
-            if (isLocked) banner.classList.remove('hidden');
-            else banner.classList.add('hidden');
-        }
-        if (bannerDesc && isLocked) {
-            if (allowPayAdjust) {
-                bannerDesc.innerHTML = 'Sản phẩm, giá bán, chi phí &amp; kho đã được khóa an toàn để bảo vệ tồn kho &amp; giá vốn. Riêng <strong>Kế Toán &amp; Admin</strong> được phép điều chỉnh <strong>Thu tại đơn (Cọc/TT)</strong> &amp; <strong>Hình thức TT</strong> ngay trong thẻ <em>Tài Chính &amp; Công Nợ</em> bên dưới.';
+            if (isCompleted) {
+                banner.classList.remove('hidden');
+                if (isAdminFullEdit) {
+                    banner.className = 'max-w-7xl mx-auto mb-3 sm:mb-4 bg-purple-50 border-2 border-purple-400/80 rounded-2xl p-3 sm:p-3.5 flex items-start gap-2.5 shadow-2xs';
+                    if (bannerIconWrap) bannerIconWrap.className = 'w-8 h-8 rounded-xl bg-purple-600 text-white flex items-center justify-center shrink-0 shadow-2xs mt-0.5';
+                    if (bannerIcon) bannerIcon.className = 'fas fa-unlock-keyhole text-xs';
+                    if (bannerTitle) {
+                        bannerTitle.innerText = 'Quyền Admin — Được Phép Chỉnh Sửa Đơn Đã Hoàn Thành';
+                        bannerTitle.className = 'text-purple-900';
+                    }
+                    if (bannerBadge) {
+                        bannerBadge.innerText = 'Tự động ghi Sổ Nợ khi chỉnh giá';
+                        bannerBadge.className = 'px-2 py-0.5 rounded-full bg-purple-200/90 text-purple-900 text-[9px] font-black';
+                    }
+                    if (bannerDesc) {
+                        bannerDesc.className = 'text-[11px] text-purple-900 mt-0.5';
+                        bannerDesc.innerHTML = 'Admin có toàn quyền chỉnh sửa sản phẩm, đơn giá, chi phí &amp; thanh toán trên đơn này. Nếu có thay đổi <strong>giá tiền / tổng đơn</strong>, hệ thống sẽ tự động cập nhật công nợ và lưu chứng từ <strong>[Đã chỉnh giá]</strong> vào <strong>Sổ Nợ &amp; Kế Toán Công Nợ 131</strong>.';
+                    }
+                } else {
+                    banner.className = 'max-w-7xl mx-auto mb-3 sm:mb-4 bg-emerald-50 border-2 border-emerald-400/80 rounded-2xl p-3 sm:p-3.5 flex items-start gap-2.5 shadow-2xs';
+                    if (bannerIconWrap) bannerIconWrap.className = 'w-8 h-8 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0 shadow-2xs mt-0.5';
+                    if (bannerIcon) bannerIcon.className = 'fas fa-lock text-xs';
+                    if (bannerTitle) {
+                        bannerTitle.innerText = 'Đơn Hàng Đã Hoàn Thành — Đã Khóa Chỉnh Sửa';
+                        bannerTitle.className = 'text-emerald-900';
+                    }
+                    if (bannerBadge) {
+                        bannerBadge.innerText = 'Chống Trùng Lặp Công Nợ';
+                        bannerBadge.className = 'px-2 py-0.5 rounded-full bg-emerald-200/80 text-emerald-900 text-[9px] font-black';
+                    }
+                    if (bannerDesc) {
+                        bannerDesc.className = 'text-[11px] text-emerald-800 mt-0.5';
+                        if (allowPayAdjust) {
+                            bannerDesc.innerHTML = 'Sản phẩm, giá bán, chi phí &amp; kho đã được khóa an toàn (chỉ <strong>Admin</strong> được mở sửa). Riêng <strong>Kế Toán</strong> được phép điều chỉnh <strong>Thu tại đơn (Cọc/TT)</strong> &amp; <strong>Hình thức TT</strong> ngay trong thẻ <em>Tài Chính &amp; Công Nợ</em> bên dưới.';
+                        } else {
+                            bannerDesc.innerHTML = 'Đơn hàng đã hoàn tất không thể thêm/sửa sản phẩm, chi phí hay sửa tiền thu tại đơn. Nếu cần chỉnh sửa, vui lòng liên hệ <strong>Admin</strong> hoặc nhập thu công nợ tại <strong>Cổng Kế Toán → Sổ Nợ</strong>.';
+                        }
+                    }
+                }
             } else {
-                bannerDesc.innerHTML = 'Đơn hàng đã hoàn tất không thể thêm/sửa sản phẩm, chi phí hay sửa tiền thu tại đơn. Nếu cần điều chỉnh tiền thu tại đơn, vui lòng báo <strong>Kế Toán hoặc Admin</strong>, hoặc nhập thu công nợ tại <strong>Cổng Kế Toán → Sổ Nợ</strong>.';
+                banner.classList.add('hidden');
+            }
+        }
+
+        // Hiển thị lịch sử "Đã chỉnh giá" ngay trên đơn (nếu đơn hoàn thành đã từng được Admin chỉnh giá)
+        if (priceHistBox) {
+            const priceLogs = (Array.isArray(o.linked_debt_txs) ? o.linked_debt_txs : [])
+                .filter(t => String(t.transaction_type || '').toUpperCase() === 'PRICE_ADJUST');
+            if (isCompleted && priceLogs.length > 0) {
+                priceHistBox.classList.remove('hidden');
+                const escH = (s) => String(s || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+                priceHistBox.innerHTML = `<div class="text-[10px] font-black uppercase text-purple-800"><i class="fas fa-history mr-1"></i>Nhật ký đã chỉnh giá ghi nhận tại Sổ Nợ (${priceLogs.length}):</div>` +
+                    priceLogs.map(t => {
+                        const dtStr = t.created_at ? (window.formatVietnamDateTime ? window.formatVietnamDateTime(t.created_at) : new Date(t.created_at).toLocaleString('vi-VN')) : '';
+                        return `<div class="text-[10.5px] bg-white/90 border border-purple-200 rounded-lg px-2 py-1 text-purple-950 font-semibold leading-snug"><span class="font-mono font-black text-purple-700">${escH(t.code)}</span>${dtStr ? ' <span class="text-slate-400">(' + escH(dtStr) + ')</span>' : ''}: ${escH(t.notes)}</div>`;
+                    }).join('');
+            } else {
+                priceHistBox.classList.add('hidden');
+                priceHistBox.innerHTML = '';
             }
         }
 
@@ -2861,7 +2938,9 @@ window.modOrders = {
                 document.getElementById('dt-order-code').innerText = o.order_code;
                 
                 const os = o.status || 'PENDING';
-                const isLocked = (os === 'COMPLETED');
+                const isCompleted = (os === 'COMPLETED');
+                const isAdminFullEdit = Boolean(isCompleted && window.modOrders.canEditCompletedOrder());
+                const isLocked = Boolean(isCompleted && !isAdminFullEdit);
                 const mainStatusSel = document.getElementById('dt-status-select');
                 if (mainStatusSel) {
                     mainStatusSel.value = os;
@@ -2884,7 +2963,7 @@ window.modOrders = {
                     else if (os === 'SHIPPING_CMD') stText = 'LỆNH XUẤT';
                     else if (os === 'PACKED') stText = 'SẴN SÀNG GIAO';
                     else if (os === 'SHIPPED') stText = 'ĐÃ GIAO';
-                    else if (os === 'COMPLETED') stText = '🔒 HOÀN THÀNH (ĐÃ KHÓA)';
+                    else if (os === 'COMPLETED') stText = isAdminFullEdit ? '🔓 HOÀN THÀNH (ADMIN SỬA)' : '🔒 HOÀN THÀNH (ĐÃ KHÓA)';
                     else if (os === 'RETURNED') stText = 'TRẢ HÀNG';
                     else if (os === 'CANCELLED') stText = 'HỦY ĐƠN';
                     headerBadge.innerText = stText;
@@ -3222,7 +3301,7 @@ window.modOrders = {
         const o = window.modOrders.currentData || {};
         const items = window.modOrders.currentItems || [];
         const whs = window.modOrders.warehouses || [];
-        const isLocked = (o.status === 'COMPLETED' || o.status === 'CANCELLED' || o.status === 'RETURNED');
+        const isLocked = ((o.status === 'COMPLETED' && !window.modOrders.canEditCompletedOrder()) || o.status === 'CANCELLED' || o.status === 'RETURNED');
 
         const activeWhIds = [...new Set(items.map(i => i.warehouse_id).filter(Boolean))];
         const activeWhNames = activeWhIds.map(id => window.modOrders.getWarehouseName(id));
@@ -3297,7 +3376,7 @@ window.modOrders = {
     },
 
     setItemWarehouse: (itemId, newWhId) => {
-        if (window.modOrders.currentData && window.modOrders.currentData.status === 'COMPLETED') {
+        if (window.modOrders.currentData && window.modOrders.currentData.status === 'COMPLETED' && !window.modOrders.canEditCompletedOrder()) {
             return alert('🔒 Đơn hàng đã HOÀN THÀNH nên đã khóa chỉnh sửa!');
         }
         window.modOrders.syncDomInputsToCurrentItems();
@@ -3310,7 +3389,7 @@ window.modOrders = {
     },
 
     setAllOrderItemsWarehouse: (whId) => {
-        if (window.modOrders.currentData && window.modOrders.currentData.status === 'COMPLETED') {
+        if (window.modOrders.currentData && window.modOrders.currentData.status === 'COMPLETED' && !window.modOrders.canEditCompletedOrder()) {
             return alert('🔒 Đơn hàng đã HOÀN THÀNH nên đã khóa chỉnh sửa!');
         }
         if (!whId) return;
@@ -3325,7 +3404,7 @@ window.modOrders = {
     },
 
     splitItemWarehouse: (itemId) => {
-        if (window.modOrders.currentData && window.modOrders.currentData.status === 'COMPLETED') {
+        if (window.modOrders.currentData && window.modOrders.currentData.status === 'COMPLETED' && !window.modOrders.canEditCompletedOrder()) {
             return alert('🔒 Đơn hàng đã HOÀN THÀNH nên đã khóa chỉnh sửa!');
         }
         window.modOrders.syncDomInputsToCurrentItems();
@@ -3374,7 +3453,7 @@ window.modOrders = {
         const id = window.modOrders.currentDetailId;
         const o = window.modOrders.currentData;
         if (!id || !o) return;
-        if (o.status === 'COMPLETED') {
+        if (o.status === 'COMPLETED' && !window.modOrders.canEditCompletedOrder()) {
             return alert('🔒 Đơn hàng đã HOÀN THÀNH nên đã khóa điều phối kho!');
         }
         window.modOrders.syncDomInputsToCurrentItems();
@@ -4164,7 +4243,7 @@ window.modOrders = {
 
     // Thêm thiết bị vào đơn hàng hiện tại
     addProductToOrder: (productId) => {
-        if (window.modOrders.currentData && window.modOrders.currentData.status === 'COMPLETED') {
+        if (window.modOrders.currentData && window.modOrders.currentData.status === 'COMPLETED' && !window.modOrders.canEditCompletedOrder()) {
             return alert('🔒 Đơn hàng đã HOÀN THÀNH nên đã khóa chỉnh sửa!');
         }
         window.modOrders.syncDomInputsToCurrentItems();
@@ -4209,7 +4288,7 @@ window.modOrders = {
 
     // Thay đổi chính sách bảo hành của thiết bị (Tiêu chuẩn chính hãng vs Bán sỉ đại lý tự bảo hành)
     setWarrantyType: (itemId, warType) => {
-        if (window.modOrders.currentData && window.modOrders.currentData.status === 'COMPLETED') {
+        if (window.modOrders.currentData && window.modOrders.currentData.status === 'COMPLETED' && !window.modOrders.canEditCompletedOrder()) {
             return alert('🔒 Đơn hàng đã HOÀN THÀNH nên đã khóa chỉnh sửa!');
         }
         window.modOrders.syncDomInputsToCurrentItems();
@@ -4223,7 +4302,7 @@ window.modOrders = {
 
     // Xóa thiết bị khỏi đơn hàng
     removeItemFromOrder: (itemId) => {
-        if (window.modOrders.currentData && window.modOrders.currentData.status === 'COMPLETED') {
+        if (window.modOrders.currentData && window.modOrders.currentData.status === 'COMPLETED' && !window.modOrders.canEditCompletedOrder()) {
             return alert('🔒 Đơn hàng đã HOÀN THÀNH nên đã khóa chỉnh sửa!');
         }
         if (!confirm("Xác nhận xóa thiết bị này khỏi đơn hàng?")) return;
@@ -4237,7 +4316,7 @@ window.modOrders = {
         const fmt = (num) => new Intl.NumberFormat('vi-VN').format(num || 0);
         const items = window.modOrders.currentItems || [];
         const whs = window.modOrders.warehouses || [];
-        const isLocked = Boolean(window.modOrders.currentData && window.modOrders.currentData.status === 'COMPLETED');
+        const isLocked = Boolean(window.modOrders.currentData && window.modOrders.currentData.status === 'COMPLETED' && !window.modOrders.canEditCompletedOrder());
         const disAttr = isLocked ? 'disabled' : '';
         const disCls = isLocked ? 'opacity-75 cursor-not-allowed' : '';
 
@@ -4430,7 +4509,7 @@ window.modOrders = {
     openPosEditor: () => {
         const o = window.modOrders.currentData;
         if (!o) return;
-        if (o.status === 'COMPLETED') {
+        if (o.status === 'COMPLETED' && !window.modOrders.canEditCompletedOrder()) {
             return alert('🔒 Đơn hàng đã HOÀN THÀNH nên đã khóa chỉnh sửa giỏ hàng!');
         }
 
@@ -4461,7 +4540,7 @@ window.modOrders = {
     },
 
     stepQty: (itemId, delta) => {
-        if (window.modOrders.currentData && window.modOrders.currentData.status === 'COMPLETED') return;
+        if (window.modOrders.currentData && window.modOrders.currentData.status === 'COMPLETED' && !window.modOrders.canEditCompletedOrder()) return;
         const qEl = document.getElementById('qty-input-' + itemId);
         const mQEl = document.getElementById('m-qty-input-' + itemId);
         let cur = parseFloat(qEl ? qEl.value : (mQEl ? mQEl.value : 1)) || 1;
@@ -4902,20 +4981,14 @@ window.modOrders = {
     saveDetail: async () => {
         const id = window.modOrders.currentDetailId;
         if (!id) return;
+        const curOrd = window.modOrders.currentData || {};
+        const isCompletedOrd = (curOrd.status === 'COMPLETED');
         const targetStatus = document.getElementById('dt-status-select')?.value;
-        if (window.modOrders.currentData && window.modOrders.currentData.status === 'COMPLETED' && targetStatus !== 'RETURNED') {
-            return alert('🔒 Đơn hàng đã HOÀN THÀNH nên đã khóa chỉnh sửa! Mọi khoản thu công nợ vui lòng nhập tại Cổng Kế Toán -> Sổ Nợ.');
+        if (isCompletedOrd && !window.modOrders.canEditCompletedOrder() && targetStatus !== 'RETURNED') {
+            return alert('🔒 Đơn hàng đã HOÀN THÀNH nên đã khóa chỉnh sửa! Chỉ Admin mới có quyền chỉnh sửa đơn hoàn thành.');
         }
-        
-        const saveBtns = document.querySelectorAll('.btn-save-order-trigger');
-        saveBtns.forEach(b => {
-            b.setAttribute('data-orig-html', b.innerHTML);
-            b.innerHTML = '<i class="fas fa-spinner fa-spin mr-1"></i> ĐANG LƯU...';
-            b.classList.add('opacity-50', 'pointer-events-none');
-        });
-        
-        const parseMoney = window.modOrders.parseMoney;
 
+        const parseMoney = window.modOrders.parseMoney;
         const updatedItems = (window.modOrders.currentItems || []).map(i => {
             const qEl = document.getElementById('qty-input-' + i.id) || document.getElementById('m-qty-input-' + i.id);
             const pEl = document.getElementById('price-input-' + i.id) || document.getElementById('m-price-input-' + i.id);
@@ -4936,6 +5009,46 @@ window.modOrders = {
                 warehouse_id: i.warehouse_id || 'W_1787251173853',
                 warehouse_name: window.modOrders.getWarehouseName(i.warehouse_id, i.warehouse_name)
             };
+        });
+
+        let editReason = '';
+        if (isCompletedOrd && window.modOrders.canEditCompletedOrder()) {
+            const fmtVn = (v) => new Intl.NumberFormat('vi-VN').format(Math.round(Number(v) || 0));
+            const oldTotal = Math.round(parseFloat(curOrd.total_amount) || 0);
+            const newSub = updatedItems.reduce((s, it) => s + Math.round((parseFloat(it.quantity) || 0) * (parseFloat(it.price) || 0)), 0);
+            const disc = parseMoney(document.getElementById('dt-discount-amount')?.value) + parseMoney(document.getElementById('dt-points-discount')?.value);
+            const isCustPay = Boolean(document.getElementById('dt-fee-payer-customer')?.checked);
+            const fees = isCustPay
+                ? (parseMoney(document.getElementById('dt-shipping-fee')?.value) + parseMoney(document.getElementById('dt-station-fee')?.value) + parseMoney(document.getElementById('dt-packaging-fee')?.value) + parseMoney(document.getElementById('dt-handling-fee')?.value) + parseMoney(document.getElementById('dt-other-fee')?.value))
+                : 0;
+            const projectedTotal = Math.max(0, newSub - disc + fees);
+            const delta = projectedTotal - oldTotal;
+            const origItems = Array.isArray(curOrd.items) ? curOrd.items : [];
+            const anyItemPriceChanged = updatedItems.some(ni => {
+                const oi = origItems.find(x => String(x.id) === String(ni.id) || (x.product_id && x.product_id === ni.product_id));
+                return oi && Math.round(parseFloat(oi.price) || 0) !== Math.round(parseFloat(ni.price) || 0);
+            });
+            if (delta !== 0 || anyItemPriceChanged) {
+                const sgn = delta > 0 ? '+' : '';
+                const r = prompt(
+                    `🔓 ADMIN CHỈNH GIÁ ĐƠN HOÀN THÀNH (${curOrd.order_code})\n` +
+                    `• Tổng tiền: ${fmtVn(oldTotal)} đ  ➜  ${fmtVn(projectedTotal)} đ (${sgn}${fmtVn(delta)} đ)\n` +
+                    `• Hệ thống sẽ tự động cập nhật công nợ & ghi nhật ký [Đã chỉnh giá] vào Sổ Nợ Kế Toán.\n\n` +
+                    `Nhập lý do chỉnh giá (không bắt buộc, bấm OK để lưu):`,
+                    ''
+                );
+                if (r === null) return;
+                editReason = String(r).trim();
+            } else {
+                if (!confirm(`🔓 Xác nhận Admin lưu chỉnh sửa đơn hàng đã hoàn thành ${curOrd.order_code}?`)) return;
+            }
+        }
+        
+        const saveBtns = document.querySelectorAll('.btn-save-order-trigger');
+        saveBtns.forEach(b => {
+            b.setAttribute('data-orig-html', b.innerHTML);
+            b.innerHTML = '<i class="fas fa-spinner fa-spin mr-1"></i> ĐANG LƯU...';
+            b.classList.add('opacity-50', 'pointer-events-none');
         });
 
         const custIdVal = document.getElementById('dt-customer-id-input')?.value;
@@ -4972,7 +5085,8 @@ window.modOrders = {
             fee_payer: document.getElementById('dt-fee-payer-customer')?.checked ? 'CUSTOMER' : 'SHOP',
             delivery_proofs: window.modOrders.currentProofs || [],
             cancel_reason: window.modOrders.currentCancelReason || '',
-            refund_amount: window.modOrders.currentRefundAmount || 0
+            refund_amount: window.modOrders.currentRefundAmount || 0,
+            edit_reason: editReason
         };
         
         try {

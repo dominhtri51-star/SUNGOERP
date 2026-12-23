@@ -213,9 +213,18 @@ const COMPLETED_PAYMENT_ADJUST_ROLES = [
     'KE_TOAN', 'KE_TOAN_TRUONG', 'ACCOUNTANT'
 ];
 
+const COMPLETED_FULL_EDIT_ROLES = [
+    'ADMIN', 'SUPER_ADMIN', 'GIAM_DOC', 'TONG_GIAM_DOC', 'DIRECTOR'
+];
+
 function canAdjustCompletedPayment(req) {
     const role = String(req?.user?.role || '').toUpperCase().trim();
     return COMPLETED_PAYMENT_ADJUST_ROLES.includes(role);
+}
+
+function canEditCompletedOrder(req) {
+    const role = String(req?.user?.role || '').toUpperCase().trim();
+    return COMPLETED_FULL_EDIT_ROLES.includes(role);
 }
 
 function normalizeOrderPaymentMethod(rawMethod, fallback = 'TIỀN MẶT') {
@@ -860,6 +869,7 @@ router.get('/:id', async (req, res) => {
                     : (ordRow.warehouse_name || whConfig.defaultWh.name),
                 viewer_allowed_warehouses: scope.isRestrictedKeeper ? scope.allowedWhIds : undefined,
                 can_adjust_completed_payment: canAdjustCompletedPayment(req),
+                can_edit_completed_order: canEditCompletedOrder(req),
                 linked_debt_txs: linkedDebtTxRes.rows || [],
                 docs: docsRes.rows,
                 accounting_expenses: expensesRes.rows 
@@ -1491,7 +1501,7 @@ router.put('/:id', async (req, res) => {
             customer_id, customer_name, customer_phone, customer_address,
             shipping_fee, station_fee, packaging_fee, handling_fee, other_fee, other_fee_note,
             discount_amount, points_discount, cost_fund_source, sync_accounting,
-            fee_payer, intercompany_delivery_mode
+            fee_payer, intercompany_delivery_mode, edit_reason
         } = req.body;
         
         const oldOrderRes = await client.query('SELECT * FROM orders WHERE id=$1', [req.params.id]);
@@ -1501,8 +1511,10 @@ router.put('/:id', async (req, res) => {
         const custId = oldOrder.customer_id;
         const orderCode = oldOrder.order_code;
 
-        // CHẶN CHỈNH SỬA ĐƠN HÀNG ĐÃ HOÀN THÀNH (COMPLETED) ĐỂ TRÁNH CHỒNG CHÉO CÔNG NỢ & KHO
-        if (oldStatus === 'COMPLETED') {
+        // CHẶN CHỈNH SỬA ĐƠN HÀNG ĐÃ HOÀN THÀNH (COMPLETED) ĐỐI VỚI NHÂN SỰ THƯỜNG — RIÊNG ADMIN ĐƯỢC PHÉP SỬA VÀ TỰ ĐỘNG GHI NHẬT KÝ ĐÃ CHỈNH GIÁ VÀO SỔ NỢ KẾ TOÁN
+        const isAdminCompletedEdit = (oldStatus === 'COMPLETED' && canEditCompletedOrder(req));
+        let completedOldSnapshot = null;
+        if (oldStatus === 'COMPLETED' && !isAdminCompletedEdit) {
             if (status === 'RETURNED') {
                 await client.query("UPDATE orders SET status = 'RETURNED' WHERE id = $1", [parseInt(req.params.id, 10)]);
                 await client.query("DELETE FROM sales_commissions WHERE ref_type IN ('ORDER', 'ORDER_MANAGER') AND ref_id = $1", [String(req.params.id)]);
@@ -1514,8 +1526,20 @@ router.put('/:id', async (req, res) => {
             return res.status(403).json({
                 success: false,
                 code: 'ORDER_COMPLETED_LOCKED',
-                error: '⛔ ĐƠN HÀNG ĐÃ HOÀN THÀNH: Đơn hàng này đã chốt hoàn thành nên bị khóa chỉnh sửa (không thể thêm/sửa thiết bị, giá bán, chi phí hoặc số tiền thanh toán) để tránh chồng chéo công nợ! Mọi khoản thu công nợ vui lòng nhập bên Sổ Nợ Kế Toán.'
+                error: '⛔ ĐƠN HÀNG ĐÃ HOÀN THÀNH: Chỉ Admin / Giám Đốc mới có quyền chỉnh sửa đơn hoàn thành. Mọi khoản thu công nợ vui lòng nhập bên Sổ Nợ Kế Toán.'
             });
+        }
+        if (isAdminCompletedEdit) {
+            const oldItemsSnapRes = await client.query(
+                `SELECT id, product_id, sku, product_name, quantity, price, total FROM order_items WHERE order_id = $1 ORDER BY id ASC`,
+                [parseInt(req.params.id, 10)]
+            );
+            completedOldSnapshot = {
+                total_amount: Math.round(parseSafeNum(oldOrder.total_amount)),
+                subtotal_amount: Math.round(parseSafeNum(oldOrder.subtotal_amount)),
+                discount_amount: Math.round(parseSafeNum(oldOrder.discount_amount) + parseSafeNum(oldOrder.points_discount)),
+                items: oldItemsSnapRes.rows || []
+            };
         }
 
         const shipFee = shipping_fee !== undefined ? parseSafeNum(shipping_fee) : parseSafeNum(oldOrder.shipping_fee);
@@ -2092,7 +2116,8 @@ router.put('/:id', async (req, res) => {
         }
 
         // KIỂM TRA HẠN MỨC CÔNG NỢ KHI ĐƠN HÀNG Ở TRẠNG THÁI GIAO HÀNG ('SHIPPED' / 'COMPLETED')
-        if (finalCustomerId && customerDebt.isActuallyShippedStatus(finalStatus)) {
+        // (Admin chỉnh sửa đơn đã COMPLETED không bị chặn hạn mức để đảm bảo chốt lại đúng số liệu kế toán)
+        if (!isAdminCompletedEdit && finalCustomerId && customerDebt.isActuallyShippedStatus(finalStatus)) {
             const debtCheck = await customerDebt.checkDeliveryDebtLimitAfterUpdate(client, {
                 customerId: finalCustomerId,
                 beforeDebt: beforeCustDebt,
@@ -2110,8 +2135,93 @@ router.put('/:id', async (req, res) => {
 
         // ĐỒNG BỘ CÔNG NỢ & DOANH SỐ VỀ CRM (CẢ KHÁCH HÀNG CŨ & MỚI NẾU CÓ THAY ĐỔI)
         const customersToSync = Array.from(new Set([custId, finalCustomerId].filter(Boolean)));
+        let syncedFinalCustBalance = null;
         for (const cid of customersToSync) {
-            await syncCustomerBalance(client, cid);
+            const bal = await syncCustomerBalance(client, cid);
+            if (cid === finalCustomerId) syncedFinalCustBalance = bal;
+        }
+
+        // GHI NHẬT KÝ "ĐÃ CHỈNH GIÁ" VÀO SỔ NỢ KẾ TOÁN (debt_transactions) KHI ADMIN SỬA GIÁ ĐƠN ĐÃ HOÀN THÀNH
+        let priceAdjustAudit = null;
+        if (isAdminCompletedEdit && completedOldSnapshot && finalStatus !== 'CANCELLED') {
+            const oldTotal = Math.round(completedOldSnapshot.total_amount || 0);
+            const newTotal = Math.round(newTotalAmount || 0);
+            const deltaTotal = newTotal - oldTotal;
+            const oldSub = Math.round(completedOldSnapshot.subtotal_amount || 0);
+            const newSub = Math.round(newSubtotal || 0);
+            const oldDisc = Math.round(completedOldSnapshot.discount_amount || 0);
+            const newDisc = Math.round((discAmount || 0) + (ptsDiscount || 0));
+
+            // So sánh đơn giá từng sản phẩm (so theo id / product_id / sku)
+            const newItemsSnapRes = await client.query(
+                `SELECT id, product_id, sku, product_name, quantity, price, total FROM order_items WHERE order_id = $1 ORDER BY id ASC`,
+                [parseInt(req.params.id, 10)]
+            );
+            const newSnapItems = newItemsSnapRes.rows || [];
+            const fmtVn = (v) => new Intl.NumberFormat('vi-VN').format(Math.round(Number(v) || 0));
+            const itemPriceDiffs = [];
+            const oldByKey = new Map();
+            for (const oi of completedOldSnapshot.items) {
+                const k = oi.product_id ? `P:${oi.product_id}` : `N:${String(oi.product_name || '').trim().toLowerCase()}`;
+                if (!oldByKey.has(k)) oldByKey.set(k, oi);
+            }
+            for (const ni of newSnapItems) {
+                const k = ni.product_id ? `P:${ni.product_id}` : `N:${String(ni.product_name || '').trim().toLowerCase()}`;
+                const prev = oldByKey.get(k);
+                const oldP = prev ? Math.round(parseFloat(prev.price) || 0) : null;
+                const newP = Math.round(parseFloat(ni.price) || 0);
+                if (oldP !== null && oldP !== newP) {
+                    itemPriceDiffs.push(`${ni.product_name || ni.sku || 'SP'}: ${fmtVn(oldP)} → ${fmtVn(newP)} đ`);
+                }
+            }
+
+            const hasPriceChange = (deltaTotal !== 0) || (newSub !== oldSub) || (newDisc !== oldDisc) || itemPriceDiffs.length > 0;
+            if (hasPriceChange) {
+                const actorName = req.user?.full_name || req.user?.username || 'Admin';
+                const deltaSign = deltaTotal > 0 ? '+' : '';
+                const detailPart = itemPriceDiffs.length > 0
+                    ? ` • Đổi giá: ${itemPriceDiffs.slice(0, 4).join('; ')}${itemPriceDiffs.length > 4 ? ` (+${itemPriceDiffs.length - 4} SP)` : ''}`
+                    : '';
+                const discPart = (newDisc !== oldDisc)
+                    ? ` • Giảm trừ: ${fmtVn(oldDisc)} → ${fmtVn(newDisc)} đ`
+                    : '';
+                const cleanReason = String(edit_reason || '').trim();
+                const reasonPart = cleanReason ? ` • Lý do: ${cleanReason}` : '';
+                const auditCode = `DCG-${orderCode}-${String(Date.now()).slice(-4)}`;
+                const auditNote = `Đã chỉnh giá đơn hoàn thành ${orderCode}: Tổng đơn ${fmtVn(oldTotal)} đ → ${fmtVn(newTotal)} đ (${deltaSign}${fmtVn(deltaTotal)} đ)${detailPart}${discPart}${reasonPart} • Người chỉnh: ${actorName}`;
+                const balAfter = syncedFinalCustBalance ? syncedFinalCustBalance.netBalance : null;
+
+                await client.query(`
+                    INSERT INTO debt_transactions
+                    (code, customer_id, customer_name, transaction_type, amount, balance_after, payment_method, source_fund, notes, order_id, order_code, created_by, created_at)
+                    VALUES ($1, $2, $3, 'PRICE_ADJUST', $4, $5, 'ĐIỀU CHỈNH GIÁ', 'AUDIT_PRICE', $6, $7, $8, $9, NOW())
+                `, [
+                    auditCode,
+                    finalCustomerId || null,
+                    finalCustomerName || 'Khách Lẻ',
+                    deltaTotal,
+                    balAfter,
+                    auditNote,
+                    parseInt(req.params.id, 10),
+                    orderCode,
+                    actorName
+                ]);
+
+                // Ghi vết ngắn vào ghi chú đơn hàng để xem trực tiếp trên đơn
+                const vnNow = new Date(Date.now() + 7 * 3600 * 1000);
+                const stamp = `${String(vnNow.getUTCHours()).padStart(2, '0')}:${String(vnNow.getUTCMinutes()).padStart(2, '0')} ${String(vnNow.getUTCDate()).padStart(2, '0')}/${String(vnNow.getUTCMonth() + 1).padStart(2, '0')}/${vnNow.getUTCFullYear()}`;
+                const ordAuditLine = `📝 [ADMIN ĐÃ CHỈNH GIÁ ${stamp} — ${auditCode}] ${fmtVn(oldTotal)} đ → ${fmtVn(newTotal)} đ (${deltaSign}${fmtVn(deltaTotal)} đ)${reasonPart} (bởi ${actorName})`;
+                const mergedNotes = finalNotes ? `${finalNotes}\n${ordAuditLine}` : ordAuditLine;
+                await client.query('UPDATE orders SET notes = $1 WHERE id = $2', [mergedNotes, parseInt(req.params.id, 10)]);
+
+                priceAdjustAudit = {
+                    code: auditCode,
+                    old_total: oldTotal,
+                    new_total: newTotal,
+                    delta_total: deltaTotal,
+                    note: auditNote
+                };
+            }
         }
 
         // Chỉ giữ hoa hồng khi đơn hàng đã HOÀN THÀNH (COMPLETED)
@@ -2150,9 +2260,20 @@ router.put('/:id', async (req, res) => {
             const { syncErpOrderWithZaloById } = require('../services/zaloCheckout.service');
             syncErpOrderWithZaloById(req.params.id).catch(() => {});
         } catch (_) {}
+        const respMsgParts = [];
+        if (priceAdjustAudit) {
+            const fmtVn = (v) => new Intl.NumberFormat('vi-VN').format(Math.round(Number(v) || 0));
+            const sgn = priceAdjustAudit.delta_total > 0 ? '+' : '';
+            respMsgParts.push(`Đã lưu chỉnh sửa đơn hoàn thành & ghi sổ nợ kế toán [Đã chỉnh giá ${priceAdjustAudit.code}]: ${fmtVn(priceAdjustAudit.old_total)} đ → ${fmtVn(priceAdjustAudit.new_total)} đ (${sgn}${fmtVn(priceAdjustAudit.delta_total)} đ)`);
+        }
+        if (intercompanyInfo && !intercompanyInfo.skipped && intercompanyInfo.message) {
+            respMsgParts.push(intercompanyInfo.message);
+        }
         res.json({ 
             success: true,
-            message: (intercompanyInfo && !intercompanyInfo.skipped && intercompanyInfo.message) ? intercompanyInfo.message : undefined,
+            message: respMsgParts.length > 0 ? respMsgParts.join(' • ') : undefined,
+            price_adjusted: Boolean(priceAdjustAudit),
+            price_adjust_audit: priceAdjustAudit || undefined,
             intercompany: intercompanyInfo && !intercompanyInfo.skipped ? intercompanyInfo : undefined,
             data: { 
                 subtotal_amount: newSubtotal, 
@@ -2410,12 +2531,12 @@ router.put('/:id/status', async (req, res) => {
         const custId = ordData.customer_id;
         const orderCode = ordData.order_code;
 
-        if (oldStatus === 'COMPLETED' && status !== 'RETURNED' && status !== 'COMPLETED') {
+        if (oldStatus === 'COMPLETED' && status !== 'RETURNED' && status !== 'COMPLETED' && !canEditCompletedOrder(req)) {
             await client.query('ROLLBACK');
             return res.status(403).json({
                 success: false,
                 code: 'ORDER_COMPLETED_LOCKED',
-                error: '⛔ Đơn hàng đã HOÀN THÀNH nên đã khóa trạng thái, không thể mở lại để chỉnh sửa!'
+                error: '⛔ Đơn hàng đã HOÀN THÀNH nên đã khóa trạng thái, chỉ Admin / Giám Đốc mới có quyền mở lại!'
             });
         }
 
@@ -3137,7 +3258,7 @@ router.put('/:id/assign-warehouse', async (req, res) => {
             }
         }
 
-        if (ordData.status === 'COMPLETED') {
+        if (ordData.status === 'COMPLETED' && !canEditCompletedOrder(req)) {
             await client.query('ROLLBACK');
             return res.status(403).json({
                 success: false,

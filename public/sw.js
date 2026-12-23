@@ -1,5 +1,5 @@
 // SUNGO ERP - Service Worker for PWA
-const CACHE_NAME = 'sungo-erp-v85-media-hls-streaming-20261223';
+const CACHE_NAME = 'sungo-erp-v86-admin-edit-completed-price-audit-20261223';
 let isUserLoggedOut = false;
 
 self.addEventListener('message', (event) => {

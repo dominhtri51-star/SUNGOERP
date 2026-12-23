@@ -1,7 +1,9 @@
 const express = require('express');
 const router = express.Router();
 const pool = require('../config/database');
-const { smartMatch } = require('../services/smartSearch.service');
+const { smartMatch, smartScore } = require('../services/smartSearch.service');
+const customerDebt = require('../services/customerDebt.service');
+const trashBin = require('../services/trashBin.service');
 
 // Hàm tạo chữ viết tắt Avatar (VD: "Anh Quốc Lưu" -> "AL", "Đức Camera" -> "ĐC")
 function getAvatarInitials(name) {
@@ -13,38 +15,9 @@ function getAvatarInitials(name) {
     return (first + last).toUpperCase();
 }
 
-// Hàm tính toán số dư thực tế của khách hàng (Orders + Debt Transactions)
+// Hàm tính toán số dư thực tế của khách hàng (Chỉ tính đơn ĐÃ GIAO / HOÀN THÀNH + Giao dịch Sổ Nợ hợp lệ)
 async function calculatePartnerBalance(client, customerId) {
-    // 1. Tổng tiền đơn hàng bán (phát sinh nợ phải thu - chỉ tính đơn có lệnh xuất kho / đã xuất kho)
-    const ordRes = await client.query(`
-        SELECT 
-            COALESCE(SUM(total_amount), 0) as total_sales,
-            COALESCE(SUM(paid_amount), 0) as total_order_paid
-        FROM orders 
-        WHERE customer_id = $1 
-          AND (status IN ('SHIPPING_CMD', 'PACKED', 'SHIPPED', 'COMPLETED') OR dispatched_at IS NOT NULL)
-          AND status NOT IN ('CANCELLED', 'RETURNED')
-    `, [customerId]);
-    const totalSales = parseFloat(ordRes.rows[0]?.total_sales || 0);
-    const totalOrderPaid = parseFloat(ordRes.rows[0]?.total_order_paid || 0);
-
-    // 2. Tổng giao dịch trực tiếp từ sổ nợ
-    const txRes = await client.query(`
-        SELECT 
-            COALESCE(SUM(CASE WHEN transaction_type = 'RECEIVE' THEN amount ELSE 0 END), 0) as total_received,
-            COALESCE(SUM(CASE WHEN transaction_type = 'PAY' THEN amount ELSE 0 END), 0) as total_paid_out
-        FROM debt_transactions
-        WHERE customer_id = $1
-    `, [customerId]);
-    const totalReceived = parseFloat(txRes.rows[0]?.total_received || 0);
-    const totalPaidOut = parseFloat(txRes.rows[0]?.total_paid_out || 0);
-
-    // Tiền thanh toán ban đầu thực tế của đơn hàng vượt ngoài các khoản đã ghi trong debt_transactions
-    const unlinkedInitialPaid = Math.max(0, totalOrderPaid - totalReceived);
-
-    // Dư nợ = Tổng tiền hàng + Tiền chi ra cho khách - Tiền khách đã trả (gồm giao dịch nhận + cọc ban đầu)
-    const netBalance = (totalSales + totalPaidOut) - (totalReceived + unlinkedInitialPaid);
-    return netBalance;
+    return customerDebt.calculatePartnerBalance(client, customerId);
 }
 
 // =========================================================================
@@ -59,19 +32,19 @@ router.get('/summary', async (req, res) => {
                     COALESCE(SUM(total_amount), 0) as total_orders,
                     COALESCE(SUM(paid_amount), 0) as total_order_paid
                 FROM orders 
-                WHERE (status IN ('SHIPPING_CMD', 'PACKED', 'SHIPPED', 'COMPLETED') OR dispatched_at IS NOT NULL)
-                  AND status NOT IN ('CANCELLED', 'RETURNED') 
+                WHERE ${customerDebt.deliveredOrderWhereSql()}
                   AND customer_id IS NOT NULL
                 GROUP BY customer_id
             ),
             partner_tx AS (
                 SELECT 
-                    customer_id,
-                    COALESCE(SUM(CASE WHEN transaction_type = 'RECEIVE' THEN amount ELSE 0 END), 0) as total_received,
-                    COALESCE(SUM(CASE WHEN transaction_type = 'PAY' THEN amount ELSE 0 END), 0) as total_paid_out
-                FROM debt_transactions
-                WHERE customer_id IS NOT NULL
-                GROUP BY customer_id
+                    dt.customer_id,
+                    COALESCE(SUM(CASE WHEN dt.transaction_type = 'RECEIVE' THEN dt.amount ELSE 0 END), 0) as total_received,
+                    COALESCE(SUM(CASE WHEN dt.transaction_type = 'PAY' THEN dt.amount ELSE 0 END), 0) as total_paid_out
+                FROM debt_transactions dt
+                WHERE dt.customer_id IS NOT NULL
+                  AND ${customerDebt.activeDebtTxWhereSql('dt')}
+                GROUP BY dt.customer_id
             )
             SELECT 
                 c.id,
@@ -119,7 +92,7 @@ router.get('/summary', async (req, res) => {
         `);
         const reminderCount = parseInt(reminderRes.rows[0]?.count || 0);
 
-        // Đếm tổng hợp các đơn hàng chưa hoàn thành tính từ khi có lệnh xuất kho (loại trừ đơn nháp và đơn chuẩn bị)
+        // Đếm tổng hợp các đơn hàng đã xác nhận đang xử lý / đang xuất / đang giao chưa hoàn thành
         const uncompletedRes = await pool.query(`
             SELECT 
                 COUNT(id) as uncompleted_orders_count,
@@ -127,8 +100,7 @@ router.get('/summary', async (req, res) => {
                 COALESCE(SUM(total_amount - COALESCE(paid_amount, 0)), 0) as uncompleted_orders_remaining,
                 COUNT(DISTINCT customer_id) as uncompleted_customers_count
             FROM orders 
-            WHERE (status IN ('SHIPPING_CMD', 'PACKED', 'SHIPPED') OR dispatched_at IS NOT NULL)
-              AND status NOT IN ('COMPLETED', 'CANCELLED', 'RETURNED')
+            WHERE status IN ('PROCESSING', 'CONFIRMED', 'CUSTOMER_SIGNED', 'SHIPPING_CMD', 'PACKED', 'SHIPPED')
         `);
         const unc = uncompletedRes.rows[0] || {};
 
@@ -168,21 +140,21 @@ router.get('/partners', async (req, res) => {
                     COUNT(id) as orders_count,
                     MAX(created_at) as latest_order_date
                 FROM orders 
-                WHERE (status IN ('SHIPPING_CMD', 'PACKED', 'SHIPPED', 'COMPLETED') OR dispatched_at IS NOT NULL)
-                  AND status NOT IN ('CANCELLED', 'RETURNED') 
+                WHERE ${customerDebt.deliveredOrderWhereSql()}
                   AND customer_id IS NOT NULL
                 GROUP BY customer_id
             ),
             partner_tx AS (
                 SELECT 
-                    customer_id,
-                    COALESCE(SUM(CASE WHEN transaction_type = 'RECEIVE' THEN amount ELSE 0 END), 0) as total_received,
-                    COALESCE(SUM(CASE WHEN transaction_type = 'PAY' THEN amount ELSE 0 END), 0) as total_paid_out,
-                    MAX(created_at) as latest_tx_date,
-                    (ARRAY_AGG(reminder_date ORDER BY reminder_date DESC NULLS LAST))[1] as active_reminder
-                FROM debt_transactions
-                WHERE customer_id IS NOT NULL
-                GROUP BY customer_id
+                    dt.customer_id,
+                    COALESCE(SUM(CASE WHEN dt.transaction_type = 'RECEIVE' THEN dt.amount ELSE 0 END), 0) as total_received,
+                    COALESCE(SUM(CASE WHEN dt.transaction_type = 'PAY' THEN dt.amount ELSE 0 END), 0) as total_paid_out,
+                    MAX(dt.created_at) as latest_tx_date,
+                    (ARRAY_AGG(dt.reminder_date ORDER BY dt.reminder_date DESC NULLS LAST))[1] as active_reminder
+                FROM debt_transactions dt
+                WHERE dt.customer_id IS NOT NULL
+                  AND ${customerDebt.activeDebtTxWhereSql('dt')}
+                GROUP BY dt.customer_id
             ),
             partner_uncompleted AS (
                 SELECT 
@@ -193,8 +165,7 @@ router.get('/partners', async (req, res) => {
                     ARRAY_TO_STRING(ARRAY_AGG(DISTINCT COALESCE(e.full_name, o.sales_signed_name, 'Sale')) FILTER (WHERE e.full_name IS NOT NULL OR o.sales_signed_name IS NOT NULL), ', ') as sales_names
                 FROM orders o
                 LEFT JOIN employees e ON o.employee_id = e.id
-                WHERE (o.status IN ('SHIPPING_CMD', 'PACKED', 'SHIPPED') OR o.dispatched_at IS NOT NULL)
-                  AND o.status NOT IN ('COMPLETED', 'CANCELLED', 'RETURNED') 
+                WHERE o.status IN ('PROCESSING', 'CONFIRMED', 'CUSTOMER_SIGNED', 'SHIPPING_CMD', 'PACKED', 'SHIPPED')
                   AND o.customer_id IS NOT NULL
                 GROUP BY o.customer_id
             )
@@ -265,19 +236,23 @@ router.get('/partners', async (req, res) => {
             };
         });
 
-        // 1. Khi có từ khóa tìm kiếm: Tìm thông minh (không dấu, đa từ) trên TOÀN BỘ đối tác khách hàng
+        // 1. Khi có từ khóa tìm kiếm: Tìm thông minh & chấm điểm độ khớp trên TOÀN BỘ đối tác khách hàng
         const hasSearch = (search && search.trim().length > 0);
         if (hasSearch) {
-            partners = partners.filter(p => 
-                smartMatch([p.name, p.phone, p.customer_code, p.sales_names, p.address], search)
-            );
-            partners.sort((a, b) => {
-                const aHasDebt = a.debt_type !== 'ZERO';
-                const bHasDebt = b.debt_type !== 'ZERO';
+            const scored = [];
+            for (const p of partners) {
+                const sc = smartScore([p.name, p.phone, p.customer_code, p.sales_names, p.address], search);
+                if (sc > 0) scored.push({ p, sc });
+            }
+            scored.sort((a, b) => {
+                if (b.sc !== a.sc) return b.sc - a.sc;
+                const aHasDebt = a.p.debt_type !== 'ZERO';
+                const bHasDebt = b.p.debt_type !== 'ZERO';
                 if (aHasDebt && !bHasDebt) return -1;
                 if (!aHasDebt && bHasDebt) return 1;
-                return b.amount - a.amount;
+                return b.p.amount - a.p.amount;
             });
+            partners = scored.map(x => x.p);
         } else {
             // 2. Lọc theo trạng thái nợ khi không tìm kiếm
             if (debt_status === 'UNCOMPLETED') {
@@ -330,7 +305,7 @@ router.get('/partner/:id', async (req, res) => {
         const cust = custRes.rows[0];
         cust.initials = getAvatarInitials(cust.name);
 
-        // 2. Lấy tất cả Đơn Hàng hợp lệ của khách (chỉ các đơn có lệnh xuất kho / đã xuất kho)
+        // 2. Lấy tất cả Đơn Hàng ĐÃ GIAO / HOÀN THÀNH của khách (đã phát sinh công nợ)
         const ordersRes = await pool.query(`
             SELECT 
                 id, order_code, total_amount, paid_amount, 
@@ -338,20 +313,20 @@ router.get('/partner/:id', async (req, res) => {
                 created_at, status, notes
             FROM orders 
             WHERE customer_id = $1 
-              AND (status IN ('SHIPPING_CMD', 'PACKED', 'SHIPPED', 'COMPLETED') OR dispatched_at IS NOT NULL)
-              AND status NOT IN ('CANCELLED', 'RETURNED')
+              AND ${customerDebt.deliveredOrderWhereSql()}
             ORDER BY created_at ASC
         `, [id]);
 
-        // 3. Lấy tất cả Giao Dịch trực tiếp từ debt_transactions
+        // 3. Lấy tất cả Giao Dịch Sổ Nợ hợp lệ (loại trừ cọc gắn riêng trên đơn chưa giao)
         const txRes = await pool.query(`
             SELECT 
-                id, code, transaction_type, amount, balance_after,
-                payment_method, source_fund, order_id, order_code,
-                notes, reminder_date, created_by, created_at
-            FROM debt_transactions
-            WHERE customer_id = $1
-            ORDER BY created_at ASC
+                dt.id, dt.code, dt.transaction_type, dt.amount, dt.balance_after,
+                dt.payment_method, dt.source_fund, dt.order_id, dt.order_code,
+                dt.notes, dt.reminder_date, dt.created_by, dt.created_at
+            FROM debt_transactions dt
+            WHERE dt.customer_id = $1
+              AND ${customerDebt.activeDebtTxWhereSql('dt')}
+            ORDER BY dt.created_at ASC
         `, [id]);
 
         // 4. Kết hợp và tính toán Running Balance (Dòng thời gian giao dịch)
@@ -369,8 +344,13 @@ router.get('/partner/:id', async (req, res) => {
         // Quỹ thanh toán ban đầu thực tế (vượt ngoài các phiếu thu debt_transactions để tránh nhân đôi thanh toán)
         let unlinkedInitialPool = Math.max(0, totalOrderPaid - totalReceived);
 
+        const priceAdjustOrderIds = new Set(
+            txRes.rows.filter(t => t.transaction_type === 'PRICE_ADJUST' && t.order_id).map(t => parseInt(t.order_id, 10))
+        );
+
         ordersRes.rows.forEach(o => {
             const ordTotal = parseFloat(o.total_amount || 0);
+            const wasPriceAdjusted = priceAdjustOrderIds.has(parseInt(o.id, 10));
             timelineEvents.push({
                 type: 'SALE_ORDER',
                 type_label: 'Nợ đơn bán',
@@ -379,9 +359,10 @@ router.get('/partner/:id', async (req, res) => {
                 order_code: o.order_code,
                 amount: ordTotal,
                 change: ordTotal, // Tăng nợ khách
-                notes: `Ghi nợ cho đơn ${o.order_code}`,
+                notes: wasPriceAdjusted ? `Ghi nợ cho đơn ${o.order_code} • ⚠️ Đã chỉnh giá sau hoàn thành` : `Ghi nợ cho đơn ${o.order_code}`,
                 created_at: o.created_at,
-                is_order: true
+                is_order: true,
+                price_adjusted: wasPriceAdjusted
             });
 
             // Nếu đơn này có thanh toán ban đầu chưa được phản ánh qua các phiếu thu debt_transactions
@@ -408,10 +389,34 @@ router.get('/partner/:id', async (req, res) => {
 
         txRes.rows.forEach(t => {
             const amt = parseFloat(t.amount || 0);
-            const isReceive = (t.transaction_type === 'RECEIVE');
+            const txType = String(t.transaction_type || '').toUpperCase();
+            if (txType === 'PRICE_ADJUST') {
+                timelineEvents.push({
+                    id: t.id,
+                    type: 'PRICE_ADJUST',
+                    type_label: 'Đã chỉnh giá (Đơn hoàn thành)',
+                    code: t.code,
+                    order_id: t.order_id,
+                    order_code: t.order_code,
+                    amount: amt,
+                    change: 0, // Không cộng/trừ thêm vào running balance vì SALE_ORDER đã mang tổng tiền mới
+                    payment_method: t.payment_method || 'ĐIỀU CHỈNH GIÁ',
+                    source_fund: t.source_fund || 'AUDIT_PRICE',
+                    notes: t.notes || `Đã chỉnh giá đơn hoàn thành ${t.order_code || ''}`,
+                    created_by: t.created_by,
+                    created_at: t.created_at,
+                    is_direct_tx: false,
+                    is_price_adjust: true
+                });
+                return;
+            }
+            if (txType === 'REMINDER') {
+                return;
+            }
+            const isReceive = (txType === 'RECEIVE');
             timelineEvents.push({
                 id: t.id,
-                type: t.transaction_type,
+                type: txType,
                 type_label: isReceive ? 'Tôi đã nhận' : 'Tôi đã đưa',
                 code: t.code,
                 order_id: t.order_id,
@@ -460,7 +465,7 @@ router.get('/partner/:id', async (req, res) => {
             ORDER BY reminder_date DESC LIMIT 1
         `, [id]);
 
-        // Lấy danh sách đơn hàng chưa hoàn thành / chưa xuất kho của khách hàng
+        // Lấy danh sách đơn hàng đã xác nhận đang xử lý / đang xuất / đang giao chưa hoàn thành của khách hàng
         const uncompletedOrdersRes = await pool.query(`
             SELECT 
                 o.id,
@@ -475,14 +480,13 @@ router.get('/partner/:id', async (req, res) => {
                 COALESCE(o.customer_address, o.carrier_address, '') AS shipping_address,
                 COALESCE(e.full_name, o.sales_signed_name, 'Chưa gán') AS sales_name,
                 CASE 
-                    WHEN (o.status IN ('SHIPPING_CMD', 'PACKED', 'SHIPPED') OR o.dispatched_at IS NOT NULL) THEN true 
+                    WHEN o.status = 'SHIPPED' THEN true 
                     ELSE false 
                 END AS is_dispatched
             FROM orders o
             LEFT JOIN employees e ON o.employee_id = e.id
             WHERE o.customer_id = $1 
-              AND (o.status IN ('SHIPPING_CMD', 'PACKED', 'SHIPPED') OR o.dispatched_at IS NOT NULL)
-              AND o.status NOT IN ('COMPLETED', 'CANCELLED', 'RETURNED')
+              AND o.status IN ('PROCESSING', 'CONFIRMED', 'CUSTOMER_SIGNED', 'SHIPPING_CMD', 'PACKED', 'SHIPPED')
             ORDER BY o.created_at DESC
         `, [id]);
 
@@ -542,7 +546,7 @@ router.get('/partner/:id', async (req, res) => {
                 notes: o.notes || '',
                 shipping_address: o.shipping_address || '',
                 sales_name: o.sales_name,
-                is_dispatched: true
+                is_dispatched: Boolean(o.is_dispatched)
             };
         });
 
@@ -716,6 +720,9 @@ router.put('/transaction/:id', async (req, res) => {
             throw new Error("Không tìm thấy giao dịch cần sửa!");
         }
         const oldTx = txRes.rows[0];
+        if (String(oldTx.transaction_type || '').toUpperCase() === 'PRICE_ADJUST') {
+            throw new Error("🔒 Nhật ký [Đã chỉnh giá đơn hoàn thành] là chứng từ đối soát kế toán, không thể chỉnh sửa thủ công tại Sổ Nợ!");
+        }
 
         const newAmt = parseFloat(amount);
         if (!newAmt || newAmt <= 0) {
@@ -746,8 +753,7 @@ router.put('/transaction/:id', async (req, res) => {
                     SELECT id, order_code, total_amount, paid_amount 
                     FROM orders 
                     WHERE customer_id = $1 
-                      AND (status IN ('SHIPPING_CMD', 'PACKED', 'SHIPPED', 'COMPLETED') OR dispatched_at IS NOT NULL)
-                      AND status NOT IN ('CANCELLED', 'RETURNED')
+                      AND ${customerDebt.deliveredOrderWhereSql()}
                       AND paid_amount > 0
                     ORDER BY created_at DESC FOR UPDATE
                 `, [custId]);
@@ -767,8 +773,7 @@ router.put('/transaction/:id', async (req, res) => {
                     SELECT id, order_code, total_amount, paid_amount 
                     FROM orders 
                     WHERE customer_id = $1 
-                      AND (status IN ('SHIPPING_CMD', 'PACKED', 'SHIPPED', 'COMPLETED') OR dispatched_at IS NOT NULL)
-                      AND status NOT IN ('CANCELLED', 'RETURNED')
+                      AND ${customerDebt.deliveredOrderWhereSql()}
                       AND (total_amount - COALESCE(paid_amount, 0)) > 0
                     ORDER BY created_at ASC FOR UPDATE
                 `, [custId]);
@@ -793,8 +798,7 @@ router.put('/transaction/:id', async (req, res) => {
                         SELECT id, order_code, total_amount, paid_amount 
                         FROM orders 
                         WHERE customer_id = $1 
-                          AND (status IN ('SHIPPING_CMD', 'PACKED', 'SHIPPED', 'COMPLETED') OR dispatched_at IS NOT NULL)
-                          AND status NOT IN ('CANCELLED', 'RETURNED')
+                          AND ${customerDebt.deliveredOrderWhereSql()}
                           AND paid_amount > 0
                         ORDER BY created_at DESC FOR UPDATE
                     `, [custId]);
@@ -813,8 +817,7 @@ router.put('/transaction/:id', async (req, res) => {
                         SELECT id, order_code, total_amount, paid_amount 
                         FROM orders 
                         WHERE customer_id = $1 
-                          AND (status IN ('SHIPPING_CMD', 'PACKED', 'SHIPPED', 'COMPLETED') OR dispatched_at IS NOT NULL)
-                          AND status NOT IN ('CANCELLED', 'RETURNED')
+                          AND ${customerDebt.deliveredOrderWhereSql()}
                           AND (total_amount - COALESCE(paid_amount, 0)) > 0
                         ORDER BY created_at ASC FOR UPDATE
                     `, [custId]);
@@ -913,7 +916,7 @@ router.post('/reminder', async (req, res) => {
 });
 
 // =========================================================================
-// 7. DELETE /api/debt-book/transaction/:id : XÓA GIAO DỊCH SAI & HOÀN LẠI DƯ NỢ
+// 7. DELETE /api/debt-book/transaction/:id : XÓA GIAO DỊCH 2 LỚP (CHUYỂN VÀO THÙNG RÁC & HOÀN LẠI DƯ NỢ)
 // =========================================================================
 router.delete('/transaction/:id', async (req, res) => {
     const client = await pool.connect();
@@ -926,21 +929,28 @@ router.delete('/transaction/:id', async (req, res) => {
             throw new Error("Không tìm thấy giao dịch cần xóa!");
         }
         const tx = txRes.rows[0];
+        if (String(tx.transaction_type || '').toUpperCase() === 'PRICE_ADJUST') {
+            throw new Error("🔒 Nhật ký [Đã chỉnh giá đơn hoàn thành] là chứng từ đối soát kế toán, không thể xóa!");
+        }
+        const isReceipt = String(tx.transaction_type || '').toUpperCase() === 'RECEIVE';
 
-        // 1. Xóa trong cash_transactions (nếu có đồng bộ mã)
+        // 1. Chụp snapshot trong cash_transactions (nếu có đồng bộ mã) và xóa khỏi Sổ Quỹ hoạt động
+        let cashRows = [];
         if (tx.code) {
+            const cRes = await client.query("SELECT * FROM cash_transactions WHERE code = $1", [tx.code]);
+            cashRows = cRes.rows || [];
             await client.query("DELETE FROM cash_transactions WHERE code = $1", [tx.code]);
         }
 
         // 2. Thu hồi cấn trừ đơn hàng nếu là RECEIVE
-        if (tx.transaction_type === 'RECEIVE' && tx.customer_id) {
+        const orderPaidRollbacks = [];
+        if (isReceipt && tx.customer_id) {
             let toRollback = parseFloat(tx.amount || 0);
             const paidOrders = await client.query(`
                 SELECT id, order_code, total_amount, paid_amount 
                 FROM orders 
                 WHERE customer_id = $1 
-                  AND (status IN ('SHIPPING_CMD', 'PACKED', 'SHIPPED', 'COMPLETED') OR dispatched_at IS NOT NULL)
-                  AND status NOT IN ('CANCELLED', 'RETURNED')
+                  AND status IN ('SHIPPED', 'COMPLETED')
                   AND paid_amount > 0
                 ORDER BY created_at DESC FOR UPDATE
             `, [tx.customer_id]);
@@ -950,11 +960,31 @@ router.delete('/transaction/:id', async (req, res) => {
                 const curPaid = parseFloat(ord.paid_amount || 0);
                 const rollback = Math.min(toRollback, curPaid);
                 await client.query("UPDATE orders SET paid_amount = $1 WHERE id = $2", [curPaid - rollback, ord.id]);
+                orderPaidRollbacks.push({ order_id: ord.id, rollback_amount: rollback });
                 toRollback -= rollback;
             }
         }
 
-        // 3. Xóa giao dịch trong debt_transactions
+        // Chuyển vào Thùng Rác (Lớp 1)
+        await trashBin.moveToTrash(client, {
+            entity_type: isReceipt ? 'CASH_IN' : 'CASH_OUT',
+            entity_label: isReceipt ? 'Phiếu thu (Sổ nợ)' : 'Phiếu chi (Sổ nợ)',
+            original_id: tx.id,
+            item_code: tx.code || ('GD-' + tx.id),
+            item_title: `${isReceipt ? 'Phiếu thu' : 'Phiếu chi'} Sổ Nợ ${tx.code || ('#' + tx.id)} - ${tx.customer_name || 'Đối tác'}`,
+            item_subtitle: `Loại: ${tx.transaction_type} • PTTT: ${tx.payment_method || '---'} • Ghi chú: ${tx.notes || ''}`,
+            amount: parseFloat(tx.amount || 0),
+            source_module: 'debt-book',
+            req,
+            payload: {
+                debt_transaction: tx,
+                cash_transactions: cashRows,
+                order_paid_rollbacks: orderPaidRollbacks,
+                customer_id: tx.customer_id || null
+            }
+        });
+
+        // 3. Xóa giao dịch trong debt_transactions (đã lưu trong Thùng Rác)
         await client.query("DELETE FROM debt_transactions WHERE id = $1", [id]);
 
         // 4. Tính toán lại số dư của khách
@@ -966,7 +996,11 @@ router.delete('/transaction/:id', async (req, res) => {
         }
 
         await client.query('COMMIT');
-        res.json({ success: true, message: "✅ Đã xóa giao dịch và hoàn lại số dư nợ thành công!" });
+        res.json({
+            success: true,
+            trashed: true,
+            message: "🗑️ Đã chuyển phiếu giao dịch vào Thùng Rác (Lớp 1) và hoàn lại số dư nợ! Khi nào rảnh Giám đốc sẽ duyệt xóa vĩnh viễn hoặc khôi phục lại."
+        });
     } catch(err) {
         await client.query('ROLLBACK');
         console.error('Lỗi DELETE /api/debt-book/transaction/:id:', err);

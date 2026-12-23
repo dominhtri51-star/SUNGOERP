@@ -38,11 +38,11 @@
         <div class="flex items-center gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar pb-0.5 text-xs font-bold">
             <button type="button" onclick="window.modDebtBook.setStatusFilter('RECEIVABLE')" data-status="RECEIVABLE" class="debt-status-pill shrink-0 px-3.5 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer shadow-2xs bg-emerald-600 text-white border border-emerald-600">
                 <span class="w-2 h-2 rounded-full bg-white"></span>
-                <span>Phải thu (Đã xuất)</span>
+                <span>Phải thu (Đã xác nhận)</span>
             </button>
             <button type="button" onclick="window.modDebtBook.setStatusFilter('UNCOMPLETED')" data-status="UNCOMPLETED" class="debt-status-pill shrink-0 px-3.5 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer bg-white text-slate-700 border border-slate-200 hover:bg-slate-50">
                 <span class="w-2 h-2 rounded-full bg-indigo-500"></span>
-                <span>Đơn có lệnh xuất</span>
+                <span>Đơn đang xử lý / giao</span>
             </button>
             <button type="button" onclick="window.modDebtBook.setStatusFilter('PAYABLE')" data-status="PAYABLE" class="debt-status-pill shrink-0 px-3.5 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer bg-white text-slate-700 border border-slate-200 hover:bg-slate-50">
                 <span class="w-2 h-2 rounded-full bg-purple-500"></span>
@@ -57,7 +57,7 @@
             </button>
         </div>
 
-        <!-- 3 THẺ TỔNG HỢP: PHẢI THU, PHẢI TRẢ & ĐƠN CÓ LỆNH XUẤT CHƯA HOÀN THÀNH -->
+        <!-- 3 THẺ TỔNG HỢP: PHẢI THU, PHẢI TRẢ & ĐƠN ĐÃ XÁC NHẬN CHƯA HOÀN THÀNH -->
         <div class="grid grid-cols-2 md:grid-cols-3 gap-3">
             <!-- THẺ 1: PHẢI THU (MÀU XANH LÁ NHẸ) -->
             <div onclick="window.modDebtBook.quickFilterStatus('RECEIVABLE')" class="bg-emerald-50/90 hover:bg-emerald-100/90 active:scale-[0.98] border border-emerald-200/80 rounded-2xl p-3.5 sm:p-4.5 flex flex-col justify-between transition shadow-2xs cursor-pointer group">
@@ -65,7 +65,7 @@
                     <span class="w-4 h-4 rounded-full bg-emerald-600 text-white flex items-center justify-center text-[9px] font-black group-hover:scale-110 transition">
                         <i class="fas fa-plus"></i>
                     </span>
-                    <span>Phải thu (Đã xuất)</span>
+                    <span>Phải thu (Đã xác nhận)</span>
                 </div>
                 <div>
                     <h2 class="text-base sm:text-2xl font-black text-slate-900 tracking-tight leading-tight truncate" id="kpi-total-receivable">0</h2>
@@ -87,20 +87,20 @@
                 </div>
             </div>
 
-            <!-- THẺ 3: ĐƠN CÓ LỆNH XUẤT CHƯA HOÀN THÀNH (MÀU TÍM INDIGO) -->
+            <!-- THẺ 3: ĐƠN ĐÃ XÁC NHẬN ĐANG XỬ LÝ / GIAO (MÀU TÍM INDIGO) -->
             <div onclick="window.modDebtBook.quickFilterStatus('UNCOMPLETED')" class="col-span-2 md:col-span-1 bg-indigo-50/90 hover:bg-indigo-100/90 active:scale-[0.98] border border-indigo-200/80 rounded-2xl p-3.5 sm:p-4.5 flex flex-col justify-between transition shadow-2xs cursor-pointer group">
                 <div class="flex items-center justify-between mb-1">
                     <div class="flex items-center gap-1.5 text-indigo-800 text-[11px] sm:text-xs font-bold">
                         <span class="w-4 h-4 rounded-full bg-indigo-600 text-white flex items-center justify-center text-[9px] font-black group-hover:scale-110 transition">
                             <i class="fas fa-truck-fast"></i>
                         </span>
-                        <span>Đơn có lệnh xuất (Chưa hoàn tất)</span>
+                        <span>Đơn đã xác nhận (Chưa hoàn tất)</span>
                     </div>
-                    <span class="text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-indigo-200/70 text-indigo-800 tracking-wider">Đang giao</span>
+                    <span class="text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-indigo-200/70 text-indigo-800 tracking-wider">Đã tính nợ</span>
                 </div>
                 <div>
                     <h2 class="text-base sm:text-2xl font-black text-indigo-950 tracking-tight leading-tight truncate" id="kpi-uncompleted-total">0</h2>
-                    <p class="text-[10px] text-indigo-700/90 font-medium mt-0.5" id="kpi-uncompleted-count">0 đơn có lệnh xuất</p>
+                    <p class="text-[10px] text-indigo-700/90 font-medium mt-0.5" id="kpi-uncompleted-count">0 đơn đang xử lý / giao</p>
                 </div>
             </div>
         </div>
@@ -227,7 +227,7 @@
             </div>
         </div>
 
-        <!-- KHỐI ĐƠN HÀNG CÓ LỆNH XUẤT CHƯA HOÀN THÀNH (SALE & KHO THEO DÕI GIAO) -->
+        <!-- KHỐI ĐƠN HÀNG ĐÃ XÁC NHẬN ĐANG XỬ LÝ / GIAO CHƯA HOÀN THÀNH (ĐÃ TÍNH NỢ) -->
         <div id="detail-uncompleted-section" class="hidden max-w-2xl w-full mx-auto px-4 mt-4">
             <div class="bg-indigo-50/70 border border-indigo-200 rounded-2xl p-3.5 sm:p-4 shadow-2xs">
                 <div class="flex items-center justify-between gap-2 mb-2">
@@ -236,8 +236,8 @@
                             <i class="fas fa-truck-fast"></i>
                         </span>
                         <div>
-                            <h4 class="text-xs sm:text-sm font-black text-indigo-950">Đơn có lệnh xuất đang giao / Chưa hoàn thành</h4>
-                            <p class="text-[10px] text-indigo-700 font-medium">Hàng đã có lệnh xuất kho / đang vận chuyển, chưa xác nhận hoàn tất</p>
+                            <h4 class="text-xs sm:text-sm font-black text-indigo-950">Đơn đã xác nhận đang xử lý / giao (Chưa hoàn thành)</h4>
+                            <p class="text-[10px] text-indigo-700 font-medium">Các đơn đã xác nhận đặt hàng, có lệnh xuất hoặc đang vận chuyển (Đã tính vào công nợ)</p>
                         </div>
                     </div>
                     <span id="detail-uncompleted-badge" class="px-2 py-0.5 rounded-full text-[10px] font-black bg-indigo-200 text-indigo-900 shrink-0">0 đơn</span>
@@ -247,8 +247,8 @@
                 <div class="bg-indigo-100/60 border border-indigo-200 rounded-xl p-2.5 mb-2.5 flex items-start gap-2 text-[11px] text-indigo-900">
                     <i class="fas fa-circle-info text-indigo-600 mt-0.5 text-xs shrink-0"></i>
                     <div>
-                        <strong class="font-bold">Theo dõi giao hàng & đối chiếu:</strong>
-                        <span>Đơn hàng đã có lệnh xuất kho đang trong quá trình vận chuyển / giao xe. Kế toán & Sale phối hợp theo dõi tiến độ giao nhận để thu nợ hoặc xác nhận hoàn tất.</span>
+                        <strong class="font-bold">Đã tính vào Sổ Nợ & File Đối Chiếu:</strong>
+                        <span>Toàn bộ đơn hàng đã xác nhận đặt hàng (Đang xử lý, Lệnh xuất kho, Đã đóng gói, Đã giao) đều đã được tính vào số dư công nợ và bảng đối chiếu.</span>
                     </div>
                 </div>
 
@@ -470,113 +470,109 @@
                 <p class="text-[11px] text-slate-500 italic sm:text-right">* Mặc định chỉ hiện đơn chưa thanh toán &amp; giao dịch dư. Chọn ngày + Lọc để xem chi tiết hơn.</p>
             </div>
 
-            <!-- Khu vực in A4 chuẩn -->
-            <div class="flex-1 overflow-y-auto p-3 sm:p-8 bg-white font-sans text-slate-900" id="debt-statement-print-area">
-                <!-- Header Công Ty & Logo -->
-                <div class="flex justify-between items-start pb-4 border-b-2 border-slate-800">
-                    <div class="flex items-center gap-3">
-                        <div class="text-amber-500 font-black text-2xl tracking-widest flex items-center gap-1.5">
-                            <i class="fas fa-solar-panel text-3xl"></i>
-                            <span>SUNGO<span class="text-slate-900">ERP</span></span>
+            <!-- Khu vực in A4 chuẩn (100% Giống Máy Tính Trên Cả Mobile & Desktop) -->
+            <div class="flex-1 overflow-y-auto overflow-x-hidden p-2 sm:p-5 bg-slate-200/75 flex justify-center items-start" id="debt-statement-scroll-wrap">
+                <div id="debt-statement-scale-outer" class="w-full flex justify-center overflow-hidden">
+                    <div class="bg-white font-sans text-slate-900 shadow-xl sm:rounded-xl p-5 sm:p-7 a4-statement-sheet" id="debt-statement-print-area" style="width: 794px; min-width: 794px; max-width: 794px; box-sizing: border-box;">
+                        <!-- Header Công Ty & Logo -->
+                        <div class="flex justify-between items-start pb-3.5 border-b-2 border-slate-800 gap-4">
+                            <div class="flex items-center gap-3 shrink-0">
+                                <div class="text-amber-500 font-black text-2xl tracking-widest flex items-center gap-1.5">
+                                    <i class="fas fa-solar-panel text-3xl"></i>
+                                    <span>SUNGO<span class="text-slate-900">ERP</span></span>
+                                </div>
+                            </div>
+                            <div class="text-right text-xs leading-relaxed flex-1">
+                                <h2 class="font-black text-sm uppercase text-slate-900">CÔNG TY TNHH ĐIỆN MẶT TRỜI SUNGO</h2>
+                                <p class="text-slate-600">419/13 Song hành xa lộ Hà Nội, P. Trường Thọ, TP. Thủ Đức, TP.HCM</p>
+                                <p class="text-slate-600 font-medium">Điện thoại: <span class="font-bold">0937039889</span> &nbsp;|&nbsp; Email: <span class="font-bold">info@sungo.vn</span></p>
+                            </div>
                         </div>
-                    </div>
-                    <div class="text-right text-xs leading-relaxed">
-                        <h2 class="font-black text-sm uppercase text-slate-900">CÔNG TY TNHH ĐIỆN MẶT TRỜI SUNGO</h2>
-                        <p class="text-slate-600">419/13 Song hành xa lộ Hà Nội, P. Trường Thọ, TP. Thủ Đức, TP.HCM</p>
-                        <p class="text-slate-600 font-medium">Điện thoại: <span class="font-bold">0937039889</span> &nbsp;|&nbsp; Email: <span class="font-bold">info@sungo.vn</span></p>
-                    </div>
-                </div>
 
-                <!-- Tiêu đề Bảng Đối Chiếu -->
-                <div class="text-center my-4 sm:my-5">
-                    <h1 class="text-base sm:text-lg font-black uppercase text-slate-900 tracking-wide" id="debt-stmt-header-title">
-                        ĐIỆN MẶT TRỜI SUNGO - KHÁCH HÀNG
-                    </h1>
-                    <p class="text-xs text-slate-600 italic mt-0.5" id="debt-stmt-date-range-text">Từ ngày: --/--/---- Đến ngày: --/--/----</p>
-                </div>
+                        <!-- Tiêu đề Bảng Đối Chiếu -->
+                        <div class="text-center my-4">
+                            <h1 class="text-lg font-black uppercase text-slate-900 tracking-wide" id="debt-stmt-header-title">
+                                ĐIỆN MẶT TRỜI SUNGO - KHÁCH HÀNG
+                            </h1>
+                            <p class="text-xs text-slate-600 italic mt-0.5" id="debt-stmt-date-range-text">Từ ngày: --/--/---- Đến ngày: --/--/----</p>
+                        </div>
 
-                <!-- Gợi ý vuốt ngang trên điện thoại -->
-                <div class="sm:hidden flex items-center justify-between bg-blue-50 border border-blue-200 text-blue-800 text-[11px] font-semibold px-2.5 py-1.5 rounded-lg mb-2 print:hidden">
-                    <span class="flex items-center gap-1.5">
-                        <i class="fas fa-arrows-left-right text-blue-600 animate-pulse"></i> Vuốt ngang bảng để xem đủ 10 cột chi tiết
-                    </span>
-                    <span class="text-[10px] text-blue-700 bg-blue-100 px-1.5 py-0.5 rounded font-mono font-bold">10 cột</span>
-                </div>
+                        <!-- Bảng 10 cột chuẩn 100% A4 Portrait (Không cắt chữ, hiển thị trọn vẹn) -->
+                        <div class="w-full">
+                            <table class="w-full text-left text-xs border border-slate-800 border-collapse table-fixed bg-white">
+                                <colgroup>
+                                    <col style="width: 3.5%;">   <!-- 1. STT -->
+                                    <col style="width: 11.5%;">  <!-- 2. NGÀY & MÃ -->
+                                    <col style="width: 22%;">    <!-- 3. TÊN HÀNG / DIỄN GIẢI -->
+                                    <col style="width: 4%;">     <!-- 4. ĐVT -->
+                                    <col style="width: 4%;">     <!-- 5. SL -->
+                                    <col style="width: 10.5%;">  <!-- 6. ĐƠN GIÁ -->
+                                    <col style="width: 11%;">    <!-- 7. THÀNH TIỀN -->
+                                    <col style="width: 11%;">    <!-- 8. TỔNG ĐƠN -->
+                                    <col style="width: 11%;">    <!-- 9. ĐÃ T.TOÁN -->
+                                    <col style="width: 11.5%;">  <!-- 10. CÒN LẠI / PHẢI THU -->
+                                </colgroup>
+                                <thead class="bg-slate-100 text-slate-900 text-center uppercase font-bold text-[8.5px] leading-tight border-b-2 border-slate-800">
+                                    <tr>
+                                        <th class="border border-slate-800 py-1.5 px-0.5">STT</th>
+                                        <th class="border border-slate-800 py-1.5 px-0.5">NGÀY &amp; MÃ</th>
+                                        <th class="border border-slate-800 py-1.5 px-1 text-left">TÊN HÀNG / DIỄN GIẢI</th>
+                                        <th class="border border-slate-800 py-1.5 px-0.5">ĐVT</th>
+                                        <th class="border border-slate-800 py-1.5 px-0.5 text-center">SL</th>
+                                        <th class="border border-slate-800 py-1.5 px-0.5 text-right">ĐƠN GIÁ</th>
+                                        <th class="border border-slate-800 py-1.5 px-0.5 text-right">THÀNH TIỀN</th>
+                                        <th class="border border-slate-800 py-1.5 px-0.5 text-right text-rose-700">TỔNG ĐƠN</th>
+                                        <th class="border border-slate-800 py-1.5 px-0.5 text-right text-emerald-700">ĐÃ T.TOÁN</th>
+                                        <th class="border border-slate-800 py-1.5 px-0.5 text-right text-rose-700">CÒN LẠI / PHẢI THU</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="debt-stmt-table-body" class="text-[9px] text-slate-800 divide-y divide-slate-300">
+                                    <tr><td colspan="10" class="p-8 text-center text-slate-400">Đang tải bảng đối chiếu...</td></tr>
+                                </tbody>
+                                <tfoot class="font-bold border-t-2 border-slate-800 text-[9.5px]">
+                                    <tr class="bg-slate-50">
+                                        <td colspan="7" class="border border-slate-800 py-1 px-1.5 text-right uppercase font-black">TỔNG ĐƠN (DOANH SỐ)</td>
+                                        <td class="border border-slate-800 py-1 px-1 text-right font-black text-rose-700 tracking-tighter whitespace-nowrap" id="debt-stmt-foot-total-gross">0 đ</td>
+                                        <td class="border border-slate-800 py-1 px-1 border-t border-b"></td>
+                                        <td class="border border-slate-800 py-1 px-1 border-t border-b"></td>
+                                    </tr>
+                                    <tr class="bg-slate-50">
+                                        <td colspan="7" class="border border-slate-800 py-1 px-1.5 text-right uppercase font-bold text-slate-700">HÀNG KHÁCH TRẢ / ĐIỀU CHỈNH (NẾU CÓ)</td>
+                                        <td class="border border-slate-800 py-1 px-1 text-right font-bold text-slate-700 tracking-tighter whitespace-nowrap" id="debt-stmt-foot-returned">0 đ</td>
+                                        <td class="border border-slate-800 py-1 px-1 border-t border-b"></td>
+                                        <td class="border border-slate-800 py-1 px-1 border-t border-b"></td>
+                                    </tr>
+                                    <tr class="bg-emerald-50/50">
+                                        <td colspan="7" class="border border-slate-800 py-1 px-1.5 text-right uppercase font-bold text-emerald-800">TỔNG ĐÃ THANH TOÁN</td>
+                                        <td class="border border-slate-800 py-1 px-1 border-t border-b"></td>
+                                        <td class="border border-slate-800 py-1 px-1 text-right font-black text-emerald-700 tracking-tighter whitespace-nowrap" id="debt-stmt-foot-paid">0 đ</td>
+                                        <td class="border border-slate-800 py-1 px-1 border-t border-b"></td>
+                                    </tr>
+                                    <tr class="bg-amber-100/80">
+                                        <td colspan="7" class="border border-slate-800 py-1 px-1.5 text-right uppercase font-black text-slate-900">CÒN LẠI / PHẢI THU (DƯ NỢ CUỐI KỲ)</td>
+                                        <td class="border border-slate-800 py-1 px-1 border-t border-b"></td>
+                                        <td class="border border-slate-800 py-1 px-1 border-t border-b"></td>
+                                        <td class="border border-slate-800 py-1 px-1 text-right font-black text-rose-700 text-[10px] tracking-tighter whitespace-nowrap" id="debt-stmt-foot-remaining">0 đ</td>
+                                    </tr>
+                                </tfoot>
+                            </table>
+                        </div>
 
-                <!-- Bảng 10 cột chuẩn 100% A4 Portrait (Tối ưu chống rớt dòng số tiền) -->
-                <div class="overflow-x-auto w-full -mx-1 sm:mx-0" style="-webkit-overflow-scrolling: touch;">
-                    <table class="w-full min-w-[850px] text-left text-xs border border-slate-800 border-collapse table-fixed print:min-w-0 print:w-full">
-                        <colgroup>
-                            <col style="width: 4%;">     <!-- 1. STT -->
-                            <col style="width: 10%;">    <!-- 2. NGÀY & MÃ -->
-                            <col style="width: 22%;">    <!-- 3. TÊN HÀNG / DIỄN GIẢI -->
-                            <col style="width: 4%;">     <!-- 4. ĐVT -->
-                            <col style="width: 4%;">     <!-- 5. SL -->
-                            <col style="width: 10%;">    <!-- 6. ĐƠN GIÁ -->
-                            <col style="width: 11%;">    <!-- 7. THÀNH TIỀN -->
-                            <col style="width: 11.5%;">  <!-- 8. TỔNG ĐƠN -->
-                            <col style="width: 11.5%;">  <!-- 9. ĐÃ T.TOÁN -->
-                            <col style="width: 12%;">    <!-- 10. CÒN LẠI / PHẢI THU -->
-                        </colgroup>
-                        <thead class="bg-slate-100 text-slate-900 text-center uppercase font-bold text-[9px] border-b-2 border-slate-800">
-                            <tr>
-                                <th class="border border-slate-800 py-1 px-0.5 whitespace-nowrap">STT</th>
-                                <th class="border border-slate-800 py-1 px-0.5 whitespace-nowrap">NGÀY</th>
-                                <th class="border border-slate-800 py-1 px-1 text-left">TÊN HÀNG / DIỄN GIẢI</th>
-                                <th class="border border-slate-800 py-1 px-0.5 whitespace-nowrap">ĐVT</th>
-                                <th class="border border-slate-800 py-1 px-0.5 whitespace-nowrap text-center">SL</th>
-                                <th class="border border-slate-800 py-1 px-0.5 whitespace-nowrap text-right">ĐƠN GIÁ</th>
-                                <th class="border border-slate-800 py-1 px-0.5 whitespace-nowrap text-right">THÀNH TIỀN</th>
-                                <th class="border border-slate-800 py-1 px-0.5 whitespace-nowrap text-right text-rose-700">TỔNG ĐƠN</th>
-                                <th class="border border-slate-800 py-1 px-0.5 whitespace-nowrap text-right text-emerald-700">ĐÃ T.TOÁN</th>
-                                <th class="border border-slate-800 py-1 px-0.5 whitespace-nowrap text-right text-rose-700">CÒN LẠI / PHẢI THU</th>
-                            </tr>
-                        </thead>
-                        <tbody id="debt-stmt-table-body" class="text-[9.5px] text-slate-800 divide-y divide-slate-300">
-                            <tr><td colspan="10" class="p-8 text-center text-slate-400">Đang tải bảng đối chiếu...</td></tr>
-                        </tbody>
-                        <tfoot class="font-bold border-t-2 border-slate-800">
-                            <tr class="bg-slate-50">
-                                <td colspan="7" class="border border-slate-800 py-1 px-1.5 text-right uppercase font-black text-[10px]">TỔNG ĐƠN (DOANH SỐ)</td>
-                                <td class="border border-slate-800 py-1 px-1 text-right font-black text-rose-700 text-[10px] font-mono tracking-tight whitespace-nowrap" id="debt-stmt-foot-total-gross">0 đ</td>
-                                <td class="border border-slate-800 py-1 px-1 border-t border-b"></td>
-                                <td class="border border-slate-800 py-1 px-1 border-t border-b"></td>
-                            </tr>
-                            <tr class="bg-slate-50">
-                                <td colspan="7" class="border border-slate-800 py-1 px-1.5 text-right uppercase font-bold text-slate-700 text-[10px]">HÀNG KHÁCH TRẢ / ĐIỀU CHỈNH (NẾU CÓ)</td>
-                                <td class="border border-slate-800 py-1 px-1 text-right font-bold text-slate-700 text-[10px] font-mono tracking-tight whitespace-nowrap" id="debt-stmt-foot-returned">0 đ</td>
-                                <td class="border border-slate-800 py-1 px-1 border-t border-b"></td>
-                                <td class="border border-slate-800 py-1 px-1 border-t border-b"></td>
-                            </tr>
-                            <tr class="bg-emerald-50/50">
-                                <td colspan="7" class="border border-slate-800 py-1 px-1.5 text-right uppercase font-bold text-emerald-800 text-[10px]">TỔNG ĐÃ THANH TOÁN</td>
-                                <td class="border border-slate-800 py-1 px-1 border-t border-b"></td>
-                                <td class="border border-slate-800 py-1 px-1 text-right font-black text-emerald-700 text-[10px] font-mono tracking-tight whitespace-nowrap" id="debt-stmt-foot-paid">0 đ</td>
-                                <td class="border border-slate-800 py-1 px-1 border-t border-b"></td>
-                            </tr>
-                            <tr class="bg-amber-100/80">
-                                <td colspan="7" class="border border-slate-800 py-1 px-1.5 text-right uppercase font-black text-slate-900 text-[10px]">CÒN LẠI / PHẢI THU (DƯ NỢ CUỐI KỲ)</td>
-                                <td class="border border-slate-800 py-1 px-1 border-t border-b"></td>
-                                <td class="border border-slate-800 py-1 px-1 border-t border-b"></td>
-                                <td class="border border-slate-800 py-1 px-1 text-right font-black text-rose-700 text-[11px] font-mono tracking-tight whitespace-nowrap" id="debt-stmt-foot-remaining">0 đ</td>
-                            </tr>
-                        </tfoot>
-                    </table>
-                </div>
-
-                <!-- Chữ ký 2 bên -->
-                <div class="grid grid-cols-2 gap-4 mt-8 pt-4 text-center text-xs">
-                    <div>
-                        <p class="font-black text-slate-800 uppercase">ĐẠI DIỆN KHÁCH HÀNG / ĐẠI LÝ</p>
-                        <p class="text-slate-500 italic mt-0.5 text-[11px]">(Ký, ghi rõ họ tên và đóng dấu)</p>
-                        <div class="h-20"></div>
-                        <p class="font-black text-slate-900" id="debt-stmt-sign-customer-name">Khách Hàng</p>
-                    </div>
-                    <div>
-                        <p class="font-black text-slate-800 uppercase">ĐẠI DIỆN CÔNG TY TNHH ĐIỆN MẶT TRỜI SUNGO</p>
-                        <p class="text-slate-500 italic mt-0.5 text-[11px]">(Người lập bảng & Kế toán trưởng)</p>
-                        <div class="h-20"></div>
-                        <p class="font-black text-slate-900">Bộ Phận Kế Toán Tài Chính</p>
+                        <!-- Chữ ký 2 bên -->
+                        <div class="grid grid-cols-2 gap-4 mt-8 pt-4 text-center text-xs">
+                            <div>
+                                <p class="font-black text-slate-800 uppercase">ĐẠI DIỆN KHÁCH HÀNG / ĐẠI LÝ</p>
+                                <p class="text-slate-500 italic mt-0.5 text-[11px]">(Ký, ghi rõ họ tên và đóng dấu)</p>
+                                <div class="h-20"></div>
+                                <p class="font-black text-slate-900" id="debt-stmt-sign-customer-name">Khách Hàng</p>
+                            </div>
+                            <div>
+                                <p class="font-black text-slate-800 uppercase">ĐẠI DIỆN CÔNG TY TNHH ĐIỆN MẶT TRỜI SUNGO</p>
+                                <p class="text-slate-500 italic mt-0.5 text-[11px]">(Người lập bảng & Kế toán trưởng)</p>
+                                <div class="h-20"></div>
+                                <p class="font-black text-slate-900">Bộ Phận Kế Toán Tài Chính</p>
+                            </div>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -612,125 +608,121 @@
                 </div>
             </div>
 
-            <!-- Khu vực in A4 chuẩn -->
-            <div class="flex-1 overflow-y-auto p-4 sm:p-8 bg-white font-sans text-slate-900" id="debt-unpaid-orders-print-area">
-                <!-- Header Công Ty & Logo -->
-                <div class="flex justify-between items-start pb-4 border-b-2 border-slate-800">
-                    <div class="flex items-center gap-3">
-                        <div class="text-amber-500 font-black text-2xl tracking-widest flex items-center gap-1.5">
-                            <i class="fas fa-solar-panel text-3xl"></i>
-                            <span>SUNGO<span class="text-slate-900">ERP</span></span>
-                        </div>
-                    </div>
-                    <div class="text-right text-xs leading-relaxed">
-                        <h2 class="font-black text-sm uppercase text-slate-900">CÔNG TY TNHH ĐIỆN MẶT TRỜI SUNGO</h2>
-                        <p class="text-slate-600">419/13 Song hành xa lộ Hà Nội, P. Trường Thọ, TP. Thủ Đức, TP.HCM</p>
-                        <p class="text-slate-600 font-medium">Hotline: <span class="font-bold">0937039889</span> &nbsp;|&nbsp; Email: <span class="font-bold">info@sungo.vn</span></p>
-                    </div>
-                </div>
-
-                <!-- Tiêu đề Bảng Kê -->
-                <div class="text-center my-5">
-                    <h1 class="text-base sm:text-lg font-black uppercase text-slate-900 tracking-wide">
-                        BẢNG KÊ CÁC ĐƠN HÀNG CÒN NỢ CHƯA THANH TOÁN
-                    </h1>
-                    <p class="text-xs text-slate-600 italic mt-0.5" id="debt-unpaid-date-text">Thời điểm xuất: Ngày ... tháng ... năm ...</p>
-                </div>
-
-                <!-- Thẻ thông tin khách hàng & Tổng nợ -->
-                <div class="bg-slate-50 border border-slate-200 rounded-2xl p-4 mb-4 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
-                    <div class="space-y-0.5 text-xs">
-                        <p class="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Khách Hàng / Đại Lý:</p>
-                        <h3 class="text-base font-black text-slate-900" id="debt-unpaid-cust-name">Khách Hàng</h3>
-                        <p class="text-slate-600 font-medium">SĐT: <span class="font-bold" id="debt-unpaid-cust-phone">---</span></p>
-                    </div>
-                    <div class="text-left sm:text-right bg-amber-50 border border-amber-200 rounded-xl px-4 py-2.5">
-                        <span class="text-[10px] font-black uppercase tracking-wider text-amber-800 block">TỔNG NỢ CẦN THANH TOÁN</span>
-                        <span class="text-xl sm:text-2xl font-black text-rose-700 font-mono" id="debt-unpaid-total-amount">0 đ</span>
-                        <span class="text-[10px] text-slate-500 block" id="debt-unpaid-order-count">0 đơn hàng</span>
-                    </div>
-                </div>
-
-                <!-- Gợi ý vuốt ngang trên điện thoại -->
-                <div class="sm:hidden flex items-center justify-between bg-blue-50 border border-blue-200 text-blue-800 text-[11px] font-semibold px-2.5 py-1.5 rounded-lg mb-2 print:hidden">
-                    <span class="flex items-center gap-1.5">
-                        <i class="fas fa-arrows-left-right text-blue-600 animate-pulse"></i> Vuốt ngang bảng để xem đầy đủ cột
-                    </span>
-                    <span class="text-[10px] text-blue-700 bg-blue-100 px-1.5 py-0.5 rounded font-mono font-bold">7 cột</span>
-                </div>
-
-                <!-- Bảng danh sách đơn hàng nợ (100% Khổ A4 Portrait) -->
-                <div class="overflow-x-auto mb-6 w-full -mx-1 sm:mx-0" style="-webkit-overflow-scrolling: touch;">
-                    <table class="w-full min-w-[680px] text-left text-xs border border-slate-800 border-collapse table-fixed print:min-w-0 print:w-full">
-                        <colgroup>
-                            <col style="width: 5%;">
-                            <col style="width: 15%;">
-                            <col style="width: 11%;">
-                            <col style="width: 32%;">
-                            <col style="width: 12%;">
-                            <col style="width: 12%;">
-                            <col style="width: 13%;">
-                        </colgroup>
-                        <thead class="bg-slate-100 text-slate-900 text-center uppercase font-bold text-[9px] border-b-2 border-slate-800">
-                            <tr>
-                                <th class="border border-slate-800 py-1 px-0.5 whitespace-nowrap">STT</th>
-                                <th class="border border-slate-800 py-1 px-0.5 whitespace-nowrap">MÃ ĐƠN</th>
-                                <th class="border border-slate-800 py-1 px-0.5 whitespace-nowrap">NGÀY ĐẶT</th>
-                                <th class="border border-slate-800 py-1 px-1 text-left">THIẾT BỊ / SẢN PHẨM</th>
-                                <th class="border border-slate-800 py-1 px-0.5 whitespace-nowrap text-right">TỔNG ĐƠN</th>
-                                <th class="border border-slate-800 py-1 px-0.5 whitespace-nowrap text-right text-emerald-700">ĐÃ TRẢ</th>
-                                <th class="border border-slate-800 py-1 px-0.5 whitespace-nowrap text-right text-rose-700">CÒN NỢ</th>
-                            </tr>
-                        </thead>
-                        <tbody id="debt-unpaid-table-body" class="text-[9.5px] text-slate-800 divide-y divide-slate-300">
-                            <tr><td colspan="7" class="p-8 text-center text-slate-400">Đang tải danh sách đơn nợ...</td></tr>
-                        </tbody>
-                        <tfoot class="font-bold border-t-2 border-slate-800 bg-amber-50/70">
-                            <tr>
-                                <td colspan="4" class="border border-slate-800 py-1 px-1.5 text-right uppercase font-black text-[10px]">TỔNG CỘNG TIỀN CÒN NỢ:</td>
-                                <td class="border border-slate-800 py-1 px-1 text-right font-black text-[10px] font-mono tracking-tight whitespace-nowrap" id="debt-unpaid-foot-total-order">0 đ</td>
-                                <td class="border border-slate-800 py-1 px-1 text-right font-black text-emerald-700 text-[10px] font-mono tracking-tight whitespace-nowrap" id="debt-unpaid-foot-paid">0 đ</td>
-                                <td class="border border-slate-800 py-1 px-1 text-right font-black text-rose-700 text-[11px] font-mono tracking-tight whitespace-nowrap" id="debt-unpaid-foot-remaining">0 đ</td>
-                            </tr>
-                        </tfoot>
-                    </table>
-                </div>
-
-                <!-- Khối thanh toán thông minh VietQR & STK Doanh Nghiệp -->
-                <div class="bg-gradient-to-r from-slate-50 to-blue-50/50 border-2 border-blue-200 rounded-2xl p-4 flex flex-col sm:flex-row items-center justify-between gap-4">
-                    <div class="flex items-center gap-4">
-                        <div class="w-28 h-28 bg-white p-1 rounded-xl border border-slate-200 shadow-sm flex items-center justify-center shrink-0">
-                            <img id="debt-unpaid-qr-img" src="" alt="VietQR Thanh Toán" class="w-full h-full object-contain">
-                        </div>
-                        <div class="space-y-1 text-xs">
-                            <div class="flex items-center gap-1.5">
-                                <span class="bg-blue-600 text-white text-[9px] font-black px-2 py-0.5 rounded-full uppercase">VietQR 24/7</span>
-                                <span class="font-bold text-blue-900">Quét mã để thanh toán nhanh</span>
+            <!-- Khu vực in A4 chuẩn (100% Giống Máy Tính Trên Cả Mobile & Desktop) -->
+            <div class="flex-1 overflow-y-auto overflow-x-hidden p-2 sm:p-5 bg-slate-200/75 flex justify-center items-start" id="debt-unpaid-scroll-wrap">
+                <div id="debt-unpaid-scale-outer" class="w-full flex justify-center overflow-hidden">
+                    <div class="bg-white font-sans text-slate-900 shadow-xl sm:rounded-xl p-5 sm:p-7 a4-statement-sheet" id="debt-unpaid-orders-print-area" style="width: 794px; min-width: 794px; max-width: 794px; box-sizing: border-box;">
+                        <!-- Header Công Ty & Logo -->
+                        <div class="flex justify-between items-start pb-3.5 border-b-2 border-slate-800 gap-4">
+                            <div class="flex items-center gap-3 shrink-0">
+                                <div class="text-amber-500 font-black text-2xl tracking-widest flex items-center gap-1.5">
+                                    <i class="fas fa-solar-panel text-3xl"></i>
+                                    <span>SUNGO<span class="text-slate-900">ERP</span></span>
+                                </div>
                             </div>
-                            <p class="text-slate-600">Ngân hàng: <strong id="debt-unpaid-bank-name" class="text-slate-900">Techcombank (TCB)</strong></p>
-                            <p class="text-slate-600">Số tài khoản: <strong id="debt-unpaid-bank-acc" class="text-blue-700 font-mono text-sm tracking-wider">19134128005010</strong></p>
-                            <p class="text-slate-600">Chủ tài khoản: <strong id="debt-unpaid-bank-holder" class="text-slate-900">CÔNG TY TNHH ĐIỆN MẶT TRỜI SUNGO</strong></p>
-                            <p class="text-slate-500 text-[11px] italic">Nội dung: <span class="font-bold text-slate-800 font-mono" id="debt-unpaid-transfer-remark">THANH TOAN NO...</span></p>
+                            <div class="text-right text-xs leading-relaxed flex-1">
+                                <h2 class="font-black text-sm uppercase text-slate-900">CÔNG TY TNHH ĐIỆN MẶT TRỜI SUNGO</h2>
+                                <p class="text-slate-600">419/13 Song hành xa lộ Hà Nội, P. Trường Thọ, TP. Thủ Đức, TP.HCM</p>
+                                <p class="text-slate-600 font-medium">Hotline: <span class="font-bold">0937039889</span> &nbsp;|&nbsp; Email: <span class="font-bold">info@sungo.vn</span></p>
+                            </div>
                         </div>
-                    </div>
-                    <div class="text-[11px] text-slate-500 text-center sm:text-right italic max-w-xs">
-                        * Quý khách vui lòng chuyển khoản đúng số tiền hoặc quét mã QR để hệ thống tự động gạch nợ. Xin chân thành cảm ơn!
-                    </div>
-                </div>
 
-                <!-- Chữ ký 2 bên -->
-                <div class="grid grid-cols-2 gap-4 mt-8 pt-4 text-center text-xs">
-                    <div>
-                        <p class="font-black text-slate-800 uppercase">XÁC NHẬN CỦA KHÁCH HÀNG</p>
-                        <p class="text-slate-500 italic mt-0.5 text-[11px]">(Ký & ghi rõ họ tên)</p>
-                        <div class="h-16"></div>
-                        <p class="font-black text-slate-900" id="debt-unpaid-sign-cust">Khách Hàng</p>
-                    </div>
-                    <div>
-                        <p class="font-black text-slate-800 uppercase">ĐẠI DIỆN CÔNG TY SUNGO</p>
-                        <p class="text-slate-500 italic mt-0.5 text-[11px]">(Ký, đóng dấu & ghi rõ họ tên)</p>
-                        <div class="h-16"></div>
-                        <p class="font-black text-slate-900">Bộ Phận Kế Toán - Công Nợ</p>
+                        <!-- Tiêu đề Bảng Kê -->
+                        <div class="text-center my-4">
+                            <h1 class="text-lg font-black uppercase text-slate-900 tracking-wide">
+                                BẢNG KÊ CÁC ĐƠN HÀNG CÒN NỢ CHƯA THANH TOÁN
+                            </h1>
+                            <p class="text-xs text-slate-600 italic mt-0.5" id="debt-unpaid-date-text">Thời điểm xuất: Ngày ... tháng ... năm ...</p>
+                        </div>
+
+                        <!-- Thẻ thông tin khách hàng & Tổng nợ (Luôn nằm ngang chuẩn A4) -->
+                        <div class="bg-slate-50 border border-slate-200 rounded-2xl p-4 mb-4 flex flex-row justify-between items-center gap-3">
+                            <div class="space-y-0.5 text-xs">
+                                <p class="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Khách Hàng / Đại Lý:</p>
+                                <h3 class="text-base font-black text-slate-900" id="debt-unpaid-cust-name">Khách Hàng</h3>
+                                <p class="text-slate-600 font-medium">SĐT: <span class="font-bold" id="debt-unpaid-cust-phone">---</span></p>
+                            </div>
+                            <div class="text-right bg-amber-50 border border-amber-200 rounded-xl px-4 py-2.5 shrink-0">
+                                <span class="text-[10px] font-black uppercase tracking-wider text-amber-800 block">TỔNG NỢ CẦN THANH TOÁN</span>
+                                <span class="text-2xl font-black text-rose-700 font-mono" id="debt-unpaid-total-amount">0 đ</span>
+                                <span class="text-[10px] text-slate-500 block" id="debt-unpaid-order-count">0 đơn hàng</span>
+                            </div>
+                        </div>
+
+                        <!-- Bảng danh sách đơn hàng nợ (100% Khổ A4 Portrait) -->
+                        <div class="mb-6 w-full">
+                            <table class="w-full text-left text-xs border border-slate-800 border-collapse table-fixed bg-white">
+                                <colgroup>
+                                    <col style="width: 4.5%;">
+                                    <col style="width: 15.5%;">
+                                    <col style="width: 10.5%;">
+                                    <col style="width: 32.5%;">
+                                    <col style="width: 12%;">
+                                    <col style="width: 12%;">
+                                    <col style="width: 13%;">
+                                </colgroup>
+                                <thead class="bg-slate-100 text-slate-900 text-center uppercase font-bold text-[8.5px] leading-tight border-b-2 border-slate-800">
+                                    <tr>
+                                        <th class="border border-slate-800 py-1.5 px-0.5">STT</th>
+                                        <th class="border border-slate-800 py-1.5 px-0.5">MÃ ĐƠN</th>
+                                        <th class="border border-slate-800 py-1.5 px-0.5">NGÀY ĐẶT</th>
+                                        <th class="border border-slate-800 py-1.5 px-1 text-left">THIẾT BỊ / SẢN PHẨM</th>
+                                        <th class="border border-slate-800 py-1.5 px-0.5 text-right">TỔNG ĐƠN</th>
+                                        <th class="border border-slate-800 py-1.5 px-0.5 text-right text-emerald-700">ĐÃ TRẢ</th>
+                                        <th class="border border-slate-800 py-1.5 px-0.5 text-right text-rose-700">CÒN NỢ</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="debt-unpaid-table-body" class="text-[9px] text-slate-800 divide-y divide-slate-300">
+                                    <tr><td colspan="7" class="p-8 text-center text-slate-400">Đang tải danh sách đơn nợ...</td></tr>
+                                </tbody>
+                                <tfoot class="font-bold border-t-2 border-slate-800 bg-amber-50/70 text-[9.5px]">
+                                    <tr>
+                                        <td colspan="4" class="border border-slate-800 py-1 px-1.5 text-right uppercase font-black">TỔNG CỘNG TIỀN CÒN NỢ:</td>
+                                        <td class="border border-slate-800 py-1 px-1 text-right font-black tracking-tighter whitespace-nowrap" id="debt-unpaid-foot-total-order">0 đ</td>
+                                        <td class="border border-slate-800 py-1 px-1 text-right font-black text-emerald-700 tracking-tighter whitespace-nowrap" id="debt-unpaid-foot-paid">0 đ</td>
+                                        <td class="border border-slate-800 py-1 px-1 text-right font-black text-rose-700 text-[10px] tracking-tighter whitespace-nowrap" id="debt-unpaid-foot-remaining">0 đ</td>
+                                    </tr>
+                                </tfoot>
+                            </table>
+                        </div>
+
+                        <!-- Khối thanh toán thông minh VietQR & STK Doanh Nghiệp (Luôn nằm ngang chuẩn A4) -->
+                        <div class="bg-gradient-to-r from-slate-50 to-blue-50/50 border-2 border-blue-200 rounded-2xl p-4 flex flex-row items-center justify-between gap-4">
+                            <div class="flex items-center gap-4">
+                                <div class="w-28 h-28 bg-white p-1 rounded-xl border border-slate-200 shadow-sm flex items-center justify-center shrink-0">
+                                    <img id="debt-unpaid-qr-img" src="" alt="VietQR Thanh Toán" class="w-full h-full object-contain">
+                                </div>
+                                <div class="space-y-1 text-xs">
+                                    <div class="flex items-center gap-1.5">
+                                        <span class="bg-blue-600 text-white text-[9px] font-black px-2 py-0.5 rounded-full uppercase">VietQR 24/7</span>
+                                        <span class="font-bold text-blue-900">Quét mã để thanh toán nhanh</span>
+                                    </div>
+                                    <p class="text-slate-600">Ngân hàng: <strong id="debt-unpaid-bank-name" class="text-slate-900">Techcombank (TCB)</strong></p>
+                                    <p class="text-slate-600">Số tài khoản: <strong id="debt-unpaid-bank-acc" class="text-blue-700 font-mono text-sm tracking-wider">19134128005010</strong></p>
+                                    <p class="text-slate-600">Chủ tài khoản: <strong id="debt-unpaid-bank-holder" class="text-slate-900">CÔNG TY TNHH ĐIỆN MẶT TRỜI SUNGO</strong></p>
+                                    <p class="text-slate-500 text-[11px] italic">Nội dung: <span class="font-bold text-slate-800 font-mono" id="debt-unpaid-transfer-remark">THANH TOAN NO...</span></p>
+                                </div>
+                            </div>
+                            <div class="text-[11px] text-slate-500 text-right italic max-w-xs">
+                                * Quý khách vui lòng chuyển khoản đúng số tiền hoặc quét mã QR để hệ thống tự động gạch nợ. Xin chân thành cảm ơn!
+                            </div>
+                        </div>
+
+                        <!-- Chữ ký 2 bên -->
+                        <div class="grid grid-cols-2 gap-4 mt-8 pt-4 text-center text-xs">
+                            <div>
+                                <p class="font-black text-slate-800 uppercase">XÁC NHẬN CỦA KHÁCH HÀNG</p>
+                                <p class="text-slate-500 italic mt-0.5 text-[11px]">(Ký & ghi rõ họ tên)</p>
+                                <div class="h-16"></div>
+                                <p class="font-black text-slate-900" id="debt-unpaid-sign-cust">Khách Hàng</p>
+                            </div>
+                            <div>
+                                <p class="font-black text-slate-800 uppercase">ĐẠI DIỆN CÔNG TY SUNGO</p>
+                                <p class="text-slate-500 italic mt-0.5 text-[11px]">(Ký, đóng dấu & ghi rõ họ tên)</p>
+                                <div class="h-16"></div>
+                                <p class="font-black text-slate-900">Bộ Phận Kế Toán - Công Nợ</p>
+                            </div>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -839,7 +831,7 @@ window.modDebtBook = {
                 }
                 const uncompletedCountEl = document.getElementById('kpi-uncompleted-count');
                 if (uncompletedCountEl) {
-                    uncompletedCountEl.innerText = `${s.uncompleted_orders_count || 0} đơn có lệnh xuất (chưa hoàn thành)`;
+                    uncompletedCountEl.innerText = `${s.uncompleted_orders_count || 0} đơn đã xác nhận (chưa hoàn thành)`;
                 }
 
                 const remBadge = document.getElementById('badge-reminders-count');
@@ -1064,7 +1056,7 @@ window.modDebtBook = {
 
         section.classList.remove('hidden');
         if (badge) {
-            badge.innerText = `${orders.length} đơn có lệnh xuất`;
+            badge.innerText = `${orders.length} đơn đang xử lý/giao`;
         }
 
         list.innerHTML = orders.map(o => {
@@ -1072,14 +1064,16 @@ window.modDebtBook = {
             const dateStr = !isNaN(d.getTime()) ? d.toLocaleDateString('vi-VN') : '';
             
             let statusBadge = '';
-            if (o.status === 'SHIPPING_CMD') {
-                statusBadge = `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-blue-100 text-blue-800 border border-blue-200 shrink-0"><i class="fas fa-file-invoice text-[9px]"></i> Lệnh xuất kho (Đã tính nợ 131)</span>`;
+            if (o.status === 'PROCESSING' || o.status === 'CONFIRMED' || o.status === 'CUSTOMER_SIGNED') {
+                statusBadge = `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-blue-100 text-blue-800 border border-blue-200 shrink-0"><i class="fas fa-check-circle text-[9px]"></i> Đã xác nhận đặt hàng (Đã tính nợ 131)</span>`;
+            } else if (o.status === 'SHIPPING_CMD') {
+                statusBadge = `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-100 text-amber-800 border border-amber-200 shrink-0"><i class="fas fa-file-invoice text-[9px]"></i> Lệnh xuất kho (Đã tính nợ 131)</span>`;
             } else if (o.status === 'PACKED') {
                 statusBadge = `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-indigo-100 text-indigo-800 border border-indigo-200 shrink-0"><i class="fas fa-box text-[9px]"></i> Đã đóng gói (Đã tính nợ 131)</span>`;
             } else if (o.status === 'SHIPPED') {
-                statusBadge = `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-100 text-emerald-800 border border-emerald-200 shrink-0"><i class="fas fa-truck-fast text-[9px]"></i> Đang giao hàng (Đã tính nợ 131)</span>`;
+                statusBadge = `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-100 text-emerald-800 border border-emerald-200 shrink-0"><i class="fas fa-truck-fast text-[9px]"></i> Đã giao hàng (Đã tính nợ 131)</span>`;
             } else {
-                statusBadge = `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-blue-100 text-blue-800 border border-blue-200 shrink-0"><i class="fas fa-truck-fast text-[9px]"></i> Đã phát lệnh xuất (Đã tính nợ 131)</span>`;
+                statusBadge = `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-blue-100 text-blue-800 border border-blue-200 shrink-0"><i class="fas fa-check-circle text-[9px]"></i> Đã xác nhận (Đã tính nợ 131)</span>`;
             }
 
             return `
@@ -1131,13 +1125,20 @@ window.modDebtBook = {
         list.innerHTML = events.map(e => {
             const isReceive = (e.type === 'RECEIVE');
             const isOrder = (e.type === 'SALE_ORDER');
+            const isPriceAdjust = (e.type === 'PRICE_ADJUST');
             
             let iconHtml = '<i class="fas fa-plus text-emerald-600"></i>';
             let iconBg = 'bg-emerald-100';
             let amtColor = 'text-emerald-700';
             let amtPrefix = '+';
 
-            if (isOrder || e.type === 'PAY') {
+            if (isPriceAdjust) {
+                iconHtml = '<i class="fas fa-pen-to-square text-purple-700"></i>';
+                iconBg = 'bg-purple-100 border border-purple-300';
+                const delta = parseFloat(e.amount || 0);
+                amtColor = delta > 0 ? 'text-rose-700' : (delta < 0 ? 'text-emerald-700' : 'text-purple-700');
+                amtPrefix = delta > 0 ? '+' : (delta < 0 ? '-' : '');
+            } else if (isOrder || e.type === 'PAY') {
                 iconHtml = '<i class="fas fa-minus text-amber-600"></i>';
                 iconBg = 'bg-amber-100';
                 amtColor = 'text-amber-700';
@@ -1146,26 +1147,28 @@ window.modDebtBook = {
 
             const d = new Date(e.created_at);
             const dateStr = `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+            const dispAmt = isPriceAdjust ? Math.abs(parseFloat(e.amount || 0)) : e.amount;
 
             return `
-            <div class="p-3 sm:p-3.5 flex items-center justify-between hover:bg-slate-50 transition border-b border-slate-50 last:border-0 ${e.is_direct_tx ? 'cursor-pointer' : ''}" ${e.is_direct_tx ? `onclick="window.modDebtBook.openEditTxModal(${e.id})"` : ''}>
-                <div class="flex items-start gap-2.5 min-w-0 pr-2">
+            <div class="p-3 sm:p-3.5 flex items-start justify-between hover:bg-slate-50 transition border-b border-slate-50 last:border-0 ${isPriceAdjust ? 'bg-purple-50/50 border-l-4 border-l-purple-500' : ''} ${e.is_direct_tx ? 'cursor-pointer' : ''}" ${e.is_direct_tx ? `onclick="window.modDebtBook.openEditTxModal(${e.id})"` : ''}>
+                <div class="flex items-start gap-2.5 min-w-0 pr-2 flex-1">
                     <div class="w-6 h-6 rounded-full ${iconBg} flex items-center justify-center text-[10px] shrink-0 mt-0.5">
                         ${iconHtml}
                     </div>
-                    <div class="min-w-0">
-                        <div class="flex items-center gap-1.5">
-                            <h4 class="text-xs sm:text-sm font-black text-slate-900 leading-snug">${e.type_label}</h4>
-                            ${e.code ? `<span class="text-[9px] font-mono text-slate-400 bg-slate-100 px-1.5 py-0.2 rounded">${e.code}</span>` : ''}
+                    <div class="min-w-0 flex-1">
+                        <div class="flex items-center gap-1.5 flex-wrap">
+                            <h4 class="text-xs sm:text-sm font-black ${isPriceAdjust ? 'text-purple-900' : 'text-slate-900'} leading-snug">${e.type_label}</h4>
+                            ${e.code ? `<span class="text-[9px] font-mono ${isPriceAdjust ? 'text-purple-700 bg-purple-100 border border-purple-200 font-bold' : 'text-slate-400 bg-slate-100'} px-1.5 py-0.2 rounded">${e.code}</span>` : ''}
+                            ${(isOrder && e.price_adjusted) ? `<span class="text-[9px] font-black text-purple-800 bg-purple-100 border border-purple-300 px-1.5 py-0.2 rounded-full">📝 Đã chỉnh giá</span>` : ''}
                         </div>
-                        <p class="text-[11px] text-slate-500 font-medium truncate mt-0.5">${e.notes || ''}</p>
-                        <span class="text-[10px] text-slate-400 font-mono block mt-0.5"><i class="far fa-clock mr-1"></i>${dateStr}</span>
+                        <p class="text-[11px] ${isPriceAdjust ? 'text-purple-950 font-semibold whitespace-normal break-words leading-relaxed' : 'text-slate-500 font-medium truncate'} mt-0.5">${e.notes || ''}</p>
+                        <span class="text-[10px] text-slate-400 font-mono block mt-0.5"><i class="far fa-clock mr-1"></i>${dateStr}${isPriceAdjust && e.created_by ? ' • Admin: ' + e.created_by : ''}</span>
                     </div>
                 </div>
 
                 <div class="text-right shrink-0">
-                    <span class="text-xs sm:text-sm font-black ${amtColor} block font-mono">${amtPrefix}${window.modDebtBook.fmtMoney(e.amount)} đ</span>
-                    <span class="text-[10px] text-slate-400 font-medium block mt-0.5">Dư nợ: ${window.modDebtBook.fmtMoney(e.balance_abs)} đ</span>
+                    <span class="text-xs sm:text-sm font-black ${amtColor} block font-mono">${amtPrefix}${window.modDebtBook.fmtMoney(dispAmt)} đ</span>
+                    <span class="text-[10px] text-slate-400 font-medium block mt-0.5">${isPriceAdjust ? 'Đã cập nhật vào đơn • ' : ''}Dư nợ: ${window.modDebtBook.fmtMoney(e.balance_abs)} đ</span>
                     ${e.is_direct_tx ? `
                     <div class="flex items-center justify-end gap-1 mt-1.5">
                         <button type="button" onclick="event.stopPropagation(); window.modDebtBook.openEditTxModal(${e.id})" class="px-2 py-0.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-bold text-[11px] transition border border-emerald-200 cursor-pointer flex items-center gap-1">
@@ -1408,10 +1411,21 @@ window.modDebtBook = {
         if (!dd) return;
         if (!q.trim()) { dd.classList.add('hidden'); return; }
 
-        const filtered = (window.modDebtBook.partners || []).filter(p => 
-            window.smartSearchMatch ? window.smartSearchMatch([p.name, p.phone, p.customer_code], q) :
-            (p.name.toLowerCase().includes(q.toLowerCase()) || (p.phone && p.phone.includes(q)))
-        ).slice(0, 5);
+        let filtered = [];
+        if (window.smartSearchCustomerScore) {
+            const scored = [];
+            for (const p of (window.modDebtBook.partners || [])) {
+                const sc = window.smartSearchCustomerScore(p, q);
+                if (sc > 0) scored.push({ p, sc });
+            }
+            scored.sort((a, b) => b.sc - a.sc || ((b.p.amount || 0) - (a.p.amount || 0)));
+            filtered = scored.slice(0, 25).map(x => x.p);
+        } else {
+            filtered = (window.modDebtBook.partners || []).filter(p => 
+                window.smartSearchMatch ? window.smartSearchMatch([p.name, p.phone, p.customer_code], q) :
+                (p.name.toLowerCase().includes(q.toLowerCase()) || (p.phone && p.phone.includes(q)))
+            ).slice(0, 25);
+        }
 
         if (filtered.length === 0) {
             dd.innerHTML = `<div class="p-3 text-center text-slate-400">Không tìm thấy. <button type="button" onclick="window.modDebtBook.chooseNewCust('${q.replace(/'/g, "\\'")}')" class="text-emerald-600 font-bold underline">Tạo mới khách "${q}"</button></div>`;
@@ -1732,13 +1746,13 @@ window.modDebtBook = {
             ];
 
             let stt = 1;
-            const txOrderIds = new Set(transactions.map(t => t.order_id).filter(Boolean));
+            const txOrderIds = new Set(transactions.filter(t => t.transaction_type === 'RECEIVE').map(t => t.order_id).filter(Boolean));
             let running = 0;
             timeline.forEach(item => {
                 if (item.type === 'ORDER') {
                     const ord = item.order;
                     const debit = parseFloat(ord.total_amount) || 0;
-                    const hasSeparateTx = txOrderIds.has(ord.order_id || ord.id);
+                    const hasSeparateTx = d.mode !== 'unpaid' && txOrderIds.has(ord.order_id || ord.id);
                     const credit = (!hasSeparateTx && parseFloat(ord.paid_amount) > 0) ? parseFloat(ord.paid_amount) : 0;
                     running += (debit - credit);
                     item.debit = debit;
@@ -1754,6 +1768,10 @@ window.modDebtBook = {
                     const debit = parseFloat(item.tx.amount) || 0;
                     running += debit;
                     item.debit = debit;
+                    item.credit = 0;
+                    item.running = running;
+                } else if (item.type === 'PRICE_ADJUST') {
+                    item.debit = 0;
                     item.credit = 0;
                     item.running = running;
                 }
@@ -1814,6 +1832,21 @@ window.modDebtBook = {
                         "-",
                         "-",
                         item.debit,
+                        "-",
+                        item.running
+                    ]);
+                } else if (item.type === 'PRICE_ADJUST') {
+                    const tx = item.tx;
+                    rows.push([
+                        stt++,
+                        item.dateStr,
+                        tx.code || '',
+                        `[ĐÃ CHỈNH GIÁ ĐƠN HOÀN THÀNH] ${tx.notes || ''}`,
+                        "-",
+                        "-",
+                        "-",
+                        parseFloat(tx.amount) || 0,
+                        "-",
                         "-",
                         item.running
                     ]);
@@ -1956,6 +1989,13 @@ window.modDebtBook = {
                 document.body.appendChild(modal);
             }
             modal.classList.remove('hidden');
+            if (!window.modDebtBook._a4ResizeBound) {
+                window.modDebtBook._a4ResizeBound = true;
+                window.addEventListener('resize', () => {
+                    window.modDebtBook.fitStatementA4();
+                });
+            }
+            setTimeout(() => window.modDebtBook.fitStatementA4(), 20);
         }
 
         // Ẩn thanh bottom nav, floating capsule & PWA banner
@@ -2060,7 +2100,7 @@ window.modDebtBook = {
         timeline.sort((a, b) => a.date - b.date);
 
         // Precompute running balance & debit/credit for each timeline item
-        const txOrderIds = new Set(transactions.map(t => t.order_id).filter(Boolean));
+        const txOrderIds = new Set(transactions.filter(t => t.transaction_type === 'RECEIVE').map(t => t.order_id).filter(Boolean));
         let runningBalance = 0;
         timeline.forEach(item => {
             if (item.type === 'ORDER') {
@@ -2082,6 +2122,10 @@ window.modDebtBook = {
                 const debit = parseFloat(item.tx.amount) || 0;
                 runningBalance += debit;
                 item.debit = debit;
+                item.credit = 0;
+                item.runningBalance = runningBalance;
+            } else if (item.type === 'PRICE_ADJUST') {
+                item.debit = 0;
                 item.credit = 0;
                 item.runningBalance = runningBalance;
             }
@@ -2114,24 +2158,24 @@ window.modDebtBook = {
                         <tr class="hover:bg-slate-50 transition border-b border-slate-200">
                             <td class="border border-slate-800 py-1 px-0.5 text-center font-bold text-slate-600 whitespace-nowrap">${rowStt}</td>
                             ${isFirst ? `
-                            <td rowspan="${itemRowspan}" class="border border-slate-800 py-1 px-0.5 text-center font-mono text-[9.5px] align-middle whitespace-nowrap bg-white">
+                            <td rowspan="${itemRowspan}" class="border border-slate-800 py-1 px-0.5 text-center text-[8.5px] leading-tight align-middle bg-white break-all">
                                 <div class="font-bold text-slate-900">${dateStr}</div>
-                                <div class="text-[9px] text-blue-600 font-mono font-medium">${ord.order_code || ''}</div>
+                                <div class="text-[8px] text-blue-700 font-semibold leading-tight mt-0.5">${ord.order_code || ''}</div>
                             </td>` : ''}
                             <td class="border border-slate-800 py-1 px-1 font-bold text-slate-900 leading-snug">${it.product_name || '---'}</td>
-                            <td class="border border-slate-800 py-1 px-0.5 text-center text-slate-600 whitespace-nowrap">${it.unit || 'Bộ'}</td>
-                            <td class="border border-slate-800 py-1 px-0.5 text-center font-bold font-mono whitespace-nowrap">${it.quantity || 1}</td>
-                            <td class="border border-slate-800 py-1 px-1 text-right font-mono text-[9.5px] tracking-tight whitespace-nowrap">${window.modDebtBook.fmtMoney(it.price || 0)} đ</td>
-                            <td class="border border-slate-800 py-1 px-1 text-right font-mono font-bold text-[9.5px] tracking-tight whitespace-nowrap">${window.modDebtBook.fmtMoney(it.total || 0)} đ</td>
+                            <td class="border border-slate-800 py-1 px-0.5 text-center text-slate-600">${it.unit || 'Bộ'}</td>
+                            <td class="border border-slate-800 py-1 px-0.5 text-center font-bold whitespace-nowrap">${it.quantity || 1}</td>
+                            <td class="border border-slate-800 py-1 px-0.5 text-right text-[9px] tracking-tighter whitespace-nowrap">${window.modDebtBook.fmtMoney(it.price || 0)} đ</td>
+                            <td class="border border-slate-800 py-1 px-0.5 text-right font-bold text-[9px] tracking-tighter whitespace-nowrap">${window.modDebtBook.fmtMoney(it.total || 0)} đ</td>
                             
                             ${isFirst ? `
-                            <td rowspan="${itemRowspan}" class="border border-slate-800 py-1 px-1 text-right font-mono font-black text-rose-700 bg-rose-50/10 align-middle text-[9.5px] tracking-tight whitespace-nowrap">
+                            <td rowspan="${itemRowspan}" class="border border-slate-800 py-1 px-0.5 text-right font-black text-rose-700 bg-rose-50/10 align-middle text-[9px] tracking-tighter whitespace-nowrap">
                                 ${window.modDebtBook.fmtMoney(item.debit || 0)} đ
                             </td>
-                            <td rowspan="${itemRowspan}" class="border border-slate-800 py-1 px-1 text-right font-mono font-black text-emerald-700 bg-emerald-50/10 align-middle text-[9.5px] tracking-tight whitespace-nowrap">
+                            <td rowspan="${itemRowspan}" class="border border-slate-800 py-1 px-0.5 text-right font-black text-emerald-700 bg-emerald-50/10 align-middle text-[9px] tracking-tighter whitespace-nowrap">
                                 ${item.credit > 0 ? window.modDebtBook.fmtMoney(item.credit) + ' đ' : '-'}
                             </td>
-                            <td rowspan="${itemRowspan}" class="border border-slate-800 py-1 px-1 text-right font-mono font-black align-middle text-[9.5px] tracking-tight whitespace-nowrap ${item.runningBalance > 0 ? 'text-rose-700 bg-amber-50/20' : (item.runningBalance < 0 ? 'text-purple-700 bg-purple-50/20' : 'text-emerald-700 bg-emerald-50/20')}">
+                            <td rowspan="${itemRowspan}" class="border border-slate-800 py-1 px-0.5 text-right font-black align-middle text-[9px] tracking-tighter whitespace-nowrap ${item.runningBalance > 0 ? 'text-rose-700 bg-amber-50/20' : (item.runningBalance < 0 ? 'text-purple-700 bg-purple-50/20' : 'text-emerald-700 bg-emerald-50/20')}">
                                 ${window.modDebtBook.fmtMoney(item.runningBalance || 0)} đ
                             </td>
                             ` : ''}
@@ -2147,30 +2191,30 @@ window.modDebtBook = {
                     rowsHtml += `
                     <tr class="bg-emerald-50/40 hover:bg-emerald-50 transition border-b border-emerald-200">
                         <td class="border border-slate-800 py-1 px-0.5 text-center font-bold text-slate-600 whitespace-nowrap">${rowStt}</td>
-                        <td class="border border-slate-800 py-1 px-0.5 text-center font-mono text-[9.5px] align-middle whitespace-nowrap">
+                        <td class="border border-slate-800 py-1 px-0.5 text-center text-[8.5px] leading-tight align-middle break-all">
                             <div class="font-bold text-slate-900">${dateStr}</div>
-                            <div class="text-[9px] text-emerald-700 font-mono font-medium">${tx.code || ''}</div>
+                            <div class="text-[8px] text-emerald-700 font-semibold leading-tight mt-0.5">${tx.code || ''}</div>
                         </td>
                         <td class="border border-slate-800 py-1 px-1">
                             <div class="flex items-center gap-1.5 flex-wrap">
-                                <span class="inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-bold ${isEarly ? 'bg-indigo-100 text-indigo-900 border border-indigo-300' : 'bg-emerald-100 text-emerald-800 border border-emerald-300'} whitespace-nowrap">
+                                <span class="inline-flex items-center px-1.5 py-0.5 rounded text-[8.5px] font-bold ${isEarly ? 'bg-indigo-100 text-indigo-900 border border-indigo-300' : 'bg-emerald-100 text-emerald-800 border border-emerald-300'} whitespace-nowrap">
                                     <i class="fas ${isEarly ? 'fa-thumbtack' : 'fa-arrow-down'} mr-1"></i>${isEarly ? 'THU NỢ ĐẦU KỲ' : 'TÔI ĐÃ NHẬN TIỀN'}
                                 </span>
-                                <span class="font-bold text-slate-900 text-[9.5px]">${tx.notes || 'Thu nợ / Khách cọc trước'}</span>
+                                <span class="font-bold text-slate-900 text-[9px]">${tx.notes || 'Thu nợ / Khách cọc trước'}</span>
                             </div>
-                            <div class="text-[9px] text-slate-500 font-normal mt-0.5">
+                            <div class="text-[8.5px] text-slate-500 font-normal mt-0.5">
                                 Hình thức: <b>${tx.payment_method || 'Chuyển Khoản'}</b>${tx.source_fund ? ' • Quỹ: ' + (tx.source_fund === 'TIEN_MAT_QUY' ? 'Tiền mặt' : 'TK Công ty') : ''}${tx.created_by ? ' • Người lập: ' + tx.created_by : ''}
                             </div>
                         </td>
-                        <td class="border border-slate-800 py-1 px-0.5 text-center text-slate-400 font-mono whitespace-nowrap">-</td>
-                        <td class="border border-slate-800 py-1 px-0.5 text-center text-slate-400 font-mono whitespace-nowrap">-</td>
-                        <td class="border border-slate-800 py-1 px-1 text-right text-slate-400 font-mono whitespace-nowrap">-</td>
-                        <td class="border border-slate-800 py-1 px-1 text-right text-slate-400 font-mono whitespace-nowrap">-</td>
-                        <td class="border border-slate-800 py-1 px-1 text-right text-slate-400 font-mono whitespace-nowrap">-</td>
-                        <td class="border border-slate-800 py-1 px-1 text-right font-mono font-black text-emerald-700 bg-emerald-100/30 align-middle text-[9.5px] tracking-tight whitespace-nowrap">
+                        <td class="border border-slate-800 py-1 px-0.5 text-center text-slate-400 whitespace-nowrap">-</td>
+                        <td class="border border-slate-800 py-1 px-0.5 text-center text-slate-400 whitespace-nowrap">-</td>
+                        <td class="border border-slate-800 py-1 px-0.5 text-right text-slate-400 whitespace-nowrap">-</td>
+                        <td class="border border-slate-800 py-1 px-0.5 text-right text-slate-400 whitespace-nowrap">-</td>
+                        <td class="border border-slate-800 py-1 px-0.5 text-right text-slate-400 whitespace-nowrap">-</td>
+                        <td class="border border-slate-800 py-1 px-0.5 text-right font-black text-emerald-700 bg-emerald-100/30 align-middle text-[9px] tracking-tighter whitespace-nowrap">
                             ${window.modDebtBook.fmtMoney(item.credit || 0)} đ
                         </td>
-                        <td class="border border-slate-800 py-1 px-1 text-right font-mono font-black align-middle text-[9.5px] tracking-tight whitespace-nowrap ${item.runningBalance > 0 ? 'text-rose-700 bg-amber-50/20' : (item.runningBalance < 0 ? 'text-purple-700 bg-purple-50/20' : 'text-emerald-700 bg-emerald-50/20')}">
+                        <td class="border border-slate-800 py-1 px-0.5 text-right font-black align-middle text-[9px] tracking-tighter whitespace-nowrap ${item.runningBalance > 0 ? 'text-rose-700 bg-amber-50/20' : (item.runningBalance < 0 ? 'text-purple-700 bg-purple-50/20' : 'text-emerald-700 bg-emerald-50/20')}">
                             ${window.modDebtBook.fmtMoney(item.runningBalance || 0)} đ
                         </td>
                     </tr>
@@ -2184,30 +2228,62 @@ window.modDebtBook = {
                     rowsHtml += `
                     <tr class="bg-rose-50/40 hover:bg-rose-50 transition border-b border-rose-200">
                         <td class="border border-slate-800 py-1 px-0.5 text-center font-bold text-slate-600 whitespace-nowrap">${rowStt}</td>
-                        <td class="border border-slate-800 py-1 px-0.5 text-center font-mono text-[9.5px] align-middle whitespace-nowrap">
+                        <td class="border border-slate-800 py-1 px-0.5 text-center text-[8.5px] leading-tight align-middle break-all">
                             <div class="font-bold text-slate-900">${dateStr}</div>
-                            <div class="text-[9px] text-rose-700 font-mono font-medium">${tx.code || ''}</div>
+                            <div class="text-[8px] text-rose-700 font-semibold leading-tight mt-0.5">${tx.code || ''}</div>
                         </td>
                         <td class="border border-slate-800 py-1 px-1">
                             <div class="flex items-center gap-1.5 flex-wrap">
-                                <span class="inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-bold ${isEarly ? 'bg-amber-100 text-amber-900 border border-amber-400' : 'bg-rose-100 text-rose-800 border border-rose-300'} whitespace-nowrap">
+                                <span class="inline-flex items-center px-1.5 py-0.5 rounded text-[8.5px] font-bold ${isEarly ? 'bg-amber-100 text-amber-900 border border-amber-400' : 'bg-rose-100 text-rose-800 border border-rose-300'} whitespace-nowrap">
                                     <i class="fas ${isEarly ? 'fa-thumbtack' : 'fa-arrow-up'} mr-1"></i>${isEarly ? 'DƯ NỢ ĐẦU KỲ' : 'CHI HOÀN TRẢ KHÁCH'}
                                 </span>
-                                <span class="font-bold text-slate-900 text-[9.5px]">${tx.notes || (isEarly ? 'Dư nợ đầu kỳ' : 'Chi hoàn tiền khách hàng')}</span>
+                                <span class="font-bold text-slate-900 text-[9px]">${tx.notes || (isEarly ? 'Dư nợ đầu kỳ' : 'Chi hoàn tiền khách hàng')}</span>
                             </div>
-                            <div class="text-[9px] text-slate-500 font-normal mt-0.5">
+                            <div class="text-[8.5px] text-slate-500 font-normal mt-0.5">
                                 Hình thức: <b>${tx.payment_method || 'Tiền Mặt'}</b>${tx.source_fund ? ' • Quỹ: ' + (tx.source_fund === 'TIEN_MAT_QUY' ? 'Tiền mặt' : 'TK Công ty') : ''}${tx.created_by ? ' • Người lập: ' + tx.created_by : ''}
                             </div>
                         </td>
-                        <td class="border border-slate-800 py-1 px-0.5 text-center text-slate-400 font-mono whitespace-nowrap">-</td>
-                        <td class="border border-slate-800 py-1 px-0.5 text-center text-slate-400 font-mono whitespace-nowrap">-</td>
-                        <td class="border border-slate-800 py-1 px-1 text-right text-slate-400 font-mono whitespace-nowrap">-</td>
-                        <td class="border border-slate-800 py-1 px-1 text-right text-slate-400 font-mono whitespace-nowrap">-</td>
-                        <td class="border border-slate-800 py-1 px-1 text-right font-mono font-black text-rose-700 bg-rose-100/30 align-middle text-[9.5px] tracking-tight whitespace-nowrap">
+                        <td class="border border-slate-800 py-1 px-0.5 text-center text-slate-400 whitespace-nowrap">-</td>
+                        <td class="border border-slate-800 py-1 px-0.5 text-center text-slate-400 whitespace-nowrap">-</td>
+                        <td class="border border-slate-800 py-1 px-0.5 text-right text-slate-400 whitespace-nowrap">-</td>
+                        <td class="border border-slate-800 py-1 px-0.5 text-right text-slate-400 whitespace-nowrap">-</td>
+                        <td class="border border-slate-800 py-1 px-0.5 text-right font-black text-rose-700 bg-rose-100/30 align-middle text-[9px] tracking-tighter whitespace-nowrap">
                             ${window.modDebtBook.fmtMoney(item.debit || 0)} đ
                         </td>
-                        <td class="border border-slate-800 py-1 px-1 text-right text-slate-400 font-mono whitespace-nowrap">-</td>
-                        <td class="border border-slate-800 py-1 px-1 text-right font-mono font-black align-middle text-[9.5px] tracking-tight whitespace-nowrap ${item.runningBalance > 0 ? 'text-rose-700 bg-amber-50/20' : (item.runningBalance < 0 ? 'text-purple-700 bg-purple-50/20' : 'text-emerald-700 bg-emerald-50/20')}">
+                        <td class="border border-slate-800 py-1 px-0.5 text-right text-slate-400 whitespace-nowrap">-</td>
+                        <td class="border border-slate-800 py-1 px-0.5 text-right font-black align-middle text-[9px] tracking-tighter whitespace-nowrap ${item.runningBalance > 0 ? 'text-rose-700 bg-amber-50/20' : (item.runningBalance < 0 ? 'text-purple-700 bg-purple-50/20' : 'text-emerald-700 bg-emerald-50/20')}">
+                            ${window.modDebtBook.fmtMoney(item.runningBalance || 0)} đ
+                        </td>
+                    </tr>
+                    `;
+                } else if (item.type === 'PRICE_ADJUST') {
+                    const tx = item.tx;
+                    const dateStr = item.dateStr;
+                    const rowStt = stt++;
+                    const delta = parseFloat(tx.amount) || 0;
+                    const sign = delta > 0 ? '+' : (delta < 0 ? '-' : '');
+                    rowsHtml += `
+                    <tr class="bg-purple-50/50 hover:bg-purple-50 transition border-b border-purple-200">
+                        <td class="border border-slate-800 py-1 px-0.5 text-center font-bold text-slate-600 whitespace-nowrap">${rowStt}</td>
+                        <td class="border border-slate-800 py-1 px-0.5 text-center text-[8.5px] leading-tight align-middle break-all">
+                            <div class="font-bold text-slate-900">${dateStr}</div>
+                            <div class="text-[8px] text-purple-700 font-semibold leading-tight mt-0.5">${tx.code || ''}</div>
+                        </td>
+                        <td class="border border-slate-800 py-1 px-1">
+                            <div class="flex items-center gap-1.5 flex-wrap">
+                                <span class="inline-flex items-center px-1.5 py-0.5 rounded text-[8.5px] font-bold bg-purple-100 text-purple-900 border border-purple-300 whitespace-nowrap">
+                                    <i class="fas fa-pen-to-square mr-1"></i>ĐÃ CHỈNH GIÁ
+                                </span>
+                                <span class="font-bold text-purple-950 text-[9px]">${tx.notes || 'Admin điều chỉnh giá đơn hoàn thành'}</span>
+                            </div>
+                        </td>
+                        <td class="border border-slate-800 py-1 px-0.5 text-center text-slate-400 whitespace-nowrap">-</td>
+                        <td class="border border-slate-800 py-1 px-0.5 text-center text-slate-400 whitespace-nowrap">-</td>
+                        <td class="border border-slate-800 py-1 px-0.5 text-right text-slate-400 whitespace-nowrap">-</td>
+                        <td class="border border-slate-800 py-1 px-0.5 text-right font-black ${delta > 0 ? 'text-rose-700' : (delta < 0 ? 'text-emerald-700' : 'text-purple-700')} text-[9px] tracking-tighter whitespace-nowrap">${sign}${window.modDebtBook.fmtMoney(Math.abs(delta))} đ</td>
+                        <td class="border border-slate-800 py-1 px-0.5 text-right text-purple-600 text-[8.5px] italic whitespace-nowrap">Đã tính ở đơn</td>
+                        <td class="border border-slate-800 py-1 px-0.5 text-right text-slate-400 whitespace-nowrap">-</td>
+                        <td class="border border-slate-800 py-1 px-0.5 text-right font-black align-middle text-[9px] tracking-tighter whitespace-nowrap ${item.runningBalance > 0 ? 'text-rose-700 bg-amber-50/20' : (item.runningBalance < 0 ? 'text-purple-700 bg-purple-50/20' : 'text-emerald-700 bg-emerald-50/20')}">
                             ${window.modDebtBook.fmtMoney(item.runningBalance || 0)} đ
                         </td>
                     </tr>
@@ -2230,46 +2306,100 @@ window.modDebtBook = {
         if (footRem) {
             const rem = sum.remaining_balance || 0;
             footRem.innerText = window.modDebtBook.fmtMoney(rem) + ' đ';
-            footRem.className = `border border-slate-800 py-1 px-1 text-right font-black text-[11px] font-mono tracking-tight whitespace-nowrap ${rem > 0 ? 'text-rose-700' : (rem < 0 ? 'text-amber-700' : 'text-emerald-700')}`;
+            footRem.className = `border border-slate-800 py-1 px-1 text-right font-black text-[10px] tracking-tighter whitespace-nowrap ${rem > 0 ? 'text-rose-700' : (rem < 0 ? 'text-amber-700' : 'text-emerald-700')}`;
         }
+
+        // Tự động co giãn tờ A4 vừa khít 100% màn hình điện thoại (giống hệt máy tính)
+        setTimeout(() => window.modDebtBook.fitStatementA4(), 30);
+    },
+
+    fitStatementA4: () => {
+        const pairs = [
+            {
+                sheet: document.getElementById('debt-statement-print-area'),
+                outer: document.getElementById('debt-statement-scale-outer'),
+                wrap: document.getElementById('debt-statement-scroll-wrap')
+            },
+            {
+                sheet: document.getElementById('debt-unpaid-orders-print-area'),
+                outer: document.getElementById('debt-unpaid-scale-outer'),
+                wrap: document.getElementById('debt-unpaid-scroll-wrap')
+            }
+        ];
+        pairs.forEach(({ sheet, outer, wrap }) => {
+            if (!sheet || !outer || !wrap || !sheet.offsetParent) return;
+            sheet.style.transform = 'none';
+            sheet.style.width = '794px';
+            sheet.style.minWidth = '794px';
+            sheet.style.maxWidth = '794px';
+            const availWidth = Math.max(280, (wrap.clientWidth || window.innerWidth) - 16);
+            if (availWidth < 794) {
+                const scale = availWidth / 794;
+                sheet.style.transformOrigin = 'top center';
+                sheet.style.transform = `scale(${scale})`;
+                outer.style.height = Math.ceil(sheet.offsetHeight * scale + 12) + 'px';
+            } else {
+                sheet.style.transform = 'none';
+                outer.style.height = 'auto';
+            }
+        });
     },
 
     executePrintIframe: (htmlContent, title) => {
         const fullDocTitle = title || 'Bang_Doi_Chieu_Cong_No_SUNGO';
-        const isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
+        const isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent) || window.innerWidth < 820;
 
         const printStyles = `
             @page {
                 size: A4 portrait;
-                margin: 8mm 6mm 8mm 6mm;
+                margin: 7mm 5mm 7mm 5mm;
             }
             * {
                 box-sizing: border-box;
                 -webkit-print-color-adjust: exact !important;
                 print-color-adjust: exact !important;
             }
-            body {
+            html, body {
                 font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
                 margin: 0;
                 padding: 0;
                 color: #0f172a;
                 background: #ffffff;
-                font-size: 10px;
+                font-size: 9.5px;
                 line-height: 1.3;
+                -webkit-text-size-adjust: 100%;
+            }
+            .grid-cols-2 {
+                display: grid !important;
+                grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+            }
+            .overflow-x-auto {
+                overflow: visible !important;
             }
             table {
                 width: 100% !important;
+                min-width: 0 !important;
+                max-width: 100% !important;
                 border-collapse: collapse !important;
                 table-layout: fixed !important;
             }
             th, td {
-                word-wrap: break-word;
-                overflow-wrap: break-word;
+                word-wrap: break-word !important;
+                overflow-wrap: break-word !important;
+                font-variant-numeric: tabular-nums !important;
             }
-            .whitespace-nowrap, td[class*="font-mono"], th.whitespace-nowrap {
+            th {
+                white-space: normal !important;
+                word-break: break-word !important;
+                line-height: 1.15 !important;
+                font-size: 8.5px !important;
+            }
+            td.text-right {
                 white-space: nowrap !important;
                 word-break: keep-all !important;
                 overflow-wrap: normal !important;
+                letter-spacing: -0.25px !important;
+                font-size: 8.8px !important;
             }
             thead {
                 display: table-header-group !important;
@@ -2284,64 +2414,130 @@ window.modDebtBook = {
             .print\\:hidden {
                 display: none !important;
             }
+            @media screen {
+                body {
+                    background: #cbd5e1;
+                    margin: 0;
+                    padding: 0 0 40px 0;
+                }
+                #a4-preview-outer {
+                    width: 100%;
+                    display: flex;
+                    justify-content: center;
+                    overflow: hidden;
+                    padding: 10px 0;
+                }
+                .desktop-document-sheet {
+                    width: 794px !important;
+                    min-width: 794px !important;
+                    max-width: 794px !important;
+                    background: #ffffff;
+                    box-shadow: 0 8px 30px rgba(15, 23, 42, 0.18);
+                    border-radius: 8px;
+                    padding: 22px 18px;
+                    box-sizing: border-box;
+                    transform-origin: top center;
+                }
+            }
+            @media print {
+                #erp-action-bar { display: none !important; }
+                html, body {
+                    background: #fff !important;
+                    width: 100% !important;
+                    min-width: 0 !important;
+                    max-width: 100% !important;
+                    padding: 0 !important;
+                    margin: 0 !important;
+                    overflow: visible !important;
+                }
+                #a4-preview-outer {
+                    width: 100% !important;
+                    height: auto !important;
+                    padding: 0 !important;
+                    margin: 0 !important;
+                    overflow: visible !important;
+                    display: block !important;
+                }
+                .desktop-document-sheet {
+                    width: 100% !important;
+                    min-width: 0 !important;
+                    max-width: 100% !important;
+                    box-shadow: none !important;
+                    border-radius: 0 !important;
+                    padding: 0 !important;
+                    margin: 0 !important;
+                    transform: none !important;
+                    zoom: 1 !important;
+                }
+            }
         `;
+
+        const fitScript = `<script>
+            function fitSheetToScreen() {
+                var sheet = document.querySelector('.desktop-document-sheet');
+                var outer = document.getElementById('a4-preview-outer');
+                if (!sheet || !outer) return;
+                sheet.style.transform = 'none';
+                var vw = Math.max(280, (window.innerWidth || document.documentElement.clientWidth) - 12);
+                if (vw < 794) {
+                    var sc = vw / 794;
+                    sheet.style.transform = 'scale(' + sc + ')';
+                    outer.style.height = Math.ceil(sheet.offsetHeight * sc + 20) + 'px';
+                } else {
+                    outer.style.height = 'auto';
+                }
+            }
+            window.addEventListener('resize', fitSheetToScreen);
+            window.addEventListener('beforeprint', function() {
+                var sheet = document.querySelector('.desktop-document-sheet');
+                var outer = document.getElementById('a4-preview-outer');
+                if (sheet) sheet.style.transform = 'none';
+                if (outer) outer.style.height = 'auto';
+            });
+            window.addEventListener('afterprint', function() {
+                setTimeout(fitSheetToScreen, 100);
+            });
+        <\/script>`;
 
         const fullHtml = `<!DOCTYPE html>
 <html>
 <head>
     <meta charset="utf-8">
-    <meta name="viewport" content="width=850, initial-scale=0.45, minimum-scale=0.2, maximum-scale=3.0, user-scalable=yes">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=0.3, maximum-scale=4.0, user-scalable=yes">
     <title>${fullDocTitle}</title>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <script src="https://cdn.tailwindcss.com"><\/script>
-    <style>
-        ${printStyles}
-        @media screen {
-            body {
-                background: #f1f5f9;
-                display: flex;
-                flex-direction: column;
-                align-items: center;
-                padding-bottom: 50px;
-            }
-            .desktop-document-sheet {
-                width: 820px !important;
-                min-width: 820px !important;
-                max-width: 820px !important;
-                background: #ffffff;
-                box-shadow: 0 4px 20px rgba(0,0,0,0.08);
-                border-radius: 8px;
-                padding: 24px;
-                margin: 15px auto;
-                box-sizing: border-box;
-            }
-        }
-        @media print {
-            #erp-action-bar { display: none !important; }
-            body { background: #fff !important; width: 100% !important; min-width: 100% !important; padding: 0 !important; margin: 0 !important; }
-            .desktop-document-sheet { width: 100% !important; min-width: 100% !important; max-width: 100% !important; box-shadow: none !important; border-radius: 0 !important; padding: 0 !important; margin: 0 !important; }
-        }
-    </style>
+    <style>${printStyles}</style>
 </head>
 <body>
-    <div class="desktop-document-sheet">
-        ${htmlContent}
+    <div id="a4-preview-outer">
+        <div class="desktop-document-sheet">
+            ${htmlContent}
+        </div>
     </div>
+    ${fitScript}
 </body>
 </html>`;
 
         if (isMobile) {
             const printWin = window.open('', '_blank');
             if (printWin) {
-                const actionBarHTML = `<div id="erp-action-bar" style="background:#0f172a;width:100%;padding:12px 16px;padding-top:max(12px,env(safe-area-inset-top,12px));text-align:center;border-bottom:4px solid #f59e0b;position:sticky;top:0;z-index:999999;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;">
-                    <button onclick="try{window.close();}catch(e){} if(history.length>1){history.back();} setTimeout(function(){location.href='/dashboard.html#debt-book';},200);" style="background:#ef4444;color:#fff;border:none;padding:10px 18px;font-size:13px;font-weight:800;border-radius:8px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;box-shadow:0 2px 6px rgba(239,68,68,0.4);text-transform:uppercase;"><span style="font-size:15px;line-height:1;">✕</span> THOÁT / QUAY LẠI</button>
-                    <button onclick="window.print()" style="background:#2563eb;color:#fff;border:none;padding:10px 18px;font-size:13px;font-weight:800;border-radius:8px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;box-shadow:0 2px 6px rgba(37,99,235,0.4);text-transform:uppercase;">🖨️ In</button>
+                const actionBarHTML = `<div id="erp-action-bar" style="background:#0f172a;width:100%;padding:10px 12px;padding-top:max(10px,env(safe-area-inset-top,10px));text-align:center;border-bottom:3px solid #f59e0b;position:sticky;top:0;z-index:999999;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;">
+                    <button onclick="try{window.close();}catch(e){} if(history.length>1){history.back();} setTimeout(function(){location.href='/dashboard.html#debt-book';},200);" style="background:#ef4444;color:#fff;border:none;padding:9px 14px;font-size:12px;font-weight:800;border-radius:8px;cursor:pointer;display:inline-flex;align-items:center;gap:5px;box-shadow:0 2px 6px rgba(239,68,68,0.4);text-transform:uppercase;"><span style="font-size:14px;line-height:1;">✕</span> QUAY LẠI</button>
+                    <button onclick="var s=document.querySelector('.desktop-document-sheet'),o=document.getElementById('a4-preview-outer');if(s)s.style.transform='none';if(o)o.style.height='auto';window.print();" style="background:#2563eb;color:#fff;border:none;padding:9px 16px;font-size:12px;font-weight:800;border-radius:8px;cursor:pointer;display:inline-flex;align-items:center;gap:5px;box-shadow:0 2px 6px rgba(37,99,235,0.4);text-transform:uppercase;">🖨️ IN / LƯU PDF A4</button>
                 </div>`;
                 const autoPrintHtml = fullHtml.replace('<body>', '<body>' + actionBarHTML).replace('</body>', `<script>
                     window.onload = function() {
+                        fitSheetToScreen();
+                        setTimeout(fitSheetToScreen, 250);
                         setTimeout(function() {
+                            var s = document.querySelector('.desktop-document-sheet');
+                            var o = document.getElementById('a4-preview-outer');
+                            if (s) s.style.transform = 'none';
+                            if (o) o.style.height = 'auto';
                             window.print();
-                        }, 400);
+                            setTimeout(fitSheetToScreen, 300);
+                        }, 600);
                     };
                 <\/script></body>`);
                 printWin.document.open();
@@ -2423,6 +2619,13 @@ window.modDebtBook = {
                 document.body.appendChild(modal);
             }
             modal.classList.remove('hidden');
+            if (!window.modDebtBook._a4ResizeBound) {
+                window.modDebtBook._a4ResizeBound = true;
+                window.addEventListener('resize', () => {
+                    window.modDebtBook.fitStatementA4();
+                });
+            }
+            setTimeout(() => window.modDebtBook.fitStatementA4(), 20);
         }
 
         // Ẩn thanh bottom nav, floating capsule & PWA banner
@@ -2484,12 +2687,12 @@ window.modDebtBook = {
                     return `
                     <tr class="hover:bg-slate-50 transition border-b border-slate-200">
                         <td class="border border-slate-800 py-1 px-0.5 text-center font-bold text-slate-600 whitespace-nowrap">${idx + 1}</td>
-                        <td class="border border-slate-800 py-1 px-0.5 font-mono font-bold text-blue-700 whitespace-nowrap text-[9.5px]">${ord.order_code || '---'}</td>
-                        <td class="border border-slate-800 py-1 px-0.5 text-center font-mono text-[9.5px] whitespace-nowrap">${dStr}</td>
-                        <td class="border border-slate-800 py-1 px-1 text-slate-800 text-[10px] leading-snug">${itemNames}</td>
-                        <td class="border border-slate-800 py-1 px-1 text-right font-mono font-bold text-[9.5px] tracking-tight whitespace-nowrap">${window.modDebtBook.fmtMoney(gross)} đ</td>
-                        <td class="border border-slate-800 py-1 px-1 text-right font-mono font-bold text-emerald-700 text-[9.5px] tracking-tight whitespace-nowrap">${window.modDebtBook.fmtMoney(paid)} đ</td>
-                        <td class="border border-slate-800 py-1 px-1 text-right font-mono font-black text-rose-700 bg-rose-50/40 text-[9.5px] tracking-tight whitespace-nowrap">${window.modDebtBook.fmtMoney(rem)} đ</td>
+                        <td class="border border-slate-800 py-1 px-0.5 font-bold text-blue-700 text-[8.5px] leading-tight break-all">${ord.order_code || '---'}</td>
+                        <td class="border border-slate-800 py-1 px-0.5 text-center text-[8.5px] whitespace-nowrap">${dStr}</td>
+                        <td class="border border-slate-800 py-1 px-1 text-slate-800 text-[9.5px] leading-snug">${itemNames}</td>
+                        <td class="border border-slate-800 py-1 px-0.5 text-right font-bold text-[9px] tracking-tighter whitespace-nowrap">${window.modDebtBook.fmtMoney(gross)} đ</td>
+                        <td class="border border-slate-800 py-1 px-0.5 text-right font-bold text-emerald-700 text-[9px] tracking-tighter whitespace-nowrap">${window.modDebtBook.fmtMoney(paid)} đ</td>
+                        <td class="border border-slate-800 py-1 px-0.5 text-right font-black text-rose-700 bg-rose-50/40 text-[9px] tracking-tighter whitespace-nowrap">${window.modDebtBook.fmtMoney(rem)} đ</td>
                     </tr>
                     `;
                 }).join('');
@@ -2501,6 +2704,7 @@ window.modDebtBook = {
             document.getElementById('debt-unpaid-foot-total-order').innerText = window.modDebtBook.fmtMoney(totalGross) + ' đ';
             document.getElementById('debt-unpaid-foot-paid').innerText = window.modDebtBook.fmtMoney(totalPaid) + ' đ';
             document.getElementById('debt-unpaid-foot-remaining').innerText = window.modDebtBook.fmtMoney(totalRemaining) + ' đ';
+            setTimeout(() => window.modDebtBook.fitStatementA4(), 30);
 
             // Nạp thông tin tài khoản ngân hàng từ settings hệ thống (nếu có)
             let bankName = 'Techcombank (TCB)';
