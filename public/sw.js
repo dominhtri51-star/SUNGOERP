@@ -1,5 +1,5 @@
 // SUNGO ERP - Service Worker for PWA
-const CACHE_NAME = 'sungo-erp-v90-android-native-share-20261223';
+const CACHE_NAME = 'sungo-erp-v91-wms-save-shipping-fees-20261223';
 let isUserLoggedOut = false;
 
 self.addEventListener('message', (event) => {

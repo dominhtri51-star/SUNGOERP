@@ -149,7 +149,7 @@
                 ĐƠN: <span id="wms-order-code" class="text-orange-600 font-mono">---</span>
             </h2>
 
-            <div class="flex items-center gap-1.5 shrink-0 flex-wrap sm:flex-nowrap">
+            <div class="flex items-center gap-1.5 w-full sm:w-auto flex-wrap sm:flex-nowrap justify-end">
                 <button id="btn-wms-top-dispatch" type="button" onclick="window.modWmsOut.confirmWarehouseDispatch()" class="hidden bg-gradient-to-r from-indigo-600 to-emerald-600 hover:from-indigo-700 hover:to-emerald-700 active:scale-95 text-white px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-xl text-xs font-black shadow-md transition flex items-center gap-1 cursor-pointer ring-2 ring-emerald-400/40" title="Xác nhận điều phối chuyển đơn này về kho chi nhánh đã chọn">
                     <i class="fas fa-share-nodes text-[10px] text-amber-300"></i> <span id="lbl-wms-top-dispatch">GÁN KHO XUẤT</span>
                 </button>
@@ -369,23 +369,23 @@
                         <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 sm:gap-2.5 text-xs">
                             <div>
                                 <label class="block text-[9px] sm:text-[10px] font-bold text-slate-500 uppercase mb-0.5">PHÍ VẬN CHUYỂN / CƯỚC XE</label>
-                                <input type="text" id="wms-shipping-fee" value="0" inputmode="numeric" oninput="this.value = window.modWmsOut.formatMoney(this.value);" placeholder="0" class="w-full border border-slate-300 rounded-xl p-2 sm:p-2.5 text-xs text-right font-black text-slate-800 outline-none focus:border-amber-500 bg-white shadow-2xs">
+                                <input type="text" id="wms-shipping-fee" value="0" inputmode="numeric" oninput="this.value = window.modWmsOut.formatMoney(this.value); window.modWmsOut.updateFeesTotalBadge();" placeholder="0" class="w-full border border-slate-300 rounded-xl p-2 sm:p-2.5 text-xs text-right font-black text-slate-800 outline-none focus:border-amber-500 bg-white shadow-2xs">
                             </div>
                             <div>
                                 <label class="block text-[9px] sm:text-[10px] font-bold text-slate-500 uppercase mb-0.5">PHÍ GỬI RA CHÀNH XE</label>
-                                <input type="text" id="wms-station-fee" value="0" inputmode="numeric" oninput="this.value = window.modWmsOut.formatMoney(this.value);" placeholder="0" class="w-full border border-slate-300 rounded-xl p-2 sm:p-2.5 text-xs text-right font-black text-slate-800 outline-none focus:border-amber-500 bg-white shadow-2xs">
+                                <input type="text" id="wms-station-fee" value="0" inputmode="numeric" oninput="this.value = window.modWmsOut.formatMoney(this.value); window.modWmsOut.updateFeesTotalBadge();" placeholder="0" class="w-full border border-slate-300 rounded-xl p-2 sm:p-2.5 text-xs text-right font-black text-slate-800 outline-none focus:border-amber-500 bg-white shadow-2xs">
                             </div>
                             <div>
                                 <label class="block text-[9px] sm:text-[10px] font-bold text-slate-500 uppercase mb-0.5">PHÍ ĐÓNG GÓI (PALLET/KIỆN)</label>
-                                <input type="text" id="wms-packaging-fee" value="0" inputmode="numeric" oninput="this.value = window.modWmsOut.formatMoney(this.value);" placeholder="0" class="w-full border border-slate-300 rounded-xl p-2 sm:p-2.5 text-xs text-right font-black text-slate-800 outline-none focus:border-amber-500 bg-white shadow-2xs">
+                                <input type="text" id="wms-packaging-fee" value="0" inputmode="numeric" oninput="this.value = window.modWmsOut.formatMoney(this.value); window.modWmsOut.updateFeesTotalBadge();" placeholder="0" class="w-full border border-slate-300 rounded-xl p-2 sm:p-2.5 text-xs text-right font-black text-slate-800 outline-none focus:border-amber-500 bg-white shadow-2xs">
                             </div>
                             <div>
                                 <label class="block text-[9px] sm:text-[10px] font-bold text-slate-500 uppercase mb-0.5">PHÍ BỐC XẾP / NÂNG HẠ</label>
-                                <input type="text" id="wms-handling-fee" value="0" inputmode="numeric" oninput="this.value = window.modWmsOut.formatMoney(this.value);" placeholder="0" class="w-full border border-slate-300 rounded-xl p-2 sm:p-2.5 text-xs text-right font-black text-slate-800 outline-none focus:border-amber-500 bg-white shadow-2xs">
+                                <input type="text" id="wms-handling-fee" value="0" inputmode="numeric" oninput="this.value = window.modWmsOut.formatMoney(this.value); window.modWmsOut.updateFeesTotalBadge();" placeholder="0" class="w-full border border-slate-300 rounded-xl p-2 sm:p-2.5 text-xs text-right font-black text-slate-800 outline-none focus:border-amber-500 bg-white shadow-2xs">
                             </div>
                             <div>
                                 <label class="block text-[9px] sm:text-[10px] font-bold text-slate-500 uppercase mb-0.5">CHI PHÍ PHÁT SINH KHÁC</label>
-                                <input type="text" id="wms-other-fee" value="0" inputmode="numeric" oninput="this.value = window.modWmsOut.formatMoney(this.value);" placeholder="0" class="w-full border border-slate-300 rounded-xl p-2 sm:p-2.5 text-xs text-right font-black text-slate-800 outline-none focus:border-amber-500 bg-white shadow-2xs">
+                                <input type="text" id="wms-other-fee" value="0" inputmode="numeric" oninput="this.value = window.modWmsOut.formatMoney(this.value); window.modWmsOut.updateFeesTotalBadge();" placeholder="0" class="w-full border border-slate-300 rounded-xl p-2 sm:p-2.5 text-xs text-right font-black text-slate-800 outline-none focus:border-amber-500 bg-white shadow-2xs">
                             </div>
                             <div>
                                 <label class="block text-[9px] sm:text-[10px] font-bold text-slate-500 uppercase mb-0.5">GHI CHÚ CHI PHÍ KHÁC</label>
@@ -400,6 +400,17 @@
                                 <option value="CHUYEN_KHOAN">💳 Chuyển Khoản</option>
                             </select>
                         </div>
+
+                        <div class="pt-2.5 border-t border-amber-200/70 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                            <div class="flex items-center justify-between sm:justify-start gap-2">
+                                <span class="text-[11px] font-bold text-slate-600">Tổng phụ thu:</span>
+                                <span id="wms-fees-total-badge" class="text-sm font-black text-amber-800">0 đ</span>
+                            </div>
+                            <button type="button" id="btn-wms-save-fees" onclick="window.modWmsOut.saveShippingFeesOnly()" class="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-600 hover:to-orange-700 active:scale-[0.99] text-white font-black text-xs shadow-md transition flex items-center justify-center gap-1.5 cursor-pointer">
+                                <i class="fas fa-floppy-disk"></i> <span>Lưu phí vận chuyển</span>
+                            </button>
+                        </div>
+                        <div id="wms-fees-save-status" class="hidden text-[11px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-xl px-3 py-1.5 text-center"></div>
                     </div>
                 </div>
             </div>
@@ -1530,6 +1541,11 @@ window.modWmsOut = {
                 if (window.modWmsOut.updateFeePayerUi) {
                     window.modWmsOut.updateFeePayerUi(isCustPayer);
                 }
+                if (window.modWmsOut.updateFeesTotalBadge) {
+                    window.modWmsOut.updateFeesTotalBadge();
+                }
+                const feeStEl = document.getElementById('wms-fees-save-status');
+                if (feeStEl) { feeStEl.classList.add('hidden'); feeStEl.textContent = ''; }
 
                 const actionBtn = document.getElementById('btn-wms-save');
                 if (o.status === 'PROCESSING') {
@@ -2490,6 +2506,81 @@ window.modWmsOut = {
     onFeePayerChange: () => {
         const isCustomerPay = Boolean(document.getElementById('wms-fee-payer-customer')?.checked);
         window.modWmsOut.updateFeePayerUi(isCustomerPay);
+    },
+
+    updateFeesTotalBadge: () => {
+        const pm = window.modWmsOut.parseMoney;
+        const total =
+            pm(document.getElementById('wms-shipping-fee')?.value) +
+            pm(document.getElementById('wms-station-fee')?.value) +
+            pm(document.getElementById('wms-packaging-fee')?.value) +
+            pm(document.getElementById('wms-handling-fee')?.value) +
+            pm(document.getElementById('wms-other-fee')?.value);
+        const badge = document.getElementById('wms-fees-total-badge');
+        if (badge) badge.textContent = Number(total || 0).toLocaleString('vi-VN') + ' đ';
+    },
+
+    saveShippingFeesOnly: async () => {
+        const id = window.modWmsOut.currentDetailId;
+        if (!id) return;
+        const btn = document.getElementById('btn-wms-save-fees');
+        const statusEl = document.getElementById('wms-fees-save-status');
+        const origHtml = btn ? btn.innerHTML : '';
+        if (btn) {
+            btn.disabled = true;
+            btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> <span>Đang lưu...</span>';
+        }
+        if (statusEl) statusEl.classList.add('hidden');
+
+        const pm = window.modWmsOut.parseMoney;
+        const payload = {
+            delivery_company: document.getElementById('wms-delivery')?.value,
+            carrier_address: document.getElementById('wms-carrier-address')?.value || '',
+            driver_name: document.getElementById('wms-driver')?.value,
+            recipient_name: document.getElementById('wms-recipient-name')?.value || '',
+            recipient_phone: document.getElementById('wms-recipient-phone')?.value || '',
+            license_plate: document.getElementById('wms-address')?.value || '',
+            shipping_note: document.getElementById('wms-shipping-note')?.value || '',
+            shipping_fee: pm(document.getElementById('wms-shipping-fee')?.value),
+            station_fee: pm(document.getElementById('wms-station-fee')?.value),
+            packaging_fee: pm(document.getElementById('wms-packaging-fee')?.value),
+            handling_fee: pm(document.getElementById('wms-handling-fee')?.value),
+            other_fee: pm(document.getElementById('wms-other-fee')?.value),
+            other_fee_note: document.getElementById('wms-other-fee-note')?.value || '',
+            cost_fund_source: document.getElementById('wms-cost-fund-source')?.value || 'TIEN_MAT_QUY',
+            fee_payer: document.getElementById('wms-fee-payer-customer')?.checked ? 'CUSTOMER' : 'SHOP',
+            dispatched_by: document.getElementById('wms-dispatched-by')?.value ? parseInt(document.getElementById('wms-dispatched-by').value, 10) : null
+        };
+
+        try {
+            const res = await fetch('/api/orders/' + id + '/wms-out', {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+            const data = await res.json();
+            if (!data.success) {
+                throw new Error(data.error || 'Không thể lưu chi phí vận chuyển');
+            }
+            if (window.modWmsOut.currentData) {
+                Object.assign(window.modWmsOut.currentData, payload);
+            }
+            window.modWmsOut.updateFeesTotalBadge();
+            const nowStr = new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
+            if (statusEl) {
+                statusEl.textContent = `✅ Đã lưu chi phí vận chuyển & đồng bộ sổ quỹ lúc ${nowStr}!`;
+                statusEl.classList.remove('hidden');
+            }
+            if (window.showToast) window.showToast('✅ Đã lưu phí vận chuyển thành công!');
+            window.modWmsOut.loadData();
+        } catch (err) {
+            alert('❌ Lỗi lưu phí vận chuyển: ' + (err.message || err));
+        } finally {
+            if (btn) {
+                btn.disabled = false;
+                btn.innerHTML = origHtml;
+            }
+        }
     },
 
     updateFeePayerUi: (isCustomerPay) => {
