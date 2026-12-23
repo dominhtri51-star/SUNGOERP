@@ -2646,6 +2646,81 @@ window.addEventListener('hashchange', () => {
         );
     }
 
+    function shareFileNatively(file) {
+        return new Promise((resolve, reject) => {
+            if (!file) return reject(new Error('Không có tệp để chia sẻ'));
+            const reader = new FileReader();
+            reader.onloadend = () => {
+                try {
+                    const res = String(reader.result || '');
+                    const idx = res.indexOf(',');
+                    const b64 = idx > -1 ? res.slice(idx + 1) : res;
+                    const fname = file.name || ('SUNGO_' + Date.now() + '.png');
+                    const mime = file.type || 'image/png';
+                    const plug = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.SungoNative;
+                    if (window.SungoAndroidHost && typeof window.SungoAndroidHost.shareBase64File === 'function') {
+                        window.SungoAndroidHost.shareBase64File(b64, fname, mime);
+                        return resolve();
+                    }
+                    const fallbackPreview = () => {
+                        if (plug && typeof plug.previewBase64File === 'function') {
+                            plug.previewBase64File({ base64: b64, fileName: fname, mimeType: mime })
+                                .then(() => resolve())
+                                .catch(() => {
+                                    if (window.SungoAndroidHost && typeof window.SungoAndroidHost.previewBase64File === 'function') {
+                                        window.SungoAndroidHost.previewBase64File(b64, fname, mime);
+                                        return resolve();
+                                    }
+                                    reject(new Error('Native share bridge unavailable'));
+                                });
+                            return;
+                        }
+                        if (window.SungoAndroidHost && typeof window.SungoAndroidHost.previewBase64File === 'function') {
+                            window.SungoAndroidHost.previewBase64File(b64, fname, mime);
+                            return resolve();
+                        }
+                        reject(new Error('Native share bridge unavailable'));
+                    };
+                    if (plug && typeof plug.shareBase64File === 'function') {
+                        plug.shareBase64File({ base64: b64, fileName: fname, mimeType: mime })
+                            .then(() => resolve())
+                            .catch(() => fallbackPreview());
+                        return;
+                    }
+                    fallbackPreview();
+                } catch (e) {
+                    reject(e);
+                }
+            };
+            reader.onerror = () => reject(new Error('Không đọc được tệp để chia sẻ'));
+            reader.readAsDataURL(file);
+        });
+    }
+
+    function installNativeSharePolyfill() {
+        const hasNativeBridge = Boolean(
+            (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.SungoNative && (window.Capacitor.Plugins.SungoNative.shareBase64File || window.Capacitor.Plugins.SungoNative.previewBase64File)) ||
+            (window.SungoAndroidHost && (window.SungoAndroidHost.shareBase64File || window.SungoAndroidHost.previewBase64File))
+        );
+        if (!hasNativeBridge) return;
+        const canShareFn = function(data) {
+            if (data && Array.isArray(data.files) && data.files.length > 0) return true;
+            return false;
+        };
+        const shareFn = function(data) {
+            if (data && Array.isArray(data.files) && data.files.length > 0) {
+                return shareFileNatively(data.files[0]);
+            }
+            return Promise.reject(new Error('Chỉ hỗ trợ chia sẻ tệp/ảnh'));
+        };
+        try {
+            Object.defineProperty(navigator, 'canShare', { configurable: true, writable: true, value: canShareFn });
+            Object.defineProperty(navigator, 'share', { configurable: true, writable: true, value: shareFn });
+        } catch (_) {
+            try { navigator.canShare = canShareFn; navigator.share = shareFn; } catch (_2) {}
+        }
+    }
+
     function invokeNativePrint() {
         try {
             if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.SungoNative && typeof window.Capacitor.Plugins.SungoNative.printCurrentPage === 'function') {
@@ -2743,9 +2818,9 @@ window.addEventListener('hashchange', () => {
         const bar = document.createElement('div');
         bar.className = 'sungo-ap-bar';
         bar.innerHTML = `
-            <button type="button" id="sungo-ap-close" style="background:#ef4444;color:#fff;border:none;padding:9px 14px;border-radius:9px;font-weight:800;font-size:12px;cursor:pointer;">✕ Đóng</button>
-            <span style="font-size:12px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1;text-align:center;">Xem trước bản in</span>
-            <button type="button" id="sungo-ap-print" style="background:#2563eb;color:#fff;border:none;padding:9px 16px;border-radius:9px;font-weight:800;font-size:12px;cursor:pointer;">🖨️ In ngay</button>
+            <button type="button" id="sungo-ap-close" style="background:#ef4444;color:#fff;border:none;padding:9px 12px;border-radius:9px;font-weight:800;font-size:12px;cursor:pointer;">✕ Đóng</button>
+            <button type="button" id="sungo-ap-share" style="background:#059669;color:#fff;border:none;padding:9px 12px;border-radius:9px;font-weight:800;font-size:12px;cursor:pointer;">📤 App in / Zalo</button>
+            <button type="button" id="sungo-ap-print" style="background:#2563eb;color:#fff;border:none;padding:9px 14px;border-radius:9px;font-weight:800;font-size:12px;cursor:pointer;">🖨️ In ngay</button>
         `;
         overlay.appendChild(bar);
 
@@ -2768,6 +2843,31 @@ window.addEventListener('hashchange', () => {
 
         bar.querySelector('#sungo-ap-close').onclick = closeAndroidPrintOverlay;
         bar.querySelector('#sungo-ap-print').onclick = () => invokeNativePrint();
+        bar.querySelector('#sungo-ap-share').onclick = async () => {
+            const shareBtn = bar.querySelector('#sungo-ap-share');
+            const origTxt = shareBtn.innerHTML;
+            shareBtn.disabled = true;
+            shareBtn.innerHTML = '⏳ Đang tạo...';
+            try {
+                if (typeof window.html2canvas !== 'function') {
+                    await new Promise((res, rej) => {
+                        const s = document.createElement('script');
+                        s.src = 'https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js';
+                        s.onload = res; s.onerror = rej;
+                        document.head.appendChild(s);
+                    });
+                }
+                const canvas = await window.html2canvas(sheet, { scale: 2, useCORS: true, allowTaint: true, backgroundColor: '#ffffff' });
+                const blob = await (await fetch(canvas.toDataURL('image/png'))).blob();
+                const safeName = (document.title || 'SUNGO_Phieu').replace(/[^a-zA-Z0-9\-_À-ỹà-ỹ\s]/g, '').trim().replace(/\s+/g, '_') + '.png';
+                await shareFileNatively(new File([blob], safeName, { type: 'image/png' }));
+            } catch (e) {
+                alert('Không thể chia sẻ sang app khác: ' + (e.message || e));
+            } finally {
+                shareBtn.disabled = false;
+                shareBtn.innerHTML = origTxt;
+            }
+        };
 
         // Đợi ảnh (logo, VietQR, dấu mộc) tải xong tối đa 1.4 giây rồi mới gọi hộp thoại In Android/Samsung
         const imgs = Array.from(sheet.querySelectorAll('img'));
@@ -2796,11 +2896,13 @@ window.addEventListener('hashchange', () => {
 
     function applyPatch() {
         if (!isAndroidNative()) return;
+        installNativeSharePolyfill();
         if (window.__sungoAndroidPrintEngineReady) return;
         window.__sungoAndroidPrintEngineReady = true;
 
         window.__sungoAndroidPrintHtml = openAndroidInPagePrint;
         window.__sungoAndroidClosePrint = closeAndroidPrintOverlay;
+        window.__sungoAndroidShareFile = shareFileNatively;
 
         const prevPrint = window.print;
         window.print = function() {

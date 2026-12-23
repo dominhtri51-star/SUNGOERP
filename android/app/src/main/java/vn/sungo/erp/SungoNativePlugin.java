@@ -414,6 +414,22 @@ public class SungoNativePlugin extends Plugin {
         call.reject("Activity unavailable");
     }
 
+    @PluginMethod
+    public void shareBase64File(PluginCall call) {
+        String b64 = call.getString("base64", "");
+        String fileName = call.getString("fileName", "SUNGO-Phieu.png");
+        String mimeType = call.getString("mimeType", "image/png");
+        Activity act = getActivity();
+        if (act instanceof MainActivity) {
+            boolean ok = ((MainActivity) act).shareBase64Attachment(b64, fileName, mimeType);
+            JSObject ret = new JSObject();
+            ret.put("shared", ok);
+            call.resolve(ret);
+            return;
+        }
+        call.reject("Activity unavailable");
+    }
+
     static void applyErpCookies(String origin, String token, String companyCode) {
         try {
             CookieManager cm = CookieManager.getInstance();

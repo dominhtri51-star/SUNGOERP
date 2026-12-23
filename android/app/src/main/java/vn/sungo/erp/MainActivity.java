@@ -4,6 +4,7 @@ import android.Manifest;
 import android.annotation.SuppressLint;
 import android.app.AlertDialog;
 import android.app.NotificationManager;
+import android.content.ClipData;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -701,9 +702,33 @@ public class MainActivity extends BridgeActivity {
                     Intent sendIntent = new Intent(Intent.ACTION_SEND);
                     sendIntent.setType(resolvedMime);
                     sendIntent.putExtra(Intent.EXTRA_STREAM, uri);
+                    sendIntent.setClipData(ClipData.newRawUri(fileName, uri));
                     sendIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
                     startActivity(Intent.createChooser(sendIntent, fileName));
                 }
+            });
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    public boolean shareBase64Attachment(String b64, String fileName, String mimeType) {
+        try {
+            File file = SungoNativePlugin.writeTempAttachment(this, b64, fileName);
+            Uri uri = SungoNativePlugin.getFileProviderUri(this, file);
+            String resolvedMime = (mimeType == null || mimeType.trim().isEmpty()) ? "image/png" : mimeType;
+
+            runOnUiThread(() -> {
+                try {
+                    Intent sendIntent = new Intent(Intent.ACTION_SEND);
+                    sendIntent.setType(resolvedMime);
+                    sendIntent.putExtra(Intent.EXTRA_STREAM, uri);
+                    sendIntent.putExtra(Intent.EXTRA_SUBJECT, fileName);
+                    sendIntent.setClipData(ClipData.newRawUri(fileName, uri));
+                    sendIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    startActivity(Intent.createChooser(sendIntent, "Chia sẻ / In qua ứng dụng khác"));
+                } catch (Exception ignored) {}
             });
             return true;
         } catch (Exception e) {
@@ -742,6 +767,15 @@ public class MainActivity extends BridgeActivity {
             runOnUiThread(() -> {
                 if (hasAuthenticatedErpSession()) {
                     triggerNativeHtmlPrint(html, SungoNativePlugin.LOCKED_ERP_ORIGIN);
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void shareBase64File(String b64, String fileName, String mimeType) {
+            runOnUiThread(() -> {
+                if (hasAuthenticatedErpSession()) {
+                    shareBase64Attachment(b64, fileName, mimeType);
                 }
             });
         }
