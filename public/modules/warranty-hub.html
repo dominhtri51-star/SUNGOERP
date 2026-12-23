@@ -1,0 +1,2038 @@
+<style>
+    #whub-root {
+        padding-top: max(0.25rem, env(safe-area-inset-top, 0px));
+    }
+    .whub-no-scrollbar::-webkit-scrollbar { display: none; }
+    .whub-no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    .whub-kanban-col { min-height: 360px; }
+    .whub-drop-over {
+        outline: 2px dashed #f59e0b;
+        background-color: rgba(254, 243, 199, 0.45) !important;
+    }
+    body:has(#whub-modal-detail:not(.hidden)) #mobile-bottom-nav,
+    body:has(#whub-modal-create:not(.hidden)) #mobile-bottom-nav,
+    body:has(#whub-modal-img:not(.hidden)) #mobile-bottom-nav {
+        display: none !important;
+    }
+</style>
+
+<div id="whub-root" class="max-w-[1600px] mx-auto space-y-4 sm:space-y-5 pb-28 sm:pb-12">
+
+    <!-- ========================================== -->
+    <!-- 1. COMMAND HEADER + BỘ LỌC KỲ & NHÓM MÁY   -->
+    <!-- ========================================== -->
+    <div class="bg-gradient-to-br from-slate-900 via-slate-900 to-slate-800 rounded-2xl sm:rounded-3xl p-4 sm:p-5 text-white shadow-lg border border-slate-800 relative overflow-hidden">
+        <div class="hidden sm:block absolute -top-12 -right-12 w-56 h-56 bg-orange-500/15 rounded-full blur-3xl pointer-events-none"></div>
+        <div class="hidden sm:block absolute -bottom-14 left-1/3 w-48 h-48 bg-sky-500/10 rounded-full blur-3xl pointer-events-none"></div>
+
+        <div class="relative z-10 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3.5">
+            <div class="min-w-0">
+                <div class="flex items-center gap-2 flex-wrap">
+                    <span class="inline-flex items-center gap-1.5 bg-orange-500/20 text-orange-300 border border-orange-500/30 px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider">
+                        <i class="fas fa-screwdriver-wrench"></i> Kỹ Thuật &amp; Bảo Hành
+                    </span>
+                    <span id="whub-health-pill" class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-black bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                        <i class="fas fa-shield-heart"></i> Đang tải chỉ số...
+                    </span>
+                </div>
+                <h1 class="text-lg sm:text-2xl font-black tracking-tight text-white mt-1.5 leading-snug">
+                    Trung Tâm Xử Lý Bảo Hành &amp; Tỷ Lệ Lỗi
+                </h1>
+                <p class="text-[11px] sm:text-xs text-slate-400 mt-0.5">
+                    Nắm ngay lượng máy chờ sửa, phân công KTV và đối chiếu tỷ lệ lỗi trên từng model bán ra.
+                </p>
+            </div>
+
+            <!-- Action buttons -->
+            <div class="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 shrink-0">
+                <button type="button" onclick="window.whubOpenCreateModal()"
+                    class="col-span-2 sm:col-span-1 bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-400 hover:to-amber-400 active:scale-[0.98] text-slate-950 font-black px-4 py-2.5 rounded-xl text-xs sm:text-sm shadow-md shadow-orange-500/25 flex items-center justify-center gap-2 cursor-pointer transition">
+                    <i class="fas fa-plus-circle"></i> Tiếp Nhận Phiếu BH
+                </button>
+                <button type="button" onclick="if(typeof loadModule==='function') loadModule('warranty-list','Quản Lý Mã Serial');"
+                    class="bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-bold px-3 py-2 rounded-xl text-xs flex items-center justify-center gap-1.5 cursor-pointer transition">
+                    <i class="fas fa-barcode text-amber-400"></i> <span>Mã Serial</span>
+                </button>
+                <button type="button" onclick="window.whubExportExcel()"
+                    class="bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border border-emerald-500/30 font-bold px-3 py-2 rounded-xl text-xs flex items-center justify-center gap-1.5 cursor-pointer transition">
+                    <i class="fas fa-file-excel"></i> <span>Xuất Excel</span>
+                </button>
+                <button type="button" onclick="window.whubReloadAll()" id="whub-btn-refresh"
+                    class="col-span-2 sm:col-span-1 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-bold px-3 py-2 rounded-xl text-xs flex items-center justify-center gap-1.5 cursor-pointer transition">
+                    <i class="fas fa-sync-alt"></i> <span>Làm mới</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- Bộ lọc Kỳ thống kê & Phạm vi thiết bị -->
+        <div class="relative z-10 mt-3.5 pt-3 border-t border-slate-800/90 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+            <div class="flex items-center gap-1.5 overflow-x-auto whub-no-scrollbar pb-0.5">
+                <span class="text-[10px] font-bold uppercase text-slate-400 shrink-0 mr-1"><i class="far fa-calendar-alt mr-1"></i>Kỳ:</span>
+                <button type="button" data-whub-range="30d" onclick="window.whubSetRange('30d')" class="whub-range-btn px-2.5 py-1 rounded-lg text-[11px] font-bold bg-slate-800 text-slate-300 hover:bg-slate-700 transition shrink-0 cursor-pointer">30 ngày</button>
+                <button type="button" data-whub-range="90d" onclick="window.whubSetRange('90d')" class="whub-range-btn px-2.5 py-1 rounded-lg text-[11px] font-bold bg-slate-800 text-slate-300 hover:bg-slate-700 transition shrink-0 cursor-pointer">90 ngày</button>
+                <button type="button" data-whub-range="180d" onclick="window.whubSetRange('180d')" class="whub-range-btn px-2.5 py-1 rounded-lg text-[11px] font-bold bg-slate-800 text-slate-300 hover:bg-slate-700 transition shrink-0 cursor-pointer">6 tháng</button>
+                <button type="button" data-whub-range="365d" onclick="window.whubSetRange('365d')" class="whub-range-btn px-2.5 py-1 rounded-lg text-[11px] font-bold bg-slate-800 text-slate-300 hover:bg-slate-700 transition shrink-0 cursor-pointer">1 năm</button>
+                <button type="button" data-whub-range="all" onclick="window.whubSetRange('all')" class="whub-range-btn px-2.5 py-1 rounded-lg text-[11px] font-black bg-amber-500 text-slate-950 transition shrink-0 cursor-pointer">Tất cả</button>
+            </div>
+
+            <div class="flex items-center gap-1.5 overflow-x-auto whub-no-scrollbar pb-0.5">
+                <span class="text-[10px] font-bold uppercase text-slate-400 shrink-0 mr-1"><i class="fas fa-microchip mr-1"></i>Đối chiếu:</span>
+                <button type="button" data-whub-scope="main" onclick="window.whubSetScope('main')" class="whub-scope-btn px-2.5 py-1 rounded-lg text-[11px] font-black bg-sky-500 text-slate-950 transition shrink-0 cursor-pointer">⚡ Thiết bị chính</button>
+                <button type="button" data-whub-scope="inverter" onclick="window.whubSetScope('inverter')" class="whub-scope-btn px-2.5 py-1 rounded-lg text-[11px] font-bold bg-slate-800 text-slate-300 hover:bg-slate-700 transition shrink-0 cursor-pointer">Biến tần</button>
+                <button type="button" data-whub-scope="battery" onclick="window.whubSetScope('battery')" class="whub-scope-btn px-2.5 py-1 rounded-lg text-[11px] font-bold bg-slate-800 text-slate-300 hover:bg-slate-700 transition shrink-0 cursor-pointer">Pin lưu trữ</button>
+                <button type="button" data-whub-scope="pump" onclick="window.whubSetScope('pump')" class="whub-scope-btn px-2.5 py-1 rounded-lg text-[11px] font-bold bg-slate-800 text-slate-300 hover:bg-slate-700 transition shrink-0 cursor-pointer">Bơm NL</button>
+                <button type="button" data-whub-scope="panel" onclick="window.whubSetScope('panel')" class="whub-scope-btn px-2.5 py-1 rounded-lg text-[11px] font-bold bg-slate-800 text-slate-300 hover:bg-slate-700 transition shrink-0 cursor-pointer">Tấm pin</button>
+                <button type="button" data-whub-scope="all" onclick="window.whubSetScope('all')" class="whub-scope-btn px-2.5 py-1 rounded-lg text-[11px] font-bold bg-slate-800 text-slate-300 hover:bg-slate-700 transition shrink-0 cursor-pointer">Tất cả SP</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========================================== -->
+    <!-- 2. BỘ 4 THẺ KPI TRỰC QUAN                  -->
+    <!-- ========================================== -->
+    <div class="grid grid-cols-2 xl:grid-cols-4 gap-2.5 sm:gap-4">
+        <!-- KPI 1: Hàng cần bảo hành (Backlog) -->
+        <div onclick="window.whubSwitchTab('board')" class="bg-white rounded-2xl p-3.5 sm:p-4 border border-slate-200 shadow-xs hover:border-orange-300 hover:shadow-md transition cursor-pointer flex flex-col justify-between">
+            <div class="flex items-start justify-between gap-2">
+                <div>
+                    <p class="text-[10px] sm:text-[11px] font-black uppercase tracking-wider text-slate-500">Hàng Cần Bảo Hành</p>
+                    <div class="flex items-baseline gap-1.5 mt-1">
+                        <span id="whub-kpi-backlog-units" class="text-2xl sm:text-3xl font-black text-slate-900">0</span>
+                        <span class="text-xs font-bold text-slate-400">máy</span>
+                    </div>
+                    <p id="whub-kpi-backlog-sub" class="text-[11px] text-slate-500 font-semibold mt-0.5">0 phiếu đang mở</p>
+                </div>
+                <div class="w-10 h-10 rounded-xl bg-orange-100 text-orange-600 flex items-center justify-center shrink-0">
+                    <i class="fas fa-tools text-base"></i>
+                </div>
+            </div>
+            <div class="flex items-center gap-1.5 flex-wrap mt-2.5 pt-2 border-t border-slate-100 text-[10px] font-black">
+                <span id="whub-kpi-urgent-badge" class="px-2 py-0.5 rounded-md bg-rose-50 text-rose-700 border border-rose-200">🔥 0 khẩn cấp</span>
+                <span id="whub-kpi-overdue-badge" class="px-2 py-0.5 rounded-md bg-amber-50 text-amber-800 border border-amber-200">⏱ 0 quá hạn &gt;3d</span>
+            </div>
+        </div>
+
+        <!-- KPI 2: Tỷ lệ máy lỗi / lượng bán ra -->
+        <div onclick="window.whubSwitchTab('analytics')" class="bg-white rounded-2xl p-3.5 sm:p-4 border border-slate-200 shadow-xs hover:border-sky-300 hover:shadow-md transition cursor-pointer flex flex-col justify-between">
+            <div class="flex items-start justify-between gap-2">
+                <div>
+                    <p class="text-[10px] sm:text-[11px] font-black uppercase tracking-wider text-slate-500">Tỷ Lệ Lỗi / Bán Ra</p>
+                    <div class="flex items-baseline gap-1.5 mt-1">
+                        <span id="whub-kpi-rate" class="text-2xl sm:text-3xl font-black text-emerald-600">0%</span>
+                        <span id="whub-kpi-rate-label" class="text-[10px] font-black px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700">Ổn định</span>
+                    </div>
+                    <p id="whub-kpi-rate-sub" class="text-[11px] text-slate-500 font-semibold mt-0.5">0 BH / 0 máy bán</p>
+                </div>
+                <div class="w-10 h-10 rounded-xl bg-sky-100 text-sky-600 flex items-center justify-center shrink-0">
+                    <i class="fas fa-chart-line text-base"></i>
+                </div>
+            </div>
+            <div class="mt-2.5 pt-2 border-t border-slate-100">
+                <div class="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
+                    <div id="whub-kpi-rate-bar" class="h-full bg-emerald-500 rounded-full transition-all duration-500" style="width: 2%"></div>
+                </div>
+                <p class="text-[10px] text-slate-400 font-semibold mt-1 flex justify-between">
+                    <span>Chuẩn tốt &lt; 2%</span>
+                    <span class="text-sky-600 font-bold">Xem chi tiết →</span>
+                </p>
+            </div>
+        </div>
+
+        <!-- KPI 3: Phân bổ 4 giai đoạn xử lý -->
+        <div onclick="window.whubSwitchTab('board')" class="bg-white rounded-2xl p-3.5 sm:p-4 border border-slate-200 shadow-xs hover:border-indigo-300 hover:shadow-md transition cursor-pointer flex flex-col justify-between">
+            <div class="flex items-start justify-between gap-2">
+                <div>
+                    <p class="text-[10px] sm:text-[11px] font-black uppercase tracking-wider text-slate-500">Tiến Độ 4 Giai Đoạn</p>
+                    <div class="flex items-baseline gap-1.5 mt-1">
+                        <span id="whub-kpi-completion" class="text-2xl sm:text-3xl font-black text-indigo-600">0%</span>
+                        <span class="text-xs font-bold text-slate-400">hoàn tất</span>
+                    </div>
+                </div>
+                <div class="w-10 h-10 rounded-xl bg-indigo-100 text-indigo-600 flex items-center justify-center shrink-0">
+                    <i class="fas fa-list-check text-base"></i>
+                </div>
+            </div>
+            <div class="mt-2 space-y-1.5">
+                <div id="whub-stage-bar" class="w-full h-2 bg-slate-100 rounded-full overflow-hidden flex"></div>
+                <div class="grid grid-cols-2 gap-x-2 gap-y-0.5 text-[10px] font-bold text-slate-600">
+                    <span>🟡 Tiếp nhận: <b id="whub-st-new" class="text-slate-900">0</b></span>
+                    <span>🟣 Chờ LK: <b id="whub-st-wait" class="text-slate-900">0</b></span>
+                    <span>🔵 Đang sửa: <b id="whub-st-repair" class="text-slate-900">0</b></span>
+                    <span>🟢 Đã xong: <b id="whub-st-done" class="text-slate-900">0</b></span>
+                </div>
+            </div>
+        </div>
+
+        <!-- KPI 4: SLA & Trả hàng chờ QC -->
+        <div onclick="window.whubSwitchTab('team')" class="bg-white rounded-2xl p-3.5 sm:p-4 border border-slate-200 shadow-xs hover:border-purple-300 hover:shadow-md transition cursor-pointer flex flex-col justify-between">
+            <div class="flex items-start justify-between gap-2">
+                <div>
+                    <p class="text-[10px] sm:text-[11px] font-black uppercase tracking-wider text-slate-500">Tốc Độ Xử Lý &amp; QC</p>
+                    <div class="flex items-baseline gap-1.5 mt-1">
+                        <span id="whub-kpi-sla" class="text-2xl sm:text-3xl font-black text-slate-900">--</span>
+                        <span id="whub-kpi-sla-unit" class="text-xs font-bold text-slate-400">giờ/ca</span>
+                    </div>
+                    <p id="whub-kpi-cost" class="text-[11px] text-slate-500 font-semibold mt-0.5">Chi phí sửa: 0đ</p>
+                </div>
+                <div class="w-10 h-10 rounded-xl bg-purple-100 text-purple-600 flex items-center justify-center shrink-0">
+                    <i class="fas fa-stopwatch text-base"></i>
+                </div>
+            </div>
+            <div class="flex items-center justify-between gap-1.5 mt-2.5 pt-2 border-t border-slate-100 text-[10px] font-black">
+                <span id="whub-kpi-returns-badge" class="px-2 py-0.5 rounded-md bg-purple-50 text-purple-700 border border-purple-200">📦 0 đơn trả chờ QC</span>
+                <span id="whub-kpi-active-sn" class="text-slate-400 font-semibold">0 SN</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========================================== -->
+    <!-- 3. THANH CHUYỂN 3 CHẾ ĐỘ XEM               -->
+    <!-- ========================================== -->
+    <div class="bg-white rounded-2xl p-1.5 border border-slate-200 shadow-xs grid grid-cols-3 gap-1.5">
+        <button type="button" id="whub-tab-btn-board" onclick="window.whubSwitchTab('board')"
+            class="py-2.5 px-2 sm:px-4 rounded-xl text-xs sm:text-sm font-black flex items-center justify-center gap-1.5 transition cursor-pointer bg-slate-900 text-amber-400 shadow-xs">
+            <i class="fas fa-columns"></i>
+            <span class="truncate">Bảng Xử Lý</span>
+            <span id="whub-tab-cnt-board" class="px-1.5 py-0.5 rounded-full text-[10px] bg-amber-400/20 text-amber-300">0</span>
+        </button>
+        <button type="button" id="whub-tab-btn-analytics" onclick="window.whubSwitchTab('analytics')"
+            class="py-2.5 px-2 sm:px-4 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 transition cursor-pointer text-slate-600 hover:bg-slate-100">
+            <i class="fas fa-chart-bar"></i>
+            <span class="truncate">Tỷ Lệ Lỗi / Bán Ra</span>
+        </button>
+        <button type="button" id="whub-tab-btn-team" onclick="window.whubSwitchTab('team')"
+            class="py-2.5 px-2 sm:px-4 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 transition cursor-pointer text-slate-600 hover:bg-slate-100">
+            <i class="fas fa-users-cog"></i>
+            <span class="truncate">KTV &amp; QC Kho</span>
+            <span id="whub-tab-cnt-returns" class="hidden px-1.5 py-0.5 rounded-full text-[10px] bg-purple-100 text-purple-700">0</span>
+        </button>
+    </div>
+
+    <!-- ========================================== -->
+    <!-- TAB 1: BẢNG XỬ LÝ BẢO HÀNH (KANBAN + CARD) -->
+    <!-- ========================================== -->
+    <div id="whub-pane-board" class="space-y-3.5">
+        <!-- Thanh lọc nhanh bảng xử lý -->
+        <div class="bg-white rounded-2xl p-3 sm:p-4 border border-slate-200 shadow-xs flex flex-col lg:flex-row lg:items-center gap-2.5">
+            <div class="relative flex-1 min-w-0">
+                <i class="fas fa-search absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
+                <input type="text" id="whub-board-search" oninput="window.whubRenderBoard()"
+                    placeholder="Tìm mã phiếu BH, serial, tên khách, SĐT, model, mã lỗi..."
+                    class="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:border-amber-500 text-xs sm:text-sm font-semibold outline-none">
+            </div>
+            <div class="flex items-center gap-2 flex-wrap">
+                <select id="whub-board-tech" onchange="window.whubRenderBoard()"
+                    class="px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs font-bold text-slate-700 outline-none focus:border-amber-500">
+                    <option value="all">👤 Tất cả KTV</option>
+                    <option value="unassigned">⚪ Chưa phân công</option>
+                </select>
+                <button type="button" id="whub-filter-urgent" onclick="window.whubToggleBoardFlag('urgent')"
+                    class="px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-rose-50 text-slate-600 text-xs font-bold transition cursor-pointer">
+                    🔥 Khẩn cấp
+                </button>
+                <button type="button" id="whub-filter-overdue" onclick="window.whubToggleBoardFlag('overdue')"
+                    class="px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-amber-50 text-slate-600 text-xs font-bold transition cursor-pointer">
+                    ⏱ Quá hạn &gt;3d
+                </button>
+                <button type="button" id="whub-filter-model-chip" onclick="window.whubClearModelFilter()"
+                    class="hidden px-3 py-2 rounded-xl bg-sky-100 text-sky-800 border border-sky-300 text-xs font-black flex items-center gap-1.5 cursor-pointer">
+                    <span id="whub-filter-model-label">Model</span>
+                    <i class="fas fa-times-circle"></i>
+                </button>
+            </div>
+        </div>
+
+        <!-- Mobile Stage Selector -->
+        <div class="flex md:hidden items-center gap-1.5 overflow-x-auto whub-no-scrollbar pb-0.5" id="whub-mobile-stage-pills">
+            <button type="button" data-stage="ALL_OPEN" onclick="window.whubSetMobileStage('ALL_OPEN')" class="whub-mstage-btn px-3 py-2 rounded-xl text-xs font-black bg-slate-900 text-amber-400 shrink-0 cursor-pointer">Cần xử lý (<span id="whub-mc-open">0</span>)</button>
+            <button type="button" data-stage="Đang tiếp nhận" onclick="window.whubSetMobileStage('Đang tiếp nhận')" class="whub-mstage-btn px-3 py-2 rounded-xl text-xs font-bold bg-white border border-slate-200 text-slate-700 shrink-0 cursor-pointer">🟡 Tiếp nhận (<span id="whub-mc-new">0</span>)</button>
+            <button type="button" data-stage="Chờ linh kiện" onclick="window.whubSetMobileStage('Chờ linh kiện')" class="whub-mstage-btn px-3 py-2 rounded-xl text-xs font-bold bg-white border border-slate-200 text-slate-700 shrink-0 cursor-pointer">🟣 Chờ LK (<span id="whub-mc-wait">0</span>)</button>
+            <button type="button" data-stage="Đang sửa chữa" onclick="window.whubSetMobileStage('Đang sửa chữa')" class="whub-mstage-btn px-3 py-2 rounded-xl text-xs font-bold bg-white border border-slate-200 text-slate-700 shrink-0 cursor-pointer">🔵 Đang sửa (<span id="whub-mc-repair">0</span>)</button>
+            <button type="button" data-stage="Đã hoàn thành" onclick="window.whubSetMobileStage('Đã hoàn thành')" class="whub-mstage-btn px-3 py-2 rounded-xl text-xs font-bold bg-white border border-slate-200 text-slate-700 shrink-0 cursor-pointer">🟢 Đã xong (<span id="whub-mc-done">0</span>)</button>
+        </div>
+
+        <!-- Mobile Cards List -->
+        <div id="whub-mobile-cards" class="md:hidden space-y-2.5"></div>
+
+        <!-- Desktop 4-Column Kanban Board -->
+        <div id="whub-desktop-kanban" class="hidden md:grid md:grid-cols-2 xl:grid-cols-4 gap-3.5 items-start">
+            <!-- Col 1 -->
+            <div class="bg-amber-50/60 border border-amber-200/80 rounded-2xl p-3 whub-kanban-col transition"
+                 ondragover="event.preventDefault(); this.classList.add('whub-drop-over')"
+                 ondragleave="this.classList.remove('whub-drop-over')"
+                 ondrop="window.whubDropCard(event, 'Đang tiếp nhận', this)">
+                <div class="flex items-center justify-between mb-3 pb-2 border-b border-amber-200/70">
+                    <div class="flex items-center gap-2">
+                        <span class="w-2.5 h-2.5 rounded-full bg-amber-500"></span>
+                        <h3 class="text-xs font-black uppercase tracking-wider text-amber-900">1. Đang tiếp nhận</h3>
+                    </div>
+                    <span id="whub-col-cnt-new" class="px-2 py-0.5 rounded-full text-[11px] font-black bg-amber-200/80 text-amber-900">0</span>
+                </div>
+                <div id="whub-col-new" class="space-y-2.5"></div>
+            </div>
+
+            <!-- Col 2 -->
+            <div class="bg-purple-50/60 border border-purple-200/80 rounded-2xl p-3 whub-kanban-col transition"
+                 ondragover="event.preventDefault(); this.classList.add('whub-drop-over')"
+                 ondragleave="this.classList.remove('whub-drop-over')"
+                 ondrop="window.whubDropCard(event, 'Chờ linh kiện', this)">
+                <div class="flex items-center justify-between mb-3 pb-2 border-b border-purple-200/70">
+                    <div class="flex items-center gap-2">
+                        <span class="w-2.5 h-2.5 rounded-full bg-purple-500"></span>
+                        <h3 class="text-xs font-black uppercase tracking-wider text-purple-900">2. Chờ linh kiện</h3>
+                    </div>
+                    <span id="whub-col-cnt-wait" class="px-2 py-0.5 rounded-full text-[11px] font-black bg-purple-200/80 text-purple-900">0</span>
+                </div>
+                <div id="whub-col-wait" class="space-y-2.5"></div>
+            </div>
+
+            <!-- Col 3 -->
+            <div class="bg-sky-50/60 border border-sky-200/80 rounded-2xl p-3 whub-kanban-col transition"
+                 ondragover="event.preventDefault(); this.classList.add('whub-drop-over')"
+                 ondragleave="this.classList.remove('whub-drop-over')"
+                 ondrop="window.whubDropCard(event, 'Đang sửa chữa', this)">
+                <div class="flex items-center justify-between mb-3 pb-2 border-b border-sky-200/70">
+                    <div class="flex items-center gap-2">
+                        <span class="w-2.5 h-2.5 rounded-full bg-sky-500"></span>
+                        <h3 class="text-xs font-black uppercase tracking-wider text-sky-900">3. Đang sửa chữa</h3>
+                    </div>
+                    <span id="whub-col-cnt-repair" class="px-2 py-0.5 rounded-full text-[11px] font-black bg-sky-200/80 text-sky-900">0</span>
+                </div>
+                <div id="whub-col-repair" class="space-y-2.5"></div>
+            </div>
+
+            <!-- Col 4 -->
+            <div class="bg-emerald-50/60 border border-emerald-200/80 rounded-2xl p-3 whub-kanban-col transition"
+                 ondragover="event.preventDefault(); this.classList.add('whub-drop-over')"
+                 ondragleave="this.classList.remove('whub-drop-over')"
+                 ondrop="window.whubDropCard(event, 'Đã hoàn thành', this)">
+                <div class="flex items-center justify-between mb-3 pb-2 border-b border-emerald-200/70">
+                    <div class="flex items-center gap-2">
+                        <span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
+                        <h3 class="text-xs font-black uppercase tracking-wider text-emerald-900">4. Đã hoàn thành</h3>
+                    </div>
+                    <span id="whub-col-cnt-done" class="px-2 py-0.5 rounded-full text-[11px] font-black bg-emerald-200/80 text-emerald-900">0</span>
+                </div>
+                <div id="whub-col-done" class="space-y-2.5"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========================================== -->
+    <!-- TAB 2: PHÂN TÍCH TỶ LỆ LỖI / LƯỢNG BÁN RA  -->
+    <!-- ========================================== -->
+    <div id="whub-pane-analytics" class="hidden space-y-4">
+        <!-- Giải thích công thức minh bạch -->
+        <div class="bg-sky-50 border border-sky-200 rounded-2xl p-3 sm:px-4 text-xs text-sky-950 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div class="flex items-start gap-2">
+                <i class="fas fa-circle-info text-sky-600 mt-0.5 shrink-0"></i>
+                <div>
+                    <span class="font-black">Cách tính Tỷ Lệ Máy Lỗi chuẩn ngành Solar:</span>
+                    <span class="text-sky-800"><b>(Số máy phát sinh bảo hành ÷ Số máy đã xuất bán) × 100%</b>. Ở chế độ mặc định <b>⚡ Thiết bị chính</b>, hệ thống tự loại trừ dây DC, kẹp, jack MC4, bát Z để không làm loãng tỷ lệ lỗi máy.</span>
+                </div>
+            </div>
+            <div class="flex items-center gap-2 text-[10px] font-black shrink-0">
+                <span class="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800">&lt; 2% Tốt</span>
+                <span class="px-2 py-0.5 rounded bg-amber-100 text-amber-800">2–5% Theo dõi</span>
+                <span class="px-2 py-0.5 rounded bg-rose-100 text-rose-800">&ge; 5% Cảnh báo</span>
+            </div>
+        </div>
+
+        <!-- Hàng Biểu đồ: Xu hướng tháng + Nhóm thiết bị -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+            <div class="lg:col-span-7 bg-white rounded-2xl p-4 border border-slate-200 shadow-xs">
+                <div class="flex items-center justify-between gap-2 mb-3">
+                    <div>
+                        <h3 class="text-sm font-black text-slate-900"><i class="fas fa-chart-area text-orange-500 mr-1.5"></i>Xu Hướng Bán Ra vs Bảo Hành Theo Tháng</h3>
+                        <p class="text-[11px] text-slate-500">Đối chiếu sản lượng xuất bán, lượng máy bảo hành &amp; đường % tỷ lệ lỗi</p>
+                    </div>
+                </div>
+                <div class="h-64 sm:h-72 relative">
+                    <canvas id="whub-chart-trend"></canvas>
+                </div>
+            </div>
+
+            <div class="lg:col-span-5 bg-white rounded-2xl p-4 border border-slate-200 shadow-xs flex flex-col">
+                <div class="mb-3">
+                    <h3 class="text-sm font-black text-slate-900"><i class="fas fa-layer-group text-sky-500 mr-1.5"></i>Tỷ Lệ Lỗi Theo Nhóm Thiết Bị</h3>
+                    <p class="text-[11px] text-slate-500">Bấm vào nhóm để lọc nhanh theo dòng thiết bị</p>
+                </div>
+                <div id="whub-group-cards" class="space-y-2.5 flex-1 overflow-y-auto"></div>
+            </div>
+        </div>
+
+        <!-- Hàng Phân tích: Hãng sản xuất + Nguyên nhân gốc & Mã lỗi -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+            <div class="lg:col-span-7 bg-white rounded-2xl p-4 border border-slate-200 shadow-xs">
+                <div class="flex items-center justify-between mb-3">
+                    <div>
+                        <h3 class="text-sm font-black text-slate-900"><i class="fas fa-industry text-indigo-500 mr-1.5"></i>Tỷ Lệ Bảo Hành Theo Hãng / Thương Hiệu</h3>
+                        <p class="text-[11px] text-slate-500">Đánh giá độ ổn định của từng hãng để làm việc với NCC</p>
+                    </div>
+                </div>
+                <div id="whub-brand-list" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5"></div>
+            </div>
+
+            <div class="lg:col-span-5 bg-white rounded-2xl p-4 border border-slate-200 shadow-xs space-y-4">
+                <div>
+                    <h3 class="text-sm font-black text-slate-900"><i class="fas fa-magnifying-glass-chart text-rose-500 mr-1.5"></i>Nguyên Nhân Gốc &amp; Mã Lỗi Hay Gặp</h3>
+                    <p class="text-[11px] text-slate-500">Tổng hợp từ hồ sơ chẩn đoán kỹ thuật</p>
+                </div>
+                <div id="whub-root-cause-list" class="space-y-2"></div>
+                <div class="pt-3 border-t border-slate-100">
+                    <p class="text-[11px] font-black uppercase text-slate-500 mb-2">Top Mã Lỗi (Error Code)</p>
+                    <div id="whub-error-codes" class="flex flex-wrap gap-1.5"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Bảng Xếp Hạng Chi Tiết Từng Model / SKU -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+            <div class="p-4 border-b border-slate-100 flex flex-col md:flex-row md:items-center justify-between gap-3">
+                <div>
+                    <h3 class="text-sm sm:text-base font-black text-slate-900">
+                        <i class="fas fa-ranking-star text-amber-500 mr-1.5"></i>Chi Tiết Tỷ Lệ Lỗi Theo Từng Model / Mã Hàng (SKU)
+                    </h3>
+                    <p class="text-[11px] text-slate-500">So sánh trực tiếp số lượng bán ra vs số máy bảo hành của từng dòng máy</p>
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                    <div class="relative flex-1 sm:w-56">
+                        <i class="fas fa-search absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
+                        <input type="text" id="whub-prod-search" oninput="window.whubRenderProductTable()"
+                            placeholder="Tìm tên máy, SKU, hãng..."
+                            class="w-full pl-8 pr-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:border-amber-500 text-xs font-semibold outline-none">
+                    </div>
+                    <label class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-amber-50 border border-amber-200 text-[11px] font-bold text-amber-900 cursor-pointer select-none">
+                        <input type="checkbox" id="whub-prod-only-claims" onchange="window.whubRenderProductTable()" class="rounded text-amber-600">
+                        <span>Chỉ máy có BH</span>
+                    </label>
+                    <select id="whub-prod-sort" onchange="window.whubRenderProductTable()"
+                        class="px-2.5 py-1.5 rounded-xl border border-slate-200 bg-slate-50 text-xs font-bold text-slate-700 outline-none">
+                        <option value="rate_desc">Sắp xếp: % Lỗi cao nhất</option>
+                        <option value="claims_desc">Sắp xếp: Nhiều ca BH nhất</option>
+                        <option value="sold_desc">Sắp xếp: Bán nhiều nhất</option>
+                    </select>
+                </div>
+            </div>
+
+            <!-- Mobile product cards -->
+            <div id="whub-prod-mobile" class="md:hidden divide-y divide-slate-100"></div>
+
+            <!-- Desktop product table -->
+            <div class="hidden md:block overflow-x-auto">
+                <table class="w-full text-left border-collapse">
+                    <thead>
+                        <tr class="bg-slate-50 border-b border-slate-200 text-[10px] font-black uppercase tracking-wider text-slate-500">
+                            <th class="py-3 px-4">Sản phẩm / Model / SKU</th>
+                            <th class="py-3 px-3">Nhóm / Hãng</th>
+                            <th class="py-3 px-3 text-right">Đã bán ra</th>
+                            <th class="py-3 px-3 text-right">Cần / Đã BH</th>
+                            <th class="py-3 px-4 w-56">Tỷ lệ lỗi / Bán ra</th>
+                            <th class="py-3 px-3 text-center">Mã lỗi chính</th>
+                            <th class="py-3 px-4 text-right">Thao tác</th>
+                        </tr>
+                    </thead>
+                    <tbody id="whub-prod-tbody" class="divide-y divide-slate-100 text-xs"></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========================================== -->
+    <!-- TAB 3: HIỆU SUẤT KTV & HÀNG TRẢ CHỜ QC     -->
+    <!-- ========================================== -->
+    <div id="whub-pane-team" class="hidden space-y-4">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+            <!-- Bảng hiệu suất kỹ thuật viên -->
+            <div class="lg:col-span-7 bg-white rounded-2xl p-4 border border-slate-200 shadow-xs">
+                <div class="flex items-center justify-between mb-3">
+                    <div>
+                        <h3 class="text-sm font-black text-slate-900"><i class="fas fa-user-gear text-indigo-500 mr-1.5"></i>Khối Lượng &amp; Hiệu Suất Đội Kỹ Thuật</h3>
+                        <p class="text-[11px] text-slate-500">Bấm vào từng kỹ thuật viên để lọc danh sách máy đang phụ trách</p>
+                    </div>
+                </div>
+                <div id="whub-tech-list" class="space-y-2.5"></div>
+            </div>
+
+            <!-- Hàng trả về chờ kiểm định QC -->
+            <div class="lg:col-span-5 bg-white rounded-2xl p-4 border border-slate-200 shadow-xs">
+                <div class="flex items-center justify-between mb-3">
+                    <div>
+                        <h3 class="text-sm font-black text-slate-900"><i class="fas fa-boxes-packing text-purple-500 mr-1.5"></i>Đơn Trả Hàng / Đổi Trả Chờ QC</h3>
+                        <p class="text-[11px] text-slate-500">Đồng bộ từ Kho QC để kỹ thuật kiểm định không sót máy lỗi</p>
+                    </div>
+                    <button type="button" onclick="if(typeof loadModule==='function') loadModule('return-orders','Kho QC & Trả Hàng');"
+                        class="px-2.5 py-1.5 rounded-lg bg-purple-50 hover:bg-purple-100 text-purple-700 text-[11px] font-black cursor-pointer transition">
+                        Mở Kho QC →
+                    </button>
+                </div>
+                <div id="whub-returns-list" class="space-y-2.5"></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ========================================== -->
+<!-- MODAL 1: XỬ LÝ PHIẾU BẢO HÀNH CHI TIẾT     -->
+<!-- ========================================== -->
+<div id="whub-modal-detail" class="hidden fixed inset-0 z-[1005] bg-slate-950/75 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bg-white w-full sm:max-w-2xl rounded-t-3xl sm:rounded-3xl shadow-2xl border border-slate-200 max-h-[94dvh] flex flex-col overflow-hidden">
+        <!-- Header -->
+        <div class="bg-slate-900 text-white px-4 sm:px-5 py-3.5 flex items-center justify-between gap-2 shrink-0">
+            <div class="min-w-0">
+                <div class="flex items-center gap-2 flex-wrap">
+                    <span id="whub-dt-code" class="font-mono font-black text-amber-400 text-sm sm:text-base">BH-...</span>
+                    <span id="whub-dt-priority-badge" class="px-2 py-0.5 rounded text-[10px] font-black"></span>
+                    <span id="whub-dt-age-badge" class="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-800 text-slate-300"></span>
+                </div>
+                <p id="whub-dt-sub" class="text-[11px] text-slate-400 truncate mt-0.5"></p>
+            </div>
+            <button type="button" onclick="window.whubCloseDetailModal()" class="w-8 h-8 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white flex items-center justify-center cursor-pointer shrink-0">
+                <i class="fas fa-times"></i>
+            </button>
+        </div>
+
+        <!-- Body -->
+        <div class="p-4 sm:p-5 overflow-y-auto flex-1 space-y-4 text-xs">
+            <!-- Thông tin nhanh KH & Liên hệ -->
+            <div class="bg-slate-50 border border-slate-200 rounded-2xl p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                <div class="space-y-1 min-w-0">
+                    <p class="font-black text-slate-900 text-sm" id="whub-dt-cust-name">-</p>
+                    <div class="flex items-center gap-3 flex-wrap text-[11px] text-slate-600 font-semibold">
+                        <a id="whub-dt-cust-phone" href="#" class="text-sky-700 font-black hover:underline"><i class="fas fa-phone mr-1"></i>-</a>
+                        <span id="whub-dt-serial" class="font-mono bg-white border border-slate-200 px-2 py-0.5 rounded text-slate-800 font-bold">SN: -</span>
+                    </div>
+                    <p id="whub-dt-cust-addr" class="text-[11px] text-slate-500"></p>
+                </div>
+                <div class="flex items-center gap-1.5 shrink-0">
+                    <button type="button" onclick="window.whubCopyLiveLink()" class="px-3 py-1.5 rounded-xl bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 font-bold text-[11px] cursor-pointer">
+                        <i class="fas fa-link mr-1 text-amber-500"></i>Copy link KH
+                    </button>
+                    <button type="button" onclick="window.whubOpenLiveLink()" class="px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-bold text-[11px] cursor-pointer">
+                        <i class="fas fa-external-link-alt mr-1"></i>Xem Live
+                    </button>
+                </div>
+            </div>
+
+            <!-- Mô tả lỗi & Ảnh đính kèm -->
+            <div class="bg-rose-50/60 border border-rose-200 rounded-2xl p-3.5 space-y-2">
+                <div class="flex items-center justify-between">
+                    <span class="text-[11px] font-black uppercase text-rose-800"><i class="fas fa-triangle-exclamation mr-1"></i>Tình trạng lỗi khách báo</span>
+                    <span id="whub-dt-created-by" class="text-[10px] font-bold text-slate-500"></span>
+                </div>
+                <p id="whub-dt-detail" class="text-xs text-slate-800 font-medium whitespace-pre-wrap leading-relaxed"></p>
+                <div id="whub-dt-images" class="flex flex-wrap gap-2 pt-1"></div>
+            </div>
+
+            <!-- Form xử lý kỹ thuật -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                    <label class="block text-[11px] font-black uppercase text-slate-500 mb-1">Trạng thái xử lý</label>
+                    <select id="whub-f-status" class="w-full border border-slate-300 rounded-xl px-3 py-2 font-bold text-slate-900 bg-white focus:border-amber-500 outline-none">
+                        <option value="Đang tiếp nhận">🟡 1. Đang tiếp nhận</option>
+                        <option value="Chờ linh kiện">🟣 2. Chờ linh kiện</option>
+                        <option value="Đang sửa chữa">🔵 3. Đang sửa chữa</option>
+                        <option value="Đã hoàn thành">🟢 4. Đã hoàn thành</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-[11px] font-black uppercase text-slate-500 mb-1">Kỹ thuật viên phụ trách</label>
+                    <select id="whub-f-tech" class="w-full border border-slate-300 rounded-xl px-3 py-2 font-bold text-slate-900 bg-white focus:border-amber-500 outline-none">
+                        <option value="">-- Chưa phân công --</option>
+                    </select>
+                </div>
+
+                <div>
+                    <label class="block text-[11px] font-black uppercase text-slate-500 mb-1">Nguyên nhân gốc (để thống kê)</label>
+                    <select id="whub-f-root-cause" class="w-full border border-slate-300 rounded-xl px-3 py-2 font-bold text-slate-900 bg-white focus:border-amber-500 outline-none">
+                        <option value="">-- Chọn nguyên nhân --</option>
+                        <option value="LOI_NSX">⚙️ Lỗi nhà sản xuất / Phần cứng</option>
+                        <option value="LAP_DAT">🔌 Sai kỹ thuật lắp đặt / Đấu nối</option>
+                        <option value="SET_DANH_DIEN_AP">⚡ Sét đánh / Quá áp lưới / Quá tải</option>
+                        <option value="NUOC_AM_CON_TRUNG">💧 Vào nước / Ẩm mốc / Côn trùng</option>
+                        <option value="PHAN_MEM">📶 Lỗi cài đặt / Firmware / WiFi</option>
+                        <option value="HAO_MON">🔋 Hao mòn tự nhiên / Suy giảm pin</option>
+                        <option value="KHAC">📌 Nguyên nhân khác</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-[11px] font-black uppercase text-slate-500 mb-1">Phương án giải quyết</label>
+                    <select id="whub-f-resolution" class="w-full border border-slate-300 rounded-xl px-3 py-2 font-bold text-slate-900 bg-white focus:border-amber-500 outline-none">
+                        <option value="">-- Chọn phương án --</option>
+                        <option value="SUA_CHUA">🔧 Sửa chữa / Thay linh kiện tại SUNGO</option>
+                        <option value="DOI_MOI">🔄 Đổi mới 1-1 cho khách</option>
+                        <option value="GUI_HANG">🏭 Gửi về Hãng / Nhà máy bảo hành</option>
+                        <option value="HO_TRO_TU_XA">📱 Hướng dẫn xử lý từ xa (Zalo/Call)</option>
+                        <option value="TU_CHOI">🚫 Từ chối BH (Hết hạn / Lỗi người dùng)</option>
+                    </select>
+                </div>
+
+                <div class="sm:col-span-2">
+                    <label class="block text-[11px] font-black uppercase text-slate-500 mb-1">
+                        Liên kết Model sản phẩm chuẩn <span class="text-sky-600 normal-case font-semibold">(giúp tính chính xác % lỗi / bán ra)</span>
+                    </label>
+                    <input type="text" id="whub-f-product-input" list="whub-products-datalist" placeholder="Gõ tên máy hoặc mã SKU để gắn chuẩn..."
+                        class="w-full border border-slate-300 rounded-xl px-3 py-2 font-bold text-slate-900 bg-white focus:border-amber-500 outline-none">
+                </div>
+
+                <div>
+                    <label class="block text-[11px] font-black uppercase text-slate-500 mb-1">Mã lỗi (Error Code)</label>
+                    <input type="text" id="whub-f-error-code" placeholder="VD: F13, F56, E01..."
+                        class="w-full border border-slate-300 rounded-xl px-3 py-2 font-mono font-bold uppercase text-slate-900 focus:border-amber-500 outline-none">
+                </div>
+                <div class="grid grid-cols-2 gap-2">
+                    <div>
+                        <label class="block text-[11px] font-black uppercase text-slate-500 mb-1">SL máy lỗi</label>
+                        <input type="number" min="1" id="whub-f-qty" value="1"
+                            class="w-full border border-slate-300 rounded-xl px-3 py-2 font-bold text-slate-900 focus:border-amber-500 outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-black uppercase text-slate-500 mb-1">Chi phí sửa (đ)</label>
+                        <input type="number" min="0" step="10000" id="whub-f-cost" value="0"
+                            class="w-full border border-slate-300 rounded-xl px-3 py-2 font-bold text-slate-900 focus:border-amber-500 outline-none">
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-[11px] font-black uppercase text-slate-500 mb-1">Mức độ ưu tiên</label>
+                    <select id="whub-f-priority" class="w-full border border-slate-300 rounded-xl px-3 py-2 font-bold text-slate-900 bg-white focus:border-amber-500 outline-none">
+                        <option value="BINH_THUONG">Bình thường</option>
+                        <option value="KHAN_CAP">🔥 Khẩn cấp (Ưu tiên xử lý ngay)</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-[11px] font-black uppercase text-slate-500 mb-1">Hình thức nhận máy</label>
+                    <select id="whub-f-service" class="w-full border border-slate-300 rounded-xl px-3 py-2 font-bold text-slate-900 bg-white focus:border-amber-500 outline-none">
+                        <option value="GUI_TRUNG_TAM">Gửi về trung tâm SUNGO</option>
+                        <option value="TAI_NHA">KTV hỗ trợ tại công trình</option>
+                        <option value="TU_XA">Hỗ trợ từ xa</option>
+                    </select>
+                </div>
+
+                <div class="sm:col-span-2">
+                    <label class="block text-[11px] font-black uppercase text-slate-500 mb-1">Ghi chú kỹ thuật &amp; Phản hồi hiển thị cho khách</label>
+                    <textarea id="whub-f-notes" rows="3" placeholder="VD: Đã kiểm tra cháy tụ lọc DC, đã thay bo mạch nguồn, đang test tải 24h trước khi gửi trả..."
+                        class="w-full border border-slate-300 rounded-xl px-3 py-2 font-medium text-slate-900 focus:border-amber-500 outline-none"></textarea>
+                </div>
+            </div>
+
+            <!-- Timeline lịch sử xử lý -->
+            <div class="pt-3 border-t border-slate-200">
+                <p class="text-[11px] font-black uppercase text-slate-500 mb-2"><i class="fas fa-clock-rotate-left mr-1"></i>Nhật ký xử lý kỹ thuật</p>
+                <div id="whub-dt-timeline" class="space-y-2 max-h-44 overflow-y-auto pr-1"></div>
+            </div>
+        </div>
+
+        <!-- Footer -->
+        <div class="px-4 sm:px-5 py-3 bg-slate-50 border-t border-slate-200 flex items-center justify-between gap-2 shrink-0" style="padding-bottom: max(0.75rem, env(safe-area-inset-bottom, 0px));">
+            <button type="button" id="whub-dt-btn-delete" onclick="window.whubDeleteCurrentClaim()"
+                class="hidden px-3 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold cursor-pointer">
+                <i class="fas fa-trash-alt mr-1"></i>Xóa phiếu
+            </button>
+            <div class="flex-1"></div>
+            <button type="button" onclick="window.whubCloseDetailModal()" class="px-4 py-2.5 rounded-xl bg-white border border-slate-300 text-slate-700 font-bold text-xs cursor-pointer">Đóng</button>
+            <button type="button" id="whub-dt-btn-save" onclick="window.whubSaveDetailModal()" class="px-5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-amber-400 font-black text-xs shadow-md flex items-center gap-1.5 cursor-pointer">
+                <i class="fas fa-save"></i> Lưu Cập Nhật
+            </button>
+        </div>
+    </div>
+</div>
+
+<!-- ========================================== -->
+<!-- MODAL 2: TIẾP NHẬN PHIẾU BẢO HÀNH NHANH    -->
+<!-- ========================================== -->
+<div id="whub-modal-create" class="hidden fixed inset-0 z-[1005] bg-slate-950/75 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bg-white w-full sm:max-w-xl rounded-t-3xl sm:rounded-3xl shadow-2xl border border-slate-200 max-h-[94dvh] flex flex-col overflow-hidden">
+        <div class="bg-gradient-to-r from-slate-900 to-slate-800 text-white px-4 sm:px-5 py-3.5 flex items-center justify-between shrink-0">
+            <div>
+                <h3 class="text-sm sm:text-base font-black text-amber-400"><i class="fas fa-plus-circle mr-1.5"></i>Tiếp Nhận Phiếu Bảo Hành Nhanh</h3>
+                <p class="text-[11px] text-slate-400">Nhân viên lên phiếu thay khách &amp; phân công KTV ngay</p>
+            </div>
+            <button type="button" onclick="window.whubCloseCreateModal()" class="w-8 h-8 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 flex items-center justify-center cursor-pointer">
+                <i class="fas fa-times"></i>
+            </button>
+        </div>
+
+        <div class="p-4 sm:p-5 overflow-y-auto flex-1 space-y-3.5 text-xs">
+            <!-- Serial + Tra cứu nhanh -->
+            <div>
+                <label class="block text-[11px] font-black uppercase text-slate-500 mb-1">Mã Serial thiết bị (để trống nếu mất tem)</label>
+                <div class="flex gap-2">
+                    <input type="text" id="whub-c-serial" placeholder="Nhập Serial để tự điền khách & model..."
+                        class="flex-1 border border-slate-300 rounded-xl px-3 py-2 font-mono font-bold uppercase text-slate-900 focus:border-amber-500 outline-none">
+                    <button type="button" onclick="window.whubLookupSerialForCreate()" class="px-3.5 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-black cursor-pointer shrink-0">
+                        <i class="fas fa-search mr-1"></i>Tra cứu
+                    </button>
+                </div>
+                <p id="whub-c-lookup-msg" class="text-[11px] font-semibold mt-1 hidden"></p>
+            </div>
+
+            <!-- Chọn sản phẩm chuẩn -->
+            <div class="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
+                <div class="sm:col-span-3">
+                    <label class="block text-[11px] font-black uppercase text-slate-500 mb-1">Model / Tên thiết bị *</label>
+                    <input type="text" id="whub-c-product" list="whub-products-datalist" placeholder="Chọn hoặc gõ tên sản phẩm..."
+                        class="w-full border border-slate-300 rounded-xl px-3 py-2 font-bold text-slate-900 focus:border-amber-500 outline-none">
+                </div>
+                <div>
+                    <label class="block text-[11px] font-black uppercase text-slate-500 mb-1">SL máy lỗi</label>
+                    <input type="number" min="1" id="whub-c-qty" value="1"
+                        class="w-full border border-slate-300 rounded-xl px-3 py-2 font-bold text-slate-900 focus:border-amber-500 outline-none">
+                </div>
+            </div>
+
+            <!-- Khách hàng -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div>
+                    <label class="block text-[11px] font-black uppercase text-slate-500 mb-1">Tên khách hàng / Đại lý *</label>
+                    <input type="text" id="whub-c-name" placeholder="VD: Anh Hùng Solar"
+                        class="w-full border border-slate-300 rounded-xl px-3 py-2 font-bold text-slate-900 focus:border-amber-500 outline-none">
+                </div>
+                <div>
+                    <label class="block text-[11px] font-black uppercase text-slate-500 mb-1">Số điện thoại *</label>
+                    <input type="tel" id="whub-c-phone" placeholder="09xx..."
+                        class="w-full border border-slate-300 rounded-xl px-3 py-2 font-bold text-slate-900 focus:border-amber-500 outline-none">
+                </div>
+            </div>
+            <div>
+                <label class="block text-[11px] font-black uppercase text-slate-500 mb-1">Địa chỉ khách / công trình</label>
+                <input type="text" id="whub-c-address" placeholder="Địa chỉ giao trả máy hoặc lắp đặt..."
+                    class="w-full border border-slate-300 rounded-xl px-3 py-2 font-semibold text-slate-900 focus:border-amber-500 outline-none">
+            </div>
+
+            <!-- Triệu chứng nhanh 1 chạm -->
+            <div>
+                <label class="block text-[11px] font-black uppercase text-slate-500 mb-1">Mô tả lỗi / sự cố * <span class="normal-case font-medium text-slate-400">(chạm chip để điền nhanh)</span></label>
+                <div class="flex flex-wrap gap-1.5 mb-2">
+                    <button type="button" onclick="window.whubAppendSymptom('Máy mất nguồn, không lên màn hình')" class="px-2 py-1 rounded-lg bg-slate-100 hover:bg-amber-100 text-slate-700 font-bold text-[10px] cursor-pointer">⚡ Mất nguồn</button>
+                    <button type="button" onclick="window.whubAppendSymptom('Báo lỗi AC/DC không hòa lưới')" class="px-2 py-1 rounded-lg bg-slate-100 hover:bg-amber-100 text-slate-700 font-bold text-[10px] cursor-pointer">🔴 Lỗi AC/DC</button>
+                    <button type="button" onclick="window.whubAppendSymptom('Không sạc / không xả pin lưu trữ')" class="px-2 py-1 rounded-lg bg-slate-100 hover:bg-amber-100 text-slate-700 font-bold text-[10px] cursor-pointer">🔋 Không sạc pin</button>
+                    <button type="button" onclick="window.whubAppendSymptom('Bơm không chạy / yếu áp')" class="px-2 py-1 rounded-lg bg-slate-100 hover:bg-amber-100 text-slate-700 font-bold text-[10px] cursor-pointer">💧 Bơm không chạy</button>
+                    <button type="button" onclick="window.whubAppendSymptom('Quạt kêu to / quá nhiệt')" class="px-2 py-1 rounded-lg bg-slate-100 hover:bg-amber-100 text-slate-700 font-bold text-[10px] cursor-pointer">🌡 Quá nhiệt</button>
+                    <button type="button" onclick="window.whubAppendSymptom('Mất kết nối WiFi / App theo dõi')" class="px-2 py-1 rounded-lg bg-slate-100 hover:bg-amber-100 text-slate-700 font-bold text-[10px] cursor-pointer">📶 Lỗi WiFi</button>
+                </div>
+                <textarea id="whub-c-detail" rows="2" placeholder="Ghi rõ hiện tượng lỗi, đèn báo, hoàn cảnh xảy ra..."
+                    class="w-full border border-slate-300 rounded-xl px-3 py-2 font-medium text-slate-900 focus:border-amber-500 outline-none"></textarea>
+            </div>
+
+            <!-- Phân công + Mã lỗi + Ưu tiên -->
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                <div>
+                    <label class="block text-[11px] font-black uppercase text-slate-500 mb-1">Mã lỗi (nếu có)</label>
+                    <input type="text" id="whub-c-errcode" placeholder="VD: F13, F56..."
+                        class="w-full border border-slate-300 rounded-xl px-3 py-2 font-mono font-bold uppercase text-slate-900 focus:border-amber-500 outline-none">
+                </div>
+                <div>
+                    <label class="block text-[11px] font-black uppercase text-slate-500 mb-1">Phân công KTV</label>
+                    <select id="whub-c-tech" class="w-full border border-slate-300 rounded-xl px-3 py-2 font-bold text-slate-900 bg-white focus:border-amber-500 outline-none">
+                        <option value="">-- Chưa phân công --</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-[11px] font-black uppercase text-slate-500 mb-1">Ưu tiên</label>
+                    <select id="whub-c-priority" class="w-full border border-slate-300 rounded-xl px-3 py-2 font-bold text-slate-900 bg-white focus:border-amber-500 outline-none">
+                        <option value="BINH_THUONG">Bình thường</option>
+                        <option value="KHAN_CAP">🔥 Khẩn cấp</option>
+                    </select>
+                </div>
+            </div>
+
+            <!-- Upload ảnh hiện trường -->
+            <div>
+                <label class="block text-[11px] font-black uppercase text-slate-500 mb-1">Ảnh hiện trường / Tem máy / Màn hình lỗi</label>
+                <div class="flex items-center gap-2">
+                    <label class="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-700 font-bold cursor-pointer inline-flex items-center gap-1.5">
+                        <i class="fas fa-camera text-orange-500"></i> Chọn / Chụp ảnh
+                        <input type="file" id="whub-c-files" accept="image/*" multiple class="hidden" onchange="window.whubUploadCreateImages(this)">
+                    </label>
+                    <span id="whub-c-upload-status" class="text-[11px] text-slate-500 font-semibold"></span>
+                </div>
+                <div id="whub-c-img-previews" class="flex flex-wrap gap-2 mt-2"></div>
+            </div>
+        </div>
+
+        <div class="px-4 sm:px-5 py-3 bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-2 shrink-0" style="padding-bottom: max(0.75rem, env(safe-area-inset-bottom, 0px));">
+            <button type="button" onclick="window.whubCloseCreateModal()" class="px-4 py-2.5 rounded-xl bg-white border border-slate-300 text-slate-700 font-bold text-xs cursor-pointer">Hủy</button>
+            <button type="button" id="whub-c-btn-submit" onclick="window.whubSubmitCreate()" class="px-5 py-2.5 rounded-xl bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-400 hover:to-amber-400 text-slate-950 font-black text-xs shadow-md flex items-center gap-1.5 cursor-pointer">
+                <i class="fas fa-check-circle"></i> Tạo Phiếu Bảo Hành
+            </button>
+        </div>
+    </div>
+</div>
+
+<!-- Lightbox xem ảnh full -->
+<div id="whub-modal-img" onclick="this.classList.add('hidden')" class="hidden fixed inset-0 z-[1020] bg-black/90 flex items-center justify-center p-4 cursor-zoom-out">
+    <img id="whub-lightbox-src" src="" alt="Ảnh bảo hành" class="max-w-full max-h-[90vh] rounded-2xl shadow-2xl object-contain">
+</div>
+
+<datalist id="whub-products-datalist"></datalist>
+
+<script>
+(function () {
+    'use strict';
+
+    // Portal modals lên document.body để tránh stacking context & bottom nav đè
+    ['whub-modal-detail', 'whub-modal-create', 'whub-modal-img'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el && el.parentElement !== document.body) {
+            document.body.querySelectorAll(':scope > #' + id).forEach(old => old.remove());
+            document.body.appendChild(el);
+        }
+    });
+
+    const esc = (s) => (window.escapeHtml ? window.escapeHtml(s) : String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])));
+    const fmtNum = (n) => Number(n || 0).toLocaleString('vi-VN');
+    const fmtDate = (d) => {
+        if (!d) return '--';
+        const dt = new Date(d);
+        if (isNaN(dt.getTime())) return '--';
+        return dt.toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', year: '2-digit' });
+    };
+    const fmtDateTime = (d) => {
+        if (!d) return '--';
+        const dt = new Date(d);
+        if (isNaN(dt.getTime())) return '--';
+        return dt.toLocaleString('vi-VN', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+    };
+
+    const ROOT_CAUSE_LABELS = {
+        LOI_NSX: '⚙️ Lỗi NSX / Phần cứng',
+        LAP_DAT: '🔌 Sai lắp đặt / Đấu nối',
+        SET_DANH_DIEN_AP: '⚡ Sét đánh / Quá áp',
+        NUOC_AM_CON_TRUNG: '💧 Vào nước / Côn trùng',
+        PHAN_MEM: '📶 Phần mềm / WiFi',
+        HAO_MON: '🔋 Hao mòn tự nhiên',
+        KHAC: '📌 Nguyên nhân khác',
+        CHUA_PHAN_LOAI: '⚪ Chưa phân loại'
+    };
+
+    const RESOLUTION_LABELS = {
+        SUA_CHUA: '🔧 Sửa chữa tại SUNGO',
+        DOI_MOI: '🔄 Đổi mới 1-1',
+        GUI_HANG: '🏭 Gửi Hãng BH',
+        HO_TRO_TU_XA: '📱 Hỗ trợ từ xa',
+        TU_CHOI: '🚫 Từ chối BH',
+        DANG_XU_LY: '⏳ Đang xử lý'
+    };
+
+    const state = {
+        range: 'all',
+        scope: 'main',
+        activeTab: 'board',
+        mobileStage: 'ALL_OPEN',
+        onlyUrgent: false,
+        onlyOverdue: false,
+        filterModelKey: null,
+        filterModelLabel: '',
+        analytics: null,
+        claims: [],
+        products: [],
+        productByLabel: new Map(),
+        technicians: [],
+        currentDetailId: null,
+        createImages: [],
+        trendChart: null
+    };
+
+    function getCurrentUser() {
+        try { return JSON.parse(localStorage.getItem('sungo_user') || 'null'); } catch (e) { return null; }
+    }
+    function isAdminUser() {
+        const u = getCurrentUser();
+        const role = String(u?.role || '').toUpperCase();
+        return ['ADMIN', 'SUPER_ADMIN', 'GIAM_DOC', 'DIRECTOR', 'TONG_GIAM_DOC'].includes(role);
+    }
+
+    function rateColorClasses(rate) {
+        if (rate === null || rate === undefined) {
+            return { text: 'text-purple-700', bg: 'bg-purple-100', bar: 'bg-purple-500', label: 'Chưa ghi bán' };
+        }
+        if (rate >= 5) return { text: 'text-rose-600', bg: 'bg-rose-100', bar: 'bg-rose-500', label: 'Cảnh báo cao' };
+        if (rate >= 2) return { text: 'text-amber-700', bg: 'bg-amber-100', bar: 'bg-amber-500', label: 'Cần theo dõi' };
+        return { text: 'text-emerald-600', bg: 'bg-emerald-100', bar: 'bg-emerald-500', label: 'Ổn định' };
+    }
+
+    async function loadProductsOnce() {
+        if (state.products.length > 0) return;
+        try {
+            const res = await fetch('/api/products?limit=2000');
+            const json = await res.json();
+            const list = Array.isArray(json) ? json : (json.data || json.products || []);
+            state.products = list;
+            const dl = document.getElementById('whub-products-datalist');
+            if (dl) {
+                state.productByLabel.clear();
+                dl.innerHTML = list.map(p => {
+                    const label = p.sku ? `${p.sku} — ${p.product_name}` : (p.product_name || '');
+                    state.productByLabel.set(label.toLowerCase(), p);
+                    if (p.product_name) state.productByLabel.set(String(p.product_name).toLowerCase(), p);
+                    if (p.sku) state.productByLabel.set(String(p.sku).toLowerCase(), p);
+                    return `<option value="${esc(label)}"></option>`;
+                }).join('');
+            }
+        } catch (e) {
+            console.warn('[WarrantyHub] Load products warning:', e.message);
+        }
+    }
+
+    function resolveProductFromInput(rawVal) {
+        const clean = String(rawVal || '').trim();
+        if (!clean) return { product_id: null, sku: '', product_name: '' };
+        const found = state.productByLabel.get(clean.toLowerCase());
+        if (found) {
+            return { product_id: found.id, sku: found.sku || '', product_name: found.product_name || clean, brand: found.brand || '' };
+        }
+        // Fallback match prefix sku
+        const parts = clean.split('—');
+        if (parts.length >= 2) {
+            const bySku = state.productByLabel.get(parts[0].trim().toLowerCase());
+            if (bySku) return { product_id: bySku.id, sku: bySku.sku || '', product_name: bySku.product_name || clean, brand: bySku.brand || '' };
+        }
+        return { product_id: null, sku: '', product_name: clean, brand: '' };
+    }
+
+    function populateTechSelects(techs) {
+        state.technicians = techs || [];
+        const boardSel = document.getElementById('whub-board-tech');
+        const detailSel = document.getElementById('whub-f-tech');
+        const createSel = document.getElementById('whub-c-tech');
+
+        const optsHtml = state.technicians.map(t => {
+            const label = `${t.full_name || t.username}${t.role ? ' (' + t.role + ')' : ''}`;
+            return `<option value="${t.id}" data-name="${esc(t.full_name || t.username)}">${esc(label)}</option>`;
+        }).join('');
+
+        if (boardSel) {
+            const cur = boardSel.value || 'all';
+            boardSel.innerHTML = `<option value="all">👤 Tất cả KTV</option><option value="unassigned">⚪ Chưa phân công</option>${optsHtml}`;
+            boardSel.value = cur;
+        }
+        if (detailSel) {
+            detailSel.innerHTML = `<option value="">-- Chưa phân công --</option>${optsHtml}`;
+        }
+        if (createSel) {
+            createSel.innerHTML = `<option value="">-- Chưa phân công --</option>${optsHtml}`;
+        }
+    }
+
+    async function loadAllData() {
+        const refreshBtn = document.getElementById('whub-btn-refresh');
+        if (refreshBtn) refreshBtn.querySelector('i')?.classList.add('fa-spin');
+
+        try {
+            const [anRes, clRes] = await Promise.all([
+                fetch(`/api/warranties/analytics/overview?range=${encodeURIComponent(state.range)}&device_scope=${encodeURIComponent(state.scope)}`),
+                fetch(`/api/warranties/claims/all`)
+            ]);
+            const anJson = await anRes.json();
+            const clJson = await clRes.json();
+
+            if (anJson.success) {
+                state.analytics = anJson;
+                populateTechSelects(anJson.technicians || []);
+                renderKPIs(anJson);
+                renderAnalytics(anJson);
+                renderTeamAndReturns(anJson);
+            }
+            if (clJson.success) {
+                state.claims = clJson.data || [];
+                renderBoard();
+            }
+        } catch (err) {
+            console.error('[WarrantyHub] Load error:', err);
+        } finally {
+            if (refreshBtn) refreshBtn.querySelector('i')?.classList.remove('fa-spin');
+        }
+    }
+
+    function renderKPIs(data) {
+        const s = data.summary || {};
+        const bySt = s.by_status || {};
+
+        // Pill sức khỏe trên header
+        const healthPill = document.getElementById('whub-health-pill');
+        const rc = rateColorClasses(s.defect_rate_pct);
+        if (healthPill) {
+            const clsMap = {
+                GOOD: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30',
+                WARN: 'bg-amber-500/20 text-amber-300 border-amber-500/30',
+                HIGH: 'bg-rose-500/20 text-rose-300 border-rose-500/30'
+            };
+            healthPill.className = `inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-black border ${clsMap[s.health_level] || clsMap.GOOD}`;
+            healthPill.innerHTML = `<i class="fas fa-shield-heart"></i> Tỷ lệ lỗi ${s.defect_rate_pct ?? 0}% · ${rc.label}`;
+        }
+
+        // KPI 1: Backlog
+        const elUnits = document.getElementById('whub-kpi-backlog-units');
+        if (elUnits) elUnits.textContent = fmtNum(s.backlog_units || 0);
+        const elSub = document.getElementById('whub-kpi-backlog-sub');
+        if (elSub) elSub.textContent = `${fmtNum(s.backlog_tickets || 0)} phiếu đang chờ / sửa`;
+        const elUrg = document.getElementById('whub-kpi-urgent-badge');
+        if (elUrg) elUrg.textContent = `🔥 ${fmtNum(s.urgent_open || 0)} khẩn cấp`;
+        const elOvd = document.getElementById('whub-kpi-overdue-badge');
+        if (elOvd) elOvd.textContent = `⏱ ${fmtNum(s.overdue_open || 0)} quá hạn >3d`;
+
+        const elTabBoard = document.getElementById('whub-tab-cnt-board');
+        if (elTabBoard) elTabBoard.textContent = fmtNum(s.backlog_tickets || 0);
+
+        // KPI 2: Tỷ lệ lỗi / bán ra
+        const elRate = document.getElementById('whub-kpi-rate');
+        const elRateLabel = document.getElementById('whub-kpi-rate-label');
+        const elRateSub = document.getElementById('whub-kpi-rate-sub');
+        const elRateBar = document.getElementById('whub-kpi-rate-bar');
+        if (elRate) {
+            elRate.textContent = `${s.defect_rate_pct ?? 0}%`;
+            elRate.className = `text-2xl sm:text-3xl font-black ${rc.text}`;
+        }
+        if (elRateLabel) {
+            elRateLabel.textContent = rc.label;
+            elRateLabel.className = `text-[10px] font-black px-1.5 py-0.5 rounded ${rc.bg} ${rc.text}`;
+        }
+        if (elRateSub) {
+            elRateSub.textContent = `${fmtNum(s.total_claim_units_period || 0)} máy BH / ${fmtNum(s.total_sold_period || 0)} máy bán`;
+        }
+        if (elRateBar) {
+            const pctWidth = Math.min(100, Math.max(s.defect_rate_pct > 0 ? 4 : 0, (s.defect_rate_pct || 0) * 10));
+            elRateBar.style.width = `${pctWidth}%`;
+            elRateBar.className = `h-full rounded-full transition-all duration-500 ${rc.bar}`;
+        }
+
+        // KPI 3: 4 Giai đoạn
+        const cNew = bySt['Đang tiếp nhận'] || 0;
+        const cWait = bySt['Chờ linh kiện'] || 0;
+        const cRep = bySt['Đang sửa chữa'] || 0;
+        const cDone = bySt['Đã hoàn thành'] || 0;
+        const totalSt = Math.max(1, cNew + cWait + cRep + cDone);
+
+        const elComp = document.getElementById('whub-kpi-completion');
+        if (elComp) elComp.textContent = `${s.completion_rate_pct || 0}%`;
+        document.getElementById('whub-st-new').textContent = fmtNum(cNew);
+        document.getElementById('whub-st-wait').textContent = fmtNum(cWait);
+        document.getElementById('whub-st-repair').textContent = fmtNum(cRep);
+        document.getElementById('whub-st-done').textContent = fmtNum(cDone);
+
+        const stageBar = document.getElementById('whub-stage-bar');
+        if (stageBar) {
+            stageBar.innerHTML = `
+                <div style="width:${(cNew/totalSt)*100}%" class="bg-amber-400 h-full"></div>
+                <div style="width:${(cWait/totalSt)*100}%" class="bg-purple-500 h-full"></div>
+                <div style="width:${(cRep/totalSt)*100}%" class="bg-sky-500 h-full"></div>
+                <div style="width:${(cDone/totalSt)*100}%" class="bg-emerald-500 h-full"></div>
+            `;
+        }
+
+        // KPI 4: SLA & QC Returns
+        const elSla = document.getElementById('whub-kpi-sla');
+        const elSlaUnit = document.getElementById('whub-kpi-sla-unit');
+        if (elSla && elSlaUnit) {
+            if (s.avg_resolution_hours === null || s.avg_resolution_hours === undefined) {
+                elSla.textContent = '--';
+                elSlaUnit.textContent = 'chưa có ca xong';
+            } else if (s.avg_resolution_hours >= 48) {
+                elSla.textContent = (s.avg_resolution_hours / 24).toFixed(1);
+                elSlaUnit.textContent = 'ngày TB/ca';
+            } else {
+                elSla.textContent = s.avg_resolution_hours;
+                elSlaUnit.textContent = 'giờ TB/ca';
+            }
+        }
+        const elCost = document.getElementById('whub-kpi-cost');
+        if (elCost) elCost.textContent = `Chi phí sửa: ${fmtNum(s.total_repair_cost || 0)}đ`;
+        const elRet = document.getElementById('whub-kpi-returns-badge');
+        if (elRet) elRet.textContent = `📦 ${fmtNum(s.pending_returns_count || 0)} đơn trả (${fmtNum(s.pending_return_units || 0)} sp)`;
+        const elSn = document.getElementById('whub-kpi-active-sn');
+        if (elSn) elSn.textContent = `${fmtNum(s.active_warranties_count || 0)} SN`;
+
+        const elTabRet = document.getElementById('whub-tab-cnt-returns');
+        if (elTabRet) {
+            if ((s.pending_returns_count || 0) > 0) {
+                elTabRet.textContent = fmtNum(s.pending_returns_count);
+                elTabRet.classList.remove('hidden');
+            } else {
+                elTabRet.classList.add('hidden');
+            }
+        }
+    }
+
+    function getFilteredClaims() {
+        const q = String(document.getElementById('whub-board-search')?.value || '').trim().toLowerCase();
+        const techVal = document.getElementById('whub-board-tech')?.value || 'all';
+
+        return (state.claims || []).filter(c => {
+            if (state.onlyUrgent && c.priority !== 'KHAN_CAP') return false;
+            if (state.onlyOverdue && !c.is_overdue) return false;
+            if (techVal === 'unassigned') {
+                if (c.assigned_to_id || (c.assigned_to_name && c.assigned_to_name.trim())) return false;
+            } else if (techVal !== 'all') {
+                if (String(c.assigned_to_id || '') !== String(techVal)) return false;
+            }
+            if (state.filterModelKey) {
+                const cKey = c.product_id ? `pid:${c.product_id}` : (c.sku ? `sku:${String(c.sku).toLowerCase()}` : `name:${String(c.product_name || '').toLowerCase()}`);
+                if (cKey !== state.filterModelKey) return false;
+            }
+            if (q) {
+                const hay = [
+                    c.request_code, c.serial_number, c.customer_name, c.customer_phone,
+                    c.product_name, c.sku, c.error_code, c.detail, c.assigned_to_name, c.brand
+                ].join(' ').toLowerCase();
+                if (!hay.includes(q)) return false;
+            }
+            return true;
+        });
+    }
+
+    function buildClaimCardHtml(c, isDesktop) {
+        const isUrgent = c.priority === 'KHAN_CAP';
+        const isDone = c.status === 'Đã hoàn thành';
+        const nextStageMap = {
+            'Đang tiếp nhận': { next: 'Đang sửa chữa', label: 'Nhận sửa →', cls: 'bg-sky-600 hover:bg-sky-700 text-white' },
+            'Chờ linh kiện': { next: 'Đang sửa chữa', label: 'Có LK, Sửa →', cls: 'bg-sky-600 hover:bg-sky-700 text-white' },
+            'Đang sửa chữa': { next: 'Đã hoàn thành', label: 'Hoàn tất ✓', cls: 'bg-emerald-600 hover:bg-emerald-700 text-white' },
+            'Đã hoàn thành': null
+        };
+        const quickAct = nextStageMap[c.status];
+        const borderCls = isUrgent && !isDone
+            ? 'border-rose-300 ring-1 ring-rose-200'
+            : (c.is_overdue ? 'border-amber-300' : 'border-slate-200');
+
+        let imgs = [];
+        try { imgs = Array.isArray(c.images) ? c.images : JSON.parse(c.images || '[]'); } catch (e) {}
+
+        return `
+        <div ${isDesktop ? `draggable="true" ondragstart="window.whubDragStart(event, ${c.id})"` : ''}
+             class="bg-white rounded-2xl p-3 border ${borderCls} shadow-xs hover:shadow-md transition space-y-2 ${isDesktop ? 'cursor-grab active:cursor-grabbing' : ''}">
+            <div class="flex items-start justify-between gap-2">
+                <div class="min-w-0">
+                    <div class="flex items-center gap-1.5 flex-wrap">
+                        <button type="button" onclick="window.whubOpenDetailModal(${c.id})" class="font-mono font-black text-xs text-amber-600 hover:underline cursor-pointer">${esc(c.request_code || ('#' + c.id))}</button>
+                        ${isUrgent ? `<span class="px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 text-[9px] font-black">🔥 KHẨN</span>` : ''}
+                        ${c.is_overdue ? `<span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[9px] font-black">⏱ ${c.days_open} ngày</span>` : `<span class="text-[10px] text-slate-400 font-semibold">${fmtDate(c.created_at)}</span>`}
+                        ${(c.quantity || 1) > 1 ? `<span class="px-1.5 py-0.5 rounded bg-slate-900 text-amber-300 text-[9px] font-black">×${c.quantity} máy</span>` : ''}
+                    </div>
+                    <p onclick="window.whubOpenDetailModal(${c.id})" class="text-xs font-black text-slate-900 mt-1 line-clamp-2 cursor-pointer hover:text-sky-700">${esc(c.product_name || 'Thiết bị')}</p>
+                </div>
+                ${c.error_code ? `<span class="px-1.5 py-0.5 rounded-md bg-rose-50 border border-rose-200 text-rose-700 font-mono text-[10px] font-black shrink-0">${esc(c.error_code)}</span>` : ''}
+            </div>
+
+            <div class="flex items-center justify-between gap-2 text-[11px] bg-slate-50 rounded-xl px-2.5 py-1.5 border border-slate-100">
+                <div class="min-w-0 truncate">
+                    <span class="font-bold text-slate-800">${esc(c.customer_name || 'Khách lẻ')}</span>
+                    <span class="text-slate-400 mx-1">·</span>
+                    <span class="font-mono text-[10px] text-slate-500">${esc(c.serial_number || '--')}</span>
+                </div>
+                ${c.customer_phone ? `<a href="tel:${esc(c.customer_phone)}" onclick="event.stopPropagation()" class="px-2 py-0.5 rounded-lg bg-emerald-50 text-emerald-700 font-black text-[10px] shrink-0"><i class="fas fa-phone mr-0.5"></i>Gọi</a>` : ''}
+            </div>
+
+            <p class="text-[11px] text-slate-600 line-clamp-2 leading-relaxed">${esc(c.detail || '')}</p>
+
+            ${imgs.length > 0 ? `
+                <div class="flex items-center gap-1.5 overflow-x-auto whub-no-scrollbar">
+                    ${imgs.slice(0, 3).map(url => `<img src="${esc(url)}" onclick="event.stopPropagation(); window.whubOpenLightbox('${esc(url)}')" class="w-10 h-10 rounded-lg object-cover border border-slate-200 cursor-zoom-in shrink-0">`).join('')}
+                    ${imgs.length > 3 ? `<span class="text-[10px] font-bold text-slate-400">+${imgs.length - 3}</span>` : ''}
+                </div>
+            ` : ''}
+
+            <div class="flex items-center justify-between gap-2 pt-2 border-t border-slate-100">
+                <div class="flex items-center gap-1.5 min-w-0">
+                    ${c.assigned_to_name
+                        ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 text-[10px] font-bold truncate"><i class="fas fa-user-gear text-[9px]"></i>${esc(c.assigned_to_name)}</span>`
+                        : `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-100 text-slate-500 text-[10px] font-bold"><i class="fas fa-user-plus text-[9px]"></i>Chưa giao</span>`
+                    }
+                </div>
+                <div class="flex items-center gap-1 shrink-0">
+                    <button type="button" onclick="window.whubOpenDetailModal(${c.id})" class="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[10px] font-black cursor-pointer">Chi tiết</button>
+                    ${quickAct ? `<button type="button" onclick="window.whubQuickMove(${c.id}, '${quickAct.next}')" class="px-2 py-1 rounded-lg text-[10px] font-black cursor-pointer transition ${quickAct.cls}">${quickAct.label}</button>` : ''}
+                </div>
+            </div>
+        </div>`;
+    }
+
+    function renderBoard() {
+        const list = getFilteredClaims();
+        const buckets = {
+            'Đang tiếp nhận': [],
+            'Chờ linh kiện': [],
+            'Đang sửa chữa': [],
+            'Đã hoàn thành': []
+        };
+        list.forEach(c => {
+            const st = buckets[c.status] ? c.status : 'Đang tiếp nhận';
+            buckets[st].push(c);
+        });
+
+        // Desktop Kanban
+        const mapCol = [
+            ['Đang tiếp nhận', 'whub-col-new', 'whub-col-cnt-new'],
+            ['Chờ linh kiện', 'whub-col-wait', 'whub-col-cnt-wait'],
+            ['Đang sửa chữa', 'whub-col-repair', 'whub-col-cnt-repair'],
+            ['Đã hoàn thành', 'whub-col-done', 'whub-col-cnt-done']
+        ];
+        mapCol.forEach(([st, colId, cntId]) => {
+            const arr = buckets[st];
+            const cntEl = document.getElementById(cntId);
+            if (cntEl) cntEl.textContent = arr.length;
+            const colEl = document.getElementById(colId);
+            if (colEl) {
+                colEl.innerHTML = arr.length > 0
+                    ? arr.map(c => buildClaimCardHtml(c, true)).join('')
+                    : `<div class="py-10 text-center text-[11px] text-slate-400 font-semibold border border-dashed border-slate-200 rounded-xl bg-white/50">Trống</div>`;
+            }
+        });
+
+        // Mobile counts & list
+        const openArr = [...buckets['Đang tiếp nhận'], ...buckets['Chờ linh kiện'], ...buckets['Đang sửa chữa']];
+        document.getElementById('whub-mc-open').textContent = openArr.length;
+        document.getElementById('whub-mc-new').textContent = buckets['Đang tiếp nhận'].length;
+        document.getElementById('whub-mc-wait').textContent = buckets['Chờ linh kiện'].length;
+        document.getElementById('whub-mc-repair').textContent = buckets['Đang sửa chữa'].length;
+        document.getElementById('whub-mc-done').textContent = buckets['Đã hoàn thành'].length;
+
+        const mList = state.mobileStage === 'ALL_OPEN' ? openArr : (buckets[state.mobileStage] || []);
+        const mWrap = document.getElementById('whub-mobile-cards');
+        if (mWrap) {
+            mWrap.innerHTML = mList.length > 0
+                ? mList.map(c => buildClaimCardHtml(c, false)).join('')
+                : `<div class="bg-white rounded-2xl p-8 text-center border border-slate-200 text-slate-400">
+                        <i class="fas fa-circle-check text-3xl text-emerald-400 mb-2"></i>
+                        <p class="text-xs font-bold text-slate-600">Không có phiếu nào trong mục này</p>
+                   </div>`;
+        }
+    }
+
+    function renderAnalytics(data) {
+        // 1. Chart xu hướng tháng
+        const trend = data.monthly_trend || [];
+        const ctx = document.getElementById('whub-chart-trend');
+        if (ctx && typeof Chart !== 'undefined') {
+            if (state.trendChart) {
+                try { state.trendChart.destroy(); } catch (e) {}
+            }
+            state.trendChart = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: trend.map(m => m.label),
+                    datasets: [
+                        {
+                            type: 'bar',
+                            label: 'SL Bán ra',
+                            data: trend.map(m => m.sold_qty),
+                            backgroundColor: 'rgba(14, 165, 233, 0.28)',
+                            borderColor: 'rgba(14, 165, 233, 0.9)',
+                            borderWidth: 1.5,
+                            borderRadius: 6,
+                            yAxisID: 'ySold'
+                        },
+                        {
+                            type: 'bar',
+                            label: 'SL Bảo hành',
+                            data: trend.map(m => m.warranty_qty),
+                            backgroundColor: 'rgba(249, 115, 22, 0.85)',
+                            borderRadius: 6,
+                            yAxisID: 'yClaim'
+                        },
+                        {
+                            type: 'line',
+                            label: 'Tỷ lệ lỗi (%)',
+                            data: trend.map(m => m.defect_rate_pct),
+                            borderColor: '#e11d48',
+                            backgroundColor: '#e11d48',
+                            borderWidth: 2.5,
+                            tension: 0.3,
+                            pointRadius: 3.5,
+                            yAxisID: 'yRate'
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    interaction: { mode: 'index', intersect: false },
+                    plugins: {
+                        legend: { position: 'bottom', labels: { boxWidth: 12, font: { size: 11, weight: 'bold' } } }
+                    },
+                    scales: {
+                        ySold: {
+                            type: 'linear', position: 'left', beginAtZero: true,
+                            title: { display: true, text: 'Bán ra', font: { size: 10, weight: 'bold' } },
+                            grid: { color: 'rgba(148,163,184,0.15)' }
+                        },
+                        yClaim: {
+                            type: 'linear', position: 'left', beginAtZero: true, display: false
+                        },
+                        yRate: {
+                            type: 'linear', position: 'right', beginAtZero: true,
+                            title: { display: true, text: '% Lỗi', font: { size: 10, weight: 'bold' } },
+                            grid: { drawOnChartArea: false },
+                            ticks: { callback: (v) => v + '%' }
+                        }
+                    }
+                }
+            });
+        }
+
+        // 2. Nhóm thiết bị
+        const groups = data.by_group || [];
+        const gWrap = document.getElementById('whub-group-cards');
+        if (gWrap) {
+            const gIcon = {
+                inverter: 'fa-bolt text-amber-500',
+                battery: 'fa-car-battery text-emerald-500',
+                pump: 'fa-water text-sky-500',
+                panel: 'fa-solar-panel text-indigo-500',
+                other_device: 'fa-plug text-slate-500',
+                accessory: 'fa-screwdriver text-slate-400'
+            };
+            gWrap.innerHTML = groups.map(g => {
+                const rc = rateColorClasses(g.defect_rate_pct);
+                const barW = Math.min(100, Math.max(g.defect_rate_pct > 0 ? 4 : 0, (g.defect_rate_pct || 0) * 10));
+                const isActive = state.scope === g.key;
+                return `
+                <div onclick="window.whubSetScope('${g.key}')" class="p-3 rounded-xl border ${isActive ? 'border-sky-500 bg-sky-50/70' : 'border-slate-200 bg-slate-50/60 hover:bg-slate-50'} cursor-pointer transition">
+                    <div class="flex items-center justify-between gap-2">
+                        <div class="flex items-center gap-2 min-w-0">
+                            <i class="fas ${gIcon[g.key] || 'fa-cube'} text-sm"></i>
+                            <span class="text-xs font-black text-slate-900 truncate">${esc(g.label)}</span>
+                            ${g.open_qty > 0 ? `<span class="px-1.5 py-0.5 rounded bg-orange-100 text-orange-800 text-[9px] font-black">${g.open_qty} chờ sửa</span>` : ''}
+                        </div>
+                        <span class="px-2 py-0.5 rounded-lg text-[11px] font-black ${rc.bg} ${rc.text}">${g.defect_rate_pct ?? 0}%</span>
+                    </div>
+                    <div class="w-full h-1.5 bg-slate-200 rounded-full overflow-hidden mt-2">
+                        <div class="h-full ${rc.bar} rounded-full" style="width:${barW}%"></div>
+                    </div>
+                    <div class="flex items-center justify-between text-[10px] text-slate-500 font-semibold mt-1.5">
+                        <span>Đã bán: <b class="text-slate-800">${fmtNum(g.sold_qty)}</b></span>
+                        <span>Bảo hành: <b class="text-orange-600">${fmtNum(g.warranty_qty)}</b></span>
+                    </div>
+                </div>`;
+            }).join('') || `<p class="text-xs text-slate-400 text-center py-6">Chưa có dữ liệu</p>`;
+        }
+
+        // 3. Theo hãng
+        const brands = data.by_brand || [];
+        const bWrap = document.getElementById('whub-brand-list');
+        if (bWrap) {
+            bWrap.innerHTML = brands.slice(0, 10).map(b => {
+                const rc = rateColorClasses(b.defect_rate_pct);
+                return `
+                <div class="p-3 rounded-xl border border-slate-200 bg-slate-50/60 flex items-center justify-between gap-2">
+                    <div class="min-w-0">
+                        <p class="text-xs font-black text-slate-900 truncate">${esc(b.brand)}</p>
+                        <p class="text-[10px] text-slate-500 font-semibold mt-0.5">Bán: <b class="text-slate-700">${fmtNum(b.sold_qty)}</b> · BH: <b class="text-orange-600">${fmtNum(b.warranty_qty)}</b></p>
+                    </div>
+                    <span class="px-2 py-1 rounded-lg text-[11px] font-black ${rc.bg} ${rc.text} shrink-0">${b.defect_rate_pct ?? 0}%</span>
+                </div>`;
+            }).join('') || `<p class="text-xs text-slate-400">Chưa có dữ liệu hãng</p>`;
+        }
+
+        // 4. Nguyên nhân gốc & Mã lỗi
+        const rcs = data.by_root_cause || [];
+        const rcTotal = Math.max(1, rcs.reduce((s, x) => s + x.count, 0));
+        const rcWrap = document.getElementById('whub-root-cause-list');
+        if (rcWrap) {
+            rcWrap.innerHTML = rcs.length > 0 ? rcs.map(r => {
+                const pct = Math.round((r.count / rcTotal) * 100);
+                return `
+                <div>
+                    <div class="flex items-center justify-between text-[11px] font-bold text-slate-700 mb-1">
+                        <span>${esc(ROOT_CAUSE_LABELS[r.code] || r.code)}</span>
+                        <span>${r.count} máy (${pct}%)</span>
+                    </div>
+                    <div class="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                        <div class="h-full bg-indigo-500 rounded-full" style="width:${pct}%"></div>
+                    </div>
+                </div>`;
+            }).join('') : `<p class="text-xs text-slate-400">Chưa có dữ liệu phân loại nguyên nhân</p>`;
+        }
+
+        const ecs = data.by_error_code || [];
+        const ecWrap = document.getElementById('whub-error-codes');
+        if (ecWrap) {
+            ecWrap.innerHTML = ecs.length > 0
+                ? ecs.map(e => `<span class="px-2.5 py-1 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 font-mono text-[11px] font-black">${esc(e.code)} <span class="text-rose-400 font-sans">×${e.count}</span></span>`).join('')
+                : `<span class="text-[11px] text-slate-400">Chưa ghi nhận mã lỗi</span>`;
+        }
+
+        // 5. Bảng chi tiết từng Model
+        renderProductTable();
+    }
+
+    function renderProductTable() {
+        const allProds = state.analytics?.by_product || [];
+        const q = String(document.getElementById('whub-prod-search')?.value || '').trim().toLowerCase();
+        const onlyClaims = !!document.getElementById('whub-prod-only-claims')?.checked;
+        const sortBy = document.getElementById('whub-prod-sort')?.value || 'rate_desc';
+
+        let rows = allProds.filter(p => {
+            if (onlyClaims && (!p.warranty_qty || p.warranty_qty <= 0)) return false;
+            if (q) {
+                const hay = `${p.product_name} ${p.sku} ${p.brand} ${p.device_group_label} ${p.top_error_code}`.toLowerCase();
+                if (!hay.includes(q)) return false;
+            }
+            return true;
+        });
+
+        rows.sort((a, b) => {
+            if (sortBy === 'claims_desc') return (b.warranty_qty - a.warranty_qty) || (b.sold_qty - a.sold_qty);
+            if (sortBy === 'sold_desc') return (b.sold_qty - a.sold_qty) || (b.warranty_qty - a.warranty_qty);
+            // rate_desc
+            if ((b.warranty_qty > 0) !== (a.warranty_qty > 0)) return b.warranty_qty > 0 ? 1 : -1;
+            const rA = a.defect_rate_pct ?? 999;
+            const rB = b.defect_rate_pct ?? 999;
+            if (rB !== rA) return rB - rA;
+            return b.sold_qty - a.sold_qty;
+        });
+
+        const tbody = document.getElementById('whub-prod-tbody');
+        const mobileWrap = document.getElementById('whub-prod-mobile');
+
+        if (rows.length === 0) {
+            const emptyHtml = `<div class="p-8 text-center text-xs text-slate-400 font-semibold">Không tìm thấy dòng máy phù hợp bộ lọc</div>`;
+            if (tbody) tbody.innerHTML = `<tr><td colspan="7">${emptyHtml}</td></tr>`;
+            if (mobileWrap) mobileWrap.innerHTML = emptyHtml;
+            return;
+        }
+
+        if (tbody) {
+            tbody.innerHTML = rows.map(p => {
+                const rc = rateColorClasses(p.defect_rate_pct);
+                const rateText = p.defect_rate_pct === null ? 'Ngoài kỳ bán' : `${p.defect_rate_pct}%`;
+                const barW = p.defect_rate_pct === null ? 100 : Math.min(100, Math.max(p.defect_rate_pct > 0 ? 5 : 0, p.defect_rate_pct * 10));
+                return `
+                <tr class="hover:bg-slate-50/90 transition">
+                    <td class="py-3 px-4">
+                        <div class="flex items-center gap-2.5">
+                            ${p.image_url ? `<img src="${esc(p.image_url)}" class="w-9 h-9 rounded-lg object-cover border border-slate-200 shrink-0">` : `<div class="w-9 h-9 rounded-lg bg-slate-100 text-slate-400 flex items-center justify-center shrink-0"><i class="fas fa-microchip"></i></div>`}
+                            <div class="min-w-0">
+                                <p class="font-bold text-slate-900 line-clamp-2">${esc(p.product_name)}</p>
+                                ${p.sku ? `<span class="font-mono text-[10px] font-bold text-slate-400">${esc(p.sku)}</span>` : ''}
+                            </div>
+                        </div>
+                    </td>
+                    <td class="py-3 px-3">
+                        <span class="inline-block px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 text-[10px] font-bold">${esc(p.device_group_label)}</span>
+                        <p class="text-[10px] text-slate-400 font-semibold mt-0.5">${esc(p.brand || 'Khác')}</p>
+                    </td>
+                    <td class="py-3 px-3 text-right font-black text-slate-800">${fmtNum(p.sold_qty)}</td>
+                    <td class="py-3 px-3 text-right">
+                        <span class="font-black ${p.warranty_qty > 0 ? 'text-orange-600' : 'text-slate-400'}">${fmtNum(p.warranty_qty)}</span>
+                        ${p.open_qty > 0 ? `<div class="text-[10px] font-black text-rose-600">(${p.open_qty} đang mở)</div>` : ''}
+                    </td>
+                    <td class="py-3 px-4">
+                        <div class="flex items-center justify-between gap-2 mb-1">
+                            <span class="px-2 py-0.5 rounded-md text-[11px] font-black ${rc.bg} ${rc.text}">${rateText}</span>
+                            <span class="text-[10px] text-slate-400 font-semibold">${rc.label}</span>
+                        </div>
+                        <div class="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                            <div class="h-full ${rc.bar} rounded-full" style="width:${barW}%"></div>
+                        </div>
+                    </td>
+                    <td class="py-3 px-3 text-center">
+                        ${p.top_error_code ? `<span class="px-2 py-0.5 rounded bg-rose-50 border border-rose-200 text-rose-700 font-mono text-[10px] font-black">${esc(p.top_error_code)}</span>` : `<span class="text-slate-300">--</span>`}
+                    </td>
+                    <td class="py-3 px-4 text-right">
+                        ${p.warranty_qty > 0
+                            ? `<button type="button" onclick="window.whubFilterByModel('${esc(p.key)}', '${esc(p.product_name)}')" class="px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-amber-400 text-[11px] font-black cursor-pointer">Xem phiếu</button>`
+                            : `<span class="text-[10px] text-emerald-600 font-bold">0 lỗi ✓</span>`
+                        }
+                    </td>
+                </tr>`;
+            }).join('');
+        }
+
+        if (mobileWrap) {
+            mobileWrap.innerHTML = rows.slice(0, 60).map(p => {
+                const rc = rateColorClasses(p.defect_rate_pct);
+                const rateText = p.defect_rate_pct === null ? 'Ngoài kỳ bán' : `${p.defect_rate_pct}%`;
+                const barW = p.defect_rate_pct === null ? 100 : Math.min(100, Math.max(p.defect_rate_pct > 0 ? 5 : 0, p.defect_rate_pct * 10));
+                return `
+                <div class="p-3.5 space-y-2">
+                    <div class="flex items-start justify-between gap-2">
+                        <div class="min-w-0">
+                            <p class="text-xs font-black text-slate-900 line-clamp-2">${esc(p.product_name)}</p>
+                            <p class="text-[10px] text-slate-500 font-semibold mt-0.5">${p.sku ? esc(p.sku) + ' · ' : ''}${esc(p.device_group_label)} · ${esc(p.brand || 'Khác')}</p>
+                        </div>
+                        <span class="px-2 py-0.5 rounded-lg text-[11px] font-black ${rc.bg} ${rc.text} shrink-0">${rateText}</span>
+                    </div>
+                    <div class="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                        <div class="h-full ${rc.bar} rounded-full" style="width:${barW}%"></div>
+                    </div>
+                    <div class="flex items-center justify-between text-[11px]">
+                        <div class="flex items-center gap-3 text-slate-600 font-semibold">
+                            <span>Bán: <b class="text-slate-900">${fmtNum(p.sold_qty)}</b></span>
+                            <span>BH: <b class="text-orange-600">${fmtNum(p.warranty_qty)}</b>${p.open_qty > 0 ? ` <b class="text-rose-600">(${p.open_qty} mở)</b>` : ''}</span>
+                            ${p.top_error_code ? `<span class="font-mono text-[10px] font-black text-rose-700">${esc(p.top_error_code)}</span>` : ''}
+                        </div>
+                        ${p.warranty_qty > 0
+                            ? `<button type="button" onclick="window.whubFilterByModel('${esc(p.key)}', '${esc(p.product_name)}')" class="px-2.5 py-1 rounded-lg bg-slate-900 text-amber-400 text-[10px] font-black cursor-pointer">Xem phiếu</button>`
+                            : `<span class="text-[10px] text-emerald-600 font-bold">0 lỗi ✓</span>`
+                        }
+                    </div>
+                </div>`;
+            }).join('');
+        }
+    }
+
+    function renderTeamAndReturns(data) {
+        const techs = data.by_technician || [];
+        const tWrap = document.getElementById('whub-tech-list');
+        if (tWrap) {
+            tWrap.innerHTML = techs.length > 0 ? techs.map(t => {
+                const total = t.open_count + t.completed_count;
+                const donePct = total > 0 ? Math.round((t.completed_count / total) * 100) : 0;
+                return `
+                <div onclick="window.whubFilterByTech('${t.id ? t.id : 'unassigned'}')" class="p-3.5 rounded-2xl border border-slate-200 bg-slate-50/70 hover:border-indigo-300 hover:bg-indigo-50/30 transition cursor-pointer">
+                    <div class="flex items-center justify-between gap-2">
+                        <div class="flex items-center gap-2.5 min-w-0">
+                            <div class="w-9 h-9 rounded-xl bg-indigo-100 text-indigo-700 flex items-center justify-center font-black text-xs shrink-0">
+                                ${esc((t.name || 'KT').slice(0, 2).toUpperCase())}
+                            </div>
+                            <div class="min-w-0">
+                                <p class="text-xs sm:text-sm font-black text-slate-900 truncate">${esc(t.name)}</p>
+                                <p class="text-[10px] text-slate-500 font-semibold">${t.role ? esc(t.role) + ' · ' : ''}Tốc độ TB: <b>${t.avg_hours !== null ? t.avg_hours + ' giờ/ca' : 'Chưa có'}</b></p>
+                            </div>
+                        </div>
+                        <div class="text-right shrink-0">
+                            <span class="px-2 py-0.5 rounded-lg bg-orange-100 text-orange-800 text-[11px] font-black">${t.open_count} đang giữ</span>
+                            <p class="text-[10px] text-emerald-600 font-bold mt-0.5">${t.completed_count} đã xong (${donePct}%)</p>
+                        </div>
+                    </div>
+                    <div class="w-full h-1.5 bg-slate-200 rounded-full overflow-hidden mt-2.5">
+                        <div class="h-full bg-emerald-500 rounded-full" style="width:${donePct}%"></div>
+                    </div>
+                </div>`;
+            }).join('') : `<p class="text-xs text-slate-400 text-center py-6">Chưa có dữ liệu phân công kỹ thuật</p>`;
+        }
+
+        const rets = data.pending_returns || [];
+        const rWrap = document.getElementById('whub-returns-list');
+        if (rWrap) {
+            rWrap.innerHTML = rets.length > 0 ? rets.map(r => {
+                const items = Array.isArray(r.items) ? r.items : [];
+                return `
+                <div class="p-3 rounded-2xl border border-purple-200 bg-purple-50/40 space-y-1.5">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="font-mono font-black text-xs text-purple-800">${esc(r.order_code || ('#' + r.id))}</span>
+                        <span class="px-2 py-0.5 rounded bg-purple-100 text-purple-800 text-[10px] font-black">${esc(r.status || 'PENDING_QC')}</span>
+                    </div>
+                    <p class="text-xs font-bold text-slate-900">${esc(r.customer_name || 'Khách hàng')} · <span class="text-slate-500 font-medium">${fmtDate(r.created_at)}</span></p>
+                    ${r.reason ? `<p class="text-[11px] text-slate-600 italic">Lý do: "${esc(r.reason)}"</p>` : ''}
+                    <div class="space-y-1 pt-1 border-t border-purple-100">
+                        ${items.map(it => `<p class="text-[11px] text-slate-700 font-semibold">• ${esc(it.product_name)} <b class="text-purple-700">(×${it.return_qty})</b></p>`).join('')}
+                    </div>
+                </div>`;
+            }).join('') : `<div class="py-8 text-center text-xs text-slate-400 font-semibold">Không có đơn trả hàng nào đang chờ QC ✓</div>`;
+        }
+    }
+
+    // ==========================================
+    // GLOBAL HANDLERS
+    // ==========================================
+    window.whubSetRange = function (r) {
+        state.range = r;
+        document.querySelectorAll('.whub-range-btn').forEach(btn => {
+            const active = btn.getAttribute('data-whub-range') === r;
+            btn.className = active
+                ? 'whub-range-btn px-2.5 py-1 rounded-lg text-[11px] font-black bg-amber-500 text-slate-950 transition shrink-0 cursor-pointer'
+                : 'whub-range-btn px-2.5 py-1 rounded-lg text-[11px] font-bold bg-slate-800 text-slate-300 hover:bg-slate-700 transition shrink-0 cursor-pointer';
+        });
+        loadAllData();
+    };
+
+    window.whubSetScope = function (sc) {
+        state.scope = sc;
+        document.querySelectorAll('.whub-scope-btn').forEach(btn => {
+            const active = btn.getAttribute('data-whub-scope') === sc;
+            btn.className = active
+                ? 'whub-scope-btn px-2.5 py-1 rounded-lg text-[11px] font-black bg-sky-500 text-slate-950 transition shrink-0 cursor-pointer'
+                : 'whub-scope-btn px-2.5 py-1 rounded-lg text-[11px] font-bold bg-slate-800 text-slate-300 hover:bg-slate-700 transition shrink-0 cursor-pointer';
+        });
+        loadAllData();
+    };
+
+    window.whubSwitchTab = function (tab) {
+        state.activeTab = tab;
+        ['board', 'analytics', 'team'].forEach(t => {
+            const pane = document.getElementById(`whub-pane-${t}`);
+            const btn = document.getElementById(`whub-tab-btn-${t}`);
+            if (pane) pane.classList.toggle('hidden', t !== tab);
+            if (btn) {
+                btn.className = t === tab
+                    ? 'py-2.5 px-2 sm:px-4 rounded-xl text-xs sm:text-sm font-black flex items-center justify-center gap-1.5 transition cursor-pointer bg-slate-900 text-amber-400 shadow-xs'
+                    : 'py-2.5 px-2 sm:px-4 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 transition cursor-pointer text-slate-600 hover:bg-slate-100';
+            }
+        });
+        if (tab === 'analytics' && state.trendChart) {
+            setTimeout(() => { try { state.trendChart.resize(); } catch (e) {} }, 60);
+        }
+    };
+
+    window.whubSetMobileStage = function (st) {
+        state.mobileStage = st;
+        document.querySelectorAll('.whub-mstage-btn').forEach(btn => {
+            const active = btn.getAttribute('data-stage') === st;
+            btn.className = active
+                ? 'whub-mstage-btn px-3 py-2 rounded-xl text-xs font-black bg-slate-900 text-amber-400 shrink-0 cursor-pointer'
+                : 'whub-mstage-btn px-3 py-2 rounded-xl text-xs font-bold bg-white border border-slate-200 text-slate-700 shrink-0 cursor-pointer';
+        });
+        renderBoard();
+    };
+
+    window.whubToggleBoardFlag = function (flag) {
+        if (flag === 'urgent') {
+            state.onlyUrgent = !state.onlyUrgent;
+            const b = document.getElementById('whub-filter-urgent');
+            if (b) b.className = state.onlyUrgent
+                ? 'px-3 py-2 rounded-xl border border-rose-500 bg-rose-600 text-white text-xs font-black transition cursor-pointer'
+                : 'px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-rose-50 text-slate-600 text-xs font-bold transition cursor-pointer';
+        } else {
+            state.onlyOverdue = !state.onlyOverdue;
+            const b = document.getElementById('whub-filter-overdue');
+            if (b) b.className = state.onlyOverdue
+                ? 'px-3 py-2 rounded-xl border border-amber-500 bg-amber-500 text-slate-950 text-xs font-black transition cursor-pointer'
+                : 'px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-amber-50 text-slate-600 text-xs font-bold transition cursor-pointer';
+        }
+        renderBoard();
+    };
+
+    window.whubFilterByModel = function (key, label) {
+        state.filterModelKey = key;
+        state.filterModelLabel = label;
+        const chip = document.getElementById('whub-filter-model-chip');
+        const lbl = document.getElementById('whub-filter-model-label');
+        if (lbl) lbl.textContent = label.length > 26 ? label.slice(0, 26) + '…' : label;
+        if (chip) chip.classList.remove('hidden');
+        window.whubSwitchTab('board');
+        renderBoard();
+    };
+
+    window.whubClearModelFilter = function () {
+        state.filterModelKey = null;
+        state.filterModelLabel = '';
+        document.getElementById('whub-filter-model-chip')?.classList.add('hidden');
+        renderBoard();
+    };
+
+    window.whubFilterByTech = function (techVal) {
+        const sel = document.getElementById('whub-board-tech');
+        if (sel) sel.value = techVal;
+        window.whubSwitchTab('board');
+        renderBoard();
+    };
+
+    window.whubRenderBoard = renderBoard;
+    window.whubRenderProductTable = renderProductTable;
+    window.whubReloadAll = loadAllData;
+
+    // Drag & drop + Quick Move
+    window.whubDragStart = function (ev, id) {
+        ev.dataTransfer.setData('text/plain', String(id));
+    };
+    window.whubDropCard = function (ev, targetStatus, colEl) {
+        ev.preventDefault();
+        if (colEl) colEl.classList.remove('whub-drop-over');
+        const id = parseInt(ev.dataTransfer.getData('text/plain'), 10);
+        if (id) window.whubQuickMove(id, targetStatus);
+    };
+    window.whubQuickMove = async function (id, targetStatus) {
+        const claim = state.claims.find(c => c.id === id);
+        if (!claim || claim.status === targetStatus) return;
+        const u = getCurrentUser();
+        const payload = { status: targetStatus };
+        // Tự nhận phụ trách nếu chưa có ai nhận và chuyển sang Đang sửa chữa
+        if (!claim.assigned_to_id && !claim.assigned_to_name && targetStatus === 'Đang sửa chữa' && u) {
+            payload.assigned_to_id = u.id;
+            payload.assigned_to_name = u.full_name || u.username;
+        }
+        try {
+            const res = await fetch(`/api/warranties/claims/${id}/workflow`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+            const json = await res.json();
+            if (!json.success) {
+                alert(json.error || 'Không cập nhật được trạng thái!');
+                return;
+            }
+            loadAllData();
+        } catch (e) {
+            alert('Lỗi kết nối: ' + e.message);
+        }
+    };
+
+    // ==========================================
+    // MODAL 1: CHI TIẾT & XỬ LÝ PHIẾU
+    // ==========================================
+    window.whubOpenDetailModal = async function (id) {
+        await loadProductsOnce();
+        const c = state.claims.find(x => x.id === id);
+        if (!c) return;
+        state.currentDetailId = id;
+
+        document.getElementById('whub-dt-code').textContent = c.request_code || ('#' + c.id);
+        const pBadge = document.getElementById('whub-dt-priority-badge');
+        if (pBadge) {
+            pBadge.textContent = c.priority === 'KHAN_CAP' ? '🔥 KHẨN CẤP' : 'Bình thường';
+            pBadge.className = c.priority === 'KHAN_CAP'
+                ? 'px-2 py-0.5 rounded text-[10px] font-black bg-rose-500 text-white'
+                : 'px-2 py-0.5 rounded text-[10px] font-bold bg-slate-700 text-slate-300';
+        }
+        document.getElementById('whub-dt-age-badge').textContent = c.status === 'Đã hoàn thành'
+            ? `Xong sau ${c.days_open || 0} ngày`
+            : `Mở ${c.days_open || 0} ngày`;
+        document.getElementById('whub-dt-sub').textContent = `${c.product_name || 'Thiết bị'} · Tạo lúc ${fmtDateTime(c.created_at)}`;
+
+        document.getElementById('whub-dt-cust-name').textContent = c.customer_name || 'Khách hàng';
+        const phoneEl = document.getElementById('whub-dt-cust-phone');
+        phoneEl.textContent = c.customer_phone || 'Chưa có SĐT';
+        phoneEl.href = c.customer_phone ? `tel:${c.customer_phone}` : '#';
+        document.getElementById('whub-dt-serial').textContent = `SN: ${c.serial_number || '--'}`;
+        document.getElementById('whub-dt-cust-addr').textContent = c.customer_address || '';
+        document.getElementById('whub-dt-created-by').textContent = c.created_by_name ? `Tạo bởi: ${c.created_by_name}` : 'Khách gửi qua Cổng BH';
+        document.getElementById('whub-dt-detail').textContent = c.detail || '(Không có mô tả)';
+
+        let imgs = [];
+        try { imgs = Array.isArray(c.images) ? c.images : JSON.parse(c.images || '[]'); } catch (e) {}
+        document.getElementById('whub-dt-images').innerHTML = imgs.map(u =>
+            `<img src="${esc(u)}" onclick="window.whubOpenLightbox('${esc(u)}')" class="w-16 h-16 rounded-xl object-cover border border-rose-200 cursor-zoom-in">`
+        ).join('');
+
+        document.getElementById('whub-f-status').value = c.status || 'Đang tiếp nhận';
+        const techSel = document.getElementById('whub-f-tech');
+        if (techSel) techSel.value = c.assigned_to_id ? String(c.assigned_to_id) : '';
+        document.getElementById('whub-f-root-cause').value = c.root_cause || '';
+        document.getElementById('whub-f-resolution').value = c.resolution_type || '';
+        document.getElementById('whub-f-product-input').value = c.sku ? `${c.sku} — ${c.product_name}` : (c.product_name || '');
+        document.getElementById('whub-f-error-code').value = c.error_code || '';
+        document.getElementById('whub-f-qty').value = c.quantity || 1;
+        document.getElementById('whub-f-cost').value = c.repair_cost || 0;
+        document.getElementById('whub-f-priority').value = c.priority || 'BINH_THUONG';
+        document.getElementById('whub-f-service').value = c.service_type || 'GUI_TRUNG_TAM';
+        document.getElementById('whub-f-notes').value = c.technician_notes || '';
+
+        // Timeline
+        let logs = [];
+        try { logs = Array.isArray(c.activity_log) ? c.activity_log : JSON.parse(c.activity_log || '[]'); } catch (e) {}
+        const tl = document.getElementById('whub-dt-timeline');
+        tl.innerHTML = logs.length > 0 ? logs.map(l => `
+            <div class="flex items-start gap-2 text-[11px] bg-slate-50 border border-slate-100 rounded-xl p-2.5">
+                <span class="w-2 h-2 rounded-full bg-amber-500 mt-1 shrink-0"></span>
+                <div class="min-w-0 flex-1">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="font-black text-slate-800">${esc(l.by || 'Hệ thống')}</span>
+                        <span class="text-[10px] text-slate-400">${fmtDateTime(l.at)}</span>
+                    </div>
+                    <p class="font-bold text-sky-800">${esc(l.action || '')}</p>
+                    ${l.note ? `<p class="text-slate-600 mt-0.5">${esc(l.note)}</p>` : ''}
+                </div>
+            </div>
+        `).join('') : `<p class="text-[11px] text-slate-400 italic">Chưa có nhật ký thay đổi</p>`;
+
+        const delBtn = document.getElementById('whub-dt-btn-delete');
+        if (delBtn) delBtn.classList.toggle('hidden', !isAdminUser());
+
+        document.getElementById('whub-modal-detail').classList.remove('hidden');
+    };
+
+    window.whubCloseDetailModal = function () {
+        document.getElementById('whub-modal-detail').classList.add('hidden');
+        state.currentDetailId = null;
+    };
+
+    window.whubSaveDetailModal = async function () {
+        const id = state.currentDetailId;
+        if (!id) return;
+        const btn = document.getElementById('whub-dt-btn-save');
+        const oldHtml = btn.innerHTML;
+        btn.disabled = true;
+        btn.innerHTML = `<i class="fas fa-spinner fa-spin"></i> Đang lưu...`;
+
+        try {
+            const techSel = document.getElementById('whub-f-tech');
+            const selectedOpt = techSel?.options[techSel.selectedIndex];
+            const assignedId = techSel?.value ? parseInt(techSel.value, 10) : null;
+            const assignedName = assignedId ? (selectedOpt?.getAttribute('data-name') || selectedOpt?.textContent || '') : '';
+
+            const prodResolved = resolveProductFromInput(document.getElementById('whub-f-product-input').value);
+            const payload = {
+                status: document.getElementById('whub-f-status').value,
+                assigned_to_id: assignedId,
+                assigned_to_name: assignedName,
+                root_cause: document.getElementById('whub-f-root-cause').value,
+                resolution_type: document.getElementById('whub-f-resolution').value,
+                product_id: prodResolved.product_id,
+                sku: prodResolved.sku,
+                brand: prodResolved.brand || '',
+                custom_product_name: prodResolved.product_name,
+                error_code: document.getElementById('whub-f-error-code').value.trim().toUpperCase(),
+                quantity: Math.max(1, parseInt(document.getElementById('whub-f-qty').value, 10) || 1),
+                repair_cost: Math.max(0, Number(document.getElementById('whub-f-cost').value) || 0),
+                priority: document.getElementById('whub-f-priority').value,
+                service_type: document.getElementById('whub-f-service').value,
+                technician_notes: document.getElementById('whub-f-notes').value
+            };
+
+            const res = await fetch(`/api/warranties/claims/${id}/workflow`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+            const json = await res.json();
+            if (!json.success) {
+                alert(json.error || 'Lưu thất bại!');
+                return;
+            }
+            window.whubCloseDetailModal();
+            loadAllData();
+        } catch (e) {
+            alert('Lỗi kết nối: ' + e.message);
+        } finally {
+            btn.disabled = false;
+            btn.innerHTML = oldHtml;
+        }
+    };
+
+    window.whubDeleteCurrentClaim = async function () {
+        const id = state.currentDetailId;
+        if (!id || !confirm('Bạn chắc chắn muốn xóa vĩnh viễn phiếu bảo hành này?')) return;
+        try {
+            const res = await fetch(`/api/warranties/claims/${id}`, { method: 'DELETE' });
+            const json = await res.json();
+            if (!json.success) { alert(json.error || 'Không thể xóa!'); return; }
+            window.whubCloseDetailModal();
+            loadAllData();
+        } catch (e) {
+            alert('Lỗi xóa phiếu: ' + e.message);
+        }
+    };
+
+    window.whubCopyLiveLink = function () {
+        const c = state.claims.find(x => x.id === state.currentDetailId);
+        if (!c) return;
+        const url = `${window.location.origin}/warranty.html?code=${encodeURIComponent(c.request_code || c.id)}`;
+        navigator.clipboard?.writeText(url).then(() => alert('✅ Đã copy link theo dõi phiếu gửi khách:\n' + url)).catch(() => prompt('Copy link:', url));
+    };
+    window.whubOpenLiveLink = function () {
+        const c = state.claims.find(x => x.id === state.currentDetailId);
+        if (!c) return;
+        window.open(`${window.location.origin}/warranty.html?code=${encodeURIComponent(c.request_code || c.id)}`, '_blank');
+    };
+
+    // ==========================================
+    // MODAL 2: TẠO PHIẾU NHANH
+    // ==========================================
+    window.whubOpenCreateModal = async function () {
+        await loadProductsOnce();
+        state.createImages = [];
+        ['whub-c-serial', 'whub-c-product', 'whub-c-name', 'whub-c-phone', 'whub-c-address', 'whub-c-detail', 'whub-c-errcode'].forEach(id => {
+            const el = document.getElementById(id);
+            if (el) el.value = '';
+        });
+        document.getElementById('whub-c-qty').value = 1;
+        document.getElementById('whub-c-priority').value = 'BINH_THUONG';
+        document.getElementById('whub-c-tech').value = '';
+        document.getElementById('whub-c-lookup-msg').classList.add('hidden');
+        document.getElementById('whub-c-img-previews').innerHTML = '';
+        document.getElementById('whub-c-upload-status').textContent = '';
+        document.getElementById('whub-modal-create').classList.remove('hidden');
+    };
+
+    window.whubCloseCreateModal = function () {
+        document.getElementById('whub-modal-create').classList.add('hidden');
+    };
+
+    window.whubAppendSymptom = function (txt) {
+        const ta = document.getElementById('whub-c-detail');
+        if (!ta) return;
+        ta.value = ta.value.trim() ? `${ta.value.trim()}. ${txt}` : txt;
+    };
+
+    window.whubLookupSerialForCreate = async function () {
+        const sn = String(document.getElementById('whub-c-serial').value || '').trim();
+        const msg = document.getElementById('whub-c-lookup-msg');
+        if (!sn) {
+            msg.textContent = 'Vui lòng nhập mã Serial trước khi tra cứu.';
+            msg.className = 'text-[11px] font-semibold mt-1 text-amber-600';
+            msg.classList.remove('hidden');
+            return;
+        }
+        msg.textContent = 'Đang tra cứu mã Serial...';
+        msg.className = 'text-[11px] font-semibold mt-1 text-sky-600';
+        msg.classList.remove('hidden');
+        try {
+            const res = await fetch(`/api/warranties/public/check/${encodeURIComponent(sn)}`);
+            const json = await res.json();
+            if (json.found && json.data) {
+                const d = json.data;
+                document.getElementById('whub-c-product').value = d.sku ? `${d.sku} — ${d.product_name}` : (d.product_name || '');
+                if (d.customer_name) document.getElementById('whub-c-name').value = d.customer_name;
+                if (d.customer_phone) document.getElementById('whub-c-phone').value = d.customer_phone;
+                if (d.customer_address) document.getElementById('whub-c-address').value = d.customer_address;
+                msg.textContent = d.is_no_warranty
+                    ? '⚠️ Máy bán GIÁ SỈ KHÔNG BẢO HÀNH! Vẫn có thể lập phiếu để theo dõi kỹ thuật.'
+                    : `✅ Tìm thấy: ${d.product_name || sn} (${d.status_text || 'Hợp lệ'})`;
+                msg.className = d.is_no_warranty ? 'text-[11px] font-bold mt-1 text-rose-600' : 'text-[11px] font-bold mt-1 text-emerald-600';
+            } else {
+                msg.textContent = 'Không tìm thấy Serial trong kho bảo hành. Bạn vẫn có thể nhập tay thông tin bên dưới.';
+                msg.className = 'text-[11px] font-semibold mt-1 text-amber-600';
+            }
+        } catch (e) {
+            msg.textContent = 'Lỗi tra cứu: ' + e.message;
+            msg.className = 'text-[11px] font-semibold mt-1 text-rose-600';
+        }
+    };
+
+    window.whubUploadCreateImages = async function (input) {
+        const files = Array.from(input.files || []);
+        if (!files.length) return;
+        const st = document.getElementById('whub-c-upload-status');
+        st.textContent = `Đang tải ${files.length} ảnh...`;
+        try {
+            const fd = new FormData();
+            files.forEach(f => fd.append('files', f));
+            const res = await fetch('/api/upload/multiple', { method: 'POST', body: fd });
+            const json = await res.json();
+            const urls = json.urls || (json.url ? [json.url] : []);
+            state.createImages.push(...urls);
+            st.textContent = `✅ Đã đính kèm ${state.createImages.length} ảnh`;
+            document.getElementById('whub-c-img-previews').innerHTML = state.createImages.map((u, idx) => `
+                <div class="relative">
+                    <img src="${esc(u)}" class="w-14 h-14 rounded-xl object-cover border border-slate-200">
+                    <button type="button" onclick="window.whubRemoveCreateImg(${idx})" class="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-rose-600 text-white text-[10px] font-black cursor-pointer">×</button>
+                </div>
+            `).join('');
+        } catch (e) {
+            st.textContent = 'Lỗi tải ảnh: ' + e.message;
+        } finally {
+            input.value = '';
+        }
+    };
+    window.whubRemoveCreateImg = function (idx) {
+        state.createImages.splice(idx, 1);
+        document.getElementById('whub-c-img-previews').innerHTML = state.createImages.map((u, i) => `
+            <div class="relative">
+                <img src="${esc(u)}" class="w-14 h-14 rounded-xl object-cover border border-slate-200">
+                <button type="button" onclick="window.whubRemoveCreateImg(${i})" class="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-rose-600 text-white text-[10px] font-black cursor-pointer">×</button>
+            </div>
+        `).join('');
+    };
+
+    window.whubSubmitCreate = async function () {
+        const name = document.getElementById('whub-c-name').value.trim();
+        const phone = document.getElementById('whub-c-phone').value.trim();
+        const detail = document.getElementById('whub-c-detail').value.trim();
+        if (!name || !phone || !detail) {
+            alert('Vui lòng nhập đầy đủ Tên khách hàng, SĐT và Mô tả lỗi!');
+            return;
+        }
+
+        const btn = document.getElementById('whub-c-btn-submit');
+        const oldHtml = btn.innerHTML;
+        btn.disabled = true;
+        btn.innerHTML = `<i class="fas fa-spinner fa-spin"></i> Đang tạo...`;
+
+        try {
+            const prodResolved = resolveProductFromInput(document.getElementById('whub-c-product').value);
+            const techSel = document.getElementById('whub-c-tech');
+            const selOpt = techSel?.options[techSel.selectedIndex];
+            const assignedId = techSel?.value ? parseInt(techSel.value, 10) : null;
+            const assignedName = assignedId ? (selOpt?.getAttribute('data-name') || selOpt?.textContent || '') : '';
+
+            const res = await fetch('/api/warranties/claims/quick', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    serial_number: document.getElementById('whub-c-serial').value.trim(),
+                    product_id: prodResolved.product_id,
+                    sku: prodResolved.sku,
+                    brand: prodResolved.brand || '',
+                    product_name: prodResolved.product_name,
+                    quantity: Math.max(1, parseInt(document.getElementById('whub-c-qty').value, 10) || 1),
+                    customer_name: name,
+                    customer_phone: phone,
+                    customer_address: document.getElementById('whub-c-address').value.trim(),
+                    detail,
+                    error_code: document.getElementById('whub-c-errcode').value.trim().toUpperCase(),
+                    priority: document.getElementById('whub-c-priority').value,
+                    assigned_to_id: assignedId,
+                    assigned_to_name: assignedName,
+                    images: state.createImages
+                })
+            });
+            const json = await res.json();
+            if (!json.success) {
+                alert(json.error || 'Tạo phiếu thất bại!');
+                return;
+            }
+            window.whubCloseCreateModal();
+            window.whubSwitchTab('board');
+            loadAllData();
+        } catch (e) {
+            alert('Lỗi kết nối: ' + e.message);
+        } finally {
+            btn.disabled = false;
+            btn.innerHTML = oldHtml;
+        }
+    };
+
+    window.whubOpenLightbox = function (url) {
+        const img = document.getElementById('whub-lightbox-src');
+        if (img) img.src = url;
+        document.getElementById('whub-modal-img')?.classList.remove('hidden');
+    };
+
+    // Xuất Excel Báo Cáo Tỷ Lệ Lỗi / Bán Ra
+    window.whubExportExcel = function () {
+        if (typeof XLSX === 'undefined') {
+            alert('Thư viện xuất Excel chưa sẵn sàng, vui lòng tải lại trang!');
+            return;
+        }
+        const prods = state.analytics?.by_product || [];
+        const rows = prods.map((p, idx) => ({
+            'STT': idx + 1,
+            'SKU': p.sku || '',
+            'Tên Sản Phẩm / Model': p.product_name || '',
+            'Nhóm Thiết Bị': p.device_group_label || '',
+            'Hãng': p.brand || '',
+            'SL Đã Bán Ra': p.sold_qty || 0,
+            'SL Bảo Hành': p.warranty_qty || 0,
+            'Đang Chờ Sửa': p.open_qty || 0,
+            'Đã Hoàn Thành': p.completed_qty || 0,
+            'Tỷ Lệ Lỗi (%)': p.defect_rate_pct === null ? 'Ngoài kỳ bán' : p.defect_rate_pct,
+            'Mã Lỗi Hay Gặp': p.top_error_code || ''
+        }));
+        const wb = XLSX.utils.book_new();
+        const ws = XLSX.utils.json_to_sheet(rows);
+        XLSX.utils.book_append_sheet(wb, ws, 'TyLeBaoHanh');
+
+        const claimRows = (state.claims || []).map((c, idx) => ({
+            'STT': idx + 1,
+            'Mã Phiếu': c.request_code || '',
+            'Ngày Tạo': fmtDateTime(c.created_at),
+            'Trạng Thái': c.status || '',
+            'Ưu Tiên': c.priority || '',
+            'Serial': c.serial_number || '',
+            'Model': c.product_name || '',
+            'SL': c.quantity || 1,
+            'Khách Hàng': c.customer_name || '',
+            'SĐT': c.customer_phone || '',
+            'Mã Lỗi': c.error_code || '',
+            'Mô Tả Lỗi': c.detail || '',
+            'KTV Phụ Trách': c.assigned_to_name || '',
+            'Nguyên Nhân': ROOT_CAUSE_LABELS[c.root_cause] || c.root_cause || '',
+            'Phương Án': RESOLUTION_LABELS[c.resolution_type] || c.resolution_type || '',
+            'Chi Phí Sửa': c.repair_cost || 0,
+            'Ghi Chú KT': c.technician_notes || ''
+        }));
+        const ws2 = XLSX.utils.json_to_sheet(claimRows);
+        XLSX.utils.book_append_sheet(wb, ws2, 'DanhSachPhieuBH');
+
+        const dStr = new Date().toISOString().slice(0, 10);
+        XLSX.writeFile(wb, `SUNGO_BaoCao_BaoHanh_TyLeLoi_${dStr}.xlsx`);
+    };
+
+    // Khởi chạy ban đầu
+    loadProductsOnce();
+    loadAllData();
+})();
+</script>

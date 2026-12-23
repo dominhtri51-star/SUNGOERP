@@ -111,7 +111,8 @@ const DEFAULT_ROLE_PERMISSIONS = {
         'inventory-dash': 'VIEW',
         'marketplace': 'EDIT',
         'bidding-marketplace': 'EDIT',
-        'project-contractors': 'EDIT'
+        'project-contractors': 'EDIT',
+        'warranty-hub': 'EDIT'
     },
     'SALE': {
         'admin-products': 'VIEW', // Nhân viên kinh doanh: Chỉ Xem sản phẩm (không sửa/xóa được)
@@ -136,7 +137,8 @@ const DEFAULT_ROLE_PERMISSIONS = {
         'import-orders': 'EDIT',
         'purchases': 'EDIT',
         'procurement-inventory': 'EDIT',
-        'marketplace': 'EDIT'
+        'marketplace': 'EDIT',
+        'warranty-hub': 'VIEW'
     },
     'NHAN_VIEN_KHO': {
         'admin-products': 'VIEW',
@@ -144,7 +146,8 @@ const DEFAULT_ROLE_PERMISSIONS = {
         'inventory-dash': 'EDIT',
         'warehouse-in': 'EDIT',
         'warehouse-out': 'EDIT',
-        'return-orders': 'EDIT'
+        'return-orders': 'EDIT',
+        'warranty-hub': 'EDIT'
     },
     'KE_TOAN': {
         'admin-products': 'VIEW',
@@ -170,6 +173,7 @@ const DEFAULT_ROLE_PERMISSIONS = {
         'admin-products': 'VIEW',
         'project-list': 'EDIT',
         'om-schedule': 'EDIT',
+        'warranty-hub': 'EDIT',
         'warranty-list': 'EDIT'
     },
     'HR': {

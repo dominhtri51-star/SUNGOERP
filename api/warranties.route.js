@@ -650,17 +650,575 @@ router.get('/public/claim/:code', async (req, res) => {
     }
 });
 
-// Đảm bảo các cột bổ sung cho phiếu tạo nhanh bởi nhân viên
+// Đảm bảo các cột bổ sung cho phiếu tạo nhanh & Trung tâm xử lý bảo hành kỹ thuật
 let quickClaimColsReady = null;
 function ensureQuickClaimCols() {
     if (!quickClaimColsReady) {
         quickClaimColsReady = (async () => {
-            await pool.query(`ALTER TABLE warranty_issues ADD COLUMN IF NOT EXISTS custom_product_name TEXT DEFAULT ''`).catch(() => {});
-            await pool.query(`ALTER TABLE warranty_issues ADD COLUMN IF NOT EXISTS created_by_name VARCHAR(150) DEFAULT ''`).catch(() => {});
+            const alters = [
+                `ALTER TABLE warranty_issues ADD COLUMN IF NOT EXISTS custom_product_name TEXT DEFAULT ''`,
+                `ALTER TABLE warranty_issues ADD COLUMN IF NOT EXISTS created_by_name VARCHAR(150) DEFAULT ''`,
+                `ALTER TABLE warranty_issues ADD COLUMN IF NOT EXISTS product_id INTEGER`,
+                `ALTER TABLE warranty_issues ADD COLUMN IF NOT EXISTS sku VARCHAR(120) DEFAULT ''`,
+                `ALTER TABLE warranty_issues ADD COLUMN IF NOT EXISTS brand VARCHAR(120) DEFAULT ''`,
+                `ALTER TABLE warranty_issues ADD COLUMN IF NOT EXISTS quantity INTEGER DEFAULT 1`,
+                `ALTER TABLE warranty_issues ADD COLUMN IF NOT EXISTS assigned_to_id INTEGER`,
+                `ALTER TABLE warranty_issues ADD COLUMN IF NOT EXISTS assigned_to_name VARCHAR(150) DEFAULT ''`,
+                `ALTER TABLE warranty_issues ADD COLUMN IF NOT EXISTS resolution_type VARCHAR(60) DEFAULT ''`,
+                `ALTER TABLE warranty_issues ADD COLUMN IF NOT EXISTS root_cause VARCHAR(120) DEFAULT ''`,
+                `ALTER TABLE warranty_issues ADD COLUMN IF NOT EXISTS repair_cost NUMERIC DEFAULT 0`,
+                `ALTER TABLE warranty_issues ADD COLUMN IF NOT EXISTS received_at TIMESTAMP`,
+                `ALTER TABLE warranty_issues ADD COLUMN IF NOT EXISTS completed_at TIMESTAMP`,
+                `ALTER TABLE warranty_issues ADD COLUMN IF NOT EXISTS activity_log JSONB DEFAULT '[]'::jsonb`
+            ];
+            for (const sql of alters) {
+                await pool.query(sql).catch(() => {});
+            }
         })().catch(() => { quickClaimColsReady = null; });
     }
     return quickClaimColsReady;
 }
+
+// Helper phân loại nhóm thiết bị chính vs phụ kiện/vật tư tiêu hao (tránh dây/kẹp/MC4 làm loãng tỷ lệ lỗi máy)
+const DEVICE_GROUP_LABELS = {
+    inverter: 'Biến Tần / Inverter',
+    battery: 'Pin Lưu Trữ',
+    pump: 'Bơm Năng Lượng',
+    panel: 'Tấm Pin Solar',
+    other_device: 'Thiết Bị Khác',
+    accessory: 'Phụ Kiện & Vật Tư'
+};
+
+function classifyDeviceGroup(productName, category) {
+    const name = String(productName || '').toLowerCase();
+    const cat = String(category || '').toLowerCase();
+
+    // 1. Luôn kiểm tra từ khóa phụ kiện / vật tư tiêu hao trên tên sản phẩm TRƯỚC
+    const isAccessoryName = /\b(dây\s*dc|dây\s*ac|dây\s*điện|cáp\s*dc|cáp\s*nguồn|cáp\s*solar|kẹp\s*giữa|kẹp\s*biên|kẹp\s*móc|kẹp\s*thoát|bát\s*z|chân\s*l|thanh\s*rail|mini\s*rail|khung\s*ray|jack\s*mc4|\bmc4\b|móc\s*u|cùm\s|bulong|ốc\s*vít|cọc\s*tiếp\s*địa|aptomat|\bmcb\b|\bmccb\b|\bspd\b|chống\s*sét|cầu\s*dao|cầu\s*chì|\bats\b|đồng\s*hồ\s*đo|biến\s*dòng|\bct\s*ngoài\b|vỏ\s*tủ|tủ\s*điện|đầu\s*cốt|ống\s*luồn|nẹp\s|băng\s*keo|thanh\s*cái|phụ\s*kiện|giá\s*đỡ|chân\s*đỡ)\b/i.test(name);
+    const hasCoreMachineWord = /(biến\s*tần|inverter|hybrid|off[\s-]?grid|hòa\s*lưới|bám\s*tải|bơm\s|pump|tấm\s*pin|solar\s*panel|pin\s*lưu\s*trữ|lithium|lifepo4|ắc\s*quy)/i.test(name);
+    if (isAccessoryName && !hasCoreMachineWord) {
+        return 'accessory';
+    }
+
+    // 2. Phân loại nhóm thiết bị chính dựa vào tên sản phẩm trước, sau đó mới tới category
+    if (/(biến\s*tần|inverter|hybrid|off[\s-]?grid|hòa\s*lưới|bám\s*tải|\bvfd\b)/i.test(name)) return 'inverter';
+    if (/(bơm\s|máy\s*bơm|\bpump\b|động\s*cơ\s*bơm)/i.test(name)) return 'pump';
+    if (/(tấm\s*pin|solar\s*panel|\d{3}\s*wp\b|2\s*mặt\s*kính|hai\s*mặt\s*kính|n[\s-]?type|mono\s*\d)/i.test(name)) return 'panel';
+    if (/(pin\s*lưu\s*trữ|lithium|lifepo4|pack\s*pin|cell\s*pin|ắc\s*quy|\bbattery\b|\bkwh\b|\bah\b.*\b(24v|48v|51\.2v|12v)\b)/i.test(name)) return 'battery';
+
+    // 3. Fallback theo category
+    if (/(kẹp|bát\s*chữ|khung\s*ray|jack\s*mc4|cáp\s*nguồn|dây\s*điện|aptomat|chống\s*sét|chuyển\s*nguồn|đồng\s*hồ|cùm|linh\s*kiện\s*&\s*phụ\s*kiện)/i.test(cat)) return 'accessory';
+    if (/(biến\s*tần|inverter)/i.test(cat)) return 'inverter';
+    if (/(bơm|động\s*cơ)/i.test(cat)) return 'pump';
+    if (/(tấm\s*pin|jinko|longi|astronergy|canadian|rapd|lc\s*solar)/i.test(cat)) return 'panel';
+    if (/(pin\s*lưu\s*trữ|lithium|cell\s*pin)/i.test(cat)) return 'battery';
+
+    return 'other_device';
+}
+
+const KNOWN_BRANDS = [
+    'Deye', 'Senergy', 'Luxpower', 'Growatt', 'Solis', 'GoodWe', 'Sungrow', 'Huawei',
+    'Chisage', 'Apess', 'Anern', 'Zeno', 'Voltique', 'Jinko', 'Longi', 'Astronergy',
+    'Canadian', 'RAPD', 'LC Solar', 'EBOX', 'Gigabox', 'Narada', 'Dyness', 'Pylontech',
+    'Cergy', 'GG Power', 'Sunpeace', 'Sungo', 'Invt', 'Veichi', 'Fronius', 'SMA'
+];
+
+function extractBrand(brand, category, productName) {
+    const cleanBrand = String(brand || '').trim();
+    if (cleanBrand) return cleanBrand;
+    const hay = `${productName || ''} ${category || ''}`.toLowerCase();
+    for (const b of KNOWN_BRANDS) {
+        if (hay.includes(b.toLowerCase())) return b;
+    }
+    return 'Khác';
+}
+
+// ==========================================
+// 5.9 ANALYTICS API: TỔNG QUAN XỬ LÝ BẢO HÀNH & TỶ LỆ LỖI / BÁN RA
+// ==========================================
+router.get('/analytics/overview', async (req, res) => {
+    try {
+        await ensureQuickClaimCols();
+        const range = String(req.query.range || 'all').toLowerCase();
+        const deviceScope = String(req.query.device_scope || 'main').toLowerCase();
+
+        const rangeDaysMap = { '30d': 30, '90d': 90, '180d': 180, '365d': 365 };
+        const rangeDays = rangeDaysMap[range] || null;
+        const sinceDate = rangeDays ? new Date(Date.now() - rangeDays * 24 * 60 * 60 * 1000) : null;
+
+        const [
+            issuesRes,
+            soldRes,
+            warrantiesCountRes,
+            techsRes,
+            returnsRes
+        ] = await Promise.all([
+            pool.query(`
+                SELECT i.*,
+                       COALESCE(i.product_id, w.product_id, p_direct.id, p_sku.id) AS resolved_product_id,
+                       COALESCE(NULLIF(i.sku, ''), NULLIF(w.sku, ''), p_direct.sku, p_sku.sku, '') AS resolved_sku,
+                       COALESCE(NULLIF(i.custom_product_name, ''), NULLIF(w.custom_product_name, ''), p_direct.product_name, p_sku.product_name, 'Thiết Bị Năng Lượng') AS resolved_product_name,
+                       COALESCE(NULLIF(i.brand, ''), p_direct.brand, p_sku.brand, '') AS resolved_brand,
+                       COALESCE(p_direct.category, p_sku.category, '') AS resolved_category,
+                       COALESCE(p_direct.image_url, p_sku.image_url, '') AS resolved_image_url,
+                       w.activated_at, w.warranty_months
+                FROM warranty_issues i
+                LEFT JOIN warranties w ON LOWER(TRIM(i.serial_number)) = LOWER(TRIM(w.serial_number))
+                LEFT JOIN products p_direct ON p_direct.id = COALESCE(i.product_id, w.product_id)
+                LEFT JOIN products p_sku ON (p_direct.id IS NULL AND NULLIF(COALESCE(NULLIF(i.sku,''), w.sku), '') IS NOT NULL AND LOWER(p_sku.sku) = LOWER(COALESCE(NULLIF(i.sku,''), w.sku)))
+                ORDER BY i.created_at DESC
+            `),
+            pool.query(`
+                SELECT oi.product_id,
+                       COALESCE(NULLIF(p.sku, ''), NULLIF(oi.sku, ''), '') AS sku,
+                       COALESCE(NULLIF(p.product_name, ''), NULLIF(oi.product_name, ''), 'Sản phẩm') AS product_name,
+                       COALESCE(p.brand, '') AS brand,
+                       COALESCE(p.category, '') AS category,
+                       COALESCE(p.image_url, '') AS image_url,
+                       TO_CHAR(o.created_at, 'YYYY-MM') AS ym,
+                       SUM(COALESCE(oi.quantity, 0)) AS sold_qty
+                FROM order_items oi
+                JOIN orders o ON oi.order_id = o.id
+                LEFT JOIN products p ON oi.product_id = p.id
+                WHERE COALESCE(o.status, '') NOT IN ('CANCELLED', 'RETURNED')
+                  ${sinceDate ? `AND o.created_at >= $1` : ''}
+                GROUP BY oi.product_id, COALESCE(NULLIF(p.sku, ''), NULLIF(oi.sku, ''), ''), COALESCE(NULLIF(p.product_name, ''), NULLIF(oi.product_name, ''), 'Sản phẩm'), COALESCE(p.brand, ''), COALESCE(p.category, ''), COALESCE(p.image_url, ''), TO_CHAR(o.created_at, 'YYYY-MM')
+            `, sinceDate ? [sinceDate] : []),
+            pool.query(`SELECT COUNT(*)::int AS cnt FROM warranties WHERE COALESCE(status, 'ACTIVE') <> 'NO_WARRANTY'`).catch(() => ({ rows: [{ cnt: 0 }] })),
+            pool.query(`
+                SELECT id, username, full_name, role
+                FROM users
+                WHERE COALESCE(status, 'ACTIVE') <> 'INACTIVE'
+                  AND UPPER(COALESCE(role, '')) IN ('KY_THUAT', 'TECH', 'BAO_HANH', 'ADMIN', 'SUPER_ADMIN', 'GIAM_DOC', 'NHAN_VIEN_KHO', 'WAREHOUSE', 'SALE_ADMIN')
+                ORDER BY CASE WHEN UPPER(COALESCE(role,'')) IN ('KY_THUAT','TECH','BAO_HANH') THEN 0 ELSE 1 END, full_name ASC
+            `).catch(() => ({ rows: [] })),
+            pool.query(`
+                SELECT r.id, r.order_code, r.customer_name, r.customer_phone, r.reason, r.status, r.created_at,
+                       COALESCE((
+                           SELECT json_agg(json_build_object(
+                               'product_id', ri.product_id,
+                               'product_name', ri.product_name,
+                               'return_qty', ri.return_qty,
+                               'defect_qty', ri.defect_qty,
+                               'qc_status', ri.qc_status
+                           ))
+                           FROM return_items ri
+                           WHERE ri.return_id = r.id
+                       ), '[]'::json) AS items
+                FROM return_orders r
+                WHERE COALESCE(r.status, 'PENDING_QC') <> 'COMPLETED'
+                ORDER BY r.created_at DESC
+                LIMIT 20
+            `).catch((e) => { console.warn('[Warranty] pending_returns warn:', e.message); return { rows: [] }; })
+        ]);
+
+        const nowMs = Date.now();
+        const OVERDUE_MS = 3 * 24 * 60 * 60 * 1000;
+
+        // Hàm khớp scope lọc nhóm thiết bị
+        const matchScope = (groupKey) => {
+            if (deviceScope === 'all') return true;
+            if (deviceScope === 'main') return groupKey !== 'accessory';
+            return groupKey === deviceScope;
+        };
+
+        // 1. Gom sản phẩm bán ra theo product_key & tháng
+        const productMap = new Map();
+        const groupMap = new Map();
+        const brandMap = new Map();
+        const monthlyMap = new Map();
+
+        const ensureGroup = (gk) => {
+            if (!groupMap.has(gk)) {
+                groupMap.set(gk, {
+                    key: gk,
+                    label: DEVICE_GROUP_LABELS[gk] || 'Thiết Bị Khác',
+                    sold_qty: 0,
+                    warranty_qty: 0,
+                    open_qty: 0,
+                    completed_qty: 0
+                });
+            }
+            return groupMap.get(gk);
+        };
+
+        const ensureBrand = (br) => {
+            const key = br || 'Khác';
+            if (!brandMap.has(key)) {
+                brandMap.set(key, { brand: key, sold_qty: 0, warranty_qty: 0, open_qty: 0 });
+            }
+            return brandMap.get(key);
+        };
+
+        const ensureMonth = (ym) => {
+            if (!ym) return null;
+            if (!monthlyMap.has(ym)) {
+                const [y, m] = ym.split('-');
+                monthlyMap.set(ym, { month: ym, label: `T${parseInt(m, 10)}/${String(y).slice(-2)}`, sold_qty: 0, warranty_qty: 0 });
+            }
+            return monthlyMap.get(ym);
+        };
+
+        // Khởi tạo sẵn 6 tháng gần nhất (hoặc 12 tháng nếu chọn 1 năm / tất cả) để biểu đồ không bị gãy trục thời gian
+        const monthsCount = (range === '30d' || range === '90d') ? 6 : 12;
+        const baseNow = new Date();
+        for (let i = monthsCount - 1; i >= 0; i--) {
+            const d = new Date(baseNow.getFullYear(), baseNow.getMonth() - i, 1);
+            const ym = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+            ensureMonth(ym);
+        }
+
+        const makeProdKey = (pid, sku, name) => {
+            if (pid) return `pid:${pid}`;
+            if (sku) return `sku:${String(sku).trim().toLowerCase()}`;
+            return `name:${String(name || 'khac').trim().toLowerCase()}`;
+        };
+
+        let totalSoldPeriod = 0;
+        let totalSoldAll = 0;
+
+        for (const r of soldRes.rows) {
+            const qty = Math.max(0, Number(r.sold_qty || 0));
+            if (qty <= 0) continue;
+            const gKey = classifyDeviceGroup(r.product_name, r.category);
+            const br = extractBrand(r.brand, r.category, r.product_name);
+            totalSoldAll += qty;
+
+            const gObj = ensureGroup(gKey);
+            gObj.sold_qty += qty;
+
+            if (!matchScope(gKey)) continue;
+
+            totalSoldPeriod += qty;
+            ensureBrand(br).sold_qty += qty;
+            const mObj = ensureMonth(r.ym);
+            if (mObj) mObj.sold_qty += qty;
+
+            const pKey = makeProdKey(r.product_id, r.sku, r.product_name);
+            if (!productMap.has(pKey)) {
+                productMap.set(pKey, {
+                    key: pKey,
+                    product_id: r.product_id || null,
+                    sku: r.sku || '',
+                    product_name: r.product_name || 'Thiết bị',
+                    brand: br,
+                    category: r.category || '',
+                    device_group: gKey,
+                    device_group_label: DEVICE_GROUP_LABELS[gKey] || 'Thiết Bị Khác',
+                    image_url: r.image_url || '',
+                    sold_qty: 0,
+                    warranty_qty: 0,
+                    open_qty: 0,
+                    completed_qty: 0,
+                    error_codes: {},
+                    last_claim_at: null
+                });
+            }
+            productMap.get(pKey).sold_qty += qty;
+        }
+
+        // 2. Tổng hợp toàn bộ phiếu bảo hành (Backlog hiện tại = toàn bộ phiếu chưa xong; tỷ lệ lỗi = theo kỳ lọc)
+        const byStatus = {
+            'Đang tiếp nhận': 0,
+            'Chờ linh kiện': 0,
+            'Đang sửa chữa': 0,
+            'Đã hoàn thành': 0
+        };
+        let backlogTickets = 0;
+        let backlogUnits = 0;
+        let urgentOpen = 0;
+        let overdueOpen = 0;
+        let totalClaimsPeriod = 0;
+        let totalClaimUnitsPeriod = 0;
+        let totalRepairCost = 0;
+        let resolvedHoursSum = 0;
+        let resolvedCountForAvg = 0;
+
+        const rootCauseMap = new Map();
+        const errorCodeMap = new Map();
+        const resolutionMap = new Map();
+        const techStatsMap = new Map();
+
+        // Pre-seed kỹ thuật viên chính để kể cả KTV chưa có phiếu vẫn hiện trong bảng hiệu suất
+        for (const t of techsRes.rows) {
+            if (['KY_THUAT', 'TECH', 'BAO_HANH'].includes(String(t.role || '').toUpperCase())) {
+                techStatsMap.set(String(t.full_name || t.username), {
+                    id: t.id,
+                    name: t.full_name || t.username,
+                    role: t.role,
+                    open_count: 0,
+                    waiting_parts_count: 0,
+                    in_progress_count: 0,
+                    completed_count: 0,
+                    hours_sum: 0,
+                    hours_cnt: 0
+                });
+            }
+        }
+
+        for (const issue of issuesRes.rows) {
+            const st = issue.status || 'Đang tiếp nhận';
+            const units = Math.max(1, parseInt(issue.quantity, 10) || 1);
+            const createdMs = issue.created_at ? new Date(issue.created_at).getTime() : nowMs;
+            const isCompleted = st === 'Đã hoàn thành';
+            const isOpen = !isCompleted;
+            const isOverdue = isOpen && (nowMs - createdMs > OVERDUE_MS);
+            const gKey = classifyDeviceGroup(issue.resolved_product_name, issue.resolved_category);
+            const br = extractBrand(issue.resolved_brand, issue.resolved_category, issue.resolved_product_name);
+
+            // Backlog thực tế hiện tại (luôn tính trên tất cả phiếu đang mở bất kể ngày tạo)
+            if (isOpen) {
+                backlogTickets += 1;
+                backlogUnits += units;
+                if (issue.priority === 'KHAN_CAP') urgentOpen += 1;
+                if (isOverdue) overdueOpen += 1;
+            }
+
+            // Kiểm tra kỳ lọc cho các chỉ số thống kê tỷ lệ
+            const inPeriod = !sinceDate || createdMs >= sinceDate.getTime();
+            if (!inPeriod) continue;
+
+            byStatus[st] = (byStatus[st] || 0) + 1;
+            totalRepairCost += Number(issue.repair_cost || 0);
+
+            if (isCompleted) {
+                const doneMs = issue.completed_at
+                    ? new Date(issue.completed_at).getTime()
+                    : (issue.updated_at ? new Date(issue.updated_at).getTime() : nowMs);
+                const hrs = Math.max(0.5, (doneMs - createdMs) / (1000 * 60 * 60));
+                resolvedHoursSum += hrs;
+                resolvedCountForAvg += 1;
+            }
+
+            // Phân bổ nguyên nhân / mã lỗi / phương án
+            const rc = String(issue.root_cause || '').trim() || 'CHUA_PHAN_LOAI';
+            rootCauseMap.set(rc, (rootCauseMap.get(rc) || 0) + units);
+
+            const ec = String(issue.error_code || '').trim().toUpperCase();
+            if (ec) errorCodeMap.set(ec, (errorCodeMap.get(ec) || 0) + units);
+
+            const resType = String(issue.resolution_type || '').trim() || (isCompleted ? 'SUA_CHUA' : 'DANG_XU_LY');
+            resolutionMap.set(resType, (resolutionMap.get(resType) || 0) + units);
+
+            // Hiệu suất KTV
+            const techName = String(issue.assigned_to_name || '').trim() || 'Chưa phân công';
+            if (!techStatsMap.has(techName)) {
+                techStatsMap.set(techName, {
+                    id: issue.assigned_to_id || null,
+                    name: techName,
+                    role: '',
+                    open_count: 0,
+                    waiting_parts_count: 0,
+                    in_progress_count: 0,
+                    completed_count: 0,
+                    hours_sum: 0,
+                    hours_cnt: 0
+                });
+            }
+            const ts = techStatsMap.get(techName);
+            if (isCompleted) {
+                ts.completed_count += 1;
+                const doneMs = issue.completed_at ? new Date(issue.completed_at).getTime() : (issue.updated_at ? new Date(issue.updated_at).getTime() : nowMs);
+                ts.hours_sum += Math.max(0.5, (doneMs - createdMs) / (1000 * 60 * 60));
+                ts.hours_cnt += 1;
+            } else {
+                ts.open_count += 1;
+                if (st === 'Chờ linh kiện') ts.waiting_parts_count += 1;
+                if (st === 'Đang sửa chữa') ts.in_progress_count += 1;
+            }
+
+            // Luôn cập nhật groupMap
+            const gObj = ensureGroup(gKey);
+            gObj.warranty_qty += units;
+            if (isOpen) gObj.open_qty += units;
+            else gObj.completed_qty += units;
+
+            if (!matchScope(gKey)) continue;
+
+            totalClaimsPeriod += 1;
+            totalClaimUnitsPeriod += units;
+
+            const bObj = ensureBrand(br);
+            bObj.warranty_qty += units;
+            if (isOpen) bObj.open_qty += units;
+
+            const dObj = new Date(createdMs);
+            const ym = `${dObj.getFullYear()}-${String(dObj.getMonth() + 1).padStart(2, '0')}`;
+            const mObj = ensureMonth(ym);
+            if (mObj) mObj.warranty_qty += units;
+
+            const pKey = makeProdKey(issue.resolved_product_id, issue.resolved_sku, issue.resolved_product_name);
+            if (!productMap.has(pKey)) {
+                productMap.set(pKey, {
+                    key: pKey,
+                    product_id: issue.resolved_product_id || null,
+                    sku: issue.resolved_sku || '',
+                    product_name: issue.resolved_product_name || 'Thiết bị',
+                    brand: br,
+                    category: issue.resolved_category || '',
+                    device_group: gKey,
+                    device_group_label: DEVICE_GROUP_LABELS[gKey] || 'Thiết Bị Khác',
+                    image_url: issue.resolved_image_url || '',
+                    sold_qty: 0,
+                    warranty_qty: 0,
+                    open_qty: 0,
+                    completed_qty: 0,
+                    error_codes: {},
+                    last_claim_at: null
+                });
+            }
+            const pObj = productMap.get(pKey);
+            pObj.warranty_qty += units;
+            if (isOpen) pObj.open_qty += units;
+            else pObj.completed_qty += units;
+            if (ec) pObj.error_codes[ec] = (pObj.error_codes[ec] || 0) + 1;
+            if (!pObj.last_claim_at || createdMs > new Date(pObj.last_claim_at).getTime()) {
+                pObj.last_claim_at = issue.created_at;
+            }
+        }
+
+        const calcRate = (wQty, sQty) => {
+            if (!wQty || wQty <= 0) return 0;
+            if (!sQty || sQty <= 0) return null; // Có bảo hành nhưng chưa ghi nhận bán ra trong kỳ
+            return Number(((wQty / sQty) * 100).toFixed(2));
+        };
+
+        const defectRatePct = totalSoldPeriod > 0
+            ? Number(((totalClaimUnitsPeriod / totalSoldPeriod) * 100).toFixed(2))
+            : 0;
+        const healthLevel = defectRatePct >= 5 ? 'HIGH' : (defectRatePct >= 2 ? 'WARN' : 'GOOD');
+
+        const monthlyTrend = Array.from(monthlyMap.values())
+            .sort((a, b) => a.month.localeCompare(b.month))
+            .slice(-monthsCount)
+            .map(m => ({
+                ...m,
+                defect_rate_pct: m.sold_qty > 0 ? Number(((m.warranty_qty / m.sold_qty) * 100).toFixed(2)) : 0
+            }));
+
+        const byGroup = Array.from(groupMap.values())
+            .map(g => ({
+                ...g,
+                defect_rate_pct: calcRate(g.warranty_qty, g.sold_qty) ?? 0
+            }))
+            .sort((a, b) => (b.warranty_qty - a.warranty_qty) || (b.sold_qty - a.sold_qty));
+
+        const byProduct = Array.from(productMap.values())
+            .map(p => {
+                const topErrEntry = Object.entries(p.error_codes).sort((a, b) => b[1] - a[1])[0];
+                return {
+                    key: p.key,
+                    product_id: p.product_id,
+                    sku: p.sku,
+                    product_name: p.product_name,
+                    brand: p.brand,
+                    category: p.category,
+                    device_group: p.device_group,
+                    device_group_label: p.device_group_label,
+                    image_url: p.image_url,
+                    sold_qty: Math.round(p.sold_qty * 100) / 100,
+                    warranty_qty: p.warranty_qty,
+                    open_qty: p.open_qty,
+                    completed_qty: p.completed_qty,
+                    defect_rate_pct: calcRate(p.warranty_qty, p.sold_qty),
+                    top_error_code: topErrEntry ? topErrEntry[0] : '',
+                    last_claim_at: p.last_claim_at
+                };
+            })
+            .sort((a, b) => {
+                if ((b.warranty_qty > 0) !== (a.warranty_qty > 0)) return b.warranty_qty > 0 ? 1 : -1;
+                const rA = a.defect_rate_pct ?? 999;
+                const rB = b.defect_rate_pct ?? 999;
+                if (b.warranty_qty > 0 && a.warranty_qty > 0 && rB !== rA) return rB - rA;
+                return b.sold_qty - a.sold_qty;
+            })
+            .slice(0, 120);
+
+        const byBrand = Array.from(brandMap.values())
+            .filter(b => b.sold_qty > 0 || b.warranty_qty > 0)
+            .map(b => ({
+                ...b,
+                sold_qty: Math.round(b.sold_qty * 100) / 100,
+                defect_rate_pct: calcRate(b.warranty_qty, b.sold_qty) ?? 0
+            }))
+            .sort((a, b) => (b.warranty_qty - a.warranty_qty) || (b.sold_qty - a.sold_qty))
+            .slice(0, 20);
+
+        const byRootCause = Array.from(rootCauseMap.entries())
+            .map(([code, count]) => ({ code, count }))
+            .sort((a, b) => b.count - a.count);
+
+        const byErrorCode = Array.from(errorCodeMap.entries())
+            .map(([code, count]) => ({ code, count }))
+            .sort((a, b) => b.count - a.count)
+            .slice(0, 10);
+
+        const byResolution = Array.from(resolutionMap.entries())
+            .map(([code, count]) => ({ code, count }))
+            .sort((a, b) => b.count - a.count);
+
+        const byTechnician = Array.from(techStatsMap.values())
+            .map(t => ({
+                id: t.id,
+                name: t.name,
+                role: t.role,
+                open_count: t.open_count,
+                waiting_parts_count: t.waiting_parts_count,
+                in_progress_count: t.in_progress_count,
+                completed_count: t.completed_count,
+                avg_hours: t.hours_cnt > 0 ? Number((t.hours_sum / t.hours_cnt).toFixed(1)) : null
+            }))
+            .sort((a, b) => (b.open_count - a.open_count) || (b.completed_count - a.completed_count));
+
+        const pendingReturns = returnsRes.rows || [];
+        const pendingReturnUnits = pendingReturns.reduce((acc, r) => {
+            const items = Array.isArray(r.items) ? r.items : [];
+            return acc + items.reduce((s, it) => s + Number(it.return_qty || 0), 0);
+        }, 0);
+
+        const totalPeriodTickets = Object.values(byStatus).reduce((s, n) => s + n, 0);
+        const completionRatePct = totalPeriodTickets > 0
+            ? Math.round(((byStatus['Đã hoàn thành'] || 0) / totalPeriodTickets) * 100)
+            : 0;
+
+        res.json({
+            success: true,
+            filters: { range, device_scope: deviceScope },
+            summary: {
+                backlog_tickets: backlogTickets,
+                backlog_units: backlogUnits,
+                urgent_open: urgentOpen,
+                overdue_open: overdueOpen,
+                by_status: byStatus,
+                total_claims_period: totalClaimsPeriod,
+                total_claim_units_period: totalClaimUnitsPeriod,
+                total_sold_period: Math.round(totalSoldPeriod * 100) / 100,
+                total_sold_all: Math.round(totalSoldAll * 100) / 100,
+                defect_rate_pct: defectRatePct,
+                health_level: healthLevel,
+                avg_resolution_hours: resolvedCountForAvg > 0 ? Number((resolvedHoursSum / resolvedCountForAvg).toFixed(1)) : null,
+                completion_rate_pct: completionRatePct,
+                total_repair_cost: totalRepairCost,
+                active_warranties_count: warrantiesCountRes.rows[0]?.cnt || 0,
+                pending_returns_count: pendingReturns.length,
+                pending_return_units: pendingReturnUnits
+            },
+            monthly_trend: monthlyTrend,
+            by_group: byGroup,
+            by_product: byProduct,
+            by_brand: byBrand,
+            by_root_cause: byRootCause,
+            by_error_code: byErrorCode,
+            by_resolution: byResolution,
+            by_technician: byTechnician,
+            technicians: techsRes.rows || [],
+            pending_returns: pendingReturns
+        });
+    } catch (err) {
+        console.error('[Warranty] GET /analytics/overview error:', err);
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
 
 // ==========================================
 // 6. ADMIN API: TẤT CẢ PHIẾU YÊU CẦU BẢO HÀNH (CLAIMS / TICKETS)
@@ -668,7 +1226,7 @@ function ensureQuickClaimCols() {
 router.get('/claims/all', async (req, res) => {
     try {
         await ensureQuickClaimCols();
-        const { status, priority, search } = req.query;
+        const { status, priority, search, assigned_to_id, product_id, overdue } = req.query;
         let conditions = [];
         let params = [];
 
@@ -682,6 +1240,24 @@ router.get('/claims/all', async (req, res) => {
             conditions.push(`i.priority = $${params.length}`);
         }
 
+        if (assigned_to_id && assigned_to_id !== 'all') {
+            if (assigned_to_id === 'unassigned') {
+                conditions.push(`(i.assigned_to_id IS NULL AND COALESCE(i.assigned_to_name, '') = '')`);
+            } else {
+                params.push(parseInt(assigned_to_id, 10));
+                conditions.push(`i.assigned_to_id = $${params.length}`);
+            }
+        }
+
+        if (product_id && product_id !== 'all') {
+            params.push(parseInt(product_id, 10));
+            conditions.push(`COALESCE(i.product_id, w.product_id) = $${params.length}`);
+        }
+
+        if (overdue === '1' || overdue === 'true') {
+            conditions.push(`i.status <> 'Đã hoàn thành' AND i.created_at < (CURRENT_TIMESTAMP - INTERVAL '3 days')`);
+        }
+
         if (search) {
             params.push(`%${search.trim().toLowerCase()}%`);
             conditions.push(`(
@@ -689,25 +1265,56 @@ router.get('/claims/all', async (req, res) => {
                 LOWER(COALESCE(i.serial_number, '')) LIKE $${params.length} OR 
                 LOWER(COALESCE(i.customer_name, '')) LIKE $${params.length} OR 
                 LOWER(COALESCE(i.customer_phone, '')) LIKE $${params.length} OR
-                LOWER(COALESCE(i.custom_product_name, '')) LIKE $${params.length}
+                LOWER(COALESCE(i.custom_product_name, '')) LIKE $${params.length} OR
+                LOWER(COALESCE(i.sku, '')) LIKE $${params.length} OR
+                LOWER(COALESCE(i.error_code, '')) LIKE $${params.length} OR
+                LOWER(COALESCE(i.assigned_to_name, '')) LIKE $${params.length}
             )`);
         }
 
         const whereSql = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
 
         const result = await pool.query(`
-            SELECT i.*, 
-                   COALESCE(NULLIF(i.custom_product_name, ''), NULLIF(w.custom_product_name, ''), p.product_name, 'Thiết Bị Năng Lượng') AS product_name,
-                   p.sku, p.image_url,
+            SELECT i.*,
+                   COALESCE(i.product_id, w.product_id, p_direct.id, p_sku.id) AS resolved_product_id,
+                   COALESCE(NULLIF(i.custom_product_name, ''), NULLIF(w.custom_product_name, ''), p_direct.product_name, p_sku.product_name, 'Thiết Bị Năng Lượng') AS product_name,
+                   COALESCE(NULLIF(i.sku, ''), NULLIF(w.sku, ''), p_direct.sku, p_sku.sku, '') AS sku,
+                   COALESCE(NULLIF(i.brand, ''), p_direct.brand, p_sku.brand, '') AS resolved_brand,
+                   COALESCE(p_direct.category, p_sku.category, '') AS category,
+                   COALESCE(p_direct.image_url, p_sku.image_url, '') AS image_url,
                    w.activated_at, w.warranty_months
             FROM warranty_issues i
             LEFT JOIN warranties w ON LOWER(TRIM(i.serial_number)) = LOWER(TRIM(w.serial_number))
-            LEFT JOIN products p ON (w.sku = p.sku OR w.product_id = p.id)
+            LEFT JOIN products p_direct ON p_direct.id = COALESCE(i.product_id, w.product_id)
+            LEFT JOIN products p_sku ON (p_direct.id IS NULL AND NULLIF(COALESCE(NULLIF(i.sku,''), w.sku), '') IS NOT NULL AND LOWER(p_sku.sku) = LOWER(COALESCE(NULLIF(i.sku,''), w.sku)))
             ${whereSql}
-            ORDER BY i.created_at DESC
+            ORDER BY CASE WHEN i.status = 'Đã hoàn thành' THEN 1 ELSE 0 END ASC,
+                     CASE WHEN i.priority = 'KHAN_CAP' THEN 0 ELSE 1 END ASC,
+                     i.created_at DESC
         `, params);
 
-        res.json({ success: true, count: result.rows.length, data: result.rows });
+        const nowMs = Date.now();
+        const rows = result.rows.map(r => {
+            const createdMs = r.created_at ? new Date(r.created_at).getTime() : nowMs;
+            const endMs = (r.status === 'Đã hoàn thành' && (r.completed_at || r.updated_at))
+                ? new Date(r.completed_at || r.updated_at).getTime()
+                : nowMs;
+            const daysOpen = Math.max(0, Math.floor((endMs - createdMs) / (1000 * 60 * 60 * 24)));
+            const isOverdue = r.status !== 'Đã hoàn thành' && (nowMs - createdMs > 3 * 24 * 60 * 60 * 1000);
+            const gKey = classifyDeviceGroup(r.product_name, r.category);
+            return {
+                ...r,
+                product_id: r.resolved_product_id || r.product_id || null,
+                brand: extractBrand(r.resolved_brand, r.category, r.product_name),
+                device_group: gKey,
+                device_group_label: DEVICE_GROUP_LABELS[gKey] || 'Thiết Bị Khác',
+                quantity: Math.max(1, parseInt(r.quantity, 10) || 1),
+                days_open: daysOpen,
+                is_overdue: isOverdue
+            };
+        });
+
+        res.json({ success: true, count: rows.length, data: rows });
     } catch (err) {
         res.status(500).json({ success: false, error: err.message });
     }
@@ -721,7 +1328,11 @@ router.post('/claims/quick', async (req, res) => {
         await ensureQuickClaimCols();
         const {
             serial_number,
+            product_id,
+            sku,
+            brand,
             product_name,
+            quantity,
             customer_name,
             customer_phone,
             customer_address,
@@ -731,6 +1342,11 @@ router.post('/claims/quick', async (req, res) => {
             priority,
             service_type,
             status,
+            assigned_to_id,
+            assigned_to_name,
+            root_cause,
+            resolution_type,
+            repair_cost,
             technician_notes,
             images
         } = req.body || {};
@@ -738,7 +1354,10 @@ router.post('/claims/quick', async (req, res) => {
         const cleanName = String(customer_name || '').trim();
         const cleanPhone = String(customer_phone || '').trim();
         const cleanDetail = String(detail || '').trim();
-        const cleanProduct = String(product_name || '').trim();
+        let cleanProduct = String(product_name || '').trim();
+        let cleanSku = String(sku || '').trim();
+        let cleanBrand = String(brand || '').trim();
+        let resolvedPid = parseInt(product_id, 10) || null;
         let cleanSerial = String(serial_number || '').trim().toUpperCase();
 
         if (!cleanName) return res.status(400).json({ success: false, error: 'Vui lòng nhập tên khách hàng!' });
@@ -746,6 +1365,26 @@ router.post('/claims/quick', async (req, res) => {
         if (!cleanDetail) return res.status(400).json({ success: false, error: 'Vui lòng nhập mô tả lỗi / sự cố!' });
         if (!cleanSerial) {
             cleanSerial = `NO-SN-${Date.now().toString().slice(-6)}`;
+        }
+
+        // Tự động liên kết product_id / sku nếu chọn sản phẩm hoặc tên khớp sản phẩm trong hệ thống
+        if (resolvedPid) {
+            const pRes = await pool.query(`SELECT id, sku, product_name, brand FROM products WHERE id = $1 LIMIT 1`, [resolvedPid]).catch(() => ({ rows: [] }));
+            if (pRes.rows[0]) {
+                if (!cleanProduct) cleanProduct = pRes.rows[0].product_name || '';
+                if (!cleanSku) cleanSku = pRes.rows[0].sku || '';
+                if (!cleanBrand) cleanBrand = pRes.rows[0].brand || '';
+            }
+        } else if (cleanSku || cleanProduct) {
+            const pRes = await pool.query(
+                `SELECT id, sku, product_name, brand FROM products WHERE (NULLIF($1,'') IS NOT NULL AND LOWER(sku) = LOWER($1)) OR (NULLIF($2,'') IS NOT NULL AND LOWER(product_name) = LOWER($2)) LIMIT 1`,
+                [cleanSku, cleanProduct]
+            ).catch(() => ({ rows: [] }));
+            if (pRes.rows[0]) {
+                resolvedPid = pRes.rows[0].id;
+                if (!cleanSku) cleanSku = pRes.rows[0].sku || '';
+                if (!cleanBrand) cleanBrand = pRes.rows[0].brand || '';
+            }
         }
 
         const staffName = (req.user && (req.user.full_name || req.user.username)) || 'Nhân viên';
@@ -756,18 +1395,34 @@ router.post('/claims/quick', async (req, res) => {
         const allowedStatuses = new Set(['Đang tiếp nhận', 'Chờ linh kiện', 'Đang sửa chữa', 'Đã hoàn thành']);
         const finalStatus = allowedStatuses.has(status) ? status : 'Đang tiếp nhận';
         const finalTechNote = String(technician_notes || '').trim() || `Nhân viên ${staffName} tạo phiếu bảo hành thay khách`;
+        const finalQty = Math.max(1, parseInt(quantity, 10) || 1);
+        const finalAssignedId = parseInt(assigned_to_id, 10) || null;
+        const finalAssignedName = String(assigned_to_name || '').trim();
+        const finalCost = Math.max(0, Number(repair_cost) || 0);
+        const initialLog = JSON.stringify([{
+            at: new Date().toISOString(),
+            by: staffName,
+            action: `Tạo phiếu (${finalStatus})`,
+            note: finalAssignedName ? `Phân công: ${finalAssignedName}` : finalTechNote
+        }]);
+
+        const completedAtVal = finalStatus === 'Đã hoàn thành' ? new Date() : null;
 
         const result = await pool.query(`
             INSERT INTO warranty_issues (
                 serial_number, request_code, customer_name, customer_phone, customer_address,
-                custom_product_name, created_by_name,
+                product_id, sku, brand, custom_product_name, quantity, created_by_name,
+                assigned_to_id, assigned_to_name, root_cause, resolution_type, repair_cost,
                 detail, error_code, issue_type, priority, service_type, images,
-                status, technician_notes, created_at, updated_at
+                status, technician_notes, activity_log,
+                received_at, completed_at, created_at, updated_at
             ) VALUES (
                 $1, $2, $3, $4, $5,
-                $6, $7,
-                $8, $9, $10, $11, $12, $13::jsonb,
-                $14, $15,
+                $6, $7, $8, $9, $10, $11,
+                $12, $13, $14, $15, $16,
+                $17, $18, $19, $20, $21, $22::jsonb,
+                $23, $24, $25::jsonb,
+                CURRENT_TIMESTAMP, $26,
                 CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
             ) RETURNING *
         `, [
@@ -776,8 +1431,17 @@ router.post('/claims/quick', async (req, res) => {
             cleanName,
             cleanPhone,
             String(customer_address || '').trim(),
+            resolvedPid,
+            cleanSku,
+            cleanBrand,
             cleanProduct,
+            finalQty,
             staffName,
+            finalAssignedId,
+            finalAssignedName,
+            String(root_cause || '').trim(),
+            String(resolution_type || '').trim(),
+            finalCost,
             cleanDetail,
             String(error_code || '').trim(),
             String(issue_type || 'Sự cố thiết bị').trim(),
@@ -785,7 +1449,9 @@ router.post('/claims/quick', async (req, res) => {
             service_type || 'GUI_TRUNG_TAM',
             imageJson,
             finalStatus,
-            finalTechNote
+            finalTechNote,
+            initialLog,
+            completedAtVal
         ]);
 
         res.json({
@@ -796,6 +1462,142 @@ router.post('/claims/quick', async (req, res) => {
         });
     } catch (err) {
         console.error('[Warranty] POST /claims/quick error:', err.message);
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+
+// ==========================================
+// 6.55 STAFF API: CẬP NHẬT WORKFLOW XỬ LÝ BẢO HÀNH KỸ THUẬT
+// ==========================================
+router.put('/claims/:id/workflow', async (req, res) => {
+    try {
+        await ensureQuickClaimCols();
+        const id = parseInt(req.params.id, 10);
+        if (!Number.isFinite(id) || id <= 0) {
+            return res.status(400).json({ success: false, error: 'ID phiếu không hợp lệ!' });
+        }
+
+        const existingRes = await pool.query(`SELECT * FROM warranty_issues WHERE id = $1 LIMIT 1`, [id]);
+        if (existingRes.rows.length === 0) {
+            return res.status(404).json({ success: false, error: 'Không tìm thấy phiếu bảo hành!' });
+        }
+        const cur = existingRes.rows[0];
+
+        const {
+            status,
+            priority,
+            service_type,
+            assigned_to_id,
+            assigned_to_name,
+            resolution_type,
+            root_cause,
+            repair_cost,
+            technician_notes,
+            detail,
+            error_code,
+            product_id,
+            sku,
+            brand,
+            custom_product_name,
+            quantity,
+            images,
+            log_note
+        } = req.body || {};
+
+        const staffName = (req.user && (req.user.full_name || req.user.username)) || 'Kỹ thuật';
+        const nextStatus = status !== undefined ? status : cur.status;
+        const nextPriority = priority !== undefined ? priority : cur.priority;
+        const nextService = service_type !== undefined ? service_type : cur.service_type;
+        const nextAssignedId = assigned_to_id !== undefined ? (parseInt(assigned_to_id, 10) || null) : cur.assigned_to_id;
+        const nextAssignedName = assigned_to_name !== undefined ? String(assigned_to_name || '').trim() : (cur.assigned_to_name || '');
+        const nextResType = resolution_type !== undefined ? String(resolution_type || '').trim() : (cur.resolution_type || '');
+        const nextRootCause = root_cause !== undefined ? String(root_cause || '').trim() : (cur.root_cause || '');
+        const nextCost = repair_cost !== undefined ? Math.max(0, Number(repair_cost) || 0) : Number(cur.repair_cost || 0);
+        const nextTechNotes = technician_notes !== undefined ? String(technician_notes || '') : (cur.technician_notes || '');
+        const nextDetail = detail !== undefined ? String(detail || '') : (cur.detail || '');
+        const nextErrorCode = error_code !== undefined ? String(error_code || '').trim() : (cur.error_code || '');
+        const nextQty = quantity !== undefined ? Math.max(1, parseInt(quantity, 10) || 1) : Math.max(1, parseInt(cur.quantity, 10) || 1);
+
+        let nextPid = product_id !== undefined ? (parseInt(product_id, 10) || null) : cur.product_id;
+        let nextSku = sku !== undefined ? String(sku || '').trim() : (cur.sku || '');
+        let nextBrand = brand !== undefined ? String(brand || '').trim() : (cur.brand || '');
+        let nextProdName = custom_product_name !== undefined ? String(custom_product_name || '').trim() : (cur.custom_product_name || '');
+
+        if (product_id !== undefined && nextPid) {
+            const pRes = await pool.query(`SELECT id, sku, product_name, brand FROM products WHERE id = $1 LIMIT 1`, [nextPid]).catch(() => ({ rows: [] }));
+            if (pRes.rows[0]) {
+                nextSku = pRes.rows[0].sku || nextSku;
+                nextBrand = pRes.rows[0].brand || nextBrand;
+                if (!nextProdName || custom_product_name === undefined) nextProdName = pRes.rows[0].product_name || nextProdName;
+            }
+        }
+
+        const nextImages = Array.isArray(images)
+            ? JSON.stringify(images.filter(Boolean))
+            : (typeof cur.images === 'string' ? cur.images : JSON.stringify(cur.images || []));
+
+        // Ghi nhật ký thay đổi
+        const changes = [];
+        if (nextStatus !== cur.status) changes.push(`Trạng thái: ${cur.status || 'Mới'} → ${nextStatus}`);
+        if (nextAssignedName !== (cur.assigned_to_name || '')) changes.push(`Phân công: ${nextAssignedName || 'Chưa phân công'}`);
+        if (nextResType && nextResType !== (cur.resolution_type || '')) changes.push(`Phương án: ${nextResType}`);
+        if (nextRootCause && nextRootCause !== (cur.root_cause || '')) changes.push(`Nguyên nhân: ${nextRootCause}`);
+        if (log_note) changes.push(String(log_note).trim());
+
+        let logArr = Array.isArray(cur.activity_log) ? cur.activity_log : [];
+        if (typeof cur.activity_log === 'string') {
+            try { logArr = JSON.parse(cur.activity_log) || []; } catch (e) { logArr = []; }
+        }
+        if (changes.length > 0 || (technician_notes !== undefined && nextTechNotes !== (cur.technician_notes || ''))) {
+            logArr.unshift({
+                at: new Date().toISOString(),
+                by: staffName,
+                action: changes.length > 0 ? changes.join(' · ') : 'Cập nhật ghi chú kỹ thuật',
+                note: nextTechNotes ? nextTechNotes.slice(0, 220) : ''
+            });
+            logArr = logArr.slice(0, 40);
+        }
+
+        const completedAtSql = nextStatus === 'Đã hoàn thành'
+            ? `COALESCE(completed_at, CURRENT_TIMESTAMP)`
+            : `NULL`;
+
+        const updateRes = await pool.query(`
+            UPDATE warranty_issues
+            SET status = $1,
+                priority = $2,
+                service_type = $3,
+                assigned_to_id = $4,
+                assigned_to_name = $5,
+                resolution_type = $6,
+                root_cause = $7,
+                repair_cost = $8,
+                technician_notes = $9,
+                detail = $10,
+                error_code = $11,
+                product_id = $12,
+                sku = $13,
+                brand = $14,
+                custom_product_name = $15,
+                quantity = $16,
+                images = $17::jsonb,
+                activity_log = $18::jsonb,
+                received_at = COALESCE(received_at, CURRENT_TIMESTAMP),
+                completed_at = ${completedAtSql},
+                updated_at = CURRENT_TIMESTAMP
+            WHERE id = $19
+            RETURNING *
+        `, [
+            nextStatus, nextPriority, nextService,
+            nextAssignedId, nextAssignedName, nextResType, nextRootCause, nextCost,
+            nextTechNotes, nextDetail, nextErrorCode,
+            nextPid, nextSku, nextBrand, nextProdName, nextQty,
+            nextImages, JSON.stringify(logArr), id
+        ]);
+
+        res.json({ success: true, message: '✅ Đã cập nhật xử lý bảo hành!', data: updateRes.rows[0] });
+    } catch (err) {
+        console.error('[Warranty] PUT /claims/:id/workflow error:', err.message);
         res.status(500).json({ success: false, error: err.message });
     }
 });

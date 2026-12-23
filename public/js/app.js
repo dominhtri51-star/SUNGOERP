@@ -529,11 +529,12 @@ const ALL_SYSTEM_GROUPS = [
     },
     { 
         group: 'Kỹ Thuật & Thi Công', 
-        roles: ['ADMIN', 'BAO_HANH', 'KY_THUAT', 'TECH'], 
+        roles: ['ADMIN', 'BAO_HANH', 'KY_THUAT', 'TECH', 'SALE_ADMIN', 'NHAN_VIEN_KHO', 'WAREHOUSE', 'THU_MUA'], 
         items: [ 
+            { id: 'warranty-hub', icon: 'fa-screwdriver-wrench text-orange-400', title: 'Trung Tâm Xử Lý Bảo Hành', desc: 'Bảng xử lý bảo hành kỹ thuật, phân công KTV & tỷ lệ lỗi / bán ra' },
+            { id: 'warranty-list', icon: 'fa-barcode', title: 'Quản Lý Mã Serial', desc: 'Tra cứu serial pin & inverter' },
             { id: 'project-list', icon: 'fa-folder-open', title: 'Lưu Trữ Hồ Sơ Dự Án', desc: 'Hồ sơ kỹ thuật, bản vẽ CAD' }, 
-            { id: 'om-schedule', icon: 'fa-tools', title: 'Lịch Bảo Trì O&M', desc: 'Lập lịch bảo dưỡng định kỳ solar' }, 
-            { id: 'warranty-list', icon: 'fa-barcode', title: 'Quản Lý Mã Serial', desc: 'Tra cứu serial pin & inverter' } 
+            { id: 'om-schedule', icon: 'fa-tools', title: 'Lịch Bảo Trì O&M', desc: 'Lập lịch bảo dưỡng định kỳ solar' }
         ] 
     },
     { 
@@ -754,18 +755,21 @@ const DEFAULT_ROLE_PERMISSIONS = {
         'price-list': 'EDIT',
         'project-list': 'EDIT',
         'om-schedule': 'EDIT',
+        'warranty-hub': 'EDIT',
         'warranty-list': 'EDIT'
     },
     'TECH': {
         'admin-products': 'VIEW',
         'project-list': 'EDIT',
         'om-schedule': 'EDIT',
+        'warranty-hub': 'EDIT',
         'warranty-list': 'EDIT'
     },
     'BAO_HANH': {
         'admin-products': 'VIEW',
         'project-list': 'EDIT',
         'om-schedule': 'EDIT',
+        'warranty-hub': 'EDIT',
         'warranty-list': 'EDIT'
     },
     'HR': {
@@ -976,21 +980,21 @@ const roleBottomNavs = {
     ],
     'KY_THUAT': [
         { id: 'workplace', icon: 'fa-comments', label: 'Workplace' },
-        { id: 'project-list', icon: 'fa-folder-open', label: 'Hồ Sơ DA' },
+        { id: 'warranty-hub', icon: 'fa-screwdriver-wrench', label: 'Xử Lý BH' },
         { id: 'om-schedule', icon: 'fa-tools', label: 'Lịch O&M' },
         { id: 'warranty-list', icon: 'fa-barcode', label: 'Mã Serial' },
         { id: '__more__', icon: 'fa-bars', label: 'Menu' }
     ],
     'TECH': [
         { id: 'workplace', icon: 'fa-comments', label: 'Workplace' },
-        { id: 'project-list', icon: 'fa-folder-open', label: 'Hồ Sơ DA' },
+        { id: 'warranty-hub', icon: 'fa-screwdriver-wrench', label: 'Xử Lý BH' },
         { id: 'om-schedule', icon: 'fa-tools', label: 'Lịch O&M' },
         { id: 'warranty-list', icon: 'fa-barcode', label: 'Mã Serial' },
         { id: '__more__', icon: 'fa-bars', label: 'Menu' }
     ],
     'BAO_HANH': [
         { id: 'workplace', icon: 'fa-comments', label: 'Workplace' },
-        { id: 'project-list', icon: 'fa-folder-open', label: 'Hồ Sơ DA' },
+        { id: 'warranty-hub', icon: 'fa-screwdriver-wrench', label: 'Xử Lý BH' },
         { id: 'om-schedule', icon: 'fa-tools', label: 'Lịch O&M' },
         { id: 'warranty-list', icon: 'fa-barcode', label: 'Mã Serial' },
         { id: '__more__', icon: 'fa-bars', label: 'Menu' }
@@ -1034,7 +1038,10 @@ const SUB_MODULE_MAP = {
     // 6. Thu mua & Nhà cung cấp
     'supplier-bom-requests': 'suppliers',
     'supplier-products': 'suppliers',
-    'supplier-quotes': 'suppliers'
+    'supplier-quotes': 'suppliers',
+
+    // 7. Kỹ thuật & Bảo hành (kế thừa quyền warranty-list nếu chưa phân riêng)
+    'warranty-hub': 'warranty-list'
 };
 window.SUB_MODULE_MAP = SUB_MODULE_MAP;
 
