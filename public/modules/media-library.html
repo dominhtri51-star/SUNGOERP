@@ -364,6 +364,22 @@
 
     const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
+    let _hlsLoadPromise = null;
+    function ensureHlsJs() {
+        if (window.Hls) return Promise.resolve(window.Hls);
+        if (!_hlsLoadPromise) {
+            _hlsLoadPromise = new Promise((resolve) => {
+                const s = document.createElement('script');
+                s.src = 'https://cdn.jsdelivr.net/npm/hls.js@1.5.18/dist/hls.min.js';
+                s.async = true;
+                s.onload = () => resolve(window.Hls || null);
+                s.onerror = () => resolve(null);
+                document.head.appendChild(s);
+            });
+        }
+        return _hlsLoadPromise;
+    }
+
     function formatBytes(bytes) {
         const b = Number(bytes || 0);
         if (b <= 0) return '0 B';
@@ -1571,12 +1587,14 @@
             if (metaEl) metaEl.textContent = `${cm.label} • ${formatBytes(item.file_size)} • ${item.original_name}`;
 
             if (stage) {
+                this.destroyPreviewHls();
                 if (item.media_type === 'VIDEO') {
+                    const hasHls = Boolean(item.hls_url && item.transcode_status === 'READY');
                     stage.innerHTML = `
                         <div class="relative w-full h-full flex items-center justify-center">
-                            <video id="ml-pv-video" controls autoplay playsinline webkit-playsinline preload="auto" poster="${esc(item.thumbnail_url || '')}" src="${esc(item.public_url)}" class="max-w-full max-h-[65vh] rounded-xl outline-none bg-black"></video>
+                            <video id="ml-pv-video" controls autoplay playsinline webkit-playsinline preload="auto" poster="${esc(item.thumbnail_url || '')}" class="max-w-full max-h-[65vh] rounded-xl outline-none bg-black"></video>
                             <div id="ml-pv-buffering" class="hidden pointer-events-none absolute inset-0 flex items-center justify-center">
-                                <div class="px-3.5 py-2 rounded-full bg-black/70 text-white text-xs font-bold flex items-center gap-2 backdrop-blur-sm">
+                                <div class="px-3.5 py-2 rounded-full bg-black/75 text-white text-xs font-bold flex items-center gap-2 backdrop-blur-sm">
                                     <i class="fas fa-spinner fa-spin text-rose-400"></i> Đang tải bộ đệm...
                                 </div>
                             </div>
@@ -1590,6 +1608,10 @@
                         vid.addEventListener('canplay', () => buf.classList.add('hidden'));
                         vid.addEventListener('ended', () => buf.classList.add('hidden'));
                     }
+                    this.attachVideoSource(vid, item, hasHls ? 'hls' : 'orig');
+                    if (!hasHls && item.transcode_status === 'PROCESSING') {
+                        this.pollPreviewTranscode(item.id);
+                    }
                 } else if (item.media_type === 'IMAGE') {
                     stage.innerHTML = `<img src="${esc(item.public_url)}" class="max-w-full max-h-[65vh] object-contain rounded-xl">`;
                 } else if (item.media_type === 'AUDIO') {
@@ -1599,16 +1621,178 @@
                 }
             }
 
-            if (footer) {
-                footer.innerHTML = `
-                    <span><i class="fas fa-user mr-1"></i>Người tải: <b>${esc(item.uploaded_by_name || 'NV')}</b>${item.product_sku ? ` • Mã SP: <b>${esc(item.product_sku)}</b>` : ''}</span>
-                    <span>${item.description ? esc(item.description) : (item.tags ? 'Tags: ' + esc(item.tags) : '')}</span>
-                `;
-            }
+            this.renderPreviewFooter(item);
             if (modal) modal.classList.remove('hidden');
         },
 
+        destroyPreviewHls: function() {
+            if (this._pvPollTimer) { clearInterval(this._pvPollTimer); this._pvPollTimer = null; }
+            if (this._hlsInstance) {
+                try { this._hlsInstance.destroy(); } catch (_) {}
+                this._hlsInstance = null;
+            }
+        },
+
+        renderPreviewFooter: function(item) {
+            const footer = document.getElementById('ml-pv-footer');
+            if (!footer || !item) return;
+            const hasHls = Boolean(item.hls_url && item.transcode_status === 'READY');
+            let streamBadge = '';
+            if (item.media_type === 'VIDEO') {
+                if (hasHls) {
+                    streamBadge = `
+                        <div class="flex items-center gap-1.5">
+                            <span class="px-2 py-0.5 rounded-md bg-emerald-500/20 text-emerald-300 text-[10px] font-extrabold"><i class="fas fa-bolt mr-1"></i>Phát mượt HLS</span>
+                            <select id="ml-pv-quality" onchange="window.modMediaLibrary.switchPreviewQuality(this.value)" class="bg-slate-800 border border-white/15 text-white text-[11px] font-bold rounded-lg px-2 py-1 cursor-pointer">
+                                <option value="hls-auto" selected>Tự động (Mượt nhất)</option>
+                                <option value="hls-hd">720p HD</option>
+                                <option value="hls-sd">480p Siêu nhanh</option>
+                                <option value="orig">File gốc (${formatBytes(item.file_size)})</option>
+                            </select>
+                        </div>
+                    `;
+                } else if (item.transcode_status === 'PROCESSING') {
+                    streamBadge = `<span class="px-2.5 py-1 rounded-lg bg-amber-500/20 text-amber-300 text-[11px] font-bold"><i class="fas fa-spinner fa-spin mr-1"></i>Đang tạo bản xem mượt HD trên Google Cloud...</span>`;
+                } else {
+                    streamBadge = `<button type="button" onclick="window.modMediaLibrary.triggerTranscode(${item.id})" class="px-2.5 py-1 rounded-lg bg-indigo-500/25 hover:bg-indigo-500/40 text-indigo-200 text-[11px] font-bold cursor-pointer"><i class="fas fa-wand-magic-sparkles mr-1"></i>Tối ưu xem mượt HD</button>`;
+                }
+            }
+            footer.innerHTML = `
+                <span><i class="fas fa-user mr-1"></i>Người tải: <b>${esc(item.uploaded_by_name || 'NV')}</b>${item.product_sku ? ` • Mã SP: <b>${esc(item.product_sku)}</b>` : ''}</span>
+                <div class="flex items-center gap-2 flex-wrap">
+                    ${streamBadge}
+                    ${item.description ? `<span>${esc(item.description)}</span>` : (item.tags ? `<span>Tags: ${esc(item.tags)}</span>` : '')}
+                </div>
+            `;
+        },
+
+        attachVideoSource: async function(vid, item, mode, resumeTime = 0) {
+            if (!vid || !item) return;
+            if (this._hlsInstance) {
+                try { this._hlsInstance.destroy(); } catch (_) {}
+                this._hlsInstance = null;
+            }
+            const wantHls = mode !== 'orig' && item.hls_url && item.transcode_status === 'READY';
+            if (wantHls) {
+                const canNativeHls = Boolean(vid.canPlayType && vid.canPlayType('application/vnd.apple.mpegurl'));
+                // Trên Chrome / Firefox / Android dùng hls.js để chọn chất lượng & buffer lớn cực mượt
+                const HlsLib = await ensureHlsJs();
+                if (HlsLib && HlsLib.isSupported() && !(canNativeHls && /iPhone|iPad/i.test(navigator.userAgent || ''))) {
+                    const hls = new HlsLib({
+                        enableWorker: true,
+                        maxBufferLength: 30,
+                        maxMaxBufferLength: 60,
+                        startLevel: -1
+                    });
+                    this._hlsInstance = hls;
+                    hls.loadSource(item.hls_url);
+                    hls.attachMedia(vid);
+                    hls.on(HlsLib.Events.MANIFEST_PARSED, () => {
+                        if (mode === 'hls-hd' && hls.levels.length > 0) {
+                            hls.currentLevel = hls.levels.length - 1;
+                        } else if (mode === 'hls-sd' && hls.levels.length > 0) {
+                            hls.currentLevel = 0;
+                        }
+                        if (resumeTime > 0) { try { vid.currentTime = resumeTime; } catch (_) {} }
+                        vid.play().catch(() => {});
+                    });
+                    hls.on(HlsLib.Events.ERROR, (_, data) => {
+                        if (data && data.fatal) {
+                            try { hls.destroy(); } catch (_) {}
+                            this._hlsInstance = null;
+                            vid.src = item.public_url;
+                            if (resumeTime > 0) { try { vid.currentTime = resumeTime; } catch (_) {} }
+                            vid.play().catch(() => {});
+                        }
+                    });
+                    return;
+                }
+                if (canNativeHls) {
+                    const nativeUrl = mode === 'hls-hd'
+                        ? item.hls_url.replace(/master\.m3u8$/i, 'hd.m3u8')
+                        : (mode === 'hls-sd' ? item.hls_url.replace(/master\.m3u8$/i, 'sd.m3u8') : item.hls_url);
+                    vid.src = nativeUrl;
+                    if (resumeTime > 0) {
+                        vid.addEventListener('loadedmetadata', () => { try { vid.currentTime = resumeTime; } catch (_) {} }, { once: true });
+                    }
+                    vid.play().catch(() => {});
+                    return;
+                }
+            }
+            vid.src = item.public_url;
+            if (resumeTime > 0) {
+                vid.addEventListener('loadedmetadata', () => { try { vid.currentTime = resumeTime; } catch (_) {} }, { once: true });
+            }
+            vid.play().catch(() => {});
+        },
+
+        switchPreviewQuality: function(mode) {
+            const vid = document.getElementById('ml-pv-video');
+            const item = this._previewItem;
+            if (!vid || !item) return;
+            const cur = vid.currentTime || 0;
+            if (this._hlsInstance && mode.startsWith('hls-')) {
+                const levels = this._hlsInstance.levels || [];
+                if (mode === 'hls-auto') this._hlsInstance.currentLevel = -1;
+                else if (mode === 'hls-hd' && levels.length > 0) this._hlsInstance.currentLevel = levels.length - 1;
+                else if (mode === 'hls-sd' && levels.length > 0) this._hlsInstance.currentLevel = 0;
+                return;
+            }
+            this.attachVideoSource(vid, item, mode, cur);
+        },
+
+        triggerTranscode: async function(id) {
+            try {
+                const res = await fetch(`/api/media-library/files/${id}/transcode`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+                const json = await res.json();
+                if (!json.success) throw new Error(json.error || 'Không thể khởi chạy tối ưu');
+                const item = this.items.find(x => Number(x.id) === Number(id));
+                if (item) {
+                    item.transcode_status = json.status || 'PROCESSING';
+                    if (json.hls_url) item.hls_url = json.hls_url;
+                    if (this._previewItem && Number(this._previewItem.id) === Number(id)) {
+                        this.renderPreviewFooter(item);
+                        if (item.transcode_status === 'READY' && item.hls_url) {
+                            const vid = document.getElementById('ml-pv-video');
+                            this.attachVideoSource(vid, item, 'hls-auto', vid ? vid.currentTime : 0);
+                        } else {
+                            this.pollPreviewTranscode(id);
+                        }
+                    }
+                }
+            } catch (e) {
+                alert('Lỗi tối ưu video: ' + e.message);
+            }
+        },
+
+        pollPreviewTranscode: function(id) {
+            if (this._pvPollTimer) clearInterval(this._pvPollTimer);
+            this._pvPollTimer = setInterval(async () => {
+                if (!this._previewItem || Number(this._previewItem.id) !== Number(id)) {
+                    clearInterval(this._pvPollTimer); this._pvPollTimer = null; return;
+                }
+                try {
+                    const r = await fetch(`/api/media-library/files/${id}/transcode-status`);
+                    const j = await r.json();
+                    if (j && j.success && j.transcode_status === 'READY' && j.hls_url) {
+                        clearInterval(this._pvPollTimer); this._pvPollTimer = null;
+                        const item = this.items.find(x => Number(x.id) === Number(id));
+                        if (item) {
+                            item.transcode_status = 'READY';
+                            item.hls_url = j.hls_url;
+                            this.renderPreviewFooter(item);
+                            const vid = document.getElementById('ml-pv-video');
+                            if (vid) this.attachVideoSource(vid, item, 'hls-auto', vid.currentTime || 0);
+                        }
+                    } else if (j && j.transcode_status === 'FAILED') {
+                        clearInterval(this._pvPollTimer); this._pvPollTimer = null;
+                    }
+                } catch (_) {}
+            }, 5000);
+        },
+
         closePreview: function() {
+            this.destroyPreviewHls();
             const vid = document.getElementById('ml-pv-video');
             if (vid) { try { vid.pause(); vid.src = ''; } catch (_) {} }
             const stage = document.getElementById('ml-pv-stage');

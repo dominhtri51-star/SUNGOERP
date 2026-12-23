@@ -5,6 +5,7 @@ const path = require('path');
 const router = express.Router();
 const pool = require('../config/database');
 const gdriveService = require('../services/googleDrive.service');
+const mediaTranscoder = require('../services/mediaTranscoder.service');
 
 // Giới hạn tối đa 10 GB mỗi file (10 * 1024^3 bytes)
 const MAX_MEDIA_FILE_BYTES = 10 * 1024 * 1024 * 1024;
@@ -77,6 +78,12 @@ function ensureMediaLibrarySchema() {
                 CREATE INDEX IF NOT EXISTS idx_media_lib_files_cat_status ON media_library_files (status, category, created_at DESC);
                 CREATE INDEX IF NOT EXISTS idx_media_lib_files_folder ON media_library_files (folder_id);
                 CREATE INDEX IF NOT EXISTS idx_media_lib_files_type ON media_library_files (media_type);
+
+                ALTER TABLE media_library_files ADD COLUMN IF NOT EXISTS hls_url TEXT DEFAULT '';
+                ALTER TABLE media_library_files ADD COLUMN IF NOT EXISTS hls_prefix TEXT DEFAULT '';
+                ALTER TABLE media_library_files ADD COLUMN IF NOT EXISTS transcode_status VARCHAR(30) DEFAULT 'NONE';
+                ALTER TABLE media_library_files ADD COLUMN IF NOT EXISTS transcode_job_name TEXT DEFAULT '';
+                ALTER TABLE media_library_files ADD COLUMN IF NOT EXISTS transcode_error TEXT DEFAULT '';
             `);
 
             const cnt = await pool.query(`SELECT COUNT(*)::int AS c FROM media_library_folders`);
@@ -167,6 +174,7 @@ function resolveAllowedOrigin(req) {
 router.get('/list', async (req, res) => {
     try {
         await ensureMediaLibrarySchema();
+        mediaTranscoder.syncPendingTranscodesInBackground().catch(() => {});
 
         const category = String(req.query.category || '').trim().toUpperCase();
         const rawFolderId = String(req.query.folder_id || '').trim().toLowerCase();
@@ -753,6 +761,15 @@ router.post('/uploads/complete', async (req, res) => {
         ]);
 
         const saved = ins.rows[0];
+
+        // Tự động tạo bản xem mượt HLS (720p + 480p) trên Google Cloud Transcoder API (0% tải VPS)
+        if (saved && saved.media_type === 'VIDEO') {
+            saved.transcode_status = 'PROCESSING';
+            mediaTranscoder.startHlsTranscodeForFile(saved).catch((e) => {
+                console.warn(`[MediaLibrary] Auto HLS transcode skipped for #${saved.id}:`, e.message);
+            });
+        }
+
         res.json({
             success: true,
             item: { ...saved, file_size: Number(saved.file_size || 0) }
@@ -829,6 +846,66 @@ router.get('/files/:id/download-url', async (req, res) => {
 });
 
 /**
+ * 6.5 POST /api/media-library/files/:id/transcode
+ * Kích hoạt tạo bản phát HLS mượt (720p + 480p) trên Google Cloud Transcoder API
+ */
+router.post('/files/:id/transcode', async (req, res) => {
+    try {
+        await ensureMediaLibrarySchema();
+        const id = parseInt(req.params.id, 10);
+        if (!Number.isFinite(id) || id <= 0) {
+            return res.status(400).json({ success: false, error: 'ID file không hợp lệ' });
+        }
+        const r = await pool.query(`SELECT * FROM media_library_files WHERE id = $1 AND status = 'ACTIVE'`, [id]);
+        if (!r.rows.length) {
+            return res.status(404).json({ success: false, error: 'Không tìm thấy file media' });
+        }
+        const item = r.rows[0];
+        if (item.media_type !== 'VIDEO') {
+            return res.status(400).json({ success: false, error: 'Chỉ hỗ trợ tối ưu phát mượt cho file Video' });
+        }
+        if (item.transcode_status === 'READY' && item.hls_url && !req.body?.force) {
+            return res.json({ success: true, status: 'READY', hls_url: item.hls_url });
+        }
+        if (item.transcode_status === 'PROCESSING' && item.transcode_job_name && !req.body?.force) {
+            const synced = await mediaTranscoder.syncTranscodeStatusForFile(item);
+            return res.json({ success: true, status: synced.transcode_status, hls_url: synced.hls_url || '' });
+        }
+        const started = await mediaTranscoder.startHlsTranscodeForFile(item);
+        res.json({ success: true, status: 'PROCESSING', ...started });
+    } catch (err) {
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+
+/**
+ * 6.6 GET /api/media-library/files/:id/transcode-status
+ * Kiểm tra tiến độ tạo bản HLS mượt trên Google Cloud Transcoder
+ */
+router.get('/files/:id/transcode-status', async (req, res) => {
+    try {
+        await ensureMediaLibrarySchema();
+        const id = parseInt(req.params.id, 10);
+        if (!Number.isFinite(id) || id <= 0) {
+            return res.status(400).json({ success: false, error: 'ID file không hợp lệ' });
+        }
+        const r = await pool.query(`SELECT * FROM media_library_files WHERE id = $1 AND status = 'ACTIVE'`, [id]);
+        if (!r.rows.length) {
+            return res.status(404).json({ success: false, error: 'Không tìm thấy file media' });
+        }
+        const synced = await mediaTranscoder.syncTranscodeStatusForFile(r.rows[0]);
+        res.json({
+            success: true,
+            transcode_status: synced.transcode_status || 'NONE',
+            hls_url: synced.hls_url || '',
+            transcode_error: synced.transcode_error || ''
+        });
+    } catch (err) {
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+
+/**
  * 7. PATCH /api/media-library/files/:id
  * Cập nhật tiêu đề, phân loại, thư mục, tag, mã sản phẩm, mô tả
  */
@@ -898,6 +975,9 @@ router.delete('/files/:id', async (req, res) => {
             }
             if (item.thumbnail_gcs_path) {
                 await gdriveService.gcsBucket.file(item.thumbnail_gcs_path).delete({ ignoreNotFound: true }).catch(() => {});
+            }
+            if (item.hls_prefix && String(item.hls_prefix).startsWith('media-library/.hls/')) {
+                await gdriveService.gcsBucket.deleteFiles({ prefix: item.hls_prefix, force: true }).catch(() => {});
             }
         }
 
