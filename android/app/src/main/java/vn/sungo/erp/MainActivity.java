@@ -16,6 +16,8 @@ import android.print.PrintAttributes;
 import android.print.PrintDocumentAdapter;
 import android.print.PrintManager;
 import android.provider.Settings;
+import android.view.View;
+import android.view.ViewGroup;
 import android.view.Window;
 import android.webkit.CookieManager;
 import android.webkit.JavascriptInterface;
@@ -31,6 +33,7 @@ import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.WebViewListener;
 import com.google.firebase.messaging.FirebaseMessaging;
 import java.io.File;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.json.JSONObject;
 
 public class MainActivity extends BridgeActivity {
@@ -325,7 +328,7 @@ public class MainActivity extends BridgeActivity {
                 }
                 final WebView webView = getBridge().getWebView();
                 webView.evaluateJavascript(
-                    "(function(){var m=document.getElementById('sungo-lg-scanner-modal');if(m){m.remove();return 'CLOSED_MODAL';}return '';})()",
+                    "(function(){var p=document.getElementById('sungo-android-print-overlay');if(p){if(window.__sungoAndroidClosePrint)window.__sungoAndroidClosePrint();else p.remove();return 'CLOSED_MODAL';}var m=document.getElementById('sungo-lg-scanner-modal');if(m){m.remove();return 'CLOSED_MODAL';}return '';})()",
                     result -> {
                         if (result != null && result.contains("CLOSED_MODAL")) {
                             return;
@@ -598,34 +601,83 @@ public class MainActivity extends BridgeActivity {
         });
     }
 
+    private void cleanupActivePrintWebView() {
+        if (activePrintWebView != null) {
+            try {
+                if (activePrintWebView.getParent() instanceof ViewGroup) {
+                    ((ViewGroup) activePrintWebView.getParent()).removeView(activePrintWebView);
+                }
+                activePrintWebView.stopLoading();
+                activePrintWebView.destroy();
+            } catch (Exception ignored) {}
+            activePrintWebView = null;
+        }
+    }
+
     public void triggerNativePrint() {
         runOnUiThread(() -> {
             if (getBridge() == null || getBridge().getWebView() == null) return;
             WebView webView = getBridge().getWebView();
             PrintManager printManager = (PrintManager) getSystemService(Context.PRINT_SERVICE);
             if (printManager == null) return;
-            String jobName = "SUNGO_ERP_" + System.currentTimeMillis();
-            PrintDocumentAdapter adapter = webView.createPrintDocumentAdapter(jobName);
-            printManager.print(jobName, adapter, new PrintAttributes.Builder().build());
+            String rawTitle = webView.getTitle();
+            String safeTitle = (rawTitle != null && !rawTitle.trim().isEmpty())
+                ? rawTitle.trim().replaceAll("[\\\\/:*?\"<>|]", "_")
+                : ("SUNGO_ERP_" + System.currentTimeMillis());
+            PrintDocumentAdapter adapter = webView.createPrintDocumentAdapter(safeTitle);
+            PrintAttributes attrs = new PrintAttributes.Builder()
+                .setMediaSize(PrintAttributes.MediaSize.ISO_A4)
+                .setColorMode(PrintAttributes.COLOR_MODE_COLOR)
+                .build();
+            printManager.print(safeTitle, adapter, attrs);
         });
     }
 
     public void triggerNativeHtmlPrint(final String html, final String baseUrl) {
         runOnUiThread(() -> {
             if (html == null || html.trim().isEmpty()) return;
-            WebView printView = new WebView(MainActivity.this);
+            cleanupActivePrintWebView();
+
+            final WebView printView = new WebView(MainActivity.this);
             activePrintWebView = printView;
-            printView.getSettings().setLoadsImagesAutomatically(true);
+            WebSettings ps = printView.getSettings();
+            ps.setLoadsImagesAutomatically(true);
+            ps.setDomStorageEnabled(true);
+            ps.setJavaScriptEnabled(false);
+            ps.setMixedContentMode(WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE);
+
+            // Attach off-screen into window hierarchy with real A4 pixel bounds so Samsung Print Spooler renders reliably
+            printView.setVisibility(View.INVISIBLE);
+            printView.setFocusable(false);
+            printView.setClickable(false);
+            ViewGroup root = findViewById(android.R.id.content);
+            if (root != null) {
+                root.addView(printView, new ViewGroup.LayoutParams(1080, 1920));
+            }
+
+            final AtomicBoolean printDispatched = new AtomicBoolean(false);
             printView.setWebViewClient(new WebViewClient() {
                 @Override
                 public void onPageFinished(WebView view, String url) {
-                    PrintManager printManager = (PrintManager) getSystemService(Context.PRINT_SERVICE);
-                    if (printManager != null) {
-                        String jobName = "SUNGO_ChungTu_" + System.currentTimeMillis();
-                        PrintDocumentAdapter adapter = view.createPrintDocumentAdapter(jobName);
-                        printManager.print(jobName, adapter, new PrintAttributes.Builder().build());
-                    }
-                    activePrintWebView = null;
+                    if (!printDispatched.compareAndSet(false, true)) return;
+                    // Wait 350ms for images (logo, VietQR) to finish decoding before Samsung Print Spooler snapshots
+                    view.postDelayed(() -> {
+                        if (isFinishing() || isDestroyed() || activePrintWebView != view) return;
+                        PrintManager printManager = (PrintManager) getSystemService(Context.PRINT_SERVICE);
+                        if (printManager != null) {
+                            String rawTitle = view.getTitle();
+                            String jobName = (rawTitle != null && !rawTitle.trim().isEmpty() && !"about:blank".equals(rawTitle.trim()))
+                                ? rawTitle.trim().replaceAll("[\\\\/:*?\"<>|]", "_")
+                                : ("SUNGO_ChungTu_" + System.currentTimeMillis());
+                            PrintDocumentAdapter adapter = view.createPrintDocumentAdapter(jobName);
+                            PrintAttributes attrs = new PrintAttributes.Builder()
+                                .setMediaSize(PrintAttributes.MediaSize.ISO_A4)
+                                .setColorMode(PrintAttributes.COLOR_MODE_COLOR)
+                                .build();
+                            printManager.print(jobName, adapter, attrs);
+                        }
+                        // NOTE: Do NOT null out activePrintWebView here — PrintManager reads it asynchronously!
+                    }, 350);
                 }
             });
             String safeBase = SungoNativePlugin.LOCKED_ERP_ORIGIN;
@@ -667,7 +719,13 @@ public class MainActivity extends BridgeActivity {
             if (!SungoNativePlugin.isTrustedErpOrigin(url)) return false;
             SharedPreferences prefs = getSharedPreferences(SungoNativePlugin.PREFS_NAME, Context.MODE_PRIVATE);
             String token = prefs.getString(SungoNativePlugin.KEY_ACTIVE_TOKEN, null);
-            return token != null && !token.isEmpty();
+            if (token != null && !token.isEmpty()) return true;
+            try {
+                String cookies = CookieManager.getInstance().getCookie(SungoNativePlugin.LOCKED_ERP_ORIGIN);
+                return cookies != null && cookies.contains("sungo_token=");
+            } catch (Exception ignored) {
+                return false;
+            }
         }
 
         @JavascriptInterface

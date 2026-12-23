@@ -2630,6 +2630,217 @@ window.addEventListener('hashchange', () => {
     }
 });
 
+// =========================================================================
+// SỬA LỖI IN ẤN TRÊN APP ANDROID / SAMSUNG (ONE UI WEBVIEW PRINT SPOOLER)
+// App Android cũ dùng off-screen 0x0 WebView + activePrintWebView = null sớm
+// khiến Samsung Print Service bị trắng trang hoặc không mở được hộp thoại in.
+// Chuyển toàn bộ window.open('', '_blank') -> render trực tiếp trong Main WebView
+// và gọi Capacitor SungoNative.printCurrentPage() (WebView đã attach & layout thật).
+// =========================================================================
+(function installAndroidNativePrintFix() {
+    function isAndroidNative() {
+        return Boolean(
+            window.SungoAndroidHost ||
+            (window.SungoIOS && window.SungoIOS.platform === 'android') ||
+            (/Android/i.test(navigator.userAgent || '') && window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform())
+        );
+    }
+
+    function invokeNativePrint() {
+        try {
+            if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.SungoNative && typeof window.Capacitor.Plugins.SungoNative.printCurrentPage === 'function') {
+                window.Capacitor.Plugins.SungoNative.printCurrentPage();
+                return true;
+            }
+        } catch (_) {}
+        try {
+            if (window.SungoAndroidHost && typeof window.SungoAndroidHost.printCurrentPage === 'function') {
+                window.SungoAndroidHost.printCurrentPage();
+                return true;
+            }
+        } catch (_) {}
+        return false;
+    }
+
+    function closeAndroidPrintOverlay() {
+        const old = document.getElementById('sungo-android-print-overlay');
+        if (old) old.remove();
+        document.documentElement.classList.remove('sungo-ap-active');
+        if (window.__sungoApOrigTitle !== undefined) {
+            document.title = window.__sungoApOrigTitle;
+            window.__sungoApOrigTitle = undefined;
+        }
+    }
+
+    function openAndroidInPagePrint(htmlBuffer) {
+        if (!htmlBuffer || !String(htmlBuffer).trim()) return;
+        closeAndroidPrintOverlay();
+
+        const parser = new DOMParser();
+        const parsed = parser.parseFromString(String(htmlBuffer), 'text/html');
+        const docTitle = (parsed.title || '').trim();
+        if (docTitle) {
+            window.__sungoApOrigTitle = document.title;
+            document.title = docTitle;
+        }
+
+        // Gỡ script & thanh nút thừa trong HTML in để tránh gọi lặp window.print()
+        parsed.querySelectorAll('script, #erp-action-bar, .no-print-bar').forEach(el => el.remove());
+
+        const styleParts = [];
+        parsed.querySelectorAll('style').forEach(st => {
+            if (st.textContent) styleParts.push(st.textContent);
+            st.remove();
+        });
+
+        const overlay = document.createElement('div');
+        overlay.id = 'sungo-android-print-overlay';
+        overlay.style.cssText = 'position:fixed;inset:0;z-index:2147483645;background:#e2e8f0;display:flex;flex-direction:column;overflow:hidden;';
+
+        const basePrintCss = document.createElement('style');
+        basePrintCss.textContent = `
+            #sungo-android-print-overlay .sungo-ap-bar {
+                background:#0f172a;color:#fff;padding:10px 14px;
+                padding-top:max(10px, env(safe-area-inset-top, 10px));
+                display:flex;align-items:center;justify-content:space-between;gap:8px;
+                border-bottom:3px solid #f59e0b;flex-shrink:0;
+                font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;
+            }
+            #sungo-android-print-overlay .sungo-ap-scroll {
+                flex:1;overflow:auto;-webkit-overflow-scrolling:touch;padding:12px;
+                display:flex;justify-content:center;align-items:flex-start;
+            }
+            #sungo-android-print-sheet {
+                background:#fff;color:#0f172a;width:100%;max-width:860px;min-height:400px;
+                border-radius:10px;box-shadow:0 8px 30px rgba(15,23,42,.22);padding:12px;
+                box-sizing:border-box;
+            }
+            @media print {
+                html, body { background:#fff !important; margin:0 !important; padding:0 !important; height:auto !important; overflow:visible !important; }
+                body > :not(#sungo-android-print-overlay) { display:none !important; }
+                #sungo-android-print-overlay {
+                    position:static !important; inset:auto !important; display:block !important;
+                    background:#fff !important; overflow:visible !important; height:auto !important;
+                }
+                #sungo-android-print-overlay .sungo-ap-bar { display:none !important; }
+                #sungo-android-print-overlay .sungo-ap-scroll {
+                    display:block !important; overflow:visible !important; padding:0 !important;
+                }
+                #sungo-android-print-sheet {
+                    max-width:none !important; width:100% !important; min-height:0 !important;
+                    border-radius:0 !important; box-shadow:none !important; padding:0 !important; margin:0 !important;
+                }
+            }
+        `;
+        overlay.appendChild(basePrintCss);
+
+        if (styleParts.length) {
+            const docStyle = document.createElement('style');
+            docStyle.textContent = styleParts.join('\n');
+            overlay.appendChild(docStyle);
+        }
+
+        const bar = document.createElement('div');
+        bar.className = 'sungo-ap-bar';
+        bar.innerHTML = `
+            <button type="button" id="sungo-ap-close" style="background:#ef4444;color:#fff;border:none;padding:9px 14px;border-radius:9px;font-weight:800;font-size:12px;cursor:pointer;">✕ Đóng</button>
+            <span style="font-size:12px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1;text-align:center;">Xem trước bản in</span>
+            <button type="button" id="sungo-ap-print" style="background:#2563eb;color:#fff;border:none;padding:9px 16px;border-radius:9px;font-weight:800;font-size:12px;cursor:pointer;">🖨️ In ngay</button>
+        `;
+        overlay.appendChild(bar);
+
+        const scrollWrap = document.createElement('div');
+        scrollWrap.className = 'sungo-ap-scroll';
+        const sheet = document.createElement('div');
+        sheet.id = 'sungo-android-print-sheet';
+        sheet.innerHTML = parsed.body ? parsed.body.innerHTML : String(htmlBuffer);
+        // Reset scale transform nếu phiếu có inline transform zoom
+        sheet.querySelectorAll('.print-sheet, .desktop-document-sheet').forEach(el => {
+            el.style.transform = 'none';
+            el.style.width = '100%';
+            el.style.maxWidth = '100%';
+        });
+        scrollWrap.appendChild(sheet);
+        overlay.appendChild(scrollWrap);
+
+        document.documentElement.classList.add('sungo-ap-active');
+        document.body.appendChild(overlay);
+
+        bar.querySelector('#sungo-ap-close').onclick = closeAndroidPrintOverlay;
+        bar.querySelector('#sungo-ap-print').onclick = () => invokeNativePrint();
+
+        // Đợi ảnh (logo, VietQR, dấu mộc) tải xong tối đa 1.4 giây rồi mới gọi hộp thoại In Android/Samsung
+        const imgs = Array.from(sheet.querySelectorAll('img'));
+        let fired = false;
+        const doPrint = () => {
+            if (fired) return;
+            fired = true;
+            requestAnimationFrame(() => setTimeout(() => invokeNativePrint(), 180));
+        };
+        if (!imgs.length) {
+            doPrint();
+        } else {
+            let pending = 0;
+            imgs.forEach(img => {
+                if (!img.complete) {
+                    pending++;
+                    const doneOne = () => { if (--pending <= 0) doPrint(); };
+                    img.addEventListener('load', doneOne, { once: true });
+                    img.addEventListener('error', doneOne, { once: true });
+                }
+            });
+            if (pending === 0) doPrint();
+            else setTimeout(doPrint, 1400);
+        }
+    }
+
+    function applyPatch() {
+        if (!isAndroidNative()) return;
+        if (window.__sungoAndroidPrintEngineReady) return;
+        window.__sungoAndroidPrintEngineReady = true;
+
+        window.__sungoAndroidPrintHtml = openAndroidInPagePrint;
+        window.__sungoAndroidClosePrint = closeAndroidPrintOverlay;
+
+        const prevPrint = window.print;
+        window.print = function() {
+            if (!invokeNativePrint() && typeof prevPrint === 'function') {
+                prevPrint.call(window);
+            }
+        };
+
+        const prevOpen = window.open;
+        window.open = function(url, target, features) {
+            const cleanUrl = String(url || '').trim();
+            if (!cleanUrl || cleanUrl === 'about:blank') {
+                let buffer = '';
+                let flushed = false;
+                const flush = () => {
+                    if (flushed || !buffer.trim()) return;
+                    flushed = true;
+                    openAndroidInPagePrint(buffer);
+                };
+                const fakeDoc = {
+                    open: function() { buffer = ''; return fakeDoc; },
+                    write: function(h) { buffer += String(h || ''); clearTimeout(fakeDoc._t); fakeDoc._t = setTimeout(flush, 260); },
+                    writeln: function(h) { fakeDoc.write(String(h || '') + '\n'); },
+                    close: function() { clearTimeout(fakeDoc._t); setTimeout(flush, 60); },
+                    body: { innerHTML: '' }
+                };
+                return { document: fakeDoc, focus: function() {}, print: function() { flush(); }, close: function() { closeAndroidPrintOverlay(); }, closed: false };
+            }
+            return typeof prevOpen === 'function' ? prevOpen.call(window, url, target, features) : null;
+        };
+    }
+
+    applyPatch();
+    document.addEventListener('DOMContentLoaded', applyPatch);
+    window.addEventListener('load', () => {
+        window.__sungoAndroidPrintEngineReady = false;
+        applyPatch();
+    });
+})();
+
 if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', initApp);
 } else {
