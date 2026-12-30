@@ -3069,6 +3069,221 @@ router.post('/avatar', uploadAvatar.single('avatar'), async (req, res) => {
     }
 });
 
+// =========================================================================
+// BẢO MẬT FILE ĐÍNH KÈM WORKPLACE (KHO RIÊNG TƯ + KIỂM TRA QUYỀN HỘI THOẠI)
+// GET /api/workplace/files/:filename
+// - Bắt buộc đã đăng nhập ERP (JWT Bearer hoặc cookie sungo_token; chặn ngay tài khoản đã khóa/nghỉ việc).
+// - Chat 1-1: chỉ đúng 2 người gửi/nhận mới xem được.
+// - Kênh/Nhóm: chỉ thành viên kênh (hoặc kênh PUBLIC/ANNOUNCEMENT / Admin) mới xem được.
+// - File mới upload chưa gửi: chỉ người tải lên mới xem được.
+// - Hỗ trợ HTTP Range (206) cho tin nhắn thoại / video mượt trên iOS & Android.
+// =========================================================================
+router.get('/files/:filename', async (req, res) => {
+    try {
+        if (!req.user || !req.user.id) {
+            return res.status(401).json({ success: false, code: 'UNAUTHORIZED', error: 'Vui lòng đăng nhập SUNGO ERP để xem tài liệu nội bộ.' });
+        }
+
+        const rawName = String(req.params.filename || '').trim();
+        if (!rawName || rawName.includes('/') || rawName.includes('\\') || rawName.includes('..') || rawName.includes('\0') || rawName.length > 260) {
+            return res.status(400).json({ success: false, error: 'Tên tài liệu không hợp lệ.' });
+        }
+
+        const db = (pool && pool.hq) ? pool.hq : pool;
+        const myId = parseInt(req.user.id, 10);
+        const myRole = String(req.user.role || '').toUpperCase().trim();
+        const isGlobalAdmin = ['ADMIN', 'SUPER_ADMIN', 'GIAM_DOC', 'TONG_GIAM_DOC', 'DIRECTOR'].includes(myRole);
+
+        // 1. Tra metadata file trong bảng workplace_private_files (nếu có)
+        let metaRow = null;
+        try {
+            const mRes = await db.query(
+                `SELECT filename, gcs_path, bucket, original_name, mime_type, file_size, uploader_id FROM workplace_private_files WHERE filename = $1 LIMIT 1`,
+                [rawName]
+            );
+            metaRow = mRes.rows[0] || null;
+        } catch (_) {}
+
+        // 2. Tra các tin nhắn Workplace đang đính kèm file này để kiểm tra quyền hội thoại
+        const msgRes = await db.query(`
+            SELECT m.id, m.channel_id, m.sender_id, m.recipient_id, m.attachments,
+                   c.type AS channel_type, c.allowed_roles
+            FROM workplace_messages m
+            LEFT JOIN workplace_channels c ON c.id = m.channel_id
+            WHERE m.attachments IS NOT NULL
+              AND (m.attachments::text LIKE $1 OR m.attachments::text LIKE $2)
+            ORDER BY m.id DESC
+            LIMIT 20
+        `, [`%/${rawName}%`, `%/${encodeURIComponent(rawName)}%`]);
+
+        let authorized = false;
+        let resolvedOriginalName = metaRow?.original_name || rawName;
+        let resolvedMime = metaRow?.mime_type || '';
+
+        if (msgRes.rows.length > 0) {
+            // Lấy tên gốc và mime từ attachments nếu metadata chưa có
+            for (const row of msgRes.rows) {
+                const atts = Array.isArray(row.attachments) ? row.attachments : [];
+                const hit = atts.find(a => a && typeof a.url === 'string' && (a.url.includes('/' + rawName) || a.url.includes('/' + encodeURIComponent(rawName))));
+                if (hit) {
+                    if (!metaRow?.original_name && hit.name) resolvedOriginalName = hit.name;
+                    if (!resolvedMime && hit.type) resolvedMime = hit.type;
+                }
+            }
+
+            // Chỉ cần người dùng có quyền xem ít nhất 1 cuộc hội thoại chứa file này
+            for (const row of msgRes.rows) {
+                if (!row.channel_id) {
+                    // Chat 1-1: TUYỆT ĐỐI chỉ người gửi hoặc người nhận
+                    if (parseInt(row.sender_id, 10) === myId || parseInt(row.recipient_id, 10) === myId) {
+                        authorized = true;
+                        break;
+                    }
+                } else {
+                    // Kênh / Nhóm
+                    if (isGlobalAdmin) {
+                        authorized = true;
+                        break;
+                    }
+                    const chType = String(row.channel_type || '').toUpperCase();
+                    if (chType === 'PUBLIC' || chType === 'ANNOUNCEMENT') {
+                        authorized = true;
+                        break;
+                    }
+                    if (parseInt(row.sender_id, 10) === myId) {
+                        authorized = true;
+                        break;
+                    }
+                    // Kiểm tra thành viên đích danh
+                    const memRes = await db.query(
+                        `SELECT 1 FROM workplace_channel_members WHERE channel_id = $1 AND user_id = $2 LIMIT 1`,
+                        [row.channel_id, myId]
+                    ).catch(() => ({ rows: [] }));
+                    if (memRes.rows.length > 0) {
+                        authorized = true;
+                        break;
+                    }
+                    // Kiểm tra nhóm liên công ty
+                    const crossRes = await db.query(
+                        `SELECT 1 FROM workplace_cross_company_members WHERE channel_id = $1 AND user_id = $2 LIMIT 1`,
+                        [row.channel_id, myId]
+                    ).catch(() => ({ rows: [] }));
+                    if (crossRes.rows.length > 0) {
+                        authorized = true;
+                        break;
+                    }
+                    // Kiểm tra allowed_roles của kênh
+                    const roles = Array.isArray(row.allowed_roles) ? row.allowed_roles : [];
+                    if (roles.some(r => String(r || '').toUpperCase() === myRole || r === '*')) {
+                        authorized = true;
+                        break;
+                    }
+                }
+            }
+        } else if (metaRow) {
+            // File vừa upload đang chờ bấm gửi trong stagedAttachments -> chỉ người upload xem được
+            if (parseInt(metaRow.uploader_id, 10) === myId || isGlobalAdmin) {
+                authorized = true;
+            }
+        }
+
+        if (!authorized) {
+            return res.status(403).json({ success: false, error: 'Bạn không có quyền truy cập tài liệu nội bộ này.' });
+        }
+
+        // 3. Tìm file vật lý trên GCS Private Bucket (fallback Public Bucket hoặc Local nếu file cũ chưa chuyển)
+        const googleDriveService = require('../services/googleDrive.service');
+        const gcsPath = metaRow?.gcs_path || `workplace/${rawName}`;
+        let gcsFile = null;
+        let gcsMeta = null;
+
+        const tryBuckets = [];
+        if (metaRow?.bucket && googleDriveService.gcs) {
+            tryBuckets.push(googleDriveService.gcs.bucket(metaRow.bucket).file(gcsPath));
+        }
+        const privF = googleDriveService.getPrivateFile(gcsPath);
+        if (privF && (!metaRow?.bucket || metaRow.bucket !== googleDriveService.gcsPrivateBucketName)) {
+            tryBuckets.push(privF);
+        }
+        const pubF = googleDriveService.getPublicFile(gcsPath);
+        if (pubF) tryBuckets.push(pubF);
+
+        for (const candidate of tryBuckets) {
+            try {
+                const [exists] = await candidate.exists();
+                if (exists) {
+                    gcsFile = candidate;
+                    const [m] = await candidate.getMetadata();
+                    gcsMeta = m;
+                    break;
+                }
+            } catch (_) {}
+        }
+
+        if (!gcsFile) {
+            // Fallback local disk nếu từng lưu cục bộ
+            const fs = require('fs');
+            const path = require('path');
+            const localPath = path.resolve(__dirname, '../public/uploads/workplace', rawName);
+            const rootDir = path.resolve(__dirname, '../public/uploads/workplace');
+            if (localPath.startsWith(rootDir) && fs.existsSync(localPath)) {
+                res.setHeader('Cache-Control', 'private, max-age=3600');
+                res.setHeader('X-Content-Type-Options', 'nosniff');
+                return res.sendFile(localPath);
+            }
+            return res.status(404).json({ success: false, error: 'Không tìm thấy tài liệu.' });
+        }
+
+        const totalSize = Number(gcsMeta?.size || metaRow?.file_size || 0);
+        const contentType = resolvedMime || gcsMeta?.contentType || 'application/octet-stream';
+        const isDownload = req.query.download === '1' || req.query.download === 'true';
+        const safeAsciiName = String(resolvedOriginalName || rawName).replace(/[^\x20-\x7E]/g, '_').replace(/["\\]/g, '_');
+        const encodedUtf8Name = encodeURIComponent(String(resolvedOriginalName || rawName));
+
+        res.setHeader('Content-Type', contentType);
+        res.setHeader('Cache-Control', 'private, max-age=3600, no-transform');
+        res.setHeader('X-Content-Type-Options', 'nosniff');
+        res.setHeader('Accept-Ranges', 'bytes');
+        res.setHeader(
+            'Content-Disposition',
+            `${isDownload ? 'attachment' : 'inline'}; filename="${safeAsciiName}"; filename*=UTF-8''${encodedUtf8Name}`
+        );
+
+        const rangeHeader = req.headers.range;
+        if (rangeHeader && totalSize > 0) {
+            const match = /^bytes=(\d*)-(\d*)$/.exec(String(rangeHeader).trim());
+            if (match) {
+                const start = match[1] ? parseInt(match[1], 10) : 0;
+                const end = match[2] ? Math.min(parseInt(match[2], 10), totalSize - 1) : (totalSize - 1);
+                if (start >= 0 && end >= start && start < totalSize) {
+                    res.status(206);
+                    res.setHeader('Content-Range', `bytes ${start}-${end}/${totalSize}`);
+                    res.setHeader('Content-Length', String(end - start + 1));
+                    const rStream = gcsFile.createReadStream({ start, end });
+                    rStream.on('error', (err) => {
+                        console.error('[Workplace File Range Stream Error]:', err.message);
+                        if (!res.headersSent) res.status(500).end();
+                        else res.end();
+                    });
+                    return rStream.pipe(res);
+                }
+            }
+        }
+
+        if (totalSize > 0) res.setHeader('Content-Length', String(totalSize));
+        const readStream = gcsFile.createReadStream();
+        readStream.on('error', (err) => {
+            console.error('[Workplace File Stream Error]:', err.message);
+            if (!res.headersSent) res.status(500).end();
+            else res.end();
+        });
+        return readStream.pipe(res);
+    } catch (err) {
+        console.error('[Workplace] GET /files/:filename error:', err.message);
+        if (!res.headersSent) res.status(500).json({ success: false, error: 'Lỗi tải tài liệu bảo mật.' });
+    }
+});
+
 module.exports = router;
 // Cho phép Zalo CRM làm mới bộ nhớ đệm tin nhắn khi đăng bài vào Workplace
 module.exports.bumpConversationVersion = bumpConversationVersion;

@@ -3,11 +3,32 @@ const router = express.Router();
 const multer = require('multer');
 const path = require('path');
 const googleDriveService = require('../services/googleDrive.service');
+const pool = require('../config/database');
 const rateLimit = require('express-rate-limit');
+
+let wpPrivateFilesTableReady = null;
+function ensureWpPrivateFilesTable() {
+    if (!wpPrivateFilesTableReady) {
+        const db = (pool && pool.hq) ? pool.hq : pool;
+        wpPrivateFilesTableReady = db.query(`
+            CREATE TABLE IF NOT EXISTS workplace_private_files (
+                filename VARCHAR(255) PRIMARY KEY,
+                gcs_path TEXT NOT NULL,
+                bucket VARCHAR(120) NOT NULL DEFAULT 'sungo-erp-private',
+                original_name TEXT DEFAULT '',
+                mime_type VARCHAR(150) DEFAULT 'application/octet-stream',
+                file_size BIGINT DEFAULT 0,
+                uploader_id INTEGER,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+        `).catch(() => { wpPrivateFilesTableReady = null; });
+    }
+    return wpPrivateFilesTableReady;
+}
 
 // ---- Khách CHƯA đăng nhập (trang bảo hành công khai) chỉ được tải ẢNH vào thư mục bảo hành ----
 const ANON_SUBFOLDERS = new Set(['warranties', 'warranty-claims']);
-const ANON_IMAGE_EXT = new Set(['jpg', 'jpeg', 'png', 'webp', 'heic', 'heif']);
+const ANON_IMAGE_EXT = new Set(['jpg', 'jpeg', 'png', 'webp', 'heic', 'heif', 'jfif']);
 const ANON_MAX_BYTES = 10 * 1024 * 1024;
 const anonUploadLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
@@ -28,17 +49,27 @@ function cleanSubfolderName(v) {
 
 const ALLOWED_EXTENSIONS = new Set([
     'jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp', 'heic', 'heif', 'avif',
+    'jfif', 'pjpeg', 'pjp', 'tif', 'tiff',
     'pdf', 'xlsx', 'xls', 'csv', 'doc', 'docx', 'txt', 'zip',
     'webm', 'mp3', 'mp4', 'm4a', 'ogg', 'wav', 'aac'
 ]);
 const BLOCKED_EXTENSIONS = new Set([
     'html', 'htm', 'xhtml', 'svg', 'xml', 'exe', 'bat', 'cmd', 'sh', 'php', 'js', 'vbs', 'scr', 'msi', 'bin'
 ]);
+const SAFE_IMAGE_MIMES = new Set([
+    'image/jpeg', 'image/jpg', 'image/png', 'image/webp', 'image/gif',
+    'image/bmp', 'image/heic', 'image/heif', 'image/avif', 'image/tiff'
+]);
 
-function isSafeFile(originalname) {
-    if (!originalname) return false;
+function isSafeFile(originalname, mimetype = '') {
+    const mime = String(mimetype || '').toLowerCase().trim();
+    if (!originalname) {
+        return SAFE_IMAGE_MIMES.has(mime);
+    }
     const parts = originalname.toLowerCase().split('.');
-    if (parts.length < 2) return false;
+    if (parts.length < 2) {
+        return SAFE_IMAGE_MIMES.has(mime);
+    }
     const ext = parts.pop();
     if (BLOCKED_EXTENSIONS.has(ext)) return false;
     return ALLOWED_EXTENSIONS.has(ext);
@@ -103,7 +134,7 @@ router.post('/', uploadGate, async (req, res) => {
             return res.status(400).json({ success: false, error: 'Chưa nhận được file upload!' });
         }
 
-        if (!isSafeFile(file.originalname)) {
+        if (!isSafeFile(file.originalname, file.mimetype)) {
             return res.status(400).json({
                 success: false,
                 error: '⛔ Định dạng file không được phép tải lên! Hệ thống chỉ hỗ trợ ảnh, tài liệu và file ghi âm thoại (.webm, .mp3, .m4a, .ogg, .wav).'
@@ -111,6 +142,55 @@ router.post('/', uploadGate, async (req, res) => {
         }
 
         const subfolder = cleanSubfolderName(req.body.subfolder);
+        const isWorkplacePrivate = (subfolder.toLowerCase() === 'workplace' || req.body.private === '1' || req.body.private === 'true');
+        if (isWorkplacePrivate) {
+            if (!req.user) {
+                return res.status(401).json({ success: false, code: 'UNAUTHORIZED', error: 'Yêu cầu đăng nhập nhân viên để tải tài liệu nội bộ!' });
+            }
+            const result = await googleDriveService.uploadFile({
+                buffer: file.buffer,
+                originalname: file.originalname,
+                mimetype: file.mimetype,
+                subfolder: 'workplace',
+                isPrivate: true
+            });
+            if (!result || !result.success) {
+                return res.status(500).json({ success: false, error: (result && result.error) || 'Không thể lưu tài liệu bảo mật!' });
+            }
+            try {
+                await ensureWpPrivateFilesTable();
+                const db = (pool && pool.hq) ? pool.hq : pool;
+                await db.query(`
+                    INSERT INTO workplace_private_files (filename, gcs_path, bucket, original_name, mime_type, file_size, uploader_id)
+                    VALUES ($1, $2, $3, $4, $5, $6, $7)
+                    ON CONFLICT (filename) DO UPDATE
+                    SET gcs_path = EXCLUDED.gcs_path, bucket = EXCLUDED.bucket, original_name = EXCLUDED.original_name,
+                        mime_type = EXCLUDED.mime_type, file_size = EXCLUDED.file_size
+                `, [
+                    result.fileName,
+                    result.gcsPath || `workplace/${result.fileName}`,
+                    result.bucket || googleDriveService.gcsPrivateBucketName || 'sungo-erp-private',
+                    file.originalname || result.fileName,
+                    result.mimeType || file.mimetype || 'application/octet-stream',
+                    result.size || file.size || 0,
+                    req.user.id || null
+                ]);
+            } catch (dbErr) {
+                console.warn('⚠️ [Upload] Không ghi được metadata workplace_private_files:', dbErr.message);
+            }
+
+            const protectedUrl = `/api/workplace/files/${encodeURIComponent(result.fileName)}`;
+            return res.json({
+                success: true,
+                url: protectedUrl,
+                downloadUrl: `${protectedUrl}?download=1`,
+                storage: result.storage,
+                isPrivate: true,
+                fileName: result.fileName,
+                originalName: file.originalname || result.fileName
+            });
+        }
+
         const result = await googleDriveService.uploadFile({
             buffer: file.buffer,
             originalname: file.originalname,
@@ -272,7 +352,7 @@ router.post('/multiple', requireStaff, upload.array('files', 20), async (req, re
             return res.status(400).json({ success: false, error: 'Chưa nhận được file nào!' });
         }
 
-        const unsafeFile = req.files.find(f => !isSafeFile(f.originalname));
+        const unsafeFile = req.files.find(f => !isSafeFile(f.originalname, f.mimetype));
         if (unsafeFile) {
             return res.status(400).json({
                 success: false,

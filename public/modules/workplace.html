@@ -3619,17 +3619,29 @@ window.modWorkplace = {
                             </div>
                         `;
                     } else {
+                        const attNameStr = String(att.name || 'Tài liệu đính kèm');
+                        const attTypeStr = String(att.type || '');
+                        const lowerName = attNameStr.toLowerCase();
+                        const isPdf = attTypeStr === 'application/pdf' || lowerName.endsWith('.pdf');
+                        const isExcel = /\.(xlsx|xls|csv)$/i.test(lowerName) || /spreadsheet|excel/i.test(attTypeStr);
+                        const isWord = /\.(doc|docx)$/i.test(lowerName) || /wordprocessingml|msword/i.test(attTypeStr);
+                        const iconBg = isPdf ? 'bg-rose-50 text-rose-600' : (isExcel ? 'bg-emerald-50 text-emerald-600' : (isWord ? 'bg-sky-50 text-sky-600' : 'bg-amber-50 text-amber-600'));
+                        const iconFa = isPdf ? 'fa-file-pdf' : (isExcel ? 'fa-file-excel' : (isWord ? 'fa-file-word' : 'fa-file-alt'));
+                        const subHint = (isPdf || isExcel) ? '🔒 Bấm để xem trực tiếp trong app' : '🔒 Tài liệu nội bộ · Bấm để mở';
+                        const encUrl = encodeURIComponent(att.url || '');
+                        const encName = encodeURIComponent(attNameStr);
+                        const encType = encodeURIComponent(attTypeStr);
                         attachmentHtml += `
-                            <a href="${att.url}" download="${att.name}" class="flex items-center gap-2.5 p-2 rounded-xl bg-white border border-slate-200 text-slate-700 hover:border-amber-400 hover:text-amber-700 text-xs transition shadow-2xs max-w-xs">
-                                <div class="w-8 h-8 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center text-sm font-bold shrink-0">
-                                    <i class="fas fa-file-alt"></i>
+                            <button type="button" onclick="window.modWorkplace.openAttachmentViewer(decodeURIComponent('${encUrl}'), decodeURIComponent('${encName}'), decodeURIComponent('${encType}'))" class="w-full text-left flex items-center gap-2.5 p-2.5 rounded-xl bg-white border border-slate-200 text-slate-700 hover:border-amber-400 hover:text-amber-700 active:scale-[0.99] text-xs transition shadow-2xs max-w-xs cursor-pointer">
+                                <div class="w-9 h-9 rounded-lg ${iconBg} flex items-center justify-center text-base font-bold shrink-0">
+                                    <i class="fas ${iconFa}"></i>
                                 </div>
-                                <div class="flex-1 truncate">
-                                    <div class="font-bold truncate text-xs">${att.name || 'Tài liệu đính kèm'}</div>
-                                    <div class="text-[10px] text-slate-400">Bấm để tải về an toàn</div>
+                                <div class="flex-1 min-w-0">
+                                    <div class="font-bold truncate text-xs text-slate-800">${this.esc(attNameStr)}</div>
+                                    <div class="text-[10px] text-slate-500 mt-0.5">${subHint}</div>
                                 </div>
-                                <i class="fas fa-download text-slate-400"></i>
-                            </a>
+                                <i class="fas fa-eye text-slate-400 shrink-0"></i>
+                            </button>
                         `;
                     }
                 });
@@ -3676,7 +3688,7 @@ window.modWorkplace = {
                                 <div class="bg-amber-400 h-full rounded-full wp-audio-progress" style="width: 0%"></div>
                             </div>
                         </div>
-                        <a href="${voiceAudioUrl}" download="sungo-voice-note.webm" class="text-xs p-1 opacity-75 hover:opacity-100 transition shrink-0" title="Tải file ghi âm"><i class="fas fa-download"></i></a>
+                        <button type="button" onclick="window.modWorkplace.downloadSecureAttachment(decodeURIComponent('${encodeURIComponent(voiceAudioUrl)}'), 'sungo-voice-note.webm')" class="text-xs p-1 opacity-75 hover:opacity-100 transition shrink-0 cursor-pointer" title="Lưu tin nhắn thoại"><i class="fas fa-download"></i></button>
                     </div>
                 `;
             }
@@ -8018,6 +8030,363 @@ window.modWorkplace = {
                 </div>
             </div>
         </body></html>`;
+    },
+
+    // =========================================================================
+    // TRÌNH XEM PDF & TÀI LIỆU NỘI BỘ TRỰC TIẾP TRONG APP (KHÔNG VĂNG RA NGOÀI)
+    // =========================================================================
+    _docViewerState: {
+        url: '',
+        name: '',
+        mime: '',
+        blob: null,
+        blobUrl: null,
+        pdfDoc: null,
+        scale: 1,
+        workbook: null,
+        renderSeq: 0
+    },
+
+    _ensureDocViewerModal: function() {
+        let modal = document.getElementById('wp-doc-viewer-modal');
+        if (modal) return modal;
+        modal = document.createElement('div');
+        modal.id = 'wp-doc-viewer-modal';
+        modal.className = 'hidden fixed inset-0 z-[1050] bg-slate-950 flex flex-col select-none';
+        modal.innerHTML = `
+            <div class="bg-slate-900 text-white px-3 sm:px-4 pb-2.5 border-b border-slate-800 flex items-center justify-between gap-2 shrink-0" style="padding-top: max(0.75rem, calc(env(safe-area-inset-top, 0px) + 0.5rem));">
+                <div class="flex items-center gap-2 min-w-0 flex-1">
+                    <button type="button" onclick="window.modWorkplace.closeAttachmentViewer()" class="w-9 h-9 rounded-xl bg-slate-800 hover:bg-slate-700 text-white flex items-center justify-center shrink-0 cursor-pointer" title="Quay lại">
+                        <i class="fas fa-arrow-left text-sm"></i>
+                    </button>
+                    <div class="min-w-0 flex-1">
+                        <div id="wp-dv-title" class="text-xs sm:text-sm font-black text-white truncate">Tài liệu bảo mật</div>
+                        <div class="flex items-center gap-1.5 text-[10px] text-emerald-400 font-bold">
+                            <i class="fas fa-shield-halved"></i>
+                            <span id="wp-dv-subtitle">Mở trực tiếp trong SUNGO ERP</span>
+                        </div>
+                    </div>
+                </div>
+                <div class="flex items-center gap-1.5 shrink-0">
+                    <div id="wp-dv-zoom-bar" class="hidden items-center bg-slate-800 rounded-xl p-0.5 border border-slate-700">
+                        <button type="button" onclick="window.modWorkplace.zoomDocViewer(-0.2)" class="w-7 h-7 rounded-lg hover:bg-slate-700 text-slate-200 text-xs font-black cursor-pointer" title="Thu nhỏ">−</button>
+                        <span id="wp-dv-zoom-pct" class="px-1.5 text-[11px] font-mono font-bold text-amber-300 min-w-[40px] text-center">100%</span>
+                        <button type="button" onclick="window.modWorkplace.zoomDocViewer(0.2)" class="w-7 h-7 rounded-lg hover:bg-slate-700 text-slate-200 text-xs font-black cursor-pointer" title="Phóng to">+</button>
+                    </div>
+                    <button type="button" id="wp-dv-share-btn" onclick="window.modWorkplace.shareOrSaveCurrentDoc()" class="px-2.5 sm:px-3 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-[11px] flex items-center gap-1.5 cursor-pointer shrink-0">
+                        <i class="fas fa-share-from-square"></i>
+                        <span class="hidden sm:inline">Chia sẻ / Lưu</span>
+                    </button>
+                </div>
+            </div>
+            <div id="wp-dv-sheet-tabs" class="hidden bg-slate-900 border-b border-slate-800 px-3 py-1.5 flex items-center gap-1.5 overflow-x-auto shrink-0"></div>
+            <div id="wp-dv-body" class="flex-1 overflow-auto bg-slate-900/95 p-2 sm:p-4" style="padding-bottom: max(1.25rem, calc(env(safe-area-inset-bottom, 0px) + 0.75rem)); -webkit-overflow-scrolling: touch;"></div>
+        `;
+        document.body.appendChild(modal);
+        return modal;
+    },
+
+    _ensurePdfJs: function() {
+        if (window.pdfjsLib) {
+            if (!window.pdfjsLib.GlobalWorkerOptions.workerSrc) {
+                window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+            }
+            return Promise.resolve(window.pdfjsLib);
+        }
+        if (this._pdfJsPromise) return this._pdfJsPromise;
+        this._pdfJsPromise = new Promise((resolve, reject) => {
+            const s = document.createElement('script');
+            s.src = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
+            s.async = true;
+            s.onload = () => {
+                if (window.pdfjsLib) {
+                    window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+                    resolve(window.pdfjsLib);
+                } else {
+                    reject(new Error('PDF.js không khả dụng'));
+                }
+            };
+            s.onerror = () => reject(new Error('Không thể nạp trình đọc PDF'));
+            document.head.appendChild(s);
+        });
+        return this._pdfJsPromise;
+    },
+
+    openAttachmentViewer: async function(url, name, mimeType) {
+        if (!url) return;
+        const fileName = String(name || 'tai-lieu').trim();
+        const lower = fileName.toLowerCase();
+        const isImg = (mimeType && mimeType.startsWith('image/')) || /\.(jpg|jpeg|png|webp|gif|heic|heif)$/i.test(lower);
+        if (isImg) {
+            this.zoomImage(url);
+            return;
+        }
+
+        const modal = this._ensureDocViewerModal();
+        const titleEl = document.getElementById('wp-dv-title');
+        const subEl = document.getElementById('wp-dv-subtitle');
+        const bodyEl = document.getElementById('wp-dv-body');
+        const zoomBar = document.getElementById('wp-dv-zoom-bar');
+        const sheetTabs = document.getElementById('wp-dv-sheet-tabs');
+
+        if (this._docViewerState.blobUrl) {
+            try { URL.revokeObjectURL(this._docViewerState.blobUrl); } catch (_) {}
+        }
+        this._docViewerState = {
+            url,
+            name: fileName,
+            mime: mimeType || '',
+            blob: null,
+            blobUrl: null,
+            pdfDoc: null,
+            scale: 1,
+            workbook: null,
+            renderSeq: (this._docViewerState.renderSeq || 0) + 1
+        };
+
+        if (titleEl) titleEl.textContent = fileName;
+        if (subEl) subEl.textContent = 'Đang tải an toàn trong SUNGO ERP...';
+        if (zoomBar) { zoomBar.classList.add('hidden'); zoomBar.classList.remove('flex'); }
+        if (sheetTabs) { sheetTabs.classList.add('hidden'); sheetTabs.innerHTML = ''; }
+        if (bodyEl) {
+            bodyEl.innerHTML = `
+                <div class="h-full min-h-[260px] flex flex-col items-center justify-center text-slate-300 gap-3">
+                    <i class="fas fa-spinner fa-spin text-3xl text-amber-400"></i>
+                    <p class="text-xs font-bold">Đang xác thực &amp; giải mã tài liệu nội bộ...</p>
+                </div>
+            `;
+        }
+        modal.classList.remove('hidden');
+
+        try {
+            const res = await fetch(url, { credentials: 'include' });
+            if (res.status === 401 || res.status === 403) {
+                throw new Error('Bạn không có quyền truy cập tài liệu này hoặc phiên đăng nhập đã hết hạn.');
+            }
+            if (!res.ok) throw new Error(`Không thể tải tài liệu (HTTP ${res.status})`);
+
+            const contentType = res.headers.get('content-type') || mimeType || 'application/octet-stream';
+            const arrayBuffer = await res.arrayBuffer();
+            const blob = new Blob([arrayBuffer], { type: contentType });
+            this._docViewerState.blob = blob;
+            this._docViewerState.mime = contentType;
+            const sizeKb = blob.size >= 1048576 ? `${(blob.size / 1048576).toFixed(2)} MB` : `${Math.max(1, Math.round(blob.size / 1024))} KB`;
+
+            const isPdf = contentType.includes('pdf') || lower.endsWith('.pdf');
+            const isExcel = /\.(xlsx|xls|csv)$/i.test(lower) || /spreadsheet|excel/i.test(contentType);
+            const isText = contentType.startsWith('text/') || /\.(txt|json|xml|log|md)$/i.test(lower);
+
+            if (isPdf) {
+                if (subEl) subEl.textContent = `Bảo mật nội bộ · PDF · ${sizeKb}`;
+                try {
+                    const pdfjsLib = await this._ensurePdfJs();
+                    const pdfDoc = await pdfjsLib.getDocument({ data: new Uint8Array(arrayBuffer) }).promise;
+                    this._docViewerState.pdfDoc = pdfDoc;
+                    if (subEl) subEl.textContent = `Bảo mật nội bộ · ${pdfDoc.numPages} trang · ${sizeKb}`;
+                    if (zoomBar) { zoomBar.classList.remove('hidden'); zoomBar.classList.add('flex'); }
+                    await this._renderPdfPages();
+                } catch (pdfErr) {
+                    console.warn('[WP PDF.js fallback]:', pdfErr.message);
+                    const bUrl = URL.createObjectURL(blob);
+                    this._docViewerState.blobUrl = bUrl;
+                    bodyEl.innerHTML = `<iframe src="${bUrl}" class="w-full h-full min-h-[75vh] bg-white rounded-xl border-0"></iframe>`;
+                }
+            } else if (isExcel && typeof XLSX !== 'undefined') {
+                if (subEl) subEl.textContent = `Bảo mật nội bộ · Bảng tính Excel · ${sizeKb}`;
+                const wb = XLSX.read(new Uint8Array(arrayBuffer), { type: 'array' });
+                this._docViewerState.workbook = wb;
+                if (wb.SheetNames.length > 1 && sheetTabs) {
+                    sheetTabs.classList.remove('hidden');
+                    sheetTabs.innerHTML = wb.SheetNames.map((sn, i) => `
+                        <button type="button" onclick="window.modWorkplace._renderExcelSheet(${i})" data-sheet-idx="${i}"
+                            class="wp-dv-sheet-btn px-3 py-1 rounded-lg text-[11px] font-bold shrink-0 cursor-pointer ${i === 0 ? 'bg-amber-500 text-slate-950' : 'bg-slate-800 text-slate-300 hover:bg-slate-700'}">${this.esc(sn)}</button>
+                    `).join('');
+                }
+                this._renderExcelSheet(0);
+            } else if (isText) {
+                if (subEl) subEl.textContent = `Bảo mật nội bộ · Văn bản · ${sizeKb}`;
+                const text = new TextDecoder('utf-8').decode(arrayBuffer);
+                bodyEl.innerHTML = `<pre class="max-w-4xl mx-auto bg-white text-slate-900 p-4 rounded-2xl text-xs font-mono whitespace-pre-wrap break-words shadow-xl">${this.esc(text)}</pre>`;
+            } else {
+                if (subEl) subEl.textContent = `Bảo mật nội bộ · ${sizeKb}`;
+                bodyEl.innerHTML = `
+                    <div class="max-w-sm mx-auto mt-12 bg-slate-900 border border-slate-700 rounded-3xl p-6 text-center text-white space-y-4 shadow-2xl">
+                        <div class="w-16 h-16 rounded-2xl bg-amber-500/20 text-amber-400 flex items-center justify-center text-3xl mx-auto">
+                            <i class="fas fa-file-shield"></i>
+                        </div>
+                        <div>
+                            <p class="font-black text-sm break-words">${this.esc(fileName)}</p>
+                            <p class="text-xs text-slate-400 mt-1">Dung lượng: ${sizeKb} · Định dạng này chưa xem trực tiếp được, bấm nút bên dưới để lưu hoặc mở bằng ứng dụng tương ứng trên máy.</p>
+                        </div>
+                        <button type="button" onclick="window.modWorkplace.shareOrSaveCurrentDoc()" class="w-full py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs cursor-pointer">
+                            <i class="fas fa-download mr-1.5"></i> Lưu / Mở Bằng Ứng Dụng Khác
+                        </button>
+                    </div>
+                `;
+            }
+        } catch (err) {
+            if (subEl) subEl.textContent = 'Không thể mở tài liệu';
+            if (bodyEl) {
+                bodyEl.innerHTML = `
+                    <div class="max-w-sm mx-auto mt-12 bg-rose-950/70 border border-rose-700 rounded-2xl p-5 text-center text-rose-100 space-y-3">
+                        <i class="fas fa-lock text-2xl text-rose-400"></i>
+                        <p class="text-xs font-bold">${this.esc(err.message || 'Lỗi tải tài liệu')}</p>
+                        <button type="button" onclick="window.modWorkplace.closeAttachmentViewer()" class="px-4 py-2 rounded-xl bg-slate-800 text-white text-xs font-bold cursor-pointer">Đóng</button>
+                    </div>
+                `;
+            }
+        }
+    },
+
+    _renderPdfPages: async function() {
+        const st = this._docViewerState;
+        const pdfDoc = st.pdfDoc;
+        const bodyEl = document.getElementById('wp-dv-body');
+        if (!pdfDoc || !bodyEl) return;
+        const mySeq = ++st.renderSeq;
+        const pctEl = document.getElementById('wp-dv-zoom-pct');
+        if (pctEl) pctEl.textContent = `${Math.round(st.scale * 100)}%`;
+
+        bodyEl.innerHTML = `<div id="wp-dv-pdf-stack" class="flex flex-col items-center gap-3 w-full"></div>`;
+        const stack = document.getElementById('wp-dv-pdf-stack');
+        const availW = Math.max(280, Math.min(bodyEl.clientWidth - 20, 960));
+        const dpr = Math.min(window.devicePixelRatio || 1, 2.2);
+
+        for (let p = 1; p <= pdfDoc.numPages; p++) {
+            if (st.renderSeq !== mySeq) return;
+            const page = await pdfDoc.getPage(p);
+            const baseVp = page.getViewport({ scale: 1 });
+            const fitScale = (availW / baseVp.width) * st.scale;
+            const vp = page.getViewport({ scale: fitScale });
+            const renderVp = page.getViewport({ scale: fitScale * dpr });
+
+            const wrap = document.createElement('div');
+            wrap.className = 'flex flex-col items-center';
+            const canvas = document.createElement('canvas');
+            canvas.width = Math.floor(renderVp.width);
+            canvas.height = Math.floor(renderVp.height);
+            canvas.style.width = `${Math.floor(vp.width)}px`;
+            canvas.style.height = `${Math.floor(vp.height)}px`;
+            canvas.className = 'bg-white rounded-lg shadow-2xl block';
+
+            const cap = document.createElement('div');
+            cap.className = 'text-[10px] font-bold text-slate-400 mt-1';
+            cap.textContent = `Trang ${p} / ${pdfDoc.numPages}`;
+
+            wrap.appendChild(canvas);
+            wrap.appendChild(cap);
+            stack.appendChild(wrap);
+
+            const ctx = canvas.getContext('2d');
+            await page.render({ canvasContext: ctx, viewport: renderVp }).promise;
+        }
+    },
+
+    zoomDocViewer: function(delta) {
+        const st = this._docViewerState;
+        if (!st.pdfDoc) return;
+        st.scale = Math.max(0.6, Math.min(2.4, Number((st.scale + delta).toFixed(2))));
+        this._renderPdfPages();
+    },
+
+    _renderExcelSheet: function(idx) {
+        const wb = this._docViewerState.workbook;
+        const bodyEl = document.getElementById('wp-dv-body');
+        if (!wb || !bodyEl) return;
+        const name = wb.SheetNames[idx] || wb.SheetNames[0];
+        const ws = wb.Sheets[name];
+        const rows = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
+        document.querySelectorAll('.wp-dv-sheet-btn').forEach(b => {
+            const active = parseInt(b.getAttribute('data-sheet-idx'), 10) === idx;
+            b.className = `wp-dv-sheet-btn px-3 py-1 rounded-lg text-[11px] font-bold shrink-0 cursor-pointer ${active ? 'bg-amber-500 text-slate-950' : 'bg-slate-800 text-slate-300 hover:bg-slate-700'}`;
+        });
+        bodyEl.innerHTML = `
+            <div class="bg-white rounded-2xl overflow-auto shadow-xl max-w-full">
+                <table class="min-w-full border-collapse text-xs text-slate-800">
+                    <tbody>
+                        ${rows.slice(0, 500).map((r, rIdx) => `
+                            <tr class="${rIdx === 0 ? 'bg-slate-100 font-black' : 'border-t border-slate-100 hover:bg-amber-50/40'}">
+                                ${(Array.isArray(r) ? r : []).map(cell => `<td class="px-2.5 py-1.5 border-r border-slate-100 whitespace-nowrap">${this.esc(cell)}</td>`).join('')}
+                            </tr>
+                        `).join('')}
+                    </tbody>
+                </table>
+            </div>
+        `;
+    },
+
+    closeAttachmentViewer: function() {
+        const modal = document.getElementById('wp-doc-viewer-modal');
+        if (modal) modal.classList.add('hidden');
+        this._docViewerState.renderSeq++;
+        if (this._docViewerState.blobUrl) {
+            try { URL.revokeObjectURL(this._docViewerState.blobUrl); } catch (_) {}
+            this._docViewerState.blobUrl = null;
+        }
+        this._docViewerState.pdfDoc = null;
+        this._docViewerState.workbook = null;
+    },
+
+    shareOrSaveCurrentDoc: async function() {
+        const st = this._docViewerState;
+        if (!st.blob) return;
+        await this._deliverSecureBlob(st.blob, st.name || 'tai-lieu');
+    },
+
+    downloadSecureAttachment: async function(url, name) {
+        try {
+            const res = await fetch(url, { credentials: 'include' });
+            if (!res.ok) throw new Error('Không thể tải file (' + res.status + ')');
+            const blob = await res.blob();
+            await this._deliverSecureBlob(blob, name || 'tai-lieu');
+        } catch (e) {
+            alert('❌ ' + (e.message || 'Lỗi tải tài liệu'));
+        }
+    },
+
+    _deliverSecureBlob: async function(blob, fileName) {
+        const mime = blob.type || 'application/octet-stream';
+        const isNativeAndroid = !!(window.Capacitor && window.Capacitor.getPlatform && window.Capacitor.getPlatform() === 'android');
+
+        // 1. Android Native App -> Mở hộp thoại Chia sẻ gốc của hệ thống (Zalo, Drive, Máy in...) bằng Base64
+        if (isNativeAndroid && window.Capacitor?.Plugins?.SungoNative) {
+            try {
+                const b64 = await new Promise((resolve, reject) => {
+                    const reader = new FileReader();
+                    reader.onloadend = () => resolve(String(reader.result || '').split(',')[1] || '');
+                    reader.onerror = reject;
+                    reader.readAsDataURL(blob);
+                });
+                const plug = window.Capacitor.Plugins.SungoNative;
+                if (typeof plug.shareBase64File === 'function') {
+                    await plug.shareBase64File({ base64: b64, fileName, mimeType: mime });
+                    return;
+                }
+            } catch (_) {}
+        }
+
+        // 2. iOS / Mobile trình duyệt có Web Share API (File) -> Mở Share Sheet (Lưu vào Tệp / AirDrop / Zalo / In)
+        try {
+            const f = new File([blob], fileName, { type: mime });
+            if (navigator.canShare && navigator.canShare({ files: [f] })) {
+                await navigator.share({ files: [f], title: fileName });
+                return;
+            }
+        } catch (shareErr) {
+            if (shareErr && shareErr.name === 'AbortError') return;
+        }
+
+        // 3. Desktop Browser -> Tải xuống trực tiếp từ Blob trong bộ nhớ (không lộ URL server/GCS)
+        const bUrl = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = bUrl;
+        a.download = fileName;
+        document.body.appendChild(a);
+        a.click();
+        setTimeout(() => {
+            a.remove();
+            try { URL.revokeObjectURL(bUrl); } catch (_) {}
+        }, 1500);
     },
 
     refresh: async function() {

@@ -1,5 +1,5 @@
 // SUNGO ERP - Service Worker for PWA
-const CACHE_NAME = 'sungo-erp-v95-warranty-photos-label-20261223';
+const CACHE_NAME = 'sungo-erp-v96-workplace-private-pdf-viewer-20261230';
 let isUserLoggedOut = false;
 
 self.addEventListener('message', (event) => {

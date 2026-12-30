@@ -18,6 +18,12 @@
                 const m = document.cookie.match(/(?:^|;\s*)sungo_token=([^;]+)/);
                 if (m) token = decodeURIComponent(m[1]);
             } catch(e) {}
+        } else if (!/(?:^|;\s*)sungo_token=/.test(document.cookie || '')) {
+            // Đồng bộ cookie phiên an toàn để <img>/<audio> tài liệu nội bộ tự gửi kèm xác thực (không lộ token trên URL)
+            try {
+                const secureFlag = window.location.protocol === 'https:' ? '; Secure' : '';
+                document.cookie = `sungo_token=${encodeURIComponent(token)}; path=/; SameSite=Lax${secureFlag}`;
+            } catch(_) {}
         }
 
         if (typeof url === 'string' && url.startsWith('/api/')) {
@@ -60,6 +66,7 @@
                 localStorage.removeItem('sungo_user');
                 localStorage.removeItem('sungo_token');
                 localStorage.removeItem('sungo_active_company');
+                try { document.cookie = 'sungo_token=; path=/; max-age=0'; } catch (_) {}
                 if (!window.location.pathname.endsWith('index.html') && !window.location.pathname.endsWith('/')) {
                     window.location.href = '/index.html';
                 }
@@ -1395,7 +1402,10 @@ async function logout() {
     localStorage.removeItem('sungo_token'); 
     localStorage.removeItem('sungo_active_company');
     localStorage.removeItem('user');
-    try { document.cookie = 'sungo_company=; path=/; max-age=0'; } catch (_) {}
+    try {
+        document.cookie = 'sungo_company=; path=/; max-age=0';
+        document.cookie = 'sungo_token=; path=/; max-age=0';
+    } catch (_) {}
 
     if (window.SungoIOS && window.SungoIOS.isNative && typeof window.SungoIOS.returnToShell === 'function') {
         window.SungoIOS.returnToShell();

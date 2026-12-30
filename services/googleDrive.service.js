@@ -16,8 +16,12 @@ const fileOptimizer = require('./fileOptimizer.service');
 const KEY_FILE_PATH = process.env.GOOGLE_DRIVE_KEY_PATH || path.join(__dirname, '../config/google-service-account.json');
 const DEFAULT_FOLDER_ID = process.env.GOOGLE_DRIVE_FOLDER_ID || '';
 const GCS_BUCKET_NAME = process.env.GCS_BUCKET_NAME || 'sungo-erp-uploads';
-// Kho RIÊNG TƯ cho dữ liệu nhạy cảm (bản sao lưu CSDL...). Không đặt → không bao giờ đẩy file riêng tư lên kho công khai.
-const PRIVATE_BUCKET_NAME = process.env.GCS_PRIVATE_BUCKET || '';
+// Kho RIÊNG TƯ tuyệt đối (publicAccessPrevention=enforced) cho dữ liệu nội bộ nhạy cảm (Workplace, sao lưu CSDL...).
+// Nếu env đặt trùng tên với bucket công khai thì tự động tách sang 'sungo-erp-private' để không bao giờ lộ file nội bộ.
+const RAW_PRIVATE_BUCKET = (process.env.GCS_PRIVATE_BUCKET || '').trim();
+const PRIVATE_BUCKET_NAME = (RAW_PRIVATE_BUCKET && RAW_PRIVATE_BUCKET !== GCS_BUCKET_NAME)
+    ? RAW_PRIVATE_BUCKET
+    : 'sungo-erp-private';
 const GCP_PROJECT_ID = process.env.GOOGLE_PROJECT_ID || 'sungo-erp';
 
 class GoogleDriveService {
@@ -30,6 +34,8 @@ class GoogleDriveService {
         this.gcs = null;
         this.gcsBucket = null;
         this.gcsBucketName = GCS_BUCKET_NAME;
+        this.gcsPrivateBucket = null;
+        this.gcsPrivateBucketName = PRIVATE_BUCKET_NAME;
 
         this.init();
     }
@@ -57,11 +63,13 @@ class GoogleDriveService {
 
             this.gcs = new Storage(gcsOptions);
             this.gcsBucket = this.gcs.bucket(this.gcsBucketName);
-            console.log(`✅ [GCS Storage] Đã kết nối Google Cloud Storage Bucket: ${this.gcsBucketName}`);
+            this.gcsPrivateBucket = this.gcsPrivateBucketName ? this.gcs.bucket(this.gcsPrivateBucketName) : null;
+            console.log(`✅ [GCS Storage] Đã kết nối GCS Public: ${this.gcsBucketName} | Private: ${this.gcsPrivateBucketName}`);
         } catch (gcsErr) {
             console.warn('⚠️ [GCS Storage] Không thể khởi tạo GCS:', gcsErr.message);
             this.gcs = null;
             this.gcsBucket = null;
+            this.gcsPrivateBucket = null;
         }
 
         // B. KHỞI TẠO GOOGLE DRIVE API (DỰ PHÒNG HOẶC TIỆN ÍCH PHỤ)
@@ -195,31 +203,44 @@ class GoogleDriveService {
         const finalBuffer = optimized.buffer;
         let finalMime = optimized.mimetype || mimetype || '';
 
-        let ext = path.extname(originalname || '');
+        const origExt = path.extname(originalname || '');
+        let ext = origExt;
         if (!ext) {
             if (finalMime.includes('pdf')) ext = '.pdf';
             else if (finalMime.includes('png')) ext = '.png';
             else if (finalMime.includes('webp')) ext = '.webp';
+            else if (finalMime.includes('gif')) ext = '.gif';
             else ext = '.jpg';
+        } else if (finalMime === 'image/jpeg' && /^\.(heic|heif|jfif|pjpeg|pjp|tif|tiff|bmp)$/i.test(ext)) {
+            ext = '.jpg';
         }
         if (ext.toLowerCase() === '.pdf' && (!finalMime || finalMime === 'application/octet-stream')) {
             finalMime = 'application/pdf';
         }
-        const cleanName = path.basename(originalname || 'file', ext).replace(/[^a-zA-Z0-9_-]/g, '_') || 'document';
+        const cleanName = path.basename(originalname || 'file', origExt).replace(/[^a-zA-Z0-9_-]/g, '_') || 'document';
         const uniqueFileName = `${Date.now()}_${cleanName}${ext}`;
         const cleanSubfolder = String(subfolder || 'general').replace(/[^a-zA-Z0-9_-]/g, '') || 'general';
 
-        // 1b. FILE RIÊNG TƯ (sao lưu CSDL...): chỉ lưu vào kho riêng tư hoặc Drive KHÔNG chia sẻ công khai
+        // 1b. FILE RIÊNG TƯ (Workplace nội bộ, sao lưu CSDL...): chỉ lưu vào bucket riêng tư (không bao giờ công khai)
         if (isPrivate) {
-            if (this.gcs && PRIVATE_BUCKET_NAME) {
+            if (this.gcs && this.gcsPrivateBucketName) {
                 try {
                     const gcsPath = `${cleanSubfolder}/${uniqueFileName}`;
-                    await this.gcs.bucket(PRIVATE_BUCKET_NAME).file(gcsPath).save(finalBuffer, {
+                    await this.gcs.bucket(this.gcsPrivateBucketName).file(gcsPath).save(finalBuffer, {
                         contentType: finalMime || 'application/octet-stream',
                         resumable: false,
                         metadata: { cacheControl: 'private, no-store' }
                     });
-                    return { success: true, storage: 'google_cloud_storage_private', fileName: uniqueFileName, url: `gs://${PRIVATE_BUCKET_NAME}/${gcsPath}`, size: finalBuffer.length };
+                    return {
+                        success: true,
+                        storage: 'google_cloud_storage_private',
+                        bucket: this.gcsPrivateBucketName,
+                        gcsPath,
+                        fileName: uniqueFileName,
+                        mimeType: finalMime || 'application/octet-stream',
+                        url: `gs://${this.gcsPrivateBucketName}/${gcsPath}`,
+                        size: finalBuffer.length
+                    };
                 } catch (e) {
                     console.error('⚠️ [GCS private upload error]:', e.message);
                 }
@@ -328,6 +349,16 @@ class GoogleDriveService {
 
         // 4. ƯU TIÊN 3: LƯU TRỮ CỤC BỘ (LOCAL OPTIMIZED)
         return this.saveToLocalStorage(finalBuffer, uniqueFileName, cleanSubfolder, optimized.savedPercent);
+    }
+
+    getPrivateFile(gcsPath) {
+        if (!this.gcs || !this.gcsPrivateBucketName) return null;
+        return this.gcs.bucket(this.gcsPrivateBucketName).file(gcsPath);
+    }
+
+    getPublicFile(gcsPath) {
+        if (!this.gcs || !this.gcsBucketName) return null;
+        return this.gcs.bucket(this.gcsBucketName).file(gcsPath);
     }
 
     saveToLocalStorage(buffer, fileName, subfolder = 'general', savedPercent = 0) {
