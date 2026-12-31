@@ -1,0 +1,2843 @@
+<style>
+    .pl-scroll::-webkit-scrollbar { width: 6px; height: 6px; }
+    .pl-scroll::-webkit-scrollbar-track { background: #f1f5f9; }
+    .pl-scroll::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+    .pl-scroll::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+
+    .pl-preview-desk {
+        background: radial-gradient(circle at 20% 20%, #334155 0%, #1e293b 50%, #0f172a 100%);
+    }
+    .pl-a4-frame {
+        transform-origin: top center;
+        transition: transform 0.2s ease, width 0.2s ease;
+        box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.08);
+        background: #ffffff;
+        color: #0f172a;
+    }
+    .pl-layout-card.active {
+        border-color: #f59e0b !important;
+        background-color: #fffbeb !important;
+        box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.35);
+    }
+    .pl-swatch.active {
+        box-shadow: 0 0 0 2px #fff, 0 0 0 4px #0f172a;
+        transform: scale(1.06);
+    }
+</style>
+
+<div class="min-h-full flex flex-col gap-3 pb-14" id="price-list-root">
+    <!-- HEADER CHÍNH -->
+    <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-3.5 sm:p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3 shrink-0">
+        <div class="flex items-center gap-3">
+            <div class="w-11 h-11 rounded-2xl bg-gradient-to-br from-amber-500 via-orange-500 to-rose-500 flex items-center justify-center text-white shadow-lg shadow-amber-500/25 shrink-0">
+                <i class="fas fa-tags text-lg"></i>
+            </div>
+            <div>
+                <div class="flex items-center gap-2 flex-wrap">
+                    <h2 class="font-black text-slate-900 text-base sm:text-lg tracking-tight">Bảng Giá Theo Cấp &amp; AI Xuất PDF</h2>
+                    <span id="pl-header-stat" class="bg-amber-100 text-amber-800 text-[10px] sm:text-[11px] font-black px-2.5 py-0.5 rounded-full border border-amber-200">Đang tải...</span>
+                    <span class="bg-emerald-50 text-emerald-700 text-[10px] font-bold px-2 py-0.5 rounded-full border border-emerald-200 hidden sm:inline-flex items-center gap-1">
+                        <i class="fas fa-shield-halved text-[9px]"></i> Ẩn Giá Vốn An Toàn
+                    </span>
+                </div>
+                <p class="text-[11px] text-slate-500 mt-0.5">Tra cứu nhanh 6 cấp giá bán (Giá Niêm Yết • Giá Khuyến Mãi • Giá Thợ • Giá Sỉ VIP • Giá Super VIP • NPP) &amp; thiết kế xuất PDF chuẩn in ấn bằng AI.</p>
+            </div>
+        </div>
+
+        <!-- TAB SWITCHER + QUICK ACTIONS -->
+        <div class="flex flex-wrap items-center gap-2">
+            <div class="flex bg-slate-100 p-1 rounded-xl border border-slate-200">
+                <button type="button" id="pl-tab-browse" onclick="window.modPriceList.switchTab('BROWSE')"
+                    class="px-3 py-1.5 rounded-lg text-xs font-black transition flex items-center gap-1.5 bg-white text-slate-900 shadow-xs cursor-pointer">
+                    <i class="fas fa-list-ul text-amber-500"></i>
+                    <span>Tra Cứu Giá</span>
+                </button>
+                <button type="button" id="pl-tab-studio" onclick="window.modPriceList.switchTab('STUDIO')"
+                    class="px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5 text-slate-600 hover:text-slate-900 cursor-pointer">
+                    <i class="fas fa-wand-magic-sparkles text-purple-500"></i>
+                    <span>AI Studio PDF</span>
+                    <span id="pl-studio-count-pill" class="px-1.5 py-0.2 rounded-full bg-purple-100 text-purple-700 text-[10px] font-black">0</span>
+                </button>
+            </div>
+
+            <button type="button" onclick="window.modPriceList.copyZaloPriceList()"
+                class="px-3 py-2 rounded-xl bg-sky-50 hover:bg-sky-600 text-sky-700 hover:text-white border border-sky-200 font-black text-xs transition flex items-center gap-1.5 cursor-pointer">
+                <i class="fas fa-copy"></i> <span class="hidden sm:inline">Copy Zalo</span>
+            </button>
+
+            <select id="pl-quick-img-size" onchange="window.modPriceList.onQuickImageSizeChange(this.value)"
+                title="Chọn kích thước ảnh sản phẩm khi xuất PDF báo giá nhanh"
+                class="px-2.5 py-2 rounded-xl bg-amber-50 hover:bg-amber-100/80 text-amber-900 border border-amber-300 font-black text-xs outline-none focus:border-amber-500 cursor-pointer">
+                <option value="small">🖼️ Ảnh nhỏ gọn</option>
+                <option value="medium">🖼️ Ảnh vừa</option>
+                <option value="large" selected>🖼️ Ảnh to rõ nét</option>
+                <option value="xl">🔍 Ảnh siêu to HD</option>
+                <option value="none">🚫 Ẩn ảnh SP</option>
+            </select>
+
+            <button type="button" onclick="window.modPriceList.exportPdfNow()"
+                class="px-3.5 py-2 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 active:scale-95 text-white font-black text-xs shadow-md shadow-emerald-600/20 transition flex items-center gap-1.5 cursor-pointer">
+                <i class="fas fa-file-pdf"></i> <span>Xuất PDF A4</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- ================================================================== -->
+    <!-- TAB 1: TRA CỨU BẢNG GIÁ THEO CẤP & CHỌN SẢN PHẨM XUẤT PDF          -->
+    <!-- ================================================================== -->
+    <div id="pl-view-browse" class="flex flex-col gap-3">
+        <!-- THANH CHỌN CẤP GIÁ (6 CẤP + CHẾ ĐỘ SO SÁNH NHIỀU CẤP) -->
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-3 space-y-2.5">
+            <div class="flex flex-col md:flex-row md:items-center justify-between gap-2">
+                <div class="flex items-center gap-1.5 flex-wrap" id="pl-tier-pills">
+                    <!-- Render động 6 cấp giá -->
+                </div>
+                <div class="flex items-center gap-2 shrink-0">
+                    <button type="button" id="pl-btn-compare-toggle" onclick="window.modPriceList.toggleCompareMode()"
+                        class="px-2.5 py-1.5 rounded-xl border border-slate-300 bg-slate-50 hover:bg-slate-100 text-slate-700 text-xs font-bold transition flex items-center gap-1.5 cursor-pointer">
+                        <i class="fas fa-columns text-indigo-500"></i>
+                        <span id="pl-lbl-compare-toggle">So Sánh Nhiều Cấp</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- BỘ LỌC TÌM KIẾM & CHỌN NHANH -->
+            <div class="grid grid-cols-1 md:grid-cols-12 gap-2 pt-2 border-t border-slate-100 items-center">
+                <div class="md:col-span-3 relative">
+                    <span class="absolute inset-y-0 left-0 pl-3 flex items-center text-slate-400 text-xs"><i class="fas fa-search"></i></span>
+                    <input type="text" id="pl-search" oninput="window.modPriceList.onFilterChange()" autocomplete="off"
+                        placeholder="Tìm Tên thiết bị, SKU, Hãng..."
+                        class="w-full border border-slate-300 rounded-xl py-2 pl-9 pr-8 text-xs font-medium outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-100">
+                    <button type="button" onclick="document.getElementById('pl-search').value=''; window.modPriceList.onFilterChange();"
+                        class="absolute inset-y-0 right-0 pr-2.5 flex items-center text-slate-400 hover:text-slate-600 text-xs cursor-pointer">
+                        <i class="fas fa-times-circle"></i>
+                    </button>
+                </div>
+
+                <div class="md:col-span-2">
+                    <select id="pl-warehouse-select" onchange="window.modPriceList.onWarehousePriceChange(this.value)"
+                        title="Chọn kho / khu vực áp dụng bảng giá (VD: Gia Lai, Đắk Lắk...)"
+                        class="w-full border border-indigo-300 bg-indigo-50/70 rounded-xl py-2 px-2.5 text-xs font-black text-indigo-800 outline-none focus:border-indigo-500">
+                        <option value="DEFAULT">🏷️ Giá Chuẩn</option>
+                    </select>
+                </div>
+
+                <div class="md:col-span-2">
+                    <select id="pl-cat-filter" onchange="window.modPriceList.onFilterChange()"
+                        class="w-full border border-slate-300 bg-white rounded-xl py-2 px-2.5 text-xs font-bold text-slate-700 outline-none focus:border-amber-500">
+                        <option value="ALL">📁 Tất Cả Danh Mục</option>
+                    </select>
+                </div>
+
+                <div class="md:col-span-2">
+                    <select id="pl-sort-by" onchange="window.modPriceList.onFilterChange()"
+                        class="w-full border border-slate-300 bg-white rounded-xl py-2 px-2.5 text-xs font-bold text-slate-700 outline-none focus:border-amber-500">
+                        <option value="CAT_POWER_ASC">⚡ Nhóm + Công suất ↑</option>
+                        <option value="POWER_ASC">⚡ Công suất: Nhỏ → Lớn</option>
+                        <option value="POWER_DESC">⚡ Công suất: Lớn → Nhỏ</option>
+                        <option value="PRICE_ASC">💰 Giá: Thấp → Cao</option>
+                        <option value="PRICE_DESC">💰 Giá: Cao → Thấp</option>
+                        <option value="CAT_NAME">📁 Theo Danh mục (A→Z)</option>
+                        <option value="NAME_ASC">🔤 Tên: A → Z</option>
+                        <option value="ID_DESC">🆕 Mới nhất trước</option>
+                    </select>
+                </div>
+
+                <div class="md:col-span-3 flex items-center justify-end gap-2.5 flex-wrap text-xs">
+                    <label class="inline-flex items-center gap-1.5 cursor-pointer select-none font-bold text-slate-700 bg-slate-50 border border-slate-200 px-2.5 py-1.5 rounded-xl">
+                        <input type="checkbox" id="pl-hide-zero" checked onchange="window.modPriceList.onFilterChange()" class="accent-amber-500 w-3.5 h-3.5 cursor-pointer">
+                        <span>Ẩn giá 0đ</span>
+                    </label>
+                    <label class="inline-flex items-center gap-1.5 cursor-pointer select-none font-bold text-slate-700 bg-slate-50 border border-slate-200 px-2.5 py-1.5 rounded-xl">
+                        <input type="checkbox" id="pl-only-stock" onchange="window.modPriceList.onFilterChange()" class="accent-emerald-600 w-3.5 h-3.5 cursor-pointer">
+                        <span>Còn kho</span>
+                    </label>
+                </div>
+            </div>
+
+            <!-- THANH CHỌN SẢN PHẨM XUẤT PDF -->
+            <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 text-xs">
+                <div class="flex items-center gap-2 flex-wrap">
+                    <button type="button" onclick="window.modPriceList.selectAllFiltered()"
+                        class="px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 font-bold text-[11px] cursor-pointer">
+                        <i class="fas fa-check-double mr-1"></i>Chọn tất cả đang lọc (<span id="pl-filtered-count">0</span>)
+                    </button>
+                    <button type="button" onclick="window.modPriceList.clearSelection()"
+                        class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 border border-slate-200 font-bold text-[11px] cursor-pointer">
+                        Bỏ chọn
+                    </button>
+                    <span id="pl-selection-hint" class="text-[11px] text-slate-500 font-medium"></span>
+                </div>
+                <button type="button" onclick="window.modPriceList.switchTab('STUDIO')"
+                    class="px-3 py-1.5 rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-700 hover:to-indigo-700 text-white font-black text-xs shadow-sm flex items-center gap-1.5 cursor-pointer">
+                    <i class="fas fa-wand-magic-sparkles text-amber-300"></i>
+                    <span>Thiết Kế &amp; Xuất PDF AI (<span id="pl-btn-export-count">0</span> SP) →</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- BẢNG DANH SÁCH GIÁ DESKTOP + CARD MOBILE -->
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+            <!-- Mobile Cards -->
+            <div id="pl-mobile-list" class="lg:hidden divide-y divide-slate-100 p-2.5 space-y-2.5"></div>
+
+            <!-- Desktop Table -->
+            <div class="hidden lg:block overflow-x-auto pl-scroll max-h-[68vh]">
+                <table class="w-full text-left text-xs border-collapse">
+                    <thead id="pl-table-head" class="bg-slate-100 text-[11px] uppercase text-slate-600 sticky top-0 z-10 font-black border-b border-slate-200">
+                    </thead>
+                    <tbody id="pl-table-body" class="divide-y divide-slate-100">
+                        <tr><td colspan="8" class="p-10 text-center text-slate-400 font-bold"><i class="fas fa-spinner fa-spin mr-1"></i> Đang tải bảng giá...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- ================================================================== -->
+    <!-- TAB 2: AI STUDIO — THIẾT KẾ & XUẤT BẢNG GIÁ PDF CHUYÊN NGHIỆP      -->
+    <!-- ================================================================== -->
+    <div id="pl-view-studio" class="hidden grid-cols-1 xl:grid-cols-12 gap-3.5 items-start">
+        <!-- CỘT TRÁI: BẢNG ĐIỀU KHIỂN AI & TÙY BIẾN -->
+        <div class="xl:col-span-4 space-y-3 xl:max-h-[calc(100vh-145px)] xl:overflow-y-auto pl-scroll pr-0.5">
+            <!-- 1. KHUNG TRỢ LÝ AI TỰ BÀI TRÍ -->
+            <div class="bg-gradient-to-br from-slate-900 via-indigo-950 to-slate-900 rounded-2xl p-3.5 text-white shadow-lg border border-indigo-500/30 space-y-2.5">
+                <div class="flex items-center justify-between gap-2">
+                    <div class="flex items-center gap-2">
+                        <div class="w-7 h-7 rounded-lg bg-gradient-to-tr from-amber-400 to-purple-500 flex items-center justify-center text-slate-950 shadow">
+                            <i class="fas fa-wand-magic-sparkles text-xs"></i>
+                        </div>
+                        <div>
+                            <h3 class="font-black text-xs uppercase tracking-wide text-amber-300">AI Thiết Kế Bố Cục Bảng Giá</h3>
+                            <p class="text-[10px] text-slate-300">Mô tả kiểu bảng giá muốn gửi khách, AI tự bài trí ngay</p>
+                        </div>
+                    </div>
+                </div>
+
+                <textarea id="pl-ai-prompt" rows="2"
+                    placeholder="VD: Tạo bảng giá Sỉ VIP tông xanh navy sang trọng có trang bìa, bố cục catalogue 2 cột, ẩn tồn kho, chiết khấu thêm 2% khi thanh toán ngay..."
+                    class="w-full bg-slate-950/80 border border-indigo-400/40 focus:border-amber-400 rounded-xl p-2.5 text-xs text-white placeholder:text-slate-400 outline-none resize-none"></textarea>
+
+                <!-- 7 Gợi ý nhanh 1-click -->
+                <div class="flex flex-wrap gap-1.5">
+                    <button type="button" onclick="window.modPriceList.runAiQuickPrompt('Menu showroom cao cấp như menu nhà hàng sang trọng tông đen vàng hoàng kim có trang bìa, ảnh to, mô tả ngắn và mã QR đặt hàng cạnh từng sản phẩm')"
+                        class="text-[10px] font-black px-2 py-1 rounded-lg bg-amber-400/25 border border-amber-400/60 hover:bg-amber-400 hover:text-slate-950 text-amber-200 transition cursor-pointer">
+                        🍽️ Menu Showroom + QR
+                    </button>
+                    <button type="button" onclick="window.modPriceList.runAiQuickPrompt('Bảng giá Sỉ VIP cho Đại Lý tông xanh navy chuyên nghiệp, bố cục doanh nghiệp chuẩn mực, hiển thị giá niêm yết gạch ngang và phần trăm tiết kiệm, ẩn tồn kho')"
+                        class="text-[10px] font-bold px-2 py-1 rounded-lg bg-white/10 hover:bg-amber-400 hover:text-slate-950 text-slate-200 transition cursor-pointer">
+                        🏢 Sỉ VIP Navy
+                    </button>
+                    <button type="button" onclick="window.modPriceList.runAiQuickPrompt('Catalogue sản phẩm 2 cột có ảnh lớn đẹp mắt gửi khách Giá Khuyến Mãi qua Zalo, tông vàng năng lượng SUNGO, hiện tình trạng kho')"
+                        class="text-[10px] font-bold px-2 py-1 rounded-lg bg-white/10 hover:bg-amber-400 hover:text-slate-950 text-slate-200 transition cursor-pointer">
+                        📸 Catalogue Ảnh 2 Cột
+                    </button>
+                    <button type="button" onclick="window.modPriceList.runAiQuickPrompt('Hồ sơ bảng giá Super VIP sang trọng đen vàng hoàng kim có trang bìa A4 cao cấp gửi chủ đầu tư dự án EPC, ẩn tồn kho')"
+                        class="text-[10px] font-bold px-2 py-1 rounded-lg bg-white/10 hover:bg-amber-400 hover:text-slate-950 text-slate-200 transition cursor-pointer">
+                        👑 Hồ Sơ Super VIP
+                    </button>
+                    <button type="button" onclick="window.modPriceList.runAiQuickPrompt('Bảng giá siêu gọn nhiều sản phẩm trên 1 trang cho NPP, ẩn ảnh, hiện số lượng tồn kho, phong cách tối giản dễ in')"
+                        class="text-[10px] font-bold px-2 py-1 rounded-lg bg-white/10 hover:bg-amber-400 hover:text-slate-950 text-slate-200 transition cursor-pointer">
+                        ⚡ Bảng NPP Siêu Gọn
+                    </button>
+                    <button type="button" onclick="window.modPriceList.runAiQuickPrompt('Tờ rơi Giá Khuyến Mãi 3 cột rực rỡ tông đỏ cam cho chương trình ưu đãi hàng hot, hiển thị ảnh lớn và phần trăm tiết kiệm')"
+                        class="text-[10px] font-bold px-2 py-1 rounded-lg bg-white/10 hover:bg-amber-400 hover:text-slate-950 text-slate-200 transition cursor-pointer">
+                        🔥 Tờ Rơi Khuyến Mãi
+                    </button>
+                    <button type="button" onclick="window.modPriceList.runAiQuickPrompt('Bảng ma trận so sánh 4 cấp giá: Giá Niêm Yết, Giá Thợ, Giá Sỉ VIP và Giá Super VIP khổ A4 ngang, tông xanh lá năng lượng sạch')"
+                        class="text-[10px] font-bold px-2 py-1 rounded-lg bg-white/10 hover:bg-amber-400 hover:text-slate-950 text-slate-200 transition cursor-pointer">
+                        📊 Ma Trận 4 Cấp
+                    </button>
+                </div>
+
+                <button type="button" id="pl-btn-ai-design" onclick="window.modPriceList.runAiDesign()"
+                    class="w-full py-2 px-3 rounded-xl bg-gradient-to-r from-amber-400 via-orange-400 to-amber-500 hover:from-amber-300 hover:to-orange-400 active:scale-[0.99] text-slate-950 font-black text-xs uppercase tracking-wide shadow-md transition flex items-center justify-center gap-1.5 cursor-pointer">
+                    <i class="fas fa-sparkles"></i>
+                    <span>AI Tự Bài Trí Bảng Giá Ngay</span>
+                </button>
+
+                <div id="pl-ai-reasoning" class="hidden text-[11px] bg-emerald-500/15 border border-emerald-400/40 text-emerald-200 rounded-xl px-2.5 py-2 leading-relaxed"></div>
+            </div>
+
+            <!-- 2. CHỌN BỐ CỤC (7 KIỂU BÀI TRÍ) -->
+            <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-3.5 space-y-2.5">
+                <div class="flex items-center justify-between gap-1.5 flex-wrap">
+                    <h4 class="font-black text-slate-800 text-xs uppercase flex items-center gap-1.5">
+                        <i class="fas fa-table-cells-large text-amber-500"></i> 7 Kiểu Bài Trí
+                    </h4>
+                    <div class="flex items-center gap-1">
+                        <div class="flex bg-slate-100 p-0.5 rounded-lg border border-slate-200 text-[10px] font-bold">
+                            <button type="button" id="pl-paper-a4" onclick="window.modPriceList.setConfig('paperSize', 'A4')" class="px-2 py-0.5 rounded-md bg-white text-slate-900 shadow-2xs cursor-pointer">A4</button>
+                            <button type="button" id="pl-paper-a3" onclick="window.modPriceList.setConfig('paperSize', 'A3')" class="px-2 py-0.5 rounded-md text-slate-500 cursor-pointer">A3</button>
+                        </div>
+                        <div class="flex bg-slate-100 p-0.5 rounded-lg border border-slate-200 text-[10px] font-bold">
+                            <button type="button" id="pl-ori-portrait" onclick="window.modPriceList.setConfig('orientation', 'portrait')" class="px-2 py-0.5 rounded-md bg-white text-slate-900 shadow-2xs cursor-pointer">Dọc</button>
+                            <button type="button" id="pl-ori-landscape" onclick="window.modPriceList.setConfig('orientation', 'landscape')" class="px-2 py-0.5 rounded-md text-slate-500 cursor-pointer">Ngang</button>
+                        </div>
+                    </div>
+                </div>
+                <div class="grid grid-cols-2 gap-2" id="pl-layout-grid">
+                    <!-- Render động 7 layout cards -->
+                </div>
+
+                <!-- Tùy chọn kiểu Menu Chống Quét Nhầm QR (hiện khi chọn Menu Showroom + QR) -->
+                <div id="pl-menu-style-wrap" class="hidden bg-emerald-50/80 border border-emerald-200 rounded-xl p-2.5 space-y-1.5">
+                    <div class="flex items-center justify-between">
+                        <span class="text-[10px] font-black text-emerald-900 uppercase flex items-center gap-1">
+                            <i class="fas fa-expand-arrows-alt text-emerald-600"></i> Kiểu Thoáng &amp; Chống Quét Nhầm QR
+                        </span>
+                        <span class="text-[9px] font-bold text-emerald-700 bg-white px-1.5 py-0.5 rounded border border-emerald-200">QR cách xa 10–16cm</span>
+                    </div>
+                    <div class="grid grid-cols-2 gap-1.5">
+                        <button type="button" id="pl-mstyle-gallery" onclick="window.modPriceList.setConfig('menuStyle', 'gallery')"
+                            class="p-2 rounded-lg border-2 border-emerald-500 bg-white text-left cursor-pointer transition">
+                            <div class="text-[10.5px] font-black text-slate-900">🖼️ Thẻ Gallery Lớn</div>
+                            <div class="text-[9px] text-slate-500 leading-tight mt-0.5">Ảnh cực to ở trên, QR tách riêng góc dưới (4 SP/trang A4)</div>
+                        </button>
+                        <button type="button" id="pl-mstyle-spotlight" onclick="window.modPriceList.setConfig('menuStyle', 'spotlight')"
+                            class="p-2 rounded-lg border border-slate-200 bg-white text-left cursor-pointer transition">
+                            <div class="text-[10.5px] font-black text-slate-900">💎 1 Cột QR So Le</div>
+                            <div class="text-[9px] text-slate-500 leading-tight mt-0.5">Ảnh lớn + QR đảo Trái/Phải cách chéo 16cm (3 SP/trang A4)</div>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 2B. SẮP XẾP THỨ TỰ DANH MỤC ƯU TIÊN BÁN HÀNG -->
+            <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-3.5 space-y-2">
+                <div class="flex items-center justify-between gap-1.5 flex-wrap">
+                    <h4 class="font-black text-slate-800 text-xs uppercase flex items-center gap-1.5">
+                        <i class="fas fa-arrow-down-short-wide text-emerald-600"></i> Thứ Tự Danh Mục Bán Hàng
+                    </h4>
+                    <div class="flex items-center gap-1">
+                        <button type="button" onclick="window.modPriceList.sortCategoriesByCount()" title="Đưa danh mục nhiều sản phẩm lên trước"
+                            class="px-2 py-0.5 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-700 text-[10px] font-bold cursor-pointer">
+                            Nhiều SP
+                        </button>
+                        <button type="button" onclick="window.modPriceList.resetCategoryOrder()" title="Đặt lại thứ tự A → Z"
+                            class="px-2 py-0.5 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-700 text-[10px] font-bold cursor-pointer">
+                            A → Z
+                        </button>
+                    </div>
+                </div>
+                <p class="text-[10px] text-slate-500 leading-snug">
+                    Kéo thả hoặc bấm <b>▲ / ▼ / ⤒</b> để đưa nhóm hàng chủ lực (VD: Tấm Pin, Inverter...) lên đầu bảng giá / menu.
+                </p>
+                <div id="pl-cat-order-list" class="space-y-1 max-h-48 overflow-y-auto pl-scroll pr-0.5">
+                    <p class="text-[11px] text-slate-400 italic">Đang tải danh mục...</p>
+                </div>
+
+                <!-- Sắp xếp sản phẩm bên trong từng danh mục (Theo Công suất / Giá tiền) -->
+                <div class="pt-2.5 mt-2 border-t border-slate-100 space-y-1.5">
+                    <div class="flex items-center justify-between gap-1">
+                        <h5 class="font-black text-slate-800 text-[11px] uppercase flex items-center gap-1">
+                            <i class="fas fa-bolt text-amber-500"></i> Sắp Xếp SP Trong Từng Nhóm
+                        </h5>
+                    </div>
+                    <div class="grid grid-cols-3 gap-1" id="pl-item-sort-btns">
+                        <button type="button" data-item-sort="POWER_ASC" onclick="window.modPriceList.setItemSortMode('POWER_ASC')"
+                            class="pl-item-sort-btn py-1.5 px-1.5 rounded-lg border-2 border-amber-500 bg-amber-500 text-slate-950 text-[10px] font-black cursor-pointer transition text-center">
+                            ⚡ Công suất ↑
+                        </button>
+                        <button type="button" data-item-sort="POWER_DESC" onclick="window.modPriceList.setItemSortMode('POWER_DESC')"
+                            class="pl-item-sort-btn py-1.5 px-1.5 rounded-lg border border-slate-200 bg-white text-slate-600 hover:border-amber-400 text-[10px] font-bold cursor-pointer transition text-center">
+                            ⚡ Công suất ↓
+                        </button>
+                        <button type="button" data-item-sort="PRICE_ASC" onclick="window.modPriceList.setItemSortMode('PRICE_ASC')"
+                            class="pl-item-sort-btn py-1.5 px-1.5 rounded-lg border border-slate-200 bg-white text-slate-600 hover:border-amber-400 text-[10px] font-bold cursor-pointer transition text-center">
+                            💰 Giá ↑
+                        </button>
+                        <button type="button" data-item-sort="PRICE_DESC" onclick="window.modPriceList.setItemSortMode('PRICE_DESC')"
+                            class="pl-item-sort-btn py-1.5 px-1.5 rounded-lg border border-slate-200 bg-white text-slate-600 hover:border-amber-400 text-[10px] font-bold cursor-pointer transition text-center">
+                            💰 Giá ↓
+                        </button>
+                        <button type="button" data-item-sort="NAME_ASC" onclick="window.modPriceList.setItemSortMode('NAME_ASC')"
+                            class="pl-item-sort-btn py-1.5 px-1.5 rounded-lg border border-slate-200 bg-white text-slate-600 hover:border-amber-400 text-[10px] font-bold cursor-pointer transition text-center">
+                            🔤 Tên A→Z
+                        </button>
+                        <button type="button" data-item-sort="DEFAULT" onclick="window.modPriceList.setItemSortMode('DEFAULT')"
+                            class="pl-item-sort-btn py-1.5 px-1.5 rounded-lg border border-slate-200 bg-white text-slate-600 hover:border-amber-400 text-[10px] font-bold cursor-pointer transition text-center">
+                            📌 Mặc định
+                        </button>
+                    </div>
+                    <label class="flex items-center gap-1.5 cursor-pointer font-bold text-[11px] text-amber-800 bg-amber-50/70 border border-amber-200/80 rounded-lg px-2 py-1">
+                        <input type="checkbox" id="pl-cfg-power-badge" onchange="window.modPriceList.syncFormToConfig()" class="accent-amber-500">
+                        <span>⚡ Hiện nhãn định danh công suất (kW / Wp / kWh) trên bảng giá</span>
+                    </label>
+                </div>
+            </div>
+
+            <!-- 3. PHỐI MÀU & CẤP GIÁ XUẤT PDF -->
+            <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-3.5 space-y-3">
+                <div>
+                    <h4 class="font-black text-slate-800 text-xs uppercase mb-2 flex items-center gap-1.5">
+                        <i class="fas fa-palette text-purple-500"></i> Phối Màu Thương Hiệu
+                    </h4>
+                    <div class="grid grid-cols-3 gap-2" id="pl-theme-swatches"></div>
+                </div>
+
+                <div class="pt-2.5 border-t border-slate-100">
+                    <div class="flex items-center justify-between mb-1.5">
+                        <h4 class="font-black text-slate-800 text-xs uppercase flex items-center gap-1.5">
+                            <i class="fas fa-layer-group text-blue-500"></i> Cấp Giá Hiển Thị Trong PDF
+                        </h4>
+                        <span class="text-[10px] text-slate-400 font-medium">Chọn 1 hoặc nhiều cấp</span>
+                    </div>
+                    <div class="grid grid-cols-2 gap-1.5" id="pl-studio-tier-checks"></div>
+                </div>
+            </div>
+
+            <!-- 4. THÔNG TIN TIÊU ĐỀ, KHÁCH HÀNG & HIỂN THỊ -->
+            <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-3.5 space-y-2.5 text-xs">
+                <h4 class="font-black text-slate-800 text-xs uppercase flex items-center gap-1.5">
+                    <i class="fas fa-sliders text-emerald-600"></i> Tùy Biến Nội Dung &amp; Hiển Thị
+                </h4>
+
+                <div>
+                    <label class="block text-[10px] font-bold text-slate-500 uppercase mb-0.5">Tiêu Đề Bảng Giá</label>
+                    <input type="text" id="pl-cfg-title" oninput="window.modPriceList.syncFormToConfig()"
+                        class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-bold text-slate-900 outline-none focus:border-amber-500">
+                </div>
+                <div>
+                    <label class="block text-[10px] font-bold text-slate-500 uppercase mb-0.5">Phụ Đề / Slogan</label>
+                    <input type="text" id="pl-cfg-subtitle" oninput="window.modPriceList.syncFormToConfig()"
+                        class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs text-slate-700 outline-none focus:border-amber-500">
+                </div>
+                <div class="grid grid-cols-2 gap-2">
+                    <div>
+                        <label class="block text-[10px] font-bold text-slate-500 uppercase mb-0.5">Kính Gửi (Khách/Đại Lý)</label>
+                        <input type="text" id="pl-cfg-recipient" oninput="window.modPriceList.syncFormToConfig()" placeholder="VD: Đại Lý Minh Phát"
+                            class="w-full border border-slate-300 rounded-lg px-2 py-1.5 text-xs text-slate-800 outline-none focus:border-amber-500">
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-bold text-slate-500 uppercase mb-0.5">Hiệu Lực Báo Giá</label>
+                        <input type="text" id="pl-cfg-valid" oninput="window.modPriceList.syncFormToConfig()" placeholder="VD: 15 ngày kể từ ngày ký"
+                            class="w-full border border-slate-300 rounded-lg px-2 py-1.5 text-xs text-slate-800 outline-none focus:border-amber-500">
+                    </div>
+                </div>
+                <div class="grid grid-cols-2 gap-2">
+                    <div>
+                        <label class="block text-[10px] font-bold text-slate-500 uppercase mb-0.5">Nhân Viên Tư Vấn</label>
+                        <input type="text" id="pl-cfg-staff-name" oninput="window.modPriceList.syncFormToConfig()"
+                            class="w-full border border-slate-300 rounded-lg px-2 py-1.5 text-xs text-slate-800 outline-none focus:border-amber-500">
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-bold text-slate-500 uppercase mb-0.5">SĐT / Zalo Tư Vấn</label>
+                        <input type="text" id="pl-cfg-staff-phone" oninput="window.modPriceList.syncFormToConfig()"
+                            class="w-full border border-slate-300 rounded-lg px-2 py-1.5 text-xs text-slate-800 outline-none focus:border-amber-500">
+                    </div>
+                </div>
+
+                <!-- Công tắc hiển thị -->
+                <div class="grid grid-cols-2 gap-1.5 pt-1.5 border-t border-slate-100 text-[11px]">
+                    <label class="flex items-center gap-1.5 cursor-pointer font-semibold text-slate-700"><input type="checkbox" id="pl-cfg-cover" onchange="window.modPriceList.syncFormToConfig()" class="accent-amber-500"> Trang Bìa A4</label>
+                    <label class="flex items-center gap-1.5 cursor-pointer font-semibold text-slate-700"><input type="checkbox" id="pl-cfg-images" onchange="window.modPriceList.syncFormToConfig()" class="accent-amber-500"> Ảnh sản phẩm</label>
+                    <label class="flex items-center gap-1.5 cursor-pointer font-bold text-indigo-700"><input type="checkbox" id="pl-cfg-desc" onchange="window.modPriceList.syncFormToConfig()" class="accent-indigo-600"> Mô tả ngắn SP</label>
+                    <label class="flex items-center gap-1.5 cursor-pointer font-bold text-emerald-700"><input type="checkbox" id="pl-cfg-prod-qr" onchange="window.modPriceList.syncFormToConfig()" class="accent-emerald-600"> Mã QR đặt hàng SP</label>
+                    <label class="flex items-center gap-1.5 cursor-pointer font-semibold text-slate-700"><input type="checkbox" id="pl-cfg-group" onchange="window.modPriceList.syncFormToConfig()" class="accent-amber-500"> Nhóm danh mục</label>
+                    <label class="flex items-center gap-1.5 cursor-pointer font-semibold text-slate-700"><input type="checkbox" id="pl-cfg-cat-break" onchange="window.modPriceList.syncFormToConfig()" class="accent-amber-500"> Ngắt trang danh mục</label>
+                    <label class="flex items-center gap-1.5 cursor-pointer font-semibold text-slate-700"><input type="checkbox" id="pl-cfg-strike" onchange="window.modPriceList.syncFormToConfig()" class="accent-amber-500"> Gạch giá Lẻ &amp; -%</label>
+                    <label class="flex items-center gap-1.5 cursor-pointer font-semibold text-slate-700"><input type="checkbox" id="pl-cfg-sku" onchange="window.modPriceList.syncFormToConfig()" class="accent-amber-500"> Mã SKU</label>
+                    <label class="flex items-center gap-1.5 cursor-pointer font-semibold text-slate-700"><input type="checkbox" id="pl-cfg-unit" onchange="window.modPriceList.syncFormToConfig()" class="accent-amber-500"> ĐVT</label>
+                    <label class="flex items-center gap-1.5 cursor-pointer font-semibold text-slate-700"><input type="checkbox" id="pl-cfg-bank" onchange="window.modPriceList.syncFormToConfig()" class="accent-amber-500"> VietQR &amp; Ngân hàng</label>
+                    <label class="flex items-center gap-1.5 cursor-pointer font-semibold text-slate-700"><input type="checkbox" id="pl-cfg-sign" onchange="window.modPriceList.syncFormToConfig()" class="accent-amber-500"> Chữ ký &amp; Dấu</label>
+                </div>
+
+                <!-- Tùy chọn kích thước ảnh sản phẩm trong PDF (Rõ nét HD, không cắt ảnh) -->
+                <div id="pl-cfg-img-size-wrap" class="bg-amber-50/80 border border-amber-200 rounded-xl p-2.5 space-y-1.5">
+                    <div class="flex items-center justify-between gap-1">
+                        <label class="text-[10px] font-black text-amber-900 uppercase flex items-center gap-1">
+                            <i class="fas fa-image text-amber-600"></i> Kích Thước Ảnh Sản Phẩm
+                        </label>
+                        <span class="text-[9px] font-bold text-emerald-700 bg-white px-1.5 py-0.5 rounded border border-emerald-200">Rõ nét HD • Không cắt góc</span>
+                    </div>
+                    <div class="grid grid-cols-4 gap-1" id="pl-img-size-btns">
+                        <button type="button" data-img-size="small" onclick="window.modPriceList.setImageSize('small')"
+                            class="pl-img-size-btn py-1.5 px-1 rounded-lg border border-slate-200 bg-white text-[10px] font-bold text-slate-600 hover:border-amber-400 transition cursor-pointer text-center">
+                            <div>Nhỏ gọn</div>
+                            <div class="text-[8.5px] opacity-75">44px</div>
+                        </button>
+                        <button type="button" data-img-size="medium" onclick="window.modPriceList.setImageSize('medium')"
+                            class="pl-img-size-btn py-1.5 px-1 rounded-lg border border-slate-200 bg-white text-[10px] font-bold text-slate-600 hover:border-amber-400 transition cursor-pointer text-center">
+                            <div>Vừa</div>
+                            <div class="text-[8.5px] opacity-75">68px</div>
+                        </button>
+                        <button type="button" data-img-size="large" onclick="window.modPriceList.setImageSize('large')"
+                            class="pl-img-size-btn py-1.5 px-1 rounded-lg border-2 border-amber-500 bg-amber-500 text-[10px] font-black text-slate-950 transition cursor-pointer text-center">
+                            <div>To rõ nét</div>
+                            <div class="text-[8.5px] opacity-85">92px ★</div>
+                        </button>
+                        <button type="button" data-img-size="xl" onclick="window.modPriceList.setImageSize('xl')"
+                            class="pl-img-size-btn py-1.5 px-1 rounded-lg border border-slate-200 bg-white text-[10px] font-bold text-slate-600 hover:border-amber-400 transition cursor-pointer text-center">
+                            <div>Siêu to HD</div>
+                            <div class="text-[8.5px] opacity-75">128px</div>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Tùy chọn loại mã QR từng sản phẩm -->
+                <div id="pl-cfg-qr-mode-wrap" class="hidden bg-emerald-50/70 border border-emerald-200 rounded-xl p-2 space-y-1">
+                    <label class="block text-[10px] font-black text-emerald-800 uppercase">
+                        <i class="fas fa-qrcode mr-1"></i> Loại Mã QR Cạnh Từng Sản Phẩm
+                    </label>
+                    <select id="pl-cfg-qr-mode" onchange="window.modPriceList.syncFormToConfig()"
+                        class="w-full border border-emerald-300 bg-white rounded-lg px-2 py-1.5 text-[11px] font-bold text-slate-800 outline-none focus:border-emerald-500">
+                        <option value="dual">🔗 QR Kép Thông Minh (Khách tự xem/đặt shop.sungo.vn + NV quét lên đơn CN)</option>
+                        <option value="internal">⚡ QR Nội Bộ Chi Nhánh (SUNGO:P:ID — cực thưa, quét kho siêu nhanh)</option>
+                    </select>
+                </div>
+
+                <div>
+                    <label class="block text-[10px] font-bold text-slate-500 uppercase mb-0.5">Hiển Thị Tồn Kho Trong PDF</label>
+                    <select id="pl-cfg-stock" onchange="window.modPriceList.syncFormToConfig()"
+                        class="w-full border border-slate-300 rounded-lg px-2 py-1.5 text-xs font-bold text-slate-700 outline-none focus:border-amber-500">
+                        <option value="none">Ẩn tồn kho (Khuyên dùng khi gửi khách)</option>
+                        <option value="badge">Hiển thị trạng thái (Sẵn kho / Đặt hàng)</option>
+                        <option value="qty">Hiển thị số lượng tồn cụ thể</option>
+                    </select>
+                </div>
+
+                <div>
+                    <label class="block text-[10px] font-bold text-slate-500 uppercase mb-0.5">Điều Khoản &amp; Ghi Chú Chân Trang</label>
+                    <textarea id="pl-cfg-notes" rows="3" oninput="window.modPriceList.syncFormToConfig()"
+                        class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-[11px] text-slate-700 outline-none focus:border-amber-500"></textarea>
+                </div>
+            </div>
+
+            <!-- 5. LƯU & NẠP MẪU BỐ CỤC DÙNG LẠI -->
+            <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-3.5 space-y-2 text-xs">
+                <div class="flex items-center justify-between">
+                    <h4 class="font-black text-slate-800 text-xs uppercase flex items-center gap-1.5">
+                        <i class="fas fa-bookmark text-blue-600"></i> Mẫu Bảng Giá Đã Lưu
+                    </h4>
+                    <button type="button" onclick="window.modPriceList.savePresetPrompt()"
+                        class="px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-bold text-[10px] flex items-center gap-1 cursor-pointer">
+                        <i class="fas fa-save"></i> Lưu Mẫu Này
+                    </button>
+                </div>
+                <div id="pl-presets-list" class="space-y-1.5 max-h-36 overflow-y-auto pl-scroll">
+                    <p class="text-[11px] text-slate-400 italic">Chưa có mẫu nào được lưu.</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- CỘT PHẢI: XEM TRƯỚC TRỰC TIẾP KHỔ GIẤY A4 (LIVE WYSIWYG) -->
+        <div class="xl:col-span-8 flex flex-col rounded-2xl overflow-hidden shadow-xl border border-slate-700 bg-slate-900">
+            <!-- Thanh công cụ xem trước -->
+            <div class="px-3.5 py-2.5 bg-slate-950/90 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2 text-white">
+                <div class="flex items-center gap-2 text-xs">
+                    <span class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span>
+                    <span class="font-black text-amber-300">XEM TRƯỚC PDF TRỰC TIẾP</span>
+                    <span id="pl-preview-meta" class="text-[11px] text-slate-400 font-semibold">• 0 sản phẩm</span>
+                </div>
+                <div class="flex items-center gap-2 flex-wrap">
+                    <div class="flex items-center bg-slate-800 rounded-lg p-0.5 text-[10px] font-bold border border-slate-700">
+                        <button type="button" onclick="window.modPriceList.setPreviewZoom(0.5)" class="pl-zoom-btn px-2 py-1 rounded text-slate-300 hover:text-white cursor-pointer" data-zoom="0.5">50%</button>
+                        <button type="button" onclick="window.modPriceList.setPreviewZoom(0.65)" class="pl-zoom-btn px-2 py-1 rounded text-slate-300 hover:text-white cursor-pointer" data-zoom="0.65">65%</button>
+                        <button type="button" onclick="window.modPriceList.setPreviewZoom(0.8)" class="pl-zoom-btn px-2 py-1 rounded bg-amber-500 text-slate-950 cursor-pointer" data-zoom="0.8">80%</button>
+                        <button type="button" onclick="window.modPriceList.setPreviewZoom(1)" class="pl-zoom-btn px-2 py-1 rounded text-slate-300 hover:text-white cursor-pointer" data-zoom="1">100%</button>
+                    </div>
+                    <button type="button" onclick="window.modPriceList.exportPdfNow()"
+                        class="px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 font-black text-xs shadow-lg flex items-center gap-1.5 cursor-pointer">
+                        <i class="fas fa-print"></i> <span id="pl-export-btn-lbl">IN / LƯU PDF A4</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Mặt bàn xem trước giấy A4 -->
+            <div class="pl-preview-desk overflow-auto pl-scroll p-4 sm:p-6 flex justify-center items-start min-h-[70vh] max-h-[calc(100vh-200px)]">
+                <div id="pl-a4-preview-wrapper" class="pl-a4-frame rounded-sm overflow-hidden" style="width: 210mm; transform: scale(0.8);">
+                    <div id="pl-a4-preview-body"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<iframe id="pl-print-iframe" style="position:fixed;right:-9999px;bottom:-9999px;width:1px;height:1px;border:0;opacity:0;pointer-events:none;"></iframe>
+
+<!-- LIGHTBOX PHÓNG TO ẢNH SẢN PHẨM HD TRONG TRA CỨU GIÁ -->
+<div id="pl-img-zoom-modal" onclick="if(event.target===this) window.modPriceList.closeZoomImage()" class="fixed inset-0 bg-slate-950/85 backdrop-blur-xs hidden items-center justify-center p-3 sm:p-6" style="z-index: 10060;">
+    <div class="bg-white rounded-2xl max-w-2xl w-full overflow-hidden shadow-2xl border border-slate-200 flex flex-col max-h-[92vh]">
+        <div class="px-4 py-2.5 bg-slate-900 text-white flex items-center justify-between gap-2">
+            <span id="pl-zoom-title" class="font-bold text-xs sm:text-sm truncate">Ảnh sản phẩm</span>
+            <button type="button" onclick="window.modPriceList.closeZoomImage()" class="px-3 py-1 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-xs font-black cursor-pointer shrink-0">
+                <i class="fas fa-times mr-1"></i>Đóng
+            </button>
+        </div>
+        <div class="p-4 bg-slate-50 flex items-center justify-center overflow-auto flex-1">
+            <img id="pl-zoom-img" src="" alt="Ảnh sản phẩm HD" class="max-w-full max-h-[75vh] object-contain rounded-xl bg-white shadow-sm">
+        </div>
+    </div>
+</div>
+
+<script>
+(function() {
+    const TIERS = [
+        { id: 1, key: 'retail_price', label: '(1) Giá Niêm Yết',   short: 'Giá Niêm Yết',   pill: 'emerald', hex: '#059669' },
+        { id: 2, key: 'price_2',      label: '(2) Giá Khuyến Mãi', short: 'Giá Khuyến Mãi', pill: 'teal', hex: '#0d9488' },
+        { id: 3, key: 'price_3',      label: '(3) Giá Thợ',        short: 'Giá Thợ',        pill: 'blue', hex: '#2563eb' },
+        { id: 4, key: 'price_4',      label: '(4) Giá Sỉ VIP',     short: 'Giá Sỉ VIP',     pill: 'amber', hex: '#d97706' },
+        { id: 5, key: 'price_5',      label: '(5) Giá Super VIP',  short: 'Giá Super VIP',  pill: 'orange', hex: '#ea580c' },
+        { id: 6, key: 'price_6',      label: '(6) NPP',            short: 'NPP',            pill: 'purple', hex: '#7c3aed' }
+    ];
+
+    const LAYOUTS = [
+        { id: 'menu_luxury_qr',    name: 'Menu Showroom + QR', desc: 'Ảnh to, mô tả ngắn & QR đặt hàng như menu cao cấp', icon: 'fa-book-open', isNew: true },
+        { id: 'classic_corporate', name: 'Doanh Nghiệp Chuẩn', desc: 'Bảng chuẩn mực, nhóm danh mục sắc nét', icon: 'fa-building' },
+        { id: 'modern_catalog',    name: 'Catalogue Ảnh 2 Cột', desc: 'Thẻ sản phẩm ảnh lớn trực quan gửi Zalo', icon: 'fa-images' },
+        { id: 'executive_luxury',  name: 'Hồ Sơ VIP + Trang Bìa', desc: 'Trang bìa A4 sang trọng cho dự án/đối tác', icon: 'fa-crown' },
+        { id: 'compact_wholesale', name: 'Bảng Sỉ Siêu Gọn', desc: 'Mật độ cao 30-40 SP/trang, dễ in', icon: 'fa-table-list' },
+        { id: 'multi_tier_matrix', name: 'Ma Trận Nhiều Cấp', desc: 'So sánh song song 2-6 cấp giá trên 1 bảng', icon: 'fa-table-columns' },
+        { id: 'promo_brochure',    name: 'Tờ Rơi 3 Cột Hot', desc: 'Brochure 3 cột nhấn mạnh giá ưu đãi & -%', icon: 'fa-fire' }
+    ];
+
+    const THEMES = {
+        sungo_amber: {
+            name: 'Vàng SUNGO',
+            primary: '#0f172a',
+            accent: '#f59e0b',
+            accentDark: '#b45309',
+            softBg: '#fffbeb',
+            border: '#fde68a',
+            priceColor: '#b45309',
+            coverGrad: 'linear-gradient(135deg, #0f172a 0%, #1e293b 55%, #78350f 100%)'
+        },
+        ocean_navy: {
+            name: 'Xanh Navy',
+            primary: '#0f2942',
+            accent: '#0284c7',
+            accentDark: '#0369a1',
+            softBg: '#f0f9ff',
+            border: '#bae6fd',
+            priceColor: '#0369a1',
+            coverGrad: 'linear-gradient(135deg, #082f49 0%, #0f2942 55%, #0369a1 100%)'
+        },
+        emerald_eco: {
+            name: 'Xanh Solar',
+            primary: '#064e3b',
+            accent: '#10b981',
+            accentDark: '#047857',
+            softBg: '#ecfdf5',
+            border: '#a7f3d0',
+            priceColor: '#047857',
+            coverGrad: 'linear-gradient(135deg, #022c22 0%, #064e3b 55%, #047857 100%)'
+        },
+        luxury_obsidian: {
+            name: 'Đen Hoàng Kim',
+            primary: '#111827',
+            accent: '#d97706',
+            accentDark: '#92400e',
+            softBg: '#fefce8',
+            border: '#fcd34d',
+            priceColor: '#92400e',
+            coverGrad: 'linear-gradient(135deg, #030712 0%, #111827 60%, #451a03 100%)'
+        },
+        crimson_promo: {
+            name: 'Đỏ Ưu Đãi',
+            primary: '#7f1d1d',
+            accent: '#e11d48',
+            accentDark: '#be123c',
+            softBg: '#fff1f2',
+            border: '#fecdd3',
+            priceColor: '#be123c',
+            coverGrad: 'linear-gradient(135deg, #450a0a 0%, #881337 55%, #be123c 100%)'
+        },
+        minimal_slate: {
+            name: 'Tối Giản In Đen',
+            primary: '#1e293b',
+            accent: '#475569',
+            accentDark: '#0f172a',
+            softBg: '#f8fafc',
+            border: '#cbd5e1',
+            priceColor: '#0f172a',
+            coverGrad: 'linear-gradient(135deg, #0f172a 0%, #334155 100%)'
+        }
+    };
+
+    const esc = (s) => String(s ?? '')
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    const fmt = (n) => new Intl.NumberFormat('vi-VN').format(Math.round(parseFloat(n) || 0));
+
+    function getCurrentUserInfo() {
+        try {
+            const raw = localStorage.getItem('sungo_user') || localStorage.getItem('currentUser') || sessionStorage.getItem('sungo_user');
+            const u = raw ? JSON.parse(raw) : {};
+            return {
+                name: u.full_name || u.name || u.username || 'Nhân viên tư vấn',
+                phone: u.phone || u.phone_number || ''
+            };
+        } catch (_) {
+            return { name: 'Nhân viên tư vấn', phone: '' };
+        }
+    }
+
+    function formatImgUrl(url) {
+        if (!url) return '';
+        let s = String(url).trim();
+        if (!s) return '';
+        // Đảm bảo ảnh Google Drive luôn tải độ phân giải cao sắc nét (tránh thumbnail mờ mặc định)
+        if (/^https:\/\/lh3\.googleusercontent\.com\/d\/[a-zA-Z0-9_-]+$/i.test(s)) {
+            s = s + '=w1200';
+        }
+        if (s.startsWith('http://') || s.startsWith('https://') || s.startsWith('data:')) return s;
+        if (s.startsWith('/')) return window.location.origin + s;
+        return window.location.origin + '/' + s;
+    }
+
+    const PL_IMG_SIZE_STORAGE_KEY = 'sungo_pl_img_size_v1';
+    function loadSavedImageSize() {
+        try {
+            const v = localStorage.getItem(PL_IMG_SIZE_STORAGE_KEY);
+            if (['small', 'medium', 'large', 'xl'].includes(v)) return v;
+        } catch (_) {}
+        return 'large';
+    }
+
+    const vnNow = new Date(Date.now() + 7 * 3600 * 1000);
+    const todayVn = `${String(vnNow.getUTCDate()).padStart(2, '0')}/${String(vnNow.getUTCMonth() + 1).padStart(2, '0')}/${vnNow.getUTCFullYear()}`;
+    const monthYearVn = `${String(vnNow.getUTCMonth() + 1).padStart(2, '0')}/${vnNow.getUTCFullYear()}`;
+
+    const PL_CAT_ORDER_STORAGE_KEY = 'sungo_pl_cat_order_v1';
+    const PL_ITEM_SORT_STORAGE_KEY = 'sungo_pl_item_sort_v1';
+    function loadSavedCatOrder() {
+        try {
+            const raw = localStorage.getItem(PL_CAT_ORDER_STORAGE_KEY);
+            const arr = raw ? JSON.parse(raw) : [];
+            return Array.isArray(arr) ? arr.map(String) : [];
+        } catch (_) { return []; }
+    }
+    function loadSavedItemSort() {
+        try {
+            const v = localStorage.getItem(PL_ITEM_SORT_STORAGE_KEY);
+            if (['POWER_ASC', 'POWER_DESC', 'PRICE_ASC', 'PRICE_DESC', 'NAME_ASC', 'DEFAULT'].includes(v)) return v;
+        } catch (_) {}
+        return 'POWER_ASC';
+    }
+
+    // Bộ định danh Công Suất / Dung Lượng chuẩn ngành Solar (kW, Wp, W, kWh, HP, Ah, A, mm)
+    // Tránh nhầm điện áp 790VDC, 800VDC, 380VAC, 51.2V
+    function extractPowerInfo(p) {
+        const text = `${p?.product_name || ''} ${p?.sku || ''}`;
+        const parseNum = (s) => parseFloat(String(s || '').replace(',', '.')) || 0;
+        const fmtVal = (n) => Number.isInteger(n) ? String(n) : String(Number(n.toFixed(2)));
+
+        // 1. Dung lượng pin lưu trữ: kWh (VD: 5.12kWh, 14.34kWh, 15.3kWh, 16kWh)
+        let m = text.match(/(\d+(?:[.,]\d+)?)\s*kwh\b/i);
+        if (m) {
+            const v = parseNum(m[1]);
+            if (v > 0) return { found: true, group: 1, value: v * 1000, label: `${fmtVal(v)} kWh`, unit: 'kWh' };
+        }
+
+        // 2. Công suất Biến tần / Bơm / Inverter: kW hoặc kVA (VD: 2.2kW, 3kW, 5.5kW, 22kW, 30kW, 37kW, 45kW)
+        m = text.match(/(\d+(?:[.,]\d+)?)\s*(kw|kva)\b/i);
+        if (m) {
+            const v = parseNum(m[1]);
+            const u = m[2].toLowerCase() === 'kva' ? 'kVA' : 'kW';
+            if (v > 0) return { found: true, group: 1, value: v * 1000, label: `${fmtVal(v)} ${u}`, unit: u };
+        }
+
+        // 3. Công suất Tấm pin / Đèn: Wp hoặc W (VD: 550Wp, 615W, 620Wp, 630W) - tránh khớp VDC/VAC
+        m = text.match(/(\d+(?:[.,]\d+)?)\s*(wp|w)\b(?![a-z])/i);
+        if (m) {
+            const v = parseNum(m[1]);
+            const u = m[2].toLowerCase() === 'wp' ? 'Wp' : 'W';
+            if (v > 0) return { found: true, group: 1, value: v, label: `${fmtVal(v)} ${u}`, unit: u };
+        }
+
+        // 4. Mã lực: HP (VD: 3HP, 30HP, 50HP -> quy đổi 1HP ~ 746W)
+        m = text.match(/(\d+(?:[.,]\d+)?)\s*hp\b/i);
+        if (m) {
+            const v = parseNum(m[1]);
+            if (v > 0) return { found: true, group: 1, value: v * 746, label: `${fmtVal(v)} HP`, unit: 'HP' };
+        }
+
+        // 5. Dung lượng cell/ắc quy: Wh hoặc Ah (VD: 100Ah, 280Ah, 314Ah)
+        m = text.match(/(\d+(?:[.,]\d+)?)\s*(wh|ah)\b/i);
+        if (m) {
+            const v = parseNum(m[1]);
+            const u = m[2].toLowerCase() === 'wh' ? 'Wh' : 'Ah';
+            if (v > 0) return { found: true, group: 2, value: v, label: `${fmtVal(v)} ${u}`, unit: u };
+        }
+
+        // 6. Dòng định mức Aptomat/CB: A (VD: 32A, 63A, 100A - không khớp AC/Ah)
+        m = text.match(/(\d+(?:[.,]\d+)?)\s*a\b(?![a-z])/i);
+        if (m) {
+            const v = parseNum(m[1]);
+            if (v > 0) return { found: true, group: 3, value: v, label: `${fmtVal(v)} A`, unit: 'A' };
+        }
+
+        // 7. Tiết diện dây / kích thước: mm2 hoặc mm (VD: 4mm, 6mm, 30mm)
+        m = text.match(/(\d+(?:[.,]\d+)?)\s*mm2?\b/i);
+        if (m) {
+            const v = parseNum(m[1]);
+            if (v > 0) return { found: true, group: 4, value: v, label: `${fmtVal(v)} mm`, unit: 'mm' };
+        }
+
+        return { found: false, group: 99, value: 0, label: '', unit: '' };
+    }
+
+    function compareItemsBySortMode(a, b, mode, primaryTierId) {
+        const getP = (item) => window.modPriceList.getTierPrice(item, primaryTierId);
+        const nameCmp = () => String(a.product_name || '').localeCompare(String(b.product_name || ''), 'vi', { numeric: true, sensitivity: 'base' });
+
+        if (mode === 'PRICE_ASC') {
+            const pa = getP(a), pb = getP(b);
+            if ((pa > 0) !== (pb > 0)) return pa > 0 ? -1 : 1;
+            if (pa !== pb) return pa - pb;
+            return nameCmp();
+        }
+        if (mode === 'PRICE_DESC') {
+            const pa = getP(a), pb = getP(b);
+            if (pa !== pb) return pb - pa;
+            return nameCmp();
+        }
+        if (mode === 'POWER_ASC' || mode === 'POWER_DESC') {
+            const ia = extractPowerInfo(a);
+            const ib = extractPowerInfo(b);
+            if (ia.found !== ib.found) return ia.found ? -1 : 1;
+            if (ia.found && ib.found) {
+                if (ia.group !== ib.group) return ia.group - ib.group;
+                if (ia.value !== ib.value) return mode === 'POWER_ASC' ? (ia.value - ib.value) : (ib.value - ia.value);
+            }
+            const pa = getP(a), pb = getP(b);
+            if ((pa > 0) !== (pb > 0)) return pa > 0 ? -1 : 1;
+            if (pa !== pb) return mode === 'POWER_ASC' ? (pa - pb) : (pb - pa);
+            return nameCmp();
+        }
+        if (mode === 'NAME_ASC') {
+            return nameCmp();
+        }
+        return 0;
+    }
+    function cleanShortDesc(p, maxLen = 190) {
+        const raw = String(p?.short_desc || p?.description || '').trim();
+        if (!raw) return '';
+        const text = raw
+            .replace(/<br\s*\/?>/gi, ' • ')
+            .replace(/<\/(p|div|li)>/gi, ' • ')
+            .replace(/<[^>]+>/g, ' ')
+            .replace(/\r?\n+/g, ' • ')
+            .replace(/(\s*•\s*){2,}/g, ' • ')
+            .replace(/^[\s•\-–]+|[\s•\-–]+$/g, '')
+            .replace(/\s+/g, ' ')
+            .trim();
+        if (!text) return '';
+        return text.length > maxLen ? text.slice(0, maxLen).trim() + '…' : text;
+    }
+
+    const me = getCurrentUserInfo();
+
+    window.modPriceList = {
+        products: [],
+        categories: [],
+        settings: {},
+        presets: [],
+        activeTab: 'BROWSE',
+        compareMode: false,
+        selectedIds: new Set(),
+        filteredProducts: [],
+        previewZoom: 0.8,
+        qrSvgCache: {},
+        _qrLoadingPromise: null,
+        _dragCatName: null,
+
+        config: {
+            layout: 'classic_corporate',
+            paperSize: 'A4',
+            menuStyle: 'gallery',
+            theme: 'sungo_amber',
+            orientation: 'portrait',
+            selectedTiers: [1],
+            title: 'BẢNG BÁO GIÁ THIẾT BỊ ĐIỆN MẶT TRỜI',
+            subtitle: `Cập nhật chính thức Tháng ${monthYearVn} • Bảo hành chính hãng toàn quốc`,
+            badgeText: 'GIÁ NIÊM YẾT',
+            recipientName: '',
+            validText: `Áp dụng từ ${todayVn} (Hiệu lực 15 ngày)`,
+            staffName: me.name,
+            staffPhone: me.phone,
+            showImages: true,
+            imageSize: loadSavedImageSize(),
+            showDescription: false,
+            showProductQr: false,
+            qrMode: 'dual',
+            categoryPageBreak: false,
+            categoryOrder: loadSavedCatOrder(),
+            itemSortMode: loadSavedItemSort(),
+            showPowerBadge: true,
+            showStock: 'none',
+            showSku: true,
+            showUnit: true,
+            showRetailStrike: false,
+            groupByCategory: true,
+            includeCoverPage: false,
+            showBankQr: true,
+            showSignature: true,
+            notes: ''
+        },
+
+        init: async () => {
+            try {
+                const t = Date.now();
+                const [prodRes, catRes, setRes, presetRes] = await Promise.all([
+                    fetch('/api/products?t=' + t).then(r => r.json()).catch(() => ({ success: false })),
+                    fetch('/api/categories?t=' + t).then(r => r.json()).catch(() => ({ success: false })),
+                    fetch('/api/settings?t=' + t).then(r => r.json()).catch(() => ({ success: false })),
+                    fetch('/api/price-list/presets?t=' + t).then(r => r.json()).catch(() => ({ success: false }))
+                ]);
+
+                // Tuyệt đối loại bỏ import_price khỏi bộ nhớ module bảng giá để không bao giờ lộ giá vốn
+                if (prodRes && prodRes.success) {
+                    window.modPriceList.products = (prodRes.data || []).map(p => {
+                        const copy = { ...p };
+                        delete copy.import_price;
+                        if (copy.warehouse_prices && typeof copy.warehouse_prices === 'object') {
+                            const cleanWp = {};
+                            Object.entries(copy.warehouse_prices).forEach(([k, v]) => {
+                                if (v && typeof v === 'object') {
+                                    const vc = { ...v };
+                                    delete vc.import_price;
+                                    delete vc.cost_delta;
+                                    cleanWp[k] = vc;
+                                }
+                            });
+                            copy.warehouse_prices = cleanWp;
+                        }
+                        if (Array.isArray(copy.supplier_stocks)) {
+                            copy.supplier_stocks = copy.supplier_stocks.map(s => {
+                                if (!s || typeof s !== 'object') return s;
+                                const sc = { ...s };
+                                delete sc.import_price;
+                                return sc;
+                            });
+                        }
+                        return copy;
+                    });
+                }
+                if (catRes && catRes.success) {
+                    window.modPriceList.categories = catRes.data || [];
+                }
+                if (setRes && setRes.success && setRes.data) {
+                    window.modPriceList.settings = setRes.data;
+                    let whList = setRes.data.warehouses || [];
+                    if (typeof whList === 'string') {
+                        try { whList = JSON.parse(whList || '[]'); } catch (_) { whList = []; }
+                    }
+                    window.modPriceList.warehouses = Array.isArray(whList) ? whList : [];
+                    const isSubShop = window.__sungoCompany && !window.__sungoCompany.is_hq && window.__sungoCompany.code && window.__sungoCompany.code !== 'HQ';
+                    const shopDefWh = setRes.data.default_warehouse_id || '';
+                    const autoWh = (isSubShop && shopDefWh && window.modPriceList.warehouses.some(w => String(w.id) === String(shopDefWh)))
+                        ? shopDefWh
+                        : 'DEFAULT';
+                    window.modPriceList.activeWarehouseId = autoWh;
+                    const whSel = document.getElementById('pl-warehouse-select');
+                    if (whSel) {
+                        whSel.innerHTML = `<option value="DEFAULT">🏷️ Giá Chuẩn (Mặc Định)</option>` +
+                            window.modPriceList.warehouses.map(w => `<option value="${w.id}">📍 Khu vực: ${w.name || w.code}</option>`).join('');
+                        whSel.value = autoWh;
+                    }
+                    if (!window.modPriceList.config.notes && setRes.data.quote_notes) {
+                        window.modPriceList.config.notes = setRes.data.quote_notes;
+                    }
+                    if (!window.modPriceList.config.staffPhone && (setRes.data.company_hotline || setRes.data.quote_store_phone)) {
+                        window.modPriceList.config.staffPhone = setRes.data.company_hotline || setRes.data.quote_store_phone;
+                    }
+                }
+                if (presetRes && presetRes.success) {
+                    window.modPriceList.presets = presetRes.data || [];
+                }
+
+                const statEl = document.getElementById('pl-header-stat');
+                if (statEl) {
+                    statEl.innerText = `${window.modPriceList.products.length} sản phẩm • 6 cấp giá`;
+                }
+
+                window.modPriceList.populateCategoryFilter();
+                window.modPriceList.renderTierPills();
+                window.modPriceList.renderStudioControls();
+                window.modPriceList.renderPresetsList();
+                window.modPriceList.onFilterChange();
+            } catch (err) {
+                console.error('Init price-list error:', err);
+            }
+        },
+
+        onWarehousePriceChange: (whId) => {
+            window.modPriceList.activeWarehouseId = whId || 'DEFAULT';
+            const whObj = (window.modPriceList.warehouses || []).find(w => String(w.id) === String(whId));
+            const subInp = document.getElementById('pl-cfg-subtitle');
+            if (whObj && window.modPriceList.config) {
+                const baseSub = String(window.modPriceList.config.subtitle || '').replace(/\s*•\s*Áp dụng khu vực:.*$/i, '').trim();
+                window.modPriceList.config.subtitle = `${baseSub || 'Bảng giá cập nhật mới nhất'} • Áp dụng khu vực: ${whObj.name}`;
+                if (subInp) subInp.value = window.modPriceList.config.subtitle;
+            } else if (window.modPriceList.config) {
+                window.modPriceList.config.subtitle = String(window.modPriceList.config.subtitle || '').replace(/\s*•\s*Áp dụng khu vực:.*$/i, '').trim();
+                if (subInp) subInp.value = window.modPriceList.config.subtitle;
+            }
+            window.modPriceList.onFilterChange();
+            if (window.modPriceList.viewMode === 'STUDIO') {
+                window.modPriceList.renderLivePreview();
+            }
+        },
+
+        getTierPrice: (p, tierId) => {
+            const tier = TIERS.find(t => t.id === Number(tierId)) || TIERS[0];
+            const baseVal = Math.max(0, Math.round(parseFloat(p[tier.key]) || 0));
+            const whId = window.modPriceList.activeWarehouseId;
+            if (whId && whId !== 'DEFAULT' && p && p.warehouse_prices) {
+                let wpMap = p.warehouse_prices;
+                if (typeof wpMap === 'string') {
+                    try { wpMap = JSON.parse(wpMap || '{}'); } catch (_) { wpMap = {}; }
+                }
+                const wp = wpMap && wpMap[whId];
+                if (wp && typeof wp === 'object') {
+                    const customVal = parseFloat(wp[tier.key]) || 0;
+                    if (customVal > 0) return Math.round(customVal);
+                    const pDelta = parseFloat(wp.price_delta) || 0;
+                    if (baseVal > 0 && pDelta !== 0) return Math.max(0, Math.round(baseVal + pDelta));
+                }
+            }
+            return baseVal;
+        },
+
+        getCategoryName: (p) => {
+            if (p.category_id) {
+                const found = (window.modPriceList.categories || []).find(c => Number(c.id) === Number(p.category_id));
+                if (found && found.name) return found.name;
+            }
+            return p.category || 'Khác';
+        },
+
+        getBranchCatIds: (catId) => {
+            const num = parseInt(catId, 10);
+            if (isNaN(num)) return [];
+            const ids = [num];
+            const cats = window.modPriceList.categories || [];
+            const walk = (pid) => {
+                cats.filter(c => Number(c.parent_id) === pid).forEach(ch => {
+                    ids.push(Number(ch.id));
+                    walk(Number(ch.id));
+                });
+            };
+            walk(num);
+            return ids;
+        },
+
+        getProductCatIds: (p) => {
+            const out = new Set();
+            if (p.category_id) out.add(Number(p.category_id));
+            if (Array.isArray(p.category_ids)) {
+                p.category_ids.forEach(x => { const n = Number(x); if (!isNaN(n) && n > 0) out.add(n); });
+            }
+            return Array.from(out);
+        },
+
+        populateCategoryFilter: () => {
+            const sel = document.getElementById('pl-cat-filter');
+            if (!sel) return;
+            const cats = window.modPriceList.categories || [];
+            let html = '<option value="ALL">📁 Tất Cả Danh Mục</option>';
+            const walk = (parentId, depth) => {
+                cats.filter(c => (parentId === null ? !c.parent_id : Number(c.parent_id) === parentId))
+                    .sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0) || (a.name || '').localeCompare(b.name || ''))
+                    .forEach(c => {
+                        const pad = '\u00A0\u00A0'.repeat(depth);
+                        html += `<option value="${c.id}">${pad}${depth === 0 ? '📁 ' : '└ '}${esc(c.name)}</option>`;
+                        walk(Number(c.id), depth + 1);
+                    });
+            };
+            walk(null, 0);
+            html += '<option value="OTHER">📦 Khác / Chưa phân loại</option>';
+            sel.innerHTML = html;
+        },
+
+        renderTierPills: () => {
+            const wrap = document.getElementById('pl-tier-pills');
+            if (!wrap) return;
+            const active = window.modPriceList.config.selectedTiers;
+            const colorStyles = {
+                emerald: { on: 'bg-emerald-600 text-white border-emerald-700 shadow-sm', off: 'bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-100' },
+                teal:    { on: 'bg-teal-600 text-white border-teal-700 shadow-sm',       off: 'bg-teal-50 text-teal-800 border-teal-200 hover:bg-teal-100' },
+                blue:    { on: 'bg-blue-600 text-white border-blue-700 shadow-sm',       off: 'bg-blue-50 text-blue-800 border-blue-200 hover:bg-blue-100' },
+                amber:   { on: 'bg-amber-500 text-slate-950 border-amber-600 shadow-sm', off: 'bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100' },
+                orange:  { on: 'bg-orange-600 text-white border-orange-700 shadow-sm',   off: 'bg-orange-50 text-orange-800 border-orange-200 hover:bg-orange-100' },
+                purple:  { on: 'bg-purple-600 text-white border-purple-700 shadow-sm',   off: 'bg-purple-50 text-purple-800 border-purple-200 hover:bg-purple-100' }
+            };
+            wrap.innerHTML = TIERS.map(t => {
+                const isOn = active.includes(t.id);
+                const st = colorStyles[t.pill];
+                return `<button type="button" onclick="window.modPriceList.selectTier(${t.id})"
+                    class="px-3 py-1.5 rounded-xl border text-xs font-black transition flex items-center gap-1.5 cursor-pointer ${isOn ? st.on : st.off}">
+                    ${isOn ? '<i class="fas fa-check-circle text-[10px]"></i>' : ''}
+                    <span>${t.label}</span>
+                </button>`;
+            }).join('');
+
+            const cmpBtn = document.getElementById('pl-btn-compare-toggle');
+            const cmpLbl = document.getElementById('pl-lbl-compare-toggle');
+            if (cmpBtn && cmpLbl) {
+                if (window.modPriceList.compareMode) {
+                    cmpBtn.className = 'px-2.5 py-1.5 rounded-xl border border-indigo-600 bg-indigo-600 text-white text-xs font-black transition flex items-center gap-1.5 cursor-pointer shadow-sm';
+                    cmpLbl.innerText = `Đang So Sánh (${active.length} cấp)`;
+                } else {
+                    cmpBtn.className = 'px-2.5 py-1.5 rounded-xl border border-slate-300 bg-slate-50 hover:bg-slate-100 text-slate-700 text-xs font-bold transition flex items-center gap-1.5 cursor-pointer';
+                    cmpLbl.innerText = 'So Sánh Nhiều Cấp';
+                }
+            }
+        },
+
+        toggleCompareMode: () => {
+            window.modPriceList.compareMode = !window.modPriceList.compareMode;
+            if (!window.modPriceList.compareMode && window.modPriceList.config.selectedTiers.length > 1) {
+                window.modPriceList.config.selectedTiers = [window.modPriceList.config.selectedTiers[0]];
+            } else if (window.modPriceList.compareMode && window.modPriceList.config.selectedTiers.length === 1) {
+                const cur = window.modPriceList.config.selectedTiers[0];
+                window.modPriceList.config.selectedTiers = cur === 1 ? [1, 3, 4] : [1, cur];
+            }
+            window.modPriceList.syncTierMeta();
+            window.modPriceList.renderTierPills();
+            window.modPriceList.renderStudioTierChecks();
+            window.modPriceList.onFilterChange();
+        },
+
+        selectTier: (tierId) => {
+            const cfg = window.modPriceList.config;
+            if (window.modPriceList.compareMode) {
+                if (cfg.selectedTiers.includes(tierId)) {
+                    if (cfg.selectedTiers.length <= 1) return;
+                    cfg.selectedTiers = cfg.selectedTiers.filter(x => x !== tierId);
+                } else {
+                    cfg.selectedTiers = [...cfg.selectedTiers, tierId].sort((a, b) => a - b);
+                }
+                if (cfg.selectedTiers.length >= 2) cfg.layout = 'multi_tier_matrix';
+            } else {
+                cfg.selectedTiers = [tierId];
+                cfg.showRetailStrike = tierId >= 2;
+                if (cfg.layout === 'multi_tier_matrix') cfg.layout = 'classic_corporate';
+            }
+            window.modPriceList.syncTierMeta();
+            window.modPriceList.renderTierPills();
+            window.modPriceList.renderStudioControls();
+            window.modPriceList.onFilterChange();
+        },
+
+        syncTierMeta: () => {
+            const cfg = window.modPriceList.config;
+            const tiers = cfg.selectedTiers;
+            if (tiers.length === 1) {
+                const tObj = TIERS.find(x => x.id === tiers[0]) || TIERS[0];
+                cfg.badgeText = tObj.short.toUpperCase();
+                cfg.subtitle = `Bảng áp dụng ${tObj.label} • Cập nhật Tháng ${monthYearVn}`;
+            } else {
+                cfg.badgeText = `SO SÁNH ${tiers.length} CẤP`;
+                cfg.subtitle = `Đối chiếu ${tiers.map(id => (TIERS.find(x => x.id === id) || {}).short).join(' • ')} — Tháng ${monthYearVn}`;
+            }
+        },
+
+        onFilterChange: () => {
+            const term = (document.getElementById('pl-search')?.value || '').trim().toLowerCase();
+            const catVal = document.getElementById('pl-cat-filter')?.value || 'ALL';
+            const sortBy = document.getElementById('pl-sort-by')?.value || 'CAT_POWER_ASC';
+            const hideZero = Boolean(document.getElementById('pl-hide-zero')?.checked);
+            const onlyStock = Boolean(document.getElementById('pl-only-stock')?.checked);
+            const tiers = window.modPriceList.config.selectedTiers;
+            const primaryTier = tiers[0] || 1;
+
+            let list = [...window.modPriceList.products];
+
+            if (catVal === 'OTHER') {
+                list = list.filter(p => window.modPriceList.getProductCatIds(p).length === 0);
+            } else if (catVal !== 'ALL') {
+                const branchIds = window.modPriceList.getBranchCatIds(catVal);
+                list = list.filter(p => window.modPriceList.getProductCatIds(p).some(cid => branchIds.includes(cid)));
+            }
+
+            if (term) {
+                if (typeof window.smartSearchProductScore === 'function') {
+                    const scored = [];
+                    for (const p of list) {
+                        const sc = window.smartSearchProductScore(p, term);
+                        if (sc > 0) scored.push({ p, sc });
+                    }
+                    scored.sort((a, b) => b.sc - a.sc || b.p.id - a.p.id);
+                    list = scored.map(x => x.p);
+                } else {
+                    const fold = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').toLowerCase();
+                    const ft = fold(term);
+                    list = list.filter(p => fold(`${p.product_name} ${p.sku} ${p.category}`).includes(ft));
+                }
+            }
+
+            if (hideZero) {
+                list = list.filter(p => tiers.some(tid => window.modPriceList.getTierPrice(p, tid) > 0));
+            }
+            if (onlyStock) {
+                list = list.filter(p => ((parseInt(p.stock_qty) || 0) + Math.max(0, parseInt(p.virtual_stock) || 0)) > 0);
+            }
+
+            if (!term || (sortBy !== 'CAT_NAME' && sortBy !== 'CAT_POWER_ASC')) {
+                if (sortBy === 'CAT_POWER_ASC') {
+                    list.sort((a, b) =>
+                        window.modPriceList.getCategoryName(a).localeCompare(window.modPriceList.getCategoryName(b), 'vi') ||
+                        compareItemsBySortMode(a, b, 'POWER_ASC', primaryTier)
+                    );
+                } else if (sortBy === 'POWER_ASC') {
+                    list.sort((a, b) => compareItemsBySortMode(a, b, 'POWER_ASC', primaryTier));
+                } else if (sortBy === 'POWER_DESC') {
+                    list.sort((a, b) => compareItemsBySortMode(a, b, 'POWER_DESC', primaryTier));
+                } else if (sortBy === 'CAT_NAME') {
+                    list.sort((a, b) => window.modPriceList.getCategoryName(a).localeCompare(window.modPriceList.getCategoryName(b), 'vi') || (a.product_name || '').localeCompare(b.product_name || '', 'vi', { numeric: true }));
+                } else if (sortBy === 'NAME_ASC') {
+                    list.sort((a, b) => (a.product_name || '').localeCompare(b.product_name || '', 'vi', { numeric: true }));
+                } else if (sortBy === 'PRICE_ASC') {
+                    list.sort((a, b) => compareItemsBySortMode(a, b, 'PRICE_ASC', primaryTier));
+                } else if (sortBy === 'PRICE_DESC') {
+                    list.sort((a, b) => compareItemsBySortMode(a, b, 'PRICE_DESC', primaryTier));
+                } else if (sortBy === 'ID_DESC') {
+                    list.sort((a, b) => b.id - a.id);
+                }
+            }
+
+            window.modPriceList.filteredProducts = list;
+            window.modPriceList.renderBrowseTable();
+            window.modPriceList.updateSelectionCounters();
+            if (window.modPriceList.activeTab === 'STUDIO') {
+                window.modPriceList.renderCategoryOrderList();
+                window.modPriceList.renderPdfPreview();
+            }
+        },
+
+        getExportProducts: () => {
+            const sel = window.modPriceList.selectedIds;
+            if (sel.size > 0) {
+                const ordered = window.modPriceList.filteredProducts.filter(p => sel.has(Number(p.id)));
+                if (ordered.length > 0) return ordered;
+                return window.modPriceList.products.filter(p => sel.has(Number(p.id)));
+            }
+            return window.modPriceList.filteredProducts;
+        },
+
+        updateSelectionCounters: () => {
+            const filteredCnt = window.modPriceList.filteredProducts.length;
+            const exportCnt = window.modPriceList.getExportProducts().length;
+            const selCnt = window.modPriceList.selectedIds.size;
+
+            const fEl = document.getElementById('pl-filtered-count');
+            if (fEl) fEl.innerText = filteredCnt;
+            const eEl = document.getElementById('pl-btn-export-count');
+            if (eEl) eEl.innerText = exportCnt;
+            const sPill = document.getElementById('pl-studio-count-pill');
+            if (sPill) sPill.innerText = exportCnt;
+            const hint = document.getElementById('pl-selection-hint');
+            if (hint) {
+                hint.innerHTML = selCnt > 0
+                    ? `Đã tích chọn <strong class="text-blue-700">${selCnt} sản phẩm</strong> để xuất PDF.`
+                    : `Chưa tích riêng → Khi xuất PDF sẽ lấy toàn bộ <strong>${filteredCnt} sản phẩm</strong> đang hiển thị.`;
+            }
+        },
+
+        toggleSelectProduct: (id, checked) => {
+            const nid = Number(id);
+            if (checked) window.modPriceList.selectedIds.add(nid);
+            else window.modPriceList.selectedIds.delete(nid);
+            window.modPriceList.updateSelectionCounters();
+        },
+
+        selectAllFiltered: () => {
+            window.modPriceList.filteredProducts.forEach(p => window.modPriceList.selectedIds.add(Number(p.id)));
+            window.modPriceList.renderBrowseTable();
+            window.modPriceList.updateSelectionCounters();
+        },
+
+        clearSelection: () => {
+            window.modPriceList.selectedIds.clear();
+            window.modPriceList.renderBrowseTable();
+            window.modPriceList.updateSelectionCounters();
+        },
+
+        renderBrowseTable: () => {
+            const list = window.modPriceList.filteredProducts;
+            const tiers = window.modPriceList.config.selectedTiers;
+            const isSingle = tiers.length === 1;
+            const primaryTier = TIERS.find(t => t.id === tiers[0]) || TIERS[0];
+            const thead = document.getElementById('pl-table-head');
+            const tbody = document.getElementById('pl-table-body');
+            const mob = document.getElementById('pl-mobile-list');
+
+            if (thead) {
+                if (isSingle) {
+                    thead.innerHTML = `<tr>
+                        <th class="p-2.5 w-10 text-center"><input type="checkbox" onchange="this.checked ? window.modPriceList.selectAllFiltered() : window.modPriceList.clearSelection()" class="accent-amber-500 w-3.5 h-3.5 cursor-pointer"></th>
+                        <th class="p-2.5">Sản Phẩm &amp; Danh Mục</th>
+                        <th class="p-2.5 text-center w-20">ĐVT</th>
+                        <th class="p-2.5 text-center w-28">Tồn Kho</th>
+                        ${primaryTier.id > 1 ? '<th class="p-2.5 text-right w-32">Giá Niêm Yết</th>' : ''}
+                        <th class="p-2.5 text-right w-40" style="color:${primaryTier.hex}">${primaryTier.label}</th>
+                        <th class="p-2.5 text-center w-24">Zalo</th>
+                    </tr>`;
+                } else {
+                    thead.innerHTML = `<tr>
+                        <th class="p-2.5 w-10 text-center"><input type="checkbox" onchange="this.checked ? window.modPriceList.selectAllFiltered() : window.modPriceList.clearSelection()" class="accent-amber-500 w-3.5 h-3.5 cursor-pointer"></th>
+                        <th class="p-2.5 min-w-[260px]">Sản Phẩm &amp; Danh Mục</th>
+                        <th class="p-2.5 text-center w-20">Tồn</th>
+                        ${tiers.map(tid => {
+                            const tObj = TIERS.find(x => x.id === tid);
+                            return `<th class="p-2.5 text-right whitespace-nowrap" style="color:${tObj.hex}">${tObj.short}</th>`;
+                        }).join('')}
+                        <th class="p-2.5 text-center w-20">Zalo</th>
+                    </tr>`;
+                }
+            }
+
+            if (list.length === 0) {
+                if (tbody) tbody.innerHTML = `<tr><td colspan="10" class="p-10 text-center text-slate-400 font-bold"><i class="fas fa-box-open text-3xl mb-2 block text-slate-300"></i>Không có sản phẩm nào phù hợp bộ lọc.</td></tr>`;
+                if (mob) mob.innerHTML = `<div class="p-8 text-center text-slate-400 font-bold">Không có sản phẩm nào phù hợp.</div>`;
+                return;
+            }
+
+            if (tbody) {
+                tbody.innerHTML = list.map(p => {
+                    const checked = window.modPriceList.selectedIds.has(Number(p.id));
+                    const img = formatImgUrl(p.image_url);
+                    const stockTotal = (parseInt(p.stock_qty) || 0) + Math.max(0, parseInt(p.virtual_stock) || 0);
+                    const catName = window.modPriceList.getCategoryName(p);
+                    const retail = window.modPriceList.getTierPrice(p, 1);
+
+                    let priceCells = '';
+                    if (isSingle) {
+                        const val = window.modPriceList.getTierPrice(p, primaryTier.id);
+                        const savePct = (primaryTier.id > 1 && retail > val && val > 0)
+                            ? Math.round(((retail - val) / retail) * 100)
+                            : 0;
+                        priceCells = `
+                            <td class="p-2.5 text-center text-slate-600 font-bold">${esc(p.unit || 'Bộ')}</td>
+                            <td class="p-2.5 text-center">
+                                ${stockTotal > 0
+                                    ? `<span class="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-bold text-[10px]">Sẵn: ${stockTotal}</span>`
+                                    : `<span class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-500 border border-slate-200 font-bold text-[10px]">Liên hệ</span>`
+                                }
+                            </td>
+                            ${primaryTier.id > 1 ? `<td class="p-2.5 text-right text-slate-400 line-through font-semibold">${retail > 0 ? fmt(retail) + ' đ' : '—'}</td>` : ''}
+                            <td class="p-2.5 text-right">
+                                <div class="font-black text-sm" style="color:${primaryTier.hex}">${val > 0 ? fmt(val) + ' đ' : '<span class="text-slate-400 text-xs">Liên hệ</span>'}</div>
+                                ${savePct > 0 ? `<span class="inline-block text-[9px] font-black px-1.5 py-0.2 rounded bg-rose-50 text-rose-600 border border-rose-200">Tiết kiệm -${savePct}%</span>` : ''}
+                            </td>
+                        `;
+                    } else {
+                        priceCells = `
+                            <td class="p-2.5 text-center">
+                                <span class="font-bold text-[11px] ${stockTotal > 0 ? 'text-emerald-700' : 'text-slate-400'}">${stockTotal}</span>
+                            </td>
+                            ${tiers.map(tid => {
+                                const tObj = TIERS.find(x => x.id === tid);
+                                const v = window.modPriceList.getTierPrice(p, tid);
+                                return `<td class="p-2.5 text-right font-black whitespace-nowrap" style="color:${v > 0 ? tObj.hex : '#94a3b8'}">${v > 0 ? fmt(v) + ' đ' : '—'}</td>`;
+                            }).join('')}
+                        `;
+                    }
+
+                    return `<tr class="hover:bg-amber-50/40 transition ${checked ? 'bg-blue-50/50' : ''}">
+                        <td class="p-2.5 text-center">
+                            <input type="checkbox" ${checked ? 'checked' : ''} onchange="window.modPriceList.toggleSelectProduct(${p.id}, this.checked)" class="accent-amber-500 w-3.5 h-3.5 cursor-pointer">
+                        </td>
+                        <td class="p-2.5">
+                            <div class="flex items-center gap-2.5">
+                                <div class="w-12 h-12 rounded-lg border border-slate-200 bg-white p-0.5 flex items-center justify-center overflow-hidden shrink-0 ${img ? 'cursor-zoom-in hover:border-amber-400 transition' : ''}" ${img ? `onclick="window.modPriceList.zoomProductImage('${esc(img).replace(/'/g, '&#39;')}', '${esc(p.product_name || '').replace(/'/g, '&#39;')}')"` : ''} title="${img ? 'Bấm để xem ảnh lớn rõ nét' : ''}">
+                                    ${img ? `<img src="${esc(img)}" class="w-full h-full object-contain" onerror="this.style.display='none'">` : '<i class="fas fa-solar-panel text-slate-300"></i>'}
+                                </div>
+                                <div class="min-w-0">
+                                    <div class="font-bold text-slate-900 leading-snug line-clamp-2">${esc(p.product_name || 'Chưa đặt tên')}</div>
+                                    <div class="flex items-center gap-1.5 mt-0.5 flex-wrap">
+                                        <span class="font-mono font-bold text-[10px] text-blue-700 bg-blue-50 border border-blue-200 px-1.5 py-0.2 rounded">${esc(p.sku || '')}</span>
+                                        <span class="text-[10px] font-bold text-amber-800 bg-amber-50 border border-amber-200 px-1.5 py-0.2 rounded">${esc(catName)}</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </td>
+                        ${priceCells}
+                        <td class="p-2.5 text-center">
+                            <button type="button" onclick="window.modPriceList.copySingleZalo(${p.id})"
+                                class="px-2 py-1 rounded-lg bg-sky-50 hover:bg-sky-600 text-sky-700 hover:text-white border border-sky-200 text-[10px] font-bold transition cursor-pointer" title="Copy nhanh giá sản phẩm này gửi Zalo">
+                                <i class="fas fa-copy"></i> Copy
+                            </button>
+                        </td>
+                    </tr>`;
+                }).join('');
+            }
+
+            if (mob) {
+                mob.innerHTML = list.slice(0, 120).map(p => {
+                    const checked = window.modPriceList.selectedIds.has(Number(p.id));
+                    const img = formatImgUrl(p.image_url);
+                    const catName = window.modPriceList.getCategoryName(p);
+                    const stockTotal = (parseInt(p.stock_qty) || 0) + Math.max(0, parseInt(p.virtual_stock) || 0);
+                    return `<div class="rounded-xl border ${checked ? 'border-blue-400 bg-blue-50/40' : 'border-slate-200 bg-white'} p-2.5 space-y-2">
+                        <div class="flex items-start gap-2.5">
+                            <input type="checkbox" ${checked ? 'checked' : ''} onchange="window.modPriceList.toggleSelectProduct(${p.id}, this.checked)" class="mt-1 accent-amber-500 w-4 h-4 shrink-0">
+                            <div class="w-14 h-14 rounded-lg border border-slate-200 bg-white p-0.5 flex items-center justify-center overflow-hidden shrink-0 ${img ? 'cursor-zoom-in' : ''}" ${img ? `onclick="window.modPriceList.zoomProductImage('${esc(img).replace(/'/g, '&#39;')}', '${esc(p.product_name || '').replace(/'/g, '&#39;')}')"` : ''}>
+                                ${img ? `<img src="${esc(img)}" class="w-full h-full object-contain">` : '<i class="fas fa-solar-panel text-slate-300"></i>'}
+                            </div>
+                            <div class="flex-1 min-w-0">
+                                <div class="font-bold text-xs text-slate-900 leading-snug">${esc(p.product_name || '')}</div>
+                                <div class="flex items-center gap-1.5 mt-1 flex-wrap">
+                                    <span class="font-mono font-bold text-[10px] text-blue-700 bg-blue-50 px-1.5 rounded border border-blue-200">${esc(p.sku || '')}</span>
+                                    <span class="text-[10px] font-bold text-amber-800 bg-amber-50 px-1.5 rounded border border-amber-200">${esc(catName)}</span>
+                                    <span class="text-[10px] font-bold ${stockTotal > 0 ? 'text-emerald-700' : 'text-slate-400'}">Kho: ${stockTotal}</span>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="flex items-center justify-between gap-2 pt-1.5 border-t border-slate-100">
+                            <div class="flex flex-wrap gap-2">
+                                ${tiers.map(tid => {
+                                    const tObj = TIERS.find(x => x.id === tid);
+                                    const v = window.modPriceList.getTierPrice(p, tid);
+                                    return `<div class="text-xs"><span class="text-[10px] text-slate-500 font-semibold">${tObj.short}:</span> <strong style="color:${tObj.hex}">${v > 0 ? fmt(v) + ' đ' : 'Liên hệ'}</strong></div>`;
+                                }).join('')}
+                            </div>
+                            <button type="button" onclick="window.modPriceList.copySingleZalo(${p.id})" class="px-2 py-1 rounded-lg bg-sky-50 text-sky-700 border border-sky-200 text-[10px] font-bold shrink-0">
+                                <i class="fas fa-copy"></i> Zalo
+                            </button>
+                        </div>
+                    </div>`;
+                }).join('');
+            }
+        },
+
+        switchTab: (tab) => {
+            window.modPriceList.activeTab = tab;
+            const browseEl = document.getElementById('pl-view-browse');
+            const studioEl = document.getElementById('pl-view-studio');
+            const tabB = document.getElementById('pl-tab-browse');
+            const tabS = document.getElementById('pl-tab-studio');
+
+            if (tab === 'STUDIO') {
+                browseEl?.classList.add('hidden');
+                studioEl?.classList.remove('hidden');
+                studioEl?.classList.add('grid');
+                if (tabS) tabS.className = 'px-3 py-1.5 rounded-lg text-xs font-black transition flex items-center gap-1.5 bg-white text-slate-900 shadow-xs cursor-pointer';
+                if (tabB) tabB.className = 'px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5 text-slate-600 hover:text-slate-900 cursor-pointer';
+                window.modPriceList.renderStudioControls();
+                window.modPriceList.renderPdfPreview();
+            } else {
+                studioEl?.classList.add('hidden');
+                studioEl?.classList.remove('grid');
+                browseEl?.classList.remove('hidden');
+                if (tabB) tabB.className = 'px-3 py-1.5 rounded-lg text-xs font-black transition flex items-center gap-1.5 bg-white text-slate-900 shadow-xs cursor-pointer';
+                if (tabS) tabS.className = 'px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5 text-slate-600 hover:text-slate-900 cursor-pointer';
+            }
+        },
+
+        renderStudioControls: () => {
+            const cfg = window.modPriceList.config;
+
+            // 1. 7 Layout cards
+            const lGrid = document.getElementById('pl-layout-grid');
+            if (lGrid) {
+                lGrid.innerHTML = LAYOUTS.map(l => `
+                    <button type="button" onclick="window.modPriceList.setConfig('layout', '${l.id}')"
+                        class="pl-layout-card text-left p-2 rounded-xl border ${l.isNew ? 'border-amber-300 bg-amber-50/40 col-span-2' : 'border-slate-200 bg-slate-50/70'} hover:border-amber-400 transition cursor-pointer ${cfg.layout === l.id ? 'active' : ''}">
+                        <div class="flex items-center justify-between gap-1.5 font-black text-[11px] text-slate-800">
+                            <span class="flex items-center gap-1.5 truncate">
+                                <i class="fas ${l.icon} text-amber-500 text-xs"></i>
+                                <span class="truncate">${l.name}</span>
+                            </span>
+                            ${l.isNew ? '<span class="px-1.5 py-0.5 rounded-full bg-emerald-600 text-white text-[8px] font-black uppercase tracking-wider shrink-0">MỚI • QR</span>' : ''}
+                        </div>
+                        <p class="text-[9px] text-slate-500 mt-0.5 leading-tight">${l.desc}</p>
+                    </button>
+                `).join('');
+            }
+
+            // 2. Paper size (A4/A3) & Orientation toggle + Menu Style picker
+            const pA4 = document.getElementById('pl-paper-a4');
+            const pA3 = document.getElementById('pl-paper-a3');
+            const paper = cfg.paperSize === 'A3' ? 'A3' : 'A4';
+            if (pA4 && pA3) {
+                pA4.className = paper === 'A4' ? 'px-2 py-0.5 rounded-md bg-white text-slate-900 shadow-2xs cursor-pointer' : 'px-2 py-0.5 rounded-md text-slate-500 cursor-pointer';
+                pA3.className = paper === 'A3' ? 'px-2 py-0.5 rounded-md bg-white text-slate-900 shadow-2xs cursor-pointer' : 'px-2 py-0.5 rounded-md text-slate-500 cursor-pointer';
+            }
+            const oriP = document.getElementById('pl-ori-portrait');
+            const oriL = document.getElementById('pl-ori-landscape');
+            if (oriP && oriL) {
+                oriP.className = cfg.orientation === 'portrait' ? 'px-2 py-0.5 rounded-md bg-white text-slate-900 shadow-2xs cursor-pointer' : 'px-2 py-0.5 rounded-md text-slate-500 cursor-pointer';
+                oriL.className = cfg.orientation === 'landscape' ? 'px-2 py-0.5 rounded-md bg-white text-slate-900 shadow-2xs cursor-pointer' : 'px-2 py-0.5 rounded-md text-slate-500 cursor-pointer';
+            }
+            const expLbl = document.getElementById('pl-export-btn-lbl');
+            if (expLbl) expLbl.textContent = `IN / LƯU PDF ${paper}`;
+
+            const msWrap = document.getElementById('pl-menu-style-wrap');
+            if (msWrap) {
+                msWrap.classList.toggle('hidden', cfg.layout !== 'menu_luxury_qr');
+                const mStyle = cfg.menuStyle === 'spotlight' ? 'spotlight' : 'gallery';
+                const btnGal = document.getElementById('pl-mstyle-gallery');
+                const btnSpot = document.getElementById('pl-mstyle-spotlight');
+                if (btnGal) btnGal.className = 'p-2 rounded-lg text-left cursor-pointer transition ' + (mStyle === 'gallery' ? 'border-2 border-emerald-500 bg-white shadow-xs' : 'border border-slate-200 bg-white/70 hover:bg-white');
+                if (btnSpot) btnSpot.className = 'p-2 rounded-lg text-left cursor-pointer transition ' + (mStyle === 'spotlight' ? 'border-2 border-emerald-500 bg-white shadow-xs' : 'border border-slate-200 bg-white/70 hover:bg-white');
+            }
+
+            // 3. Theme swatches
+            const swWrap = document.getElementById('pl-theme-swatches');
+            if (swWrap) {
+                swWrap.innerHTML = Object.entries(THEMES).map(([k, t]) => `
+                    <button type="button" onclick="window.modPriceList.setConfig('theme', '${k}')"
+                        class="pl-swatch flex items-center gap-1.5 p-1.5 rounded-xl border border-slate-200 bg-white text-left transition cursor-pointer ${cfg.theme === k ? 'active' : ''}">
+                        <span class="w-4 h-4 rounded-full shrink-0 border border-black/10" style="background:linear-gradient(135deg, ${t.primary} 50%, ${t.accent} 50%)"></span>
+                        <span class="text-[10px] font-bold text-slate-700 truncate">${t.name}</span>
+                    </button>
+                `).join('');
+            }
+
+            // 4. Studio tier checkboxes
+            window.modPriceList.renderStudioTierChecks();
+
+            // 5. Form values
+            const setVal = (id, v) => { const el = document.getElementById(id); if (el && el.value !== String(v ?? '')) el.value = String(v ?? ''); };
+            const setChk = (id, v) => { const el = document.getElementById(id); if (el) el.checked = Boolean(v); };
+            setVal('pl-cfg-title', cfg.title);
+            setVal('pl-cfg-subtitle', cfg.subtitle);
+            setVal('pl-cfg-recipient', cfg.recipientName);
+            setVal('pl-cfg-valid', cfg.validText);
+            setVal('pl-cfg-staff-name', cfg.staffName);
+            setVal('pl-cfg-staff-phone', cfg.staffPhone);
+            setVal('pl-cfg-stock', cfg.showStock);
+            setVal('pl-cfg-notes', cfg.notes);
+            setVal('pl-cfg-qr-mode', cfg.qrMode || 'dual');
+            setChk('pl-cfg-cover', cfg.includeCoverPage);
+            setChk('pl-cfg-images', cfg.showImages);
+            setChk('pl-cfg-desc', cfg.showDescription);
+            setChk('pl-cfg-prod-qr', cfg.showProductQr);
+            setChk('pl-cfg-group', cfg.groupByCategory);
+            setChk('pl-cfg-cat-break', cfg.categoryPageBreak);
+            setChk('pl-cfg-strike', cfg.showRetailStrike);
+            setChk('pl-cfg-sku', cfg.showSku);
+            setChk('pl-cfg-unit', cfg.showUnit);
+            setChk('pl-cfg-bank', cfg.showBankQr);
+            setChk('pl-cfg-sign', cfg.showSignature);
+            setChk('pl-cfg-power-badge', cfg.showPowerBadge !== false);
+
+            const curItemSort = cfg.itemSortMode || 'POWER_ASC';
+            document.querySelectorAll('.pl-item-sort-btn').forEach(btn => {
+                const isAct = btn.dataset.itemSort === curItemSort;
+                btn.className = isAct
+                    ? 'pl-item-sort-btn py-1.5 px-1.5 rounded-lg border-2 border-amber-500 bg-amber-500 text-slate-950 text-[10px] font-black cursor-pointer transition text-center shadow-2xs'
+                    : 'pl-item-sort-btn py-1.5 px-1.5 rounded-lg border border-slate-200 bg-white text-slate-600 hover:border-amber-400 text-[10px] font-bold cursor-pointer transition text-center';
+            });
+
+            const qrModeWrap = document.getElementById('pl-cfg-qr-mode-wrap');
+            if (qrModeWrap) qrModeWrap.classList.toggle('hidden', !cfg.showProductQr);
+
+            const imgSizeWrap = document.getElementById('pl-cfg-img-size-wrap');
+            if (imgSizeWrap) imgSizeWrap.classList.toggle('hidden', !cfg.showImages);
+
+            const curImgSz = ['small', 'medium', 'large', 'xl'].includes(cfg.imageSize) ? cfg.imageSize : 'large';
+            document.querySelectorAll('.pl-img-size-btn').forEach(btn => {
+                const isAct = btn.dataset.imgSize === curImgSz;
+                btn.className = isAct
+                    ? 'pl-img-size-btn py-1.5 px-1 rounded-lg border-2 border-amber-500 bg-amber-500 text-[10px] font-black text-slate-950 transition cursor-pointer text-center shadow-2xs'
+                    : 'pl-img-size-btn py-1.5 px-1 rounded-lg border border-slate-200 bg-white text-[10px] font-bold text-slate-600 hover:border-amber-400 transition cursor-pointer text-center';
+            });
+            const quickImgSel = document.getElementById('pl-quick-img-size');
+            if (quickImgSel) {
+                quickImgSel.value = cfg.showImages ? curImgSz : 'none';
+            }
+
+            window.modPriceList.renderCategoryOrderList();
+        },
+
+        setItemSortMode: (mode) => {
+            const valid = ['POWER_ASC', 'POWER_DESC', 'PRICE_ASC', 'PRICE_DESC', 'NAME_ASC', 'DEFAULT'].includes(mode) ? mode : 'POWER_ASC';
+            window.modPriceList.config.itemSortMode = valid;
+            try { localStorage.setItem(PL_ITEM_SORT_STORAGE_KEY, valid); } catch (_) {}
+            window.modPriceList.renderStudioControls();
+            window.modPriceList.renderPdfPreview();
+        },
+
+        setImageSize: (sz) => {
+            const valid = ['small', 'medium', 'large', 'xl'].includes(sz) ? sz : 'large';
+            window.modPriceList.config.imageSize = valid;
+            window.modPriceList.config.showImages = true;
+            try { localStorage.setItem(PL_IMG_SIZE_STORAGE_KEY, valid); } catch (_) {}
+            window.modPriceList.renderStudioControls();
+            window.modPriceList.renderPdfPreview();
+        },
+
+        onQuickImageSizeChange: (val) => {
+            if (val === 'none') {
+                window.modPriceList.config.showImages = false;
+                window.modPriceList.renderStudioControls();
+                window.modPriceList.renderPdfPreview();
+                return;
+            }
+            window.modPriceList.setImageSize(val);
+        },
+
+        zoomProductImage: (url, title) => {
+            const modal = document.getElementById('pl-img-zoom-modal');
+            const imgEl = document.getElementById('pl-zoom-img');
+            const titleEl = document.getElementById('pl-zoom-title');
+            if (!modal || !imgEl || !url) return;
+            imgEl.src = url;
+            if (titleEl) titleEl.innerText = title || 'Ảnh sản phẩm';
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        },
+
+        closeZoomImage: () => {
+            const modal = document.getElementById('pl-img-zoom-modal');
+            const imgEl = document.getElementById('pl-zoom-img');
+            if (modal) { modal.classList.add('hidden'); modal.classList.remove('flex'); }
+            if (imgEl) imgEl.src = '';
+        },
+
+        // =================================================================
+        // SẮP XẾP THỨ TỰ DANH MỤC ƯU TIÊN BÁN HÀNG (DRAG & DROP + NÚT BẤM)
+        // =================================================================
+        getOrderedCategoryStats: () => {
+            const items = window.modPriceList.getExportProducts();
+            const countMap = new Map();
+            items.forEach(p => {
+                const cname = window.modPriceList.getCategoryName(p);
+                countMap.set(cname, (countMap.get(cname) || 0) + 1);
+            });
+            const presentNames = Array.from(countMap.keys());
+            const savedOrder = Array.isArray(window.modPriceList.config.categoryOrder)
+                ? window.modPriceList.config.categoryOrder
+                : [];
+            const orderIndex = new Map(savedOrder.map((name, idx) => [name, idx]));
+
+            presentNames.sort((a, b) => {
+                const ia = orderIndex.has(a) ? orderIndex.get(a) : 99999;
+                const ib = orderIndex.has(b) ? orderIndex.get(b) : 99999;
+                if (ia !== ib) return ia - ib;
+                return a.localeCompare(b, 'vi');
+            });
+
+            return presentNames.map(name => ({ name, count: countMap.get(name) || 0 }));
+        },
+
+        saveCategoryOrder: (names) => {
+            window.modPriceList.config.categoryOrder = [...names];
+            try { localStorage.setItem(PL_CAT_ORDER_STORAGE_KEY, JSON.stringify(names)); } catch (_) {}
+            window.modPriceList.renderCategoryOrderList();
+            window.modPriceList.renderPdfPreview();
+        },
+
+        renderCategoryOrderList: () => {
+            const box = document.getElementById('pl-cat-order-list');
+            if (!box) return;
+            const stats = window.modPriceList.getOrderedCategoryStats();
+            if (stats.length === 0) {
+                box.innerHTML = '<p class="text-[11px] text-slate-400 italic">Chưa có danh mục sản phẩm nào.</p>';
+                return;
+            }
+            box.innerHTML = stats.map((st, idx) => {
+                const safeArg = esc(st.name).replace(/'/g, '&#39;');
+                return `
+                    <div draggable="true"
+                        data-cat-name="${esc(st.name)}"
+                        ondragstart="window.modPriceList.onCatDragStart(event)"
+                        ondragover="window.modPriceList.onCatDragOver(event)"
+                        ondragleave="window.modPriceList.onCatDragLeave(event)"
+                        ondrop="window.modPriceList.onCatDrop(event)"
+                        class="flex items-center justify-between gap-1.5 px-2 py-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-amber-50/70 hover:border-amber-300 transition select-none cursor-grab active:cursor-grabbing">
+                        <div class="flex items-center gap-1.5 min-w-0 flex-1">
+                            <i class="fas fa-grip-vertical text-slate-300 text-[10px] shrink-0"></i>
+                            <span class="w-4 h-4 rounded bg-slate-800 text-amber-300 text-[9px] font-black flex items-center justify-center shrink-0">${idx + 1}</span>
+                            <span class="text-[11px] font-bold text-slate-800 truncate" title="${esc(st.name)}">${esc(st.name)}</span>
+                            <span class="text-[9.5px] font-bold text-slate-400 shrink-0">(${st.count})</span>
+                        </div>
+                        <div class="flex items-center gap-0.5 shrink-0">
+                            <button type="button" onclick="window.modPriceList.moveCategoryOrder(${idx}, 'top')" title="Đưa lên đầu tiên"
+                                ${idx === 0 ? 'disabled' : ''}
+                                class="w-5 h-5 rounded hover:bg-emerald-100 text-emerald-700 disabled:opacity-25 text-[9px] flex items-center justify-center cursor-pointer">
+                                <i class="fas fa-angles-up"></i>
+                            </button>
+                            <button type="button" onclick="window.modPriceList.moveCategoryOrder(${idx}, -1)" title="Đưa lên trên"
+                                ${idx === 0 ? 'disabled' : ''}
+                                class="w-5 h-5 rounded hover:bg-slate-200 text-slate-700 disabled:opacity-25 text-[9px] flex items-center justify-center cursor-pointer">
+                                <i class="fas fa-chevron-up"></i>
+                            </button>
+                            <button type="button" onclick="window.modPriceList.moveCategoryOrder(${idx}, 1)" title="Đưa xuống dưới"
+                                ${idx === stats.length - 1 ? 'disabled' : ''}
+                                class="w-5 h-5 rounded hover:bg-slate-200 text-slate-700 disabled:opacity-25 text-[9px] flex items-center justify-center cursor-pointer">
+                                <i class="fas fa-chevron-down"></i>
+                            </button>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        },
+
+        moveCategoryOrder: (idx, dir) => {
+            const names = window.modPriceList.getOrderedCategoryStats().map(x => x.name);
+            if (idx < 0 || idx >= names.length) return;
+            const [item] = names.splice(idx, 1);
+            if (dir === 'top') {
+                names.unshift(item);
+            } else {
+                const target = Math.max(0, Math.min(names.length, idx + Number(dir)));
+                names.splice(target, 0, item);
+            }
+            window.modPriceList.saveCategoryOrder(names);
+        },
+
+        onCatDragStart: (e) => {
+            const name = e.currentTarget?.dataset?.catName;
+            window.modPriceList._dragCatName = name || null;
+            if (e.dataTransfer && name) {
+                e.dataTransfer.effectAllowed = 'move';
+                e.dataTransfer.setData('text/plain', name);
+            }
+        },
+
+        onCatDragOver: (e) => {
+            e.preventDefault();
+            e.currentTarget?.classList.add('border-amber-500', 'bg-amber-100/70');
+        },
+
+        onCatDragLeave: (e) => {
+            e.currentTarget?.classList.remove('border-amber-500', 'bg-amber-100/70');
+        },
+
+        onCatDrop: (e) => {
+            e.preventDefault();
+            e.currentTarget?.classList.remove('border-amber-500', 'bg-amber-100/70');
+            const srcName = window.modPriceList._dragCatName || e.dataTransfer?.getData('text/plain');
+            const dstName = e.currentTarget?.dataset?.catName;
+            window.modPriceList._dragCatName = null;
+            if (!srcName || !dstName || srcName === dstName) return;
+
+            const names = window.modPriceList.getOrderedCategoryStats().map(x => x.name);
+            const fromIdx = names.indexOf(srcName);
+            const toIdx = names.indexOf(dstName);
+            if (fromIdx === -1 || toIdx === -1) return;
+            const [moved] = names.splice(fromIdx, 1);
+            names.splice(toIdx, 0, moved);
+            window.modPriceList.saveCategoryOrder(names);
+        },
+
+        sortCategoriesByCount: () => {
+            const stats = window.modPriceList.getOrderedCategoryStats();
+            stats.sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, 'vi'));
+            window.modPriceList.saveCategoryOrder(stats.map(x => x.name));
+        },
+
+        resetCategoryOrder: () => {
+            const stats = window.modPriceList.getOrderedCategoryStats();
+            stats.sort((a, b) => a.name.localeCompare(b.name, 'vi'));
+            window.modPriceList.saveCategoryOrder(stats.map(x => x.name));
+        },
+
+        renderStudioTierChecks: () => {
+            const wrap = document.getElementById('pl-studio-tier-checks');
+            if (!wrap) return;
+            const active = window.modPriceList.config.selectedTiers;
+            wrap.innerHTML = TIERS.map(t => {
+                const isOn = active.includes(t.id);
+                return `<label class="flex items-center gap-1.5 px-2 py-1.5 rounded-lg border ${isOn ? 'border-amber-400 bg-amber-50/70' : 'border-slate-200 bg-slate-50'} cursor-pointer text-[11px] font-bold">
+                    <input type="checkbox" ${isOn ? 'checked' : ''} onchange="window.modPriceList.toggleStudioTier(${t.id}, this.checked)" class="accent-amber-500 cursor-pointer">
+                    <span style="color:${t.hex}">${t.label}</span>
+                </label>`;
+            }).join('');
+        },
+
+        toggleStudioTier: (tierId, checked) => {
+            const cfg = window.modPriceList.config;
+            if (checked) {
+                if (!cfg.selectedTiers.includes(tierId)) {
+                    cfg.selectedTiers = [...cfg.selectedTiers, tierId].sort((a, b) => a - b);
+                }
+            } else {
+                if (cfg.selectedTiers.length <= 1) {
+                    window.modPriceList.renderStudioTierChecks();
+                    return;
+                }
+                cfg.selectedTiers = cfg.selectedTiers.filter(x => x !== tierId);
+            }
+            if (cfg.selectedTiers.length >= 2) {
+                cfg.layout = 'multi_tier_matrix';
+                if (cfg.selectedTiers.length >= 4) cfg.orientation = 'landscape';
+            } else if (cfg.layout === 'multi_tier_matrix') {
+                cfg.layout = 'classic_corporate';
+            }
+            window.modPriceList.compareMode = cfg.selectedTiers.length > 1;
+            window.modPriceList.syncTierMeta();
+            window.modPriceList.renderTierPills();
+            window.modPriceList.renderStudioControls();
+            window.modPriceList.renderPdfPreview();
+        },
+
+        setConfig: (key, val) => {
+            const cfg = window.modPriceList.config;
+            cfg[key] = val;
+            if (key === 'paperSize') {
+                if (val === 'A3' && window.modPriceList.previewZoom > 0.65) {
+                    window.modPriceList.setPreviewZoom(0.5);
+                } else if (val === 'A4' && window.modPriceList.previewZoom < 0.65) {
+                    window.modPriceList.setPreviewZoom(0.8);
+                }
+            }
+            if (key === 'layout') {
+                if (val === 'menu_luxury_qr') {
+                    cfg.showImages = true;
+                    cfg.showDescription = true;
+                    cfg.showProductQr = true;
+                    if (!cfg.menuStyle) cfg.menuStyle = 'gallery';
+                }
+                if (val === 'executive_luxury') cfg.includeCoverPage = true;
+                if (val === 'modern_catalog' || val === 'promo_brochure') cfg.showImages = true;
+                if (val === 'compact_wholesale') cfg.showImages = false;
+                if (val === 'multi_tier_matrix' && cfg.selectedTiers.length === 1) {
+                    cfg.selectedTiers = [1, 3, 4, 5];
+                    cfg.orientation = 'landscape';
+                    window.modPriceList.compareMode = true;
+                    window.modPriceList.syncTierMeta();
+                    window.modPriceList.renderTierPills();
+                }
+            }
+            window.modPriceList.renderStudioControls();
+            window.modPriceList.renderPdfPreview();
+        },
+
+        syncFormToConfig: () => {
+            const cfg = window.modPriceList.config;
+            cfg.title = document.getElementById('pl-cfg-title')?.value || '';
+            cfg.subtitle = document.getElementById('pl-cfg-subtitle')?.value || '';
+            cfg.recipientName = document.getElementById('pl-cfg-recipient')?.value || '';
+            cfg.validText = document.getElementById('pl-cfg-valid')?.value || '';
+            cfg.staffName = document.getElementById('pl-cfg-staff-name')?.value || '';
+            cfg.staffPhone = document.getElementById('pl-cfg-staff-phone')?.value || '';
+            cfg.showStock = document.getElementById('pl-cfg-stock')?.value || 'none';
+            cfg.notes = document.getElementById('pl-cfg-notes')?.value || '';
+            cfg.qrMode = document.getElementById('pl-cfg-qr-mode')?.value || 'dual';
+            cfg.includeCoverPage = Boolean(document.getElementById('pl-cfg-cover')?.checked);
+            cfg.showImages = Boolean(document.getElementById('pl-cfg-images')?.checked);
+            cfg.showDescription = Boolean(document.getElementById('pl-cfg-desc')?.checked);
+            cfg.showProductQr = Boolean(document.getElementById('pl-cfg-prod-qr')?.checked);
+            cfg.groupByCategory = Boolean(document.getElementById('pl-cfg-group')?.checked);
+            cfg.categoryPageBreak = Boolean(document.getElementById('pl-cfg-cat-break')?.checked);
+            cfg.showRetailStrike = Boolean(document.getElementById('pl-cfg-strike')?.checked);
+            cfg.showSku = Boolean(document.getElementById('pl-cfg-sku')?.checked);
+            cfg.showUnit = Boolean(document.getElementById('pl-cfg-unit')?.checked);
+            cfg.showBankQr = Boolean(document.getElementById('pl-cfg-bank')?.checked);
+            cfg.showSignature = Boolean(document.getElementById('pl-cfg-sign')?.checked);
+            const pbEl = document.getElementById('pl-cfg-power-badge');
+            if (pbEl) cfg.showPowerBadge = Boolean(pbEl.checked);
+
+            const qrModeWrap = document.getElementById('pl-cfg-qr-mode-wrap');
+            if (qrModeWrap) qrModeWrap.classList.toggle('hidden', !cfg.showProductQr);
+            const imgSizeWrap = document.getElementById('pl-cfg-img-size-wrap');
+            if (imgSizeWrap) imgSizeWrap.classList.toggle('hidden', !cfg.showImages);
+            const quickImgSel = document.getElementById('pl-quick-img-size');
+            if (quickImgSel) quickImgSel.value = cfg.showImages ? (cfg.imageSize || 'large') : 'none';
+            window.modPriceList.renderPdfPreview();
+        },
+
+        setPreviewZoom: (z) => {
+            window.modPriceList.previewZoom = z;
+            const wrap = document.getElementById('pl-a4-preview-wrapper');
+            if (wrap) wrap.style.transform = `scale(${z})`;
+            document.querySelectorAll('.pl-zoom-btn').forEach(b => {
+                const active = Number(b.dataset.zoom) === Number(z);
+                b.className = active
+                    ? 'pl-zoom-btn px-2 py-1 rounded bg-amber-500 text-slate-950 cursor-pointer'
+                    : 'pl-zoom-btn px-2 py-1 rounded text-slate-300 hover:text-white cursor-pointer';
+            });
+        },
+
+        runAiQuickPrompt: (text) => {
+            const box = document.getElementById('pl-ai-prompt');
+            if (box) box.value = text;
+            window.modPriceList.runAiDesign();
+        },
+
+        runAiDesign: async () => {
+            const promptEl = document.getElementById('pl-ai-prompt');
+            const promptText = String(promptEl?.value || '').trim();
+            if (!promptText) {
+                return window.showToast?.('Vui lòng nhập yêu cầu hoặc chọn 1 gợi ý nhanh phía trên!', 'error');
+            }
+
+            const btn = document.getElementById('pl-btn-ai-design');
+            const origHtml = btn ? btn.innerHTML : '';
+            if (btn) {
+                btn.disabled = true;
+                btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> <span>AI đang thiết kế bố cục...</span>';
+            }
+
+            try {
+                const exportProds = window.modPriceList.getExportProducts();
+                const catNames = [...new Set(exportProds.map(p => window.modPriceList.getCategoryName(p)))];
+                const res = await fetch('/api/price-list/ai-design', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        prompt: promptText,
+                        selectedTiers: window.modPriceList.config.selectedTiers,
+                        productCount: exportProds.length,
+                        categoryNames: catNames
+                    })
+                });
+                const json = await res.json();
+                if (!json.success || !json.config) {
+                    return window.showToast?.(json.error || 'AI không thể phân tích yêu cầu!', 'error');
+                }
+
+                const aiCfg = json.config;
+                const cfg = window.modPriceList.config;
+                cfg.layout = aiCfg.layout || cfg.layout;
+                if (aiCfg.paperSize === 'A3' || aiCfg.paperSize === 'A4') cfg.paperSize = aiCfg.paperSize;
+                if (aiCfg.menuStyle === 'gallery' || aiCfg.menuStyle === 'spotlight') cfg.menuStyle = aiCfg.menuStyle;
+                cfg.theme = aiCfg.theme || cfg.theme;
+                cfg.orientation = aiCfg.orientation || cfg.orientation;
+                if (Array.isArray(aiCfg.selectedTiers) && aiCfg.selectedTiers.length > 0) {
+                    cfg.selectedTiers = aiCfg.selectedTiers;
+                    window.modPriceList.compareMode = cfg.selectedTiers.length > 1;
+                }
+                if (aiCfg.title) cfg.title = aiCfg.title;
+                if (aiCfg.subtitle) cfg.subtitle = aiCfg.subtitle;
+                if (aiCfg.badgeText) cfg.badgeText = aiCfg.badgeText;
+                if (aiCfg.recipientName) cfg.recipientName = aiCfg.recipientName;
+                if (typeof aiCfg.showImages === 'boolean') cfg.showImages = aiCfg.showImages;
+                if (['small', 'medium', 'large', 'xl'].includes(aiCfg.imageSize)) {
+                    cfg.imageSize = aiCfg.imageSize;
+                    try { localStorage.setItem(PL_IMG_SIZE_STORAGE_KEY, aiCfg.imageSize); } catch (_) {}
+                }
+                if (typeof aiCfg.showDescription === 'boolean') cfg.showDescription = aiCfg.showDescription;
+                if (typeof aiCfg.showProductQr === 'boolean') cfg.showProductQr = aiCfg.showProductQr;
+                if (aiCfg.qrMode === 'dual' || aiCfg.qrMode === 'internal') cfg.qrMode = aiCfg.qrMode;
+                if (aiCfg.showStock) cfg.showStock = aiCfg.showStock;
+                if (typeof aiCfg.showSku === 'boolean') cfg.showSku = aiCfg.showSku;
+                if (typeof aiCfg.showUnit === 'boolean') cfg.showUnit = aiCfg.showUnit;
+                if (typeof aiCfg.showRetailStrike === 'boolean') cfg.showRetailStrike = aiCfg.showRetailStrike;
+                if (typeof aiCfg.groupByCategory === 'boolean') cfg.groupByCategory = aiCfg.groupByCategory;
+                if (typeof aiCfg.includeCoverPage === 'boolean') cfg.includeCoverPage = aiCfg.includeCoverPage;
+                if (typeof aiCfg.showBankQr === 'boolean') cfg.showBankQr = aiCfg.showBankQr;
+                if (typeof aiCfg.showSignature === 'boolean') cfg.showSignature = aiCfg.showSignature;
+                if (aiCfg.extraNotes) {
+                    const baseNotes = window.modPriceList.settings.quote_notes || cfg.notes || '';
+                    cfg.notes = baseNotes ? `${aiCfg.extraNotes}\n${baseNotes}` : aiCfg.extraNotes;
+                }
+                if (aiCfg.onlyInStock) {
+                    const stChk = document.getElementById('pl-only-stock');
+                    if (stChk && !stChk.checked) {
+                        stChk.checked = true;
+                        window.modPriceList.onFilterChange();
+                    }
+                }
+
+                const reasonBox = document.getElementById('pl-ai-reasoning');
+                if (reasonBox && json.aiReasoning) {
+                    reasonBox.innerHTML = `<i class="fas fa-brain text-amber-300 mr-1"></i><strong>AI đã bài trí xong:</strong> ${esc(json.aiReasoning)}`;
+                    reasonBox.classList.remove('hidden');
+                }
+
+                window.modPriceList.renderTierPills();
+                window.modPriceList.renderStudioControls();
+                window.modPriceList.renderPdfPreview();
+                window.showToast?.('✨ AI đã thiết kế xong bố cục bảng giá PDF!', 'success');
+            } catch (err) {
+                window.showToast?.('Lỗi kết nối AI thiết kế bố cục!', 'error');
+            } finally {
+                if (btn) {
+                    btn.disabled = false;
+                    btn.innerHTML = origHtml;
+                }
+            }
+        },
+
+        // =================================================================
+        // ĐỘNG CƠ DỰNG HTML CHUẨN IN ẤN PDF A4 (6 BỐ CỤC + 6 PHỐI MÀU)
+        // =================================================================
+        buildDocumentHtml: (forPrint = false) => {
+            const cfg = window.modPriceList.config;
+            const th = THEMES[cfg.theme] || THEMES.sungo_amber;
+            const s = window.modPriceList.settings || {};
+            const items = window.modPriceList.getExportProducts();
+            const tiers = cfg.selectedTiers.length > 0 ? cfg.selectedTiers : [1];
+            const primaryTier = TIERS.find(t => t.id === tiers[0]) || TIERS[0];
+
+            const compName = s.quote_store_name || 'CÔNG TY TNHH ĐIỆN MẶT TRỜI SUNGO';
+            const compLogo = s.quote_store_logo || '';
+            const compTax = s.quote_store_tax || '0315614349';
+            const compPhone = s.quote_store_phone || s.company_hotline || '0855959656';
+            const compAddr = s.company_address || s.quote_store_address || 'TP. Thủ Đức, TP.HCM';
+            const compWeb = s.quote_store_website || s.company_website || 'https://sungo.vn';
+            const compEmail = s.quote_store_email || s.company_email || 'contact@sungo.vn';
+            const bankName = s.quote_bank_name || 'Techcombank';
+            const bankCode = s.quote_bank_code || 'TCB';
+            const bankAcc = s.quote_bank_account_number || '19134128005010';
+            const bankHolder = s.quote_bank_account_holder || compName;
+            const qrUrl = `https://img.vietqr.io/image/${encodeURIComponent(bankCode)}-${encodeURIComponent(bankAcc)}-compact2.png?accountName=${encodeURIComponent(bankHolder)}`;
+
+            // Nhóm sản phẩm theo Danh mục & sắp xếp theo đúng Thứ Tự Ưu Tiên Bán Hàng
+            const savedOrder = Array.isArray(cfg.categoryOrder) ? cfg.categoryOrder : [];
+            const catRank = new Map(savedOrder.map((name, idx) => [name, idx]));
+            const compareCatNames = (a, b) => {
+                const ia = catRank.has(a) ? catRank.get(a) : 99999;
+                const ib = catRank.has(b) ? catRank.get(b) : 99999;
+                if (ia !== ib) return ia - ib;
+                return a.localeCompare(b, 'vi');
+            };
+
+            const itemSortMode = cfg.itemSortMode || 'POWER_ASC';
+            const sortListByMode = (arr) => {
+                if (itemSortMode === 'DEFAULT') return [...arr];
+                return [...arr].sort((a, b) => compareItemsBySortMode(a, b, itemSortMode, primaryTier.id));
+            };
+
+            const groups = [];
+            if (cfg.groupByCategory) {
+                const map = new Map();
+                items.forEach(p => {
+                    const cname = window.modPriceList.getCategoryName(p);
+                    if (!map.has(cname)) map.set(cname, []);
+                    map.get(cname).push(p);
+                });
+                Array.from(map.entries())
+                    .sort((a, b) => compareCatNames(a[0], b[0]))
+                    .forEach(([name, list]) => groups.push({ name, list: sortListByMode(list) }));
+            } else {
+                const orderedItems = itemSortMode === 'DEFAULT'
+                    ? [...items].sort((a, b) => compareCatNames(window.modPriceList.getCategoryName(a), window.modPriceList.getCategoryName(b)))
+                    : sortListByMode(items);
+                groups.push({ name: '', list: orderedItems });
+            }
+
+            const qrMode = cfg.qrMode === 'internal' ? 'internal' : 'dual';
+            const renderProdQrBox = (p, sizePx = 76, withCaption = true) => {
+                if (!cfg.showProductQr) return '';
+                const cacheKey = `${qrMode}:${p.id}`;
+                const svg = window.modPriceList.qrSvgCache[cacheKey];
+                const inner = svg
+                    ? `<div class="pl-qr-svg" style="width:${sizePx}px;height:${sizePx}px;display:block;">${svg}</div>`
+                    : `<div style="width:${sizePx}px;height:${sizePx}px;display:flex;align-items:center;justify-content:center;font-size:9px;font-weight:800;color:#94a3b8;background:#f8fafc;border-radius:4px;">QR...</div>`;
+                if (!withCaption) {
+                    return `<div style="display:inline-flex;padding:5px;background:#fff;border:1.5px solid #cbd5e1;border-radius:8px;flex-shrink:0;">${inner}</div>`;
+                }
+                const skuTag = p.sku ? String(p.sku).trim() : `SP${p.id}`;
+                const capMain = qrMode === 'internal' ? `QUÉT • ${skuTag}` : `QUÉT ĐẶT • ${skuTag}`;
+                const capSub = qrMode === 'internal' ? `SUNGO:P:${p.id}` : 'shop.sungo.vn';
+                return `
+                    <div style="display:flex;flex-direction:column;align-items:center;justify-content:center;background:#ffffff;border:1.5px solid ${th.accent};border-radius:12px;padding:8px 9px 7px 9px;flex-shrink:0;box-shadow:0 2px 8px rgba(15,23,42,0.06);">
+                        <div style="background:#ffffff;padding:3px;border-radius:6px;">${inner}</div>
+                        <div style="font-size:7.8px;font-weight:900;color:${th.primary};letter-spacing:0.3px;margin-top:4px;text-align:center;white-space:nowrap;max-width:${sizePx + 24}px;overflow:hidden;text-overflow:ellipsis;">${esc(capMain)}</div>
+                        <div style="font-size:6.8px;font-weight:700;color:#64748b;font-family:monospace;text-align:center;white-space:nowrap;">${esc(capSub)}</div>
+                    </div>
+                `;
+            };
+
+            const renderStockBadge = (p) => {
+                if (cfg.showStock === 'none') return '';
+                const total = (parseInt(p.stock_qty) || 0) + Math.max(0, parseInt(p.virtual_stock) || 0);
+                if (cfg.showStock === 'qty') {
+                    return total > 0
+                        ? `<span style="display:inline-block;padding:1px 6px;border-radius:99px;font-size:9px;font-weight:700;background:#ecfdf5;color:#047857;border:1px solid #a7f3d0;">Kho: ${total}</span>`
+                        : `<span style="display:inline-block;padding:1px 6px;border-radius:99px;font-size:9px;font-weight:700;background:#f1f5f9;color:#64748b;border:1px solid #cbd5e1;">Đặt hàng</span>`;
+                }
+                return total > 0
+                    ? `<span style="display:inline-block;padding:1px 6px;border-radius:99px;font-size:9px;font-weight:700;background:#ecfdf5;color:#047857;border:1px solid #a7f3d0;">Sẵn kho</span>`
+                    : `<span style="display:inline-block;padding:1px 6px;border-radius:99px;font-size:9px;font-weight:700;background:#f1f5f9;color:#64748b;border:1px solid #cbd5e1;">Liên hệ</span>`;
+            };
+
+            // 1. TRANG BÌA (COVER PAGE) NẾU BẬT
+            const coverMinH = cfg.paperSize === 'A3'
+                ? (cfg.orientation === 'landscape' ? '272mm' : '392mm')
+                : (cfg.orientation === 'landscape' ? '186mm' : '270mm');
+            const coverHtml = cfg.includeCoverPage ? `
+                <div class="pl-cover-page" style="background:${th.coverGrad};color:#ffffff;min-height:${coverMinH};padding:22mm 18mm;display:flex;flex-direction:column;justify-content:space-between;page-break-after:always;break-after:page;position:relative;overflow:hidden;">
+                    <div style="position:absolute;top:-40mm;right:-40mm;width:130mm;height:130mm;border-radius:50%;background:radial-gradient(circle, ${th.accent}33 0%, transparent 70%);"></div>
+                    <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid rgba(255,255,255,0.2);padding-bottom:14px;position:relative;z-index:2;">
+                        <div style="display:flex;align-items:center;gap:12px;">
+                            ${compLogo ? `<img src="${esc(compLogo)}" style="height:46px;max-width:140px;object-fit:contain;background:#fff;padding:5px 10px;border-radius:10px;">` : ''}
+                            <div>
+                                <div style="font-size:15px;font-weight:900;letter-spacing:0.5px;">${esc(compName)}</div>
+                                <div style="font-size:10px;opacity:0.85;">MST: ${esc(compTax)} • ${esc(compWeb)}</div>
+                            </div>
+                        </div>
+                        <div style="background:${th.accent};color:#0f172a;font-size:11px;font-weight:900;padding:6px 14px;border-radius:999px;letter-spacing:0.8px;">
+                            ${esc(cfg.badgeText || primaryTier.short.toUpperCase())}
+                        </div>
+                    </div>
+
+                    <div style="position:relative;z-index:2;margin:28px 0;">
+                        <div style="display:inline-block;width:54px;height:5px;background:${th.accent};border-radius:4px;margin-bottom:16px;"></div>
+                        <h1 style="font-size:32px;font-weight:900;line-height:1.2;margin:0 0 14px 0;letter-spacing:-0.4px;">${esc(cfg.title || 'BẢNG BÁO GIÁ THIẾT BỊ ĐIỆN MẶT TRỜI')}</h1>
+                        <p style="font-size:14px;color:rgba(255,255,255,0.88);margin:0 0 24px 0;line-height:1.5;">${esc(cfg.subtitle || '')}</p>
+                        ${cfg.recipientName ? `
+                            <div style="background:rgba(255,255,255,0.12);border:1px solid rgba(255,255,255,0.25);border-left:4px solid ${th.accent};border-radius:12px;padding:12px 16px;display:inline-block;min-width:260px;">
+                                <div style="font-size:10px;text-transform:uppercase;letter-spacing:1px;opacity:0.8;">Kính gửi Quý Đối Tác / Khách Hàng</div>
+                                <div style="font-size:17px;font-weight:900;margin-top:3px;color:${th.accent};">${esc(cfg.recipientName)}</div>
+                            </div>
+                        ` : ''}
+                    </div>
+
+                    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px;background:rgba(0,0,0,0.28);border:1px solid rgba(255,255,255,0.16);border-radius:14px;padding:14px 16px;position:relative;z-index:2;">
+                        <div>
+                            <div style="font-size:9px;text-transform:uppercase;opacity:0.75;">Phạm Vi Báo Giá</div>
+                            <div style="font-size:14px;font-weight:900;margin-top:2px;">${items.length} Thiết Bị • ${groups.length} Danh Mục</div>
+                        </div>
+                        <div>
+                            <div style="font-size:9px;text-transform:uppercase;opacity:0.75;">Hiệu Lực Áp Dụng</div>
+                            <div style="font-size:12px;font-weight:800;margin-top:3px;">${esc(cfg.validText || todayVn)}</div>
+                        </div>
+                        <div>
+                            <div style="font-size:9px;text-transform:uppercase;opacity:0.75;">Chuyên Viên Phụ Trách</div>
+                            <div style="font-size:12px;font-weight:800;margin-top:3px;">${esc(cfg.staffName || '')}${cfg.staffPhone ? ' • ' + esc(cfg.staffPhone) : ''}</div>
+                        </div>
+                    </div>
+
+                    <div style="display:flex;justify-content:space-between;align-items:center;font-size:10px;opacity:0.85;border-top:1px solid rgba(255,255,255,0.18);padding-top:10px;position:relative;z-index:2;">
+                        <span>📍 ${esc(compAddr)}</span>
+                        <span>📞 Hotline: ${esc(compPhone)} • ✉️ ${esc(compEmail)}</span>
+                    </div>
+                </div>
+            ` : '';
+
+            // 2. HEADER ĐẦU TRANG NỘI DUNG
+            const headerHtml = `
+                <div style="border-bottom:3px solid ${th.accent};padding-bottom:10px;margin-bottom:12px;">
+                    <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;">
+                        <div style="display:flex;align-items:center;gap:10px;">
+                            ${compLogo ? `<img src="${esc(compLogo)}" style="height:40px;max-width:120px;object-fit:contain;">` : ''}
+                            <div>
+                                <div style="font-size:13px;font-weight:900;color:${th.primary};letter-spacing:0.2px;">${esc(compName)}</div>
+                                <div style="font-size:9.5px;color:#475569;margin-top:1px;">
+                                    MST: <b>${esc(compTax)}</b> • 📍 ${esc(compAddr)} • 📞 <b>${esc(compPhone)}</b> • 🌐 ${esc(compWeb)}
+                                </div>
+                            </div>
+                        </div>
+                        <div style="text-align:right;shrink:0;">
+                            <span style="display:inline-block;background:${th.primary};color:${th.accent};font-size:10px;font-weight:900;padding:4px 10px;border-radius:6px;letter-spacing:0.5px;">
+                                ${esc(cfg.badgeText || primaryTier.short.toUpperCase())}
+                            </span>
+                            <div style="font-size:9px;color:#64748b;margin-top:3px;">Ngày xuất: <b>${todayVn}</b></div>
+                        </div>
+                    </div>
+
+                    <div style="margin-top:10px;background:${cfg.layout === 'promo_brochure' ? th.coverGrad : th.softBg};color:${cfg.layout === 'promo_brochure' ? '#fff' : th.primary};border:1px solid ${th.border};border-radius:10px;padding:10px 14px;display:flex;justify-content:space-between;align-items:center;gap:10px;">
+                        <div>
+                            <div style="font-size:${cfg.layout === 'compact_wholesale' ? '15px' : '17px'};font-weight:900;letter-spacing:-0.2px;">${esc(cfg.title || 'BẢNG BÁO GIÁ SẢN PHẨM')}</div>
+                            ${cfg.subtitle ? `<div style="font-size:10.5px;opacity:0.88;margin-top:2px;">${esc(cfg.subtitle)}</div>` : ''}
+                        </div>
+                        <div style="text-align:right;font-size:10px;white-space:nowrap;">
+                            ${cfg.recipientName ? `<div>Kính gửi: <b style="font-size:11.5px;">${esc(cfg.recipientName)}</b></div>` : ''}
+                            <div style="opacity:0.85;">${esc(cfg.validText || '')}</div>
+                            ${cfg.staffName ? `<div style="opacity:0.9;">TVBH: <b>${esc(cfg.staffName)}</b>${cfg.staffPhone ? ' (' + esc(cfg.staffPhone) + ')' : ''}</div>` : ''}
+                        </div>
+                    </div>
+                </div>
+            `;
+
+            // 3. THÂN NỘI DUNG THEO TỪNG KIỂU BÀI TRÍ
+            const imgSizeMode = ['small', 'medium', 'large', 'xl'].includes(cfg.imageSize) ? cfg.imageSize : 'large';
+            const imgAttrs = forPrint ? 'loading="eager" decoding="sync"' : 'loading="lazy" decoding="async"';
+            let bodyHtml = '';
+            if (items.length === 0) {
+                bodyHtml = `<div style="padding:40px;text-align:center;color:#94a3b8;font-weight:700;border:2px dashed #e2e8f0;border-radius:12px;">Chưa có sản phẩm nào được chọn để xuất PDF. Hãy quay lại tab Tra Cứu Giá để chọn sản phẩm hoặc điều chỉnh bộ lọc.</div>`;
+            } else if (cfg.layout === 'menu_luxury_qr') {
+                // =========================================================================
+                // BỐ CỤC MENU SHOWROOM CAO CẤP — SIÊU THOÁNG & CHỐNG QUÉT NHẦM QR (A4 & A3)
+                // - Gallery: Ảnh cực to ở nửa trên thẻ + khoảng cách lớn (18–22px) → QR cách nhau 10–14cm!
+                // - Spotlight 1 cột: Ảnh siêu đại + QR đảo SO LE Trái/Phải → cách chéo 16–22cm!
+                // =========================================================================
+                const isLand = cfg.orientation === 'landscape';
+                const isA3 = cfg.paperSize === 'A3';
+                const isSpotlight = cfg.menuStyle === 'spotlight';
+                const menuScale = imgSizeMode === 'small' ? 0.85 : (imgSizeMode === 'medium' ? 1 : (imgSizeMode === 'xl' ? 1.32 : 1.15));
+
+                const galleryCols = isA3
+                    ? (isLand ? 4 : 3)
+                    : (isLand ? 3 : 2);
+                const baseHero = isA3 ? (isLand ? 180 : 195) : (isLand ? 155 : 175);
+                const heroHeight = Math.round(baseHero * menuScale) + 'px';
+                const cardGap = isA3 ? '22px' : '18px';
+                const galleryQrSz = isA3 ? 84 : (isLand ? 70 : 76);
+
+                bodyHtml = groups.map((g, gIdx) => {
+                    const pageBreakStyle = (cfg.categoryPageBreak && gIdx > 0) ? 'page-break-before:always;break-before:page;' : '';
+                    const chapNum = String(gIdx + 1).padStart(2, '0');
+
+                    const catBanner = g.name ? `
+                        <div style="display:flex;align-items:center;gap:12px;margin:8px 0 16px 0;page-break-after:avoid;break-after:avoid;">
+                            <div style="flex:1;height:1.5px;background:linear-gradient(90deg, transparent, ${th.accent});"></div>
+                            <div style="display:inline-flex;align-items:center;gap:9px;padding:6px 18px;border-radius:999px;background:${th.primary};color:#ffffff;border:1.5px solid ${th.accent};box-shadow:0 2px 6px rgba(15,23,42,0.12);">
+                                <span style="font-size:11px;font-weight:900;color:${th.accent};letter-spacing:1.2px;">${chapNum}</span>
+                                <span style="font-size:${isA3 ? '13.5px' : '12px'};font-weight:900;text-transform:uppercase;letter-spacing:0.9px;">${esc(g.name)}</span>
+                                <span style="font-size:9.5px;opacity:0.82;font-weight:700;">(${g.list.length} SP)</span>
+                            </div>
+                            <div style="flex:1;height:1.5px;background:linear-gradient(270deg, transparent, ${th.accent});"></div>
+                        </div>
+                    ` : '';
+
+                    if (isSpotlight) {
+                        // KIỂU 2: 1 CỘT TRƯNG BÀY ĐẶC BIỆT — ẢNH CỰC TO + QR SO LE TRÁI/PHẢI (CHỐNG QUÉT NHẦM TUYỆT ĐỐI)
+                        const spotImg = Math.round((isA3 ? 195 : 155) * menuScale) + 'px';
+                        const spotQr = isA3 ? 104 : 88;
+                        return `
+                        <div style="margin-bottom:24px;${pageBreakStyle}">
+                            ${catBanner}
+                            <div style="display:flex;flex-direction:column;gap:${isA3 ? '28px' : '22px'};">
+                                ${g.list.map((p, idx) => {
+                                    const img = formatImgUrl(p.image_url);
+                                    const val = window.modPriceList.getTierPrice(p, primaryTier.id);
+                                    const retail = window.modPriceList.getTierPrice(p, 1);
+                                    const savePct = (cfg.showRetailStrike && primaryTier.id > 1 && retail > val && val > 0)
+                                        ? Math.round(((retail - val) / retail) * 100) : 0;
+                                    const shortDesc = cfg.showDescription ? cleanShortDesc(p, 320) : '';
+                                    const isEven = idx % 2 === 1; // Hàng chẵn đảo QR sang trái để QR cách chéo nhau > 16cm!
+
+                                    const imgBlock = cfg.showImages ? `
+                                        <div style="width:${spotImg};height:${spotImg};min-width:${spotImg};background:#ffffff;border:1px solid #e2e8f0;border-radius:16px;padding:6px;display:flex;align-items:center;justify-content:center;overflow:hidden;position:relative;">
+                                            ${savePct > 0 ? `<span style="position:absolute;top:7px;left:7px;background:#e11d48;color:#fff;font-size:9.5px;font-weight:900;padding:2.5px 8px;border-radius:99px;z-index:2;">-${savePct}%</span>` : ''}
+                                            ${img ? `<img ${imgAttrs} src="${esc(img)}" style="width:100%;height:100%;object-fit:contain;display:block;">` : '<span style="font-size:36px;color:#cbd5e1;">☀️</span>'}
+                                        </div>
+                                    ` : '';
+
+                                    const infoBlock = `
+                                        <div style="flex:1;min-width:0;display:flex;flex-direction:column;justify-content:space-between;gap:8px;padding:4px 4px;">
+                                            <div>
+                                                <div style="font-size:${isA3 ? '17px' : '14.5px'};font-weight:900;color:${th.primary};line-height:1.3;letter-spacing:-0.2px;">
+                                                    ${esc(p.product_name || '')}
+                                                </div>
+                                                <div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:6px;">
+                                                    ${cfg.showSku && p.sku ? `<span style="font-family:monospace;font-size:10px;font-weight:800;background:${th.primary};color:${th.accent};padding:2px 8px;border-radius:6px;letter-spacing:0.4px;">${esc(p.sku)}</span>` : ''}
+                                                    ${cfg.showUnit ? `<span style="font-size:10px;font-weight:700;color:#475569;background:#f1f5f9;padding:2px 8px;border-radius:6px;">ĐVT: ${esc(p.unit || 'Bộ')}</span>` : ''}
+                                                    ${renderStockBadge(p)}
+                                                </div>
+                                                ${shortDesc ? `
+                                                    <div style="font-size:${isA3 ? '12px' : '11px'};color:#334155;line-height:1.55;margin-top:9px;padding-left:10px;border-left:2.5px solid ${th.accent};font-style:italic;">
+                                                        ${esc(shortDesc)}
+                                                    </div>
+                                                ` : ''}
+                                            </div>
+                                            <div style="display:flex;align-items:baseline;justify-content:space-between;gap:10px;padding-top:10px;border-top:1.5px dashed ${th.border};flex-wrap:wrap;">
+                                                <div style="display:flex;align-items:baseline;gap:9px;flex-wrap:wrap;">
+                                                    <span style="font-size:${isA3 ? '22px' : '19px'};font-weight:900;color:${th.priceColor};letter-spacing:-0.4px;">
+                                                        ${val > 0 ? fmt(val) + ' đ' : 'Liên hệ báo giá'}
+                                                    </span>
+                                                    ${cfg.showUnit && val > 0 ? `<span style="font-size:11px;color:#64748b;font-weight:700;">/ ${esc(p.unit || 'Bộ')}</span>` : ''}
+                                                    ${savePct > 0 ? `<span style="font-size:11.5px;color:#94a3b8;text-decoration:line-through;font-weight:600;">${fmt(retail)} đ</span>` : ''}
+                                                </div>
+                                                <span style="font-size:9.5px;font-weight:900;text-transform:uppercase;color:${th.accentDark};letter-spacing:0.6px;background:${th.softBg};padding:3px 9px;border-radius:99px;border:1px solid ${th.border};">
+                                                    ${esc(primaryTier.short)}
+                                                </span>
+                                            </div>
+                                        </div>
+                                    `;
+
+                                    const qrBlock = renderProdQrBox(p, spotQr, true);
+
+                                    return `
+                                    <div style="border:1.5px solid ${th.border};${isEven ? 'border-right:5px solid ' + th.accent : 'border-left:5px solid ' + th.accent};border-radius:18px;padding:16px 18px;background:linear-gradient(135deg, #ffffff 0%, ${th.softBg}55 100%);display:flex;align-items:center;gap:20px;break-inside:avoid;page-break-inside:avoid;box-shadow:0 3px 10px rgba(15,23,42,0.05);">
+                                        ${isEven ? (qrBlock + infoBlock + imgBlock) : (imgBlock + infoBlock + qrBlock)}
+                                    </div>`;
+                                }).join('')}
+                            </div>
+                        </div>`;
+                    }
+
+                    // KIỂU 1 (MẶC ĐỊNH): THẺ GALLERY DỌC — ẢNH SIÊU TO Ở TRÊN, QR TÁCH BIỆT Ở GÓC DƯỚI PHẢI (CÁCH XA 10–14cm!)
+                    return `
+                    <div style="margin-bottom:24px;${pageBreakStyle}">
+                        ${catBanner}
+                        <div style="display:grid;grid-template-columns:repeat(${galleryCols}, 1fr);gap:${cardGap};">
+                            ${g.list.map(p => {
+                                const img = formatImgUrl(p.image_url);
+                                const val = window.modPriceList.getTierPrice(p, primaryTier.id);
+                                const retail = window.modPriceList.getTierPrice(p, 1);
+                                const savePct = (cfg.showRetailStrike && primaryTier.id > 1 && retail > val && val > 0)
+                                    ? Math.round(((retail - val) / retail) * 100) : 0;
+                                const shortDesc = cfg.showDescription ? cleanShortDesc(p, isA3 ? 195 : 155) : '';
+
+                                return `
+                                <div style="border:1.4px solid ${th.border};border-top:4px solid ${th.accent};border-radius:16px;padding:13px;background:#ffffff;display:flex;flex-direction:column;justify-content:space-between;gap:10px;break-inside:avoid;page-break-inside:avoid;box-shadow:0 3px 10px rgba(15,23,42,0.05);position:relative;">
+                                    <div>
+                                        ${cfg.showImages ? `
+                                            <div style="width:100%;height:${heroHeight};background:linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);border:1px solid #eef2f7;border-radius:12px;padding:10px;display:flex;align-items:center;justify-content:center;overflow:hidden;position:relative;margin-bottom:10px;">
+                                                ${savePct > 0 ? `<span style="position:absolute;top:8px;right:8px;background:#e11d48;color:#fff;font-size:10px;font-weight:900;padding:3px 9px;border-radius:99px;z-index:2;box-shadow:0 2px 5px rgba(225,29,72,0.3);">-${savePct}%</span>` : ''}
+                                                ${cfg.showSku && p.sku ? `<span style="position:absolute;top:8px;left:8px;font-family:monospace;font-size:9px;font-weight:900;background:${th.primary};color:${th.accent};padding:2.5px 7px;border-radius:6px;letter-spacing:0.4px;z-index:2;">${esc(p.sku)}</span>` : ''}
+                                                ${img ? `<img ${imgAttrs} src="${esc(img)}" style="width:100%;height:100%;object-fit:contain;display:block;">` : '<span style="font-size:40px;color:#cbd5e1;">☀️</span>'}
+                                            </div>
+                                        ` : ''}
+
+                                        <div style="font-size:${isA3 ? '14px' : '12.5px'};font-weight:900;color:${th.primary};line-height:1.32;letter-spacing:-0.15px;">
+                                            ${esc(p.product_name || '')}
+                                        </div>
+
+                                        <div style="display:flex;flex-wrap:wrap;align-items:center;gap:5px;margin-top:5px;">
+                                            ${(!cfg.showImages && cfg.showSku && p.sku) ? `<span style="font-family:monospace;font-size:9px;font-weight:800;background:${th.primary};color:${th.accent};padding:1.5px 6px;border-radius:5px;">${esc(p.sku)}</span>` : ''}
+                                            ${cfg.showUnit ? `<span style="font-size:9px;font-weight:700;color:#475569;background:#f1f5f9;padding:2px 7px;border-radius:5px;">ĐVT: ${esc(p.unit || 'Bộ')}</span>` : ''}
+                                            ${renderStockBadge(p)}
+                                        </div>
+
+                                        ${shortDesc ? `
+                                            <div style="font-size:${isA3 ? '10.5px' : '9.8px'};color:#475569;line-height:1.48;margin-top:7px;padding:6px 8px;background:${th.softBg}88;border-left:2.5px solid ${th.accent};border-radius:0 6px 6px 0;font-style:italic;">
+                                                ${esc(shortDesc)}
+                                            </div>
+                                        ` : ''}
+                                    </div>
+
+                                    <!-- Chân thẻ: Giá nổi bật bên trái & QR cách ly trong khung trắng bên phải -->
+                                    <div style="display:flex;align-items:flex-end;justify-content:space-between;gap:12px;padding-top:10px;border-top:1.5px dashed ${th.border};margin-top:2px;">
+                                        <div style="min-width:0;flex:1;">
+                                            <div style="font-size:8.5px;font-weight:900;text-transform:uppercase;color:${th.accentDark};letter-spacing:0.5px;margin-bottom:2px;">
+                                                ${esc(primaryTier.short)}
+                                            </div>
+                                            ${savePct > 0 ? `<div style="font-size:10px;color:#94a3b8;text-decoration:line-through;font-weight:600;">${fmt(retail)} đ</div>` : ''}
+                                            <div style="font-size:${isA3 ? '18px' : '16px'};font-weight:900;color:${th.priceColor};letter-spacing:-0.3px;line-height:1.15;">
+                                                ${val > 0 ? fmt(val) + ' đ' : 'Liên hệ'}
+                                            </div>
+                                            ${cfg.showUnit && val > 0 ? `<div style="font-size:9px;color:#64748b;font-weight:700;margin-top:2px;">Đơn vị: ${esc(p.unit || 'Bộ')}</div>` : ''}
+                                        </div>
+                                        ${renderProdQrBox(p, galleryQrSz, true)}
+                                    </div>
+                                </div>`;
+                            }).join('')}
+                        </div>
+                    </div>`;
+                }).join('');
+            } else if (cfg.layout === 'modern_catalog' || cfg.layout === 'promo_brochure') {
+                // DẠNG LƯỚI CATALOGUE 2 CỘT HOẶC TỜ RƠI 3 CỘT (hỗ trợ tùy chọn kích thước ảnh HD + Mô tả ngắn + Mã QR)
+                const cols = cfg.layout === 'promo_brochure' ? (cfg.orientation === 'landscape' ? 4 : 3) : (cfg.orientation === 'landscape' ? 3 : 2);
+                const promoImgMap = { small: '92px', medium: '118px', large: '148px', xl: '178px' };
+                const catImgMap = { small: '74px', medium: '96px', large: '118px', xl: '148px' };
+                const imgSize = cfg.layout === 'promo_brochure' ? (promoImgMap[imgSizeMode] || '148px') : (catImgMap[imgSizeMode] || '118px');
+                bodyHtml = groups.map((g, gIdx) => {
+                    const pageBreakStyle = (cfg.categoryPageBreak && gIdx > 0) ? 'page-break-before:always;break-before:page;' : '';
+                    return `
+                    <div style="margin-bottom:14px;${pageBreakStyle}">
+                        ${g.name ? `
+                            <div style="display:flex;align-items:center;justify-content:space-between;background:${th.primary};color:#ffffff;padding:5px 10px;border-radius:7px;margin-bottom:8px;page-break-after:avoid;break-after:avoid;">
+                                <span style="font-size:11px;font-weight:900;text-transform:uppercase;letter-spacing:0.4px;">${gIdx + 1}. ${esc(g.name)}</span>
+                                <span style="font-size:9.5px;color:${th.accent};font-weight:800;">${g.list.length} sản phẩm</span>
+                            </div>
+                        ` : ''}
+                        <div style="display:grid;grid-template-columns:repeat(${cols}, 1fr);gap:8px;">
+                            ${g.list.map(p => {
+                                const img = formatImgUrl(p.image_url);
+                                const val = window.modPriceList.getTierPrice(p, primaryTier.id);
+                                const retail = window.modPriceList.getTierPrice(p, 1);
+                                const savePct = (cfg.showRetailStrike && primaryTier.id > 1 && retail > val && val > 0)
+                                    ? Math.round(((retail - val) / retail) * 100) : 0;
+                                const shortDesc = cfg.showDescription ? cleanShortDesc(p, 110) : '';
+
+                                if (cfg.layout === 'promo_brochure') {
+                                    return `<div style="border:1px solid ${th.border};border-radius:10px;padding:8px;background:#ffffff;display:flex;flex-direction:column;justify-content:space-between;break-inside:avoid;page-break-inside:avoid;position:relative;">
+                                        ${savePct > 0 ? `<span style="position:absolute;top:6px;right:6px;background:#e11d48;color:#fff;font-size:9px;font-weight:900;padding:2px 6px;border-radius:99px;z-index:2;">-${savePct}%</span>` : ''}
+                                        <div>
+                                            ${cfg.showImages ? `<div style="height:${imgSize};background:#ffffff;border-radius:8px;padding:4px;display:flex;align-items:center;justify-content:center;overflow:hidden;margin-bottom:6px;border:1px solid #e2e8f0;">
+                                                ${img ? `<img ${imgAttrs} src="${esc(img)}" style="width:100%;height:100%;object-fit:contain;display:block;">` : '<span style="font-size:24px;color:#cbd5e1;">☀️</span>'}
+                                            </div>` : ''}
+                                            <div style="font-size:10.5px;font-weight:800;color:#0f172a;line-height:1.3;min-height:28px;">${esc(p.product_name || '')}</div>
+                                            ${shortDesc ? `<div style="font-size:8.8px;color:#475569;line-height:1.35;margin-top:3px;">${esc(shortDesc)}</div>` : ''}
+                                            <div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:4px;align-items:center;">
+                                                ${cfg.showSku ? `<span style="font-family:monospace;font-size:8.5px;font-weight:700;background:#f1f5f9;color:#334155;padding:1px 5px;border-radius:4px;">${esc(p.sku || '')}</span>` : ''}
+                                                ${cfg.showUnit ? `<span style="font-size:8.5px;color:#64748b;">ĐVT: ${esc(p.unit || 'Bộ')}</span>` : ''}
+                                                ${renderStockBadge(p)}
+                                            </div>
+                                        </div>
+                                        <div style="margin-top:7px;padding-top:6px;border-top:1px dashed ${th.border};display:flex;align-items:center;justify-content:space-between;gap:6px;">
+                                            <div>
+                                                ${savePct > 0 ? `<div style="font-size:9px;color:#94a3b8;text-decoration:line-through;">${fmt(retail)} đ</div>` : ''}
+                                                <div style="font-size:13.5px;font-weight:900;color:${th.priceColor};">${val > 0 ? fmt(val) + ' đ' : 'Liên hệ'}</div>
+                                            </div>
+                                            ${renderProdQrBox(p, 44, false)}
+                                        </div>
+                                    </div>`;
+                                }
+
+                                // modern_catalog 2-col card
+                                return `<div style="border:1px solid #e2e8f0;border-left:3px solid ${th.accent};border-radius:9px;padding:8px;background:#ffffff;display:flex;gap:10px;align-items:center;break-inside:avoid;page-break-inside:avoid;">
+                                    ${cfg.showImages ? `<div style="width:${imgSize};height:${imgSize};min-width:${imgSize};background:#ffffff;border:1px solid #e2e8f0;border-radius:8px;padding:3px;display:flex;align-items:center;justify-content:center;overflow:hidden;">
+                                        ${img ? `<img ${imgAttrs} src="${esc(img)}" style="width:100%;height:100%;object-fit:contain;display:block;">` : '<span style="font-size:24px;color:#cbd5e1;">☀️</span>'}
+                                    </div>` : ''}
+                                    <div style="flex:1;min-width:0;">
+                                        <div style="font-size:10.5px;font-weight:800;color:#0f172a;line-height:1.3;">${esc(p.product_name || '')}</div>
+                                        ${shortDesc ? `<div style="font-size:8.8px;color:#475569;line-height:1.35;margin-top:3px;">${esc(shortDesc)}</div>` : ''}
+                                        <div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:3px;align-items:center;">
+                                            ${cfg.showSku ? `<span style="font-family:monospace;font-size:8.5px;font-weight:700;background:${th.softBg};color:${th.primary};border:1px solid ${th.border};padding:1px 5px;border-radius:4px;">${esc(p.sku || '')}</span>` : ''}
+                                            ${cfg.showUnit ? `<span style="font-size:8.5px;color:#64748b;">/${esc(p.unit || 'Bộ')}</span>` : ''}
+                                            ${renderStockBadge(p)}
+                                        </div>
+                                        <div style="display:flex;align-items:baseline;gap:6px;margin-top:5px;flex-wrap:wrap;">
+                                            <span style="font-size:13px;font-weight:900;color:${th.priceColor};">${val > 0 ? fmt(val) + ' đ' : 'Liên hệ'}</span>
+                                            ${savePct > 0 ? `<span style="font-size:9px;color:#94a3b8;text-decoration:line-through;">${fmt(retail)} đ</span><span style="font-size:8.5px;font-weight:900;color:#e11d48;background:#fff1f2;padding:1px 4px;border-radius:4px;">-${savePct}%</span>` : ''}
+                                        </div>
+                                    </div>
+                                    ${renderProdQrBox(p, 52, false)}
+                                </div>`;
+                            }).join('')}
+                        </div>
+                    </div>`;
+                }).join('');
+            } else {
+                // DẠNG BẢNG (classic_corporate / executive_luxury / compact_wholesale / multi_tier_matrix)
+                const isCompact = cfg.layout === 'compact_wholesale';
+                const isMatrix = cfg.layout === 'multi_tier_matrix' || tiers.length > 1;
+                const padY = isCompact ? '4px' : (imgSizeMode === 'xl' ? '8px' : '6px');
+                const fontSz = isCompact ? '9.5px' : '10.5px';
+                const tableImgMap = isCompact
+                    ? { small: 32, medium: 48, large: 64, xl: 88 }
+                    : { small: 44, medium: 68, large: 92, xl: 128 };
+                const imgNum = tableImgMap[imgSizeMode] || (isCompact ? 64 : 92);
+                const imgPx = imgNum + 'px';
+                const imgColW = (imgNum + 14) + 'px';
+                const imgRadius = imgNum >= 90 ? '8px' : '6px';
+
+                const colCount = 2
+                    + (cfg.showImages ? 1 : 0)
+                    + (cfg.showSku ? 1 : 0)
+                    + (cfg.showUnit ? 1 : 0)
+                    + (cfg.showStock !== 'none' ? 1 : 0)
+                    + (!isMatrix && cfg.showRetailStrike && primaryTier.id > 1 ? 1 : 0)
+                    + (isMatrix ? tiers.length : 1)
+                    + (cfg.showProductQr ? 1 : 0);
+
+                let stt = 0;
+                bodyHtml = `
+                    <table style="width:100%;border-collapse:collapse;font-size:${fontSz};">
+                        <thead style="display:table-header-group;">
+                            <tr style="background:${th.primary};color:#ffffff;">
+                                <th style="padding:${padY} 6px;text-align:center;width:28px;border:1px solid ${th.primary};">STT</th>
+                                ${cfg.showImages ? `<th style="padding:${padY} 5px;text-align:center;width:${imgColW};border:1px solid ${th.primary};">Ảnh</th>` : ''}
+                                ${cfg.showSku ? `<th style="padding:${padY} 6px;text-align:left;width:78px;border:1px solid ${th.primary};">Mã SKU</th>` : ''}
+                                <th style="padding:${padY} 8px;text-align:left;border:1px solid ${th.primary};">Tên Thiết Bị / Quy Cách</th>
+                                ${cfg.showUnit ? `<th style="padding:${padY} 5px;text-align:center;width:44px;border:1px solid ${th.primary};">ĐVT</th>` : ''}
+                                ${cfg.showStock !== 'none' ? `<th style="padding:${padY} 5px;text-align:center;width:62px;border:1px solid ${th.primary};">Tình Trạng</th>` : ''}
+                                ${(!isMatrix && cfg.showRetailStrike && primaryTier.id > 1) ? `<th style="padding:${padY} 6px;text-align:right;width:82px;border:1px solid ${th.primary};">Giá Niêm Yết</th>` : ''}
+                                ${isMatrix
+                                    ? tiers.map(tid => {
+                                        const tObj = TIERS.find(x => x.id === tid);
+                                        return `<th style="padding:${padY} 6px;text-align:right;white-space:nowrap;border:1px solid ${th.primary};color:${th.accent};">${esc(tObj.short)}</th>`;
+                                    }).join('')
+                                    : `<th style="padding:${padY} 8px;text-align:right;width:108px;border:1px solid ${th.primary};color:${th.accent};">${esc(primaryTier.short)} (VNĐ)</th>`
+                                }
+                                ${cfg.showProductQr ? `<th style="padding:${padY} 5px;text-align:center;width:48px;border:1px solid ${th.primary};">QR</th>` : ''}
+                            </tr>
+                        </thead>
+                        <tbody>
+                            ${groups.map((g, gIdx) => {
+                                const catRow = g.name ? `
+                                    <tr style="background:${th.softBg};page-break-after:avoid;break-after:avoid;">
+                                        <td colspan="${colCount}" style="padding:5px 8px;font-weight:900;color:${th.primary};border:1px solid #cbd5e1;border-left:4px solid ${th.accent};text-transform:uppercase;font-size:${isCompact ? '9.5px' : '10.5px'};">
+                                            ${gIdx + 1}. ${esc(g.name)} <span style="font-weight:600;color:#64748b;font-size:9px;">(${g.list.length} mã)</span>
+                                        </td>
+                                    </tr>
+                                ` : '';
+
+                                const prodRows = g.list.map((p, idx) => {
+                                    stt += 1;
+                                    const img = formatImgUrl(p.image_url);
+                                    const zebra = idx % 2 === 1 ? '#f8fafc' : '#ffffff';
+                                    const retail = window.modPriceList.getTierPrice(p, 1);
+                                    const shortDesc = cfg.showDescription ? cleanShortDesc(p, 140) : '';
+                                    const pwrInfo = cfg.showPowerBadge !== false ? extractPowerInfo(p) : { found: false };
+                                    const powerPillHtml = pwrInfo.found
+                                        ? `<span style="display:inline-block;margin-left:5px;padding:1px 6px;border-radius:99px;font-size:8.5px;font-weight:900;background:${th.softBg};color:${th.primary};border:1px solid ${th.accent};vertical-align:middle;white-space:nowrap;">⚡ ${esc(pwrInfo.label)}</span>`
+                                        : '';
+
+                                    let pCols = '';
+                                    if (isMatrix) {
+                                        pCols = tiers.map(tid => {
+                                            const v = window.modPriceList.getTierPrice(p, tid);
+                                            const tObj = TIERS.find(x => x.id === tid);
+                                            return `<td style="padding:${padY} 6px;text-align:right;vertical-align:middle;font-weight:800;white-space:nowrap;border:1px solid #e2e8f0;color:${v > 0 ? tObj.hex : '#94a3b8'};">${v > 0 ? fmt(v) + ' đ' : '—'}</td>`;
+                                        }).join('');
+                                    } else {
+                                        const v = window.modPriceList.getTierPrice(p, primaryTier.id);
+                                        const savePct = (cfg.showRetailStrike && primaryTier.id > 1 && retail > v && v > 0)
+                                            ? Math.round(((retail - v) / retail) * 100) : 0;
+                                        pCols = `
+                                            ${(cfg.showRetailStrike && primaryTier.id > 1) ? `<td style="padding:${padY} 6px;text-align:right;vertical-align:middle;color:#94a3b8;text-decoration:line-through;white-space:nowrap;border:1px solid #e2e8f0;">${retail > 0 ? fmt(retail) + ' đ' : '—'}</td>` : ''}
+                                            <td style="padding:${padY} 8px;text-align:right;vertical-align:middle;white-space:nowrap;border:1px solid #e2e8f0;">
+                                                <div style="font-weight:900;color:${th.priceColor};font-size:${isCompact ? '10.5px' : '11.5px'};">${v > 0 ? fmt(v) + ' đ' : 'Liên hệ'}</div>
+                                                ${savePct > 0 ? `<div style="font-size:8.5px;font-weight:800;color:#e11d48;">Tiết kiệm -${savePct}%</div>` : ''}
+                                            </td>
+                                        `;
+                                    }
+
+                                    return `<tr style="background:${zebra};break-inside:avoid;page-break-inside:avoid;">
+                                        <td style="padding:${padY} 6px;text-align:center;vertical-align:middle;color:#64748b;font-weight:700;border:1px solid #e2e8f0;">${stt}</td>
+                                        ${cfg.showImages ? `<td style="padding:5px;text-align:center;vertical-align:middle;border:1px solid #e2e8f0;">${img ? `<div style="width:${imgPx};height:${imgPx};margin:0 auto;background:#ffffff;border:1px solid #e2e8f0;border-radius:${imgRadius};padding:3px;display:flex;align-items:center;justify-content:center;overflow:hidden;"><img ${imgAttrs} src="${esc(img)}" style="width:100%;height:100%;object-fit:contain;display:block;"></div>` : '<span style="color:#cbd5e1;">—</span>'}</td>` : ''}
+                                        ${cfg.showSku ? `<td style="padding:${padY} 6px;vertical-align:middle;font-family:monospace;font-weight:700;color:#1d4ed8;white-space:nowrap;border:1px solid #e2e8f0;">${esc(p.sku || '')}</td>` : ''}
+                                        <td style="padding:${padY} 8px;vertical-align:middle;font-weight:700;color:#0f172a;line-height:1.35;border:1px solid #e2e8f0;">
+                                            <div>${esc(p.product_name || '')}${powerPillHtml}</div>
+                                            ${shortDesc ? `<div style="font-size:8.8px;font-weight:500;color:#475569;margin-top:2px;line-height:1.35;">${esc(shortDesc)}</div>` : ''}
+                                        </td>
+                                        ${cfg.showUnit ? `<td style="padding:${padY} 5px;text-align:center;vertical-align:middle;color:#475569;border:1px solid #e2e8f0;">${esc(p.unit || 'Bộ')}</td>` : ''}
+                                        ${cfg.showStock !== 'none' ? `<td style="padding:${padY} 5px;text-align:center;vertical-align:middle;border:1px solid #e2e8f0;">${renderStockBadge(p)}</td>` : ''}
+                                        ${pCols}
+                                        ${cfg.showProductQr ? `<td style="padding:3px;text-align:center;vertical-align:middle;border:1px solid #e2e8f0;">${renderProdQrBox(p, isCompact ? 30 : 38, false)}</td>` : ''}
+                                    </tr>`;
+                                }).join('');
+                                return catRow + prodRows;
+                            }).join('')}
+                        </tbody>
+                    </table>
+                `;
+            }
+
+            // 4. CHÂN TRANG (ĐIỀU KHOẢN + VIETQR NGÂN HÀNG + CHỮ KÝ)
+            const notesLines = String(cfg.notes || '').split('\n').map(l => l.trim()).filter(Boolean);
+            const footerHtml = `
+                <div style="margin-top:14px;break-inside:avoid;page-break-inside:avoid;">
+                    ${notesLines.length > 0 ? `
+                        <div style="background:${th.softBg};border:1px solid ${th.border};border-radius:9px;padding:9px 12px;margin-bottom:10px;">
+                            <div style="font-size:10px;font-weight:900;color:${th.primary};text-transform:uppercase;margin-bottom:4px;">📌 Điều Khoản &amp; Ghi Chú Báo Giá</div>
+                            <div style="font-size:9.8px;color:#334155;line-height:1.5;">${notesLines.map(l => `<div>${esc(l)}</div>`).join('')}</div>
+                        </div>
+                    ` : ''}
+
+                    <div style="display:flex;justify-content:space-between;align-items:stretch;gap:14px;flex-wrap:wrap;">
+                        ${cfg.showBankQr ? `
+                            <div style="flex:1;min-width:260px;border:1px solid #e2e8f0;border-radius:10px;padding:9px 12px;background:#f8fafc;display:flex;align-items:center;gap:10px;">
+                                <img src="${qrUrl}" style="width:68px;height:68px;border-radius:6px;border:1px solid #cbd5e1;background:#fff;object-fit:contain;shrink:0;" onerror="this.style.display='none'">
+                                <div style="font-size:9.8px;line-height:1.45;color:#1e293b;">
+                                    <div style="font-weight:900;color:${th.primary};text-transform:uppercase;font-size:10px;">Thông Tin Thanh Toán (VietQR)</div>
+                                    <div>Ngân hàng: <b>${esc(bankName)}</b></div>
+                                    <div>Số TK: <b style="font-size:11px;color:${th.priceColor};font-family:monospace;">${esc(bankAcc)}</b></div>
+                                    <div>Chủ TK: <b>${esc(bankHolder)}</b></div>
+                                </div>
+                            </div>
+                        ` : ''}
+
+                        ${cfg.showSignature ? `
+                            <div style="width:210px;text-align:center;border:1px solid #e2e8f0;border-radius:10px;padding:9px 12px;background:#ffffff;display:flex;flex-direction:column;justify-content:space-between;position:relative;">
+                                <div>
+                                    <div style="font-size:9.5px;color:#64748b;font-style:italic;">Ngày ${todayVn}</div>
+                                    <div style="font-size:10.5px;font-weight:900;color:${th.primary};text-transform:uppercase;margin-top:2px;">ĐẠI DIỆN ${esc(s.quote_right_sign_title || compName)}</div>
+                                </div>
+                                <div style="position:relative;height:52px;display:flex;align-items:center;justify-content:center;margin:2px 0;">
+                                    ${(s.company_stamp_url && String(s.show_stamp_on_print || 'true') !== 'false')
+                                        ? `<img src="${esc(s.company_stamp_url)}" style="position:absolute;left:50%;top:50%;transform:translate(-66%,-50%) rotate(-6deg);max-height:62px;max-width:62px;object-fit:contain;opacity:0.86;mix-blend-mode:multiply;pointer-events:none;z-index:2;" onerror="this.style.display='none'">`
+                                        : ''}
+                                    ${s.director_signature_url
+                                        ? `<img src="${esc(s.director_signature_url)}" style="position:relative;z-index:1;max-height:46px;max-width:140px;object-fit:contain;" onerror="this.style.display='none'">`
+                                        : ''}
+                                </div>
+                                <div style="font-size:10px;font-weight:800;color:#0f172a;">${esc(cfg.staffName || s.director_name || compName)}</div>
+                                ${cfg.staffPhone ? `<div style="font-size:9px;color:#64748b;">Hotline/Zalo: ${esc(cfg.staffPhone)}</div>` : ''}
+                            </div>
+                        ` : ''}
+                    </div>
+                </div>
+            `;
+
+            const pagePad = forPrint ? '0' : '12mm';
+            return `
+                <style>.pl-qr-svg svg{width:100%;height:100%;display:block;}</style>
+                ${coverHtml}
+                <div style="padding:${pagePad};font-family:'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#0f172a;">
+                    ${headerHtml}
+                    ${bodyHtml}
+                    ${footerHtml}
+                </div>
+            `;
+        },
+
+        ensureProductQrsLoaded: async (items) => {
+            const cfg = window.modPriceList.config;
+            if (!cfg.showProductQr || !Array.isArray(items) || items.length === 0) return false;
+            const qrMode = cfg.qrMode === 'internal' ? 'internal' : 'dual';
+            const missingIds = items
+                .map(p => Number(p.id))
+                .filter(id => id > 0 && !window.modPriceList.qrSvgCache[`${qrMode}:${id}`]);
+            if (missingIds.length === 0) return false;
+
+            try {
+                // Tải theo từng cụm tối đa 400 mã để luôn phản hồi siêu tốc
+                for (let i = 0; i < missingIds.length; i += 400) {
+                    const chunk = missingIds.slice(i, i + 400);
+                    const res = await fetch('/api/price-list/qr-batch', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            product_ids: chunk,
+                            qr_mode: qrMode,
+                            shop_base: 'https://shop.sungo.vn'
+                        })
+                    });
+                    const json = await res.json();
+                    if (json && json.success && json.svgs) {
+                        Object.entries(json.svgs).forEach(([pid, svg]) => {
+                            window.modPriceList.qrSvgCache[`${qrMode}:${pid}`] = svg;
+                        });
+                    }
+                }
+                return true;
+            } catch (err) {
+                console.warn('[PriceList] QR batch load warning:', err);
+                return false;
+            }
+        },
+
+        renderPdfPreview: () => {
+            const cfg = window.modPriceList.config;
+            const wrap = document.getElementById('pl-a4-preview-wrapper');
+            const body = document.getElementById('pl-a4-preview-body');
+            const meta = document.getElementById('pl-preview-meta');
+            const items = window.modPriceList.getExportProducts();
+
+            const paper = cfg.paperSize === 'A3' ? 'A3' : 'A4';
+            const widthMm = paper === 'A3'
+                ? (cfg.orientation === 'landscape' ? '420mm' : '297mm')
+                : (cfg.orientation === 'landscape' ? '297mm' : '210mm');
+            if (wrap) {
+                wrap.style.width = widthMm;
+                wrap.style.transform = `scale(${window.modPriceList.previewZoom})`;
+            }
+            if (body) {
+                body.innerHTML = window.modPriceList.buildDocumentHtml(false);
+            }
+            if (meta) {
+                const lObj = LAYOUTS.find(x => x.id === cfg.layout);
+                meta.innerText = `• ${items.length} SP • ${paper} ${cfg.orientation === 'landscape' ? 'Ngang' : 'Dọc'} • ${lObj ? lObj.name : cfg.layout}`;
+            }
+
+            if (cfg.showProductQr && items.length > 0) {
+                window.modPriceList.ensureProductQrsLoaded(items).then(loadedNew => {
+                    if (loadedNew && body && window.modPriceList.config.showProductQr) {
+                        body.innerHTML = window.modPriceList.buildDocumentHtml(false);
+                    }
+                });
+            }
+        },
+
+        exportPdfNow: async () => {
+            const items = window.modPriceList.getExportProducts();
+            if (items.length === 0) {
+                return window.showToast?.('Không có sản phẩm nào để xuất PDF!', 'error');
+            }
+            const cfg = window.modPriceList.config;
+            if (cfg.showProductQr) {
+                window.showToast?.('⏳ Đang chuẩn bị mã QR siêu nét cho toàn bộ sản phẩm...', 'success');
+                await window.modPriceList.ensureProductQrsLoaded(items);
+            }
+            const docBody = window.modPriceList.buildDocumentHtml(true);
+            const cleanTitle = (cfg.title || 'Bang_Gia_SUNGO').replace(/[^\p{L}\p{N}\s_-]/gu, '').trim().replace(/\s+/g, '_') + '_' + todayVn.replace(/\//g, '');
+
+            const paper = cfg.paperSize === 'A3' ? 'A3' : 'A4';
+            const fullHtml = `<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<title>${esc(cleanTitle)}</title>
+<style>
+    @page {
+        size: ${paper} ${cfg.orientation === 'landscape' ? 'landscape' : 'portrait'};
+        margin: ${paper === 'A3' ? '12mm' : '10mm'};
+    }
+    @page :first {
+        ${cfg.includeCoverPage ? 'margin: 0;' : (paper === 'A3' ? 'margin: 12mm;' : 'margin: 10mm;')}
+    }
+    * { box-sizing: border-box; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; color-adjust: exact !important; }
+    html, body { margin: 0; padding: 0; background: #fff; font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif; color: #0f172a; }
+    img { image-rendering: auto; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+    .no-print-bar {
+        position: sticky; top: 0; z-index: 999; background: #0f172a; color: #fff; padding: 10px 16px;
+        display: flex; justify-content: space-between; align-items: center; gap: 12px;
+        border-bottom: 2px solid #f59e0b; font-size: 13px;
+    }
+    @media print {
+        .no-print-bar { display: none !important; }
+    }
+</style>
+</head>
+<body>
+    <div class="no-print-bar">
+        <div><strong>📄 ${esc(cfg.title || 'Bảng Giá SUNGO')}</strong> — ${items.length} SP · Khổ ${paper} ${cfg.orientation === 'landscape' ? 'Ngang' : 'Dọc'} (Chọn <b>Lưu dưới dạng PDF / Save as PDF</b>)</div>
+        <div style="display:flex;gap:8px;">
+            <button onclick="window.print()" style="background:#10b981;color:#052e16;border:none;padding:8px 16px;border-radius:8px;font-weight:900;cursor:pointer;">🖨️ IN / LƯU PDF ${paper}</button>
+            <button onclick="window.close()" style="background:#334155;color:#fff;border:none;padding:8px 12px;border-radius:8px;font-weight:700;cursor:pointer;">Đóng</button>
+        </div>
+    </div>
+    ${docBody}
+    <script>
+        (function() {
+            var imgs = Array.from(document.images || []);
+            var fired = false;
+            function triggerPrint() {
+                if (fired) return;
+                fired = true;
+                setTimeout(function() { window.print(); }, 280);
+            }
+            if (imgs.length === 0) return triggerPrint();
+            var safetyTimer = setTimeout(triggerPrint, 6000);
+            Promise.all(imgs.map(function(img) {
+                return new Promise(function(resolve) {
+                    function finishDecode() {
+                        if (typeof img.decode === 'function') {
+                            img.decode().then(resolve, resolve);
+                        } else {
+                            resolve();
+                        }
+                    }
+                    if (img.complete && img.naturalWidth > 0) return finishDecode();
+                    img.addEventListener('load', finishDecode, { once: true });
+                    img.addEventListener('error', resolve, { once: true });
+                });
+            })).then(function() {
+                clearTimeout(safetyTimer);
+                triggerPrint();
+            });
+        })();
+    <\/script>
+</body>
+</html>`;
+
+            const win = window.open('', '_blank', 'width=1060,height=840');
+            if (win) {
+                win.document.open();
+                win.document.write(fullHtml);
+                win.document.close();
+            } else {
+                // Fallback dùng iframe ẩn nếu trình duyệt chặn popup
+                const iframe = document.getElementById('pl-print-iframe');
+                if (iframe && iframe.contentWindow) {
+                    iframe.contentWindow.document.open();
+                    iframe.contentWindow.document.write(fullHtml);
+                    iframe.contentWindow.document.close();
+                } else {
+                    alert('Trình duyệt đang chặn cửa sổ bật lên (Popup). Vui lòng cho phép popup để xuất PDF!');
+                }
+            }
+        },
+
+        copySingleZalo: (prodId) => {
+            const p = window.modPriceList.products.find(x => Number(x.id) === Number(prodId));
+            if (!p) return;
+            const tiers = window.modPriceList.config.selectedTiers;
+            const lines = [`☀️ ${p.product_name} (${p.sku})`];
+            tiers.forEach(tid => {
+                const tObj = TIERS.find(x => x.id === tid);
+                const v = window.modPriceList.getTierPrice(p, tid);
+                lines.push(`• ${tObj.short}: ${v > 0 ? fmt(v) + ' đ/' + (p.unit || 'Bộ') : 'Liên hệ'}`);
+            });
+            navigator.clipboard?.writeText(lines.join('\n')).then(() => {
+                window.showToast?.(`✓ Đã copy báo giá ${p.sku} dán ngay vào Zalo!`, 'success');
+            });
+        },
+
+        copyZaloPriceList: () => {
+            const rawItems = window.modPriceList.getExportProducts();
+            if (rawItems.length === 0) return window.showToast?.('Không có sản phẩm nào để copy!', 'error');
+            const cfg = window.modPriceList.config;
+            const tiers = cfg.selectedTiers;
+            const primaryTier = TIERS.find(t => t.id === tiers[0]) || TIERS[0];
+            const itemSortMode = cfg.itemSortMode || 'POWER_ASC';
+            const items = itemSortMode === 'DEFAULT'
+                ? rawItems
+                : [...rawItems].sort((a, b) =>
+                    (cfg.groupByCategory ? window.modPriceList.getCategoryName(a).localeCompare(window.modPriceList.getCategoryName(b), 'vi') : 0) ||
+                    compareItemsBySortMode(a, b, itemSortMode, primaryTier.id)
+                );
+            const lines = [
+                `☀️ ${cfg.title || 'BẢNG BÁO GIÁ SUNGO SOLAR'}`,
+                `📋 Áp dụng: ${tiers.map(id => (TIERS.find(x => x.id === id) || {}).short).join(' | ')} (${todayVn})`,
+                '────────────────────────'
+            ];
+            items.slice(0, 60).forEach((p, idx) => {
+                if (tiers.length === 1) {
+                    const v = window.modPriceList.getTierPrice(p, primaryTier.id);
+                    lines.push(`${idx + 1}. ${p.product_name} [${p.sku}]: ${v > 0 ? fmt(v) + ' đ' : 'Liên hệ'}`);
+                } else {
+                    const priceStr = tiers.map(tid => {
+                        const tObj = TIERS.find(x => x.id === tid);
+                        const v = window.modPriceList.getTierPrice(p, tid);
+                        return `${tObj.short}: ${v > 0 ? fmt(v) + 'đ' : 'LH'}`;
+                    }).join(' | ');
+                    lines.push(`${idx + 1}. ${p.product_name} [${p.sku}]\n   → ${priceStr}`);
+                }
+            });
+            if (items.length > 60) lines.push(`...và ${items.length - 60} sản phẩm khác (xem đầy đủ trong file PDF).`);
+            if (cfg.staffName || cfg.staffPhone) {
+                lines.push('────────────────────────');
+                lines.push(`📞 Liên hệ: ${cfg.staffName || 'SUNGO Solar'} — ${cfg.staffPhone || ''}`);
+            }
+            navigator.clipboard?.writeText(lines.join('\n')).then(() => {
+                window.showToast?.(`✓ Đã copy bảng giá ${Math.min(items.length, 60)} SP để dán vào Zalo!`, 'success');
+            });
+        },
+
+        renderPresetsList: () => {
+            const wrap = document.getElementById('pl-presets-list');
+            if (!wrap) return;
+            const list = window.modPriceList.presets || [];
+            if (list.length === 0) {
+                wrap.innerHTML = '<p class="text-[11px] text-slate-400 italic">Chưa có mẫu nào. Thiết kế ưng ý rồi bấm "Lưu Mẫu Này" để tái sử dụng nhanh!</p>';
+                return;
+            }
+            wrap.innerHTML = list.map(pr => `
+                <div class="flex items-center justify-between gap-2 bg-slate-50 hover:bg-amber-50/70 border border-slate-200 rounded-xl px-2.5 py-1.5">
+                    <button type="button" onclick="window.modPriceList.applyPreset(${pr.id})" class="flex-1 text-left min-w-0 cursor-pointer">
+                        <div class="font-bold text-slate-800 truncate">${esc(pr.name)}</div>
+                        <div class="text-[9.5px] text-slate-400">Bởi ${esc(pr.created_by_name || 'NV')} • ${(Array.isArray(pr.product_ids) && pr.product_ids.length > 0) ? pr.product_ids.length + ' SP cố định' : 'Theo bộ lọc hiện tại'}</div>
+                    </button>
+                    <button type="button" onclick="window.modPriceList.deletePreset(${pr.id})" class="text-slate-400 hover:text-red-600 p-1 cursor-pointer" title="Xóa mẫu">
+                        <i class="fas fa-trash-alt text-[10px]"></i>
+                    </button>
+                </div>
+            `).join('');
+        },
+
+        savePresetPrompt: async () => {
+            const name = prompt('Đặt tên cho mẫu bảng giá PDF này (VD: Bảng Giá Sỉ VIP - Navy):', window.modPriceList.config.title || '');
+            if (!name || !name.trim()) return;
+            try {
+                const res = await fetch('/api/price-list/presets', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        name: name.trim(),
+                        config: window.modPriceList.config,
+                        product_ids: Array.from(window.modPriceList.selectedIds),
+                        is_shared: true
+                    })
+                });
+                const json = await res.json();
+                if (!json.success) return window.showToast?.(json.error || 'Lỗi lưu mẫu!', 'error');
+                window.modPriceList.presets.unshift(json.data);
+                window.modPriceList.renderPresetsList();
+                window.showToast?.(`✓ Đã lưu mẫu "${name.trim()}" dùng chung cho đội ngũ!`, 'success');
+            } catch (e) {
+                window.showToast?.('Lỗi kết nối khi lưu mẫu!', 'error');
+            }
+        },
+
+        applyPreset: (id) => {
+            const pr = (window.modPriceList.presets || []).find(x => Number(x.id) === Number(id));
+            if (!pr) return;
+            if (pr.config && typeof pr.config === 'object') {
+                Object.assign(window.modPriceList.config, pr.config);
+                window.modPriceList.compareMode = (window.modPriceList.config.selectedTiers || []).length > 1;
+            }
+            if (Array.isArray(pr.product_ids) && pr.product_ids.length > 0) {
+                window.modPriceList.selectedIds = new Set(pr.product_ids.map(Number));
+            }
+            window.modPriceList.renderTierPills();
+            window.modPriceList.renderStudioControls();
+            window.modPriceList.onFilterChange();
+            window.modPriceList.renderPdfPreview();
+            window.showToast?.(`✓ Đã nạp mẫu "${pr.name}"!`, 'success');
+        },
+
+        deletePreset: async (id) => {
+            if (!confirm('Xóa mẫu bảng giá đã lưu này?')) return;
+            try {
+                const res = await fetch(`/api/price-list/presets/${id}`, { method: 'DELETE' });
+                const json = await res.json();
+                if (!json.success) return window.showToast?.(json.error || 'Không thể xóa mẫu!', 'error');
+                window.modPriceList.presets = window.modPriceList.presets.filter(x => Number(x.id) !== Number(id));
+                window.modPriceList.renderPresetsList();
+                window.showToast?.('Đã xóa mẫu bảng giá.', 'success');
+            } catch (e) {
+                window.showToast?.('Lỗi kết nối khi xóa mẫu!', 'error');
+            }
+        }
+    };
+
+    window.modPriceList.init();
+})();
+</script>
