@@ -243,27 +243,28 @@
 
         /* Tối ưu hiệu ứng thu gọn / mở rộng Sidebar bên phải trên Desktop + Thanh chuyển Shop kiểu Sổ Bán Hàng */
         #app-sidebar.ws-has-rail {
-            width: 21rem;
+            width: 20rem;
         }
         @media (min-width: 768px) {
             #app-sidebar {
-                transition: width 0.3s cubic-bezier(0.4, 0, 0.2, 1), 
-                            opacity 0.25s ease, 
-                            transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+                transition: width 0.25s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.2s ease;
             }
             #app-sidebar.ws-has-rail {
-                width: 19.75rem;
+                width: 18.75rem;
             }
             #app-sidebar.desktop-collapsed {
+                display: none !important;
                 width: 0 !important;
                 min-width: 0 !important;
                 max-width: 0 !important;
+                flex: 0 0 0px !important;
                 opacity: 0 !important;
                 visibility: hidden !important;
                 overflow: hidden !important;
-                transform: translateX(100%) !important;
                 pointer-events: none !important;
                 border: none !important;
+                padding: 0 !important;
+                margin: 0 !important;
             }
         }
     </style>
@@ -280,12 +281,12 @@
     <div class="flex-1 flex flex-col h-full min-w-0 overflow-hidden relative bg-slate-50">
 
         <!-- HEADER TRÊN DESKTOP (TABLET / DESKTOP ONLY - TRÊN MOBILE ĐÃ LOẠI BỎ ĐỂ DÀNH TRỌN MÀN HÌNH) -->
-        <header class="hidden md:flex bg-white shadow-xs py-3.5 px-6 justify-between items-center border-b border-slate-200 shrink-0">
-            <div class="flex items-center gap-3 min-w-0">
-                <div id="desktop-header-accent" class="w-2.5 h-6 bg-amber-500 rounded-full shrink-0 transition-colors"></div>
+        <header class="hidden md:flex bg-white shadow-xs py-3 px-4 lg:px-5 justify-between items-center gap-3 border-b border-slate-200 shrink-0 min-w-0">
+            <div class="flex items-center gap-2.5 min-w-0 flex-1">
+                <div id="desktop-header-accent" class="w-2 h-6 bg-amber-500 rounded-full shrink-0 transition-colors"></div>
                 <div class="min-w-0">
-                    <h2 class="text-lg font-black text-slate-900 tracking-tight truncate" id="page-title">...</h2>
-                    <p class="text-[11px] text-slate-400 font-medium truncate">Hệ thống Điều hành Năng Lượng Mặt Trời Toàn Diện</p>
+                    <h2 class="text-base lg:text-lg font-black text-slate-900 tracking-tight truncate" id="page-title">...</h2>
+                    <p class="text-[11px] text-slate-400 font-medium truncate hidden xl:block">Hệ thống Điều hành Năng Lượng Mặt Trời Toàn Diện</p>
                 </div>
                 <!-- BỘ CHUYỂN SHOP / CÔNG TY NHANH TRÊN HEADER DESKTOP -->
                 <div id="desktop-company-switcher-wrap" class="hidden relative ml-2 shrink-0">
@@ -311,13 +312,13 @@
                     </div>
                 </div>
             </div>
-            <div class="flex items-center gap-3">
+            <div class="flex items-center gap-2 shrink-0">
                 <!-- NÚT MỞ MÀN HÌNH ỨNG DỤNG (LAUNCHPAD) -->
-                <button id="btn-launcher-desktop" onclick="window.SungoLauncher && window.SungoLauncher.show()" class="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 transition text-xs font-bold cursor-pointer" title="Màn hình Ứng Dụng">
+                <button id="btn-launcher-desktop" onclick="window.SungoLauncher && window.SungoLauncher.show()" class="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 transition text-xs font-bold cursor-pointer whitespace-nowrap" title="Màn hình Ứng Dụng">
                     <i class="fas fa-grip text-sm"></i>
-                    <span>Ứng Dụng</span>
+                    <span class="hidden lg:inline">Ứng Dụng</span>
                 </button>
-                <div class="flex items-center gap-2 bg-slate-100 px-3 py-1.5 rounded-xl border border-slate-200 text-xs">
+                <div class="hidden xl:flex items-center gap-1.5 bg-slate-100 px-2.5 py-1.5 rounded-xl border border-slate-200 text-xs">
                     <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
                     <span class="font-bold text-slate-600">Online</span>
                 </div>
@@ -341,9 +342,9 @@
                 </button>
                 
                 <!-- NÚT ẨN / HIỆN MENU BÊN PHẢI TRÊN DESKTOP -->
-                <button id="desktop-sidebar-toggle" onclick="toggleDesktopSidebar()" class="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-amber-400 hover:text-amber-300 transition text-xs font-bold shadow-sm cursor-pointer" title="Ẩn/Hiện Menu bên phải (Phím tắt: Ctrl + B)">
+                <button id="desktop-sidebar-toggle" onclick="toggleDesktopSidebar()" class="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-amber-400 hover:text-amber-300 transition text-xs font-bold shadow-sm cursor-pointer whitespace-nowrap shrink-0" title="Ẩn/Hiện Menu bên phải (Phím tắt: Ctrl + B)">
                     <i id="desktop-sidebar-toggle-icon" class="fas fa-outdent"></i>
-                    <span id="desktop-sidebar-toggle-text">Thu Gọn Menu</span>
+                    <span id="desktop-sidebar-toggle-text">Thu Gọn</span>
                 </button>
             </div>
         </header>

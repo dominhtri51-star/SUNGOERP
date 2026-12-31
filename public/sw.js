@@ -1,5 +1,5 @@
 // SUNGO ERP - Service Worker for PWA
-const CACHE_NAME = 'sungo-erp-v98-price-list-power-price-sort-20261231';
+const CACHE_NAME = 'sungo-erp-v99-desktop-sidebar-products-layout-20261231';
 let isUserLoggedOut = false;
 
 self.addEventListener('message', (event) => {
