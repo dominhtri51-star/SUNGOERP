@@ -1,5 +1,5 @@
 // SUNGO ERP - Service Worker for PWA
-const CACHE_NAME = 'sungo-erp-v96-workplace-private-pdf-viewer-20261230';
+const CACHE_NAME = 'sungo-erp-v97-preserve-edited-order-price-20261231';
 let isUserLoggedOut = false;
 
 self.addEventListener('message', (event) => {

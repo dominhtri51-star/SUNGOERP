@@ -4250,6 +4250,9 @@ window.modOrders = {
         const p = (window.modOrders.allProductsList || []).find(x => x.id === productId);
         if (!p) return;
 
+        // Bảo toàn toàn bộ giá, số lượng, serial, ghi chú đang chỉnh sửa trên DOM trước khi thêm SP & render lại
+        window.modOrders.syncDomInputsToCurrentItems();
+
         const defaultOrderWhId = (window.modOrders.currentItems && window.modOrders.currentItems[0]?.warehouse_id)
             || window.modOrders.currentData?.warehouse_id
             || 'W_1787251173853';
@@ -4554,6 +4557,8 @@ window.modOrders = {
         const mQEl = document.getElementById('m-qty-input-' + itemId);
         if (qEl && qEl.value != v) qEl.value = v;
         if (mQEl && mQEl.value != v) mQEl.value = v;
+        const itm = (window.modOrders.currentItems || []).find(x => String(x.id) === String(itemId));
+        if (itm) itm.quantity = v;
         window.modOrders.recalcTotal();
     },
 
@@ -4562,6 +4567,11 @@ window.modOrders = {
         const mPEl = document.getElementById('m-price-input-' + itemId);
         if (pEl && pEl.value !== val) pEl.value = val;
         if (mPEl && mPEl.value !== val) mPEl.value = val;
+        const itm = (window.modOrders.currentItems || []).find(x => String(x.id) === String(itemId));
+        if (itm) {
+            itm.price = window.modOrders.parseMoney(val);
+            itm.custom_price_edited = true;
+        }
         window.modOrders.recalcTotal();
     },
 
@@ -4570,6 +4580,8 @@ window.modOrders = {
         const mSEl = document.getElementById('m-serial-input-' + itemId);
         if (sEl && sEl.value !== val) sEl.value = val;
         if (mSEl && mSEl.value !== val) mSEl.value = val;
+        const itm = (window.modOrders.currentItems || []).find(x => String(x.id) === String(itemId));
+        if (itm) itm.serial_number = val;
     },
 
     syncItemNote: (itemId, val) => {

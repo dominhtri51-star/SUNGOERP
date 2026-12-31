@@ -278,12 +278,12 @@
                         <div>
                             <span class="text-slate-400 block font-medium">Bảng giá:</span>
                             <select id="pc-tier-select" onchange="window.modPos.changeActiveTier(this.value)" class="text-[10px] font-black text-amber-800 bg-amber-100 px-1 py-0.5 rounded border border-amber-300 outline-none cursor-pointer w-full mt-0.5">
-                                <option value="1">VIP 1: Lẻ Niêm Yết</option>
-                                <option value="2">VIP 2: Chốt Sale</option>
-                                <option value="3">VIP 3: Thợ / Đại Lý</option>
-                                <option value="4">VIP 4: Sỉ Cấp 1</option>
-                                <option value="5">VIP 5: Sỉ VIP</option>
-                                <option value="6">VIP 6: NPP / Cắt Lô</option>
+                                <option value="1">1. Giá Niêm Yết</option>
+                                <option value="2">2. Giá Khuyến Mãi</option>
+                                <option value="3">3. Giá Thợ</option>
+                                <option value="4">4. Giá Sỉ VIP</option>
+                                <option value="5">5. Giá Super VIP</option>
+                                <option value="6">6. NPP</option>
                             </select>
                         </div>
                         <div>
@@ -294,6 +294,17 @@
                         </div>
                     </div>
                 </div>
+            </div>
+
+            <!-- THANH CHI NHÁNH & KHO XUẤT MẶC ĐỊNH (HỖ TRỢ SALE CHI NHÁNH BÁN CHÉO KHO) -->
+            <div class="px-2.5 py-1.5 bg-indigo-50/80 border-b border-indigo-200 flex items-center justify-between gap-2 shrink-0 text-[10px]">
+                <div class="flex items-center gap-1 min-w-0">
+                    <i class="fas fa-warehouse text-indigo-600 shrink-0"></i>
+                    <span id="pos-branch-badge" class="font-black text-indigo-900 uppercase truncate">Kho xuất:</span>
+                </div>
+                <select id="pos-default-warehouse-select" onchange="window.modPos.setDefaultWarehouse(this.value)" title="Chọn kho xuất mặc định khi bấm thêm hàng (vẫn đổi riêng từng món được bên dưới)" class="border border-indigo-300 bg-white text-indigo-900 font-black text-[10px] rounded-lg px-2 py-0.5 outline-none focus:border-indigo-600 cursor-pointer max-w-[165px] truncate">
+                    <option value="W_1787251173853">🏢 Kho Tổng Biên Hoà</option>
+                </select>
             </div>
 
             <!-- TIÊU ĐỀ BẢNG GIỎ HÀNG -->
@@ -360,6 +371,7 @@
 
         <div class="my-3 p-2.5 bg-slate-50 rounded-xl border border-slate-100 text-left text-xs space-y-1">
             <div class="flex justify-between"><span class="text-slate-500">Khách hàng:</span> <strong id="success-cust-name" class="text-slate-800 truncate max-w-[180px]">---</strong></div>
+            <div class="flex justify-between gap-2"><span class="text-slate-500 shrink-0">Kho nhận lệnh:</span> <strong id="success-wh-summary" class="text-indigo-700 font-black text-right">---</strong></div>
             <div class="flex justify-between"><span class="text-slate-500">Tổng tiền hàng:</span> <strong id="success-total-amount" class="text-emerald-600 font-black text-sm">0 đ</strong></div>
         </div>
 
@@ -385,6 +397,13 @@ window.modPos = {
     products: [],
     categories: [],
     customers: [],
+    warehouses: [
+        { id: 'W_1787251173853', code: 'KBH', name: 'Kho Tổng Biên Hoà' },
+        { id: 'W_1787299591212', code: 'KBD', name: 'Kho Bình Dương' }
+    ],
+    defaultWarehouseId: 'W_1787251173853',
+    userBranchWarehouseId: null,
+    _lineSeq: 0,
     cart: [],
     selectedCustomer: null,
     activeTier: 1, // 1..6
@@ -396,6 +415,128 @@ window.modPos = {
     editingOrderCode: null,
     mobileTab: 'CATALOG', // 'CATALOG' | 'CART'
     viewMode: localStorage.getItem('sungo_pos_view_mode') || 'compact_grid',
+
+    nextLineId: () => {
+        window.modPos._lineSeq = (window.modPos._lineSeq || 0) + 1;
+        return 'L_' + Date.now().toString(36) + '_' + window.modPos._lineSeq;
+    },
+
+    getWarehouseObj: (whId) => {
+        const list = window.modPos.warehouses || [];
+        const found = list.find(w => String(w.id) === String(whId || ''));
+        return found || list[0] || { id: 'W_1787251173853', code: 'KBH', name: 'Kho Tổng Biên Hoà' };
+    },
+
+    getWarehouseName: (whId) => {
+        return window.modPos.getWarehouseObj(whId).name;
+    },
+
+    getProductWarehouseStock: (p, whId) => {
+        if (!p) return 0;
+        let stocksObj = {};
+        if (p.stocks && typeof p.stocks === 'object') {
+            stocksObj = p.stocks;
+        } else if (typeof p.stocks === 'string') {
+            try { stocksObj = JSON.parse(p.stocks); } catch (e) { stocksObj = {}; }
+        }
+        const keys = Object.keys(stocksObj || {});
+        if (keys.length > 0) {
+            return parseFloat(stocksObj[whId]) || 0;
+        }
+        // Sản phẩm cũ chưa tách kho -> mặc định nằm ở Kho Tổng Biên Hoà (W_1787251173853)
+        const primaryDefaultId = window.modPos.warehouses[0]?.id || 'W_1787251173853';
+        return String(whId) === primaryDefaultId ? (parseFloat(p.stock_qty) || 0) : 0;
+    },
+
+    renderWarehouseStockPills: (p, dense = false) => {
+        const whs = window.modPos.warehouses || [];
+        if (whs.length === 0) return '';
+        const defId = String(window.modPos.defaultWarehouseId || '');
+        // Đưa kho mặc định / kho chi nhánh của Sale lên đầu để nhìn thấy ngay lập tức
+        const ordered = [...whs].sort((a, b) => (String(a.id) === defId ? -1 : (String(b.id) === defId ? 1 : 0)));
+        const vQty = parseFloat(p.virtual_stock) || 0;
+        const nccPill = vQty < 0
+            ? `<span title="Đang bán âm bên Nhà Cung Cấp (Chờ nhập kho bù): ${vQty} ${p.unit || ''}" class="text-[8px] px-1 py-0.2 rounded border leading-tight bg-rose-600 text-white border-rose-700 font-black">NCC:${vQty}</span>`
+            : (vQty > 0
+                ? `<span title="Tồn kho Nhà Cung Cấp: +${vQty} ${p.unit || ''}" class="text-[8px] px-1 py-0.2 rounded border leading-tight bg-blue-50 text-blue-700 border-blue-200 font-extrabold">NCC:+${vQty}</span>`
+                : '');
+        return `<div class="flex flex-wrap items-center gap-0.5 mt-0.5">` + ordered.map(w => {
+            const qty = window.modPos.getProductWarehouseStock(p, w.id);
+            const isDef = String(w.id) === defId;
+            const shortCode = w.code || (w.name || '').replace(/^Kho\s*/i, '').slice(0, 6);
+            let cls = '';
+            if (qty > 0) {
+                cls = isDef
+                    ? 'bg-indigo-600 text-white border-indigo-700 font-black'
+                    : 'bg-emerald-50 text-emerald-700 border-emerald-200 font-extrabold';
+            } else {
+                cls = isDef
+                    ? 'bg-rose-50 text-rose-600 border-rose-200 font-bold'
+                    : 'bg-slate-50 text-slate-400 border-slate-200 font-semibold';
+            }
+            return `<span title="${w.name}: ${qty} ${p.unit || ''}" class="text-[8px] px-1 py-0.2 rounded border leading-tight ${cls}">${shortCode}:${qty}</span>`;
+        }).join('') + nccPill + `</div>`;
+    },
+
+    initBranchWarehouseState: () => {
+        let curUser = {};
+        try { curUser = JSON.parse(localStorage.getItem('sungo_user') || '{}'); } catch (e) {}
+        const whs = window.modPos.warehouses || [];
+        const userWhId = curUser.primary_warehouse_id ? String(curUser.primary_warehouse_id).trim() : null;
+        window.modPos.userBranchWarehouseId = (userWhId && whs.some(w => String(w.id) === userWhId)) ? userWhId : null;
+        if (window.modPos.userBranchWarehouseId) {
+            window.modPos.defaultWarehouseId = window.modPos.userBranchWarehouseId;
+        } else if (window.modPos.shopDefaultWarehouseId && whs.some(w => String(w.id) === String(window.modPos.shopDefaultWarehouseId))) {
+            window.modPos.defaultWarehouseId = window.modPos.shopDefaultWarehouseId;
+        } else if (!whs.some(w => String(w.id) === String(window.modPos.defaultWarehouseId))) {
+            const kbh = whs.find(w => w.id === 'W_1787251173853' || w.code === 'KBH');
+            window.modPos.defaultWarehouseId = kbh ? kbh.id : (whs[0]?.id || 'W_1787251173853');
+        }
+        window.modPos.renderBranchWarehouseBar();
+    },
+
+    renderBranchWarehouseBar: () => {
+        const badgeEl = document.getElementById('pos-branch-badge');
+        const selEl = document.getElementById('pos-default-warehouse-select');
+        const whs = window.modPos.warehouses || [];
+        if (badgeEl) {
+            if (window.modPos.userBranchWarehouseId) {
+                const brWh = window.modPos.getWarehouseObj(window.modPos.userBranchWarehouseId);
+                badgeEl.innerHTML = `CN ${brWh.code || brWh.name} • Xuất từ:`;
+            } else {
+                badgeEl.innerHTML = `Kho xuất mặc định:`;
+            }
+        }
+        if (selEl) {
+            selEl.innerHTML = whs.map(w => `<option value="${w.id}" ${String(w.id) === String(window.modPos.defaultWarehouseId) ? 'selected' : ''}>🏢 ${w.name}${w.code ? ' (' + w.code + ')' : ''}</option>`).join('');
+            selEl.value = window.modPos.defaultWarehouseId;
+        }
+    },
+
+    setDefaultWarehouse: (whId) => {
+        if (!whId) return;
+        window.modPos.defaultWarehouseId = whId;
+        // Nếu giỏ hàng đang có món, hỏi xem Sale có muốn chuyển toàn bộ món trong giỏ sang kho vừa chọn (kèm tự cập nhật bảng giá theo kho mới) không
+        if (window.modPos.cart.length > 0) {
+            const whName = window.modPos.getWarehouseName(whId);
+            if (confirm(`Đổi kho xuất mặc định sang [${whName}].\nBạn có muốn chuyển luôn các sản phẩm đang có trong giỏ sang xuất từ [${whName}] (và tự cập nhật giá theo kho mới) không?`)) {
+                window.modPos.cart.forEach(it => {
+                    it.warehouse_id = whId;
+                    it.warehouse_name = whName;
+                    it.source_type = 'WAREHOUSE';
+                    it.supplier_id = null;
+                    it.supplier_name = '';
+                    it.supplier_location = '';
+                    const prod = window.modPos.products.find(x => x.id === it.product_id);
+                    if (prod && !it.custom_price_edited) {
+                        it.price = window.modPos.getPriceForTier(prod, window.modPos.activeTier, whId, null);
+                    }
+                });
+            }
+        }
+        window.modPos.renderProducts();
+        window.modPos.renderCart();
+    },
 
     toggleViewMenu: (e) => {
         if (e) e.stopPropagation();
@@ -439,12 +580,12 @@ window.modPos = {
     },
 
     tierNames: {
-        1: "VIP 1 • GIÁ LẺ",
-        2: "VIP 2 • CHỐT SALE",
-        3: "VIP 3 • ĐẠI LÝ",
-        4: "VIP 4 • SỈ CẤP 1",
-        5: "VIP 5 • SỈ VIP",
-        6: "VIP 6 • NHÀ PHÂN PHỐI"
+        1: "1 • GIÁ NIÊM YẾT",
+        2: "2 • GIÁ KHUYẾN MÃI",
+        3: "3 • GIÁ THỢ",
+        4: "4 • GIÁ SỈ VIP",
+        5: "5 • GIÁ SUPER VIP",
+        6: "6 • NPP"
     },
 
     colorMap: {
@@ -468,11 +609,24 @@ window.modPos = {
         }
         
         try {
-            const [resP, resC, resCats] = await Promise.all([
+            const [resP, resC, resCats, resSet] = await Promise.all([
                 fetch('/api/products?pos=1&t=' + Date.now()).then(r => r.json()),
                 fetch('/api/customers?compact=1&t=' + Date.now()).then(r => r.json()),
-                fetch('/api/categories?t=' + Date.now()).then(r => r.json()).catch(() => ({ success: false }))
+                fetch('/api/categories?t=' + Date.now()).then(r => r.json()).catch(() => ({ success: false })),
+                fetch('/api/settings?t=' + Date.now()).then(r => r.json()).catch(() => ({ success: false }))
             ]);
+
+            if (resSet && resSet.success && resSet.data) {
+                if (resSet.data.warehouses) {
+                    const rawWh = resSet.data.warehouses;
+                    const parsedWh = typeof rawWh === 'string' ? JSON.parse(rawWh) : rawWh;
+                    if (Array.isArray(parsedWh) && parsedWh.length > 0) {
+                        window.modPos.warehouses = parsedWh;
+                    }
+                }
+                window.modPos.shopDefaultWarehouseId = resSet.data.default_warehouse_id || null;
+            }
+            window.modPos.initBranchWarehouseState();
 
             if (resP && resP.success) {
                 window.modPos.products = (resP.data || []).filter(p => p && p.product_name);
@@ -567,18 +721,35 @@ window.modPos = {
         const btnLabel = document.getElementById('btn-pos-checkout-label');
         if (btnLabel) btnLabel.innerText = "CẬP NHẬT ĐƠN (" + order.order_code + ")";
 
-        // Nạp giỏ hàng từ items của đơn
+        // Nạp giỏ hàng từ items của đơn (Bảo toàn từng Kho xuất của từng dòng hàng)
         if (order.items && Array.isArray(order.items) && order.items.length > 0) {
+            const firstItemWh = order.items.find(it => it.warehouse_id)?.warehouse_id || order.warehouse_id;
+            if (!window.modPos.userBranchWarehouseId && firstItemWh) {
+                window.modPos.defaultWarehouseId = firstItemWh;
+                window.modPos.renderBranchWarehouseBar();
+            }
             window.modPos.cart = order.items.map(i => {
                 const p = (window.modPos.products || []).find(x => x.id === i.product_id) || {};
+                const whId = i.warehouse_id || order.warehouse_id || window.modPos.defaultWarehouseId;
+                const whName = i.warehouse_name || window.modPos.getWarehouseName(whId);
                 return {
+                    line_id: window.modPos.nextLineId(),
+                    order_item_id: i.id || null,
                     product_id: i.product_id,
                     sku: i.sku || p.sku || '',
                     product_name: i.product_name || p.product_name || 'Thiết bị',
                     price: parseFloat(i.price) || 0,
+                    custom_price_edited: true,
                     quantity: parseFloat(i.quantity) || 1,
                     image_url: i.image_url || p.image_url,
                     serial_number: i.serial_number || '',
+                    note: i.note || '',
+                    warehouse_id: whId,
+                    warehouse_name: whName,
+                    source_type: i.source_type || 'WAREHOUSE',
+                    supplier_id: i.supplier_id || null,
+                    supplier_name: i.supplier_name || '',
+                    supplier_location: i.supplier_location || '',
                     warranty_type: i.warranty_type || 'STANDARD',
                     warranty_months: i.warranty_months !== undefined ? i.warranty_months : 24
                 };
@@ -586,11 +757,11 @@ window.modPos = {
             window.modPos.renderCart();
         }
 
-        // Chọn khách hàng nếu có
+        // Chọn khách hàng nếu có (GIỮ NGUYÊN đơn giá đã chốt trên đơn hàng đang sửa)
         if (order.customer_id) {
             const cust = (window.modPos.customers || []).find(c => c.id === order.customer_id);
             if (cust) {
-                window.modPos.selectCustomer(cust.id);
+                window.modPos.selectCustomer(cust.id, true);
             }
         }
     },
@@ -730,7 +901,19 @@ window.modPos = {
         window.modPos.renderProducts();
     },
 
-    getPriceForTier: (product, tier) => {
+    getSupplierStocksList: (product) => {
+        try {
+            if (!product || !product.supplier_stocks) return [];
+            const arr = Array.isArray(product.supplier_stocks)
+                ? product.supplier_stocks
+                : (typeof product.supplier_stocks === 'string' ? JSON.parse(product.supplier_stocks || '[]') : []);
+            return Array.isArray(arr) ? arr.filter(s => s && (s.supplier_name || s.location || (parseFloat(s.qty) || 0) > 0)) : [];
+        } catch (_) {
+            return [];
+        }
+    },
+
+    getPriceForTier: (product, tier, warehouseId = null, supplierMeta = null) => {
         const t = parseInt(tier) || 1;
         const parse = (v) => {
             if (v === null || v === undefined || v === '') return 0;
@@ -738,21 +921,53 @@ window.modPos = {
             return isNaN(n) ? 0 : n;
         };
 
-        const retail = parse(product.retail_price);
-        let tierPrice = 0;
-        switch(t) {
-            case 2: tierPrice = parse(product.price_2); break;
-            case 3: tierPrice = parse(product.price_3); break;
-            case 4: tierPrice = parse(product.price_4); break;
-            case 5: tierPrice = parse(product.price_5); break;
-            case 6: tierPrice = parse(product.price_6); break;
-            default: tierPrice = retail; break;
+        const tierCols = { 1: 'retail_price', 2: 'price_2', 3: 'price_3', 4: 'price_4', 5: 'price_5', 6: 'price_6' };
+        const col = tierCols[t] || 'retail_price';
+        const baseRetail = parse(product.retail_price);
+        const baseTierRaw = parse(product[col]);
+        const baseEffective = baseTierRaw > 0 ? baseTierRaw : baseRetail;
+
+        // 1. Nếu bán sang tay từ Kho NCC -> ưu tiên giá bán riêng / phụ phí của NCC đó
+        if (supplierMeta && supplierMeta.source_type === 'SUPPLIER_DROPSHIP') {
+            const supList = window.modPos.getSupplierStocksList(product);
+            const matched = supList.find(s =>
+                (supplierMeta.supplier_id && Number(s.supplier_id) === Number(supplierMeta.supplier_id) && String(s.location || '') === String(supplierMeta.supplier_location || '')) ||
+                (String(s.supplier_name || '') === String(supplierMeta.supplier_name || '') && String(s.location || '') === String(supplierMeta.supplier_location || ''))
+            ) || (supplierMeta.supplier_index !== undefined ? supList[supplierMeta.supplier_index] : null);
+            if (matched) {
+                const supCustomTier = parse(matched[col]);
+                const supCustomRetail = parse(matched.retail_price);
+                if (supCustomTier > 0) return Math.round(supCustomTier);
+                if (t === 1 && supCustomRetail > 0) return Math.round(supCustomRetail);
+                const pDelta = parse(matched.price_delta);
+                if (baseEffective > 0 && pDelta !== 0) return Math.max(0, Math.round(baseEffective + pDelta));
+            }
+            return baseEffective;
         }
-        return tierPrice > 0 ? tierPrice : retail;
+
+        // 2. Nếu Kho chi nhánh có bảng giá riêng (warehouse_prices[whId]) -> ưu tiên giá riêng kho đó
+        const effWhId = warehouseId || window.modPos.defaultWarehouseId || null;
+        if (effWhId && product.warehouse_prices) {
+            let wpMap = product.warehouse_prices;
+            if (typeof wpMap === 'string') {
+                try { wpMap = JSON.parse(wpMap || '{}'); } catch (_) { wpMap = {}; }
+            }
+            const wp = (wpMap && typeof wpMap === 'object') ? wpMap[effWhId] : null;
+            if (wp && typeof wp === 'object') {
+                const whCustomTier = parse(wp[col]);
+                const whCustomRetail = parse(wp.retail_price);
+                if (whCustomTier > 0) return Math.round(whCustomTier);
+                if (t === 1 && whCustomRetail > 0) return Math.round(whCustomRetail);
+                const pDelta = parse(wp.price_delta);
+                if (baseEffective > 0 && pDelta !== 0) return Math.max(0, Math.round(baseEffective + pDelta));
+            }
+        }
+
+        return baseEffective;
     },
 
-    getCurrentTierPrice: (product) => {
-        return window.modPos.getPriceForTier(product, window.modPos.activeTier);
+    getCurrentTierPrice: (product, warehouseId = null, supplierMeta = null) => {
+        return window.modPos.getPriceForTier(product, window.modPos.activeTier, warehouseId, supplierMeta);
     },
 
     // Phóng to xem ảnh chi tiết (Lightbox)
@@ -802,17 +1017,27 @@ window.modPos = {
             });
         }
 
-        // 2. Lọc theo Từ khóa tìm kiếm
+        // 2. Lọc & xếp hạng thông minh theo Từ khóa tìm kiếm
         if (term) {
-            list = list.filter(p => 
-                window.smartSearchMatch ? window.smartSearchMatch([p.product_name, p.sku, p.category, p.description], term) :
-                (
-                    (p.product_name || '').toLowerCase().includes(term) || 
-                    (p.sku || '').toLowerCase().includes(term) ||
-                    (p.category || '').toLowerCase().includes(term) ||
-                    (p.description || '').toLowerCase().includes(term)
-                )
-            );
+            if (window.smartSearchProductScore) {
+                const scored = [];
+                for (const p of list) {
+                    const sc = window.smartSearchProductScore(p, term);
+                    if (sc > 0) scored.push({ p, sc });
+                }
+                scored.sort((a, b) => b.sc - a.sc || (b.p.id - a.p.id));
+                list = scored.map(x => x.p);
+            } else {
+                list = list.filter(p => 
+                    window.smartSearchMatch ? window.smartSearchMatch([p.product_name, p.sku, p.category, p.description], term) :
+                    (
+                        (p.product_name || '').toLowerCase().includes(term) || 
+                        (p.sku || '').toLowerCase().includes(term) ||
+                        (p.category || '').toLowerCase().includes(term) ||
+                        (p.description || '').toLowerCase().includes(term)
+                    )
+                );
+            }
         }
 
         // 3. Lọc theo Trạng thái còn hàng
@@ -880,6 +1105,7 @@ window.modPos = {
                             <h4 class="font-black text-slate-900 text-xs sm:text-sm truncate group-hover:text-blue-600 transition" title="${safeName}">
                                 ${p.product_name}
                             </h4>
+                            ${window.modPos.renderWarehouseStockPills(p)}
                         </div>
                     </div>
                     <div class="flex items-center gap-2 shrink-0">
@@ -919,6 +1145,7 @@ window.modPos = {
                         <h4 class="font-black text-slate-900 text-xs leading-snug line-clamp-2 group-hover:text-blue-600 transition" title="${safeName}">
                             ${p.product_name}
                         </h4>
+                        ${window.modPos.renderWarehouseStockPills(p)}
                         <div class="flex items-center justify-between mt-1 pt-1 border-t border-slate-100">
                             <span class="font-black text-blue-700 text-xs">${fmt(tierPrice)} đ</span>
                             <span class="text-[9px] ${totalStock > 0 ? 'text-emerald-700 font-extrabold' : 'text-rose-600 font-bold'}">
@@ -1002,8 +1229,9 @@ window.modPos = {
                             </td>
                             <td class="p-2 text-center">
                                 <span class="px-1.5 py-0.5 text-[10px] font-extrabold rounded ${totalStock > 0 ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-rose-50 text-rose-700 border border-rose-200'}">
-                                    ${totalStock > 0 ? `${totalStock} ${p.unit || ''}` : 'Hết'}
+                                    ${totalStock > 0 ? `Tổng: ${totalStock} ${p.unit || ''}` : 'Hết'}
                                 </span>
+                                <div class="flex justify-center mt-0.5">${window.modPos.renderWarehouseStockPills(p)}</div>
                             </td>
                             <td class="p-2 text-right font-black text-blue-700 text-xs">
                                 ${fmt(tierPrice)} đ
@@ -1063,6 +1291,7 @@ window.modPos = {
                         <h4 class="font-black text-slate-900 text-[11px] sm:text-xs leading-tight line-clamp-2 group-hover:text-blue-600 transition-colors" title="${safeName}">
                             ${p.product_name}
                         </h4>
+                        ${window.modPos.renderWarehouseStockPills(p)}
                     </div>
                     
                     <!-- ĐƠN GIÁ & ĐƠN VỊ TÍNH -->
@@ -1080,7 +1309,7 @@ window.modPos = {
         }
     },
 
-    // Tìm kiếm khách hàng (CRM Search)
+    // Tìm kiếm khách hàng thông minh (CRM Smart Search & VIP Priority Ranking)
     searchCustomer: (term) => {
         const drop = document.getElementById('pos-cust-dropdown');
         if (!drop) return;
@@ -1090,25 +1319,46 @@ window.modPos = {
         }
         
         const q = term.trim();
-        const filtered = window.modPos.customers.filter(c => 
-            window.smartSearchMatch ? window.smartSearchMatch([c.full_name, c.name, c.phone, c.nickname, c.customer_code], q) :
-            (
-                (c.full_name || '').toLowerCase().includes(q.toLowerCase()) || 
-                (c.name || '').toLowerCase().includes(q.toLowerCase()) ||
-                (c.phone || '').includes(q) ||
-                (c.nickname || '').toLowerCase().includes(q.toLowerCase()) ||
-                (c.customer_code || '').toLowerCase().includes(q.toLowerCase())
-            )
-        ).slice(0, 7);
+        let filtered = [];
+        if (window.smartSearchCustomerScore) {
+            const scored = [];
+            for (const c of (window.modPos.customers || [])) {
+                const sc = window.smartSearchCustomerScore(c, q);
+                if (sc > 0) scored.push({ c, sc });
+            }
+            scored.sort((a, b) => {
+                if (b.sc !== a.sc) return b.sc - a.sc;
+                const ta = parseInt(a.c.tier || a.c.vip_level || a.c.customer_tier || 1) || 1;
+                const tb = parseInt(b.c.tier || b.c.vip_level || b.c.customer_tier || 1) || 1;
+                if (tb !== ta) return tb - ta;
+                return (b.c.id || 0) - (a.c.id || 0);
+            });
+            filtered = scored.slice(0, 30).map(x => x.c);
+        } else {
+            filtered = window.modPos.customers.filter(c => 
+                window.smartSearchMatch ? window.smartSearchMatch([c.full_name, c.name, c.phone, c.nickname, c.customer_code, c.vat_company, c.address], q) :
+                (
+                    (c.full_name || '').toLowerCase().includes(q.toLowerCase()) || 
+                    (c.name || '').toLowerCase().includes(q.toLowerCase()) ||
+                    (c.phone || '').includes(q) ||
+                    (c.nickname || '').toLowerCase().includes(q.toLowerCase()) ||
+                    (c.customer_code || '').toLowerCase().includes(q.toLowerCase())
+                )
+            ).slice(0, 30);
+        }
         
         if (filtered.length === 0) {
             drop.innerHTML = `
                 <div class="p-3 text-center text-xs text-slate-400 font-bold">
-                    Không tìm thấy khách hàng trong danh bạ
-                </div>`;
+                    Không tìm thấy khách hàng trong chi nhánh hiện tại
+                </div>
+                <div id="pos-cust-cross-wrap"></div>`;
         } else {
             drop.innerHTML = filtered.map(c => {
                 const tierVal = parseInt(c.tier || c.vip_level || c.customer_tier || 1) || 1;
+                const tierCls = tierVal >= 4
+                    ? 'bg-gradient-to-r from-amber-500 to-orange-500 text-white border-amber-600 shadow-2xs'
+                    : (tierVal >= 2 ? 'bg-amber-100 text-amber-900 border-amber-300' : 'bg-slate-100 text-slate-700 border-slate-200');
                 return `
                 <div onclick="window.modPos.selectCustomer(${c.id})" class="p-2 hover:bg-amber-50 cursor-pointer transition border-b border-slate-50 flex justify-between items-center text-left">
                     <div class="min-w-0 pr-1.5">
@@ -1117,20 +1367,88 @@ window.modPos = {
                             ${c.nickname ? `<span class="text-amber-600 font-semibold text-[10px]">(${c.nickname})</span>` : ''}
                         </p>
                         <p class="text-[9px] text-slate-500 truncate">
-                            📞 ${c.phone || 'Chưa có SĐT'}
+                            📞 ${c.phone || 'Chưa có SĐT'} ${c.address ? `• ${c.address}` : ''}
                         </p>
                     </div>
-                    <span class="px-1.5 py-0.2 bg-amber-100 text-amber-800 font-black text-[9px] rounded-full border border-amber-200 shrink-0">
+                    <span class="px-1.5 py-0.2 ${tierCls} font-black text-[9px] rounded-full border shrink-0">
                         VIP ${tierVal}
                     </span>
                 </div>`;
-            }).join('');
+            }).join('') + `<div id="pos-cust-cross-wrap"></div>`;
         }
         drop.classList.remove('hidden');
+
+        // Tự động tra cứu khách hàng ở Hội sở / Công ty thành viên khác để kéo nhanh 1 chạm
+        if (window.modPos._crossLookupTimer) clearTimeout(window.modPos._crossLookupTimer);
+        if (q.length >= 3 && filtered.length < 5) {
+            window.modPos._crossLookupSeq = (window.modPos._crossLookupSeq || 0) + 1;
+            const seq = window.modPos._crossLookupSeq;
+            window.modPos._crossLookupTimer = setTimeout(async () => {
+                try {
+                    const res = await fetch(`/api/customers/cross-lookup?q=${encodeURIComponent(q)}`);
+                    const data = await res.json();
+                    if (seq !== window.modPos._crossLookupSeq) return;
+                    const wrap = document.getElementById('pos-cust-cross-wrap');
+                    if (!wrap) return;
+                    const matches = data.matches || [];
+                    if (!matches.length) { wrap.innerHTML = ''; return; }
+                    const escH = (s) => String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+                    wrap.innerHTML = `
+                        <div class="bg-indigo-50/90 border-t-2 border-indigo-200 px-2.5 py-1.5 text-[10px] font-black text-indigo-800 flex items-center gap-1.5">
+                            <i class="fas fa-cloud-download-alt"></i>
+                            <span>Tìm thấy ở Công ty khác (${matches.length}) — Bấm kéo sang chi nhánh này (1 chạm):</span>
+                        </div>
+                        ${matches.map(m => `
+                            <div onclick="window.modPos.cloneCrossCustomer('${escH(m.source_company_code)}', ${Number(m.id)})"
+                                class="p-2 bg-indigo-50/30 hover:bg-indigo-100/70 cursor-pointer transition border-b border-indigo-100 flex justify-between items-center gap-2 text-left">
+                                <div class="min-w-0 pr-1">
+                                    <p class="font-extrabold text-slate-800 text-xs truncate">
+                                        ${escH(m.full_name || m.name)}
+                                        <span class="ml-1 px-1.5 py-0.2 rounded text-[9px] font-black text-white" style="background:${escH(m.source_company_color || '#f59e0b')}">${escH(m.source_company_name)}</span>
+                                    </p>
+                                    <p class="text-[9px] text-slate-500 truncate">
+                                        📞 ${escH(m.phone || 'Chưa có SĐT')}${m.vat_taxcode ? ` • MST: ${escH(m.vat_taxcode)}` : ''}${m.address ? ` • ${escH(m.address)}` : ''}
+                                    </p>
+                                </div>
+                                <span class="px-2 py-1 rounded-lg bg-indigo-600 text-white font-black text-[9px] shrink-0 shadow-xs">
+                                    <i class="fas fa-download mr-0.5"></i> Kéo 1 chạm
+                                </span>
+                            </div>
+                        `).join('')}
+                    `;
+                } catch (_) {}
+            }, 260);
+        }
     },
 
-    // Chọn khách hàng & tự động áp bảng giá VIP
-    selectCustomer: (id) => {
+    // Kéo nhanh 1 chạm khách hàng từ Hội sở / Công ty khác sang công ty hiện tại (công nợ mới = 0đ)
+    cloneCrossCustomer: async (sourceCompanyCode, sourceCustomerId) => {
+        try {
+            const res = await fetch('/api/customers/clone-from-company', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ source_company_code: sourceCompanyCode, source_customer_id: sourceCustomerId })
+            });
+            const data = await res.json();
+            if (!res.ok || !data.success || !data.customer) {
+                throw new Error(data.error || 'Không thể kéo khách hàng!');
+            }
+            const c = data.customer;
+            if (!Array.isArray(window.modPos.customers)) window.modPos.customers = [];
+            const existIdx = window.modPos.customers.findIndex(x => Number(x.id) === Number(c.id));
+            if (existIdx >= 0) window.modPos.customers[existIdx] = c;
+            else window.modPos.customers.unshift(c);
+
+            window.modPos.selectCustomer(c.id);
+            if (window.showToast) window.showToast(data.message || '📥 Đã kéo khách hàng thành công!', 'success');
+        } catch (err) {
+            if (window.showToast) window.showToast('❌ ' + err.message, 'error');
+            else alert(err.message);
+        }
+    },
+
+    // Chọn khách hàng & tự động áp bảng giá VIP (tôn trọng giá đã sửa tay / giá đơn đang chỉnh sửa)
+    selectCustomer: (id, preservePrices = false) => {
         const cust = window.modPos.customers.find(c => c.id === id);
         if (!cust) return;
         
@@ -1160,7 +1478,12 @@ window.modPos = {
         if (pcTier) pcTier.value = tier;
         
         window.modPos.updateActiveTierHeader();
-        window.modPos.recalculateCartPrices();
+        if (preservePrices) {
+            window.modPos.renderProducts();
+            window.modPos.renderCart();
+        } else {
+            window.modPos.recalculateCartPrices(false);
+        }
     },
 
     // Hủy chọn khách hàng
@@ -1176,14 +1499,14 @@ window.modPos = {
         if (searchSec) searchSec.classList.remove('hidden');
         
         window.modPos.updateActiveTierHeader();
-        window.modPos.recalculateCartPrices();
+        window.modPos.recalculateCartPrices(false);
     },
 
-    // Chuyển đổi thủ công cấp VIP cho đơn hàng hiện tại
+    // Chuyển đổi thủ công cấp VIP cho đơn hàng hiện tại (giữ nguyên các dòng đã sửa giá tay)
     changeActiveTier: (tierVal) => {
         window.modPos.activeTier = parseInt(tierVal) || 1;
         window.modPos.updateActiveTierHeader();
-        window.modPos.recalculateCartPrices();
+        window.modPos.recalculateCartPrices(false);
     },
 
     updateActiveTierHeader: () => {
@@ -1201,23 +1524,39 @@ window.modPos = {
         }
     },
 
-    // Thêm sản phẩm vào giỏ hàng
+    findCartItem: (ref) => {
+        const sRef = String(ref);
+        return window.modPos.cart.find(x => String(x.line_id) === sRef)
+            || window.modPos.cart.find(x => String(x.product_id) === sRef);
+    },
+
+    // Thêm sản phẩm vào giỏ hàng (Gắn Kho xuất mặc định & Hỗ trợ ghép nhiều kho cho cùng 1 SP)
     addToCart: (productId) => {
         const p = window.modPos.products.find(x => x.id === productId);
         if (!p) return;
 
-        const existing = window.modPos.cart.find(x => x.product_id === productId);
+        const targetWhId = window.modPos.defaultWarehouseId || 'W_1787251173853';
+        const targetWhName = window.modPos.getWarehouseName(targetWhId);
+        const existing = window.modPos.cart.find(x => x.product_id === productId && x.source_type !== 'SUPPLIER_DROPSHIP' && String(x.warehouse_id) === String(targetWhId));
         if (existing) {
             existing.quantity += 1;
         } else {
-            const price = window.modPos.getCurrentTierPrice(p);
+            const price = window.modPos.getCurrentTierPrice(p, targetWhId, null);
             window.modPos.cart.push({
+                line_id: window.modPos.nextLineId(),
                 product_id: p.id,
                 sku: p.sku || '',
                 product_name: p.product_name,
                 price: price,
+                custom_price_edited: false,
                 quantity: 1,
                 image_url: p.image_url,
+                warehouse_id: targetWhId,
+                warehouse_name: targetWhName,
+                source_type: 'WAREHOUSE',
+                supplier_id: null,
+                supplier_name: '',
+                supplier_location: '',
                 warranty_type: 'STANDARD',
                 warranty_months: 24
             });
@@ -1225,9 +1564,136 @@ window.modPos = {
         window.modPos.renderCart();
     },
 
+    // Đổi nguồn xuất cho từng dòng hàng trong giỏ (Kho chi nhánh HOẶC Bán sang tay từ Kho NCC -> tự cập nhật giá chuẩn khu vực/NCC!)
+    changeCartWarehouse: (lineRef, newVal) => {
+        const item = window.modPos.findCartItem(lineRef);
+        if (!item || !newVal) return;
+        const p = window.modPos.products.find(x => x.id === item.product_id);
+        const oldPrice = parseFloat(item.price) || 0;
+        const fmt = (n) => new Intl.NumberFormat('vi-VN').format(Math.round(parseFloat(n) || 0));
+
+        if (String(newVal).startsWith('SUP:')) {
+            const supIdx = parseInt(String(newVal).slice(4), 10);
+            const supList = p ? window.modPos.getSupplierStocksList(p) : [];
+            const sup = supList[supIdx];
+            if (!sup) return;
+
+            item.source_type = 'SUPPLIER_DROPSHIP';
+            item.supplier_id = sup.supplier_id || null;
+            item.supplier_name = sup.supplier_name || '';
+            item.supplier_location = sup.location || '';
+            item.warehouse_id = window.modPos.defaultWarehouseId || 'W_1787251173853';
+            item.warehouse_name = `NCC: ${sup.location || sup.supplier_name || 'Sang tay'}`;
+
+            if (p && !item.custom_price_edited) {
+                const newPrice = window.modPos.getCurrentTierPrice(p, item.warehouse_id, {
+                    source_type: 'SUPPLIER_DROPSHIP',
+                    supplier_id: item.supplier_id,
+                    supplier_name: item.supplier_name,
+                    supplier_location: item.supplier_location,
+                    supplier_index: supIdx
+                });
+                if (newPrice > 0) item.price = newPrice;
+                if (newPrice !== oldPrice && typeof window.showToast === 'function') {
+                    window.showToast('info', `🚚 Đổi sang bán sang tay [${sup.location || sup.supplier_name}] → Giá: ${fmt(newPrice)} đ`);
+                }
+            }
+            window.modPos.renderCart();
+            return;
+        }
+
+        const newWhId = newVal;
+        const newWhName = window.modPos.getWarehouseName(newWhId);
+        const newPrice = (!item.custom_price_edited && p) ? window.modPos.getCurrentTierPrice(p, newWhId, null) : item.price;
+
+        // Nếu đã có 1 dòng khác cùng sản phẩm, cùng kho, cùng gói BH & cùng đơn giá -> gộp lại cho gọn
+        const dup = window.modPos.cart.find(x =>
+            x !== item &&
+            x.product_id === item.product_id &&
+            x.source_type !== 'SUPPLIER_DROPSHIP' &&
+            String(x.warehouse_id) === String(newWhId) &&
+            x.warranty_type === item.warranty_type &&
+            parseFloat(x.price) === parseFloat(newPrice)
+        );
+        if (dup) {
+            dup.quantity += item.quantity;
+            if (item.custom_price_edited) dup.custom_price_edited = true;
+            window.modPos.cart = window.modPos.cart.filter(x => x !== item);
+        } else {
+            item.source_type = 'WAREHOUSE';
+            item.supplier_id = null;
+            item.supplier_name = '';
+            item.supplier_location = '';
+            item.warehouse_id = newWhId;
+            item.warehouse_name = newWhName;
+            if (!item.custom_price_edited && newPrice > 0) item.price = newPrice;
+        }
+        if (!item.custom_price_edited && newPrice !== oldPrice && typeof window.showToast === 'function') {
+            window.showToast('info', `🏢 Đổi sang [${newWhName}] → Tự động áp giá khu vực: ${fmt(newPrice)} đ`);
+        }
+        window.modPos.renderCart();
+    },
+
+    // Tách 1 sản phẩm ra xuất từ 2 kho khác nhau ngay trên cùng 1 đơn hàng (Đơn ghép đa kho)
+    splitCartLine: (lineRef) => {
+        const item = window.modPos.findCartItem(lineRef);
+        if (!item) return;
+        const whs = window.modPos.warehouses || [];
+        if (whs.length < 2) {
+            return alert('Hệ thống hiện chỉ có 1 kho nên không cần tách kho!');
+        }
+        if (item.quantity <= 1) {
+            return alert('Số lượng cần lớn hơn 1 để tách xuất từ 2 kho (VD: 10 tấm pin tách 4 tấm Kho Gia Lai + 6 tấm Kho Tổng Biên Hoà)!');
+        }
+        const p = window.modPos.products.find(x => x.id === item.product_id);
+        const curStock = p ? window.modPos.getProductWarehouseStock(p, item.warehouse_id) : 0;
+        const suggestedKeep = (curStock > 0 && curStock < item.quantity) ? curStock : Math.floor(item.quantity / 2);
+        const suggestedMove = item.quantity - suggestedKeep;
+
+        // Chọn kho đích ưu tiên kho đang còn nhiều tồn nhất
+        const otherWhs = whs.filter(w => String(w.id) !== String(item.warehouse_id));
+        otherWhs.sort((a, b) => (p ? window.modPos.getProductWarehouseStock(p, b.id) - window.modPos.getProductWarehouseStock(p, a.id) : 0));
+        const targetWh = otherWhs[0];
+
+        const rawInput = prompt(
+            `🔀 TÁCH KHO XUẤT CHO: ${item.product_name} (Tổng SL: ${item.quantity})\n` +
+            `• Kho hiện tại [${item.warehouse_name}] đang tồn: ${curStock}\n` +
+            `• Nhập số lượng muốn chuyển sang xuất tại [${targetWh.name}] (từ 1 đến ${item.quantity - 1}):`,
+            String(suggestedMove)
+        );
+        if (rawInput === null) return;
+        const moveQty = parseInt(String(rawInput).replace(/[^0-9]/g, ''), 10);
+        if (isNaN(moveQty) || moveQty < 1 || moveQty >= item.quantity) {
+            return alert(`Số lượng tách phải nằm trong khoảng từ 1 đến ${item.quantity - 1}!`);
+        }
+
+        item.quantity -= moveQty;
+        const existingOther = window.modPos.cart.find(x =>
+            x !== item &&
+            x.product_id === item.product_id &&
+            String(x.warehouse_id) === String(targetWh.id) &&
+            x.warranty_type === item.warranty_type &&
+            parseFloat(x.price) === parseFloat(item.price)
+        );
+        if (existingOther) {
+            existingOther.quantity += moveQty;
+        } else {
+            window.modPos.cart.push({
+                ...item,
+                line_id: window.modPos.nextLineId(),
+                order_item_id: null,
+                quantity: moveQty,
+                serial_number: '',
+                warehouse_id: targetWh.id,
+                warehouse_name: targetWh.name
+            });
+        }
+        window.modPos.renderCart();
+    },
+
     // Chuyển đổi chính sách bảo hành (BH Hãng vs Giá sỉ đại lý tự BH)
-    toggleCartWarranty: (productId) => {
-        const item = window.modPos.cart.find(x => x.product_id === productId);
+    toggleCartWarranty: (lineRef) => {
+        const item = window.modPos.findCartItem(lineRef);
         if (item) {
             item.warranty_type = (item.warranty_type === 'NO_WARRANTY') ? 'STANDARD' : 'NO_WARRANTY';
             item.warranty_months = (item.warranty_type === 'NO_WARRANTY') ? 0 : 24;
@@ -1236,48 +1702,78 @@ window.modPos = {
     },
 
     // Tăng giảm số lượng sản phẩm
-    updateQty: (productId, delta) => {
-        const item = window.modPos.cart.find(x => x.product_id === productId);
+    updateQty: (lineRef, delta) => {
+        const item = window.modPos.findCartItem(lineRef);
         if (item) {
             item.quantity += delta;
             if (item.quantity <= 0) {
-                window.modPos.cart = window.modPos.cart.filter(x => x.product_id !== productId);
+                window.modPos.cart = window.modPos.cart.filter(x => x !== item);
             }
         }
         window.modPos.renderCart();
     },
 
     // Cập nhật số lượng nhanh khi gõ phím (không re-render toàn bộ DOM để không mất focus)
-    onInputQty: (productId, val) => {
-        const item = window.modPos.cart.find(x => x.product_id === productId);
+    onInputQty: (lineRef, val) => {
+        const item = window.modPos.findCartItem(lineRef);
         if (!item) return;
         const cleanVal = parseInt(val.toString().replace(/[^0-9]/g, ''), 10);
         if (!isNaN(cleanVal) && cleanVal > 0) {
             item.quantity = cleanVal;
             const fmt = (num) => new Intl.NumberFormat('vi-VN').format(num || 0);
-            const totalEl = document.getElementById('cart-item-total-' + productId);
+            const totalEl = document.getElementById('cart-item-total-' + item.line_id);
             if (totalEl) totalEl.innerText = fmt(item.quantity * item.price) + ' đ';
             window.modPos.updateTotal();
         }
     },
 
     // Chốt và chuẩn hóa số lượng khi người dùng rời ô nhập hoặc nhấn Enter
-    setQty: (productId, val) => {
-        const item = window.modPos.cart.find(x => x.product_id === productId);
+    setQty: (lineRef, val) => {
+        const item = window.modPos.findCartItem(lineRef);
         if (!item) return;
         const cleanVal = parseInt(val.toString().replace(/[^0-9]/g, ''), 10);
         item.quantity = (isNaN(cleanVal) || cleanVal <= 0) ? 1 : cleanVal;
         window.modPos.renderCart();
     },
 
-    // Chỉnh sửa đơn giá trực tiếp trong giỏ hàng
-    updateItemPrice: (productId, newPriceVal) => {
-        const item = window.modPos.cart.find(x => x.product_id === productId);
+    // Chỉnh sửa đơn giá trực tiếp trong giỏ hàng (cập nhật ngay từng phím gõ & khóa giữ giá tay)
+    onInputItemPrice: (lineRef, inputEl) => {
+        const rawDigits = String(inputEl.value || '').replace(/[^0-9]/g, '');
+        const rawVal = rawDigits ? parseFloat(rawDigits) : 0;
+        const formatted = rawDigits ? new Intl.NumberFormat('vi-VN').format(rawVal) : '';
+        if (inputEl.value !== formatted) inputEl.value = formatted;
+        window.modPos.updateItemPrice(lineRef, rawVal);
+    },
+
+    updateItemPrice: (lineRef, newPriceVal) => {
+        const item = window.modPos.findCartItem(lineRef);
         if (item) {
-            const rawVal = parseFloat(newPriceVal.toString().replace(/[^0-9]/g, '')) || 0;
+            const rawVal = typeof newPriceVal === 'number'
+                ? newPriceVal
+                : (parseFloat(String(newPriceVal || '').replace(/[^0-9]/g, '')) || 0);
             item.price = rawVal;
+            item.custom_price_edited = true;
+            const fmt = (num) => new Intl.NumberFormat('vi-VN').format(num || 0);
+            const totalEl = document.getElementById('cart-item-total-' + item.line_id);
+            if (totalEl) totalEl.innerText = fmt(item.quantity * item.price) + ' đ';
         }
         window.modPos.updateTotal();
+    },
+
+    // Hoàn trả 1 dòng về đúng giá bảng mặc định (khi Sale chủ động bấm nút ↺)
+    resetItemPriceToDefault: (lineRef) => {
+        const item = window.modPos.findCartItem(lineRef);
+        if (!item) return;
+        const p = window.modPos.products.find(x => x.id === item.product_id);
+        if (p) {
+            item.price = window.modPos.getCurrentTierPrice(
+                p,
+                item.warehouse_id,
+                item.source_type === 'SUPPLIER_DROPSHIP' ? item : null
+            );
+        }
+        item.custom_price_edited = false;
+        window.modPos.renderCart();
     },
 
     // Xóa tất cả trong giỏ
@@ -1289,12 +1785,17 @@ window.modPos = {
         }
     },
 
-    // Tự động tính lại đơn giá toàn bộ giỏ hàng khi đổi khách hoặc đổi cấp VIP
-    recalculateCartPrices: () => {
+    // Tự động tính lại đơn giá giỏ hàng khi đổi khách / đổi cấp VIP (GIỮ NGUYÊN các dòng Sale đã tự sửa giá tay)
+    recalculateCartPrices: (forceResetCustom = false) => {
         window.modPos.cart.forEach(item => {
+            if (!forceResetCustom && item.custom_price_edited) return;
             const p = window.modPos.products.find(x => x.id === item.product_id);
             if (p) {
-                item.price = window.modPos.getCurrentTierPrice(p);
+                item.price = window.modPos.getCurrentTierPrice(
+                    p,
+                    item.warehouse_id,
+                    item.source_type === 'SUPPLIER_DROPSHIP' ? item : null
+                );
             }
         });
         window.modPos.renderCart();
@@ -1337,7 +1838,67 @@ window.modPos = {
         if (clearBtn) clearBtn.classList.remove('hidden');
 
         if (cartDiv) {
+            const whs = window.modPos.warehouses || [];
             cartDiv.innerHTML = window.modPos.cart.map(item => {
+                if (!item.line_id) item.line_id = window.modPos.nextLineId();
+                const lid = item.line_id;
+                const curWhId = item.warehouse_id || window.modPos.defaultWarehouseId;
+                const curWhName = item.warehouse_name || window.modPos.getWarehouseName(curWhId);
+                item.warehouse_id = curWhId;
+                item.warehouse_name = curWhName;
+
+                const prodObj = window.modPos.products.find(x => x.id === item.product_id);
+                const isDropship = item.source_type === 'SUPPLIER_DROPSHIP';
+                const supList = prodObj ? window.modPos.getSupplierStocksList(prodObj) : [];
+                const matchedSupIdx = isDropship
+                    ? supList.findIndex(s =>
+                        (item.supplier_id && Number(s.supplier_id) === Number(item.supplier_id) && String(s.location || '') === String(item.supplier_location || '')) ||
+                        (String(s.supplier_name || '') === String(item.supplier_name || '') && String(s.location || '') === String(item.supplier_location || ''))
+                    )
+                    : -1;
+                const selectedSourceVal = isDropship && matchedSupIdx >= 0 ? `SUP:${matchedSupIdx}` : String(curWhId);
+
+                const curWhStock = isDropship
+                    ? (matchedSupIdx >= 0 ? (parseFloat(supList[matchedSupIdx].qty) || 0) : 0)
+                    : (prodObj ? window.modPos.getProductWarehouseStock(prodObj, curWhId) : 0);
+                const isShortStock = prodObj && !isDropship && (curWhStock < item.quantity);
+                const altWhsWithStock = prodObj
+                    ? whs.filter(w => String(w.id) !== String(curWhId) && window.modPos.getProductWarehouseStock(prodObj, w.id) > 0)
+                    : [];
+
+                const whOptionsHtml = `<optgroup label="🏢 Kho chi nhánh công ty">` + whs.map(w => {
+                    const st = prodObj ? window.modPos.getProductWarehouseStock(prodObj, w.id) : 0;
+                    const stTxt = prodObj ? ` (Tồn: ${st})` : '';
+                    return `<option value="${w.id}" ${!isDropship && String(w.id) === String(curWhId) ? 'selected' : ''}>🏢 ${w.name}${stTxt}</option>`;
+                }).join('') + `</optgroup>` + (supList.length > 0
+                    ? `<optgroup label="🚚 Bán sang tay từ Kho NCC">` + supList.map((s, sIdx) => {
+                        const lbl = s.location ? `${s.location} - ${s.supplier_name || 'NCC'}` : (s.supplier_name || 'NCC');
+                        return `<option value="SUP:${sIdx}" ${selectedSourceVal === 'SUP:' + sIdx ? 'selected' : ''}>🚚 Sang tay: ${lbl} (SL: ${s.qty || 0})</option>`;
+                    }).join('') + `</optgroup>`
+                    : '');
+
+                let shortStockHtml = '';
+                if (isShortStock) {
+                    const quickSwitchBtns = altWhsWithStock.map(w => {
+                        const st = window.modPos.getProductWarehouseStock(prodObj, w.id);
+                        return `<button type="button" onclick="window.modPos.changeCartWarehouse('${lid}', '${w.id}')" class="px-1.5 py-0.5 rounded bg-indigo-600 hover:bg-indigo-700 text-white font-black text-[9px] cursor-pointer transition">👉 Xuất từ ${w.name} (${st})</button>`;
+                    }).join('') + supList.filter(s => (parseFloat(s.qty) || 0) > 0).map((s, sIdx) => {
+                        const realIdx = supList.indexOf(s);
+                        return `<button type="button" onclick="window.modPos.changeCartWarehouse('${lid}', 'SUP:${realIdx}')" class="px-1.5 py-0.5 rounded bg-purple-600 hover:bg-purple-700 text-white font-black text-[9px] cursor-pointer transition">🚚 Sang tay NCC ${s.location || s.supplier_name} (${s.qty})</button>`;
+                    }).join('');
+                    shortStockHtml = `
+                        <div class="bg-amber-50 border border-amber-300 rounded-md px-2 py-1 text-[9px] text-amber-900 space-y-1">
+                            <div class="font-bold"><i class="fas fa-triangle-exclamation text-amber-600 mr-0.5"></i> ${curWhName} chỉ còn <b>${curWhStock}</b> (cần ${item.quantity}).${quickSwitchBtns ? ' Có thể chuyển nguồn xuất:' : ''}</div>
+                            ${quickSwitchBtns ? `<div class="flex flex-wrap gap-1">${quickSwitchBtns}</div>` : ''}
+                        </div>`;
+                } else if (isDropship) {
+                    shortStockHtml = `
+                        <div class="bg-purple-50 border border-purple-200 rounded-md px-2 py-0.5 text-[9px] text-purple-900 font-bold flex items-center gap-1">
+                            <i class="fas fa-truck-ramp-box text-purple-600"></i>
+                            <span>Bán sang tay từ Kho NCC (${item.supplier_location || item.supplier_name}) — Không trừ kho thực công ty</span>
+                        </div>`;
+                }
+
                 const itemTotal = item.quantity * item.price;
                 const hasImg = item.image_url && item.image_url.trim() !== '';
                 const thumbImg = hasImg 
@@ -1345,53 +1906,62 @@ window.modPos = {
                     : '';
 
                 return `
-                <div class="p-1.5 bg-slate-50 hover:bg-amber-50/40 rounded-lg border border-slate-200/80 transition space-y-1">
+                <div class="p-1.5 ${isShortStock ? 'bg-amber-50/40 border-amber-300' : 'bg-slate-50 border-slate-200/80'} hover:bg-amber-50/40 rounded-lg border transition space-y-1">
                     <div class="flex items-start gap-1.5">
                         ${thumbImg}
                         <div class="flex-1 min-w-0">
                             <div class="flex justify-between items-start gap-1">
                                 <p class="font-bold text-slate-800 text-xs leading-snug line-clamp-2 flex-1">${item.product_name}</p>
-                                <button type="button" onclick="window.modPos.updateQty(${item.product_id}, -999)" class="text-slate-300 hover:text-red-500 px-1 py-0.5 transition cursor-pointer shrink-0" title="Xóa món này">
+                                <button type="button" onclick="window.modPos.updateQty('${lid}', -999999)" class="text-slate-300 hover:text-red-500 px-1 py-0.5 transition cursor-pointer shrink-0" title="Xóa món này">
                                     <i class="fas fa-trash-alt text-[9px]"></i>
                                 </button>
                             </div>
-                            <div class="flex items-center gap-1.5 mt-0.5">
-                                <button type="button" onclick="window.modPos.toggleCartWarranty(${item.product_id})" class="text-[9px] font-bold py-0.5 px-1.5 rounded border transition flex items-center gap-1 cursor-pointer ${item.warranty_type === 'NO_WARRANTY' ? 'bg-red-50 text-red-700 border-red-300 font-black' : 'bg-slate-100 text-slate-600 border-slate-200 hover:bg-slate-200'}">
+                            <div class="flex items-center flex-wrap gap-1 mt-1">
+                                <select onchange="window.modPos.changeCartWarehouse('${lid}', this.value)" title="Kho nhận lệnh xuất mặt hàng này" class="text-[9px] font-black py-0.5 px-1.5 rounded border ${isShortStock ? 'bg-amber-100 text-amber-900 border-amber-400' : 'bg-indigo-50 text-indigo-800 border-indigo-200'} outline-none cursor-pointer max-w-[165px] truncate">
+                                    ${whOptionsHtml}
+                                </select>
+                                ${whs.length > 1 && item.quantity > 1 ? `
+                                <button type="button" onclick="window.modPos.splitCartLine('${lid}')" title="Tách mặt hàng này xuất từ 2 kho khác nhau trên cùng 1 đơn" class="text-[9px] font-black py-0.5 px-1.5 rounded border bg-white hover:bg-indigo-50 text-indigo-700 border-indigo-300 cursor-pointer transition flex items-center gap-0.5">
+                                    <i class="fas fa-code-branch text-[8px]"></i> Tách kho
+                                </button>` : ''}
+                                <button type="button" onclick="window.modPos.toggleCartWarranty('${lid}')" class="text-[9px] font-bold py-0.5 px-1.5 rounded border transition flex items-center gap-1 cursor-pointer ${item.warranty_type === 'NO_WARRANTY' ? 'bg-red-50 text-red-700 border-red-300 font-black' : 'bg-slate-100 text-slate-600 border-slate-200 hover:bg-slate-200'}">
                                     <i class="fas ${item.warranty_type === 'NO_WARRANTY' ? 'fa-ban text-red-600' : 'fa-shield-halved text-emerald-600'}"></i>
-                                    <span>${item.warranty_type === 'NO_WARRANTY' ? 'Giá sỉ (Đại lý tự BH)' : 'BH Hãng'}</span>
+                                    <span>${item.warranty_type === 'NO_WARRANTY' ? 'Giá sỉ (Tự BH)' : 'BH Hãng'}</span>
                                 </button>
                             </div>
                         </div>
                     </div>
+                    ${shortStockHtml}
                     
                     <div class="flex justify-between items-center gap-1.5 pt-0.5">
                         <!-- Bộ tăng giảm số lượng (Hỗ trợ gõ trực tiếp số lượng) -->
                         <div class="flex items-center bg-white border border-slate-200 rounded-md shadow-2xs overflow-hidden">
-                            <button type="button" onclick="window.modPos.updateQty(${item.product_id}, -1)" class="w-6 h-6 flex items-center justify-center text-slate-600 hover:bg-slate-100 active:bg-slate-200 font-black text-xs cursor-pointer select-none">-</button>
+                            <button type="button" onclick="window.modPos.updateQty('${lid}', -1)" class="w-6 h-6 flex items-center justify-center text-slate-600 hover:bg-slate-100 active:bg-slate-200 font-black text-xs cursor-pointer select-none">-</button>
                             <input type="number" 
-                                   id="cart-qty-${item.product_id}"
+                                   id="cart-qty-${lid}"
                                    value="${item.quantity}" 
                                    min="1" 
                                    inputmode="numeric"
                                    onclick="this.select()"
                                    onfocus="this.select()"
-                                   oninput="window.modPos.onInputQty(${item.product_id}, this.value)"
-                                   onchange="window.modPos.setQty(${item.product_id}, this.value)"
+                                   oninput="window.modPos.onInputQty('${lid}', this.value)"
+                                   onchange="window.modPos.setQty('${lid}', this.value)"
                                    onkeydown="if(event.key === 'Enter') this.blur()"
                                    class="w-10 sm:w-11 text-center text-xs font-black border-x border-slate-200 text-slate-800 outline-none focus:bg-amber-50 py-0.5 bg-transparent [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                                    title="Bấm để nhập trực tiếp số lượng">
-                            <button type="button" onclick="window.modPos.updateQty(${item.product_id}, 1)" class="w-6 h-6 flex items-center justify-center text-slate-600 hover:bg-slate-100 active:bg-slate-200 font-black text-xs cursor-pointer select-none">+</button>
+                            <button type="button" onclick="window.modPos.updateQty('${lid}', 1)" class="w-6 h-6 flex items-center justify-center text-slate-600 hover:bg-slate-100 active:bg-slate-200 font-black text-xs cursor-pointer select-none">+</button>
                         </div>
 
                         <!-- Đơn giá & Thành tiền -->
                         <div class="flex items-center gap-1 text-right">
+                            ${item.custom_price_edited ? `<button type="button" onclick="window.modPos.resetItemPriceToDefault('${lid}')" title="Giá đã sửa tay (được giữ nguyên khi thêm/bớt SP). Bấm để trả về giá bảng mặc định" class="text-[10px] text-amber-600 hover:text-amber-800 px-1 py-0.5 rounded bg-amber-50 border border-amber-200 cursor-pointer shrink-0"><i class="fas fa-rotate-left"></i></button>` : ''}
                             <input type="text" value="${fmt(item.price)}" 
                                    inputmode="numeric"
-                                   oninput="this.value = new Intl.NumberFormat('vi-VN').format(this.value.replace(/[^0-9]/g, ''))"
-                                   onchange="window.modPos.updateItemPrice(${item.product_id}, this.value)" 
-                                   title="Sửa đơn giá"
-                                   class="w-[72px] text-right font-black text-blue-600 text-xs bg-white border border-slate-200 rounded px-1 py-0.5 outline-none focus:border-blue-500">
-                            <span id="cart-item-total-${item.product_id}" class="font-black text-slate-900 text-xs min-w-[60px]">${fmt(itemTotal)} đ</span>
+                                   oninput="window.modPos.onInputItemPrice('${lid}', this)"
+                                   onchange="window.modPos.updateItemPrice('${lid}', this.value)" 
+                                   title="${item.custom_price_edited ? 'Đơn giá đã sửa tay (được khóa giữ nguyên)' : 'Sửa đơn giá'}"
+                                   class="w-[78px] text-right font-black text-xs bg-white border rounded px-1 py-0.5 outline-none focus:border-blue-500 ${item.custom_price_edited ? 'text-amber-700 border-amber-400 bg-amber-50/40' : 'text-blue-600 border-slate-200'}">
+                            <span id="cart-item-total-${lid}" class="font-black text-slate-900 text-xs min-w-[60px]">${fmt(itemTotal)} đ</span>
                         </div>
                     </div>
                 </div>`;
@@ -1446,22 +2016,49 @@ window.modPos = {
         // ==========================================================
         // TRƯỜNG HỢP 1: ĐANG Ở CHẾ ĐỘ SỬA ĐƠN HÀNG (PUT /api/orders/:id)
         // ==========================================================
+        const orderDefaultWhId = window.modPos.userBranchWarehouseId || window.modPos.defaultWarehouseId;
+        const orderDefaultWhName = window.modPos.getWarehouseName(orderDefaultWhId);
+
         if (window.modPos.editingOrderId) {
             const orderId = window.modPos.editingOrderId;
             const orderCode = window.modPos.editingOrderCode;
+
+            const editItems = window.modPos.cart.map(i => {
+                const whId = i.warehouse_id || window.modPos.defaultWarehouseId;
+                return {
+                    id: i.order_item_id || undefined,
+                    product_id: i.product_id,
+                    sku: i.sku || '',
+                    product_name: i.product_name || '',
+                    quantity: i.quantity,
+                    price: i.price,
+                    serial_number: i.serial_number || '',
+                    note: i.note || '',
+                    warehouse_id: whId,
+                    warehouse_name: i.warehouse_name || window.modPos.getWarehouseName(whId),
+                    source_type: i.source_type || 'WAREHOUSE',
+                    supplier_id: i.supplier_id || null,
+                    supplier_name: i.supplier_name || '',
+                    supplier_location: i.supplier_location || '',
+                    warranty_type: i.warranty_type || 'STANDARD',
+                    warranty_months: (i.warranty_type === 'NO_WARRANTY') ? 0 : (i.warranty_months || 24)
+                };
+            });
+            const editUniqueWhIds = [...new Set(editItems.map(x => x.warehouse_id).filter(Boolean))];
+            const editUniqueWhNames = [...new Set(editItems.map(x => x.warehouse_name).filter(Boolean))];
+            const editHeaderWhId = editUniqueWhIds[0] || orderDefaultWhId;
+            const editHeaderWhName = editUniqueWhNames.length > 1
+                ? ('Đa kho: ' + editUniqueWhNames.join(' + '))
+                : (editUniqueWhNames[0] || orderDefaultWhName);
 
             const payload = {
                 customer_id: customerId,
                 customer_name: customerName,
                 total_amount: subtotal,
-                items: window.modPos.cart.map(i => ({
-                    product_id: i.product_id,
-                    quantity: i.quantity,
-                    price: i.price,
-                    serial_number: i.serial_number || '',
-                    warranty_type: i.warranty_type || 'STANDARD',
-                    warranty_months: (i.warranty_type === 'NO_WARRANTY') ? 0 : (i.warranty_months || 24)
-                }))
+                warehouse_id: editHeaderWhId,
+                warehouse_name: editHeaderWhName,
+                warehouse_dispatch_confirmed: true,
+                items: editItems
             };
 
             if (btn) {
@@ -1477,7 +2074,7 @@ window.modPos = {
                 });
                 const data = await res.json();
                 if (data.success) {
-                    alert("✅ ĐÃ CẬP NHẬT THÀNH CÔNG SẢN PHẨM CHO ĐƠN HÀNG: " + orderCode + "!");
+                    alert("✅ ĐÃ CẬP NHẬT THÀNH CÔNG SẢN PHẨM & KHO XUẤT CHO ĐƠN HÀNG: " + orderCode + "!");
                     window.posEditingOrder = null;
                     window.modPos.editingOrderId = null;
                     window.modPos.editingOrderCode = null;
@@ -1503,6 +2100,32 @@ window.modPos = {
         // ==========================================================
         // TRƯỜNG HỢP 2: TẠO ĐƠN HÀNG MỚI (POST /api/orders)
         // ==========================================================
+        const mappedItems = window.modPos.cart.map(i => {
+            const whId = i.warehouse_id || window.modPos.defaultWarehouseId;
+            return {
+                product_id: i.product_id,
+                sku: i.sku || '',
+                product_name: i.product_name || '',
+                quantity: i.quantity,
+                price: i.price,
+                serial_number: i.serial_number || '',
+                warehouse_id: whId,
+                warehouse_name: i.warehouse_name || window.modPos.getWarehouseName(whId),
+                source_type: i.source_type || 'WAREHOUSE',
+                supplier_id: i.supplier_id || null,
+                supplier_name: i.supplier_name || '',
+                supplier_location: i.supplier_location || '',
+                warranty_type: i.warranty_type || 'STANDARD',
+                warranty_months: (i.warranty_type === 'NO_WARRANTY') ? 0 : (i.warranty_months || 24)
+            };
+        });
+        const uniqueWhIds = [...new Set(mappedItems.map(x => x.warehouse_id).filter(Boolean))];
+        const uniqueWhNames = [...new Set(mappedItems.map(x => x.warehouse_name).filter(Boolean))];
+        const createHeaderWhId = window.modPos.userBranchWarehouseId || uniqueWhIds[0] || orderDefaultWhId;
+        const createHeaderWhName = uniqueWhNames.length > 1
+            ? ('Đa kho: ' + uniqueWhNames.join(' + '))
+            : (uniqueWhNames[0] || orderDefaultWhName);
+
         const payload = {
             customer_id: customerId,
             customer_name: customerName,
@@ -1510,14 +2133,9 @@ window.modPos = {
             paid_amount: 0,
             payment_method: 'TIEN_MAT',
             notes: '',
-            items: window.modPos.cart.map(i => ({
-                product_id: i.product_id,
-                quantity: i.quantity,
-                price: i.price,
-                serial_number: i.serial_number || '',
-                warranty_type: i.warranty_type || 'STANDARD',
-                warranty_months: (i.warranty_type === 'NO_WARRANTY') ? 0 : (i.warranty_months || 24)
-            }))
+            warehouse_id: createHeaderWhId,
+            warehouse_name: createHeaderWhName,
+            items: mappedItems
         };
 
         if (btn) {
@@ -1542,21 +2160,24 @@ window.modPos = {
                     created_at: new Date().toLocaleString('vi-VN')
                 };
 
-                // Hiển thị modal thành công
+                // Hiển thị modal thành công kèm danh sách kho sẽ nhận lệnh xuất
                 const fmt = (num) => new Intl.NumberFormat('vi-VN').format(num || 0);
                 const succCode = document.getElementById('success-order-code');
                 const succCust = document.getElementById('success-cust-name');
+                const succWh = document.getElementById('success-wh-summary');
                 const succTot = document.getElementById('success-total-amount');
                 const succModal = document.getElementById('pos-success-modal');
 
                 if (succCode) succCode.innerText = data.order_code;
                 if (succCust) succCust.innerText = customerName;
+                if (succWh) succWh.innerText = uniqueWhNames.length > 1 ? `🔀 Ghép ${uniqueWhNames.length} kho (${uniqueWhNames.join(' + ')})` : (uniqueWhNames[0] || orderDefaultWhName);
                 if (succTot) succTot.innerText = fmt(subtotal) + ' đ';
                 if (succModal) succModal.classList.remove('hidden');
 
-                // Xóa giỏ hàng
+                // Xóa giỏ hàng & tải lại tồn kho mới nhất
                 window.modPos.cart = [];
                 window.modPos.renderCart();
+                window.modPos.load();
             } else {
                 alert("❌ Lỗi tạo đơn: " + (data.error || "Không xác định"));
             }

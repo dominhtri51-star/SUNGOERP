@@ -1230,13 +1230,13 @@
                 (active ? ('active ' + TIER_META[bt].border) : 'border-slate-200 bg-white hover:border-slate-300');
         });
 
-        // Đồng bộ lại đơn giá sản phẩm trong giỏ theo mức mới chọn
+        // Đồng bộ lại đơn giá sản phẩm chưa sửa tay trong giỏ theo mức mới chọn (GIỮ NGUYÊN giá đã chỉnh tay)
         if (state.cart.length > 0) {
             state.cart.forEach(it => {
+                if (it.custom_price_edited) return;
                 const p = state.productsById.get(it.product_id);
                 if (p) {
                     it.price = getTierPrice(p, t);
-                    it.custom_price_edited = false;
                 }
             });
             renderCart();
@@ -1426,8 +1426,9 @@
                         <div class="flex items-center gap-1.5 flex-1 min-w-[160px]">
                             <span class="text-[11px] font-bold text-slate-600 whitespace-nowrap">Đơn giá:</span>
                             <input type="number" min="${floor}" step="10000" value="${Math.round(it.price)}"
+                                oninput="window.modBranchPos.onInputCartItemPrice(${idx}, this.value)"
                                 onchange="window.modBranchPos.setCartItemPrice(${idx}, this.value)"
-                                class="w-full max-w-[130px] px-2 py-1 rounded-lg border border-slate-300 bg-white text-xs font-black text-slate-900 outline-none focus:border-emerald-500" />
+                                class="w-full max-w-[130px] px-2 py-1 rounded-lg border ${it.custom_price_edited ? 'border-amber-400 bg-amber-50/50 text-amber-800' : 'border-slate-300 bg-white text-slate-900'} text-xs font-black outline-none focus:border-emerald-500" />
                         </div>
                         <div class="flex items-center gap-1">
                             <button type="button" onclick="window.modBranchPos.bumpItemPrice(${idx}, 50000)" title="Cộng thêm 50.000đ vào đơn giá"
@@ -1463,6 +1464,15 @@
         it.quantity = Math.max(1, parseInt(val || '1', 10) || 1);
         renderCart();
         renderProducts();
+    }
+
+    function onInputCartItemPrice(idx, val) {
+        const it = state.cart[idx];
+        if (!it) return;
+        const num = Math.max(0, Math.round(parseFloat(val) || 0));
+        it.price = num;
+        it.custom_price_edited = true;
+        updateTotals();
     }
 
     function setCartItemPrice(idx, val) {
@@ -3599,6 +3609,7 @@
         addToCart,
         stepCartQty,
         setCartQty,
+        onInputCartItemPrice,
         setCartItemPrice,
         bumpItemPrice,
         removeCartItem,
