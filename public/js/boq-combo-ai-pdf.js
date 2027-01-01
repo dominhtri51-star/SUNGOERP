@@ -515,7 +515,7 @@
                     <div class="flex items-center justify-between gap-3 text-xs font-bold text-slate-700">
                         <label class="flex items-center gap-2 cursor-pointer">
                             <input type="checkbox" id="mob-step2-vat" class="w-4 h-4 accent-amber-500 rounded">
-                            <span>Bao gồm VAT (8%)</span>
+                            <span>Bao gồm VAT (10%)</span>
                         </label>
                         <label class="flex items-center gap-2 cursor-pointer">
                             <input type="checkbox" id="mob-step2-labor" class="w-4 h-4 accent-amber-500 rounded">
@@ -1199,8 +1199,8 @@
             const isVatChecked = !!document.getElementById('chk-vat')?.checked;
 
             const vatNote = includeLabor
-                ? (isVatChecked ? '• Báo giá đã bao gồm thuế VAT (8%) và trọn gói vật tư phụ, nhân công lắp đặt hoàn thiện.' : '• Báo giá chưa bao gồm thuế VAT (8%). Đã bao gồm trọn gói vật tư phụ & nhân công lắp đặt.')
-                : (isVatChecked ? '• Báo giá đã bao gồm thuế VAT (8%). Chưa bao gồm chi phí nhân công lắp đặt.' : '• Báo giá chưa bao gồm thuế VAT (8%) và chưa bao gồm chi phí nhân công lắp đặt.');
+                ? (isVatChecked ? '• Báo giá đã bao gồm thuế VAT (10%) và trọn gói vật tư phụ, nhân công lắp đặt hoàn thiện.' : '• Báo giá chưa bao gồm thuế VAT (10%). Đã bao gồm trọn gói vật tư phụ & nhân công lắp đặt.')
+                : (isVatChecked ? '• Báo giá đã bao gồm thuế VAT (10%). Chưa bao gồm chi phí nhân công lắp đặt.' : '• Báo giá chưa bao gồm thuế VAT (10%) và chưa bao gồm chi phí nhân công lắp đặt.');
 
             const notes = [
                 vatNote,
