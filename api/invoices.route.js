@@ -286,11 +286,11 @@ router.post('/sync-pending', async (req, res) => {
                            p.accounting_code,
                            p.accounting_name,
                            p.unit,
-                           COALESCE(p.vat_rate, 10) as prod_vat_rate
+                           COALESCE(oi.vat_rate, p.vat_rate, $2::numeric, 10) as prod_vat_rate
                     FROM order_items oi
                     LEFT JOIN products p ON oi.product_id = p.id
                     WHERE oi.order_id = $1
-                `, [o.id]);
+                `, [o.id, (o.vat_policy_rate !== null && o.vat_policy_rate !== undefined && !isNaN(Number(o.vat_policy_rate))) ? Number(o.vat_policy_rate) : 10]);
 
                 const totalOrderFees = (parseFloat(o.shipping_fee) || 0) + (parseFloat(o.station_fee) || 0) + (parseFloat(o.packaging_fee) || 0) + (parseFloat(o.handling_fee) || 0) + (parseFloat(o.other_fee) || 0);
                 const bomApplied = taxInvoiceBom.transformItemsWithRules(itemsRes.rows || [], activeBomRules, { shippingFee: totalOrderFees });
@@ -310,7 +310,8 @@ router.post('/sync-pending', async (req, res) => {
                 // Nếu đơn không có dòng sản phẩm cụ thể, tạo 1 dòng mặc định
                 if (itemsSnapshot.length === 0) {
                     const gross = parseFloat(o.total_amount || 0);
-                    const net = Math.round(gross / 1.1);
+                    const orderVatRate = (o.vat_policy_rate !== null && o.vat_policy_rate !== undefined && !isNaN(Number(o.vat_policy_rate))) ? Number(o.vat_policy_rate) : 10;
+                    const net = Math.round(gross / (1 + orderVatRate / 100));
                     const vat = gross - net;
                     totalBeforeTax = net;
                     totalVat = vat;
@@ -324,7 +325,7 @@ router.post('/sync-pending', async (req, res) => {
                         quantity: 1,
                         unit_price: net,
                         gross_price: gross,
-                        vat_rate: 10,
+                        vat_rate: orderVatRate,
                         vat_amount: vat,
                         total_amount: gross
                     });

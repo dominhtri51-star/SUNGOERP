@@ -3024,7 +3024,9 @@
             </div>`;
         }
 
-        const quoteNotes = sys.quote_notes || 'Cảm ơn Quý khách đã tin tưởng và sử dụng sản phẩm của chúng tôi!';
+        const quoteNotes = (o.quote_notes_snapshot && String(o.quote_notes_snapshot).trim())
+            ? String(o.quote_notes_snapshot).trim()
+            : (sys.quote_notes || 'Cảm ơn Quý khách đã tin tưởng và sử dụng sản phẩm của chúng tôi!');
         const leftSign = sys.quote_left_sign_title || 'KHÁCH HÀNG';
         const rightSign = sys.quote_right_sign_title || 'NGƯỜI BÁN';
 

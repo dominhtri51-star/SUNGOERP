@@ -743,8 +743,15 @@
                 <!-- ĐIỀU KHOẢN & GHI CHÚ -->
                 <div class="text-[10px] text-slate-600 mb-4 leading-relaxed border-t border-dashed border-slate-200 pt-2">
                     <strong>Điều khoản & Ghi chú:</strong>
-                    <div>- Đơn giá đã bao gồm thuế VAT 10%.</div>
-                    <div>- Giá chưa bao gồm phí vận chuyển. Bàn giao hàng hoá tại kho khách có nhu cầu gửi chành vui lòng liên hệ với nhân viên.</div>
+                    ${(() => {
+                        const rawNotes = (o.quote_notes_snapshot && String(o.quote_notes_snapshot).trim())
+                            ? String(o.quote_notes_snapshot).trim()
+                            : ((sys && sys.quote_notes && String(sys.quote_notes).trim())
+                                ? String(sys.quote_notes).trim()
+                                : '- Đơn giá đã bao gồm thuế VAT 10%.\n- Giá chưa bao gồm phí vận chuyển. Bàn giao hàng hoá tại kho khách có nhu cầu gửi chành vui lòng liên hệ với nhân viên.');
+                        const escLine = (s) => String(s || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+                        return rawNotes.split('\n').filter(l => l.trim() !== '').map(l => `<div>${escLine(l)}</div>`).join('');
+                    })()}
                     ${(() => {
                         const hasNoWar = (o.items || []).some(i => i.warranty_type === 'NO_WARRANTY');
                         return hasNoWar ? `<div class="mt-0.5 text-rose-700 font-semibold">• Lưu ý: Các thiết bị giá sỉ không bảo hành theo thỏa thuận cam kết giữa hai bên.</div>` : '';

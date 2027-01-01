@@ -58,6 +58,11 @@ const intercompanyOrder = require('../services/intercompanyOrder.service');
                 ALTER TABLE order_items ADD COLUMN IF NOT EXISTS supplier_id INT DEFAULT NULL;
                 ALTER TABLE order_items ADD COLUMN IF NOT EXISTS supplier_name VARCHAR(255) DEFAULT '';
                 ALTER TABLE order_items ADD COLUMN IF NOT EXISTS supplier_location VARCHAR(255) DEFAULT '';
+                ALTER TABLE order_items ADD COLUMN IF NOT EXISTS vat_rate NUMERIC;
+                ALTER TABLE orders ADD COLUMN IF NOT EXISTS quote_notes_snapshot TEXT;
+                ALTER TABLE orders ADD COLUMN IF NOT EXISTS vat_policy_rate NUMERIC;
+                ALTER TABLE orders ADD COLUMN IF NOT EXISTS is_locked BOOLEAN DEFAULT FALSE;
+                ALTER TABLE orders ADD COLUMN IF NOT EXISTS locked_at TIMESTAMPTZ;
                 ALTER TABLE orders ADD COLUMN IF NOT EXISTS warehouse_id VARCHAR(50);
                 ALTER TABLE orders ADD COLUMN IF NOT EXISTS warehouse_name VARCHAR(255);
                 ALTER TABLE orders ADD COLUMN IF NOT EXISTS warehouse_dispatch_confirmed BOOLEAN DEFAULT FALSE;
@@ -640,7 +645,7 @@ router.get('/', async (req, res) => {
                     SELECT oi.id, oi.order_id, COALESCE(oi.product_name, p.product_name, 'Thiết bị') as product_name, 
                            COALESCE(oi.sku, p.sku, 'N/A') as sku, 
                            COALESCE(p.unit, 'Bộ') as unit,
-                           COALESCE(p.vat_rate, 10)::numeric as vat_rate,
+                           COALESCE(oi.vat_rate, p.vat_rate, 10)::numeric as vat_rate,
                            p.accounting_code,
                            p.accounting_name,
                            oi.price, COALESCE(oi.quantity, 1) as quantity, oi.product_id,
@@ -783,7 +788,7 @@ router.get('/:id', async (req, res) => {
                        COALESCE(oi.product_name, p.product_name, 'Thiết bị') as product_name, 
                        COALESCE(oi.sku, p.sku, 'N/A') as sku,
                        COALESCE(p.unit, 'Bộ') as unit,
-                       COALESCE(p.vat_rate, 10)::numeric as vat_rate,
+                       COALESCE(oi.vat_rate, p.vat_rate, 10)::numeric as vat_rate,
                        p.accounting_code,
                        p.accounting_name,
                        COALESCE(NULLIF(oi.cost_price, 0), p.import_price, 0) as import_price,
@@ -1051,6 +1056,7 @@ router.post('/', async (req, res) => {
                            COALESCE(NULLIF(wholesale_price::text, '')::numeric, 0) as wholesale_price,
                            COALESCE(NULLIF(retail_price::text, '')::numeric, 0) as retail_price,
                            price_2, price_3, price_4, price_5, price_6,
+                           COALESCE(vat_rate, 10)::numeric as vat_rate,
                            warehouse_prices, supplier_stocks
                     FROM products WHERE id = ANY($1::int[])
                 `, [pIds]);
@@ -1105,6 +1111,10 @@ router.post('/', async (req, res) => {
                     }
                 }
                 item._resolvedCostPrice = Math.round(impPrice);
+                const parsedItemVat = (item.vat_rate !== undefined && item.vat_rate !== null && item.vat_rate !== '' && !isNaN(Number(item.vat_rate)))
+                    ? Number(item.vat_rate)
+                    : ((pInfo.vat_rate !== undefined && pInfo.vat_rate !== null && !isNaN(Number(pInfo.vat_rate))) ? Number(pInfo.vat_rate) : 10);
+                item._resolvedVatRate = parsedItemVat;
                 subtotal += qty * price;
                 cogs += qty * impPrice;
             }
@@ -1195,6 +1205,19 @@ router.post('/', async (req, res) => {
 
         const genSignToken = 'qt_' + crypto.randomBytes(16).toString('hex');
         const creatorUserId = req.user?.id ? parseInt(req.user.id, 10) : null;
+        // Đóng băng điều khoản hóa đơn & chính sách thuế VAT tại thời điểm tạo đơn (không bị ảnh hưởng nếu sau này đổi chính sách thuế/giá)
+        let frozenQuoteNotes = null;
+        try {
+            const qnRes = await client.query("SELECT setting_value FROM system_settings WHERE setting_key = 'quote_notes' LIMIT 1");
+            if (qnRes.rows.length > 0 && qnRes.rows[0].setting_value) {
+                frozenQuoteNotes = String(qnRes.rows[0].setting_value).trim();
+            }
+        } catch (_) {}
+        const resolvedItemVats = (items || []).map(it => it._resolvedVatRate).filter(v => Number.isFinite(v));
+        const frozenVatPolicyRate = resolvedItemVats.length > 0
+            ? (resolvedItemVats.every(v => v === 8) ? 8 : (resolvedItemVats.every(v => v === 0) ? 0 : 10))
+            : 10;
+
         const orderRes = await client.query(`
             INSERT INTO orders (
                 order_code, customer_id, customer_name, subtotal_amount, total_amount, paid_amount, 
@@ -1202,14 +1225,16 @@ router.post('/', async (req, res) => {
                 shipping_fee, station_fee, packaging_fee, handling_fee, other_fee, other_fee_note,
                 discount_amount, points_discount, cost_of_goods, gross_profit, net_profit,
                 cost_fund_source, sync_accounting, fee_payer, quote_sign_token,
-                warehouse_id, warehouse_name, created_by_user_id, intercompany_delivery_mode, created_at
+                warehouse_id, warehouse_name, created_by_user_id, intercompany_delivery_mode,
+                quote_notes_snapshot, vat_policy_rate, created_at
             ) VALUES (
                 $1, $2, $3, $4, $5, $6, 
                 $7, $8, 'PENDING', $9,
                 $10, $11, $12, $13, $14, $15,
                 $16, $17, $18, $19, $20,
                 $21, $22, $23, $24,
-                $25, $26, $27, $28, NOW()
+                $25, $26, $27, $28,
+                $29, $30, NOW()
             ) RETURNING id
         `, [
             order_code, customer_id || null, customer_name || 'Khách Lẻ', subtotal, finalTotal, finalPaid,
@@ -1217,7 +1242,8 @@ router.post('/', async (req, res) => {
             shipFee, stnFee, packFee, handFee, othFee, othNote,
             discAmount, ptsDiscount, cogs, grossProfit, netProfit,
             fundSource, shouldSync, finalFeePayer, genSignToken,
-            branchWh.id, branchWh.name, creatorUserId, finalDeliveryMode
+            branchWh.id, branchWh.name, creatorUserId, finalDeliveryMode,
+            frozenQuoteNotes, frozenVatPolicyRate
         ]);
         const orderId = orderRes.rows[0].id;
 
@@ -1269,15 +1295,16 @@ router.post('/', async (req, res) => {
                 const warType = (item.warranty_type === 'NO_WARRANTY') ? 'NO_WARRANTY' : 'STANDARD';
                 const warMonths = resolveWarrantyMonths(prodName, item.warranty_months, warType);
                 const lockedCost = item._resolvedCostPrice || 0;
-                itemValues.push(`($${pIdx}, $${pIdx+1}, $${pIdx+2}, $${pIdx+3}, $${pIdx+4}, $${pIdx+5}, $${pIdx+6}, $${pIdx+7}, $${pIdx+8}, $${pIdx+9}, $${pIdx+10}, $${pIdx+11}, $${pIdx+12}, $${pIdx+13}, $${pIdx+14}, $${pIdx+15}, $${pIdx+16}, $${pIdx+17})`);
+                const lockedVat = Number.isFinite(item._resolvedVatRate) ? item._resolvedVatRate : 10;
+                itemValues.push(`($${pIdx}, $${pIdx+1}, $${pIdx+2}, $${pIdx+3}, $${pIdx+4}, $${pIdx+5}, $${pIdx+6}, $${pIdx+7}, $${pIdx+8}, $${pIdx+9}, $${pIdx+10}, $${pIdx+11}, $${pIdx+12}, $${pIdx+13}, $${pIdx+14}, $${pIdx+15}, $${pIdx+16}, $${pIdx+17}, $${pIdx+18})`);
                 itemParams.push(
                     orderId, item.product_id, qty, price, itemTotal, serial, note, sku, prodName, whId, whName, warType, warMonths,
-                    lockedCost, item._sourceType || 'WAREHOUSE', item._supplierId || null, item._supplierName || '', item._supplierLocation || ''
+                    lockedCost, item._sourceType || 'WAREHOUSE', item._supplierId || null, item._supplierName || '', item._supplierLocation || '', lockedVat
                 );
-                pIdx += 18;
+                pIdx += 19;
             }
             await client.query(
-                `INSERT INTO order_items (order_id, product_id, quantity, price, total, serial_number, note, sku, product_name, warehouse_id, warehouse_name, warranty_type, warranty_months, cost_price, source_type, supplier_id, supplier_name, supplier_location) VALUES ${itemValues.join(', ')}`,
+                `INSERT INTO order_items (order_id, product_id, quantity, price, total, serial_number, note, sku, product_name, warehouse_id, warehouse_name, warranty_type, warranty_months, cost_price, source_type, supplier_id, supplier_name, supplier_location, vat_rate) VALUES ${itemValues.join(', ')}`,
                 itemParams
             );
 
@@ -1588,19 +1615,23 @@ router.put('/:id', async (req, res) => {
             
             // 1. Kiểm tra chênh lệch số lượng mặt hàng theo TỪNG KHO CHI NHÁNH (WAREHOUSE) và từng KHO NCC (SUPPLIER_DROPSHIP)
             const oldItemsRes = await client.query(
-                "SELECT id, product_id, quantity, COALESCE(cost_price, 0) as cost_price, warehouse_id, warehouse_name, COALESCE(source_type, 'WAREHOUSE') as source_type, supplier_id, COALESCE(supplier_name, '') as supplier_name, COALESCE(supplier_location, '') as supplier_location FROM order_items WHERE order_id = $1",
+                "SELECT id, product_id, quantity, COALESCE(cost_price, 0) as cost_price, vat_rate, warehouse_id, warehouse_name, COALESCE(source_type, 'WAREHOUSE') as source_type, supplier_id, COALESCE(supplier_name, '') as supplier_name, COALESCE(supplier_location, '') as supplier_location FROM order_items WHERE order_id = $1",
                 [orderIdInt]
             );
             const oldItemById = new Map();
             const oldWhByPid = new Map();
             const oldCostByKey = new Map();
             const oldCostByPid = new Map();
+            const oldVatByPid = new Map();
             const pidHadExplicitWh = new Set();
             const oldQtyMap = {};
             const oldDropshipItems = [];
             for (const oldItem of oldItemsRes.rows) {
                 if (oldItem.id) oldItemById.set(String(oldItem.id), oldItem);
                 const pid = parseInt(oldItem.product_id, 10);
+                if (pid && oldItem.vat_rate !== null && oldItem.vat_rate !== undefined && !oldVatByPid.has(pid)) {
+                    oldVatByPid.set(pid, Number(oldItem.vat_rate));
+                }
                 const oldCost = parseSafeNum(oldItem.cost_price);
                 if (pid && oldCost > 0) {
                     const srcKey = `${pid}__${oldItem.source_type || 'WAREHOUSE'}__${oldItem.warehouse_id || fallbackOrderWhId}`;
@@ -1824,12 +1855,32 @@ router.put('/:id', async (req, res) => {
                 impPrice = Math.round(impPrice);
                 newCogs += qty * impPrice;
 
+                // Bảo toàn thuế suất VAT lịch sử đã chốt trên dòng đơn (không bị nhảy theo danh mục mới khi sửa đơn cũ)
+                let lockedItemVat = (prevRow && prevRow.vat_rate !== null && prevRow.vat_rate !== undefined && !isNaN(Number(prevRow.vat_rate)))
+                    ? Number(prevRow.vat_rate)
+                    : ((pid && oldVatByPid.has(pid)) ? oldVatByPid.get(pid) : null);
+                if (lockedItemVat === null && i.vat_rate !== undefined && i.vat_rate !== null && i.vat_rate !== '' && !isNaN(Number(i.vat_rate))) {
+                    lockedItemVat = Number(i.vat_rate);
+                }
+                if (lockedItemVat === null && i.product_id) {
+                    const prodDb = (pool && pool.hq) ? pool.hq : client;
+                    const pvRes = await prodDb.query("SELECT vat_rate FROM products WHERE id = $1 LIMIT 1", [i.product_id]);
+                    if (pvRes.rows.length > 0 && pvRes.rows[0].vat_rate !== null && pvRes.rows[0].vat_rate !== undefined) {
+                        lockedItemVat = Number(pvRes.rows[0].vat_rate);
+                    }
+                }
+                if (lockedItemVat === null || isNaN(lockedItemVat)) {
+                    lockedItemVat = (oldOrder.vat_policy_rate !== null && oldOrder.vat_policy_rate !== undefined && !isNaN(Number(oldOrder.vat_policy_rate)))
+                        ? Number(oldOrder.vat_policy_rate)
+                        : 10;
+                }
+
                 const warType = (i.warranty_type === 'NO_WARRANTY') ? 'NO_WARRANTY' : 'STANDARD';
                 const warMonths = resolveWarrantyMonths(i.product_name, i.warranty_months, warType);
 
                 await client.query(
-                    "INSERT INTO order_items (order_id, product_id, quantity, price, total, serial_number, note, sku, product_name, warehouse_id, warehouse_name, warranty_type, warranty_months, cost_price, source_type, supplier_id, supplier_name, supplier_location) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)", 
-                    [orderIdInt, i.product_id, qty, price, itemTotal, i.serial_number || '', (i.note || '').trim(), i.sku || null, i.product_name || null, i._resolvedWhId, i._resolvedWhName, warType, warMonths, impPrice, i._sourceType || 'WAREHOUSE', i._supplierId || null, i._supplierName || '', i._supplierLocation || '']
+                    "INSERT INTO order_items (order_id, product_id, quantity, price, total, serial_number, note, sku, product_name, warehouse_id, warehouse_name, warranty_type, warranty_months, cost_price, source_type, supplier_id, supplier_name, supplier_location, vat_rate) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)", 
+                    [orderIdInt, i.product_id, qty, price, itemTotal, i.serial_number || '', (i.note || '').trim(), i.sku || null, i.product_name || null, i._resolvedWhId, i._resolvedWhName, warType, warMonths, impPrice, i._sourceType || 'WAREHOUSE', i._supplierId || null, i._supplierName || '', i._supplierLocation || '', lockedItemVat]
                 );
 
                 // Tự động đồng bộ bảo hành theo gói (Chính hãng hoặc Bán sỉ không bảo hành), ngày kích hoạt chuẩn theo ngày lên đơn
@@ -1946,6 +1997,16 @@ router.put('/:id', async (req, res) => {
         }
 
         const isFinalDelivered = customerDebt.isActuallyShippedStatus(finalStatus);
+        const isBecomingCompleted = (finalStatus === 'COMPLETED');
+        let fallbackSnapshotNotes = oldOrder.quote_notes_snapshot || null;
+        if (!fallbackSnapshotNotes) {
+            try {
+                const qnRes = await client.query("SELECT setting_value FROM system_settings WHERE setting_key = 'quote_notes' LIMIT 1");
+                if (qnRes.rows.length > 0 && qnRes.rows[0].setting_value) {
+                    fallbackSnapshotNotes = String(qnRes.rows[0].setting_value).trim();
+                }
+            } catch (_) {}
+        }
         const dispatchActorName = markDispatchConfirmed
             ? `${req.user?.full_name || req.user?.username || 'Hội Sở'} (${scope.isAdmin ? 'Quản Trị' : (scope.isBranchSale ? 'Sale CN' : 'Sale Hội Sở')})`
             : (oldOrder.warehouse_dispatched_by || null);
@@ -1966,7 +2027,11 @@ router.put('/:id', async (req, res) => {
                 warehouse_dispatch_confirmed = CASE WHEN $36::boolean THEN TRUE ELSE COALESCE(warehouse_dispatch_confirmed, FALSE) END,
                 warehouse_dispatched_by = CASE WHEN $36::boolean THEN $37::varchar ELSE warehouse_dispatched_by END,
                 warehouse_dispatched_at = CASE WHEN $36::boolean THEN NOW() ELSE warehouse_dispatched_at END,
-                intercompany_delivery_mode = $39
+                intercompany_delivery_mode = $39,
+                is_locked = CASE WHEN $40::boolean THEN TRUE ELSE COALESCE(is_locked, FALSE) END,
+                locked_at = CASE WHEN $40::boolean THEN COALESCE(locked_at, NOW()) ELSE locked_at END,
+                quote_notes_snapshot = COALESCE(NULLIF(quote_notes_snapshot, ''), $41),
+                vat_policy_rate = COALESCE(vat_policy_rate, 10)
             WHERE id=$38
         `, [
             finalCustomerId, finalCustomerName, finalCustomerPhone, finalCustomerAddress,
@@ -1984,7 +2049,9 @@ router.put('/:id', async (req, res) => {
             markDispatchConfirmed,
             dispatchActorName,
             parseInt(req.params.id, 10),
-            finalDeliveryMode
+            finalDeliveryMode,
+            isBecomingCompleted,
+            fallbackSnapshotNotes
         ]);
         
         // ĐỒNG BỘ SANG SỔ QUỸ KẾ TOÁN (cash_transactions) VÀ SỔ NỢ (debt_transactions)
@@ -2583,7 +2650,11 @@ router.put('/:id/status', async (req, res) => {
                 SET status = $1,
                     dispatched_by = COALESCE($2, dispatched_by),
                     dispatched_at = COALESCE(dispatched_at, NOW()),
-                    warehouse_commission = COALESCE(NULLIF(warehouse_commission, 0), $3)
+                    warehouse_commission = COALESCE(NULLIF(warehouse_commission, 0), $3),
+                    is_locked = CASE WHEN $1 = 'COMPLETED' THEN TRUE ELSE COALESCE(is_locked, FALSE) END,
+                    locked_at = CASE WHEN $1 = 'COMPLETED' THEN COALESCE(locked_at, NOW()) ELSE locked_at END,
+                    quote_notes_snapshot = COALESCE(NULLIF(quote_notes_snapshot, ''), (SELECT setting_value FROM system_settings WHERE setting_key = 'quote_notes' LIMIT 1)),
+                    vat_policy_rate = COALESCE(vat_policy_rate, 10)
                 WHERE id = $4
             `, [status, finalDispatchedBy, calculatedWhCommission, orderId]);
         } else {
@@ -4547,7 +4618,7 @@ router.get('/public-quote/:idOrToken', async (req, res) => {
                    COALESCE(oi.product_name, p.product_name, 'Thiết bị') as product_name, 
                    COALESCE(oi.sku, p.sku, 'N/A') as sku, 
                    COALESCE(p.unit, 'Bộ') as unit,
-                   COALESCE(p.vat_rate, 10)::numeric as vat_rate,
+                   COALESCE(oi.vat_rate, p.vat_rate, 10)::numeric as vat_rate,
                    p.accounting_code,
                    p.accounting_name,
                    oi.price, 

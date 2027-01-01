@@ -2705,41 +2705,46 @@ window.modOrders = {
 
         if (banner) {
             if (isCompleted) {
+                const orderYear = o.created_at ? new Date(o.created_at).getFullYear() : '';
+                const frozenVatRate = (o.vat_policy_rate !== null && o.vat_policy_rate !== undefined && !isNaN(Number(o.vat_policy_rate)))
+                    ? Number(o.vat_policy_rate)
+                    : (orderYear && orderYear < 2027 ? 8 : 10);
+                const archiveVatNote = `<span class="inline-flex items-center gap-1 mt-1 px-2 py-0.5 rounded-md bg-slate-900/10 text-slate-800 text-[10px] font-black"><i class="fas fa-box-archive"></i> Hồ sơ lưu trữ bất biến · Thuế VAT ${frozenVatRate}%${orderYear ? ' (Năm ' + orderYear + ')' : ''} — Đã khóa đơn giá, giá vốn &amp; điều khoản khi hoàn tất</span>`;
                 banner.classList.remove('hidden');
                 if (isAdminFullEdit) {
                     banner.className = 'max-w-7xl mx-auto mb-3 sm:mb-4 bg-purple-50 border-2 border-purple-400/80 rounded-2xl p-3 sm:p-3.5 flex items-start gap-2.5 shadow-2xs';
                     if (bannerIconWrap) bannerIconWrap.className = 'w-8 h-8 rounded-xl bg-purple-600 text-white flex items-center justify-center shrink-0 shadow-2xs mt-0.5';
                     if (bannerIcon) bannerIcon.className = 'fas fa-unlock-keyhole text-xs';
                     if (bannerTitle) {
-                        bannerTitle.innerText = 'Quyền Admin — Được Phép Chỉnh Sửa Đơn Đã Hoàn Thành';
+                        bannerTitle.innerText = 'Hồ Sơ Đơn Hoàn Thành Đã Khóa Lưu Trữ (Admin có quyền mở chỉnh)';
                         bannerTitle.className = 'text-purple-900';
                     }
                     if (bannerBadge) {
-                        bannerBadge.innerText = 'Tự động ghi Sổ Nợ khi chỉnh giá';
+                        bannerBadge.innerText = `VAT ${frozenVatRate}% · Khóa lưu trữ`;
                         bannerBadge.className = 'px-2 py-0.5 rounded-full bg-purple-200/90 text-purple-900 text-[9px] font-black';
                     }
                     if (bannerDesc) {
                         bannerDesc.className = 'text-[11px] text-purple-900 mt-0.5';
-                        bannerDesc.innerHTML = 'Admin có toàn quyền chỉnh sửa sản phẩm, đơn giá, chi phí &amp; thanh toán trên đơn này. Nếu có thay đổi <strong>giá tiền / tổng đơn</strong>, hệ thống sẽ tự động cập nhật công nợ và lưu chứng từ <strong>[Đã chỉnh giá]</strong> vào <strong>Sổ Nợ &amp; Kế Toán Công Nợ 131</strong>.';
+                        bannerDesc.innerHTML = 'Đơn hoàn thành đã chốt nguyên trạng đơn giá, giá vốn, thuế suất &amp; điều khoản hóa đơn — không bị ảnh hưởng khi hệ thống đổi giá hay đổi luật thuế. Riêng Admin nếu cần sửa tay sẽ tự động ghi chứng từ <strong>[Đã chỉnh giá]</strong> vào <strong>Sổ Nợ 131</strong>.<br>' + archiveVatNote;
                     }
                 } else {
                     banner.className = 'max-w-7xl mx-auto mb-3 sm:mb-4 bg-emerald-50 border-2 border-emerald-400/80 rounded-2xl p-3 sm:p-3.5 flex items-start gap-2.5 shadow-2xs';
                     if (bannerIconWrap) bannerIconWrap.className = 'w-8 h-8 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0 shadow-2xs mt-0.5';
                     if (bannerIcon) bannerIcon.className = 'fas fa-lock text-xs';
                     if (bannerTitle) {
-                        bannerTitle.innerText = 'Đơn Hàng Đã Hoàn Thành — Đã Khóa Chỉnh Sửa';
+                        bannerTitle.innerText = 'Đơn Hàng Đã Hoàn Thành — Đã Khóa Hồ Sơ Lưu Trữ';
                         bannerTitle.className = 'text-emerald-900';
                     }
                     if (bannerBadge) {
-                        bannerBadge.innerText = 'Chống Trùng Lặp Công Nợ';
+                        bannerBadge.innerText = `VAT ${frozenVatRate}% · Khóa lưu trữ`;
                         bannerBadge.className = 'px-2 py-0.5 rounded-full bg-emerald-200/80 text-emerald-900 text-[9px] font-black';
                     }
                     if (bannerDesc) {
                         bannerDesc.className = 'text-[11px] text-emerald-800 mt-0.5';
                         if (allowPayAdjust) {
-                            bannerDesc.innerHTML = 'Sản phẩm, giá bán, chi phí &amp; kho đã được khóa an toàn (chỉ <strong>Admin</strong> được mở sửa). Riêng <strong>Kế Toán</strong> được phép điều chỉnh <strong>Thu tại đơn (Cọc/TT)</strong> &amp; <strong>Hình thức TT</strong> ngay trong thẻ <em>Tài Chính &amp; Công Nợ</em> bên dưới.';
+                            bannerDesc.innerHTML = 'Đơn giá, giá vốn, thuế suất &amp; điều khoản in đã được khóa lưu trữ bất biến. Riêng <strong>Kế Toán</strong> được phép điều chỉnh <strong>Thu tại đơn (Cọc/TT)</strong> &amp; <strong>Hình thức TT</strong> bên dưới.<br>' + archiveVatNote;
                         } else {
-                            bannerDesc.innerHTML = 'Đơn hàng đã hoàn tất không thể thêm/sửa sản phẩm, chi phí hay sửa tiền thu tại đơn. Nếu cần chỉnh sửa, vui lòng liên hệ <strong>Admin</strong> hoặc nhập thu công nợ tại <strong>Cổng Kế Toán → Sổ Nợ</strong>.';
+                            bannerDesc.innerHTML = 'Đơn hàng đã hoàn tất được khóa hồ sơ lưu trữ để bảo toàn nguyên trạng đơn giá, thuế suất &amp; công nợ. Mọi khoản thu nợ vui lòng nhập tại <strong>Cổng Kế Toán → Sổ Nợ</strong>.<br>' + archiveVatNote;
                         }
                     }
                 }
@@ -5720,8 +5725,10 @@ window.modOrders = {
             </div>`;
         }
 
-        // 4. Ghi chú & Chữ ký
-        const quoteNotes = sys.quote_notes || 'Cảm ơn Quý khách đã tin tưởng và sử dụng sản phẩm của chúng tôi!';
+        // 4. Ghi chú & Chữ ký (Ưu tiên tuyệt đối bản chụp điều khoản lưu trên đơn hàng để đơn cũ không bị đổi khi chính sách thuế thay đổi)
+        const quoteNotes = (o.quote_notes_snapshot && String(o.quote_notes_snapshot).trim())
+            ? String(o.quote_notes_snapshot).trim()
+            : (sys.quote_notes || 'Cảm ơn Quý khách đã tin tưởng và sử dụng sản phẩm của chúng tôi!');
         const leftSign = sys.quote_left_sign_title || 'KHÁCH HÀNG';
         const rightSign = sys.quote_right_sign_title || 'NGƯỜI BÁN';
 
