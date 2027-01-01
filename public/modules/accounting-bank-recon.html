@@ -1,0 +1,2043 @@
+<div class="w-full min-h-full flex flex-col space-y-4 font-sans pb-28 md:pb-8">
+
+    <!-- HEADER & MAIN ACTION BAR -->
+    <div class="bg-white rounded-2xl shadow-2xs border border-slate-200 p-3.5 sm:p-5 shrink-0 flex flex-col lg:flex-row justify-between items-start lg:items-center gap-3">
+        <div class="flex items-center gap-3">
+            <div class="w-11 h-11 rounded-2xl bg-gradient-to-tr from-indigo-600 via-blue-600 to-cyan-500 flex items-center justify-center text-white shadow-md shadow-indigo-500/20 shrink-0">
+                <i class="fas fa-building-columns text-xl"></i>
+            </div>
+            <div>
+                <div class="flex flex-wrap items-center gap-2">
+                    <h2 class="text-base sm:text-xl font-black text-slate-900">SO KHỚP DÒNG TIỀN &amp; SỔ PHỤ NGÂN HÀNG</h2>
+                    <span class="text-[10px] bg-indigo-100 text-indigo-800 font-black px-2.5 py-0.5 rounded-full border border-indigo-200 uppercase">Sổ Phụ TCB Business · T24 PDF · CSV/ZIP · Nhiều Tệp</span>
+                </div>
+                <p class="text-xs text-slate-500 font-medium mt-0.5">Đối chiếu 2 chiều: <b>Thực chi NCC (331)</b> so với ERP &amp; <b>Thực thu bán hàng</b> so với Hóa đơn bán ra VAT (phát hiện khoản thu chưa xuất hóa đơn).</p>
+            </div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2 w-full lg:w-auto">
+            <input type="file" id="bk-file-input" accept=".pdf,.xlsx,.xls,.csv,.zip" multiple class="hidden" onchange="window.modBankRecon.onFilePicked(this)">
+            <button type="button" id="bk-btn-upload" onclick="document.getElementById('bk-file-input').click()" class="flex-1 sm:flex-initial bg-gradient-to-r from-indigo-600 to-blue-600 hover:from-indigo-700 hover:to-blue-700 active:scale-95 text-white font-bold py-2.5 px-4 rounded-xl text-xs sm:text-sm transition shadow-sm flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap">
+                <i class="fas fa-cloud-upload-alt"></i> <span>Tải 1 hoặc Nhiều Sổ Phụ</span>
+            </button>
+            <button type="button" id="bk-btn-rescan" onclick="window.modBankRecon.rescanAi(this)" class="flex-1 sm:flex-initial bg-violet-50 hover:bg-violet-100 text-violet-800 border border-violet-200 font-bold py-2.5 px-3.5 rounded-xl text-xs transition flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap" title="Chạy lại AI so khớp sau khi đã xuất thêm hóa đơn hoặc cập nhật đơn hàng/NCC">
+                <i class="fas fa-wand-magic-sparkles"></i> <span>So Khớp Lại AI</span>
+            </button>
+            <button type="button" onclick="window.modBankRecon.exportExcel(this)" class="bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 font-bold py-2.5 px-3.5 rounded-xl text-xs transition flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap">
+                <i class="fas fa-file-excel"></i> <span class="hidden sm:inline">Xuất Excel</span>
+            </button>
+            <button type="button" onclick="window.modBankRecon.load()" class="p-2.5 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 text-xs font-bold cursor-pointer" title="Làm mới dữ liệu">
+                <i class="fas fa-sync-alt"></i>
+            </button>
+        </div>
+    </div>
+
+    <!-- DROPZONE BANNER (HIỆN KHI CHƯA CÓ SỔ PHỤ HOẶC KHI KÉO FILE VÀO) -->
+    <div id="bk-dropzone"
+         ondragover="window.modBankRecon.onDragOver(event)"
+         ondragleave="window.modBankRecon.onDragLeave(event)"
+         ondrop="window.modBankRecon.onDrop(event)"
+         onclick="document.getElementById('bk-file-input').click()"
+         class="bg-gradient-to-r from-indigo-50/80 via-sky-50/70 to-emerald-50/60 border-2 border-dashed border-indigo-300 hover:border-indigo-500 rounded-2xl p-4 sm:p-5 text-center cursor-pointer transition">
+        <div id="bk-drop-idle" class="flex flex-col sm:flex-row items-center justify-center gap-3 text-left">
+            <div class="w-11 h-11 rounded-xl bg-white border border-indigo-200 text-indigo-600 flex items-center justify-center shadow-2xs shrink-0">
+                <i class="fas fa-file-pdf text-xl"></i>
+            </div>
+            <div>
+                <p class="text-xs sm:text-sm font-black text-slate-800">Kéo thả 1 hoặc NHIỀU tệp Sổ phụ Ngân hàng cùng lúc vào đây (tối đa 60 tệp hoặc 1 tệp .ZIP nhiều tháng!)</p>
+                <p class="text-[11px] text-slate-600 mt-0.5">Hỗ trợ chuẩn <b>Sổ phụ kiêm Phiếu báo Nợ/Có Techcombank (PDF)</b>, <b>Techcombank T24 PDF (mở khóa PDF mật khẩu chung cả lô)</b> &amp; <b>Excel/CSV</b> mọi ngân hàng. Tự kiểm chéo số dư từng tháng &amp; tự bỏ qua bút toán trùng.</p>
+                <div id="bk-saved-pwd-badge" class="hidden mt-1.5 inline-flex items-center gap-2 px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200 text-[10.5px] font-bold">
+                    <span><i class="fas fa-key mr-1"></i>Đã lưu mật khẩu mở khóa sổ phụ PDF tự động</span>
+                    <button type="button" onclick="event.stopPropagation(); window.modBankRecon.clearSavedPdfPassword();" class="text-rose-600 hover:underline font-black cursor-pointer">Xóa pass</button>
+                </div>
+            </div>
+        </div>
+        <div id="bk-drop-uploading" class="hidden flex items-center justify-center gap-2.5 py-2 text-indigo-700 font-black text-xs sm:text-sm">
+            <i class="fas fa-spinner fa-spin text-lg"></i>
+            <span id="bk-upload-status">Đang đọc tọa độ sổ phụ &amp; chạy AI so khớp 2 chiều...</span>
+        </div>
+    </div>
+
+    <!-- KẾT QUẢ NẠP HÀNG LOẠT SỔ PHỤ (CHI TIẾT TỪNG THÁNG / TỪNG TỆP) -->
+    <div id="bk-multi-result-banner" class="hidden bg-white rounded-2xl border-2 border-emerald-300 shadow-xs p-3.5 space-y-2.5 text-xs"></div>
+
+    <!-- FILTER TOOLBAR -->
+    <div class="bg-white rounded-2xl border border-slate-200 p-2.5 sm:p-3 flex flex-col lg:flex-row items-stretch lg:items-center gap-2 shadow-2xs">
+        <div class="flex flex-wrap items-center gap-2 flex-1">
+            <select id="bk-filter-batch" onchange="window.modBankRecon.load()" class="bg-slate-50 border border-slate-200 text-slate-800 text-xs font-bold py-2 px-3 rounded-xl outline-none focus:border-indigo-500 cursor-pointer max-w-full sm:max-w-xs">
+                <option value="">Tất cả sổ phụ đã tải</option>
+            </select>
+            <input type="date" id="bk-date-from" onchange="window.modBankRecon.load()" class="bg-slate-50 border border-slate-200 text-slate-700 text-xs font-bold py-2 px-2.5 rounded-xl outline-none focus:border-indigo-500" title="Từ ngày">
+            <span class="text-slate-400 text-xs font-bold">→</span>
+            <input type="date" id="bk-date-to" onchange="window.modBankRecon.load()" class="bg-slate-50 border border-slate-200 text-slate-700 text-xs font-bold py-2 px-2.5 rounded-xl outline-none focus:border-indigo-500" title="Đến ngày">
+        </div>
+        <div class="relative flex-1 lg:max-w-md">
+            <i class="fas fa-search absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
+            <input type="text" id="bk-search" oninput="window.modBankRecon.renderActiveTab()" placeholder="Tìm số bút toán FT..., mã đơn DH-, khách hàng, NCC, số tiền..." class="w-full pl-8 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium text-slate-800 outline-none focus:bg-white focus:border-indigo-500">
+        </div>
+    </div>
+
+    <!-- 5 EXECUTIVE KPI CARDS -->
+    <div class="grid grid-cols-2 lg:grid-cols-5 gap-2.5 sm:gap-3 shrink-0">
+        <button type="button" onclick="window.modBankRecon.switchTab('IN_SALES')" class="text-left bg-white p-3.5 rounded-2xl border border-emerald-200 hover:border-emerald-400 shadow-2xs transition cursor-pointer">
+            <p class="text-[10px] font-black uppercase text-emerald-700 tracking-wider">Tổng Thực Thu (Có)</p>
+            <h4 id="bk-kpi-in-amt" class="text-base sm:text-lg font-black text-emerald-700 mt-1 truncate">0 đ</h4>
+            <p id="bk-kpi-in-sub" class="text-[10.5px] text-slate-500 font-semibold mt-0.5 truncate">0 giao dịch vào</p>
+        </button>
+
+        <button type="button" onclick="window.modBankRecon.switchTab('MISSING_VAT')" class="text-left bg-rose-50/70 p-3.5 rounded-2xl border-2 border-rose-300 hover:border-rose-500 shadow-2xs transition cursor-pointer">
+            <p class="text-[10px] font-black uppercase text-rose-700 tracking-wider flex items-center gap-1"><i class="fas fa-triangle-exclamation"></i> Thu Chưa Xuất HĐ VAT</p>
+            <h4 id="bk-kpi-missing-vat-amt" class="text-base sm:text-lg font-black text-rose-700 mt-1 truncate">0 đ</h4>
+            <p id="bk-kpi-missing-vat-sub" class="text-[10.5px] text-rose-600 font-bold mt-0.5 truncate">0 khoản cần kiểm tra thuế</p>
+        </button>
+
+        <button type="button" onclick="window.modBankRecon.switchTab('IN_SALES', 'INVOICED_OK')" class="text-left bg-white p-3.5 rounded-2xl border border-indigo-200 hover:border-indigo-400 shadow-2xs transition cursor-pointer">
+            <p class="text-[10px] font-black uppercase text-indigo-700 tracking-wider">Thu Đã Khớp HĐ Bán Ra</p>
+            <h4 id="bk-kpi-invoiced-amt" class="text-base sm:text-lg font-black text-indigo-700 mt-1 truncate">0 đ</h4>
+            <p id="bk-kpi-invoiced-sub" class="text-[10.5px] text-slate-500 font-semibold mt-0.5 truncate">0 khoản hợp lệ VAT</p>
+        </button>
+
+        <button type="button" onclick="window.modBankRecon.switchTab('OUT_SUPPLIERS')" class="text-left bg-amber-50/70 p-3.5 rounded-2xl border-2 border-amber-300 hover:border-amber-500 shadow-2xs transition cursor-pointer">
+            <p class="text-[10px] font-black uppercase text-amber-800 tracking-wider flex items-center gap-1"><i class="fas fa-industry"></i> Chi NCC Thiếu Phiếu ERP</p>
+            <h4 id="bk-kpi-sup-gap-amt" class="text-base sm:text-lg font-black text-amber-800 mt-1 truncate">0 đ</h4>
+            <p id="bk-kpi-sup-gap-sub" class="text-[10.5px] text-amber-700 font-bold mt-0.5 truncate">0 khoản đã CK chưa ghi ERP</p>
+        </button>
+
+        <button type="button" onclick="window.modBankRecon.switchTab('OUT_SUPPLIERS')" class="col-span-2 lg:col-span-1 text-left bg-white p-3.5 rounded-2xl border border-slate-200 hover:border-slate-400 shadow-2xs transition cursor-pointer">
+            <p class="text-[10px] font-black uppercase text-slate-600 tracking-wider">Tổng Thực Chi (Nợ)</p>
+            <h4 id="bk-kpi-out-amt" class="text-base sm:text-lg font-black text-slate-800 mt-1 truncate">0 đ</h4>
+            <p id="bk-kpi-out-sub" class="text-[10.5px] text-slate-500 font-semibold mt-0.5 truncate">Phí/Thuế NH: 0 đ</p>
+        </button>
+    </div>
+
+    <!-- 5-STREAM CFO CASHFLOW STRIP (PHÂN TÁCH CHUẨN 5 LUỒNG TIỀN DOANH NGHIỆP) -->
+    <div id="bk-five-stream-bar" class="bg-white rounded-2xl border border-slate-200 p-3 shadow-2xs shrink-0">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+            <p class="text-[11px] font-black uppercase text-slate-700 tracking-wide"><i class="fas fa-diagram-project text-indigo-600 mr-1"></i> Bóc Tách 5 Luồng Tiền Ngân Hàng Chuẩn CFO</p>
+            <span id="bk-five-stream-hint" class="text-[10.5px] text-slate-500 font-semibold">Tự tách rạch ròi vốn Chủ DN (TK 3388) khỏi Doanh thu chịu thuế</span>
+        </div>
+        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2 text-[11px]">
+            <button type="button" onclick="window.modBankRecon.switchTab('OWNER_3388')" class="text-left p-2.5 rounded-xl bg-violet-50 hover:bg-violet-100 border border-violet-200 transition cursor-pointer">
+                <span class="font-black text-violet-800 block">👔 Chủ DN (TK 3388)</span>
+                <span id="bk-fs-owner" class="font-black text-violet-900 text-xs block mt-0.5">0 đ</span>
+                <span id="bk-fs-owner-sub" class="text-[10px] text-violet-700 block truncate">Nạp: 0 · Rút: 0</span>
+            </button>
+            <button type="button" onclick="window.modBankRecon.switchTab('IN_SALES')" class="text-left p-2.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 transition cursor-pointer">
+                <span class="font-black text-emerald-800 block">💰 Khách Trả (131/VAT)</span>
+                <span id="bk-fs-cust" class="font-black text-emerald-900 text-xs block mt-0.5">0 đ</span>
+                <span id="bk-fs-cust-sub" class="text-[10px] text-emerald-700 block truncate">0 giao dịch khách hàng</span>
+            </button>
+            <button type="button" onclick="window.modBankRecon.switchTab('OUT_SUPPLIERS')" class="text-left p-2.5 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-200 transition cursor-pointer">
+                <span class="font-black text-amber-800 block">🏭 Thực Chi NCC (331)</span>
+                <span id="bk-fs-sup" class="font-black text-amber-900 text-xs block mt-0.5">0 đ</span>
+                <span id="bk-fs-sup-sub" class="text-[10px] text-amber-700 block truncate">0 lệnh chuyển trả NCC</span>
+            </button>
+            <button type="button" onclick="window.modBankRecon.switchTab('OUT_SUPPLIERS', 'INTERNAL')" class="text-left p-2.5 rounded-xl bg-sky-50 hover:bg-sky-100 border border-sky-200 transition cursor-pointer">
+                <span class="font-black text-sky-800 block">🏛️ Nộp Thuế NSNN</span>
+                <span id="bk-fs-tax" class="font-black text-sky-900 text-xs block mt-0.5">0 đ</span>
+                <span id="bk-fs-tax-sub" class="text-[10px] text-sky-700 block truncate">Kho bạc / Môn bài / VAT</span>
+            </button>
+            <button type="button" onclick="window.modBankRecon.switchTab('OUT_SUPPLIERS', 'OPEX')" class="col-span-2 sm:col-span-1 text-left p-2.5 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200 transition cursor-pointer">
+                <span class="font-black text-slate-700 block">🏦 Phí, VAT &amp; Lãi NH</span>
+                <span id="bk-fs-bank" class="font-black text-slate-900 text-xs block mt-0.5">0 đ</span>
+                <span id="bk-fs-bank-sub" class="text-[10px] text-slate-500 block truncate">VAT khấu trừ: 0 · Lãi: 0</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- MAIN WORKSPACE TABS -->
+    <div class="bg-white rounded-2xl shadow-2xs border border-slate-200 flex-1 flex flex-col overflow-hidden">
+        <div class="flex flex-wrap border-b border-slate-200 bg-slate-50 px-3 pt-2 gap-1.5 overflow-x-auto no-scrollbar shrink-0">
+            <button type="button" id="bk-tab-IN_SALES" onclick="window.modBankRecon.switchTab('IN_SALES')" class="px-3.5 py-2.5 font-bold text-xs rounded-t-xl border-t-2 transition flex items-center gap-1.5 cursor-pointer whitespace-nowrap bg-white border-indigo-600 text-indigo-700">
+                <i class="fas fa-arrow-down text-emerald-600"></i> 1. Thu Vào &amp; HĐ Bán Ra (<span id="bk-cnt-in">0</span>)
+            </button>
+            <button type="button" id="bk-tab-OUT_SUPPLIERS" onclick="window.modBankRecon.switchTab('OUT_SUPPLIERS')" class="px-3.5 py-2.5 font-bold text-xs rounded-t-xl border-t-2 transition flex items-center gap-1.5 cursor-pointer whitespace-nowrap border-transparent text-slate-600 hover:text-slate-900">
+                <i class="fas fa-truck-field text-amber-600"></i> 2. Công Nợ &amp; Thực Chi NCC (331) (<span id="bk-cnt-out">0</span>)
+            </button>
+            <button type="button" id="bk-tab-MISSING_VAT" onclick="window.modBankRecon.switchTab('MISSING_VAT')" class="px-3.5 py-2.5 font-bold text-xs rounded-t-xl border-t-2 transition flex items-center gap-1.5 cursor-pointer whitespace-nowrap border-transparent text-rose-700 hover:bg-rose-50/70">
+                <i class="fas fa-bell text-rose-600"></i> 3. Radar Thu Chưa Xuất HĐ (<span id="bk-cnt-missing-vat">0</span>)
+            </button>
+            <button type="button" id="bk-tab-OWNER_3388" onclick="window.modBankRecon.switchTab('OWNER_3388')" class="px-3.5 py-2.5 font-bold text-xs rounded-t-xl border-t-2 transition flex items-center gap-1.5 cursor-pointer whitespace-nowrap border-transparent text-violet-700 hover:bg-violet-50/70">
+                <i class="fas fa-user-tie text-violet-600"></i> 4. Sổ Chủ DN (TK 3388) &amp; STK (<span id="bk-cnt-owner">0</span>)
+            </button>
+            <button type="button" id="bk-tab-BATCHES" onclick="window.modBankRecon.switchTab('BATCHES')" class="px-3.5 py-2.5 font-bold text-xs rounded-t-xl border-t-2 transition flex items-center gap-1.5 cursor-pointer whitespace-nowrap border-transparent text-slate-600 hover:text-slate-900">
+                <i class="fas fa-file-invoice text-slate-500"></i> 5. Sổ Phụ Đã Tải (<span id="bk-cnt-batches">0</span>)
+            </button>
+        </div>
+
+        <!-- TAB CONTENT BODY -->
+        <div id="bk-tab-body" class="p-3 sm:p-4 flex-1 overflow-x-auto">
+            <div class="py-12 text-center text-slate-400 text-xs font-medium">Đang tải dữ liệu so khớp dòng tiền...</div>
+        </div>
+    </div>
+</div>
+
+<!-- MODAL NHẬP MẬT KHẨU MỞ KHÓA FILE PDF SỔ PHỤ NGÂN HÀNG (KHÔNG DÙNG type=password ĐỂ TRÁNH TRÌNH DUYỆT HỎI LƯU PASS ĐĂNG NHẬP) -->
+<div id="bk-pdf-pass-modal" class="fixed inset-0 bg-slate-900/75 backdrop-blur-xs hidden items-center justify-center p-3" style="z-index: 10000;">
+    <div class="bg-white rounded-2xl w-full max-w-md shadow-2xl border border-slate-200 overflow-hidden">
+        <div class="px-4 py-3 bg-gradient-to-r from-indigo-700 to-blue-600 text-white flex items-center justify-between gap-2">
+            <h3 class="font-black text-sm flex items-center gap-2"><i class="fas fa-lock-open text-amber-300"></i> Nhập Mật Khẩu Mở Sổ Phụ PDF</h3>
+            <button type="button" onclick="window.modBankRecon.closePdfPassModal()" class="text-white/80 hover:text-white p-1 cursor-pointer"><i class="fas fa-times text-lg"></i></button>
+        </div>
+        <div class="p-4 space-y-3 text-xs">
+            <div class="bg-indigo-50 border border-indigo-200 rounded-xl p-3">
+                <p class="font-bold text-slate-800 truncate" id="bk-pdf-pass-filename">Sổ phụ ngân hàng.pdf</p>
+                <p id="bk-pdf-pass-msg" class="text-[11px] text-indigo-800 mt-1">Tệp PDF sổ phụ có đặt mật khẩu bảo vệ. Nhập mật khẩu để mở khóa và tự động so khớp.</p>
+            </div>
+            <div>
+                <label class="block font-black text-slate-700 mb-1">Mật khẩu mở file PDF ngân hàng</label>
+                <div class="relative">
+                    <input type="text" id="bk-pdf-pass-input" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"
+                           placeholder="VD: MST công ty 0315614349 hoặc pass ngân hàng gửi..."
+                           style="-webkit-text-security: disc;"
+                           onkeydown="if(event.key==='Enter'){ event.preventDefault(); window.modBankRecon.submitPdfPassUnlock(); }"
+                           class="w-full pl-3 pr-10 py-2.5 border-2 border-indigo-300 focus:border-indigo-600 rounded-xl font-mono font-bold text-slate-900 outline-none text-sm">
+                    <button type="button" onclick="window.modBankRecon.togglePdfPassMask()" class="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-indigo-600 p-1 cursor-pointer" title="Hiện / Ẩn mật khẩu">
+                        <i id="bk-pdf-pass-eye" class="fas fa-eye"></i>
+                    </button>
+                </div>
+                <p class="text-[10.5px] text-slate-500 mt-1"><i class="fas fa-lightbulb text-amber-500 mr-1"></i>Gợi ý Techcombank: thường là <b>Mã số thuế công ty</b>, <b>số ĐKKD</b> hoặc <b>mã khách hàng (CIF)</b> ghi trong email gửi sổ phụ.</p>
+            </div>
+            <label class="flex items-center gap-2 bg-emerald-50 border border-emerald-200 rounded-xl p-2.5 cursor-pointer">
+                <input type="checkbox" id="bk-pdf-pass-save" checked class="w-4 h-4 accent-emerald-600">
+                <span class="font-bold text-emerald-900 text-[11.5px]">Lưu mật khẩu này cho công ty để các tháng sau tự mở khóa không cần gõ lại</span>
+            </label>
+        </div>
+        <div class="px-4 py-3 bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-2">
+            <button type="button" onclick="window.modBankRecon.closePdfPassModal()" class="px-4 py-2 rounded-xl bg-white border border-slate-300 text-slate-700 font-bold text-xs cursor-pointer">Hủy</button>
+            <button type="button" id="bk-pdf-pass-btn" onclick="window.modBankRecon.submitPdfPassUnlock()" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-black text-xs shadow-sm cursor-pointer flex items-center gap-1.5">
+                <i class="fas fa-unlock-keyhole"></i> Mở Khóa &amp; So Khớp Ngay
+            </button>
+        </div>
+    </div>
+</div>
+
+<!-- MODAL TẠO & IN HỢP ĐỒNG MƯỢN TIỀN 0% + PHỤ LỤC ĐỐI CHIẾU SỔ TK 3388 -->
+<div id="bk-loan-contract-modal" class="fixed inset-0 bg-slate-900/80 backdrop-blur-xs hidden items-center justify-center p-2 sm:p-4" style="z-index: 10010;">
+    <div class="bg-white rounded-2xl w-full max-w-5xl h-[94vh] shadow-2xl border border-slate-200 flex flex-col overflow-hidden">
+        <div class="px-4 py-3 bg-gradient-to-r from-violet-800 via-indigo-800 to-slate-900 text-white flex items-center justify-between gap-2 shrink-0">
+            <div class="min-w-0">
+                <h3 class="font-black text-sm sm:text-base flex items-center gap-2 truncate"><i class="fas fa-file-signature text-amber-300"></i> Hợp Đồng Mượn Tiền 0% &amp; Phụ Lục Đối Chiếu TK 3388</h3>
+                <p id="bk-lc-subtitle" class="text-[11px] text-violet-200 truncate">Tự động lấy dữ liệu giao dịch Nạp/Rút của Giám đốc từ sổ phụ ngân hàng</p>
+            </div>
+            <button type="button" onclick="window.modBankRecon.closeLoanContractModal()" class="text-white/80 hover:text-white bg-white/10 hover:bg-white/20 rounded-xl px-2.5 py-1.5 text-xs font-bold cursor-pointer shrink-0">
+                <i class="fas fa-times mr-1"></i>Đóng
+            </button>
+        </div>
+
+        <!-- THANH CHỈNH THÔNG TIN PHÁP LÝ BÊN A / SỐ HĐ (CÓ THỂ THU GỌN) -->
+        <div class="bg-violet-50/70 border-b border-violet-200 px-4 py-2.5 shrink-0">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <button type="button" onclick="document.getElementById('bk-lc-form-box').classList.toggle('hidden')" class="text-xs font-black text-violet-900 hover:text-violet-700 flex items-center gap-1.5 cursor-pointer">
+                    <i class="fas fa-sliders"></i> <span>Chỉnh sửa thông tin Giám đốc (CCCD, Địa chỉ, Số HĐ, Hạn mức)</span>
+                    <i class="fas fa-chevron-down text-[10px]"></i>
+                </button>
+                <div id="bk-lc-vault-status" class="text-[11px] font-bold text-slate-600"></div>
+            </div>
+            <div id="bk-lc-form-box" class="hidden mt-2.5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 text-xs">
+                <div>
+                    <label class="block text-[10px] font-black text-slate-600 uppercase mb-0.5">Số Hợp Đồng</label>
+                    <input type="text" id="bk-lc-no" class="w-full px-2.5 py-1.5 rounded-lg border border-violet-300 bg-white font-mono font-bold text-xs">
+                </div>
+                <div>
+                    <label class="block text-[10px] font-black text-slate-600 uppercase mb-0.5">Ngày Ký Hợp Đồng</label>
+                    <input type="date" id="bk-lc-sign-date" class="w-full px-2.5 py-1.5 rounded-lg border border-violet-300 bg-white font-bold text-xs">
+                </div>
+                <div>
+                    <label class="block text-[10px] font-black text-slate-600 uppercase mb-0.5">Hạn Mức Luân Chuyển (VNĐ)</label>
+                    <input type="number" id="bk-lc-limit" step="10000000" class="w-full px-2.5 py-1.5 rounded-lg border border-violet-300 bg-white font-black text-xs">
+                </div>
+                <div>
+                    <label class="block text-[10px] font-black text-slate-600 uppercase mb-0.5">Thời Hạn (Tháng)</label>
+                    <input type="number" id="bk-lc-term" value="12" min="1" max="60" class="w-full px-2.5 py-1.5 rounded-lg border border-violet-300 bg-white font-bold text-xs">
+                </div>
+                <div>
+                    <label class="block text-[10px] font-black text-slate-600 uppercase mb-0.5">Họ Tên Bên Cho Mượn (Giám Đốc)</label>
+                    <input type="text" id="bk-lc-lender-name" class="w-full px-2.5 py-1.5 rounded-lg border border-violet-300 bg-white font-bold text-xs">
+                </div>
+                <div>
+                    <label class="block text-[10px] font-black text-slate-600 uppercase mb-0.5">Số CCCD / CMND</label>
+                    <input type="text" id="bk-lc-cccd" placeholder="VD: 079088xxxxxx" class="w-full px-2.5 py-1.5 rounded-lg border border-violet-300 bg-white font-mono text-xs">
+                </div>
+                <div>
+                    <label class="block text-[10px] font-black text-slate-600 uppercase mb-0.5">Ngày Cấp CCCD</label>
+                    <input type="date" id="bk-lc-cccd-date" class="w-full px-2.5 py-1.5 rounded-lg border border-violet-300 bg-white text-xs">
+                </div>
+                <div>
+                    <label class="block text-[10px] font-black text-slate-600 uppercase mb-0.5">Điện Thoại</label>
+                    <input type="text" id="bk-lc-phone" placeholder="09xxxxxxxx" class="w-full px-2.5 py-1.5 rounded-lg border border-violet-300 bg-white text-xs">
+                </div>
+                <div class="sm:col-span-2">
+                    <label class="block text-[10px] font-black text-slate-600 uppercase mb-0.5">Địa Chỉ Thường Trú (Bên A)</label>
+                    <input type="text" id="bk-lc-address" placeholder="Nhập địa chỉ theo CCCD..." class="w-full px-2.5 py-1.5 rounded-lg border border-violet-300 bg-white text-xs">
+                </div>
+                <div>
+                    <label class="block text-[10px] font-black text-slate-600 uppercase mb-0.5">Nơi Cấp CCCD</label>
+                    <input type="text" id="bk-lc-cccd-place" value="Cục Cảnh sát QLHC về TTXH" class="w-full px-2.5 py-1.5 rounded-lg border border-violet-300 bg-white text-xs">
+                </div>
+                <div class="flex items-end">
+                    <button type="button" onclick="window.modBankRecon.saveLoanContractProfile(this)" class="w-full px-3 py-1.5 rounded-lg bg-violet-700 hover:bg-violet-800 text-white font-black text-xs cursor-pointer shadow-2xs">
+                        <i class="fas fa-save mr-1"></i>Lưu &amp; Cập Nhật Bản Xem
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- KHUNG XEM TRƯỚC BẢN IN A4 -->
+        <div class="flex-1 bg-slate-200/70 overflow-hidden relative">
+            <iframe id="bk-lc-iframe" class="w-full h-full border-0 bg-white" title="Xem trước Hợp đồng mượn tiền 0%"></iframe>
+        </div>
+
+        <!-- THANH HÀNH ĐỘNG CUỐI MODAL -->
+        <div class="px-4 py-3 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2 shrink-0">
+            <p class="text-[11px] text-slate-500 font-medium hidden sm:block">
+                <i class="fas fa-shield-check text-emerald-600 mr-1"></i>Bao gồm Hợp đồng 6 điều khoản (0% lãi suất) + <b>Phụ lục 01</b> liệt kê đủ từng bút toán &amp; số dư lũy kế TK 3388.
+            </p>
+            <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto justify-end">
+                <button type="button" onclick="window.modBankRecon.saveLoanContractToVault(this)" class="flex-1 sm:flex-initial px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs shadow-sm cursor-pointer flex items-center justify-center gap-1.5">
+                    <i class="fas fa-vault"></i> Lưu Két Sắt Hồ Sơ Thuế
+                </button>
+                <button type="button" onclick="window.modBankRecon.printLoanContract()" class="flex-1 sm:flex-initial px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-black text-xs shadow-sm cursor-pointer flex items-center justify-center gap-1.5">
+                    <i class="fas fa-print"></i> In / Xuất PDF A4
+                </button>
+                <button type="button" onclick="window.modBankRecon.closeLoanContractModal()" class="px-3.5 py-2 rounded-xl bg-white border border-slate-300 text-slate-700 font-bold text-xs cursor-pointer">
+                    Đóng
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- MODAL GHÉP TAY (ĐƠN HÀNG / HĐ BÁN RA / NCC / HĐ ĐẦU VÀO) -->
+<div id="bk-link-modal" class="fixed inset-0 bg-slate-900/70 backdrop-blur-xs hidden items-center justify-center p-2 sm:p-4" style="z-index: 9999;">
+    <div class="bg-white rounded-2xl w-full max-w-2xl max-h-[92vh] shadow-2xl border border-slate-200 flex flex-col overflow-hidden">
+        <div class="px-4 py-3 bg-slate-900 text-white flex items-center justify-between gap-2 shrink-0">
+            <h3 id="bk-link-title" class="font-black text-sm flex items-center gap-2"><i class="fas fa-link text-cyan-400"></i> Ghép Chứng Từ Dòng Tiền</h3>
+            <button type="button" onclick="window.modBankRecon.closeLinkModal()" class="text-slate-300 hover:text-white p-1 cursor-pointer"><i class="fas fa-times text-lg"></i></button>
+        </div>
+        <div id="bk-link-body" class="p-4 overflow-y-auto space-y-4 flex-1 text-xs"></div>
+        <div class="px-4 py-3 bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-2 shrink-0">
+            <button type="button" onclick="window.modBankRecon.closeLinkModal()" class="px-4 py-2 rounded-xl bg-white border border-slate-300 text-slate-700 font-bold text-xs cursor-pointer">Đóng</button>
+            <button type="button" id="bk-link-save-btn" onclick="window.modBankRecon.submitLinkModal(this)" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-black text-xs cursor-pointer shadow-sm">
+                <i class="fas fa-check mr-1"></i> Lưu Liên Kết
+            </button>
+        </div>
+    </div>
+</div>
+
+<script>
+window.modBankRecon = {
+    state: {
+        activeTab: 'IN_SALES',
+        inFilter: 'ALL',
+        outFilter: 'ALL',
+        supAnomalyOnly: false,
+        expandedSupId: null,
+        batches: [],
+        summary: {},
+        aiInvoiceAnalysis: {},
+        transactions: [],
+        supplierRecon: { totals: {}, ap_audit: {}, suppliers: [] },
+        loanContractData: null,
+        loanContractHtml: '',
+        linkCtx: null,
+        pendingPdfFile: null,
+        pdfPassMasked: true,
+        hasSavedPdfPassword: false
+    },
+
+    fmt: (n) => new Intl.NumberFormat('vi-VN').format(Math.round(Number(n) || 0)),
+
+    esc: (s) => String(s == null ? '' : s)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;'),
+
+    norm: (s) => String(s || '')
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/đ/g, 'd')
+        .replace(/[^a-z0-9\s]/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim(),
+
+    init: async () => {
+        if (window.__pendingBankReconTab) {
+            window.modBankRecon.state.activeTab = window.__pendingBankReconTab;
+            if (window.__pendingBankReconSubFilter) {
+                if (window.__pendingBankReconTab === 'IN_SALES') window.modBankRecon.state.inFilter = window.__pendingBankReconSubFilter;
+                if (window.__pendingBankReconTab === 'OUT_SUPPLIERS') window.modBankRecon.state.outFilter = window.__pendingBankReconSubFilter;
+            }
+            window.__pendingBankReconTab = null;
+            window.__pendingBankReconSubFilter = null;
+        }
+        await window.modBankRecon.load();
+        window.modBankRecon.switchTab(window.modBankRecon.state.activeTab);
+    },
+
+    onDragOver: (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        document.getElementById('bk-dropzone')?.classList.add('border-indigo-600', 'bg-indigo-100/70');
+    },
+
+    onDragLeave: (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        document.getElementById('bk-dropzone')?.classList.remove('border-indigo-600', 'bg-indigo-100/70');
+    },
+
+    onDrop: (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        document.getElementById('bk-dropzone')?.classList.remove('border-indigo-600', 'bg-indigo-100/70');
+        const files = ev.dataTransfer?.files;
+        if (files && files.length > 0) {
+            window.modBankRecon.uploadFiles(Array.from(files));
+        }
+    },
+
+    onFilePicked: (inputEl) => {
+        const files = inputEl?.files ? Array.from(inputEl.files) : [];
+        if (!files.length) return;
+        inputEl.value = '';
+        window.modBankRecon.uploadFiles(files);
+    },
+
+    uploadFile: async (file, pdfPassword = '', savePdfPassword = false) => {
+        return window.modBankRecon.uploadFiles(Array.isArray(file) ? file : [file], pdfPassword, savePdfPassword);
+    },
+
+    uploadFiles: async (fileList, pdfPassword = '', savePdfPassword = false) => {
+        const files = Array.from(fileList || []).filter(Boolean);
+        if (!files.length) return;
+        if (files.length > 60) {
+            return alert('❌ Tối đa chọn 60 tệp mỗi lần (hoặc nén nhiều tháng vào 1 tệp .ZIP để nạp tới 120 sổ phụ/lần)!');
+        }
+        const totalBytes = files.reduce((s, f) => s + (f.size || 0), 0);
+        if (totalBytes > 120 * 1024 * 1024) {
+            return alert('❌ Tổng dung lượng các tệp vượt quá 120 MB! Vui lòng chia thành 2 lượt tải.');
+        }
+
+        const idleEl = document.getElementById('bk-drop-idle');
+        const upEl = document.getElementById('bk-drop-uploading');
+        const stEl = document.getElementById('bk-upload-status');
+        const btn = document.getElementById('bk-btn-upload');
+        if (idleEl) idleEl.classList.add('hidden');
+        if (upEl) upEl.classList.remove('hidden');
+        const labelFiles = files.length === 1 ? `"${files[0].name}"` : `${files.length} tệp sổ phụ`;
+        if (stEl) stEl.innerText = pdfPassword
+            ? `Đang mở khóa PDF & nạp đồng loạt ${labelFiles}...`
+            : `Đang đọc ${labelFiles}, kiểm chéo số dư từng tháng & chạy AI so khớp 2 chiều...`;
+        if (btn) btn.disabled = true;
+
+        try {
+            const fd = new FormData();
+            files.forEach(f => fd.append('files', f));
+            if (pdfPassword) fd.append('pdf_password', pdfPassword);
+            if (savePdfPassword) fd.append('save_pdf_password', 'true');
+            const res = await fetch('/api/bank-reconciliation/upload', { method: 'POST', body: fd });
+            const data = await res.json();
+            if (!res.ok || !data.success) {
+                if (data.code === 'PDF_PASSWORD_REQUIRED' || data.code === 'PDF_PASSWORD_INCORRECT') {
+                    window.modBankRecon.openPdfPassModal(files, data.error, data.code === 'PDF_PASSWORD_INCORRECT');
+                    return;
+                }
+                alert('❌ Không đọc được sổ phụ: ' + (data.error || 'Lỗi không xác định'));
+                return;
+            }
+            window.modBankRecon.closePdfPassModal();
+            window.modBankRecon.renderBatchUploadSummary(data);
+
+            const sel = document.getElementById('bk-filter-batch');
+            // Nếu nạp nhiều tệp -> xem "Tất cả sổ phụ" để thấy liền mạch nhiều tháng; nếu nạp 1 tệp -> chọn đúng đợt đó!
+            const targetBatch = (data.total_files > 1 || (data.batches && data.batches.length > 1))
+                ? ''
+                : (data.batch?.id || '');
+            await window.modBankRecon.load(targetBatch);
+            if (sel) sel.value = String(targetBatch);
+            if ((data.total_files || 1) <= 1) {
+                alert(data.message || '✅ Đã nạp & so khớp sổ phụ thành công!');
+            }
+        } catch (err) {
+            alert('❌ Lỗi kết nối khi tải sổ phụ: ' + err.message);
+        } finally {
+            if (idleEl) idleEl.classList.remove('hidden');
+            if (upEl) upEl.classList.add('hidden');
+            if (btn) btn.disabled = false;
+        }
+    },
+
+    renderBatchUploadSummary: (data) => {
+        const box = document.getElementById('bk-multi-result-banner');
+        if (!box) return;
+        const rows = Array.isArray(data?.results) ? data.results : [];
+        if (!rows.length) { box.classList.add('hidden'); return; }
+        const esc = window.modBankRecon.esc;
+        const fmt = window.modBankRecon.fmt;
+        const hasErr = (data.failed_files || 0) > 0 || (data.password_failed_files || 0) > 0;
+        box.className = `bg-white rounded-2xl border-2 ${hasErr ? 'border-amber-300' : 'border-emerald-300'} shadow-xs p-3.5 space-y-2.5 text-xs`;
+        box.innerHTML = `
+            <div class="flex items-start justify-between gap-2">
+                <div>
+                    <p class="font-black text-slate-900">${esc(data.message || 'Đã hoàn tất nạp sổ phụ!')}</p>
+                    <p class="text-[11px] text-slate-500 mt-0.5">Tổng nạp mới: <b class="text-emerald-700">${data.total_inserted || 0}</b> GD · Bỏ qua trùng: <b>${data.total_duplicates || 0}</b> GD · Tổng Có: <b class="text-emerald-700">+${fmt(data.total_credit || 0)} đ</b> · Tổng Nợ: <b class="text-rose-700">-${fmt(data.total_debit || 0)} đ</b></p>
+                </div>
+                <button type="button" onclick="document.getElementById('bk-multi-result-banner').classList.add('hidden')" class="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold text-xs cursor-pointer">✕</button>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2 max-h-60 overflow-y-auto">
+                ${rows.map(r => {
+                    const isOk = r.status === 'OK';
+                    const isDup = r.status === 'DUPLICATE_SKIPPED';
+                    const cls = isOk ? 'bg-emerald-50/70 border-emerald-200' : (isDup ? 'bg-slate-50 border-slate-200' : 'bg-rose-50 border-rose-200');
+                    const badge = isOk
+                        ? (r.cover_verified === true ? '✅ Khớp 100% Bìa & Số dư' : (r.balance_verified ? '✅ Khớp 100% Số dư' : '⚠️ Cần kiểm số dư'))
+                        : (isDup ? 'ℹ️ Đã nạp trước đó' : '❌ Lỗi đọc tệp');
+                    return `
+                        <div class="rounded-xl border p-2.5 ${cls} space-y-1">
+                            <div class="flex items-center justify-between gap-1.5">
+                                <span class="font-bold text-slate-900 truncate" title="${esc(r.file_name)}">📄 ${esc(r.file_name)}</span>
+                                ${r.period_label ? `<span class="font-mono text-[10px] font-black px-1.5 py-0.5 rounded bg-white border border-slate-200 shrink-0">${esc(r.period_label)}</span>` : ''}
+                            </div>
+                            <p class="text-[10.5px] font-bold ${isOk ? 'text-emerald-800' : (isDup ? 'text-slate-600' : 'text-rose-700')}">${badge}</p>
+                            ${(isOk || isDup) ? `<p class="text-[10px] text-slate-600">Mới: <b>${r.inserted_count}</b> · Trùng: ${r.duplicate_count} · Có: <b class="text-emerald-700">+${fmt(r.total_credit)}</b> · Nợ: <b class="text-rose-700">-${fmt(r.total_debit)}</b></p>` : `<p class="text-[10px] text-rose-700">${esc(r.error || 'Không đọc được')}</p>`}
+                        </div>`;
+                }).join('')}
+            </div>`;
+        box.classList.remove('hidden');
+    },
+
+    openPdfPassModal: (filesOrFile, errorMsg, isWrongPass) => {
+        const arr = Array.isArray(filesOrFile) ? filesOrFile : [filesOrFile].filter(Boolean);
+        window.modBankRecon.state.pendingPdfFile = arr;
+        window.modBankRecon.state.pdfPassMasked = true;
+        const modal = document.getElementById('bk-pdf-pass-modal');
+        const fnEl = document.getElementById('bk-pdf-pass-filename');
+        const msgEl = document.getElementById('bk-pdf-pass-msg');
+        const inp = document.getElementById('bk-pdf-pass-input');
+        const eye = document.getElementById('bk-pdf-pass-eye');
+        if (fnEl) fnEl.innerText = arr.length > 1
+            ? `📚 ${arr.length} tệp sổ phụ (${arr[0]?.name || ''}...)`
+            : '📄 ' + (arr[0]?.name || 'Sổ phụ ngân hàng.pdf');
+        if (msgEl) {
+            msgEl.innerText = errorMsg || 'Tệp PDF sổ phụ có đặt mật khẩu bảo vệ. Vui lòng nhập mật khẩu để mở khóa.';
+            msgEl.className = isWrongPass ? 'text-[11px] text-rose-700 font-bold mt-1' : 'text-[11px] text-indigo-800 mt-1';
+        }
+        if (inp) {
+            inp.value = '';
+            inp.style.webkitTextSecurity = 'disc';
+        }
+        if (eye) eye.className = 'fas fa-eye';
+        if (modal) {
+            modal.classList.replace('hidden', 'flex');
+            setTimeout(() => inp && inp.focus(), 80);
+        }
+    },
+
+    closePdfPassModal: () => {
+        document.getElementById('bk-pdf-pass-modal')?.classList.replace('flex', 'hidden');
+        window.modBankRecon.state.pendingPdfFile = null;
+    },
+
+    togglePdfPassMask: () => {
+        const inp = document.getElementById('bk-pdf-pass-input');
+        const eye = document.getElementById('bk-pdf-pass-eye');
+        if (!inp) return;
+        window.modBankRecon.state.pdfPassMasked = !window.modBankRecon.state.pdfPassMasked;
+        inp.style.webkitTextSecurity = window.modBankRecon.state.pdfPassMasked ? 'disc' : 'none';
+        if (eye) eye.className = window.modBankRecon.state.pdfPassMasked ? 'fas fa-eye' : 'fas fa-eye-slash text-indigo-600';
+    },
+
+    submitPdfPassUnlock: async () => {
+        const file = window.modBankRecon.state.pendingPdfFile;
+        const inp = document.getElementById('bk-pdf-pass-input');
+        const saveChk = document.getElementById('bk-pdf-pass-save');
+        const btn = document.getElementById('bk-pdf-pass-btn');
+        const pwd = (inp?.value || '').trim();
+        if (!file) return window.modBankRecon.closePdfPassModal();
+        if (!pwd) {
+            inp?.focus();
+            return alert('Vui lòng nhập mật khẩu mở file PDF!');
+        }
+        const orig = btn ? btn.innerHTML : '';
+        if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Đang mở khóa...'; }
+        try {
+            await window.modBankRecon.uploadFile(file, pwd, Boolean(saveChk?.checked));
+        } finally {
+            if (btn) { btn.disabled = false; btn.innerHTML = orig; }
+        }
+    },
+
+    clearSavedPdfPassword: async () => {
+        if (!confirm('Xóa mật khẩu mở khóa sổ phụ PDF đã lưu của công ty này?')) return;
+        try {
+            const res = await fetch('/api/bank-reconciliation/pdf-password', { method: 'DELETE' });
+            const data = await res.json();
+            if (data.success) {
+                window.modBankRecon.state.hasSavedPdfPassword = false;
+                document.getElementById('bk-saved-pwd-badge')?.classList.add('hidden');
+                alert(data.message || '✅ Đã xóa mật khẩu đã lưu!');
+            }
+        } catch (err) {
+            alert('❌ ' + err.message);
+        }
+    },
+
+    load: async (forceBatchId) => {
+        try {
+            const selBatch = document.getElementById('bk-filter-batch');
+            const batchId = forceBatchId !== undefined && forceBatchId !== null
+                ? String(forceBatchId)
+                : (selBatch?.value || '');
+            const dFrom = document.getElementById('bk-date-from')?.value || '';
+            const dTo = document.getElementById('bk-date-to')?.value || '';
+
+            const qs = new URLSearchParams();
+            if (batchId) qs.set('batch_id', batchId);
+            if (dFrom) qs.set('date_from', dFrom);
+            if (dTo) qs.set('date_to', dTo);
+            qs.set('t', String(Date.now()));
+
+            const res = await fetch('/api/bank-reconciliation/dashboard?' + qs.toString());
+            const json = await res.json();
+            if (!res.ok || !json.success) {
+                throw new Error(json.error || 'Không tải được dữ liệu');
+            }
+            const d = json.data || {};
+            window.modBankRecon.state.batches = d.batches || [];
+            window.modBankRecon.state.summary = d.summary || {};
+            window.modBankRecon.state.fiveStreams = d.five_streams || {};
+            window.modBankRecon.state.ownerLedger = d.owner_ledger || { total_in: 0, total_out: 0, net_company_owes_owner: 0, accounts: [], transactions: [] };
+            window.modBankRecon.state.unregisteredSuppliers = d.unregistered_suppliers || [];
+            window.modBankRecon.state.counterpartyRules = d.counterparty_rules || [];
+            window.modBankRecon.state.aiInvoiceAnalysis = d.ai_invoice_analysis || {};
+            window.modBankRecon.state.transactions = d.transactions || [];
+            window.modBankRecon.state.supplierRecon = d.supplier_reconciliation || { totals: {}, ap_audit: {}, suppliers: [] };
+            window.modBankRecon.state.hasSavedPdfPassword = Boolean(d.has_saved_pdf_password);
+            const pwdBadge = document.getElementById('bk-saved-pwd-badge');
+            if (pwdBadge) {
+                if (d.has_saved_pdf_password) pwdBadge.classList.remove('hidden');
+                else pwdBadge.classList.add('hidden');
+            }
+
+            // Cập nhật dropdown batch giữ nguyên giá trị đang chọn
+            if (selBatch) {
+                const curVal = batchId;
+                selBatch.innerHTML = '<option value="">Tất cả sổ phụ đã tải (' + window.modBankRecon.state.batches.length + ')</option>' +
+                    window.modBankRecon.state.batches.map(b => {
+                        const okMark = b.balance_verified ? '✅' : '⚠️';
+                        const label = `${okMark} ${b.bank_name || 'NH'} · ${b.period_label || b.date_from || ''} (${b.tx_count || 0} GD · ${b.file_name || b.batch_code})`;
+                        return `<option value="${b.id}">${window.modBankRecon.esc(label)}</option>`;
+                    }).join('');
+                if (curVal && Array.from(selBatch.options).some(o => o.value === curVal)) {
+                    selBatch.value = curVal;
+                }
+            }
+
+            // Thu gọn dropzone khi đã có dữ liệu
+            const dz = document.getElementById('bk-dropzone');
+            if (dz) {
+                if (window.modBankRecon.state.batches.length > 0) {
+                    dz.classList.remove('p-4', 'sm:p-5');
+                    dz.classList.add('py-2.5', 'px-4');
+                } else {
+                    dz.classList.add('p-4', 'sm:p-5');
+                    dz.classList.remove('py-2.5', 'px-4');
+                }
+            }
+
+            window.modBankRecon.renderKpis();
+            window.modBankRecon.renderActiveTab();
+        } catch (err) {
+            const body = document.getElementById('bk-tab-body');
+            if (body) body.innerHTML = `<div class="p-8 text-center text-rose-600 font-bold text-xs">❌ ${window.modBankRecon.esc(err.message)}</div>`;
+        }
+    },
+
+    renderKpis: () => {
+        const s = window.modBankRecon.state.summary || {};
+        const supTot = window.modBankRecon.state.supplierRecon?.totals || {};
+        const fmt = window.modBankRecon.fmt;
+        const set = (id, txt) => { const el = document.getElementById(id); if (el) el.innerText = txt; };
+
+        set('bk-kpi-in-amt', fmt(s.total_in_amount) + ' đ');
+        set('bk-kpi-in-sub', `${s.total_in_count || 0} giao dịch · ${s.in_order_paid_gap_count || 0} đơn thiếu Paid`);
+
+        set('bk-kpi-missing-vat-amt', fmt(s.in_missing_vat_amount) + ' đ');
+        set('bk-kpi-missing-vat-sub', `${s.in_missing_vat_count || 0} khoản thu chưa có HĐ bán ra`);
+
+        set('bk-kpi-invoiced-amt', fmt(s.in_invoiced_amount) + ' đ');
+        const pctInv = s.total_in_amount > 0 ? Math.round((s.in_invoiced_amount / s.total_in_amount) * 100) : 0;
+        set('bk-kpi-invoiced-sub', `${s.in_invoiced_count || 0} khoản (${pctInv}% dòng tiền thu)`);
+
+        set('bk-kpi-sup-gap-amt', fmt(supTot.total_bank_missing_in_erp || s.out_supplier_missing_erp_amount) + ' đ');
+        set('bk-kpi-sup-gap-sub', `${supTot.total_bank_missing_count || s.out_supplier_missing_erp_count || 0} CK NCC chưa lập phiếu ERP`);
+
+        set('bk-kpi-out-amt', fmt(s.total_out_amount) + ' đ');
+        set('bk-kpi-out-sub', `${s.total_out_count || 0} GD chi · Phí/Thuế NH: ${fmt(s.total_fee_tax)} đ`);
+
+        set('bk-cnt-in', String(s.total_in_count || 0));
+        set('bk-cnt-out', String(s.total_out_count || 0));
+        set('bk-cnt-missing-vat', String(s.in_missing_vat_count || 0));
+        set('bk-cnt-owner', String((window.modBankRecon.state.ownerLedger?.transactions || []).length));
+        set('bk-cnt-batches', String((window.modBankRecon.state.batches || []).length));
+
+        // 5-stream CFO bar
+        const fs = window.modBankRecon.state.fiveStreams || {};
+        const netSign = (fs.owner_net || 0) >= 0 ? '+' : '';
+        set('bk-fs-owner', `${netSign}${fmt(fs.owner_net || 0)} đ`);
+        set('bk-fs-owner-sub', `Nạp: +${fmt(fs.owner_in || 0)} · Rút: -${fmt(fs.owner_out || 0)}`);
+        set('bk-fs-cust', `+${fmt(fs.customer_in || 0)} đ`);
+        set('bk-fs-cust-sub', `${fs.customer_in_count || 0} GD · Cọc: ${fmt(fs.customer_deposit || 0)}đ`);
+        set('bk-fs-sup', `-${fmt(fs.supplier_out || 0)} đ`);
+        set('bk-fs-sup-sub', `${fs.supplier_out_count || 0} GD${(fs.supplier_unregistered || 0) > 0 ? ' · Ngoài DM: ' + fmt(fs.supplier_unregistered) + 'đ' : ''}`);
+        set('bk-fs-tax', `-${fmt(fs.tax_nsnn_out || 0)} đ`);
+        set('bk-fs-tax-sub', `${fs.tax_nsnn_count || 0} lần nộp Kho bạc`);
+        set('bk-fs-bank', `-${fmt(fs.bank_fee_out || 0)} đ`);
+        set('bk-fs-bank-sub', `VAT khấu trừ: ${fmt(fs.bank_vat_deductible || 0)}đ · Lãi: +${fmt(fs.bank_interest_in || 0)}đ`);
+    },
+
+    switchTab: (tabKey, subFilter) => {
+        window.modBankRecon.state.activeTab = tabKey;
+        if (tabKey === 'IN_SALES' && subFilter) window.modBankRecon.state.inFilter = subFilter;
+        if (tabKey === 'OUT_SUPPLIERS' && subFilter) window.modBankRecon.state.outFilter = subFilter;
+
+        ['IN_SALES', 'OUT_SUPPLIERS', 'MISSING_VAT', 'OWNER_3388', 'BATCHES'].forEach(k => {
+            const btn = document.getElementById('bk-tab-' + k);
+            if (!btn) return;
+            if (k === tabKey) {
+                btn.className = 'px-3.5 py-2.5 font-bold text-xs rounded-t-xl border-t-2 transition flex items-center gap-1.5 cursor-pointer whitespace-nowrap bg-white ' +
+                    (k === 'MISSING_VAT' ? 'border-rose-600 text-rose-700' : (k === 'OUT_SUPPLIERS' ? 'border-amber-600 text-amber-800' : (k === 'OWNER_3388' ? 'border-violet-600 text-violet-800' : 'border-indigo-600 text-indigo-700')));
+            } else {
+                btn.className = 'px-3.5 py-2.5 font-bold text-xs rounded-t-xl border-t-2 transition flex items-center gap-1.5 cursor-pointer whitespace-nowrap border-transparent ' +
+                    (k === 'MISSING_VAT' ? 'text-rose-700 hover:bg-rose-50/70' : (k === 'OWNER_3388' ? 'text-violet-700 hover:bg-violet-50/70' : 'text-slate-600 hover:text-slate-900'));
+            }
+        });
+
+        window.modBankRecon.renderActiveTab();
+    },
+
+    getFilteredTxs: (direction) => {
+        const q = window.modBankRecon.norm(document.getElementById('bk-search')?.value || '');
+        return (window.modBankRecon.state.transactions || []).filter(t => {
+            if (direction && t.direction !== direction) return false;
+            if (!q) return true;
+            const hay = window.modBankRecon.norm(`${t.tx_no} ${t.remitter} ${t.remitter_account} ${t.remitter_bank} ${t.details} ${t.matched_order_code} ${t.ord_customer_name} ${t.matched_invoice_no} ${t.matched_supplier_name} ${t.exp_vendor_name} ${t.amount}`);
+            return hay.includes(q);
+        });
+    },
+
+    renderActiveTab: () => {
+        const tab = window.modBankRecon.state.activeTab;
+        if (tab === 'IN_SALES') window.modBankRecon.renderInSalesTab();
+        else if (tab === 'OUT_SUPPLIERS') window.modBankRecon.renderOutSuppliersTab();
+        else if (tab === 'MISSING_VAT') window.modBankRecon.renderMissingVatTab();
+        else if (tab === 'OWNER_3388') window.modBankRecon.renderOwner3388Tab();
+        else if (tab === 'BATCHES') window.modBankRecon.renderBatchesTab();
+    },
+
+    renderInSalesTab: () => {
+        const body = document.getElementById('bk-tab-body');
+        if (!body) return;
+        const esc = window.modBankRecon.esc;
+        const fmt = window.modBankRecon.fmt;
+        const allIn = window.modBankRecon.getFilteredTxs('IN');
+        const aiSum = window.modBankRecon.state.aiInvoiceAnalysis || {};
+        const f = window.modBankRecon.state.inFilter || 'ALL';
+
+        const cntRisk = allIn.filter(t => t.ai_invoice?.ai_status === 'NO_INVOICE_RISK').length;
+        const cntAiCand = allIn.filter(t => t.ai_invoice?.ai_status === 'AI_SUGGESTED_INV').length;
+        const cntDraft = allIn.filter(t => t.ai_invoice?.ai_status === 'DRAFT_NOT_SIGNED').length;
+        const cntDiff = allIn.filter(t => t.ai_invoice?.ai_status === 'AMOUNT_OR_DATE_DIFF').length;
+        const cntOk = allIn.filter(t => t.ai_invoice?.ai_status === 'EXACT_ISSUED' || (!t.ai_invoice && t.vat_status === 'INVOICED_OK')).length;
+        const cntDep = allIn.filter(t => t.ai_invoice?.ai_status === 'DEPOSIT_TRACKING' || t.vat_status === 'DEPOSIT_NO_INVOICE').length;
+        const cntNonRev = allIn.filter(t => t.vat_status === 'NON_REVENUE' || t.category === 'OWNER_CAPITAL_IN' || t.category === 'BANK_INTEREST').length;
+        const highConfCount = allIn.filter(t => t.recon_status === 'SUGGESTED' && t.match_confidence >= 90 && (t.matched_order_id || t.matched_invoice_id)).length;
+
+        let list = allIn;
+        if (f === 'MISSING_INVOICE' || f === 'NO_INVOICE_RISK') list = allIn.filter(t => t.ai_invoice?.ai_status === 'NO_INVOICE_RISK' || (f === 'MISSING_INVOICE' && t.vat_status === 'MISSING_INVOICE'));
+        else if (f === 'AI_SUGGESTED_INV') list = allIn.filter(t => t.ai_invoice?.ai_status === 'AI_SUGGESTED_INV');
+        else if (f === 'DRAFT_NOT_SIGNED') list = allIn.filter(t => t.ai_invoice?.ai_status === 'DRAFT_NOT_SIGNED');
+        else if (f === 'AMOUNT_OR_DATE_DIFF') list = allIn.filter(t => t.ai_invoice?.ai_status === 'AMOUNT_OR_DATE_DIFF');
+        else if (f === 'INVOICED_OK' || f === 'EXACT_ISSUED') list = allIn.filter(t => t.ai_invoice?.ai_status === 'EXACT_ISSUED' || t.vat_status === 'INVOICED_OK');
+        else if (f === 'DEPOSIT_NO_INVOICE') list = allIn.filter(t => t.ai_invoice?.ai_status === 'DEPOSIT_TRACKING' || t.vat_status === 'DEPOSIT_NO_INVOICE');
+        else if (f === 'NON_REVENUE') list = allIn.filter(t => t.vat_status === 'NON_REVENUE' || t.category === 'OWNER_CAPITAL_IN' || t.category === 'BANK_INTEREST');
+
+        const pill = (key, label, cnt, activeCls) => `
+            <button type="button" onclick="window.modBankRecon.state.inFilter='${key}'; window.modBankRecon.renderInSalesTab();"
+                class="px-2.5 py-1.5 rounded-xl text-[11px] font-bold border transition cursor-pointer ${f === key ? activeCls : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'}">
+                ${label} <span class="font-black">(${cnt})</span>
+            </button>
+        `;
+
+        const compPct = aiSum.compliance_rate_pct !== undefined ? aiSum.compliance_rate_pct : 100;
+        const aiComplianceStrip = allIn.length > 0 ? `
+            <div class="mb-3 rounded-2xl border ${compPct < 100 ? 'border-indigo-200 bg-gradient-to-r from-indigo-50/80 via-white to-rose-50/60' : 'border-emerald-200 bg-emerald-50/50'} p-3">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div class="flex items-center gap-2">
+                        <span class="w-8 h-8 rounded-xl ${compPct < 80 ? 'bg-rose-600' : (compPct < 100 ? 'bg-amber-500' : 'bg-emerald-600')} text-white font-black text-xs flex items-center justify-center shrink-0">${compPct}%</span>
+                        <div>
+                            <p class="text-xs font-black text-slate-900"><i class="fas fa-robot text-indigo-600 mr-1"></i>Bộ Lọc AI Đối Chiếu Tiền Vào TK Công Ty ↔ Hóa Đơn VAT Bán Ra</p>
+                            <p class="text-[10.5px] text-slate-600">Nguyên tắc: Tiền khách vào TK Cty bắt buộc khớp HĐ đã ký số · Đã tự loại trừ tiền Chủ DN (3388) &amp; Lãi NH · AI quét cả HĐ nháp, thanh toán gộp/nhiều đợt &amp; từ khóa sản phẩm.</p>
+                        </div>
+                    </div>
+                    ${highConfCount > 0 ? `
+                        <button type="button" onclick="window.modBankRecon.bulkApproveIn(this)" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs shadow-2xs cursor-pointer flex items-center gap-1.5">
+                            <i class="fas fa-check-double"></i> Duyệt ${highConfCount} Gợi Ý Tin Cậy ≥ 90%
+                        </button>
+                    ` : ''}
+                </div>
+                <div class="flex flex-wrap items-center gap-1.5 mt-2.5">
+                    ${pill('ALL', 'Tất cả Thu', allIn.length, 'bg-slate-800 text-white border-slate-800')}
+                    ${pill('NO_INVOICE_RISK', '🚨 Chưa có HĐ bán ra', cntRisk, 'bg-rose-600 text-white border-rose-600')}
+                    ${pill('AI_SUGGESTED_INV', '🤖 AI tìm thấy HĐ khớp', cntAiCand, 'bg-indigo-600 text-white border-indigo-600')}
+                    ${pill('DRAFT_NOT_SIGNED', '📝 HĐ Nháp chưa ký', cntDraft, 'bg-orange-600 text-white border-orange-600')}
+                    ${pill('AMOUNT_OR_DATE_DIFF', '⚠️ Lệch tiền / Trễ ngày', cntDiff, 'bg-amber-600 text-white border-amber-600')}
+                    ${pill('EXACT_ISSUED', '✅ Khớp 100% HĐ VAT', cntOk, 'bg-emerald-600 text-white border-emerald-600')}
+                    ${pill('DEPOSIT_NO_INVOICE', '⏳ Tiền cọc chờ giao', cntDep, 'bg-amber-500 text-white border-amber-500')}
+                    ${pill('NON_REVENUE', '👔 Chủ DN / Lãi / Nội bộ', cntNonRev, 'bg-violet-700 text-white border-violet-700')}
+                </div>
+            </div>
+        ` : '';
+
+        if (!list.length) {
+            body.innerHTML = aiComplianceStrip + `
+                <div class="py-12 text-center bg-slate-50 rounded-2xl border border-dashed border-slate-300 text-slate-400 text-xs">
+                    <i class="fas fa-inbox text-2xl mb-2 block text-slate-300"></i>
+                    ${(window.modBankRecon.state.batches || []).length === 0
+                        ? 'Chưa có sổ phụ ngân hàng nào được tải lên. Hãy bấm <b>Tải Sổ Phụ (PDF / Excel)</b> ở góc trên để bắt đầu so khớp ngay!'
+                        : 'Không có giao dịch thu nào trong bộ lọc AI này.'}
+                </div>
+            `;
+            return;
+        }
+
+        const rowsHtml = list.map(t => {
+            const ai = t.ai_invoice || null;
+            const cands = (ai && Array.isArray(ai.candidates)) ? ai.candidates : [];
+
+            let vatBadge = '';
+            if (ai && ai.ai_status === 'AMOUNT_OR_DATE_DIFF') {
+                vatBadge = `<div class="inline-flex flex-col items-start bg-amber-50 border border-amber-300 rounded-lg px-2 py-1 max-w-[220px]">
+                    <span class="text-[10.5px] font-black text-amber-900">${esc(ai.badge)}</span>
+                    <span class="text-[10px] text-amber-800 whitespace-normal leading-tight">${esc(t.matched_invoice_no || '')} · ${esc(ai.detail_note)}</span>
+                </div>`;
+            } else if (ai && ai.ai_status === 'DRAFT_NOT_SIGNED') {
+                vatBadge = `<div class="inline-flex flex-col items-start bg-orange-50 border border-orange-300 rounded-lg px-2 py-1 max-w-[220px]">
+                    <span class="text-[10.5px] font-black text-orange-900">${esc(ai.badge)}</span>
+                    <span class="text-[10px] text-orange-800 whitespace-normal leading-tight">Chưa ký số trên VinInvoice</span>
+                </div>`;
+            } else if (ai && ai.ai_status === 'AI_SUGGESTED_INV' && cands.length > 0) {
+                const top = cands[0];
+                vatBadge = `<div class="inline-flex flex-col items-start bg-indigo-50 border border-indigo-300 rounded-lg px-2 py-1.5 max-w-[240px] space-y-1">
+                    <span class="text-[10.5px] font-black text-indigo-900"><i class="fas fa-wand-magic-sparkles mr-0.5"></i>AI gợi ý: ${esc(top.label)} (${top.score}%)</span>
+                    <span class="text-[10px] text-indigo-800 whitespace-normal leading-tight">${esc(top.company_name)} · <b>${fmt(top.total_amount)}đ</b> (${esc(top.inv_date)})</span>
+                    <span class="text-[9.5px] text-slate-600 whitespace-normal leading-tight">${esc((top.reasons || []).join(' · '))}</span>
+                    <button type="button" onclick="window.modBankRecon.txAction(${t.id}, {action:'LINK_IN_MANUAL', order_id:${t.matched_order_id || 'null'}, invoice_id:${top.invoice_id}}, this)" class="mt-0.5 px-2 py-0.5 rounded bg-indigo-600 hover:bg-indigo-700 text-white text-[10px] font-black cursor-pointer">
+                        <i class="fas fa-check mr-0.5"></i>Chốt khớp HĐ này
+                    </button>
+                </div>`;
+            } else if (t.vat_status === 'INVOICED_OK') {
+                vatBadge = `<div class="inline-flex flex-col items-start bg-emerald-50 border border-emerald-200 rounded-lg px-2 py-1">
+                    <span class="text-[10.5px] font-black text-emerald-800"><i class="fas fa-check-circle text-emerald-600 mr-1"></i>${esc(t.matched_invoice_no || 'Đã xuất HĐ')}</span>
+                    <span class="text-[10px] text-emerald-700">${t.inv_total_amount ? fmt(t.inv_total_amount) + ' đ' : ''}${t.inv_date ? ' · ' + esc(t.inv_date) : ''}</span>
+                </div>`;
+            } else if (t.vat_status === 'MISSING_INVOICE') {
+                const hasDraft = t.matched_invoice_no && t.matched_invoice_no.startsWith('NHÁP');
+                vatBadge = hasDraft
+                    ? `<span class="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-indigo-50 text-indigo-800 border border-indigo-200 text-[10.5px] font-black"><i class="fas fa-file-pen"></i> ${esc(t.matched_invoice_no)} (Chờ ký)</span>`
+                    : `<span class="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-rose-100 text-rose-800 border border-rose-300 text-[10.5px] font-black"><i class="fas fa-triangle-exclamation"></i> CHƯA XUẤT HĐ VAT</span>`;
+            } else if (t.vat_status === 'DEPOSIT_NO_INVOICE') {
+                vatBadge = `<span class="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-amber-100 text-amber-800 border border-amber-300 text-[10.5px] font-bold"><i class="fas fa-hourglass-half"></i> Cọc / Tạm ứng</span>`;
+            } else if (t.category === 'OWNER_CAPITAL_IN') {
+                vatBadge = `<span class="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-violet-100 text-violet-800 border border-violet-300 text-[10.5px] font-bold"><i class="fas fa-user-tie"></i> Chủ DN nạp (TK 3388)</span>`;
+            } else {
+                vatBadge = `<span class="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-100 text-slate-600 border border-slate-200 text-[10.5px] font-bold"><i class="fas fa-rotate"></i> Nội bộ / Lãi NH</span>`;
+            }
+
+            const orderCell = t.matched_order_id
+                ? `<div class="space-y-0.5">
+                    <p class="font-mono font-black text-indigo-700 text-xs">${esc(t.matched_order_code)}</p>
+                    <p class="text-[11px] font-bold text-slate-800 truncate max-w-[180px]" title="${esc(t.ord_customer_name)}">${esc(t.ord_customer_name)}</p>
+                    <p class="text-[10px] text-slate-500">Tổng: <b>${fmt(t.ord_total_amount)}đ</b> · Đã thu: <b>${fmt(t.ord_paid_amount)}đ</b></p>
+                    ${t.order_paid_gap > 0 ? `<button type="button" onclick="window.modBankRecon.txAction(${t.id}, {action:'SYNC_ORDER_PAID'}, this)" class="mt-0.5 px-2 py-0.5 rounded bg-orange-100 hover:bg-orange-200 text-orange-800 border border-orange-300 text-[10px] font-black cursor-pointer"><i class="fas fa-coins mr-0.5"></i>Bù Đã Thu (+${fmt(Math.min(t.amount, t.order_paid_gap))}đ)</button>` : ''}
+                   </div>`
+                : `<span class="text-[11px] text-slate-400 italic">Chưa khớp đơn</span>`;
+
+            return `
+                <tr class="${t.vat_status === 'MISSING_INVOICE' ? 'bg-rose-50/35 hover:bg-rose-50/70' : 'hover:bg-slate-50'} transition align-top">
+                    <td class="p-2.5 pl-3 whitespace-nowrap">
+                        <p class="font-bold text-slate-800 text-xs">${esc(t.tx_date)}</p>
+                        <p class="font-mono text-[10px] text-slate-500">${esc(t.tx_no)}</p>
+                        ${t.remitter_bank ? `<p class="text-[9.5px] text-slate-400 truncate max-w-[120px]" title="${esc(t.remitter_bank)}">${esc(t.remitter_bank)}</p>` : ''}
+                    </td>
+                    <td class="p-2.5 max-w-[310px]">
+                        ${t.remitter ? `<p class="font-black text-slate-900 text-xs">${esc(t.remitter)}${t.remitter_account ? ` <span class="font-mono font-semibold text-[10px] text-indigo-600">(${esc(t.remitter_account)})</span>` : ''}</p>` : (t.remitter_account ? `<p class="font-mono text-[10px] text-indigo-600">STK ${esc(t.remitter_account)}</p>` : '')}
+                        <p class="text-[11px] text-slate-600 break-words leading-snug">${esc(t.details)}</p>
+                        ${t.match_reason ? `<p class="text-[10px] text-indigo-700 mt-1 font-medium"><i class="fas fa-robot mr-1"></i>${esc(t.match_reason)}${t.match_confidence ? ` (${t.match_confidence}%)` : ''}</p>` : ''}
+                    </td>
+                    <td class="p-2.5 text-right whitespace-nowrap">
+                        <p class="font-black text-emerald-700 text-xs sm:text-sm">+${fmt(t.amount)} đ</p>
+                        ${t.balance_after !== null ? `<p class="text-[10px] text-slate-400">Dư: ${fmt(t.balance_after)}</p>` : ''}
+                    </td>
+                    <td class="p-2.5">${orderCell}</td>
+                    <td class="p-2.5 whitespace-nowrap">${vatBadge}</td>
+                    <td class="p-2.5 pr-3 text-right whitespace-nowrap">
+                        <div class="flex flex-wrap items-center justify-end gap-1">
+                            <button type="button" onclick="window.modBankRecon.openLinkModal(${t.id})" class="px-2 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-[10.5px] font-bold cursor-pointer" title="Ghép tay Đơn hàng / Hóa đơn bán ra">
+                                <i class="fas fa-link"></i> Ghép
+                            </button>
+                            ${t.vat_status === 'MISSING_INVOICE' ? `
+                                <button type="button" onclick="window.modBankRecon.createDraftInv(${t.id}, this)" class="px-2 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[10.5px] font-bold cursor-pointer" title="Lập nháp Hóa đơn bán ra trong Quản lý HĐĐT để kế toán ký phát hành">
+                                    <i class="fas fa-file-invoice"></i> Lập HĐ nháp
+                                </button>
+                                <button type="button" onclick="window.modBankRecon.txAction(${t.id}, {action:'MARK_CATEGORY', category:'INTERNAL_IN', reason:'Kế toán đánh dấu không thuộc doanh thu'}, this)" class="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 border border-slate-200 text-[10.5px] font-bold cursor-pointer" title="Đánh dấu khoản thu nội bộ / góp vốn / hoàn tiền (loại khỏi cảnh báo thuế)">
+                                    <i class="fas fa-eye-slash"></i> Nội bộ
+                                </button>
+                            ` : ''}
+                        </div>
+                    </td>
+                </tr>
+            `;
+        }).join('');
+
+        body.innerHTML = aiComplianceStrip + `
+            <div class="overflow-x-auto border border-slate-200 rounded-xl">
+                <table class="w-full text-left text-xs">
+                    <thead class="bg-slate-100 text-[10px] uppercase text-slate-600 font-black">
+                        <tr>
+                            <th class="p-2.5 pl-3 border-b">Ngày &amp; Bút Toán</th>
+                            <th class="p-2.5 border-b">Đối Tác &amp; Diễn Giải Sổ Phụ</th>
+                            <th class="p-2.5 border-b text-right">Thực Thu (Có)</th>
+                            <th class="p-2.5 border-b">Đơn Hàng Khớp</th>
+                            <th class="p-2.5 border-b">AI Phân Tích HĐ Bán Ra VAT</th>
+                            <th class="p-2.5 pr-3 border-b text-right">Thao Tác</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100">${rowsHtml}</tbody>
+                </table>
+            </div>
+        `;
+    },
+
+    renderOutSuppliersTab: () => {
+        const body = document.getElementById('bk-tab-body');
+        if (!body) return;
+        const esc = window.modBankRecon.esc;
+        const fmt = window.modBankRecon.fmt;
+        const supData = window.modBankRecon.state.supplierRecon || { totals: {}, ap_audit: {}, suppliers: [] };
+        const totals = supData.totals || {};
+        const ap = supData.ap_audit || {};
+        const allSuppliers = supData.suppliers || [];
+        const onlyAnom = Boolean(window.modBankRecon.state.supAnomalyOnly);
+        const suppliers = onlyAnom ? allSuppliers.filter(s => (s.anomaly_count || 0) > 0) : allSuppliers;
+
+        const totalAnomaliesDetected = (ap.bank_paid_missing_erp_count || 0) + (ap.erp_unc_missing_in_bank_count || 0) + (ap.duplicate_erp_payment_count || 0) + (ap.suspicious_po_count || 0) + (ap.overpaid_supplier_count || 0) + (ap.bank_pay_no_vat_count || 0);
+
+        const apAuditBoxHtml = `
+            <div class="border ${totalAnomaliesDetected > 0 ? 'border-rose-200 bg-gradient-to-r from-rose-50/70 via-amber-50/50 to-white' : 'border-emerald-200 bg-emerald-50/50'} rounded-2xl p-3.5">
+                <div class="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+                    <div>
+                        <h4 class="font-black text-slate-900 text-xs sm:text-sm flex items-center gap-1.5">
+                            <i class="fas fa-stethoscope ${totalAnomaliesDetected > 0 ? 'text-rose-600' : 'text-emerald-600'}"></i>
+                            Kiểm Toán 6 Điểm Sai Sót Công Nợ Phải Trả NCC (TK 331 ↔ Sao Kê Ngân Hàng)
+                        </h4>
+                        <p class="text-[10.5px] text-slate-600 mt-0.5">${ap.bank_window_from ? `Đối chiếu chéo trên khung sao kê <b>${esc(ap.bank_window_from)} → ${esc(ap.bank_window_to)}</b> &amp; toàn bộ sổ PO/UNC của ${allSuppliers.length} NCC.` : 'Tự động rà soát PO trả vay/âm, phiếu chi trùng, trả vượt PO và chứng từ ngân hàng.'}</p>
+                    </div>
+                    <div class="flex items-center gap-1.5">
+                        <button type="button" onclick="window.modBankRecon.state.supAnomalyOnly=false; window.modBankRecon.renderOutSuppliersTab();" class="px-2.5 py-1 rounded-lg text-[11px] font-bold border cursor-pointer ${!onlyAnom ? 'bg-slate-800 text-white border-slate-800' : 'bg-white text-slate-600 border-slate-200'}">Tất cả (${allSuppliers.length})</button>
+                        <button type="button" onclick="window.modBankRecon.state.supAnomalyOnly=true; window.modBankRecon.renderOutSuppliersTab();" class="px-2.5 py-1 rounded-lg text-[11px] font-bold border cursor-pointer ${onlyAnom ? 'bg-rose-600 text-white border-rose-600' : 'bg-white text-rose-700 border-rose-200 hover:bg-rose-50'}">🚨 Chỉ NCC có sai sót (${ap.suppliers_with_anomalies || 0})</button>
+                    </div>
+                </div>
+                <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 text-[10.5px]">
+                    <div class="bg-white rounded-xl p-2 border ${(ap.bank_paid_missing_erp_count || 0) > 0 ? 'border-rose-300' : 'border-slate-200'}">
+                        <p class="font-bold text-slate-500">1. CK thiếu phiếu ERP</p>
+                        <p class="font-black text-xs ${(ap.bank_paid_missing_erp_count || 0) > 0 ? 'text-rose-700' : 'text-emerald-700'} mt-0.5">${ap.bank_paid_missing_erp_count || 0} lệnh · ${fmt(ap.bank_paid_missing_erp_amount || 0)}đ</p>
+                    </div>
+                    <div class="bg-white rounded-xl p-2 border ${(ap.erp_unc_missing_in_bank_count || 0) > 0 ? 'border-orange-300' : 'border-slate-200'}">
+                        <p class="font-bold text-slate-500">2. UNC ERP không ở NH</p>
+                        <p class="font-black text-xs ${(ap.erp_unc_missing_in_bank_count || 0) > 0 ? 'text-orange-700' : 'text-emerald-700'} mt-0.5">${ap.erp_unc_missing_in_bank_count || 0} phiếu · ${fmt(ap.erp_unc_missing_in_bank_amount || 0)}đ</p>
+                    </div>
+                    <div class="bg-white rounded-xl p-2 border ${(ap.duplicate_erp_payment_count || 0) > 0 ? 'border-rose-300' : 'border-slate-200'}">
+                        <p class="font-bold text-slate-500">3. Nghi trùng Phiếu chi</p>
+                        <p class="font-black text-xs ${(ap.duplicate_erp_payment_count || 0) > 0 ? 'text-rose-700' : 'text-emerald-700'} mt-0.5">${ap.duplicate_erp_payment_count || 0} cặp · ${fmt(ap.duplicate_erp_payment_amount || 0)}đ</p>
+                    </div>
+                    <div class="bg-white rounded-xl p-2 border ${(ap.suspicious_po_count || 0) > 0 ? 'border-amber-300' : 'border-slate-200'}">
+                        <p class="font-bold text-slate-500">4. PO trả vay / Âm nợ</p>
+                        <p class="font-black text-xs ${(ap.suspicious_po_count || 0) > 0 ? 'text-amber-800' : 'text-emerald-700'} mt-0.5">${ap.suspicious_po_count || 0} PO · ${fmt(ap.suspicious_po_amount || 0)}đ</p>
+                    </div>
+                    <div class="bg-white rounded-xl p-2 border ${(ap.overpaid_supplier_count || 0) > 0 ? 'border-cyan-300' : 'border-slate-200'}">
+                        <p class="font-bold text-slate-500">5. Trả vượt nợ PO</p>
+                        <p class="font-black text-xs ${(ap.overpaid_supplier_count || 0) > 0 ? 'text-cyan-800' : 'text-emerald-700'} mt-0.5">${ap.overpaid_supplier_count || 0} NCC · ${fmt(ap.overpaid_supplier_amount || 0)}đ</p>
+                    </div>
+                    <div class="bg-white rounded-xl p-2 border ${(ap.bank_pay_no_vat_count || 0) > 0 ? 'border-indigo-300' : 'border-slate-200'}">
+                        <p class="font-bold text-slate-500">6. CK ≥20tr thiếu HĐ</p>
+                        <p class="font-black text-xs ${(ap.bank_pay_no_vat_count || 0) > 0 ? 'text-indigo-800' : 'text-emerald-700'} mt-0.5">${ap.bank_pay_no_vat_count || 0} lệnh · ${fmt(ap.bank_pay_no_vat_amount || 0)}đ</p>
+                    </div>
+                </div>
+            </div>
+        `;
+
+        const supRowsHtml = suppliers.map(s => {
+            const hasGap = s.bank_missing_in_erp_count > 0;
+            const anoms = s.anomalies || [];
+            const isExpanded = window.modBankRecon.state.expandedSupId === s.supplier_id;
+            const badgesHtml = anoms.length > 0
+                ? `<div class="flex flex-wrap gap-1 mt-1">${anoms.map(a => {
+                    const cls = a.severity === 'HIGH' ? 'bg-rose-100 text-rose-800 border-rose-300' : 'bg-amber-100 text-amber-800 border-amber-300';
+                    return `<span class="inline-flex items-center px-1.5 py-0.5 rounded border text-[9.5px] font-black ${cls}" title="${esc(a.detail)}">${esc(a.label)}</span>`;
+                }).join('')}</div>`
+                : '';
+
+            const detailRowHtml = (isExpanded && anoms.length > 0) ? `
+                <tr class="bg-rose-50/40">
+                    <td colspan="7" class="p-3 border-b border-rose-200">
+                        <div class="space-y-1.5">
+                            <p class="text-[11px] font-black text-rose-900 uppercase"><i class="fas fa-microscope mr-1"></i>Chi tiết ${anoms.length} cảnh báo sai sót công nợ của ${esc(s.supplier_name)}:</p>
+                            ${anoms.map(a => `
+                                <div class="bg-white rounded-xl p-2.5 border ${a.severity === 'HIGH' ? 'border-rose-200' : 'border-amber-200'} text-[11px]">
+                                    <div class="flex items-center justify-between gap-2">
+                                        <span class="font-black ${a.severity === 'HIGH' ? 'text-rose-800' : 'text-amber-800'}">${a.severity === 'HIGH' ? '🚨' : '⚠️'} ${esc(a.label)}</span>
+                                        <span class="font-mono font-black text-slate-800">${fmt(a.amount)} đ</span>
+                                    </div>
+                                    <p class="text-slate-600 mt-0.5">${esc(a.detail)}</p>
+                                </div>
+                            `).join('')}
+                        </div>
+                    </td>
+                </tr>
+            ` : '';
+
+            return `
+                <tr class="${(s.high_anomaly_count > 0 || hasGap) ? 'bg-amber-50/40 hover:bg-amber-50' : 'hover:bg-slate-50'} transition align-top">
+                    <td class="p-2.5 pl-3">
+                        <p class="font-bold text-slate-900 text-xs">${esc(s.supplier_name)}</p>
+                        <p class="text-[10px] text-slate-400 font-mono">${esc(s.supplier_code)}${s.tax_code ? ' · MST ' + esc(s.tax_code) : ''} · ${s.po_count} PO nhập kho</p>
+                        ${badgesHtml}
+                    </td>
+                    <td class="p-2.5 text-right font-bold text-slate-800 whitespace-nowrap">
+                        ${fmt(s.opening_debt + s.total_purchased)} đ
+                        ${s.opening_debt > 0 ? `<p class="text-[9.5px] text-slate-400 font-normal">Đầu kỳ: ${fmt(s.opening_debt)}đ</p>` : ''}
+                    </td>
+                    <td class="p-2.5 text-right font-bold text-indigo-700 whitespace-nowrap">
+                        ${fmt(s.erp_paid)} đ
+                        <p class="text-[9.5px] text-slate-400 font-normal">${s.erp_payment_count} phiếu chi ERP</p>
+                    </td>
+                    <td class="p-2.5 text-right font-bold text-emerald-700 whitespace-nowrap">
+                        ${fmt(s.bank_paid_total)} đ
+                        <p class="text-[9.5px] text-slate-400 font-normal">${s.bank_tx_count} GD sao kê</p>
+                    </td>
+                    <td class="p-2.5 text-right whitespace-nowrap">
+                        ${hasGap
+                            ? `<span class="inline-block px-2 py-0.5 rounded-lg bg-rose-100 text-rose-800 border border-rose-300 font-black text-[11px]">+${fmt(s.bank_missing_in_erp)} đ</span>
+                               <p class="text-[9.5px] text-rose-600 font-bold mt-0.5">${s.bank_missing_in_erp_count} CK thiếu phiếu ERP</p>`
+                            : `<span class="text-[11px] text-emerald-600 font-bold"><i class="fas fa-check mr-0.5"></i>Khớp 0 đ</span>`}
+                    </td>
+                    <td class="p-2.5 text-right whitespace-nowrap">
+                        <p class="font-black text-sm ${s.true_remaining_debt > 0 ? 'text-rose-700' : 'text-emerald-700'}">${fmt(s.true_remaining_debt)} đ</p>
+                        ${s.overpaid_amount > 0 ? `<p class="text-[9.5px] text-cyan-700 font-bold">Trả dư / ứng trước: ${fmt(s.overpaid_amount)}đ</p>` : ''}
+                    </td>
+                    <td class="p-2.5 pr-3 text-right whitespace-nowrap">
+                        <div class="flex flex-col items-end gap-1">
+                            ${hasGap
+                                ? `<button type="button" onclick="window.modBankRecon.bulkSyncSupplierPayments(${s.supplier_id}, this)" class="px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-600 text-white font-black text-[10.5px] shadow-2xs cursor-pointer"><i class="fas fa-plus-circle mr-1"></i>Ghi ${s.bank_missing_in_erp_count} Phiếu Thiếu</button>`
+                                : ''}
+                            ${anoms.length > 0
+                                ? `<button type="button" onclick="window.modBankRecon.toggleSupAnomalies(${s.supplier_id})" class="px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold text-[10px] cursor-pointer"><i class="fas fa-search-plus mr-0.5"></i>${isExpanded ? 'Ẩn chi tiết' : `Soi ${anoms.length} sai sót`}</button>`
+                                : (!hasGap ? '<span class="text-[10.5px] text-emerald-600 font-bold">Sạch ✓</span>' : '')}
+                        </div>
+                    </td>
+                </tr>
+                ${detailRowHtml}
+            `;
+        }).join('');
+
+        // Phần 2: Chi tiết giao dịch CHI (OUT) trên sổ phụ
+        const allOut = window.modBankRecon.getFilteredTxs('OUT');
+        const of = window.modBankRecon.state.outFilter || 'ALL';
+        const cntGap = allOut.filter(t => t.category === 'SUPPLIER_PAYMENT' && !t.matched_supplier_payment_id).length;
+        const cntMatchedSup = allOut.filter(t => t.category === 'SUPPLIER_PAYMENT' && t.matched_supplier_payment_id).length;
+        const cntOpex = allOut.filter(t => t.category === 'OPEX_EXPENSE' || t.category === 'OPEX_CARD_ADS' || t.category === 'BANK_FEE').length;
+        const cntInternal = allOut.filter(t => t.category === 'INTERNAL_TRANSFER' || t.category === 'TAX_LOAN_PAYROLL' || t.category === 'TAX_NSNN' || t.category === 'OWNER_DRAW_OUT').length;
+
+        let outList = allOut;
+        if (of === 'SUP_GAP') outList = allOut.filter(t => t.category === 'SUPPLIER_PAYMENT' && !t.matched_supplier_payment_id);
+        else if (of === 'SUP_OK') outList = allOut.filter(t => t.category === 'SUPPLIER_PAYMENT' && t.matched_supplier_payment_id);
+        else if (of === 'OPEX') outList = allOut.filter(t => t.category === 'OPEX_EXPENSE' || t.category === 'OPEX_CARD_ADS' || t.category === 'BANK_FEE');
+        else if (of === 'INTERNAL') outList = allOut.filter(t => t.category === 'INTERNAL_TRANSFER' || t.category === 'TAX_LOAN_PAYROLL' || t.category === 'TAX_NSNN' || t.category === 'OWNER_DRAW_OUT');
+
+        const outPill = (key, label, cnt, activeCls) => `
+            <button type="button" onclick="window.modBankRecon.state.outFilter='${key}'; window.modBankRecon.renderOutSuppliersTab();"
+                class="px-2.5 py-1.5 rounded-xl text-[11px] font-bold border transition cursor-pointer ${of === key ? activeCls : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'}">
+                ${label} <span class="font-black">(${cnt})</span>
+            </button>
+        `;
+
+        const outRowsHtml = outList.map(t => {
+            const catMap = {
+                SUPPLIER_PAYMENT: { cls: 'bg-indigo-50 text-indigo-800 border-indigo-200', txt: 'Trả NCC (331)' },
+                OWNER_DRAW_OUT: { cls: 'bg-violet-50 text-violet-800 border-violet-200', txt: '👔 Chủ DN rút (3388)' },
+                TAX_NSNN: { cls: 'bg-sky-50 text-sky-900 border-sky-300', txt: '🏛️ Nộp Thuế NSNN' },
+                OPEX_CARD_ADS: { cls: 'bg-purple-50 text-purple-800 border-purple-200', txt: 'Thẻ / Quảng cáo' },
+                OPEX_EXPENSE: { cls: 'bg-sky-50 text-sky-800 border-sky-200', txt: 'Chi phí OPEX' },
+                INTERNAL_TRANSFER: { cls: 'bg-slate-100 text-slate-600 border-slate-200', txt: 'Nội bộ' },
+                TAX_LOAN_PAYROLL: { cls: 'bg-teal-50 text-teal-800 border-teal-200', txt: 'Vay / Lương' },
+                BANK_FEE: { cls: 'bg-slate-100 text-slate-600 border-slate-200', txt: '🏦 Phí NH' },
+                UNCLASSIFIED: { cls: 'bg-amber-50 text-amber-800 border-amber-200', txt: 'Chưa phân loại' }
+            };
+            const cm = catMap[t.category] || catMap.UNCLASSIFIED;
+
+            let erpBadge = '';
+            if (t.matched_supplier_payment_id) {
+                erpBadge = `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10.5px] font-black"><i class="fas fa-check-circle"></i> Đã có ${esc(t.sp_code || 'Phiếu chi')}</span>`;
+            } else if (t.category === 'SUPPLIER_PAYMENT' && t.matched_supplier_id) {
+                erpBadge = `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-rose-100 text-rose-800 border border-rose-300 text-[10.5px] font-black"><i class="fas fa-exclamation-triangle"></i> Chưa lập phiếu chi NCC</span>`;
+            } else if (t.matched_expense_id) {
+                erpBadge = `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-sky-50 text-sky-800 border border-sky-200 text-[10.5px] font-bold"><i class="fas fa-receipt"></i> HĐ ${esc(t.exp_label)}${t.exp_has_unc ? ' (Có UNC)' : ''}</span>`;
+            } else {
+                erpBadge = `<span class="inline-flex items-center px-2 py-0.5 rounded-lg border text-[10.5px] font-bold ${cm.cls}">${cm.txt}</span>`;
+            }
+
+            return `
+                <tr class="${(t.category === 'SUPPLIER_PAYMENT' && !t.matched_supplier_payment_id) ? 'bg-amber-50/40 hover:bg-amber-50' : 'hover:bg-slate-50'} transition align-top">
+                    <td class="p-2.5 pl-3 whitespace-nowrap">
+                        <p class="font-bold text-slate-800 text-xs">${esc(t.tx_date)}</p>
+                        <p class="font-mono text-[10px] text-slate-500">${esc(t.tx_no)}</p>
+                    </td>
+                    <td class="p-2.5 max-w-[320px]">
+                        ${t.remitter ? `<p class="font-black text-slate-900 text-xs">${esc(t.remitter)}${t.remitter_account ? ` <span class="font-mono font-semibold text-[10px] text-indigo-600">(${esc(t.remitter_account)})</span>` : ''}</p>` : (t.remitter_account ? `<p class="font-mono text-[10px] text-indigo-600">STK ${esc(t.remitter_account)}</p>` : '')}
+                        <p class="text-[11px] text-slate-600 break-words leading-snug">${esc(t.details)}</p>
+                        ${t.match_reason ? `<p class="text-[10px] text-indigo-700 mt-1 font-medium"><i class="fas fa-robot mr-1"></i>${esc(t.match_reason)}</p>` : ''}
+                    </td>
+                    <td class="p-2.5 text-right whitespace-nowrap">
+                        <p class="font-black text-rose-700 text-xs sm:text-sm">-${fmt(t.amount)} đ</p>
+                        ${(t.fee_amount + t.tax_amount) > 0 ? `<p class="text-[10px] text-amber-700 font-bold">Phí+Thuế: ${fmt(t.fee_amount + t.tax_amount)}đ</p>` : ''}
+                    </td>
+                    <td class="p-2.5">
+                        ${t.matched_supplier_name ? `<p class="font-bold text-slate-800 text-xs">${esc(t.matched_supplier_name)}</p>` : '<span class="text-slate-400 italic text-[11px]">—</span>'}
+                        ${t.exp_label ? `<p class="text-[10px] text-sky-700 font-semibold">HĐ Đầu Vào: ${esc(t.exp_label)}</p>` : ''}
+                    </td>
+                    <td class="p-2.5 whitespace-nowrap">${erpBadge}</td>
+                    <td class="p-2.5 pr-3 text-right whitespace-nowrap">
+                        <div class="flex flex-wrap items-center justify-end gap-1">
+                            ${(t.matched_supplier_id && !t.matched_supplier_payment_id) ? `
+                                <button type="button" onclick="window.modBankRecon.txAction(${t.id}, {action:'RECORD_SUPPLIER_PAYMENT', supplier_id:${t.matched_supplier_id}, expense_id:${t.matched_expense_id || 'null'}}, this)" class="px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-[10.5px] font-black cursor-pointer">
+                                    <i class="fas fa-plus-circle"></i> Lập Phiếu Chi NCC
+                                </button>
+                            ` : ''}
+                            <button type="button" onclick="window.modBankRecon.openLinkModal(${t.id})" class="px-2 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-[10.5px] font-bold cursor-pointer">
+                                <i class="fas fa-link"></i> Ghép NCC/HĐ
+                            </button>
+                            ${t.category !== 'INTERNAL_TRANSFER' ? `
+                                <button type="button" onclick="window.modBankRecon.txAction(${t.id}, {action:'MARK_CATEGORY', category:'INTERNAL_TRANSFER', reason:'Rút tiền / Chuyển khoản nội bộ'}, this)" class="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 border border-slate-200 text-[10.5px] font-bold cursor-pointer" title="Đánh dấu chuyển khoản nội bộ / rút tiền">
+                                    Nội bộ
+                                </button>
+                            ` : ''}
+                        </div>
+                    </td>
+                </tr>
+            `;
+        }).join('');
+
+        const unregList = window.modBankRecon.state.unregisteredSuppliers || [];
+        const unregBoxHtml = unregList.length > 0 ? `
+            <div class="border border-sky-200 rounded-2xl overflow-hidden bg-sky-50/40">
+                <div class="px-4 py-2.5 bg-sky-100/70 border-b border-sky-200 flex items-center justify-between gap-2">
+                    <h4 class="font-black text-sky-900 text-xs"><i class="fas fa-building-circle-exclamation mr-1"></i> NCC Đã Chuyển Khoản Trên Sao Kê Nhưng Chưa Có Trong Danh Mục NCC ERP (${unregList.length})</h4>
+                    <span class="text-xs font-black text-sky-800">Tổng: ${fmt(unregList.reduce((s, u) => s + u.total_paid, 0))} đ</span>
+                </div>
+                <div class="p-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                    ${unregList.map(u => `
+                        <div class="bg-white border border-sky-200 rounded-xl p-2.5 flex items-center justify-between gap-2">
+                            <div class="min-w-0">
+                                <p class="font-bold text-slate-900 text-xs truncate" title="${esc(u.supplier_name)}">${esc(u.supplier_name)}</p>
+                                <p class="text-[10px] text-slate-500 font-mono truncate">${u.account_no ? 'STK ' + esc(u.account_no) + ' · ' : ''}${esc(u.bank_name)} · ${u.tx_count} GD</p>
+                            </div>
+                            <div class="text-right shrink-0 space-y-1">
+                                <p class="font-black text-rose-700 text-xs whitespace-nowrap">-${fmt(u.total_paid)} đ</p>
+                                <button type="button" onclick="window.modBankRecon.quickCreateSupplier('${esc(u.supplier_name)}', '${esc(u.account_no || '')}', '${esc(u.bank_name || '')}', this)" class="px-2 py-0.5 rounded bg-sky-600 hover:bg-sky-700 text-white text-[10px] font-black cursor-pointer whitespace-nowrap"><i class="fas fa-plus mr-0.5"></i>Tạo NCC &amp; Gán STK</button>
+                            </div>
+                        </div>
+                    `).join('')}
+                </div>
+            </div>
+        ` : '';
+
+        body.innerHTML = `
+            <div class="space-y-5">
+                ${apAuditBoxHtml}
+                <!-- A. BẢNG ĐỐI CHIẾU CÔNG NỢ THỰC TẾ TỪNG NCC (TK 331) -->
+                <div class="border border-amber-200 rounded-2xl overflow-hidden bg-white">
+                    <div class="px-4 py-3 bg-gradient-to-r from-amber-50 to-orange-50/60 border-b border-amber-200 flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                            <h3 class="font-black text-slate-900 text-xs sm:text-sm flex items-center gap-1.5">
+                                <i class="fas fa-scale-balanced text-amber-600"></i> A. Đối Chiếu Số Tiền Đã Thanh Toán &amp; Còn Thiếu Từng Nhà Cung Cấp (TK 331)
+                            </h3>
+                            <p class="text-[11px] text-slate-600 mt-0.5">Tổng mua PO nhập kho: <b>${fmt((totals.total_opening_debt || 0) + (totals.total_purchased || 0))} đ</b> · Đã chi ERP: <b class="text-indigo-700">${fmt(totals.total_erp_paid)} đ</b> · Thực chi sao kê thiếu trên ERP: <b class="text-rose-700">+${fmt(totals.total_bank_missing_in_erp)} đ</b> · <b>Còn thiếu thực tế: <span class="text-rose-700">${fmt(totals.total_true_remaining_debt)} đ</span></b></p>
+                        </div>
+                        ${(totals.total_bank_missing_count || 0) > 0 ? `
+                            <button type="button" onclick="window.modBankRecon.bulkSyncSupplierPayments(null, this)" class="px-3.5 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-black text-xs shadow-sm cursor-pointer flex items-center gap-1.5">
+                                <i class="fas fa-bolt"></i> Đồng Bộ Tất Cả ${totals.total_bank_missing_count} Phiếu Chi NCC Thiếu
+                            </button>
+                        ` : ''}
+                    </div>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left text-xs">
+                            <thead class="bg-slate-100 text-[10px] uppercase text-slate-600 font-black">
+                                <tr>
+                                    <th class="p-2.5 pl-3 border-b">Nhà Cung Cấp</th>
+                                    <th class="p-2.5 border-b text-right">Đầu Kỳ + Tổng Mua PO</th>
+                                    <th class="p-2.5 border-b text-right">Đã Chi Trên ERP</th>
+                                    <th class="p-2.5 border-b text-right">Thực Chi Sao Kê NH</th>
+                                    <th class="p-2.5 border-b text-right">Thiếu Trên ERP</th>
+                                    <th class="p-2.5 border-b text-right">Còn Thiếu Thực Tế</th>
+                                    <th class="p-2.5 pr-3 border-b text-right">Thao Tác</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-slate-100">${supRowsHtml || '<tr><td colspan="7" class="p-6 text-center text-slate-400">Chưa có dữ liệu nhà cung cấp.</td></tr>'}</tbody>
+                        </table>
+                    </div>
+                </div>
+                ${unregBoxHtml}
+
+                <!-- B. CHI TIẾT CÁC DÒNG CHI RA (NỢ) TRÊN SỔ PHỤ -->
+                <div>
+                    <div class="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+                        <h3 class="font-black text-slate-800 text-xs sm:text-sm"><i class="fas fa-arrow-up text-rose-600 mr-1"></i> B. Chi Tiết Giao Dịch CHI RA (Nợ) Trên Sổ Phụ</h3>
+                        <div class="flex flex-wrap items-center gap-1.5">
+                            ${outPill('ALL', 'Tất cả Chi', allOut.length, 'bg-slate-800 text-white border-slate-800')}
+                            ${outPill('SUP_GAP', '🚨 CK NCC thiếu ERP', cntGap, 'bg-rose-600 text-white border-rose-600')}
+                            ${outPill('SUP_OK', '✅ CK NCC khớp ERP', cntMatchedSup, 'bg-emerald-600 text-white border-emerald-600')}
+                            ${outPill('OPEX', '🧾 OPEX / Thẻ / Phí', cntOpex, 'bg-purple-600 text-white border-purple-600')}
+                            ${outPill('INTERNAL', '🔄 Nội bộ / Thuế / Lương', cntInternal, 'bg-slate-600 text-white border-slate-600')}
+                        </div>
+                    </div>
+                    <div class="overflow-x-auto border border-slate-200 rounded-xl">
+                        <table class="w-full text-left text-xs">
+                            <thead class="bg-slate-100 text-[10px] uppercase text-slate-600 font-black">
+                                <tr>
+                                    <th class="p-2.5 pl-3 border-b">Ngày &amp; Bút Toán</th>
+                                    <th class="p-2.5 border-b">Đối Tác &amp; Diễn Giải</th>
+                                    <th class="p-2.5 border-b text-right">Số Tiền CHI (Nợ)</th>
+                                    <th class="p-2.5 border-b">NCC / HĐ Đầu Vào</th>
+                                    <th class="p-2.5 border-b">Trạng Thái ERP</th>
+                                    <th class="p-2.5 pr-3 border-b text-right">Thao Tác</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-slate-100">${outRowsHtml || '<tr><td colspan="6" class="p-8 text-center text-slate-400">Chưa có giao dịch chi trong bộ lọc này.</td></tr>'}</tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        `;
+    },
+
+    renderMissingVatTab: () => {
+        const body = document.getElementById('bk-tab-body');
+        if (!body) return;
+        const esc = window.modBankRecon.esc;
+        const fmt = window.modBankRecon.fmt;
+
+        const missing = window.modBankRecon.getFilteredTxs('IN').filter(t => t.vat_status === 'MISSING_INVOICE' || t.ai_invoice?.ai_status === 'DRAFT_NOT_SIGNED' || t.ai_invoice?.ai_status === 'AMOUNT_OR_DATE_DIFF');
+        const totalExposure = missing.reduce((s, t) => s + t.amount, 0);
+        const aiFoundGroup = missing.filter(t => t.ai_invoice?.ai_status === 'AI_SUGGESTED_INV' || t.ai_invoice?.ai_status === 'DRAFT_NOT_SIGNED');
+        const diffGroup = missing.filter(t => t.ai_invoice?.ai_status === 'AMOUNT_OR_DATE_DIFF');
+        const withOrder = missing.filter(t => !aiFoundGroup.includes(t) && !diffGroup.includes(t) && t.matched_order_id);
+        const noOrder = missing.filter(t => !aiFoundGroup.includes(t) && !diffGroup.includes(t) && !t.matched_order_id);
+
+        if (!missing.length) {
+            body.innerHTML = `
+                <div class="py-12 text-center bg-emerald-50/70 rounded-2xl border border-emerald-200 text-emerald-800">
+                    <i class="fas fa-shield-check text-3xl text-emerald-600 mb-2 block"></i>
+                    <p class="font-black text-sm">Tuyệt vời! 100% tiền khách chuyển vào TK công ty đã đối chiếu khớp Hóa đơn bán ra VAT.</p>
+                </div>
+            `;
+            return;
+        }
+
+        const renderGroup = (title, subtitle, items, headerCls) => {
+            if (!items.length) return '';
+            const sum = items.reduce((s, t) => s + t.amount, 0);
+            return `
+                <div class="border border-rose-200 rounded-2xl overflow-hidden bg-white">
+                    <div class="px-4 py-3 ${headerCls} border-b border-rose-200 flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                            <h4 class="font-black text-xs sm:text-sm">${title} (${items.length} khoản)</h4>
+                            <p class="text-[11px] opacity-85 mt-0.5">${subtitle}</p>
+                        </div>
+                        <span class="px-3 py-1 rounded-xl bg-white/90 text-rose-700 font-black text-xs border border-rose-200">Tổng: ${fmt(sum)} đ</span>
+                    </div>
+                    <div class="divide-y divide-slate-100">
+                        ${items.map(t => {
+                            const ai = t.ai_invoice || null;
+                            const topCand = ai?.candidates?.[0] || null;
+                            return `
+                            <div class="p-3 hover:bg-rose-50/40 flex flex-col md:flex-row md:items-center justify-between gap-2.5">
+                                <div class="min-w-0 flex-1 space-y-1">
+                                    <div class="flex flex-wrap items-center gap-2">
+                                        <span class="font-bold text-slate-800 text-xs">${esc(t.tx_date)}</span>
+                                        <span class="font-mono text-[10.5px] bg-slate-100 text-slate-600 px-1.5 py-0.5 rounded">${esc(t.tx_no)}</span>
+                                        ${t.matched_order_code ? `<span class="font-mono text-[10.5px] bg-indigo-100 text-indigo-800 font-black px-1.5 py-0.5 rounded">${esc(t.matched_order_code)} · ${esc(t.ord_customer_name)}</span>` : ''}
+                                        ${ai?.badge ? `<span class="text-[10px] font-black px-2 py-0.5 rounded-full ${ai.ai_status === 'AI_SUGGESTED_INV' ? 'bg-indigo-100 text-indigo-800' : (ai.ai_status === 'DRAFT_NOT_SIGNED' ? 'bg-orange-100 text-orange-800' : 'bg-rose-100 text-rose-800')}">${esc(ai.badge)}</span>` : ''}
+                                    </div>
+                                    <p class="text-xs font-bold text-slate-900">${esc(t.remitter || t.ord_customer_name || 'Chưa rõ đối tác')}${t.remitter_account ? ` <span class="font-mono font-normal text-[10.5px] text-indigo-600">(STK ${esc(t.remitter_account)})</span>` : ''}</p>
+                                    <p class="text-[11px] text-slate-600 break-words">${esc(t.details)}</p>
+                                    ${ai?.detail_note ? `<p class="text-[10.5px] text-indigo-800 font-semibold"><i class="fas fa-robot mr-1"></i>${esc(ai.detail_note)}</p>` : ''}
+                                    ${topCand ? `
+                                        <div class="inline-flex flex-wrap items-center gap-2 mt-1 px-2.5 py-1.5 rounded-xl bg-indigo-50 border border-indigo-200 text-[11px]">
+                                            <span class="font-black text-indigo-900">🤖 Ứng viên: ${esc(topCand.label)} · ${esc(topCand.company_name)} · ${fmt(topCand.total_amount)}đ (${topCand.score}%)</span>
+                                            ${topCand.is_issued ? `<button type="button" onclick="window.modBankRecon.txAction(${t.id}, {action:'LINK_IN_MANUAL', order_id:${t.matched_order_id || 'null'}, invoice_id:${topCand.invoice_id}}, this)" class="px-2 py-0.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-black text-[10px] cursor-pointer"><i class="fas fa-check mr-0.5"></i>Chốt Khớp HĐ Này</button>` : `<span class="text-orange-700 font-bold">(Chưa ký số)</span>`}
+                                        </div>
+                                    ` : ''}
+                                </div>
+                                <div class="flex flex-wrap items-center justify-between md:justify-end gap-2 shrink-0">
+                                    <span class="font-black text-rose-700 text-sm mr-1">+${fmt(t.amount)} đ</span>
+                                    <button type="button" onclick="window.modBankRecon.openLinkModal(${t.id})" class="px-2.5 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-[11px] font-bold cursor-pointer">
+                                        <i class="fas fa-link mr-1"></i>Gán HĐ Có Sẵn
+                                    </button>
+                                    <button type="button" onclick="window.modBankRecon.createDraftInv(${t.id}, this)" class="px-2.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-black cursor-pointer">
+                                        <i class="fas fa-file-invoice mr-1"></i>Lập HĐ Nháp
+                                    </button>
+                                    <button type="button" onclick="window.modBankRecon.txAction(${t.id}, {action:'MARK_CATEGORY', category:'CUSTOMER_DEPOSIT', reason:'Tiền cọc / tạm ứng chưa giao hàng'}, this)" class="px-2 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-[11px] font-bold cursor-pointer">
+                                        Cọc
+                                    </button>
+                                    <button type="button" onclick="window.modBankRecon.txAction(${t.id}, {action:'MARK_CATEGORY', category:'INTERNAL_IN', reason:'Không thuộc doanh thu chịu thuế'}, this)" class="px-2 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 text-[11px] font-bold cursor-pointer">
+                                        Nội bộ
+                                    </button>
+                                </div>
+                            </div>
+                        `;
+                        }).join('')}
+                    </div>
+                </div>
+            `;
+        };
+
+        body.innerHTML = `
+            <div class="space-y-4">
+                <div class="bg-rose-600 text-white rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2 shadow-sm">
+                    <div>
+                        <p class="text-[11px] uppercase font-bold tracking-wider opacity-90"><i class="fas fa-radiation mr-1"></i> Radar Kiểm Soát Nguyên Tắc: Tiền Vào TK Công Ty Bắt Buộc Có Hóa Đơn VAT</p>
+                        <h3 class="text-base sm:text-lg font-black mt-0.5">Phát hiện ${missing.length} khoản thu cần xử lý hóa đơn (${aiFoundGroup.length} khoản AI tìm thấy ứng viên / HĐ nháp · ${diffGroup.length} lệch tiền/trễ ngày)</h3>
+                    </div>
+                    <div class="text-left sm:text-right">
+                        <p class="text-[10.5px] opacity-90">Tổng giá trị cần soát</p>
+                        <p class="text-xl font-black">${fmt(totalExposure)} đ</p>
+                    </div>
+                </div>
+                ${renderGroup('🤖 Nhóm AI Phát Hiện: Đã Có HĐ Ứng Viên / HĐ Nháp Chưa Ký Số', 'AI đã tìm thấy hóa đơn khớp số tiền, tên công ty hoặc mặt hàng trong kho HĐĐT — bấm "Chốt Khớp HĐ Này" hoặc vào VinInvoice ký số ngay!', aiFoundGroup, 'bg-indigo-50 text-indigo-950')}
+                ${renderGroup('⚠️ Nhóm Lệch Số Tiền / Xuất Hóa Đơn Trễ Thời Điểm', 'Đã gắn hóa đơn nhưng số tiền thực thu khác số tiền hóa đơn hoặc ngày xuất HĐ trễ > 7 ngày sau khi nhận tiền.', diffGroup, 'bg-amber-50 text-amber-950')}
+                ${renderGroup('🚨 Nhóm Ưu Tiên Đỏ: Đã Khớp Đơn Hàng Nhưng CHƯA Xuất Hóa Đơn VAT', 'Tiền đã về tài khoản công ty & có đơn hàng tương ứng — cần gắn hóa đơn đã xuất hoặc bấm Lập HĐ Nháp ngay.', withOrder, 'bg-rose-50 text-rose-900')}
+                ${renderGroup('⚠️ Nhóm Cần Soát: Tiền Vào Tài Khoản Công Ty Chưa Khớp Đơn & Chưa Có HĐ VAT', 'Kiểm tra từng khoản: ghép vào đơn/hóa đơn nếu là tiền bán hàng, hoặc bấm Cọc / Nội bộ nếu là tạm ứng hay chuyển khoản nội bộ.', noOrder, 'bg-amber-50 text-amber-900')}
+            </div>
+        `;
+    },
+
+    renderOwner3388Tab: () => {
+        const body = document.getElementById('bk-tab-body');
+        if (!body) return;
+        const esc = window.modBankRecon.esc;
+        const fmt = window.modBankRecon.fmt;
+        const ol = window.modBankRecon.state.ownerLedger || { total_in: 0, total_out: 0, net_company_owes_owner: 0, accounts: [], transactions: [] };
+        const rules = window.modBankRecon.state.counterpartyRules || [];
+        const txs = ol.transactions || [];
+        const net = ol.net_company_owes_owner || 0;
+
+        body.innerHTML = `
+            <div class="space-y-4">
+                <div class="bg-gradient-to-r from-violet-700 to-indigo-700 text-white rounded-2xl p-4 grid grid-cols-1 sm:grid-cols-3 gap-3 shadow-sm">
+                    <div>
+                        <p class="text-[10.5px] uppercase font-bold opacity-85">Chủ DN Bơm Vào TK Công Ty</p>
+                        <p class="text-xl font-black mt-0.5">+${fmt(ol.total_in)} đ</p>
+                        <p class="text-[10.5px] opacity-80">Tạm ứng / Cho công ty mượn (TK 3388) — KHÔNG tính doanh thu chịu thuế</p>
+                    </div>
+                    <div>
+                        <p class="text-[10.5px] uppercase font-bold opacity-85">Chủ DN Rút Ra / Công Ty Trả Lại</p>
+                        <p class="text-xl font-black mt-0.5 text-amber-200">-${fmt(ol.total_out)} đ</p>
+                        <p class="text-[10.5px] opacity-80">Hoàn trả khoản mượn cá nhân của Giám đốc</p>
+                    </div>
+                    <div class="sm:text-right flex flex-col sm:items-end justify-between gap-2">
+                        <div>
+                            <p class="text-[10.5px] uppercase font-bold opacity-85">${net >= 0 ? 'Công Ty Đang Mượn Ròng Chủ DN (TK 3388)' : 'Chủ DN Rút Vượt (Phải Thu 141)'}</p>
+                            <p class="text-2xl font-black mt-0.5 ${net >= 0 ? 'text-emerald-300' : 'text-rose-200'}">${net >= 0 ? '+' : ''}${fmt(net)} đ</p>
+                        </div>
+                        <button type="button" onclick="window.modBankRecon.openLoanContractModal(this)" class="px-3.5 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs shadow-md cursor-pointer flex items-center gap-1.5 transition active:scale-95">
+                            <i class="fas fa-file-signature"></i> Tạo Hợp Đồng Mượn Tiền 0% &amp; Phụ Lục 3388
+                        </button>
+                    </div>
+                </div>
+
+                ${(ol.accounts || []).length > 0 ? `
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                        ${ol.accounts.map(a => `
+                            <div class="bg-violet-50/70 border border-violet-200 rounded-xl p-3 flex items-center justify-between gap-2">
+                                <div>
+                                    <p class="font-black text-violet-950 text-xs">${esc(a.holder)} ${a.account_no ? `<span class="font-mono bg-white px-1.5 py-0.5 rounded border border-violet-200 text-violet-700 ml-1">${esc(a.account_no)}</span>` : ''}</p>
+                                    <p class="text-[10.5px] text-violet-700 mt-0.5">${esc(a.bank)} · Nạp ${a.count_in} lần (+${fmt(a.total_in)}đ) · Rút ${a.count_out} lần (-${fmt(a.total_out)}đ)</p>
+                                </div>
+                                <div class="text-right shrink-0">
+                                    <p class="font-black text-xs text-violet-900">${a.net >= 0 ? '+' : ''}${fmt(a.net)} đ</p>
+                                    ${a.account_no ? `<button type="button" onclick="window.modBankRecon.rememberRule('${esc(a.account_no)}', '${esc(a.holder)}', 'OWNER_3388', '${esc(a.holder)}')" class="mt-1 px-2 py-0.5 rounded bg-violet-600 hover:bg-violet-700 text-white text-[10px] font-bold cursor-pointer"><i class="fas fa-thumbtack mr-0.5"></i>Ghi nhớ STK Chủ DN</button>` : ''}
+                                </div>
+                            </div>
+                        `).join('')}
+                    </div>
+                ` : ''}
+
+                <div class="border border-slate-200 rounded-xl overflow-x-auto">
+                    <table class="w-full text-left text-xs">
+                        <thead class="bg-slate-100 text-[10px] uppercase text-slate-600 font-black">
+                            <tr>
+                                <th class="p-2.5 pl-3 border-b">Ngày &amp; Bút Toán</th>
+                                <th class="p-2.5 border-b">Tài Khoản Chủ DN</th>
+                                <th class="p-2.5 border-b">Diễn Giải</th>
+                                <th class="p-2.5 border-b text-right">Chủ DN Nạp (+3388)</th>
+                                <th class="p-2.5 pr-3 border-b text-right">Chủ DN Rút (-3388)</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-100">
+                            ${txs.length ? txs.map(t => `
+                                <tr class="hover:bg-violet-50/40">
+                                    <td class="p-2.5 pl-3 whitespace-nowrap">
+                                        <p class="font-bold text-slate-800">${esc(t.tx_date)}</p>
+                                        <p class="font-mono text-[10px] text-slate-500">${esc(t.tx_no)}</p>
+                                    </td>
+                                    <td class="p-2.5 whitespace-nowrap">
+                                        <p class="font-bold text-slate-900">${esc(t.remitter)}</p>
+                                        ${t.remitter_account ? `<p class="font-mono text-[10px] text-violet-700">STK ${esc(t.remitter_account)}</p>` : ''}
+                                    </td>
+                                    <td class="p-2.5 text-[11px] text-slate-600">${esc(t.details)}</td>
+                                    <td class="p-2.5 text-right font-black text-emerald-700 whitespace-nowrap">${t.direction === 'IN' ? '+' + fmt(t.amount) + ' đ' : '—'}</td>
+                                    <td class="p-2.5 pr-3 text-right font-black text-rose-700 whitespace-nowrap">${t.direction === 'OUT' ? '-' + fmt(t.amount) + ' đ' : '—'}</td>
+                                </tr>
+                            `).join('') : '<tr><td colspan="5" class="p-8 text-center text-slate-400">Chưa có giao dịch Nạp/Rút của Chủ Doanh Nghiệp trong kỳ lọc này.</td></tr>'}
+                        </tbody>
+                    </table>
+                </div>
+
+                <!-- BỘ NHỚ STK ĐỐI ỨNG ĐÃ HỌC -->
+                <div class="border border-slate-200 rounded-xl overflow-hidden bg-white">
+                    <div class="px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+                        <h4 class="font-black text-slate-800 text-xs"><i class="fas fa-address-book text-indigo-600 mr-1"></i> Danh Bạ Bộ Nhớ STK Đối Ứng (${rules.length} quy tắc tự nhận diện 100%)</h4>
+                    </div>
+                    <div class="p-3">
+                        ${rules.length ? `
+                            <div class="grid grid-cols-1 md:grid-cols-2 gap-2">
+                                ${rules.map(r => `
+                                    <div class="border border-slate-200 rounded-xl p-2.5 flex items-center justify-between gap-2 text-xs">
+                                        <div class="min-w-0">
+                                            <span class="font-mono font-black text-indigo-700">${esc(r.account_number)}</span>
+                                            <span class="ml-1.5 px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 text-[10px] font-bold">${esc(r.role_type)}</span>
+                                            <p class="font-bold text-slate-800 truncate mt-0.5">${esc(r.linked_entity_name || r.account_name)}</p>
+                                        </div>
+                                        <button type="button" onclick="window.modBankRecon.deleteRule(${r.id})" class="text-rose-500 hover:text-rose-700 p-1 cursor-pointer" title="Xóa quy tắc STK"><i class="fas fa-trash-alt"></i></button>
+                                    </div>
+                                `).join('')}
+                            </div>
+                        ` : '<p class="text-[11px] text-slate-400 italic">Chưa có quy tắc STK tùy chỉnh nào. Bấm "Ghi nhớ STK" ở trên hoặc khi ghép NCC để các tháng sau hệ thống nhận diện tức thời 100%.</p>'}
+                    </div>
+                </div>
+            </div>
+        `;
+    },
+
+    rememberRule: async (accNo, accName, roleType, entityName) => {
+        try {
+            const res = await fetch('/api/bank-reconciliation/counterparty-rules', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ account_number: accNo, account_name: accName, role_type: roleType, linked_entity_name: entityName })
+            });
+            const data = await res.json();
+            if (!res.ok || !data.success) alert('❌ ' + (data.error || 'Lỗi lưu quy tắc STK'));
+            else {
+                await window.modBankRecon.load();
+                alert(data.message || '✅ Đã ghi nhớ STK!');
+            }
+        } catch (err) {
+            alert('❌ ' + err.message);
+        }
+    },
+
+    deleteRule: async (id) => {
+        if (!confirm('Xóa quy tắc nhận diện STK này?')) return;
+        try {
+            const res = await fetch(`/api/bank-reconciliation/counterparty-rules/${id}`, { method: 'DELETE' });
+            const data = await res.json();
+            if (data.success) await window.modBankRecon.load();
+        } catch (err) { alert('❌ ' + err.message); }
+    },
+
+    toggleSupAnomalies: (supId) => {
+        window.modBankRecon.state.expandedSupId = (window.modBankRecon.state.expandedSupId === supId) ? null : supId;
+        window.modBankRecon.renderOutSuppliersTab();
+    },
+
+    quickCreateSupplier: async (supName, accNo, bankName, btnEl) => {
+        if (!confirm(`➕ Tạo nhanh Nhà Cung Cấp "${supName}" trong danh mục ERP${accNo ? ` và tự động ghi nhớ STK ${accNo} (${bankName})` : ''}?\n\nToàn bộ các lệnh chuyển khoản tới STK này sẽ tự khớp về NCC này cho cả kỳ hiện tại lẫn các tháng sau!`)) return;
+        const orig = btnEl ? btnEl.innerHTML : '';
+        if (btnEl) { btnEl.disabled = true; btnEl.innerHTML = '<i class="fas fa-spinner fa-spin"></i>'; }
+        try {
+            const res = await fetch('/api/bank-reconciliation/quick-create-supplier', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ supplier_name: supName, account_no: accNo, bank_name: bankName })
+            });
+            const data = await res.json();
+            if (!res.ok || !data.success) alert('❌ ' + (data.error || 'Lỗi tạo NCC'));
+            else {
+                await window.modBankRecon.load();
+                alert(data.message || '✅ Đã thêm NCC và khớp sao kê!');
+            }
+        } catch (err) {
+            alert('❌ Lỗi kết nối: ' + err.message);
+        } finally {
+            if (btnEl) { btnEl.disabled = false; btnEl.innerHTML = orig; }
+        }
+    },
+
+    openLoanContractModal: async (btnEl) => {
+        const orig = btnEl ? btnEl.innerHTML : '';
+        if (btnEl) { btnEl.disabled = true; btnEl.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Đang tạo hợp đồng...'; }
+        try {
+            const batchId = document.getElementById('bk-filter-batch')?.value || '';
+            const dateFrom = document.getElementById('bk-date-from')?.value || '';
+            const dateTo = document.getElementById('bk-date-to')?.value || '';
+            const qs = new URLSearchParams();
+            if (batchId) qs.set('batch_id', batchId);
+            if (dateFrom) qs.set('date_from', dateFrom);
+            if (dateTo) qs.set('date_to', dateTo);
+
+            const res = await fetch('/api/bank-reconciliation/owner-loan-contract?' + qs.toString());
+            const json = await res.json();
+            if (!res.ok || !json.success) throw new Error(json.error || 'Không tạo được Hợp đồng mượn tiền');
+
+            const d = json.data || {};
+            window.modBankRecon.state.loanContractData = d;
+            window.modBankRecon.state.loanContractHtml = json.html || '';
+
+            const setVal = (id, v) => { const el = document.getElementById(id); if (el) el.value = v == null ? '' : v; };
+            setVal('bk-lc-no', d.contract?.contract_no || '');
+            setVal('bk-lc-sign-date', d.contract?.sign_date || '');
+            setVal('bk-lc-limit', d.contract?.max_limit || 500000000);
+            setVal('bk-lc-term', d.contract?.term_months || 12);
+            setVal('bk-lc-lender-name', d.lender?.full_name || '');
+            setVal('bk-lc-cccd', d.lender?.cccd || '');
+            setVal('bk-lc-cccd-date', d.lender?.cccd_date || '');
+            setVal('bk-lc-cccd-place', d.lender?.cccd_place || 'Cục Cảnh sát QLHC về TTXH');
+            setVal('bk-lc-address', d.lender?.address || '');
+            setVal('bk-lc-phone', d.lender?.phone || '');
+
+            const subEl = document.getElementById('bk-lc-subtitle');
+            if (subEl) subEl.innerText = `${d.contract?.contract_no} · Kỳ ${d.contract?.period_from} → ${d.contract?.period_to} · ${d.contract?.tx_count || 0} bút toán · Dư nợ TK 3388: ${window.modBankRecon.fmt(d.contract?.net_balance)} đ`;
+
+            const vStatus = document.getElementById('bk-lc-vault-status');
+            if (vStatus) {
+                const saved = (d.saved_vault_contracts || [])[0];
+                vStatus.innerHTML = saved
+                    ? `<span class="text-emerald-700"><i class="fas fa-check-circle mr-1"></i>Đã lưu Két sắt gần nhất: <b>${window.modBankRecon.esc(saved.doc_number || saved.title)}</b></span>`
+                    : `<span class="text-amber-700"><i class="fas fa-exclamation-circle mr-1"></i>Chưa lưu bản hợp đồng này vào Két Sắt Hồ Sơ</span>`;
+            }
+
+            const iframe = document.getElementById('bk-lc-iframe');
+            if (iframe) iframe.srcdoc = json.html || '';
+
+            const modal = document.getElementById('bk-loan-contract-modal');
+            if (modal) { modal.classList.remove('hidden'); modal.classList.add('flex'); }
+        } catch (err) {
+            alert('❌ ' + err.message);
+        } finally {
+            if (btnEl) { btnEl.disabled = false; btnEl.innerHTML = orig; }
+        }
+    },
+
+    closeLoanContractModal: () => {
+        const modal = document.getElementById('bk-loan-contract-modal');
+        if (modal) { modal.classList.add('hidden'); modal.classList.remove('flex'); }
+    },
+
+    saveLoanContractProfile: async (btnEl) => {
+        const orig = btnEl ? btnEl.innerHTML : '';
+        if (btnEl) { btnEl.disabled = true; btnEl.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Đang lưu...'; }
+        try {
+            const payload = {
+                contract_no: document.getElementById('bk-lc-no')?.value || '',
+                sign_date: document.getElementById('bk-lc-sign-date')?.value || '',
+                max_limit: Number(document.getElementById('bk-lc-limit')?.value) || 0,
+                term_months: Number(document.getElementById('bk-lc-term')?.value) || 12,
+                full_name: document.getElementById('bk-lc-lender-name')?.value || '',
+                cccd: document.getElementById('bk-lc-cccd')?.value || '',
+                cccd_date: document.getElementById('bk-lc-cccd-date')?.value || '',
+                cccd_place: document.getElementById('bk-lc-cccd-place')?.value || '',
+                address: document.getElementById('bk-lc-address')?.value || '',
+                phone: document.getElementById('bk-lc-phone')?.value || ''
+            };
+            const res = await fetch('/api/bank-reconciliation/owner-loan-contract/profile', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+            const data = await res.json();
+            if (!res.ok || !data.success) throw new Error(data.error || 'Lỗi lưu thông tin');
+            await window.modBankRecon.openLoanContractModal();
+        } catch (err) {
+            alert('❌ ' + err.message);
+        } finally {
+            if (btnEl) { btnEl.disabled = false; btnEl.innerHTML = orig; }
+        }
+    },
+
+    saveLoanContractToVault: async (btnEl) => {
+        const orig = btnEl ? btnEl.innerHTML : '';
+        if (btnEl) { btnEl.disabled = true; btnEl.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Đang lưu Két Sắt...'; }
+        try {
+            const payload = {
+                batch_id: document.getElementById('bk-filter-batch')?.value || null,
+                date_from: document.getElementById('bk-date-from')?.value || '',
+                date_to: document.getElementById('bk-date-to')?.value || '',
+                contract_no: document.getElementById('bk-lc-no')?.value || '',
+                sign_date: document.getElementById('bk-lc-sign-date')?.value || '',
+                max_limit: Number(document.getElementById('bk-lc-limit')?.value) || 0,
+                lender_name: document.getElementById('bk-lc-lender-name')?.value || '',
+                cccd: document.getElementById('bk-lc-cccd')?.value || '',
+                cccd_date: document.getElementById('bk-lc-cccd-date')?.value || '',
+                cccd_place: document.getElementById('bk-lc-cccd-place')?.value || '',
+                address: document.getElementById('bk-lc-address')?.value || '',
+                phone: document.getElementById('bk-lc-phone')?.value || ''
+            };
+            const res = await fetch('/api/bank-reconciliation/owner-loan-contract/save-vault', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+            const data = await res.json();
+            if (!res.ok || !data.success) throw new Error(data.error || 'Lỗi lưu Két Sắt');
+            const vStatus = document.getElementById('bk-lc-vault-status');
+            if (vStatus) vStatus.innerHTML = `<span class="text-emerald-700 font-black"><i class="fas fa-check-circle mr-1"></i>Đã lưu Két Sắt thành công (${window.modBankRecon.esc(data.document?.vault_code || '')})!</span>`;
+            alert(data.message || '✅ Đã lưu vào Két Sắt Hồ Sơ Thuế!');
+        } catch (err) {
+            alert('❌ ' + err.message);
+        } finally {
+            if (btnEl) { btnEl.disabled = false; btnEl.innerHTML = orig; }
+        }
+    },
+
+    printLoanContract: () => {
+        const html = window.modBankRecon.state.loanContractHtml;
+        if (!html) return alert('Chưa có nội dung hợp đồng để in!');
+        const iframe = document.getElementById('bk-lc-iframe');
+        if (iframe && iframe.contentWindow) {
+            try {
+                iframe.contentWindow.focus();
+                iframe.contentWindow.print();
+                return;
+            } catch (_) {}
+        }
+        const win = window.open('', '_blank');
+        if (win) {
+            win.document.open();
+            win.document.write(html);
+            win.document.close();
+        }
+    },
+
+    renderBatchesTab: () => {
+        const body = document.getElementById('bk-tab-body');
+        if (!body) return;
+        const esc = window.modBankRecon.esc;
+        const fmt = window.modBankRecon.fmt;
+        const batches = window.modBankRecon.state.batches || [];
+
+        if (!batches.length) {
+            body.innerHTML = `<div class="py-12 text-center text-slate-400 text-xs">Chưa có đợt sổ phụ nào được tải lên.</div>`;
+            return;
+        }
+
+        body.innerHTML = `
+            <div class="overflow-x-auto border border-slate-200 rounded-xl">
+                <table class="w-full text-left text-xs">
+                    <thead class="bg-slate-100 text-[10px] uppercase text-slate-600 font-black">
+                        <tr>
+                            <th class="p-2.5 pl-3 border-b">Ngân Hàng &amp; Tệp Sổ Phụ</th>
+                            <th class="p-2.5 border-b">Kỳ Sao Kê</th>
+                            <th class="p-2.5 border-b text-right">Số Dư Đầu → Cuối</th>
+                            <th class="p-2.5 border-b text-right">Tổng Thu (Có)</th>
+                            <th class="p-2.5 border-b text-right">Tổng Chi (Nợ)</th>
+                            <th class="p-2.5 border-b text-center">Kiểm Toán Số Dư</th>
+                            <th class="p-2.5 pr-3 border-b text-right">Thao Tác</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100">
+                        ${batches.map(b => `
+                            <tr class="hover:bg-slate-50 transition">
+                                <td class="p-2.5 pl-3">
+                                    <p class="font-bold text-slate-900">${esc(b.bank_name)} <span class="text-[10px] font-mono text-indigo-600">${esc(b.account_no || '')}</span></p>
+                                    <p class="text-[11px] text-slate-500">${esc(b.file_name)} · <span class="font-semibold">${b.inserted_count || b.tx_count || 0} GD mới${b.duplicate_count ? ` (${b.duplicate_count} trùng)` : ''}</span></p>
+                                </td>
+                                <td class="p-2.5 whitespace-nowrap">
+                                    <span class="font-bold text-slate-800">${esc(b.period_label || '')}</span>
+                                    <p class="text-[10px] text-slate-400">${esc(String(b.date_from || '').slice(0, 10))} → ${esc(String(b.date_to || '').slice(0, 10))}</p>
+                                </td>
+                                <td class="p-2.5 text-right whitespace-nowrap font-mono text-[11px]">
+                                    <div>${b.opening_balance !== null ? fmt(b.opening_balance) + ' đ' : '—'}</div>
+                                    <div class="font-black text-slate-800">→ ${b.closing_balance !== null ? fmt(b.closing_balance) + ' đ' : '—'}</div>
+                                </td>
+                                <td class="p-2.5 text-right font-black text-emerald-700 whitespace-nowrap">+${fmt(b.total_credit)} đ</td>
+                                <td class="p-2.5 text-right font-black text-rose-700 whitespace-nowrap">-${fmt(b.total_debit)} đ</td>
+                                <td class="p-2.5 text-center whitespace-nowrap">
+                                    ${b.balance_verified
+                                        ? `<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200 text-[10px] font-black"><i class="fas fa-check-circle mr-0.5"></i>Khớp 100% số dư</span>`
+                                        : `<span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-200 text-[10px] font-bold">Chưa có cột số dư</span>`}
+                                </td>
+                                <td class="p-2.5 pr-3 text-right whitespace-nowrap space-x-1">
+                                    <button type="button" onclick="document.getElementById('bk-filter-batch').value='${b.id}'; window.modBankRecon.load(${b.id}); window.modBankRecon.switchTab('IN_SALES');" class="px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-bold text-[11px] cursor-pointer">Xem</button>
+                                    <button type="button" onclick="window.modBankRecon.deleteBatch(${b.id}, '${esc(b.file_name || b.batch_code)}')" class="px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 font-bold text-[11px] cursor-pointer"><i class="fas fa-trash-alt"></i></button>
+                                </td>
+                            </tr>
+                        `).join('')}
+                    </tbody>
+                </table>
+            </div>
+        `;
+    },
+
+    // =========================================================================
+    // ACTIONS & MODALS
+    // =========================================================================
+    txAction: async (txId, payload, btnEl) => {
+        const orig = btnEl ? btnEl.innerHTML : '';
+        if (btnEl) { btnEl.disabled = true; btnEl.innerHTML = '<i class="fas fa-spinner fa-spin"></i>'; }
+        try {
+            const res = await fetch(`/api/bank-reconciliation/tx/${txId}/action`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+            const data = await res.json();
+            if (!res.ok || !data.success) {
+                alert('❌ Thao tác thất bại: ' + (data.error || 'Lỗi không xác định'));
+            } else {
+                await window.modBankRecon.load();
+                if (data.message && (payload.action === 'RECORD_SUPPLIER_PAYMENT' || payload.action === 'SYNC_ORDER_PAID' || payload.action === 'CREATE_DRAFT_INVOICE')) {
+                    alert(data.message);
+                }
+            }
+        } catch (err) {
+            alert('❌ Lỗi kết nối: ' + err.message);
+        } finally {
+            if (btnEl) { btnEl.disabled = false; btnEl.innerHTML = orig; }
+        }
+    },
+
+    createDraftInv: async (txId, btnEl) => {
+        const tx = (window.modBankRecon.state.transactions || []).find(x => x.id === Number(txId));
+        if (!tx) return;
+        if (!confirm(`🧾 Lập Nháp Hóa Đơn Điện Tử Bán Ra cho khoản thu +${window.modBankRecon.fmt(tx.amount)} đ (${tx.tx_no})?\n\nHóa đơn sẽ được tạo ở trạng thái Chờ Phát Hành (PENDING_DRAFT) tại Quản Lý Hóa Đơn Điện Tử Bán Hàng để kế toán kiểm tra MST và ký phát hành.`)) {
+            return;
+        }
+        await window.modBankRecon.txAction(txId, { action: 'CREATE_DRAFT_INVOICE', vat_rate: 10 }, btnEl);
+    },
+
+    rescanAi: async (btnEl) => {
+        const orig = btnEl ? btnEl.innerHTML : '';
+        if (btnEl) { btnEl.disabled = true; btnEl.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Đang quét...'; }
+        try {
+            const batchId = document.getElementById('bk-filter-batch')?.value || null;
+            const res = await fetch('/api/bank-reconciliation/rescan', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ batch_id: batchId ? Number(batchId) : null, force_rescan: false })
+            });
+            const data = await res.json();
+            if (!res.ok || !data.success) alert('❌ Lỗi quét AI: ' + (data.error || ''));
+            else {
+                await window.modBankRecon.load();
+                alert(data.message || '✅ Đã quét so khớp lại!');
+            }
+        } catch (err) {
+            alert('❌ Lỗi kết nối: ' + err.message);
+        } finally {
+            if (btnEl) { btnEl.disabled = false; btnEl.innerHTML = orig; }
+        }
+    },
+
+    bulkSyncSupplierPayments: async (supplierId, btnEl) => {
+        const msg = supplierId
+            ? 'Ghi nhận toàn bộ các khoản chuyển khoản sao kê còn thiếu của Nhà Cung Cấp này thành Phiếu Chi NCC (TK 331) & Sổ Quỹ?'
+            : 'Đồng bộ TẤT CẢ các khoản chuyển khoản NCC còn thiếu trên sao kê thành Phiếu Chi NCC (TK 331) & Sổ Quỹ? (Chống trùng tuyệt đối theo Số bút toán ngân hàng)';
+        if (!confirm(msg)) return;
+        const orig = btnEl ? btnEl.innerHTML : '';
+        if (btnEl) { btnEl.disabled = true; btnEl.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Đang ghi...'; }
+        try {
+            const batchId = document.getElementById('bk-filter-batch')?.value || null;
+            const res = await fetch('/api/bank-reconciliation/bulk-sync-supplier-payments', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ supplier_id: supplierId || null, batch_id: batchId ? Number(batchId) : null })
+            });
+            const data = await res.json();
+            if (!res.ok || !data.success) alert('❌ Lỗi đồng bộ: ' + (data.error || ''));
+            else {
+                await window.modBankRecon.load();
+                alert(data.message || '✅ Đã đồng bộ phiếu chi NCC!');
+            }
+        } catch (err) {
+            alert('❌ Lỗi kết nối: ' + err.message);
+        } finally {
+            if (btnEl) { btnEl.disabled = false; btnEl.innerHTML = orig; }
+        }
+    },
+
+    bulkApproveIn: async (btnEl) => {
+        if (!confirm('Duyệt chốt tất cả các giao dịch THU VÀO có độ tin cậy AI ≥ 90% và tự động đồng bộ liên kết Đơn hàng ↔ Hóa đơn bán ra?')) return;
+        const orig = btnEl ? btnEl.innerHTML : '';
+        if (btnEl) { btnEl.disabled = true; btnEl.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Đang duyệt...'; }
+        try {
+            const batchId = document.getElementById('bk-filter-batch')?.value || null;
+            const res = await fetch('/api/bank-reconciliation/bulk-approve-in', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ batch_id: batchId ? Number(batchId) : null, min_confidence: 90 })
+            });
+            const data = await res.json();
+            if (!res.ok || !data.success) alert('❌ Lỗi duyệt: ' + (data.error || ''));
+            else {
+                await window.modBankRecon.load();
+                alert(data.message || '✅ Đã duyệt!');
+            }
+        } catch (err) {
+            alert('❌ Lỗi kết nối: ' + err.message);
+        } finally {
+            if (btnEl) { btnEl.disabled = false; btnEl.innerHTML = orig; }
+        }
+    },
+
+    deleteBatch: async (batchId, label) => {
+        if (!confirm(`🗑️ Xóa đợt sổ phụ "${label}" cùng toàn bộ dòng sao kê thuộc đợt này?\n(Không xóa các Phiếu Chi / Phiếu Thu / Hóa đơn đã tạo trên ERP)`)) return;
+        try {
+            const res = await fetch(`/api/bank-reconciliation/batch/${batchId}`, { method: 'DELETE' });
+            const data = await res.json();
+            if (!res.ok || !data.success) alert('❌ Lỗi xóa: ' + (data.error || ''));
+            else {
+                const sel = document.getElementById('bk-filter-batch');
+                if (sel && sel.value === String(batchId)) sel.value = '';
+                await window.modBankRecon.load();
+                alert(data.message || '✅ Đã xóa đợt sổ phụ!');
+            }
+        } catch (err) {
+            alert('❌ Lỗi kết nối: ' + err.message);
+        }
+    },
+
+    exportExcel: async (btnEl) => {
+        const orig = btnEl ? btnEl.innerHTML : '';
+        if (btnEl) { btnEl.disabled = true; btnEl.innerHTML = '<i class="fas fa-spinner fa-spin"></i>'; }
+        try {
+            const qs = new URLSearchParams();
+            const batchId = document.getElementById('bk-filter-batch')?.value || '';
+            const dFrom = document.getElementById('bk-date-from')?.value || '';
+            const dTo = document.getElementById('bk-date-to')?.value || '';
+            if (batchId) qs.set('batch_id', batchId);
+            if (dFrom) qs.set('date_from', dFrom);
+            if (dTo) qs.set('date_to', dTo);
+
+            const res = await fetch('/api/bank-reconciliation/export-excel?' + qs.toString());
+            if (!res.ok) throw new Error('Không xuất được tệp Excel');
+            const blob = await res.blob();
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `SoKhop_DongTien_NganHang_${new Date().toISOString().slice(0, 10)}.xlsx`;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            setTimeout(() => URL.revokeObjectURL(url), 5000);
+        } catch (err) {
+            alert('❌ ' + err.message);
+        } finally {
+            if (btnEl) { btnEl.disabled = false; btnEl.innerHTML = orig; }
+        }
+    },
+
+    // =========================================================================
+    // MANUAL LINK MODAL (IN: ORDER + OUTPUT INVOICE | OUT: SUPPLIER + INPUT VAT)
+    // =========================================================================
+    openLinkModal: async (txId) => {
+        const tx = (window.modBankRecon.state.transactions || []).find(x => x.id === Number(txId));
+        if (!tx) return;
+        const esc = window.modBankRecon.esc;
+        const fmt = window.modBankRecon.fmt;
+
+        window.modBankRecon.state.linkCtx = {
+            tx,
+            order_id: tx.matched_order_id || null,
+            invoice_id: tx.matched_invoice_id || null,
+            supplier_id: tx.matched_supplier_id || null,
+            expense_id: tx.matched_expense_id || null
+        };
+
+        const titleEl = document.getElementById('bk-link-title');
+        const bodyEl = document.getElementById('bk-link-body');
+        if (titleEl) {
+            titleEl.innerHTML = tx.direction === 'IN'
+                ? `<i class="fas fa-link text-emerald-400"></i> Ghép Khoản THU +${fmt(tx.amount)} đ (${esc(tx.tx_no)})`
+                : `<i class="fas fa-link text-amber-400"></i> Ghép Khoản CHI -${fmt(tx.amount)} đ (${esc(tx.tx_no)})`;
+        }
+
+        const headerSummary = `
+            <div class="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-1">
+                <div class="flex items-center justify-between gap-2">
+                    <span class="font-bold text-slate-800">${esc(tx.tx_date)} · <span class="font-mono text-indigo-700">${esc(tx.tx_no)}</span></span>
+                    <span class="font-black text-sm ${tx.direction === 'IN' ? 'text-emerald-700' : 'text-rose-700'}">${tx.direction === 'IN' ? '+' : '-'}${fmt(tx.amount)} đ</span>
+                </div>
+                ${tx.remitter ? `<p class="font-bold text-slate-900">${esc(tx.remitter)}</p>` : ''}
+                <p class="text-[11px] text-slate-600">${esc(tx.details)}</p>
+            </div>
+        `;
+
+        if (tx.direction === 'IN') {
+            bodyEl.innerHTML = headerSummary + `
+                <div class="space-y-1.5">
+                    <label class="font-black text-slate-700 block">1. Chọn Đơn Hàng Khớp (tùy chọn)</label>
+                    <input type="text" id="bk-lk-order-q" oninput="window.modBankRecon.searchLookup('ORDER', this.value)" placeholder="Gõ mã đơn DH-..., tên khách hàng hoặc SĐT..." class="w-full px-3 py-2 border border-slate-300 rounded-xl outline-none focus:border-indigo-500">
+                    <select id="bk-lk-order-sel" class="w-full px-3 py-2 border border-slate-300 rounded-xl bg-white font-semibold">
+                        <option value="">— Không gắn đơn hàng —</option>
+                        ${tx.matched_order_id ? `<option value="${tx.matched_order_id}" selected>${esc(tx.matched_order_code)} · ${esc(tx.ord_customer_name)} (${fmt(tx.ord_total_amount)}đ)</option>` : ''}
+                    </select>
+                </div>
+                <div class="space-y-1.5">
+                    <label class="font-black text-slate-700 block">2. Chọn Hóa Đơn Bán Ra VAT Đã Phát Hành</label>
+                    <input type="text" id="bk-lk-inv-q" oninput="window.modBankRecon.searchLookup('INVOICE', this.value)" placeholder="Gõ số hóa đơn, tên công ty / khách hàng hoặc MST..." class="w-full px-3 py-2 border border-slate-300 rounded-xl outline-none focus:border-indigo-500">
+                    <select id="bk-lk-inv-sel" class="w-full px-3 py-2 border border-slate-300 rounded-xl bg-white font-semibold">
+                        <option value="">— Chưa có Hóa đơn bán ra —</option>
+                        ${tx.matched_invoice_id ? `<option value="${tx.matched_invoice_id}" selected>${esc(tx.matched_invoice_no)} · ${esc(tx.inv_customer_name)} (${fmt(tx.inv_total_amount)}đ)</option>` : ''}
+                    </select>
+                </div>
+            `;
+            document.getElementById('bk-link-modal')?.classList.replace('hidden', 'flex');
+            window.modBankRecon.searchLookup('ORDER', tx.remitter || '');
+            window.modBankRecon.searchLookup('INVOICE', tx.remitter || tx.ord_customer_name || '');
+        } else {
+            bodyEl.innerHTML = headerSummary + `
+                <div class="space-y-1.5">
+                    <label class="font-black text-slate-700 block">1. Chọn Nhà Cung Cấp (Công nợ TK 331)</label>
+                    <input type="text" id="bk-lk-sup-q" oninput="window.modBankRecon.searchLookup('SUPPLIER', this.value)" placeholder="Gõ tên Nhà cung cấp hoặc MST..." class="w-full px-3 py-2 border border-slate-300 rounded-xl outline-none focus:border-indigo-500">
+                    <select id="bk-lk-sup-sel" class="w-full px-3 py-2 border border-slate-300 rounded-xl bg-white font-semibold">
+                        <option value="">— Không thuộc NCC vật tư —</option>
+                        ${tx.matched_supplier_id ? `<option value="${tx.matched_supplier_id}" selected>${esc(tx.matched_supplier_name)}</option>` : ''}
+                    </select>
+                </div>
+                <div class="space-y-1.5">
+                    <label class="font-black text-slate-700 block">2. Gắn Hóa Đơn Đầu Vào (tự động đánh dấu đã có UNC)</label>
+                    <input type="text" id="bk-lk-exp-q" oninput="window.modBankRecon.searchLookup('EXPENSE', this.value)" placeholder="Gõ số HĐ đầu vào, tên đơn vị bán..." class="w-full px-3 py-2 border border-slate-300 rounded-xl outline-none focus:border-indigo-500">
+                    <select id="bk-lk-exp-sel" class="w-full px-3 py-2 border border-slate-300 rounded-xl bg-white font-semibold">
+                        <option value="">— Không gắn HĐ đầu vào —</option>
+                        ${tx.matched_expense_id ? `<option value="${tx.matched_expense_id}" selected>${esc(tx.exp_label)} · ${esc(tx.exp_vendor_name)} (${fmt(tx.exp_total_amount)}đ)</option>` : ''}
+                    </select>
+                </div>
+                <label class="flex items-center gap-2 bg-amber-50 border border-amber-200 rounded-xl p-2.5 cursor-pointer">
+                    <input type="checkbox" id="bk-lk-create-unc" ${!tx.matched_supplier_payment_id ? 'checked' : ''} class="w-4 h-4 accent-amber-600">
+                    <span class="font-bold text-amber-900">Đồng thời lập Phiếu Chi NCC (TK 331) &amp; Sổ Quỹ cho khoản chuyển khoản này</span>
+                </label>
+                ${tx.remitter_account ? `
+                    <label class="flex items-center gap-2 bg-indigo-50 border border-indigo-200 rounded-xl p-2.5 cursor-pointer">
+                        <input type="checkbox" id="bk-lk-remember-acc" checked class="w-4 h-4 accent-indigo-600">
+                        <span class="font-bold text-indigo-900">Ghi nhớ STK <span class="font-mono">${esc(tx.remitter_account)}</span> thuộc NCC này cho các tháng sau</span>
+                    </label>
+                ` : ''}
+            `;
+            document.getElementById('bk-link-modal')?.classList.replace('hidden', 'flex');
+            window.modBankRecon.searchLookup('SUPPLIER', '');
+            window.modBankRecon.searchLookup('EXPENSE', tx.remitter || '');
+        }
+    },
+
+    closeLinkModal: () => {
+        document.getElementById('bk-link-modal')?.classList.replace('flex', 'hidden');
+        window.modBankRecon.state.linkCtx = null;
+    },
+
+    searchLookup: async (type, q) => {
+        const ctx = window.modBankRecon.state.linkCtx;
+        if (!ctx) return;
+        const fmt = window.modBankRecon.fmt;
+        const esc = window.modBankRecon.esc;
+        try {
+            const qs = new URLSearchParams({ type, q: q || '', amount: String(ctx.tx.amount || 0) });
+            const res = await fetch('/api/bank-reconciliation/lookup?' + qs.toString());
+            const data = await res.json();
+            if (!data.success) return;
+            const items = data.items || [];
+
+            if (type === 'ORDER') {
+                const sel = document.getElementById('bk-lk-order-sel');
+                if (!sel) return;
+                const cur = sel.value || (ctx.order_id ? String(ctx.order_id) : '');
+                sel.innerHTML = '<option value="">— Không gắn đơn hàng —</option>' +
+                    items.map(o => `<option value="${o.id}" ${String(o.id) === cur ? 'selected' : ''}>${esc(o.order_code)} · ${esc(o.customer_name)} · Tổng ${fmt(o.total_amount)}đ (Đã thu ${fmt(o.paid_amount)}đ · ${String(o.created_at || '').slice(0, 10)})</option>`).join('');
+            } else if (type === 'INVOICE') {
+                const sel = document.getElementById('bk-lk-inv-sel');
+                if (!sel) return;
+                const cur = sel.value || (ctx.invoice_id ? String(ctx.invoice_id) : '');
+                sel.innerHTML = '<option value="">— Chưa có Hóa đơn bán ra —</option>' +
+                    items.map(i => `<option value="${i.id}" ${String(i.id) === cur ? 'selected' : ''}>${esc((i.invoice_symbol || '') + '#' + (i.invoice_no || i.id))} · ${esc(i.company_name || i.customer_name)} · ${fmt(i.total_amount)}đ (${String(i.issued_at || '').slice(0, 10)})</option>`).join('');
+            } else if (type === 'SUPPLIER') {
+                const sel = document.getElementById('bk-lk-sup-sel');
+                if (!sel) return;
+                const cur = sel.value || (ctx.supplier_id ? String(ctx.supplier_id) : '');
+                sel.innerHTML = '<option value="">— Không thuộc NCC vật tư —</option>' +
+                    items.map(s => `<option value="${s.id}" ${String(s.id) === cur ? 'selected' : ''}>${esc(s.name)}${s.tax_code ? ' (MST ' + esc(s.tax_code) + ')' : ''}</option>`).join('');
+            } else if (type === 'EXPENSE') {
+                const sel = document.getElementById('bk-lk-exp-sel');
+                if (!sel) return;
+                const cur = sel.value || (ctx.expense_id ? String(ctx.expense_id) : '');
+                sel.innerHTML = '<option value="">— Không gắn HĐ đầu vào —</option>' +
+                    items.map(e => `<option value="${e.id}" ${String(e.id) === cur ? 'selected' : ''}>${esc((e.invoice_symbol || '') + '#' + (e.invoice_no || e.id))} · ${esc(e.vendor_name)} · ${fmt(e.total_amount)}đ (${String(e.expense_date || '').slice(0, 10)})</option>`).join('');
+            }
+        } catch (_) {}
+    },
+
+    submitLinkModal: async (btnEl) => {
+        const ctx = window.modBankRecon.state.linkCtx;
+        if (!ctx) return;
+        const tx = ctx.tx;
+        if (tx.direction === 'IN') {
+            const ordVal = document.getElementById('bk-lk-order-sel')?.value || '';
+            const invVal = document.getElementById('bk-lk-inv-sel')?.value || '';
+            await window.modBankRecon.txAction(tx.id, {
+                action: 'LINK_IN',
+                order_id: ordVal ? Number(ordVal) : null,
+                clear_order: !ordVal,
+                invoice_id: invVal ? Number(invVal) : null,
+                clear_invoice: !invVal
+            }, btnEl);
+        } else {
+            const supVal = document.getElementById('bk-lk-sup-sel')?.value || '';
+            const expVal = document.getElementById('bk-lk-exp-sel')?.value || '';
+            const createUnc = Boolean(document.getElementById('bk-lk-create-unc')?.checked);
+            const rememberAcc = Boolean(document.getElementById('bk-lk-remember-acc')?.checked);
+            if (createUnc && supVal) {
+                await window.modBankRecon.txAction(tx.id, {
+                    action: 'RECORD_SUPPLIER_PAYMENT',
+                    supplier_id: Number(supVal),
+                    expense_id: expVal ? Number(expVal) : null,
+                    remember_account: rememberAcc
+                }, btnEl);
+            } else {
+                await window.modBankRecon.txAction(tx.id, {
+                    action: 'LINK_OUT_SUPPLIER',
+                    supplier_id: supVal ? Number(supVal) : null,
+                    expense_id: expVal ? Number(expVal) : null,
+                    remember_account: rememberAcc
+                }, btnEl);
+            }
+        }
+        window.modBankRecon.closeLinkModal();
+    }
+};
+
+window.modBankRecon.init();
+</script>

@@ -605,8 +605,8 @@
                         <div class="grid grid-cols-2 gap-2">
                             <input type="text" id="p-unit" placeholder="Bộ / Tấm / Cái..." class="w-full border border-emerald-300 p-2 rounded-lg bg-white font-bold text-slate-800 outline-none text-center">
                             <select id="p-vat-rate" class="w-full border border-emerald-300 p-2 rounded-lg bg-white font-bold text-emerald-800 outline-none">
-                                <option value="8">VAT: 8%</option>
                                 <option value="10">VAT: 10%</option>
+                                <option value="8">VAT: 8%</option>
                                 <option value="0">VAT: 0%</option>
                                 <option value="-1">KCT (Không chịu thuế)</option>
                             </select>
@@ -4149,7 +4149,7 @@
             document.getElementById('p-acc-code').value = newSku;
             document.getElementById('p-acc-name').value = newName;
             document.getElementById('p-unit').value = src.unit || 'Bộ';
-            document.getElementById('p-vat-rate').value = src.vat_rate !== undefined && src.vat_rate !== null ? String(src.vat_rate) : '8';
+            document.getElementById('p-vat-rate').value = src.vat_rate !== undefined && src.vat_rate !== null ? String(src.vat_rate) : '10';
             document.getElementById('p-desc').value = src.description || '';
             document.getElementById('p-bin-location').value = src.bin_location || '';
 
@@ -5344,7 +5344,7 @@
                                         ${skuHtml}
                                         ${catBadgesHtml}
                                         <span class="text-slate-600 bg-slate-100 px-1.5 py-0.5 rounded border border-slate-200/80 text-[10px] font-bold shrink-0">ĐVT: ${esc(p.unit || 'Bộ')}</span>
-                                        <span class="text-sky-700 bg-sky-50 px-1.5 py-0.5 rounded border border-sky-200/80 text-[10px] font-bold shrink-0">VAT ${p.vat_rate !== undefined && p.vat_rate !== null ? p.vat_rate : 8}%</span>
+                                        <span class="text-sky-700 bg-sky-50 px-1.5 py-0.5 rounded border border-sky-200/80 text-[10px] font-bold shrink-0">VAT ${p.vat_rate !== undefined && p.vat_rate !== null ? p.vat_rate : 10}%</span>
                                         ${p.bin_location ? `<span class="text-slate-600 bg-slate-100 px-1.5 py-0.5 rounded border border-slate-200/80 text-[10px] font-medium shrink-0"><i class="fas fa-map-marker-alt mr-0.5 text-red-500"></i>${esc(p.bin_location)}</span>` : ''}
                                     </div>
 
@@ -6544,7 +6544,7 @@
                 document.getElementById('p-acc-code').value = p.accounting_code || p.sku || '';
                 document.getElementById('p-acc-name').value = p.accounting_name || p.product_name || '';
                 document.getElementById('p-unit').value = p.unit || 'Bộ';
-                document.getElementById('p-vat-rate').value = p.vat_rate !== undefined ? String(p.vat_rate) : '8';
+                document.getElementById('p-vat-rate').value = p.vat_rate !== undefined ? String(p.vat_rate) : '10';
                 
                 // Nạp multi-category
                 if (Array.isArray(p.category_ids) && p.category_ids.length > 0) {
@@ -6651,7 +6651,7 @@
                 });
                 window.modProducts.primaryImageUrl = '';
                 document.getElementById('p-unit').value = 'Bộ';
-                document.getElementById('p-vat-rate').value = '8';
+                document.getElementById('p-vat-rate').value = '10';
                 document.getElementById('p-total-stock').value = '0';
                 window.modProducts.calcTotalStock();
                 window.modProducts.initModalNccRows(null, isMediaReadonly);
@@ -6939,7 +6939,7 @@
             list.push({
                 accounting_name: name.trim(),
                 unit: document.getElementById('p-unit')?.value.trim() || 'Bộ',
-                vat_rate: parseFloat(document.getElementById('p-vat-rate')?.value || 8),
+                vat_rate: parseFloat(document.getElementById('p-vat-rate')?.value || 10),
                 vendor_name: vendorName.trim(),
                 vendor_tax_code: vendorMst.trim().toUpperCase(),
                 invoice_count: 1,
@@ -7513,7 +7513,7 @@
                 accounting_names: Array.isArray(window.modProducts.modalAccountingNames) ? window.modProducts.modalAccountingNames : [],
                 import_sources: Array.isArray(window.modProducts.modalImportSources) ? window.modProducts.modalImportSources : [],
                 unit: document.getElementById('p-unit').value.trim() || 'Bộ',
-                vat_rate: parseFloat(document.getElementById('p-vat-rate').value || 8),
+                vat_rate: parseFloat(document.getElementById('p-vat-rate').value || 10),
                 category: selectedCatName,
                 category_id: primaryCatId,
                 category_ids: selectedCatIds,
@@ -8026,7 +8026,7 @@
                             const price5 = window.modProducts.parseExcelNumber(window.modProducts.resolveRowField(row, window.modProducts.COLUMN_ALIASES.price_5), 0);
                             const price6 = window.modProducts.parseExcelNumber(window.modProducts.resolveRowField(row, window.modProducts.COLUMN_ALIASES.price_6), 0);
                             const virtualStock = Math.max(0, Math.floor(window.modProducts.parseExcelNumber(window.modProducts.resolveRowField(row, window.modProducts.COLUMN_ALIASES.virtual_stock), 0)));
-                            const vatRate = window.modProducts.parseExcelNumber(window.modProducts.resolveRowField(row, window.modProducts.COLUMN_ALIASES.vat_rate), 8);
+                            const vatRate = window.modProducts.parseExcelNumber(window.modProducts.resolveRowField(row, window.modProducts.COLUMN_ALIASES.vat_rate), 10);
 
                             const unit = String(window.modProducts.resolveRowField(row, window.modProducts.COLUMN_ALIASES.unit) || 'Bộ').trim();
                             const accCode = String(window.modProducts.resolveRowField(row, window.modProducts.COLUMN_ALIASES.accounting_code) || finalSku).trim().toUpperCase();
@@ -8326,7 +8326,7 @@
                     row["NPP (6)"] = parseFloat(p.price_6) || 0;
                     row["Mã Hàng Kế Toán"] = p.accounting_code || p.sku || '';
                     row["Tên Hàng Hóa Xuất Hóa Đơn Kế Toán"] = p.accounting_name || p.product_name || '';
-                    row["Thuế Suất VAT"] = p.vat_rate !== undefined ? p.vat_rate : 8;
+                    row["Thuế Suất VAT"] = p.vat_rate !== undefined ? p.vat_rate : 10;
                     row["Link Ảnh"] = p.image_url || '';
                     row["Link CO/CQ"] = p.doc_cocq || '';
                     row["Link Datasheet"] = p.doc_datasheet || '';

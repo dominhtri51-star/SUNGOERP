@@ -571,7 +571,7 @@ router.post('/bulk', async (req, res) => {
             const unit = item.unit || 'Bộ';
             const accountingCode = item.accounting_code || sku;
             const accountingName = item.accounting_name || productName;
-            const vatRate = item.vat_rate !== undefined && item.vat_rate !== null ? parseFloat(item.vat_rate) : 8;
+            const vatRate = item.vat_rate !== undefined && item.vat_rate !== null ? parseFloat(item.vat_rate) : 10;
 
             const upsertQuery = `
                 INSERT INTO products (
@@ -908,7 +908,7 @@ router.post('/', async (req, res) => {
                 unit || 'Bộ', 
                 accounting_code || cleanSku, 
                 accounting_name || cleanName, 
-                vat_rate !== undefined && vat_rate !== null ? parseFloat(vat_rate) : 8,
+                vat_rate !== undefined && vat_rate !== null ? parseFloat(vat_rate) : 10,
                 cleanDescImages,
                 cleanGuideImages,
                 cleanProjectImages,
@@ -1075,7 +1075,7 @@ router.put('/:id', async (req, res) => {
                 unit || 'Bộ', 
                 accounting_code || cleanSku, 
                 accounting_name || cleanName, 
-                vat_rate !== undefined ? parseFloat(vat_rate) : 8,
+                vat_rate !== undefined ? parseFloat(vat_rate) : 10,
                 hasDescImages, JSON.stringify(normalizeJsonArray(desc_images)),
                 hasGuideImages, JSON.stringify(normalizeJsonArray(guide_images)),
                 hasProjectImages, JSON.stringify(normalizeJsonArray(project_images)),
