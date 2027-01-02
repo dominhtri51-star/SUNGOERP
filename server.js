@@ -451,4 +451,10 @@ server.listen(PORT, () => {
     console.log('====================================');
     console.log(`🚀 HỆ THỐNG ERP LÕI ĐÃ KHỞI ĐỘNG (CỔNG ${PORT})`);
     console.log('====================================');
+    try {
+        const emailInvoiceScheduler = require('./services/emailInvoiceScheduler.service.js');
+        emailInvoiceScheduler.start();
+    } catch (e) {
+        console.warn('⚠️ [EmailInvoiceCron] Không thể kích hoạt lịch tự động Zoho Mail:', e.message);
+    }
 });

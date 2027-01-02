@@ -1,5 +1,5 @@
 // SUNGO ERP - Service Worker for PWA
-const CACHE_NAME = 'sungo-erp-v106-fast-payables-bank-alerts-20270102';
+const CACHE_NAME = 'sungo-erp-v107-zoho-mail-daily-auto-sync-20270102';
 let isUserLoggedOut = false;
 
 self.addEventListener('message', (event) => {
