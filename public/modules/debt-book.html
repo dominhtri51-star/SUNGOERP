@@ -343,14 +343,14 @@
                 </div>
 
                 <!-- THỜI GIAN GIAO DỊCH (NHẬN HOẶC ĐƯA TIỀN) -->
-                <div>
+                <div class="min-w-0">
                     <div class="flex items-center justify-between mb-1">
                         <label class="block text-[10px] font-black text-slate-500 uppercase">THỜI GIAN NHẬN / ĐƯA TIỀN</label>
                         <button type="button" onclick="window.modDebtBook.setCurrentDateTime()" class="text-[10px] font-bold text-emerald-600 hover:text-emerald-700 cursor-pointer flex items-center gap-1">
                             <i class="fas fa-clock"></i> <span>Hiện tại</span>
                         </button>
                     </div>
-                    <input type="datetime-local" id="tx-modal-date" class="w-full bg-slate-50 border border-slate-200 rounded-xl p-2.5 text-xs font-bold text-slate-800 outline-none focus:border-emerald-500 shadow-2xs">
+                    <input type="datetime-local" id="tx-modal-date" class="block w-full min-w-0 max-w-full box-border appearance-none bg-slate-50 border border-slate-200 rounded-xl p-2.5 text-xs font-bold text-slate-800 outline-none focus:border-emerald-500 shadow-2xs">
                 </div>
 
                 <!-- DIỄN GIẢI / GHI CHÚ -->
@@ -377,6 +377,9 @@
                     </div>
                 </div>
 
+                <!-- CHỨNG TỪ / ẢNH GIAO NHẬN TIỀN VỚI KHÁCH -->
+                <input type="hidden" id="tx-modal-attachment" value="">
+                <div id="tx-modal-proof-uploader" class="pt-0.5"></div>
 
             </div>
 
@@ -1163,6 +1166,7 @@ window.modDebtBook = {
                         </div>
                         <p class="text-[11px] ${isPriceAdjust ? 'text-purple-950 font-semibold whitespace-normal break-words leading-relaxed' : 'text-slate-500 font-medium truncate'} mt-0.5">${e.notes || ''}</p>
                         <span class="text-[10px] text-slate-400 font-mono block mt-0.5"><i class="far fa-clock mr-1"></i>${dateStr}${isPriceAdjust && e.created_by ? ' • Admin: ' + e.created_by : ''}</span>
+                        ${window.SungoProofUploader && e.attachment_url ? window.SungoProofUploader.renderBadges(e.attachment_url) : ''}
                     </div>
                 </div>
 
@@ -1299,6 +1303,20 @@ window.modDebtBook = {
         }
 
         window.modDebtBook.setTxType(window.modDebtBook.currentTxType);
+
+        if (window.SungoProofUploader) {
+            const proofCtrl = window.SungoProofUploader.getInstance('tx-modal-proof-uploader')
+                || window.SungoProofUploader.createWidget('tx-modal-proof-uploader', {
+                    accent: 'emerald',
+                    subfolder: 'debt-proofs',
+                    hiddenInputId: 'tx-modal-attachment',
+                    label: 'Chứng Từ / Ảnh Giao Nhận Tiền Với Khách (Bill, Tiền Mặt, PDF)'
+                });
+            if (proofCtrl) {
+                if (editingTx && editingTx.attachment_url) proofCtrl.setValue(editingTx.attachment_url);
+                else proofCtrl.clear();
+            }
+        }
 
         modal.classList.remove('hidden');
         const amtInput = document.getElementById('tx-modal-amount');
@@ -1479,6 +1497,11 @@ window.modDebtBook = {
         const notes = document.getElementById('tx-modal-notes')?.value.trim();
         const method = document.getElementById('tx-modal-method')?.value || 'Chuyển Khoản';
         const fund = document.getElementById('tx-modal-fund')?.value || 'TK_CONG_TY';
+        const proofCtrl = window.SungoProofUploader ? window.SungoProofUploader.getInstance('tx-modal-proof-uploader') : null;
+        if (proofCtrl && proofCtrl.isUploading()) {
+            return alert("⏳ Đang tải ảnh/tệp chứng từ lên, vui lòng đợi vài giây rồi bấm Lưu!");
+        }
+        const attachmentUrl = proofCtrl ? proofCtrl.getValue() : (document.getElementById('tx-modal-attachment')?.value || '');
         const isEditing = !!window.modDebtBook.editingTxId;
         const btn = document.getElementById('btn-tx-modal-save');
         const oldText = btn.innerHTML;
@@ -1494,6 +1517,7 @@ window.modDebtBook = {
                 payment_method: method,
                 source_fund: fund,
                 notes: notes,
+                attachment_url: attachmentUrl,
                 transaction_date: txDate || null
             };
 

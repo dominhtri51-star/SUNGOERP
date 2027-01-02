@@ -24,6 +24,9 @@
             <button onclick="window.modCashbook.openModal('CHI')" class="bg-rose-600 hover:bg-rose-700 text-white font-bold py-2 px-3.5 rounded-lg text-xs transition shadow flex items-center gap-1.5 cursor-pointer">
                 <i class="fas fa-arrow-up"></i> <span>Lập Phiếu Chi</span>
             </button>
+            <button onclick="window.loadModule && window.loadModule('accounting-bank-recon')" class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2 px-3.5 rounded-lg text-xs transition shadow flex items-center gap-1.5 cursor-pointer" title="Tải Sổ phụ Ngân hàng PDF/Excel & So khớp 2 chiều NCC / Hóa đơn bán ra">
+                <i class="fas fa-building-columns"></i> <span>So Khớp Sao Kê NH</span>
+            </button>
             <button onclick="window.modCashbook.exportExcel()" class="bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-3.5 rounded-lg text-xs transition shadow flex items-center gap-1.5 cursor-pointer">
                 <i class="fas fa-file-excel"></i> <span>Xuất Sổ Quỹ Excel</span>
             </button>
@@ -249,18 +252,23 @@
 <!-- ========================================================= -->
 <!-- MODAL LẬP / CHỈNH SỬA PHIẾU THU / CHI NÂNG CAO -->
 <!-- ========================================================= -->
-<div id="cb-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm hidden items-center justify-center z-[9999] p-4">
-    <div class="bg-white rounded-2xl w-full max-w-lg shadow-2xl overflow-hidden border border-slate-200">
+<div id="cb-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm hidden items-center justify-center z-[9999] p-0 sm:p-4 items-end sm:items-center" style="z-index: 99999;">
+    <div class="bg-white rounded-t-2xl sm:rounded-2xl w-full max-w-lg shadow-2xl overflow-hidden border border-slate-200 flex flex-col max-h-[92dvh] sm:max-h-[90vh]">
         <!-- Header Modal -->
-        <div id="cb-modal-header" class="p-4 flex items-center justify-between bg-amber-600 text-slate-950 font-black">
-            <div class="flex items-center gap-2">
-                <i class="fas fa-file-invoice-dollar text-lg"></i>
-                <h3 class="text-sm uppercase tracking-wider text-white" id="cb-modal-title">LẬP PHIẾU CHI TIỀN NÂNG CAO</h3>
+        <div id="cb-modal-header" class="p-3.5 sm:p-4 flex items-center justify-between bg-amber-600 text-slate-950 font-black shrink-0 gap-2">
+            <div class="flex items-center gap-2 min-w-0">
+                <i class="fas fa-file-invoice-dollar text-base sm:text-lg shrink-0"></i>
+                <h3 class="text-xs sm:text-sm uppercase tracking-wider text-white truncate" id="cb-modal-title">LẬP PHIẾU CHI TIỀN NÂNG CAO</h3>
             </div>
-            <button onclick="window.modCashbook.closeModal()" class="text-white/80 hover:text-white transition cursor-pointer"><i class="fas fa-times text-lg"></i></button>
+            <div class="flex items-center gap-2 shrink-0">
+                <button type="button" id="btn-submit-cb-header" onclick="window.modCashbook.submitTransaction()" class="bg-white text-slate-900 hover:bg-slate-100 active:scale-95 font-black text-xs px-3 py-1.5 rounded-lg shadow-sm flex items-center gap-1 cursor-pointer transition">
+                    <i class="fas fa-check"></i> <span id="btn-submit-cb-header-text">Lưu</span>
+                </button>
+                <button type="button" onclick="window.modCashbook.closeModal()" class="w-8 h-8 rounded-lg bg-white/15 hover:bg-white/25 text-white flex items-center justify-center transition cursor-pointer"><i class="fas fa-times text-base"></i></button>
+            </div>
         </div>
 
-        <div class="p-5 space-y-3 text-xs max-h-[80vh] overflow-y-auto">
+        <div class="p-4 sm:p-5 space-y-3 text-xs overflow-y-auto flex-1 min-h-0">
             <input type="hidden" id="cb-form-type" value="CHI">
 
             <div>
@@ -310,16 +318,14 @@
             </div>
 
             <!-- Ngày Giao Dịch -->
-            <div>
+            <div class="min-w-0">
                 <label class="block font-bold text-slate-700 mb-1">Thời Gian Giao Dịch</label>
-                <input type="datetime-local" id="cb-form-date" class="w-full border border-slate-300 rounded-lg p-2 outline-none font-medium text-slate-700 bg-white">
+                <input type="datetime-local" id="cb-form-date" class="block w-full min-w-0 max-w-full box-border appearance-none border border-slate-300 rounded-lg p-2 outline-none font-medium text-slate-700 bg-white">
             </div>
 
-            <!-- Bằng chứng đính kèm -->
-            <div>
-                <label class="block font-bold text-slate-700 mb-1">Link / Ảnh Chứng Từ Đính Kèm (Bill lẻ, UNC, Biên nhận)</label>
-                <input type="text" id="cb-form-attachment" placeholder="VD: https://drive.google.com/... hoặc ghi chú mã biên lai..." class="w-full border border-slate-300 rounded-lg p-2.5 outline-none font-medium text-slate-700 bg-white">
-            </div>
+            <!-- Bằng chứng đính kèm (Nâng cấp: Chụp ảnh / Chọn nhiều ảnh & PDF) -->
+            <input type="hidden" id="cb-form-attachment" value="">
+            <div id="cb-proof-uploader"></div>
 
             <div>
                 <label class="block font-bold text-slate-700 mb-1">Nội Dung / Diễn Giải Lý Do Chi Tiết</label>
@@ -328,15 +334,15 @@
         </div>
 
         <!-- Footer Modal -->
-        <div class="p-4 border-t border-slate-200 bg-slate-50 flex items-center justify-between gap-2">
+        <div class="p-3.5 sm:p-4 pb-[max(1rem,calc(env(safe-area-inset-bottom,0px)+0.75rem))] sm:pb-4 border-t border-slate-200 bg-slate-50 flex items-center justify-between gap-2 shrink-0">
             <div>
-                <button type="button" id="btn-delete-cb-modal" onclick="window.modCashbook.deleteFromModal()" class="px-3.5 py-2 bg-rose-50 hover:bg-rose-100 text-rose-700 hover:text-rose-900 font-bold border border-rose-300 rounded-lg transition text-xs flex items-center gap-1.5 cursor-pointer hidden" title="Xóa vĩnh viễn phiếu này">
-                    <i class="fas fa-trash-alt"></i> <span>Xóa Phiếu</span>
+                <button type="button" id="btn-delete-cb-modal" onclick="window.modCashbook.deleteFromModal()" class="px-3 sm:px-3.5 py-2.5 sm:py-2 bg-rose-50 hover:bg-rose-100 text-rose-700 hover:text-rose-900 font-bold border border-rose-300 rounded-xl sm:rounded-lg transition text-xs flex items-center gap-1.5 cursor-pointer hidden" title="Chuyển phiếu vào thùng rác">
+                    <i class="fas fa-trash-alt"></i> <span class="hidden sm:inline">Xóa Phiếu</span><span class="sm:hidden">Xóa</span>
                 </button>
             </div>
             <div class="flex items-center gap-2">
-                <button type="button" onclick="window.modCashbook.closeModal()" class="px-4 py-2 bg-slate-200 hover:bg-slate-300 text-slate-700 font-bold rounded-lg transition text-xs cursor-pointer">Hủy</button>
-                <button type="button" onclick="window.modCashbook.submitTransaction()" id="btn-submit-cb" class="px-5 py-2 bg-amber-600 hover:bg-amber-700 text-white font-black rounded-lg transition shadow text-xs flex items-center gap-1.5 cursor-pointer">
+                <button type="button" onclick="window.modCashbook.closeModal()" class="px-4 py-2.5 sm:py-2 bg-slate-200 hover:bg-slate-300 text-slate-700 font-bold rounded-xl sm:rounded-lg transition text-xs cursor-pointer">Hủy</button>
+                <button type="button" onclick="window.modCashbook.submitTransaction()" id="btn-submit-cb" class="px-5 py-2.5 sm:py-2 bg-amber-600 hover:bg-amber-700 active:scale-95 text-white font-black rounded-xl sm:rounded-lg transition shadow-md text-xs flex items-center gap-1.5 cursor-pointer">
                     <i class="fas fa-check"></i> <span id="btn-submit-cb-text">Xác Nhận Lưu Phiếu</span>
                 </button>
             </div>
@@ -788,14 +794,18 @@ window.modCashbook = {
                 taxBadge = '<span class="bg-rose-100 text-rose-800 border border-rose-300 px-2 py-0.5 rounded text-[10px] font-black whitespace-nowrap" title="Chỉ tiêu B4 khi quyết toán thuế"><i class="fas fa-triangle-exclamation mr-0.5"></i> K.Hóa Đơn (B4)</span>';
             }
 
-            // Link chứng từ
+            // Chứng từ đính kèm (ảnh phóng to / PDF / nhiều tệp)
             let proofHtml = '';
             if (t.attachment_url && t.attachment_url.trim()) {
-                const url = t.attachment_url.trim();
-                const isLink = url.startsWith('http');
-                proofHtml = isLink 
-                    ? `<a href="${url}" target="_blank" class="inline-flex items-center gap-1 text-blue-600 hover:underline font-bold mt-1 text-[10px]"><i class="fas fa-paperclip"></i> Xem File</a>`
-                    : `<span class="text-[10px] text-slate-500 block mt-1"><i class="fas fa-paperclip text-slate-400"></i> ${url}</span>`;
+                if (window.SungoProofUploader) {
+                    proofHtml = window.SungoProofUploader.renderBadges(t.attachment_url);
+                } else {
+                    const url = t.attachment_url.trim();
+                    const isLink = url.startsWith('http');
+                    proofHtml = isLink 
+                        ? `<a href="${url}" target="_blank" class="inline-flex items-center gap-1 text-blue-600 hover:underline font-bold mt-1 text-[10px]"><i class="fas fa-paperclip"></i> Xem File</a>`
+                        : `<span class="text-[10px] text-slate-500 block mt-1"><i class="fas fa-paperclip text-slate-400"></i> ${url}</span>`;
+                }
             }
 
             return `
@@ -947,17 +957,17 @@ window.modCashbook = {
         if (delBtn) delBtn.classList.add('hidden');
 
         if (type === 'THU') {
-            if (header) header.className = 'p-4 flex items-center justify-between bg-emerald-600 text-white font-black';
+            if (header) header.className = 'p-3.5 sm:p-4 flex items-center justify-between bg-emerald-600 text-white font-black shrink-0 gap-2';
             if (title) title.innerHTML = '<i class="fas fa-arrow-down mr-1.5"></i> LẬP PHIẾU THU TIỀN MẶT / NGÂN HÀNG';
             if (amountInput) amountInput.className = 'w-full border-2 border-emerald-300 rounded-lg p-2 text-right font-black text-emerald-700 text-lg outline-none bg-emerald-50/40';
-            if (submitBtn) submitBtn.className = 'px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-black rounded-lg transition shadow text-xs flex items-center gap-1.5 cursor-pointer';
+            if (submitBtn) submitBtn.className = 'px-5 py-2.5 sm:py-2 bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white font-black rounded-xl sm:rounded-lg transition shadow-md text-xs flex items-center gap-1.5 cursor-pointer';
             window.modCashbook.fillFormCategories('THU', 'Thu tiền hàng');
             if (taxSelect) taxSelect.value = 'KHONG_AP_DUNG';
         } else {
-            if (header) header.className = 'p-4 flex items-center justify-between bg-rose-600 text-white font-black';
+            if (header) header.className = 'p-3.5 sm:p-4 flex items-center justify-between bg-rose-600 text-white font-black shrink-0 gap-2';
             if (title) title.innerHTML = '<i class="fas fa-arrow-up mr-1.5"></i> LẬP PHIẾU CHI TIỀN (QUẢN TRỊ CHI PHÍ)';
             if (amountInput) amountInput.className = 'w-full border-2 border-rose-300 rounded-lg p-2 text-right font-black text-rose-700 text-lg outline-none bg-rose-50/40';
-            if (submitBtn) submitBtn.className = 'px-5 py-2 bg-rose-600 hover:bg-rose-700 text-white font-black rounded-lg transition shadow text-xs flex items-center gap-1.5 cursor-pointer';
+            if (submitBtn) submitBtn.className = 'px-5 py-2.5 sm:py-2 bg-rose-600 hover:bg-rose-700 active:scale-95 text-white font-black rounded-xl sm:rounded-lg transition shadow-md text-xs flex items-center gap-1.5 cursor-pointer';
             window.modCashbook.fillFormCategories('CHI', 'Chi phí Giao hàng & Vận chuyển');
             if (taxSelect) taxSelect.value = 'KHONG_HOA_DON';
         }
@@ -969,6 +979,16 @@ window.modCashbook = {
         document.getElementById('cb-form-amount').value = '';
         document.getElementById('cb-form-attachment').value = '';
         document.getElementById('cb-form-notes').value = '';
+        if (window.SungoProofUploader) {
+            const ctrl = window.SungoProofUploader.getInstance('cb-proof-uploader')
+                || window.SungoProofUploader.createWidget('cb-proof-uploader', {
+                    accent: type === 'THU' ? 'emerald' : 'rose',
+                    subfolder: 'cashbook-proofs',
+                    hiddenInputId: 'cb-form-attachment',
+                    label: 'Chứng Từ / Ảnh Giao Nhận (Bill lẻ, UNC, Tiền mặt, PDF)'
+                });
+            if (ctrl) ctrl.clear();
+        }
 
         if (dateInput) {
             const now = new Date();
@@ -978,7 +998,10 @@ window.modCashbook = {
 
         const m = document.getElementById('cb-modal');
         m.classList.remove('hidden'); m.classList.add('flex');
-        setTimeout(() => amountInput.focus(), 100);
+        document.body.classList.add('exp-modal-open');
+        if (window.innerWidth >= 768) {
+            setTimeout(() => amountInput.focus(), 100);
+        }
     },
 
     openEditModal: (id) => {
@@ -1008,20 +1031,20 @@ window.modCashbook = {
         if (typeInput) typeInput.value = item.type;
 
         if (isThu) {
-            if (header) header.className = 'p-4 flex items-center justify-between bg-emerald-600 text-white font-black';
+            if (header) header.className = 'p-3.5 sm:p-4 flex items-center justify-between bg-emerald-600 text-white font-black shrink-0 gap-2';
             if (title) title.innerHTML = `<i class="fas fa-pen-to-square mr-1.5"></i> CHỈNH SỬA PHIẾU THU #${item.code}`;
             if (amountInput) amountInput.className = 'w-full border-2 border-emerald-300 rounded-lg p-2 text-right font-black text-emerald-700 text-lg outline-none bg-emerald-50/40';
-            if (submitBtn) submitBtn.className = 'px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-black rounded-lg transition shadow text-xs flex items-center gap-1.5 cursor-pointer';
+            if (submitBtn) submitBtn.className = 'px-5 py-2.5 sm:py-2 bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white font-black rounded-xl sm:rounded-lg transition shadow-md text-xs flex items-center gap-1.5 cursor-pointer';
             window.modCashbook.fillFormCategories('THU', item.category || 'Thu tiền hàng');
         } else {
-            if (header) header.className = 'p-4 flex items-center justify-between bg-rose-600 text-white font-black';
+            if (header) header.className = 'p-3.5 sm:p-4 flex items-center justify-between bg-rose-600 text-white font-black shrink-0 gap-2';
             if (title) title.innerHTML = `<i class="fas fa-pen-to-square mr-1.5"></i> CHỈNH SỬA PHIẾU CHI #${item.code}`;
             if (amountInput) amountInput.className = 'w-full border-2 border-rose-300 rounded-lg p-2 text-right font-black text-rose-700 text-lg outline-none bg-rose-50/40';
-            if (submitBtn) submitBtn.className = 'px-5 py-2 bg-rose-600 hover:bg-rose-700 text-white font-black rounded-lg transition shadow text-xs flex items-center gap-1.5 cursor-pointer';
+            if (submitBtn) submitBtn.className = 'px-5 py-2.5 sm:py-2 bg-rose-600 hover:bg-rose-700 active:scale-95 text-white font-black rounded-xl sm:rounded-lg transition shadow-md text-xs flex items-center gap-1.5 cursor-pointer';
             window.modCashbook.fillFormCategories('CHI', item.category || 'Vận hành chung');
         }
 
-        if (submitText) submitText.innerText = 'Cập Nhật Phiếu';
+        if (submitText) submitText.innerText = 'Lưu Thay Đổi';
         if (delBtn) delBtn.classList.remove('hidden');
 
         if (targetInput) targetInput.value = item.target_name || '';
@@ -1030,6 +1053,16 @@ window.modCashbook = {
         if (sourceSelect) sourceSelect.value = item.source_fund || (item.payment_method === 'Tiền Mặt' ? 'TIEN_MAT_QUY' : 'TK_CONG_TY');
         if (amountInput) amountInput.value = new Intl.NumberFormat('vi-VN').format(item.amount || 0);
         if (attachInput) attachInput.value = item.attachment_url || '';
+        if (window.SungoProofUploader) {
+            const ctrl = window.SungoProofUploader.getInstance('cb-proof-uploader')
+                || window.SungoProofUploader.createWidget('cb-proof-uploader', {
+                    accent: isThu ? 'emerald' : 'rose',
+                    subfolder: 'cashbook-proofs',
+                    hiddenInputId: 'cb-form-attachment',
+                    label: 'Chứng Từ / Ảnh Giao Nhận (Bill lẻ, UNC, Tiền mặt, PDF)'
+                });
+            if (ctrl) ctrl.setValue(item.attachment_url || '');
+        }
         if (notesInput) notesInput.value = item.notes || '';
 
         if (dateInput && item.created_at) {
@@ -1051,7 +1084,10 @@ window.modCashbook = {
             m.classList.remove('hidden');
             m.classList.add('flex');
         }
-        setTimeout(() => { if (targetInput) targetInput.focus(); }, 100);
+        document.body.classList.add('exp-modal-open');
+        if (window.innerWidth >= 768) {
+            setTimeout(() => { if (targetInput) targetInput.focus(); }, 100);
+        }
     },
 
     deleteFromModal: async () => {
@@ -1140,6 +1176,7 @@ window.modCashbook = {
         window.modCashbook.editingId = null;
         const m = document.getElementById('cb-modal');
         m.classList.add('hidden'); m.classList.remove('flex');
+        document.body.classList.remove('exp-modal-open');
     },
 
     submitTransaction: async () => {
@@ -1150,6 +1187,10 @@ window.modCashbook = {
 
         if (!targetName || amount <= 0) {
             return alert("⚠️ Vui lòng điền đủ Tên Đối Tượng và Số Tiền hợp lệ!");
+        }
+        const cbProofCtrl = window.SungoProofUploader ? window.SungoProofUploader.getInstance('cb-proof-uploader') : null;
+        if (cbProofCtrl && cbProofCtrl.isUploading()) {
+            return alert("⏳ Đang tải ảnh/tệp chứng từ lên, vui lòng đợi vài giây rồi bấm Lưu!");
         }
 
         const isEdit = Boolean(window.modCashbook.editingId);
@@ -1168,7 +1209,7 @@ window.modCashbook = {
             tax_status: document.getElementById('cb-form-tax-status')?.value || (type === 'THU' ? 'KHONG_AP_DUNG' : 'KHONG_HOA_DON'),
             source_fund: sourceFund,
             payment_method: sourceFund === 'TIEN_MAT_QUY' ? 'Tiền Mặt' : 'Chuyển Khoản',
-            attachment_url: document.getElementById('cb-form-attachment')?.value.trim() || '',
+            attachment_url: cbProofCtrl ? cbProofCtrl.getValue() : (document.getElementById('cb-form-attachment')?.value.trim() || ''),
             notes: document.getElementById('cb-form-notes')?.value.trim() || '',
             transaction_date: document.getElementById('cb-form-date')?.value || null
         };

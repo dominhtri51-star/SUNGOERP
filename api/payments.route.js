@@ -140,6 +140,7 @@ async function getPaymentsData() {
                     bank_name: '',
                     account_holder: matchedSup.name,
                     note: ct.notes || '',
+                    attachment_url: ct.attachment_url || '',
                     status: 'Đã Thanh Toán',
                     created_at: ct.created_at
                 });
@@ -375,6 +376,7 @@ router.post('/', async (req, res) => {
         const bankName = payload.bank_name || '';
         const accountHolder = payload.account_holder || payload.supplier_name || '';
         const note = payload.note || '';
+        const attachmentUrl = payload.attachment_url ? String(payload.attachment_url).trim() : '';
         const customCreatedAt = resolvePaymentTimestamp(payload.payment_date);
         const isAutoApprove = payload.auto_approve === true;
         const status = isAutoApprove ? 'Đã Thanh Toán' : 'Chờ Duyệt';
@@ -383,16 +385,17 @@ router.post('/', async (req, res) => {
 
         if (pool && typeof pool.query === 'function') {
             try {
+                await pool.query(`ALTER TABLE supplier_payments ADD COLUMN IF NOT EXISTS attachment_url TEXT`).catch(() => {});
                 const query = `
                     INSERT INTO supplier_payments (
                         payment_code, supplier_id, supplier_name, amount, payment_method,
-                        bank_account, bank_name, account_holder, note, status, created_at, updated_at
-                    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, COALESCE($11::timestamp, NOW()), NOW())
+                        bank_account, bank_name, account_holder, note, status, created_at, updated_at, attachment_url
+                    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, COALESCE($11::timestamp, NOW()), NOW(), $12)
                     RETURNING *
                 `;
                 const result = await pool.query(query, [
                     paymentCode, supplierId, supplierName, amount, paymentMethod,
-                    bankAccount, bankName, accountHolder, note, status, customCreatedAt
+                    bankAccount, bankName, accountHolder, note, status, customCreatedAt, attachmentUrl
                 ]);
                 newPayment = result.rows[0];
             } catch (dbErr) {
@@ -414,6 +417,7 @@ router.post('/', async (req, res) => {
                 bank_name: bankName,
                 account_holder: accountHolder,
                 note: note,
+                attachment_url: attachmentUrl,
                 status: status,
                 created_at: customCreatedAt ? new Date(customCreatedAt.replace(' ', 'T') + '+07:00').toISOString() : new Date().toISOString()
             };
@@ -421,13 +425,13 @@ router.post('/', async (req, res) => {
         data.unshift(newPayment);
         writeJSON(paymentsDbFile, data);
 
-        // Nếu auto approve hoặc tạo xong duyệt ngay, ghi đồng bộ vào cash_transactions (đúng ngày giao dịch)
+        // Nếu auto approve hoặc tạo xong duyệt ngay, ghi đồng bộ vào cash_transactions (đúng ngày giao dịch + chứng từ đính kèm)
         if (isAutoApprove && pool && typeof pool.query === 'function') {
             try {
                 await pool.query(`
-                    INSERT INTO cash_transactions (code, type, target_name, amount, payment_method, notes, category, cost_type, created_at)
-                    VALUES ($1, 'CHI', $2, $3, $4, $5, 'Thanh toán Nhà Cung Cấp / Vật tư', 'SUPPLIER', COALESCE($6::timestamp, NOW()))
-                `, [newPayment.payment_code, newPayment.supplier_name, newPayment.amount, newPayment.payment_method, newPayment.note || 'Thanh toán NCC ' + newPayment.supplier_name, newPayment.created_at || customCreatedAt]);
+                    INSERT INTO cash_transactions (code, type, target_name, amount, payment_method, notes, category, cost_type, created_at, attachment_url)
+                    VALUES ($1, 'CHI', $2, $3, $4, $5, 'Thanh toán Nhà Cung Cấp / Vật tư', 'SUPPLIER', COALESCE($6::timestamp, NOW()), $7)
+                `, [newPayment.payment_code, newPayment.supplier_name, newPayment.amount, newPayment.payment_method, newPayment.note || 'Thanh toán NCC ' + newPayment.supplier_name, newPayment.created_at || customCreatedAt, newPayment.attachment_url || attachmentUrl || '']);
             } catch (sqlErr) {
                 console.error("Lỗi đồng bộ Sổ Quỹ:", sqlErr.message);
             }
@@ -476,9 +480,9 @@ router.put('/:id/status', async (req, res) => {
                     const checkExist = await pool.query("SELECT id FROM cash_transactions WHERE code = $1", [dbRow.payment_code]);
                     if (checkExist.rows.length === 0) {
                         await pool.query(`
-                            INSERT INTO cash_transactions (code, type, target_name, amount, payment_method, notes, category, cost_type, created_at)
-                            VALUES ($1, 'CHI', $2, $3, $4, $5, 'Thanh toán Nhà Cung Cấp / Vật tư', 'SUPPLIER', COALESCE($6::timestamp, NOW()))
-                        `, [dbRow.payment_code, dbRow.supplier_name, dbRow.amount, dbRow.payment_method || 'Chuyển Khoản', dbRow.note || 'Thanh toán tiền hàng NCC ' + dbRow.supplier_name, dbRow.created_at || null]);
+                            INSERT INTO cash_transactions (code, type, target_name, amount, payment_method, notes, category, cost_type, created_at, attachment_url)
+                            VALUES ($1, 'CHI', $2, $3, $4, $5, 'Thanh toán Nhà Cung Cấp / Vật tư', 'SUPPLIER', COALESCE($6::timestamp, NOW()), $7)
+                        `, [dbRow.payment_code, dbRow.supplier_name, dbRow.amount, dbRow.payment_method || 'Chuyển Khoản', dbRow.note || 'Thanh toán tiền hàng NCC ' + dbRow.supplier_name, dbRow.created_at || null, dbRow.attachment_url || '']);
                     }
                 } catch (sqlErr) {
                     console.error("Lỗi ghi Sổ Quỹ khi duyệt chi:", sqlErr.message);
@@ -506,7 +510,7 @@ router.put('/:id/status', async (req, res) => {
 router.put('/:id', async (req, res) => {
     try {
         const id = parseInt(req.params.id, 10);
-        const { supplier_id, supplier_name, amount, payment_method, bank_account, bank_name, note, payment_date } = req.body;
+        const { supplier_id, supplier_name, amount, payment_method, bank_account, bank_name, note, payment_date, attachment_url } = req.body;
         const amt = parseFloat(amount) || 0;
         const customCreatedAt = resolvePaymentTimestamp(payment_date);
         if (amt <= 0) {
@@ -526,19 +530,21 @@ router.put('/:id', async (req, res) => {
                         bank_name = COALESCE($6, bank_name),
                         note = COALESCE($7, note),
                         created_at = COALESCE($8::timestamp, created_at),
+                        attachment_url = COALESCE($10, attachment_url),
                         updated_at = NOW()
                     WHERE id = $9
                     RETURNING *
-                `, [supplier_id ? parseInt(supplier_id, 10) : null, supplier_name || '', amt, payment_method || '', bank_account, bank_name, note, customCreatedAt, id]);
+                `, [supplier_id ? parseInt(supplier_id, 10) : null, supplier_name || '', amt, payment_method || '', bank_account, bank_name, note, customCreatedAt, id, attachment_url !== undefined ? String(attachment_url) : null]);
                 if (upRes.rows.length > 0) {
                     updatedRow = upRes.rows[0];
                     if (updatedRow.payment_code) {
                         await pool.query(`
                             UPDATE cash_transactions
                             SET target_name = $1, amount = $2, payment_method = $3, notes = $4,
-                                created_at = COALESCE($6::timestamp, created_at)
+                                created_at = COALESCE($6::timestamp, created_at),
+                                attachment_url = COALESCE($7, attachment_url)
                             WHERE code = $5 AND type = 'CHI'
-                        `, [updatedRow.supplier_name, amt, updatedRow.payment_method || 'Chuyển Khoản (UNC)', updatedRow.note || '', updatedRow.payment_code, customCreatedAt]);
+                        `, [updatedRow.supplier_name, amt, updatedRow.payment_method || 'Chuyển Khoản (UNC)', updatedRow.note || '', updatedRow.payment_code, customCreatedAt, attachment_url !== undefined ? String(attachment_url) : null]);
                     }
                 }
             } else if (id < 0) {

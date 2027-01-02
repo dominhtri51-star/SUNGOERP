@@ -58,19 +58,20 @@ async function syncSupplierPaymentFromCashTx(tx) {
                     amount = $3,
                     payment_method = COALESCE(NULLIF($4, ''), payment_method),
                     note = $5,
+                    attachment_url = COALESCE($7, attachment_url),
                     updated_at = NOW()
                 WHERE payment_code = $6
                 RETURNING *
-            `, [matchedSup ? matchedSup.id : null, targetName, amt, method, note, tx.code]);
+            `, [matchedSup ? matchedSup.id : null, targetName, amt, method, note, tx.code, tx.attachment_url !== undefined ? String(tx.attachment_url) : null]);
             updatedSp = upRes.rows[0] || null;
         } else if (isSupplierExpense && matchedSup) {
             const insRes = await pool.query(`
                 INSERT INTO supplier_payments (
                     payment_code, supplier_id, supplier_name, amount, payment_method,
-                    bank_account, bank_name, account_holder, note, status, created_at, updated_at
-                ) VALUES ($1, $2, $3, $4, $5, '', '', $3, $6, 'Đã Thanh Toán', COALESCE($7, NOW()), NOW())
+                    bank_account, bank_name, account_holder, note, attachment_url, status, created_at, updated_at
+                ) VALUES ($1, $2, $3, $4, $5, '', '', $3, $6, $8, 'Đã Thanh Toán', COALESCE($7, NOW()), NOW())
                 RETURNING *
-            `, [tx.code, matchedSup.id, matchedSup.name, amt, method, note, tx.created_at || new Date()]);
+            `, [tx.code, matchedSup.id, matchedSup.name, amt, method, note, tx.created_at || new Date(), tx.attachment_url || '']);
             updatedSp = insRes.rows[0] || null;
         }
 

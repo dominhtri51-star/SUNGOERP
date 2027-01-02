@@ -8,8 +8,8 @@
         #exp-root > :not(#exp-mobile) { display: none !important; }
         #exp-root { padding-bottom: 0 !important; }
         /* Form đầy đủ (sửa phiếu) thành bottom sheet toàn màn hình */
-        #exp-modal { padding: 0 !important; align-items: flex-end !important; }
-        #exp-modal > div { max-width: 100% !important; width: 100% !important; max-height: 94vh !important; border-radius: 22px 22px 0 0 !important; }
+        #exp-modal { padding: 0 !important; align-items: flex-end !important; z-index: 99999 !important; }
+        #exp-modal > div { max-width: 100% !important; width: 100% !important; max-height: 92dvh !important; border-radius: 22px 22px 0 0 !important; display: flex !important; flex-direction: column !important; }
     }
     #exp-mobile { --em-ink:#0f172a; --em-rose:#e11d48; --em-line:#eef2f7; }
     #exp-mobile .em-chips { display:flex; gap:8px; overflow-x:auto; scrollbar-width:none; padding:2px 2px 4px; -webkit-overflow-scrolling:touch; }
@@ -402,18 +402,23 @@
     </div>
 </div>
 
-<div id="exp-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm hidden items-center justify-center z-[9999] p-4">
-    <div class="bg-white rounded-2xl w-full max-w-xl shadow-2xl overflow-hidden border border-slate-200">
+<div id="exp-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm hidden items-center justify-center z-[9999] p-4" style="z-index: 99999;">
+    <div class="bg-white rounded-2xl w-full max-w-xl shadow-2xl overflow-hidden border border-slate-200 flex flex-col max-h-[92dvh] sm:max-h-[90vh]">
         <!-- Header Modal -->
-        <div class="p-4 flex items-center justify-between bg-rose-600 text-white font-black">
-            <div class="flex items-center gap-2">
-                <i class="fas fa-receipt text-lg"></i>
-                <h3 class="text-sm uppercase tracking-wider text-white" id="exp-modal-title">LẬP PHIẾU CHI MỚI - GHI NHẬN CHI PHÍ CÔNG TY</h3>
+        <div class="p-3.5 sm:p-4 flex items-center justify-between bg-rose-600 text-white font-black shrink-0 gap-2">
+            <div class="flex items-center gap-2 min-w-0">
+                <i class="fas fa-receipt text-base sm:text-lg shrink-0"></i>
+                <h3 class="text-xs sm:text-sm uppercase tracking-wider text-white truncate" id="exp-modal-title">LẬP PHIẾU CHI MỚI - GHI NHẬN CHI PHÍ CÔNG TY</h3>
             </div>
-            <button onclick="window.modExpenses.closeModal()" class="text-white/80 hover:text-white transition"><i class="fas fa-times text-lg"></i></button>
+            <div class="flex items-center gap-2 shrink-0">
+                <button type="button" id="btn-submit-exp-header" onclick="window.modExpenses.submitExpense()" class="bg-white text-rose-600 hover:bg-rose-50 active:scale-95 font-black text-xs px-3 py-1.5 rounded-lg shadow-sm flex items-center gap-1 cursor-pointer transition">
+                    <i class="fas fa-check"></i> <span id="btn-submit-exp-header-text">Lưu</span>
+                </button>
+                <button type="button" onclick="window.modExpenses.closeModal()" class="w-8 h-8 rounded-lg bg-white/15 hover:bg-white/25 text-white flex items-center justify-center transition cursor-pointer"><i class="fas fa-times text-base"></i></button>
+            </div>
         </div>
 
-        <div class="p-5 space-y-3 text-xs max-h-[80vh] overflow-y-auto">
+        <div class="p-4 sm:p-5 space-y-3 text-xs overflow-y-auto flex-1 min-h-0">
             <div>
                 <label class="block font-bold text-slate-700 mb-1">Đơn Vị / Người Nhận Tiền <span class="text-red-500">*</span></label>
                 <input type="text" id="exp-form-target" placeholder="Nhập tên nhà cung cấp, đối tác, nhà xe, chủ mặt bằng, nhân viên..." class="w-full border border-slate-300 rounded-lg p-2.5 outline-none focus:border-rose-500 font-bold text-slate-800 bg-white">
@@ -501,11 +506,9 @@
                 </div>
             </div>
 
-            <!-- Bằng chứng đính kèm -->
-            <div>
-                <label class="block font-bold text-slate-700 mb-1">Link / Ảnh Chứng Từ Đính Kèm (Hóa đơn, Bill, UNC, Biên lai)</label>
-                <input type="text" id="exp-form-attachment" placeholder="VD: https://drive.google.com/... hoặc ghi chú mã biên lai..." class="w-full border border-slate-300 rounded-lg p-2.5 outline-none font-medium text-slate-700 bg-white">
-            </div>
+            <!-- Bằng chứng đính kèm (Nâng cấp: Chụp ảnh / Chọn nhiều ảnh & PDF) -->
+            <input type="hidden" id="exp-form-attachment" value="">
+            <div id="exp-proof-uploader"></div>
 
             <div>
                 <label class="block font-bold text-slate-700 mb-1">Nội Dung / Diễn Giải Lý Do Chi Tiết</label>
@@ -513,15 +516,15 @@
             </div>
         </div>
 
-        <div class="p-4 border-t border-slate-200 bg-slate-50 flex items-center justify-between gap-2">
+        <div class="p-3.5 sm:p-4 pb-[max(1rem,calc(env(safe-area-inset-bottom,0px)+0.75rem))] sm:pb-4 border-t border-slate-200 bg-slate-50 flex items-center justify-between gap-2 shrink-0">
             <div>
-                <button type="button" id="btn-delete-exp-modal" onclick="window.modExpenses.deleteFromModal()" class="px-3.5 py-2 bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold border border-rose-300 rounded-lg transition text-xs flex items-center gap-1.5 cursor-pointer hidden" title="Xóa vĩnh viễn phiếu chi này">
-                    <i class="fas fa-trash-alt"></i> <span>Xóa Phiếu Chi</span>
+                <button type="button" id="btn-delete-exp-modal" onclick="window.modExpenses.deleteFromModal()" class="px-3 sm:px-3.5 py-2.5 sm:py-2 bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold border border-rose-300 rounded-xl sm:rounded-lg transition text-xs flex items-center gap-1.5 cursor-pointer hidden" title="Chuyển phiếu chi vào thùng rác">
+                    <i class="fas fa-trash-alt"></i> <span class="hidden sm:inline">Xóa Phiếu Chi</span><span class="sm:hidden">Xóa</span>
                 </button>
             </div>
             <div class="flex items-center gap-2">
-                <button type="button" onclick="window.modExpenses.closeModal()" class="px-4 py-2 bg-slate-200 hover:bg-slate-300 text-slate-700 font-bold rounded-lg transition text-xs cursor-pointer">Hủy</button>
-                <button type="button" onclick="window.modExpenses.submitExpense()" id="btn-submit-exp" class="px-5 py-2 bg-rose-600 hover:bg-rose-700 text-white font-black rounded-lg transition shadow text-xs flex items-center gap-1.5 cursor-pointer">
+                <button type="button" onclick="window.modExpenses.closeModal()" class="px-4 py-2.5 sm:py-2 bg-slate-200 hover:bg-slate-300 text-slate-700 font-bold rounded-xl sm:rounded-lg transition text-xs cursor-pointer">Hủy</button>
+                <button type="button" onclick="window.modExpenses.submitExpense()" id="btn-submit-exp" class="px-5 py-2.5 sm:py-2 bg-rose-600 hover:bg-rose-700 active:scale-95 text-white font-black rounded-xl sm:rounded-lg transition shadow-md text-xs flex items-center gap-1.5 cursor-pointer">
                     <i class="fas fa-check"></i> <span id="btn-submit-exp-text">Xác Nhận Lưu Vào Sổ Chi</span>
                 </button>
             </div>
@@ -928,14 +931,18 @@ window.modExpenses = {
                 taxBadge = '<span class="bg-rose-100 text-rose-800 border border-rose-300 px-2 py-0.5 rounded text-[10px] font-black whitespace-nowrap" title="Chỉ tiêu B4 khi quyết toán thuế"><i class="fas fa-triangle-exclamation mr-0.5"></i> K.HĐ (B4)</span>';
             }
 
-            // Link chứng từ
+            // Chứng từ đính kèm
             let proofHtml = '';
             if (t.attachment_url && t.attachment_url.trim()) {
-                const url = t.attachment_url.trim();
-                const isLink = url.startsWith('http');
-                proofHtml = isLink 
-                    ? `<a href="${url}" target="_blank" class="inline-flex items-center gap-1 text-blue-600 hover:underline font-bold mt-1 text-[10px]"><i class="fas fa-paperclip"></i> Xem Hóa Đơn</a>`
-                    : `<span class="text-[10px] text-slate-500 block mt-1"><i class="fas fa-paperclip text-slate-400"></i> ${url}</span>`;
+                if (window.SungoProofUploader) {
+                    proofHtml = window.SungoProofUploader.renderBadges(t.attachment_url);
+                } else {
+                    const url = t.attachment_url.trim();
+                    const isLink = url.startsWith('http');
+                    proofHtml = isLink 
+                        ? `<a href="${url}" target="_blank" class="inline-flex items-center gap-1 text-blue-600 hover:underline font-bold mt-1 text-[10px]"><i class="fas fa-paperclip"></i> Xem Hóa Đơn</a>`
+                        : `<span class="text-[10px] text-slate-500 block mt-1"><i class="fas fa-paperclip text-slate-400"></i> ${url}</span>`;
+                }
             }
 
             return `
@@ -988,6 +995,16 @@ window.modExpenses = {
         document.getElementById('exp-form-amount').value = '';
         document.getElementById('exp-form-words').innerText = 'Bằng chữ: Không đồng';
         document.getElementById('exp-form-attachment').value = '';
+        if (window.SungoProofUploader) {
+            const ctrl = window.SungoProofUploader.getInstance('exp-proof-uploader')
+                || window.SungoProofUploader.createWidget('exp-proof-uploader', {
+                    accent: 'rose',
+                    subfolder: 'expense-proofs',
+                    hiddenInputId: 'exp-form-attachment',
+                    label: 'Chứng Từ / Ảnh Giao Nhận (Hóa đơn, Bill, UNC, Biên lai, PDF)'
+                });
+            if (ctrl) ctrl.clear();
+        }
         document.getElementById('exp-form-notes').value = '';
         document.getElementById('exp-form-invoice-no').value = '';
         document.getElementById('exp-form-category').value = 'Vận hành chung';
@@ -1003,7 +1020,10 @@ window.modExpenses = {
 
         const mEl = document.getElementById('exp-modal');
         mEl.classList.remove('hidden'); mEl.classList.add('flex');
-        setTimeout(() => document.getElementById('exp-form-target')?.focus(), 100);
+        document.body.classList.add('exp-modal-open');
+        if (window.innerWidth >= 768) {
+            setTimeout(() => document.getElementById('exp-form-target')?.focus(), 100);
+        }
     },
 
     openEditModal: (id) => {
@@ -1014,7 +1034,9 @@ window.modExpenses = {
         const titleEl = document.getElementById('exp-modal-title');
         if (titleEl) titleEl.innerText = `CHỈNH SỬA PHIẾU CHI #${item.code}`;
         const submitText = document.getElementById('btn-submit-exp-text');
-        if (submitText) submitText.innerText = 'Cập Nhật Phiếu Chi';
+        if (submitText) submitText.innerText = 'Lưu Thay Đổi';
+        const headerSubmitText = document.getElementById('btn-submit-exp-header-text');
+        if (headerSubmitText) headerSubmitText.innerText = 'Lưu';
         const delBtn = document.getElementById('btn-delete-exp-modal');
         if (delBtn) delBtn.classList.remove('hidden');
 
@@ -1045,11 +1067,24 @@ window.modExpenses = {
         }
 
         document.getElementById('exp-form-attachment').value = item.attachment_url || '';
+        if (window.SungoProofUploader) {
+            const ctrl = window.SungoProofUploader.getInstance('exp-proof-uploader')
+                || window.SungoProofUploader.createWidget('exp-proof-uploader', {
+                    accent: 'rose',
+                    subfolder: 'expense-proofs',
+                    hiddenInputId: 'exp-form-attachment',
+                    label: 'Chứng Từ / Ảnh Giao Nhận (Hóa đơn, Bill, UNC, Biên lai, PDF)'
+                });
+            if (ctrl) ctrl.setValue(item.attachment_url || '');
+        }
         document.getElementById('exp-form-notes').value = item.notes || '';
 
         const mEl = document.getElementById('exp-modal');
         mEl.classList.remove('hidden'); mEl.classList.add('flex');
-        setTimeout(() => document.getElementById('exp-form-target')?.focus(), 100);
+        document.body.classList.add('exp-modal-open');
+        if (window.innerWidth >= 768) {
+            setTimeout(() => document.getElementById('exp-form-target')?.focus(), 100);
+        }
     },
 
     deleteFromModal: async () => {
@@ -1065,6 +1100,7 @@ window.modExpenses = {
     closeModal: () => {
         const mEl = document.getElementById('exp-modal');
         mEl.classList.add('hidden'); mEl.classList.remove('flex');
+        document.body.classList.remove('exp-modal-open');
     },
 
     onCategoryChange: () => {
@@ -1166,9 +1202,13 @@ window.modExpenses = {
 
         const isEditing = !!window.modExpenses.editingId;
         const btn = document.getElementById('btn-submit-exp');
+        const headerBtn = document.getElementById('btn-submit-exp-header');
         const submitText = document.getElementById('btn-submit-exp-text');
-        btn.classList.add('opacity-50', 'pointer-events-none');
+        const headerSubmitText = document.getElementById('btn-submit-exp-header-text');
+        if (btn) btn.classList.add('opacity-50', 'pointer-events-none');
+        if (headerBtn) headerBtn.classList.add('opacity-50', 'pointer-events-none');
         if (submitText) submitText.innerText = isEditing ? 'Đang cập nhật...' : 'Đang lưu...';
+        if (headerSubmitText) headerSubmitText.innerText = 'Đang lưu...';
 
         const sourceFund = document.getElementById('exp-form-source-fund')?.value || 'TK_CONG_TY';
         const payload = {
@@ -1207,8 +1247,10 @@ window.modExpenses = {
         } catch (e) {
             alert("Lỗi kết nối máy chủ khi lưu phiếu chi!");
         } finally {
-            if (submitText) submitText.innerText = isEditing ? 'Cập Nhật Phiếu Chi' : 'Xác Nhận Lưu Vào Sổ Chi';
-            btn.classList.remove('opacity-50', 'pointer-events-none');
+            if (submitText) submitText.innerText = isEditing ? 'Lưu Thay Đổi' : 'Xác Nhận Lưu Vào Sổ Chi';
+            if (headerSubmitText) headerSubmitText.innerText = 'Lưu';
+            if (btn) btn.classList.remove('opacity-50', 'pointer-events-none');
+            if (headerBtn) headerBtn.classList.remove('opacity-50', 'pointer-events-none');
         }
     },
 
@@ -1232,7 +1274,7 @@ window.modExpenses = {
                 <div class="flex justify-between items-start border-b border-slate-200 pb-4 mb-4">
                     <div>
                         <h3 class="font-black text-slate-900 text-sm uppercase tracking-wide">CÔNG TY TNHH ĐIỆN MẶT TRỜI SUNGO</h3>
-                        <p class="text-[11px] text-slate-500">Mã số thuế: 0317892345 • Hotline: 0988.762.435</p>
+                        <p class="text-[11px] text-slate-500">Mã số thuế: 0317892345 • Hotline: 0389.537.893</p>
                         <p class="text-[11px] text-slate-500">Hệ Thống Quản Trị ERP - Sổ Chi & Quản Lý Chi Phí</p>
                     </div>
                     <div class="text-right">

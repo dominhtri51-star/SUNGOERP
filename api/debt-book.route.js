@@ -426,6 +426,7 @@ router.get('/partner/:id', async (req, res) => {
                 payment_method: t.payment_method,
                 source_fund: t.source_fund,
                 notes: t.notes || (isReceive ? 'Khách thanh toán / chuyển khoản cọc' : 'Chi hoàn trả khách'),
+                attachment_url: t.attachment_url || '',
                 created_by: t.created_by,
                 reminder_date: t.reminder_date,
                 created_at: t.created_at,
@@ -635,14 +636,16 @@ router.post('/transaction', async (req, res) => {
         const txDate = (transaction_date && !isNaN(new Date(transaction_date).getTime())) ? new Date(transaction_date) : new Date();
 
         // 2. Ghi nhận giao dịch vào debt_transactions
+        const attachUrl = req.body.attachment_url ? String(req.body.attachment_url).trim() : '';
         const insertTx = await client.query(`
             INSERT INTO debt_transactions 
-            (code, customer_id, customer_name, transaction_type, amount, payment_method, source_fund, notes, reminder_date, created_by, created_at)
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+            (code, customer_id, customer_name, transaction_type, amount, payment_method, source_fund, notes, attachment_url, reminder_date, created_by, created_at)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
             RETURNING id, code, created_at
         `, [
             txCode, custId, custName, transaction_type, amt, 
             method, fund, notes || (transaction_type === 'RECEIVE' ? 'Tôi đã nhận tiền' : 'Tôi đã đưa tiền'),
+            attachUrl,
             reminder_date ? new Date(reminder_date) : null,
             userName,
             txDate
@@ -656,11 +659,12 @@ router.post('/transaction', async (req, res) => {
 
         await client.query(`
             INSERT INTO cash_transactions 
-            (code, type, target_name, amount, payment_method, category, tax_status, source_fund, notes, customer_id, created_at)
-            VALUES ($1, $2, $3, $4, $5, $6, 'KHONG_HOA_DON', $7, $8, $9, $10)
+            (code, type, target_name, amount, payment_method, category, tax_status, source_fund, notes, attachment_url, customer_id, created_at)
+            VALUES ($1, $2, $3, $4, $5, $6, 'KHONG_HOA_DON', $7, $8, $9, $10, $11)
         `, [
             txCode, cashType, custName, amt, method, cashCategory, fund, 
             notes || `Giao dịch nhanh Sổ Nợ: ${transaction_type === 'RECEIVE' ? 'Thu' : 'Chi'} ${custName}`,
+            attachUrl,
             custId,
             txDate
         ]);
@@ -837,12 +841,13 @@ router.put('/transaction/:id', async (req, res) => {
         }
 
         // 1. Cập nhật debt_transactions
+        const nextAttach = req.body.attachment_url !== undefined ? String(req.body.attachment_url).trim() : (oldTx.attachment_url || '');
         await client.query(`
             UPDATE debt_transactions
             SET transaction_type = $1, amount = $2, payment_method = $3,
-                source_fund = $4, notes = $5, created_at = $6
-            WHERE id = $7
-        `, [newType, newAmt, method, fund, notes !== undefined ? notes : oldTx.notes, newDate, id]);
+                source_fund = $4, notes = $5, attachment_url = $6, created_at = $7
+            WHERE id = $8
+        `, [newType, newAmt, method, fund, notes !== undefined ? notes : oldTx.notes, nextAttach, newDate, id]);
 
         // 2. Cập nhật cash_transactions nếu có code
         if (oldTx.code) {
@@ -853,9 +858,9 @@ router.put('/transaction/:id', async (req, res) => {
             await client.query(`
                 UPDATE cash_transactions
                 SET type = $1, amount = $2, payment_method = $3,
-                    source_fund = $4, notes = $5, category = $6, created_at = $7
-                WHERE code = $8
-            `, [cashType, newAmt, method, fund, notes !== undefined ? notes : oldTx.notes, cashCategory, newDate, oldTx.code]);
+                    source_fund = $4, notes = $5, attachment_url = $6, category = $7, created_at = $8
+                WHERE code = $9
+            `, [cashType, newAmt, method, fund, notes !== undefined ? notes : oldTx.notes, nextAttach, cashCategory, newDate, oldTx.code]);
         }
 
         // 3. Cập nhật lại số dư công nợ của khách hàng

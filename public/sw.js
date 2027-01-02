@@ -1,5 +1,5 @@
 // SUNGO ERP - Service Worker for PWA
-const CACHE_NAME = 'sungo-erp-v104-clean-payment-modal-20270102';
+const CACHE_NAME = 'sungo-erp-v105-finance-proof-uploader-20270102';
 let isUserLoggedOut = false;
 
 self.addEventListener('message', (event) => {
