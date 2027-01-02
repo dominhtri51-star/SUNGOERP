@@ -1,5 +1,5 @@
 // SUNGO ERP - Service Worker for PWA
-const CACHE_NAME = 'sungo-erp-v102-locked-order-snapshots-20270101';
+const CACHE_NAME = 'sungo-erp-v103-simple-supplier-payment-date-20270102';
 let isUserLoggedOut = false;
 
 self.addEventListener('message', (event) => {

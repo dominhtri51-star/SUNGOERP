@@ -3,12 +3,21 @@ const fs = require('fs');
 const path = require('path');
 const router = express.Router();
 const pool = require('../config/database');
+const trashBin = require('../services/trashBin.service');
 
 const paymentsDbFile = path.join(__dirname, '../data/payments.json');
 const suppliersDbFile = path.join(__dirname, '../data/suppliers.json');
 const purchasesDbFile = path.join(__dirname, '../data/purchases.json');
 
+function isSubsidiaryContext() {
+    try {
+        const ctx = pool && typeof pool.getCompanyContext === 'function' ? pool.getCompanyContext() : null;
+        return Boolean(ctx && ctx.code && String(ctx.code).toUpperCase() !== 'HQ');
+    } catch (_) { return false; }
+}
+
 function readJSON(file) {
+    if (isSubsidiaryContext()) return [];
     try { 
         if (!fs.existsSync(file)) return [];
         return JSON.parse(fs.readFileSync(file, 'utf8')); 
@@ -16,6 +25,7 @@ function readJSON(file) {
 }
 
 function writeJSON(file, data) {
+    if (isSubsidiaryContext()) return;
     try { fs.writeFileSync(file, JSON.stringify(data, null, 2), 'utf8'); } catch(e) {}
 }
 
@@ -45,10 +55,101 @@ async function getPurchasesData() {
 async function getPaymentsData() {
     try {
         if (pool && typeof pool.query === 'function') {
-            const res = await pool.query("SELECT * FROM supplier_payments ORDER BY id DESC");
-            if (res.rows.length > 0) return res.rows;
+            const [spRes, ctRes, trashRes, supRes] = await Promise.all([
+                pool.query("SELECT * FROM supplier_payments ORDER BY id DESC"),
+                pool.query("SELECT * FROM cash_transactions WHERE type = 'CHI' ORDER BY id DESC").catch(() => ({ rows: [] })),
+                pool.query("SELECT item_code, status FROM system_trash_bin WHERE entity_type = 'CASH_OUT' AND status IN ('TRASHED', 'PURGED')").catch(() => ({ rows: [] })),
+                pool.query("SELECT id, name FROM suppliers").catch(() => ({ rows: [] }))
+            ]);
+
+            const ctByCode = new Map();
+            for (const ct of (ctRes.rows || [])) {
+                if (ct.code && !ctByCode.has(ct.code)) {
+                    ctByCode.set(ct.code, ct);
+                }
+            }
+
+            // Loại trừ các phiếu chi đã được xóa vào Thùng Rác từ Sổ Chi / Sổ Quỹ
+            const deletedCodes = new Set();
+            for (const tr of (trashRes.rows || [])) {
+                if (tr.item_code && !ctByCode.has(tr.item_code)) {
+                    deletedCodes.add(tr.item_code);
+                }
+            }
+
+            const suppliers = supRes.rows || [];
+            const findSupplierByName = (name) => {
+                if (!name) return null;
+                const norm = String(name).trim().toLowerCase();
+                return suppliers.find(s => (s.name || '').trim().toLowerCase() === norm) || null;
+            };
+
+            const seenCodes = new Set();
+            const reconciled = [];
+
+            for (const sp of (spRes.rows || [])) {
+                const code = sp.payment_code;
+                if (code && deletedCodes.has(code)) {
+                    continue;
+                }
+                if (code) seenCodes.add(code);
+
+                const ct = code ? ctByCode.get(code) : null;
+                if (ct) {
+                    const updatedName = (ct.target_name || sp.supplier_name || '').trim();
+                    let updatedSupId = sp.supplier_id;
+                    if (updatedName && updatedName.toLowerCase() !== (sp.supplier_name || '').trim().toLowerCase()) {
+                        const matchedSup = findSupplierByName(updatedName);
+                        if (matchedSup) updatedSupId = matchedSup.id;
+                    }
+                    reconciled.push({
+                        ...sp,
+                        supplier_id: updatedSupId,
+                        supplier_name: updatedName || sp.supplier_name,
+                        amount: parseFloat(ct.amount !== undefined && ct.amount !== null ? ct.amount : sp.amount) || 0,
+                        payment_method: ct.payment_method || sp.payment_method,
+                        note: (ct.notes !== undefined && ct.notes !== null && ct.notes !== '') ? ct.notes : sp.note
+                    });
+                } else {
+                    reconciled.push({
+                        ...sp,
+                        amount: parseFloat(sp.amount) || 0
+                    });
+                }
+            }
+
+            // Bổ sung các phiếu chi trả Nhà Cung Cấp được lập trực tiếp từ Sổ Chi / Sổ Quỹ (nếu chưa có trong supplier_payments)
+            for (const ct of (ctRes.rows || [])) {
+                if (!ct.code || seenCodes.has(ct.code)) continue;
+                const isSupplierCat =
+                    ct.cost_type === 'COGS' ||
+                    ct.cost_type === 'SUPPLIER' ||
+                    (ct.category && /nhà cung cấp|vật tư/i.test(ct.category));
+                if (!isSupplierCat) continue;
+                const matchedSup = findSupplierByName(ct.target_name);
+                if (!matchedSup) continue;
+                seenCodes.add(ct.code);
+                reconciled.push({
+                    id: -Number(ct.id),
+                    payment_code: ct.code,
+                    supplier_id: matchedSup.id,
+                    supplier_name: matchedSup.name,
+                    amount: parseFloat(ct.amount) || 0,
+                    payment_method: ct.payment_method || 'Chuyển Khoản (UNC)',
+                    bank_account: '',
+                    bank_name: '',
+                    account_holder: matchedSup.name,
+                    note: ct.notes || '',
+                    status: 'Đã Thanh Toán',
+                    created_at: ct.created_at
+                });
+            }
+
+            return reconciled;
         }
-    } catch(e) {}
+    } catch(e) {
+        console.warn("getPaymentsData error:", e.message);
+    }
     return readJSON(paymentsDbFile);
 }
 
@@ -229,8 +330,8 @@ router.get('/supplier/:id/statement', async (req, res) => {
     }
 });
 
-// 3. [GET] /api/payments: Danh sách Phiếu chi / UNC
-router.get('/', async (req, res) => {
+// 3. [GET] /api/payments & /api/payments/history: Danh sách Phiếu chi / UNC
+const handleListPayments = async (req, res) => {
     try {
         const { status, supplier_id } = req.query;
         let data = await getPaymentsData();
@@ -246,7 +347,20 @@ router.get('/', async (req, res) => {
     } catch(e) {
         res.status(500).json({ success: false, error: e.message });
     }
-});
+};
+router.get('/', handleListPayments);
+router.get('/history', handleListPayments);
+
+// Helper chuẩn hóa Ngày giao dịch (YYYY-MM-DD -> timestamp giờ VN, giữ đúng ngày không bị lệch múi giờ)
+function resolvePaymentTimestamp(paymentDateRaw) {
+    if (!paymentDateRaw) return null;
+    const str = String(paymentDateRaw).trim();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(str)) return null;
+    const vnNow = new Date(Date.now() + 7 * 3600 * 1000);
+    const todayVn = `${vnNow.getUTCFullYear()}-${String(vnNow.getUTCMonth() + 1).padStart(2, '0')}-${String(vnNow.getUTCDate()).padStart(2, '0')}`;
+    if (str === todayVn) return null; // Hôm nay -> dùng NOW() giữ đúng giờ phút hiện tại
+    return `${str} 12:00:00`;
+}
 
 // 4. [POST] /api/payments: Tạo Phiếu chi / UNC mới
 router.post('/', async (req, res) => {
@@ -261,6 +375,7 @@ router.post('/', async (req, res) => {
         const bankName = payload.bank_name || '';
         const accountHolder = payload.account_holder || payload.supplier_name || '';
         const note = payload.note || '';
+        const customCreatedAt = resolvePaymentTimestamp(payload.payment_date);
         const isAutoApprove = payload.auto_approve === true;
         const status = isAutoApprove ? 'Đã Thanh Toán' : 'Chờ Duyệt';
 
@@ -272,12 +387,12 @@ router.post('/', async (req, res) => {
                     INSERT INTO supplier_payments (
                         payment_code, supplier_id, supplier_name, amount, payment_method,
                         bank_account, bank_name, account_holder, note, status, created_at, updated_at
-                    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, NOW(), NOW())
+                    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, COALESCE($11::timestamp, NOW()), NOW())
                     RETURNING *
                 `;
                 const result = await pool.query(query, [
                     paymentCode, supplierId, supplierName, amount, paymentMethod,
-                    bankAccount, bankName, accountHolder, note, status
+                    bankAccount, bankName, accountHolder, note, status, customCreatedAt
                 ]);
                 newPayment = result.rows[0];
             } catch (dbErr) {
@@ -300,19 +415,19 @@ router.post('/', async (req, res) => {
                 account_holder: accountHolder,
                 note: note,
                 status: status,
-                created_at: new Date().toISOString()
+                created_at: customCreatedAt ? new Date(customCreatedAt.replace(' ', 'T') + '+07:00').toISOString() : new Date().toISOString()
             };
         }
         data.unshift(newPayment);
         writeJSON(paymentsDbFile, data);
 
-        // Nếu auto approve hoặc tạo xong duyệt ngay, ghi đồng bộ vào cash_transactions
+        // Nếu auto approve hoặc tạo xong duyệt ngay, ghi đồng bộ vào cash_transactions (đúng ngày giao dịch)
         if (isAutoApprove && pool && typeof pool.query === 'function') {
             try {
                 await pool.query(`
-                    INSERT INTO cash_transactions (code, type, target_name, amount, payment_method, notes, category, cost_type)
-                    VALUES ($1, 'CHI', $2, $3, $4, $5, 'Thanh toán Nhà Cung Cấp / Vật tư', 'SUPPLIER')
-                `, [newPayment.payment_code, newPayment.supplier_name, newPayment.amount, newPayment.payment_method, newPayment.note || 'Thanh toán NCC ' + newPayment.supplier_name]);
+                    INSERT INTO cash_transactions (code, type, target_name, amount, payment_method, notes, category, cost_type, created_at)
+                    VALUES ($1, 'CHI', $2, $3, $4, $5, 'Thanh toán Nhà Cung Cấp / Vật tư', 'SUPPLIER', COALESCE($6::timestamp, NOW()))
+                `, [newPayment.payment_code, newPayment.supplier_name, newPayment.amount, newPayment.payment_method, newPayment.note || 'Thanh toán NCC ' + newPayment.supplier_name, newPayment.created_at || customCreatedAt]);
             } catch (sqlErr) {
                 console.error("Lỗi đồng bộ Sổ Quỹ:", sqlErr.message);
             }
@@ -334,40 +449,50 @@ router.put('/:id/status', async (req, res) => {
         const id = parseInt(req.params.id);
         const targetStatus = req.body.status; // 'Đã Thanh Toán' hoặc 'Đã Hủy'
 
+        let dbRow = null;
         if (pool && typeof pool.query === 'function') {
             try {
-                await pool.query("UPDATE supplier_payments SET status = $1, updated_at = NOW() WHERE id = $2", [targetStatus, id]);
+                const upRes = await pool.query(
+                    "UPDATE supplier_payments SET status = $1, updated_at = NOW() WHERE id = $2 RETURNING *",
+                    [targetStatus, id]
+                );
+                if (upRes.rows.length > 0) dbRow = upRes.rows[0];
             } catch(e) {}
         }
 
         let data = readJSON(paymentsDbFile);
         const index = data.findIndex(x => Number(x.id) === Number(id));
-        
         if (index !== -1) {
             data[index].status = targetStatus;
             data[index].updated_at = new Date().toISOString();
             writeJSON(paymentsDbFile, data);
+            if (!dbRow) dbRow = data[index];
+        }
 
+        if (dbRow) {
             // Khi duyệt chi (Đã Thanh Toán), đồng bộ ghi 1 dòng CHI vào Sổ Quỹ (cash_transactions)
             if (targetStatus === 'Đã Thanh Toán' && pool && typeof pool.query === 'function') {
                 try {
-                    const p = data[index];
-                    const checkExist = await pool.query("SELECT id FROM cash_transactions WHERE code = $1", [p.payment_code]);
+                    const checkExist = await pool.query("SELECT id FROM cash_transactions WHERE code = $1", [dbRow.payment_code]);
                     if (checkExist.rows.length === 0) {
                         await pool.query(`
-                            INSERT INTO cash_transactions (code, type, target_name, amount, payment_method, notes, category, cost_type)
-                            VALUES ($1, 'CHI', $2, $3, $4, $5, 'Thanh toán Nhà Cung Cấp / Vật tư', 'SUPPLIER')
-                        `, [p.payment_code, p.supplier_name, p.amount, p.payment_method || 'Chuyển Khoản', p.note || 'Thanh toán tiền hàng NCC ' + p.supplier_name]);
+                            INSERT INTO cash_transactions (code, type, target_name, amount, payment_method, notes, category, cost_type, created_at)
+                            VALUES ($1, 'CHI', $2, $3, $4, $5, 'Thanh toán Nhà Cung Cấp / Vật tư', 'SUPPLIER', COALESCE($6::timestamp, NOW()))
+                        `, [dbRow.payment_code, dbRow.supplier_name, dbRow.amount, dbRow.payment_method || 'Chuyển Khoản', dbRow.note || 'Thanh toán tiền hàng NCC ' + dbRow.supplier_name, dbRow.created_at || null]);
                     }
                 } catch (sqlErr) {
                     console.error("Lỗi ghi Sổ Quỹ khi duyệt chi:", sqlErr.message);
                 }
+            } else if (targetStatus === 'Đã Hủy' && pool && typeof pool.query === 'function' && dbRow.payment_code) {
+                try {
+                    await pool.query("DELETE FROM cash_transactions WHERE code = $1", [dbRow.payment_code]);
+                } catch (e) {}
             }
 
             res.json({ 
                 success: true, 
                 message: `✅ Đã cập nhật trạng thái phiếu thành "${targetStatus}"!`,
-                data: data[index] 
+                data: dbRow 
             });
         } else {
             res.status(404).json({ success: false, error: 'Không tìm thấy phiếu chi' });
@@ -377,4 +502,166 @@ router.put('/:id/status', async (req, res) => {
     }
 });
 
+// 5.1. [PUT] /api/payments/:id: Chỉnh sửa số tiền / nội dung Phiếu Chi NCC & đồng bộ Sổ Chi / Sổ Quỹ
+router.put('/:id', async (req, res) => {
+    try {
+        const id = parseInt(req.params.id, 10);
+        const { supplier_id, supplier_name, amount, payment_method, bank_account, bank_name, note, payment_date } = req.body;
+        const amt = parseFloat(amount) || 0;
+        const customCreatedAt = resolvePaymentTimestamp(payment_date);
+        if (amt <= 0) {
+            return res.status(400).json({ success: false, error: 'Số tiền thanh toán phải lớn hơn 0' });
+        }
+
+        let updatedRow = null;
+        if (pool && typeof pool.query === 'function') {
+            if (id > 0) {
+                const upRes = await pool.query(`
+                    UPDATE supplier_payments
+                    SET supplier_id = COALESCE($1, supplier_id),
+                        supplier_name = COALESCE(NULLIF($2, ''), supplier_name),
+                        amount = $3,
+                        payment_method = COALESCE(NULLIF($4, ''), payment_method),
+                        bank_account = COALESCE($5, bank_account),
+                        bank_name = COALESCE($6, bank_name),
+                        note = COALESCE($7, note),
+                        created_at = COALESCE($8::timestamp, created_at),
+                        updated_at = NOW()
+                    WHERE id = $9
+                    RETURNING *
+                `, [supplier_id ? parseInt(supplier_id, 10) : null, supplier_name || '', amt, payment_method || '', bank_account, bank_name, note, customCreatedAt, id]);
+                if (upRes.rows.length > 0) {
+                    updatedRow = upRes.rows[0];
+                    if (updatedRow.payment_code) {
+                        await pool.query(`
+                            UPDATE cash_transactions
+                            SET target_name = $1, amount = $2, payment_method = $3, notes = $4,
+                                created_at = COALESCE($6::timestamp, created_at)
+                            WHERE code = $5 AND type = 'CHI'
+                        `, [updatedRow.supplier_name, amt, updatedRow.payment_method || 'Chuyển Khoản (UNC)', updatedRow.note || '', updatedRow.payment_code, customCreatedAt]);
+                    }
+                }
+            } else if (id < 0) {
+                const ctId = Math.abs(id);
+                const ctUp = await pool.query(`
+                    UPDATE cash_transactions
+                    SET target_name = COALESCE(NULLIF($1, ''), target_name),
+                        amount = $2,
+                        payment_method = COALESCE(NULLIF($3, ''), payment_method),
+                        notes = COALESCE($4, notes)
+                    WHERE id = $5 AND type = 'CHI'
+                    RETURNING *
+                `, [supplier_name || '', amt, payment_method || '', note, ctId]);
+                if (ctUp.rows.length > 0) {
+                    const ct = ctUp.rows[0];
+                    updatedRow = {
+                        id,
+                        payment_code: ct.code,
+                        supplier_id: supplier_id ? parseInt(supplier_id, 10) : null,
+                        supplier_name: ct.target_name,
+                        amount: amt,
+                        payment_method: ct.payment_method,
+                        note: ct.notes
+                    };
+                }
+            }
+        }
+
+        let data = readJSON(paymentsDbFile);
+        const idx = data.findIndex(x => Number(x.id) === Number(id));
+        if (idx !== -1) {
+            data[idx] = {
+                ...data[idx],
+                ...(supplier_id ? { supplier_id: parseInt(supplier_id, 10) } : {}),
+                ...(supplier_name ? { supplier_name } : {}),
+                amount: amt,
+                ...(payment_method ? { payment_method } : {}),
+                ...(bank_account !== undefined ? { bank_account } : {}),
+                ...(bank_name !== undefined ? { bank_name } : {}),
+                ...(note !== undefined ? { note } : {}),
+                updated_at: new Date().toISOString()
+            };
+            writeJSON(paymentsDbFile, data);
+            if (!updatedRow) updatedRow = data[idx];
+        }
+
+        if (!updatedRow) {
+            return res.status(404).json({ success: false, error: 'Không tìm thấy phiếu chi để cập nhật' });
+        }
+
+        res.json({
+            success: true,
+            message: `✅ Đã cập nhật phiếu chi [${updatedRow.payment_code}] và đồng bộ công nợ Nhà Cung Cấp thành công!`,
+            data: updatedRow
+        });
+    } catch (e) {
+        res.status(500).json({ success: false, error: e.message });
+    }
+});
+
+// 6. [DELETE] /api/payments/:id: Xóa Phiếu Chi NCC / UNC 2 Lớp (Chuyển vào Thùng Rác chờ Giám đốc duyệt)
+router.delete('/:id', async (req, res) => {
+    try {
+        const id = parseInt(req.params.id, 10);
+        if (!id) return res.status(400).json({ success: false, error: 'ID không hợp lệ' });
+
+        let paymentRow = null;
+        if (pool && typeof pool.query === 'function') {
+            try {
+                const pRes = await pool.query("SELECT * FROM supplier_payments WHERE id = $1", [id]);
+                if (pRes.rows.length > 0) paymentRow = pRes.rows[0];
+            } catch (e) {}
+        }
+        let data = readJSON(paymentsDbFile);
+        const jsonItem = data.find(x => Number(x.id) === Number(id)) || null;
+        const p = paymentRow || jsonItem;
+
+        if (!p) {
+            return res.status(404).json({ success: false, error: 'Không tìm thấy phiếu chi NCC / UNC' });
+        }
+
+        let cashRows = [];
+        if (p.payment_code && pool && typeof pool.query === 'function') {
+            try {
+                const cRes = await pool.query("SELECT * FROM cash_transactions WHERE code = $1", [p.payment_code]);
+                cashRows = cRes.rows || [];
+                await pool.query("DELETE FROM cash_transactions WHERE code = $1", [p.payment_code]);
+            } catch (e) {}
+        }
+
+        await trashBin.moveToTrash(pool, {
+            entity_type: 'CASH_OUT',
+            entity_label: 'Phiếu chi (UNC Nhà cung cấp)',
+            original_id: p.id,
+            item_code: p.payment_code || ('UNC-' + p.id),
+            item_title: `Phiếu chi NCC ${p.payment_code || ('#' + p.id)} - ${p.supplier_name || 'Nhà cung cấp'}`,
+            item_subtitle: `PTTT: ${p.payment_method || '---'} • Trạng thái: ${p.status || '---'} • Ghi chú: ${p.note || ''}`,
+            amount: parseFloat(p.amount || 0),
+            source_module: 'accounting-payments',
+            req,
+            payload: {
+                supplier_payment: p,
+                cash_transactions: cashRows
+            }
+        });
+
+        if (pool && typeof pool.query === 'function') {
+            try {
+                await pool.query("DELETE FROM supplier_payments WHERE id = $1", [id]);
+            } catch (e) {}
+        }
+        data = data.filter(x => Number(x.id) !== Number(id));
+        writeJSON(paymentsDbFile, data);
+
+        res.json({
+            success: true,
+            trashed: true,
+            message: `🗑️ Đã chuyển phiếu chi ${p.payment_code || ('#' + id)} vào Thùng Rác (Lớp 1) chờ Giám đốc duyệt!`
+        });
+    } catch (e) {
+        res.status(500).json({ success: false, error: e.message });
+    }
+});
+
+router.getPaymentsData = getPaymentsData;
 module.exports = router;
