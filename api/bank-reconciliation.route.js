@@ -1595,7 +1595,9 @@ router.delete('/counterparty-rules/:id', async (req, res) => {
 // =========================================================================
 router.get('/cross-module-alerts', async (req, res) => {
     try {
-        const alerts = await bankRecon.buildCrossModuleAlerts(pool);
+        const mode = String(req.query.mode || 'ALL').toUpperCase();
+        const force = req.query.force === '1';
+        const alerts = await bankRecon.buildCrossModuleAlerts(pool, { mode, force });
         res.json({ success: true, data: alerts });
     } catch (err) {
         console.error('[BankRecon GET /cross-module-alerts] Error:', err);

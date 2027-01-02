@@ -1277,21 +1277,27 @@ window.modPayment = {
     fmt: (num) => new Intl.NumberFormat('vi-VN').format(num || 0),
 
     init: async () => {
+        // Nạp song song dữ liệu chính (Công nợ NCC, Lịch sử chi, Cấu hình) để mở trang tức thì < 100ms
+        await Promise.all([
+            window.modPayment.loadStatementConfig(),
+            window.modPayment.loadSupplierDebts(),
+            window.modPayment.loadPayments()
+        ]);
+        // Nạp cảnh báo đối chiếu ngân hàng bất đồng bộ sau khi bảng chính đã hiển thị
         if (typeof window.renderBankCrossAlerts === 'function') {
             window.renderBankCrossAlerts('pay-bank-cross-alerts', 'PAYABLES');
         }
-        await window.modPayment.loadStatementConfig();
-        await window.modPayment.loadSupplierDebts();
-        await window.modPayment.loadPayments();
     },
 
     reloadAll: async () => {
+        await Promise.all([
+            window.modPayment.loadStatementConfig(),
+            window.modPayment.loadSupplierDebts(),
+            window.modPayment.loadPayments()
+        ]);
         if (typeof window.renderBankCrossAlerts === 'function') {
             window.renderBankCrossAlerts('pay-bank-cross-alerts', 'PAYABLES');
         }
-        await window.modPayment.loadStatementConfig();
-        await window.modPayment.loadSupplierDebts();
-        await window.modPayment.loadPayments();
     },
 
     switchTab: (tab) => {
