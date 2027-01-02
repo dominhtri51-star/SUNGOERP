@@ -231,7 +231,7 @@
                     <label class="block font-bold text-slate-700 mb-1">Số Tiền Chi (VNĐ) <span class="text-red-500">*</span></label>
                     <input type="text" inputmode="numeric" id="pay-amount" placeholder="0" oninput="this.value = new Intl.NumberFormat('vi-VN').format(this.value.replace(/[^0-9]/g, ''))" class="w-full border-2 border-rose-300 rounded-xl px-3 py-2 text-right font-black text-rose-700 text-lg outline-none focus:border-rose-500 bg-rose-50/40">
                 </div>
-                <div>
+                <div class="min-w-0">
                     <div class="flex items-center justify-between mb-1">
                         <label class="font-bold text-slate-700">Ngày Giao Dịch <span class="text-red-500">*</span></label>
                         <div class="flex items-center gap-1">
@@ -239,7 +239,7 @@
                             <button type="button" onclick="window.modPayment.setQuickPayDate(-1)" class="px-1.5 py-0.5 rounded bg-slate-100 hover:bg-rose-100 text-slate-600 hover:text-rose-700 text-[10px] font-bold">Hôm qua</button>
                         </div>
                     </div>
-                    <input type="date" id="pay-date" class="w-full border-2 border-slate-300 rounded-xl px-3 py-2 font-bold text-slate-800 text-sm outline-none focus:border-rose-500 bg-white">
+                    <input type="date" id="pay-date" class="block w-full min-w-0 max-w-full box-border appearance-none border-2 border-slate-300 rounded-xl px-3 py-2 font-bold text-slate-800 text-sm outline-none focus:border-rose-500 bg-white">
                 </div>
             </div>
 
@@ -286,17 +286,12 @@
                 <label class="block font-bold text-slate-700 mb-1">Ghi Chú (không bắt buộc)</label>
                 <input type="text" id="pay-note" placeholder="VD: CK trả nợ đợt 1..." class="w-full border border-slate-300 rounded-xl px-3 py-2 outline-none focus:border-rose-500 font-medium">
             </div>
-
-            <label for="pay-auto-approve" class="flex items-center gap-2 p-2.5 rounded-xl bg-slate-50 border border-slate-200 cursor-pointer">
-                <input type="checkbox" id="pay-auto-approve" class="w-4 h-4 text-rose-600 rounded accent-rose-600">
-                <span class="font-bold text-slate-700 text-[11px]">Duyệt &amp; Trừ Công Nợ Ngay (Kế Toán Trưởng / Giám Đốc)</span>
-            </label>
         </div>
 
         <div class="p-3.5 sm:p-4 border-t border-slate-200 bg-slate-50 flex justify-end gap-2 shrink-0">
             <button onclick="window.modPayment.closeModal()" class="px-4 py-2.5 bg-slate-200 hover:bg-slate-300 text-slate-700 font-bold rounded-xl transition text-xs">Hủy</button>
             <button onclick="window.modPayment.savePayment()" id="btn-save-payment" class="px-5 py-2.5 bg-rose-600 hover:bg-rose-700 text-white font-black rounded-xl transition shadow text-xs flex items-center gap-1.5">
-                <i class="fas fa-paper-plane"></i> Trình Ký &amp; Lưu Phiếu
+                <i class="fas fa-check-circle"></i> Lưu &amp; Trừ Công Nợ
             </button>
         </div>
     </div>
@@ -1758,7 +1753,6 @@ window.modPayment = {
         document.getElementById('pay-supplier').value = '';
         document.getElementById('pay-amount').value = '';
         document.getElementById('pay-note').value = '';
-        document.getElementById('pay-auto-approve').checked = false;
         document.getElementById('pay-debt-info-banner').classList.add('hidden');
         window.modPayment.setQuickPayDate(0);
         window.modPayment.setPaymentAccountMode('DEFAULT_BANK');
@@ -1798,7 +1792,7 @@ window.modPayment = {
             bank_account: document.getElementById('pay-bank-account').value.trim(),
             bank_name: document.getElementById('pay-bank-name').value.trim(),
             note: document.getElementById('pay-note').value.trim(),
-            auto_approve: document.getElementById('pay-auto-approve').checked
+            auto_approve: true
         };
 
         try {
@@ -1819,7 +1813,7 @@ window.modPayment = {
         } catch (e) {
             alert("Lỗi kết nối máy chủ!");
         } finally {
-            btn.innerHTML = '<i class="fas fa-paper-plane"></i> Trình Ký & Lưu Phiếu';
+            btn.innerHTML = '<i class="fas fa-check-circle"></i> Lưu &amp; Trừ Công Nợ';
             btn.classList.remove('opacity-50', 'pointer-events-none');
         }
     },
